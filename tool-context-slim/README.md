@@ -61,8 +61,8 @@ familiar tool from memory, and is told exactly when to pay for a `tool_detail`
 call.
 
 Measured on the reference tool set (43 tools, `test/fixtures/reference-tools.json`):
-53 193 characters of schema (≈13 298 tokens) become about 14 400 characters
-(≈3 590 tokens), about −73 %. Reproduce it with
+53 193 characters of schema (≈13 298 tokens) become about 14 300 characters
+(≈3 570 tokens), about −73 %. Reproduce it with
 `node test/measure.mjs test/fixtures/reference-tools.json`. The summary lines
 are written by a model, so the last digits move a little between recomputes.
 

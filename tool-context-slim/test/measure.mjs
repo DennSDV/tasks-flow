@@ -69,6 +69,7 @@ for (const tool of full) {
     if (node.items !== undefined) found += count(node.items);
     if (Array.isArray(node.items)) for (const value of node.items) found += count(value);
     if (Array.isArray(node.oneOf)) for (const value of node.oneOf) found += count(value);
+    if (Array.isArray(node.anyOf)) for (const value of node.anyOf) found += count(value);
     return found;
   };
   nested += count(tool.parameters);
