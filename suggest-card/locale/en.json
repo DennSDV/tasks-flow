@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Suggested steps card",
+    "description": "Replaces the collapsed tool row of the suggest_next_steps call in the chat transcript with a readable card. The card lists every recommendation with all six fields (intro, prompt, reason, gain, cost, priority) in full, without truncation, and offers a copy button for the prompt text. The content is read from the recorded call arguments, so it stays complete even though the tool result itself is clipped."
+  }
+}

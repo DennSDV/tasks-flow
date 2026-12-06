@@ -1,0 +1,3 @@
+- insert:
+    - id: suggest-card
+      name: '@local/suggest-card'
