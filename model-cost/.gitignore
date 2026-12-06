@@ -1,0 +1,10 @@
+# Per-project ignore rules for the @local/model-cost plugin bundle.
+# Root-level rules live in ../.gitignore.
+
+# Dependencies and logs
+node_modules/
+*.log
+
+# Runtime data of the bundle (kept in the DSH data dir, ignored here just in case)
+prices.json
+ledger.json

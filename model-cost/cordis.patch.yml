@@ -1,0 +1,3 @@
+- insert:
+    - id: model-cost
+      name: '@local/model-cost'

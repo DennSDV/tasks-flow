@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model cost",
+    "description": "Counts what every AI model used in a session costs. A pill under the chat shows the running session's cost, and a view tab lists the spend per model over a chosen period across every session. Prices come from an editable file in the DSH home, so changing a price re-prices the whole history at once."
+  }
+}
