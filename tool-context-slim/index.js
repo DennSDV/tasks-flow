@@ -115,6 +115,19 @@ function slimShape(node, depth) {
 }
 
 /**
+ * Reduce the branches of a union to what the model needs to fill them: the
+ * type of the branch, its literal constraint, and — for an object branch —
+ * the shape of its properties. A branch is an alternative of the node it
+ * sits in, so it is followed at the same depth.
+ * @param {readonly unknown[]} branches - the branches of the union.
+ * @param {number} depth - how deep the union already sits.
+ * @returns {object[]} the slim branches.
+ */
+function slimUnion(branches, depth) {
+  return branches.map(branch => slimNode(branch, depth))
+}
+
+/**
  * Reduce one schema node to its constraints: the type, the item type, the
  * allowed values, the branches of a union reduced to their types, and the
  * shape of a nested object down to the nesting limit.
@@ -128,28 +141,10 @@ function slimNode(node, depth = 0) {
   if (typeof node.type === 'string') slim.type = node.type
   if (Array.isArray(node.enum)) slim.enum = node.enum.slice()
   if (node.const !== undefined) slim.const = node.const
-  if (Array.isArray(node.oneOf)) {
-    slim.oneOf = node.oneOf.map(branch => {
-      if (!isRecord(branch)) return {}
-      if (typeof branch.type === 'string') {
-        // A branch of a union keeps its type; an object branch also keeps the
-        // keys of its properties, or the union would hide the shape.
-        const slimBranch = { type: branch.type }
-        const shape = slimShape(branch, depth + 1)
-        if (shape !== undefined) {
-          slimBranch.properties = shape.properties
-          if (shape.required !== undefined) slimBranch.required = shape.required
-        }
-        if (branch.additionalProperties === false) slimBranch.additionalProperties = false
-        return slimBranch
-      }
-      // A branch without a type keeps its literal constraint: dropping it would
-      // make every value match that branch.
-      if (Array.isArray(branch.enum)) return { enum: branch.enum.slice() }
-      if (branch.const !== undefined) return { const: branch.const }
-      return {}
-    })
-  }
+  // A union keeps its branches: an object branch keeps the keys of its
+  // properties, or the union would hide the shape.
+  if (Array.isArray(node.oneOf)) slim.oneOf = slimUnion(node.oneOf, depth)
+  if (Array.isArray(node.anyOf)) slim.anyOf = slimUnion(node.anyOf, depth)
   if (isRecord(node.items)) slim.items = slimNode(node.items, depth + 1)
   if (Array.isArray(node.items)) {
     slim.items = node.items.map(item => slimNode(item, depth + 1))

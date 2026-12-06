@@ -37,7 +37,9 @@ its required properties. The nesting is followed four levels deep — deeper
 objects keep their type and nothing else. A closed object
 (`additionalProperties: false`) keeps that marker; an open one says nothing
 the type does not already say. The `enum`, `const` and `oneOf` constraints of
-every level are kept as well.
+every level are kept as well, and an `anyOf` union is kept like a `oneOf`
+one: a branch of a union that is an object keeps its own keys. A branch is an
+alternative of the node it sits in, so it is followed at the same depth.
 
 The full specification of a tool stays reachable: the model calls the extra
 `tool_detail` tool with a tool name and receives that tool's complete
@@ -59,8 +61,8 @@ familiar tool from memory, and is told exactly when to pay for a `tool_detail`
 call.
 
 Measured on the reference tool set (43 tools, `test/fixtures/reference-tools.json`):
-53 193 characters of schema (≈13 298 tokens) become about 14 300 characters
-(≈3 570 tokens), about −73 %. Reproduce it with
+53 193 characters of schema (≈13 298 tokens) become about 14 400 characters
+(≈3 590 tokens), about −73 %. Reproduce it with
 `node test/measure.mjs test/fixtures/reference-tools.json`. The summary lines
 are written by a model, so the last digits move a little between recomputes.
 

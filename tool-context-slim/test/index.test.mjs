@@ -409,6 +409,67 @@ check('slimParameters keeps the shape of an object branch of a union', () => {
   })
 })
 
+check('slimParameters keeps the shape of an object branch of an anyOf union', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      target: {
+        anyOf: [
+          { type: 'object', description: 'An object', properties: { id: { type: 'string' } }, required: ['id'] },
+          { type: 'string', description: 'A path' },
+        ],
+      },
+    },
+  })
+  // An anyOf union is a union too: dropping it would erase the shape.
+  assert.deepEqual(slim.properties.target, {
+    anyOf: [
+      { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      { type: 'string' },
+    ],
+  })
+})
+
+check('slimParameters keeps the item shape of an array branch of a union', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      target: {
+        oneOf: [
+          { type: 'array', items: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+          { type: 'string' },
+        ],
+      },
+    },
+  })
+  assert.deepEqual(slim.properties.target, {
+    oneOf: [
+      { type: 'array', items: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] } },
+      { type: 'string' },
+    ],
+  })
+})
+
+check('slimParameters keeps the enum of a typed branch of a union', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      mode: {
+        oneOf: [
+          { type: 'string', enum: ['fast', 'slow'] },
+          { type: 'number' },
+        ],
+      },
+    },
+  })
+  assert.deepEqual(slim.properties.mode, {
+    oneOf: [
+      { type: 'string', enum: ['fast', 'slow'] },
+      { type: 'number' },
+    ],
+  })
+})
+
 check('slimParameters keeps the closed object marker and drops the open one', () => {
   const slim = slimParameters({
     type: 'object',
