@@ -1,0 +1,6 @@
+# The generated summary cache: recomputed at runtime, keyed by the tool-set digest.
+summaries.json
+
+# Dependencies and logs
+node_modules/
+*.log

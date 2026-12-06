@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Tool context slim",
+    "description": "Compresses every tool schema to one summary line plus the parameter names and types, and serves the full specification on demand through one tool_detail tool. The compression is not dynamic: the summaries are recomputed when an agent loads with a changed tool set, or when the button on the plugin page is pressed."
+  }
+}

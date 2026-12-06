@@ -1,0 +1,10 @@
+# Root ignore rules for the DSH plugin projects container.
+# Per-project rules live in each project's own .gitignore.
+
+# Dependencies
+node_modules/
+
+# Logs and OS noise
+*.log
+Thumbs.db
+.DS_Store

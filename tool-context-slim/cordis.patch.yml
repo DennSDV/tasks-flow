@@ -1,0 +1,3 @@
+- insert:
+    - id: tool-context-slim
+      name: '@local/tool-context-slim'
