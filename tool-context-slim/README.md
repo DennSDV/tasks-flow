@@ -9,6 +9,36 @@ Every tool keeps its place in the tool list, but its schema shrinks to:
 - **one summary line** — written by a model, not a truncation of the first line;
 - **the parameter names and types** — no parameter descriptions, no titles, no defaults.
 
+The parameter names and types reach into the nested objects, so the model sees
+the keys it has to fill:
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "todos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "content": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending", "in_progress", "completed"] }
+        },
+        "required": ["content", "status"]
+      }
+    }
+  },
+  "required": ["todos"]
+}
+```
+
+A nested object keeps its own property names, their types, and the names of
+its required properties. The nesting is followed four levels deep — deeper
+objects keep their type and nothing else. A closed object
+(`additionalProperties: false`) keeps that marker; an open one says nothing
+the type does not already say. The `enum`, `const` and `oneOf` constraints of
+every level are kept as well.
+
 The full specification of a tool stays reachable: the model calls the extra
 `tool_detail` tool with a tool name and receives that tool's complete
 description and complete parameter schema.
@@ -28,9 +58,11 @@ So the model knows the schemas it sees are abbreviated, may still call a
 familiar tool from memory, and is told exactly when to pay for a `tool_detail`
 call.
 
-Measured on the reference tool set (36 tools): 38 475 characters of schema
-(≈9 619 tokens) become 9 726 characters (≈2 432 tokens), about −75 %.
-Reproduce it with `node test/measure.mjs <cordis_inspect dump.json>`.
+Measured on the reference tool set (43 tools, `test/fixtures/reference-tools.json`):
+53 193 characters of schema (≈13 298 tokens) become about 14 300 characters
+(≈3 570 tokens), about −73 %. Reproduce it with
+`node test/measure.mjs test/fixtures/reference-tools.json`. The summary lines
+are written by a model, so the last digits move a little between recomputes.
 
 ## The compression is not dynamic
 
@@ -59,6 +91,19 @@ The new schemas apply from the next step.
 4. A tool the model did not describe well falls back to a mechanical summary:
    the first sentence of its description, capped at 120 characters.
 
+## The tools of the agent's own scope
+
+A tool that the agent's own scope registers itself — an MCP tool of an
+agent-scoped server, for example — keeps its **full schema**. The plugin
+cannot put a shadow of it under the same name, so it leaves the definition
+alone, says so in the log once per tool and agent, and leaves the tool out of
+the summaries and out of the tool-set digest. Every other tool of that set is
+compressed as usual.
+
+A tool of an outer scope is inherited like any other tool and is compressed
+like any other tool: the agent's own shadow takes precedence over the
+inherited definition.
+
 ## Files
 
 | File | Purpose |
@@ -71,6 +116,7 @@ The new schemas apply from the next step.
 | `icon.svg` | The artwork of the bundle. |
 | `test/index.test.mjs` | The self-check of the pure functions. |
 | `test/measure.mjs` | The before/after measurement on a `cordis_inspect` dump. |
+| `test/fixtures/reference-tools.json` | The reference tool set the measurement numbers come from. |
 
 These files are the whole bundle — the plugin is used as is, there is no build
 step.

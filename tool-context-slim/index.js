@@ -47,6 +47,17 @@ const MAX_SUMMARY = 200
 /** Longest mechanical fallback summary, in characters. */
 const MAX_FALLBACK = 120
 
+/**
+ * How many levels of nested objects the compressed schema follows: a nested
+ * object keeps the names and the types of its own properties, and the names
+ * of its required properties, down to this level. Below it the object keeps
+ * its type and nothing else.
+ *
+ * Four levels cover the deepest tool set in practice (`ask_user_question`
+ * nests an option object inside a question inside an array of questions).
+ */
+const MAX_NESTING = 4
+
 /** A summary is plain printable ASCII: anything else is a broken encoding. */
 const PRINTABLE = /^[\x20-\x7E]+$/
 
@@ -81,12 +92,37 @@ function isRecord(value) {
 }
 
 /**
+ * The compressed shape of one object node: the names and the types of its
+ * properties, and the names of its required properties.
+ *
+ * The shape is what tells the model the keys of a nested object: without it
+ * the model sees an opaque `{"type":"object"}` and cannot fill the parameter.
+ * @param {unknown} node - the raw schema node.
+ * @param {number} depth - how deep the node already sits.
+ * @returns {{properties: object, required?: string[]}|undefined} the shape, or
+   undefined when the node has no properties or the nesting limit is reached.
+ */
+function slimShape(node, depth) {
+  if (depth >= MAX_NESTING) return undefined
+  if (!isRecord(node) || !isRecord(node.properties)) return undefined
+  const properties = {}
+  for (const [name, child] of Object.entries(node.properties)) {
+    properties[name] = slimNode(child, depth + 1)
+  }
+  const shape = { properties }
+  if (Array.isArray(node.required)) shape.required = node.required.slice()
+  return shape
+}
+
+/**
  * Reduce one schema node to its constraints: the type, the item type, the
- * allowed values, and the branches of a union reduced to their types.
+ * allowed values, the branches of a union reduced to their types, and the
+ * shape of a nested object down to the nesting limit.
  * @param {unknown} node - raw schema node.
+ * @param {number} depth - how deep the node already sits.
  * @returns {object} the slim node.
  */
-function slimNode(node) {
+function slimNode(node, depth = 0) {
   if (!isRecord(node)) return {}
   const slim = {}
   if (typeof node.type === 'string') slim.type = node.type
@@ -95,7 +131,18 @@ function slimNode(node) {
   if (Array.isArray(node.oneOf)) {
     slim.oneOf = node.oneOf.map(branch => {
       if (!isRecord(branch)) return {}
-      if (typeof branch.type === 'string') return { type: branch.type }
+      if (typeof branch.type === 'string') {
+        // A branch of a union keeps its type; an object branch also keeps the
+        // keys of its properties, or the union would hide the shape.
+        const slimBranch = { type: branch.type }
+        const shape = slimShape(branch, depth + 1)
+        if (shape !== undefined) {
+          slimBranch.properties = shape.properties
+          if (shape.required !== undefined) slimBranch.required = shape.required
+        }
+        if (branch.additionalProperties === false) slimBranch.additionalProperties = false
+        return slimBranch
+      }
       // A branch without a type keeps its literal constraint: dropping it would
       // make every value match that branch.
       if (Array.isArray(branch.enum)) return { enum: branch.enum.slice() }
@@ -103,13 +150,26 @@ function slimNode(node) {
       return {}
     })
   }
-  if (isRecord(node.items)) slim.items = slimNode(node.items)
+  if (isRecord(node.items)) slim.items = slimNode(node.items, depth + 1)
+  if (Array.isArray(node.items)) {
+    slim.items = node.items.map(item => slimNode(item, depth + 1))
+  }
+  const shape = slimShape(node, depth)
+  if (shape !== undefined) {
+    slim.properties = shape.properties
+    if (shape.required !== undefined) slim.required = shape.required
+  }
+  // A closed object keeps its marker: the model must not send extra keys.
+  // An open one keeps nothing: `true` is the default of the JSON Schema and
+  // says nothing the type does not already say.
+  if (node.additionalProperties === false) slim.additionalProperties = false
   return slim
 }
 
 /**
  * Reduce a tool's parameter schema to names and types: every description and
- * every other annotation is dropped.
+ * every other annotation is dropped. A nested object keeps the names and the
+ * types of its own properties, down to the nesting limit.
  * @param {unknown} parameters - the tool's raw parameter schema.
  * @returns {object} the slim parameter schema.
  */
@@ -120,6 +180,8 @@ export function slimParameters(parameters) {
   for (const [name, node] of Object.entries(declared)) properties[name] = slimNode(node)
   const slim = { type: 'object', properties }
   if (Array.isArray(source.required)) slim.required = source.required.slice()
+  // A closed root says "no extra keys", the same the nested objects say.
+  if (source.additionalProperties === false) slim.additionalProperties = false
   return slim
 }
 

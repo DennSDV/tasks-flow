@@ -6,7 +6,10 @@
  * runtime, so the pure functions are enough here.
  */
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import {
+  apply,
   applySummaries,
   cachePayload,
   compressibleTools,
@@ -220,6 +223,297 @@ check('PROMPT_NOTICE says the descriptions are compressed, allows a call from me
   assert.match(PROMPT_NOTICE, /tool_detail/)
   // One paragraph: the notice is a single block of the system prompt.
   assert.equal(PROMPT_NOTICE.includes('\n'), false)
+})
+
+// 11. A nested object keeps the names and the types of its properties.
+check('slimParameters keeps the property names and the types of a nested object, and its required names', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      item: {
+        type: 'object',
+        title: 'Item',
+        description: 'One item of the list.',
+        properties: {
+          id: { type: 'string', description: 'The identifier' },
+          title: { type: 'string' },
+          count: { type: 'integer', description: 'How many' },
+        },
+        required: ['id'],
+      },
+    },
+    required: ['item'],
+  })
+  assert.deepEqual(slim, {
+    type: 'object',
+    properties: {
+      item: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          title: { type: 'string' },
+          count: { type: 'integer' },
+        },
+        required: ['id'],
+      },
+    },
+    required: ['item'],
+  })
+})
+
+check('slimParameters keeps the shape of the items of an array of objects', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      todos: {
+        type: 'array',
+        description: 'The steps.',
+        items: {
+          type: 'object',
+          properties: {
+            content: { type: 'string', description: 'The step' },
+            status: { type: 'string', enum: ['pending', 'done'] },
+          },
+          required: ['content'],
+        },
+      },
+    },
+  })
+  assert.deepEqual(slim.properties.todos, {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        content: { type: 'string' },
+        status: { type: 'string', enum: ['pending', 'done'] },
+      },
+      required: ['content'],
+    },
+  })
+})
+
+check('slimParameters stops following the nested objects at the nesting limit', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      one: {
+        type: 'object',
+        properties: {
+          two: {
+            type: 'object',
+            properties: {
+              three: {
+                type: 'object',
+                properties: {
+                  four: {
+                    type: 'object',
+                    properties: {
+                      five: {
+                        type: 'object',
+                        properties: {
+                          six: { type: 'string', description: 'Too deep to show' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  // Four levels of nested keys are visible, the fifth is not.
+  assert.deepEqual(slim.properties.one, {
+    type: 'object',
+    properties: {
+      two: {
+        type: 'object',
+        properties: {
+          three: {
+            type: 'object',
+            properties: {
+              four: {
+                type: 'object',
+                properties: {
+                  five: { type: 'object' },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+})
+
+check('slimParameters keeps the option shape inside an array of arrays of objects', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      questions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            id: { type: 'string' },
+            options: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  label: { type: 'string' },
+                  description: { type: 'string' },
+                },
+                required: ['label'],
+              },
+            },
+          },
+          required: ['id'],
+        },
+      },
+    },
+  })
+  // The option keys are visible: the model must be able to fill them.
+  assert.deepEqual(slim.properties.questions.items.properties.options, {
+    type: 'array',
+    items: {
+      type: 'object',
+      properties: {
+        label: { type: 'string' },
+        description: { type: 'string' },
+      },
+      required: ['label'],
+    },
+  })
+})
+
+check('slimParameters keeps the shape of an object branch of a union', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      target: {
+        oneOf: [
+          { type: 'object', description: 'An object', properties: { id: { type: 'string' } }, required: ['id'] },
+          { type: 'string', description: 'A path' },
+        ],
+      },
+    },
+  })
+  assert.deepEqual(slim.properties.target, {
+    oneOf: [
+      { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      { type: 'string' },
+    ],
+  })
+})
+
+check('slimParameters keeps the closed object marker and drops the open one', () => {
+  const slim = slimParameters({
+    type: 'object',
+    properties: {
+      closed: { type: 'object', additionalProperties: false, properties: { a: { type: 'string' } } },
+      open: { type: 'object', additionalProperties: true },
+      plain: { type: 'object', properties: { a: { type: 'string' } } },
+    },
+  })
+  // A closed object says "no extra keys"; an open one says nothing the type
+  // does not already say.
+  assert.equal(slim.properties.closed.additionalProperties, false)
+  assert.equal('additionalProperties' in slim.properties.open, false)
+  assert.equal('additionalProperties' in slim.properties.plain, false)
+})
+
+// 12. A tool the agent owns itself keeps its full schema.
+check('a tool the agent owns itself keeps its full schema, is warned about once, and is not compressed', async () => {
+  const cachePath = fileURLToPath(new URL('../summaries.json', import.meta.url))
+  const backup = existsSync(cachePath) ? readFileSync(cachePath) : undefined
+  const warnings = []
+  const inherited = {
+    name: 'read',
+    description: 'Read a file from the disk. The first line is the summary.',
+    parameters: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: 'The file' },
+        item: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+      },
+      required: ['path'],
+    },
+  }
+  // The tool of the agent's own scope: it is registered there already.
+  const owned = {
+    name: 'mcp_tool',
+    description: 'An MCP tool of the agent own scope.',
+    parameters: { type: 'object', properties: { query: { type: 'string', description: 'The query' } } },
+  }
+  // The registry of the agent own scope: the shadow of an owned name is refused.
+  const ownScope = new Map([['mcp_tool', owned]])
+  const makeAgent = () => ({
+    ctx: {
+      tools: {
+        register: (tool) => {
+          // The real registry refuses a name the scope already owns.
+          if (ownScope.has(tool.name)) {
+            throw new Error(`tool "${tool.name}" is already registered in this scope`)
+          }
+          ownScope.set(tool.name, tool)
+          return () => ownScope.delete(tool.name)
+        },
+      },
+    },
+  })
+  const agent = makeAgent()
+  const listeners = new Map()
+  const ctx = {
+    tools: {
+      getAll: () => [inherited, owned],
+      get: (name) => (name === 'mcp_tool' ? owned : undefined),
+      register: () => () => {},
+    },
+    logger: { warn: (message) => warnings.push(String(message)) },
+    systemPrompt: { section: () => undefined, getSectionOrder: () => 0 },
+    effect: (fn) => {
+      const disposer = fn()
+      return typeof disposer === 'function' ? disposer : () => {}
+    },
+    on: (event, handler) => listeners.set(event, handler),
+    get: (name) => (name === 'agents' ? { list: () => [] } : undefined),
+    inject: () => undefined,
+  }
+  try {
+    apply(ctx)
+    const created = listeners.get('agent/created')
+    await created({ agent })
+    // A second run does not warn about the same tool again.
+    await created({ agent })
+    // The owned tool is the very same definition: it keeps its full schema.
+    assert.equal(ownScope.get('mcp_tool'), owned)
+    assert.deepEqual(ownScope.get('mcp_tool').parameters, owned.parameters)
+    // The inherited tool is compressed, and its nested object keeps its shape.
+    const shadow = ownScope.get('read')
+    assert.notEqual(shadow, inherited)
+    assert.equal(shadow.description, 'Read a file from the disk.')
+    assert.deepEqual(shadow.parameters.properties.item, {
+      type: 'object',
+      properties: { id: { type: 'string' } },
+      required: ['id'],
+    })
+    // The warning is said once per tool and agent, and it names the tool.
+    const about = warnings.filter(message => message.includes('mcp_tool'))
+    assert.equal(about.length, 1)
+    assert.match(about[0], /full schema/)
+    // Another agent says it once more: the warning belongs to the agent.
+    await created({ agent: makeAgent() })
+    assert.equal(warnings.filter(message => message.includes('mcp_tool')).length, 2)
+    // The owned tool takes no part in the compressed set.
+    const cache = JSON.parse(readFileSync(cachePath, 'utf8'))
+    assert.deepEqual(Object.keys(cache.summaries), ['read'])
+  } finally {
+    if (backup === undefined) rmSync(cachePath, { force: true })
+    else writeFileSync(cachePath, backup)
+  }
 })
 
 let failed = 0

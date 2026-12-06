@@ -6,6 +6,10 @@
  * The dump is the raw `data.tools[]` array of the host provider `Tool`,
  * method `listTools`. The result is the before/after character count and
  * the token estimate of the compressed schema.
+ *
+ * A reference dump of the tool set of this host ships with the bundle:
+ * `test/fixtures/reference-tools.json`. It is the measurement baseline: the
+ * numbers in the README come from it.
  */
 import fs from 'node:fs';
 import { makeShadow, slimParameters, fallbackSummary } from '../index.js';
@@ -53,3 +57,20 @@ console.log(`without summary  ${missing.length ? missing.join(', ') : 'none'}`);
 // The parameters alone, to show where the remaining weight sits.
 const paramChars = shadows.reduce((sum, tool) => sum + chars({ name: '', description: '', parameters: tool.parameters }), 0);
 console.log(`parameter chars  ${paramChars}`);
+
+// The nested objects: the keys the model sees inside a nested parameter.
+let nested = 0;
+for (const tool of full) {
+  const count = (node) => {
+    if (node === null || typeof node !== 'object') return 0;
+    let found = 0;
+    if (node.properties !== undefined && typeof node.properties === 'object') found += 1;
+    for (const value of Object.values(node.properties ?? {})) found += count(value);
+    if (node.items !== undefined) found += count(node.items);
+    if (Array.isArray(node.items)) for (const value of node.items) found += count(value);
+    if (Array.isArray(node.oneOf)) for (const value of node.oneOf) found += count(value);
+    return found;
+  };
+  nested += count(tool.parameters);
+}
+console.log(`nested objects   ${nested} keep their keys in the compressed schema`);
