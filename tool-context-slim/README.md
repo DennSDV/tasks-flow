@@ -151,3 +151,7 @@ compression, the saved characters and percentage, the time of the last
 recompute, and the warning that the tool set has changed.
 The button calls `POST /dsh-tool-context-slim/refresh`; the numbers come from
 `GET /dsh-tool-context-slim/status`. Both routes require the owner principal.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
