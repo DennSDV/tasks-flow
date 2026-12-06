@@ -473,6 +473,25 @@ export function apply(ctx) {
   }
 
   /**
+   * The description a shadow starts with: the summary of the tool when one
+   * is known, and the full description of the tool when none is.
+   *
+   * The known summaries come from the last computed snapshot and from the
+   * disk cache, which holds the summaries of the last computed tool set. The
+   * tools they know keep their summary — the set stays compressed — and only
+   * the tool that is not in them keeps its full description.
+   * @param {string} name - the name of the tool.
+   * @param {string|undefined} description - the full description of the tool.
+   * @param {Record<string, string>} cached - the summaries of the disk cache.
+   * @returns {string} the description of the shadow.
+   */
+  function initialDescription(name, description, cached) {
+    const summary = knownSummary(name) ?? cached[name]
+    if (typeof summary === 'string' && summary !== '') return summary
+    return description ?? ''
+  }
+
+  /**
    * Remove the shadow of one tool: its registration is released, so the
    * inherited definition becomes visible again.
    * @param {object} entry - the agent's entry.
@@ -505,17 +524,21 @@ export function apply(ctx) {
   function registerShadows(agent, entry, tools) {
     const originals = []
     const owned = new Set()
+    // The summaries of the last computed tool set, read from the disk: the
+    // tools they know keep a summary while the new ones keep their
+    // description.
+    const cached = readCache()?.summaries ?? {}
     mutating += 1
     try {
       for (const tool of tools) {
         // A registered shadow is never replaced: the running step captured it.
         if (entry.shadows.has(tool.name)) continue
         const original = entry.originals.get(tool.name) ?? tool
-        // A tool the last snapshot knows keeps that summary; a tool that has
+        // A tool whose summary is known keeps that summary; a tool that has
         // none yet — a tool that appeared after the last recompute — keeps
         // its full description until the summaries are computed for the tool
         // set it belongs to.
-        const shadow = makeShadow(original, knownSummary(tool.name) ?? original.description ?? '')
+        const shadow = makeShadow(original, initialDescription(tool.name, original.description, cached))
         let dispose
         try {
           dispose = agent.ctx.tools.register(shadow)

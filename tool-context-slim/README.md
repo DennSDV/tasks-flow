@@ -82,6 +82,10 @@ the identity of a declared tool never changes and a running step cannot fail
 with `UNKNOWN_TOOL` — even when the button is pressed in the middle of a turn.
 The new schemas apply from the next step.
 
+The summaries the plugin already knows — the ones of the last computation and
+the ones in the cache on disk — are used right away, so a new tool is the only
+one that waits for its summary.
+
 ## Where the summaries come from
 
 1. The tool set is keyed by a SHA-256 digest of every tool's name, description

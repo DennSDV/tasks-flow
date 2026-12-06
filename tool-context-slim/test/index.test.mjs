@@ -603,13 +603,20 @@ check('applySummaries keeps the full description of a tool whose summary is not 
 check('a new tool keeps its full description until the summaries are computed, a known tool keeps its summary', async () => {
   const cachePath = fileURLToPath(new URL('../summaries.json', import.meta.url))
   const backup = existsSync(cachePath) ? readFileSync(cachePath) : undefined
+  // The names are the test's own: the disk cache of the working bundle holds
+  // the summaries of the live tool set, and the test must not depend on it.
   const read = {
-    name: 'read',
+    name: 'test_read',
     description: 'Read a file from the disk. The rest of the description is longer than the first sentence.',
     parameters: { type: 'object', properties: { path: { type: 'string', description: 'The file' } } },
   }
   const grep = {
-    name: 'grep',
+    name: 'test_grep',
+    description: 'Search the files for a pattern. The rest of the description is longer than the first sentence.',
+    parameters: { type: 'object', properties: { pattern: { type: 'string', description: 'The pattern' } } },
+  }
+  const late = {
+    name: 'test_late',
     description: 'Search the files for a pattern. The rest of the description is longer than the first sentence.',
     parameters: { type: 'object', properties: { pattern: { type: 'string', description: 'The pattern' } } },
   }
@@ -632,7 +639,7 @@ check('a new tool keeps its full description until the summaries are computed, a
     }
   }
   const listeners = new Map()
-  const ctx = {
+  const makeContext = (events) => ({
     tools: {
       getAll: () => visible,
       get: (name) => visible.find(tool => tool.name === name),
@@ -644,27 +651,41 @@ check('a new tool keeps its full description until the summaries are computed, a
       const disposer = fn()
       return typeof disposer === 'function' ? disposer : () => {}
     },
-    on: (event, handler) => listeners.set(event, handler),
+    on: (event, handler) => events.set(event, handler),
     get: (name) => (name === 'agents' ? { list: () => [] } : undefined),
     inject: () => undefined,
-  }
+  })
   try {
+    const ctx = makeContext(listeners)
     apply(ctx)
     const created = listeners.get('agent/created')
     // The first agent: no summary of the tool set is known yet, so the tool
     // keeps its full description until the summaries are computed.
     registered.clear()
     await created({ agent: makeAgent() })
-    assert.equal(registered.get('read'), read.description)
+    assert.equal(registered.get('test_read'), read.description)
     // The summary of the tool set is known now.
     visible.push(grep)
     registered.clear()
     await created({ agent: makeAgent() })
     // A tool the last snapshot knows keeps that summary.
-    assert.equal(registered.get('read'), 'Read a file from the disk.')
+    assert.equal(registered.get('test_read'), 'Read a file from the disk.')
     // A tool that appeared after the last recompute has no summary yet: it
     // keeps its full description, so the model knows what it does.
-    assert.equal(registered.get('grep'), grep.description)
+    assert.equal(registered.get('test_grep'), grep.description)
+
+    // A second instance of the plugin: it has no snapshot, but the disk cache
+    // holds the summaries of the last computed tool set.
+    const other = new Map()
+    apply(makeContext(other))
+    visible.length = 0
+    visible.push(read, late)
+    registered.clear()
+    await other.get('agent/created')({ agent: makeAgent() })
+    // A tool the cache knows keeps its summary.
+    assert.equal(registered.get('test_read'), 'Read a file from the disk.')
+    // A tool the cache does not know keeps its full description.
+    assert.equal(registered.get('test_late'), late.description)
   } finally {
     if (backup === undefined) rmSync(cachePath, { force: true })
     else writeFileSync(cachePath, backup)
