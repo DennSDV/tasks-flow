@@ -134,7 +134,6 @@ window.__ModuleLoader__.load({
         h('td', null, tokens(row.input)),
         h('td', null, tokens(row.output)),
         h('td', null, tokens(row.cacheRead)),
-        h('td', null, tokens(row.cacheWrite)),
         h('td', null, tokens(row.calls)),
         h('td', null,
           money(row.cost, row.currency),
@@ -149,7 +148,6 @@ window.__ModuleLoader__.load({
           h('th', null, 'Вход'),
           h('th', null, 'Выход'),
           h('th', null, 'Кэш чтение'),
-          h('th', null, 'Кэш запись'),
           h('th', null, 'Вызовы'),
           h('th', null, 'Стоимость')));
     }
@@ -169,7 +167,6 @@ window.__ModuleLoader__.load({
             h('td', null, tokens(report.models.reduce((sum, row) => sum + row.input, 0))),
             h('td', null, tokens(report.models.reduce((sum, row) => sum + row.output, 0))),
             h('td', null, tokens(report.models.reduce((sum, row) => sum + row.cacheRead, 0))),
-            h('td', null, tokens(report.models.reduce((sum, row) => sum + row.cacheWrite, 0))),
             h('td', null, tokens(report.models.reduce((sum, row) => sum + row.calls, 0))),
             h('td', null, report.totals.map((total) => money(total.cost, total.currency)).join(' · ')))));
     }
