@@ -8,3 +8,6 @@ node_modules/
 *.log
 Thumbs.db
 .DS_Store
+
+# Nested project with its own remote (Task-Board-SDV fork of dsh-web)
+task-board-sdv/
