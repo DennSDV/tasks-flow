@@ -43,6 +43,7 @@ window.__ModuleLoader__.load({
 .dcm-period { padding: 4px 10px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-secondary); font: inherit; cursor: pointer; }
 .dcm-period:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .dcm-period[data-active='true'] { border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
+.dcm-note { padding: 9px 14px 0; color: var(--dsw-alias-label-caption); font-size: 12px; }
 .dcm-dates { display: flex; align-items: center; gap: 6px; color: var(--dsw-alias-label-caption); }
 .dcm-dates input { padding: 3px 6px; border: 0.5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-xs); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); font: inherit; }
 .dcm-pill { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 3px 9px; border: 0.5px solid var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.3)); border-radius: var(--dsw-radius-sm, 6px); background: var(--dsw-alias-bg-layer-1, transparent); color: var(--dsw-alias-label-secondary, #6b7280); font: var(--dsw-font-xs-13); -webkit-appearance: none; appearance: none; cursor: pointer; }
@@ -260,6 +261,7 @@ window.__ModuleLoader__.load({
       const [session, setSession] = useState(null);
       const [summary, setSummary] = useState(null);
       const [period, setPeriod] = useState('7d');
+      const [scope, setScope] = useState('session');
       const [custom, setCustom] = useState({ from: daysAgo(29), to: today() });
 
       const range = useMemo(() => periodRange(period, custom), [period, custom]);
@@ -269,8 +271,9 @@ window.__ModuleLoader__.load({
           const query = range.from === null
             ? `${ROUTE}/summary`
             : `${ROUTE}/summary?from=${encodeURIComponent(range.from)}&to=${encodeURIComponent(range.to)}`;
+          const scopeQuery = scope === 'tree' ? '&scope=tree' : '';
           const [sessionPayload, summaryPayload] = await Promise.all([
-            getJson(`${ROUTE}/session?id=${encodeURIComponent(sessionId)}`),
+            getJson(`${ROUTE}/session?id=${encodeURIComponent(sessionId)}${scopeQuery}`),
             getJson(query),
           ]);
           setSession(sessionPayload);
@@ -279,7 +282,7 @@ window.__ModuleLoader__.load({
           setSession(null);
           setSummary(null);
         }
-      }, [sessionId, range.from, range.to]);
+      }, [sessionId, scope, range.from, range.to]);
 
       useEffect(() => {
         void load();
@@ -316,14 +319,41 @@ window.__ModuleLoader__.load({
             }))
           : null);
 
+      const scopeButtons = h('div', { className: 'dcm-periods' },
+        h('button', {
+          key: 'session',
+          type: 'button',
+          className: 'dcm-period',
+          'data-active': scope === 'session' ? 'true' : 'false',
+          onClick: () => setScope('session'),
+        }, 'Только эта сессия'),
+        h('button', {
+          key: 'tree',
+          type: 'button',
+          className: 'dcm-period',
+          'data-active': scope === 'tree' ? 'true' : 'false',
+          onClick: () => setScope('tree'),
+        }, 'Сессия + субагенты'));
+
+      const familySize = session?.sessionCount ?? 1;
+      const scopeNote = scope === 'tree'
+        ? familySize > 1
+          ? `Дерево сессии: ${familySize} сессий (эта и ${familySize - 1} субагентов).`
+          : 'Дерево сессии: субагентов нет.'
+        : 'Только эта сессия, без субагентов.';
+
       return h('div', { className: 'dcm-root' },
         h('div', { className: 'dcm-title' }, 'Стоимость использования моделей'),
         h('div', { className: 'dcm-sub' },
           'Цены берутся из файла ',
           h('code', null, session?.pricesFile ?? summary?.pricesFile ?? ''),
           '. Отредактируйте его и обновите страницу — суммы пересчитаются.'),
-        h(Panel, { title: 'Эта сессия', extra: null }, h(SpendTable, { report: session })),
+        h(Panel, { title: 'Эта сессия', extra: scopeButtons },
+          h('div', { className: 'dcm-note' }, scopeNote),
+          h(SpendTable, { report: session })),
         h(Panel, { title: 'Затраты по моделям за период', extra: periodButtons },
+          h('div', { className: 'dcm-note' },
+            'Охват: все сессии профиля за выбранный период. Для сравнения с dsh-context переключите охват выше на «Сессия + субагенты».'),
           h(SpendTable, { report: summary })));
     }
 

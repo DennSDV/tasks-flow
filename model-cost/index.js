@@ -143,6 +143,7 @@ function loadLedger() {
       if (!entry || typeof entry !== 'object') continue
       if (!entry.days || typeof entry.days !== 'object') entry.days = {}
       if (typeof entry.lastSeq !== 'number') entry.lastSeq = 0
+      if (typeof entry.parent !== 'string') entry.parent = ''
     }
     return parsed
   } catch {
@@ -154,11 +155,12 @@ function loadLedger() {
 function ensureEntry(ledger, sessionId) {
   let entry = ledger.sessions[sessionId]
   if (entry === undefined) {
-    entry = { cwd: '', createdAt: 0, lastSeq: 0, days: {} }
+    entry = { cwd: '', createdAt: 0, lastSeq: 0, days: {}, parent: '' }
     ledger.sessions[sessionId] = entry
   }
   if (!entry.days || typeof entry.days !== 'object') entry.days = {}
   if (typeof entry.lastSeq !== 'number') entry.lastSeq = 0
+  if (typeof entry.parent !== 'string') entry.parent = ''
   return entry
 }
 
@@ -233,7 +235,7 @@ function forkCut(events) {
 
 /** Parse one durable log file into its header and its events. */
 function parseLog(text) {
-  const header = { id: '', cwd: '', createdAt: 0 }
+  const header = { id: '', cwd: '', createdAt: 0, parent: '', origin: '' }
   const events = []
   for (const line of text.split('\n')) {
     if (line === '') continue
@@ -247,6 +249,8 @@ function parseLog(text) {
       if (typeof parsed.id === 'string') header.id = parsed.id
       if (typeof parsed.cwd === 'string') header.cwd = parsed.cwd
       if (typeof parsed.createdAt === 'number') header.createdAt = parsed.createdAt
+      if (typeof parsed.parentSession === 'string') header.parent = parsed.parentSession
+      if (typeof parsed.origin === 'string') header.origin = parsed.origin
       continue
     }
     if (typeof parsed?.type === 'string') events.push(parsed)
@@ -279,8 +283,20 @@ async function foldLogFile(ledger, file) {
   const { header, events } = parseLog(text)
   const sessionId = header.id !== '' ? header.id : path.basename(path.dirname(file)).replace(/^session-/, '')
   const entry = ensureEntry(ledger, sessionId)
-  if (header.cwd !== '') entry.cwd = header.cwd
-  if (header.createdAt !== 0) entry.createdAt = header.createdAt
+  let metaChanged = false
+  if (header.cwd !== '' && header.cwd !== entry.cwd) {
+    entry.cwd = header.cwd
+    metaChanged = true
+  }
+  if (header.createdAt !== 0 && header.createdAt !== entry.createdAt) {
+    entry.createdAt = header.createdAt
+    metaChanged = true
+  }
+  // The lineage link: the session that created this one, if any.
+  if (header.parent !== '' && header.parent !== entry.parent) {
+    entry.parent = header.parent
+    metaChanged = true
+  }
   const cut = forkCut(events)
   const before = entry.lastSeq
   const route = { route: null }
@@ -292,7 +308,7 @@ async function foldLogFile(ledger, file) {
     }
     foldEvent(ledger, sessionId, event, route)
   }
-  return entry.lastSeq !== before
+  return entry.lastSeq !== before || metaChanged
 }
 
 /**
@@ -364,6 +380,12 @@ async function scanLiveSessions(ledger, ctx) {
     if (record?.live !== true) continue
     const sessionId = record.header?.id
     if (typeof sessionId !== 'string') continue
+    const entry = ensureEntry(ledger, sessionId)
+    const parent = record.header?.parentSession
+    if (typeof parent === 'string' && parent !== '' && parent !== entry.parent) {
+      entry.parent = parent
+      changed = true
+    }
     let snapshot
     try {
       snapshot = await query.readSession(sessionId)
@@ -371,7 +393,6 @@ async function scanLiveSessions(ledger, ctx) {
       continue
     }
     const events = Array.isArray(snapshot?.events) ? snapshot.events : []
-    const entry = ensureEntry(ledger, sessionId)
     const before = entry.lastSeq
     const cut = forkCut(events)
     const route = { route: null }
@@ -395,13 +416,13 @@ async function scanLiveSessions(ledger, ctx) {
  * @param {object} prices - the normalized prices.
  * @param {string|null} fromDay - first day of the range, inclusive.
  * @param {string|null} toDay - last day of the range, inclusive.
- * @param {string|null} sessionId - one session to report on, or null for all.
+ * @param {Set<string>|null} ids - the sessions to report on, or null for all.
  * @returns {{models: object[], totals: object[], currency: string, unit: number}} the report.
  */
-function report(ledger, prices, fromDay, toDay, sessionId) {
+function report(ledger, prices, fromDay, toDay, ids) {
   const models = new Map()
   for (const [id, entry] of Object.entries(ledger.sessions)) {
-    if (sessionId !== null && id !== sessionId) continue
+    if (ids !== null && !ids.has(id)) continue
     for (const [day, bucket] of Object.entries(entry.days)) {
       if (fromDay !== null && day < fromDay) continue
       if (toDay !== null && day > toDay) continue
@@ -441,6 +462,38 @@ function report(ledger, prices, fromDay, toDay, sessionId) {
     currency: prices.currency,
     unit: prices.unit,
   }
+}
+
+/**
+ * The family of one session: the session itself plus every session created
+ * under it — its subagents, and their subagents in turn.
+ *
+ * The lineage comes from the `parentSession` link the session header carries;
+ * ordinary forks do not write that link, so a fork is not part of the family.
+ * @param {object} ledger - the durable ledger.
+ * @param {string} sessionId - the root of the family.
+ * @returns {Set<string>} the ids of the root and its descendants.
+ */
+function familyIds(ledger, sessionId) {
+  const children = new Map()
+  for (const [id, entry] of Object.entries(ledger.sessions)) {
+    const parent = entry.parent
+    if (typeof parent !== 'string' || parent === '') continue
+    const list = children.get(parent) ?? []
+    list.push(id)
+    children.set(parent, list)
+  }
+  const ids = new Set([sessionId])
+  const queue = [sessionId]
+  while (queue.length > 0) {
+    const current = queue.pop()
+    for (const child of children.get(current) ?? []) {
+      if (ids.has(child)) continue
+      ids.add(child)
+      queue.push(child)
+    }
+  }
+  return ids
 }
 
 /** Write the ledger to disk atomically. */
@@ -495,6 +548,12 @@ export function apply(ctx) {
   ctx.on('session/event', (session, event) => {
     const sessionId = session?.id
     if (typeof sessionId !== 'string') return
+    const entry = ensureEntry(ledger, sessionId)
+    const parent = session?.header?.parentSession
+    if (typeof parent === 'string' && parent !== '' && parent !== entry.parent) {
+      entry.parent = parent
+      scheduleSave()
+    }
     const route = routes.get(sessionId) ?? { route: null }
     routes.set(sessionId, route)
     foldEvent(ledger, sessionId, event, route)
@@ -546,13 +605,20 @@ export function apply(ctx) {
         if (peer?.principal?.kind !== 'owner') return new Response('forbidden', { status: 403 })
         const url = new URL(request.url)
         const sessionId = url.searchParams.get('id') ?? ''
+        // `scope=tree` widens the report to the session family: the session
+        // itself plus the sessions created under it.
+        const scope = url.searchParams.get('scope') === 'tree' ? 'tree' : 'session'
         const entry = ledger.sessions[sessionId]
         const current = prices()
-        const body = report(ledger, current, null, null, sessionId)
+        const ids = scope === 'tree' ? familyIds(ledger, sessionId) : new Set([sessionId])
+        const body = report(ledger, current, null, null, ids)
         return json({
           sessionId,
+          scope,
           known: entry !== undefined,
           cwd: entry?.cwd ?? '',
+          sessionCount: ids.size,
+          family: [...ids],
           ...body,
           pricesFile: PRICES_FILE,
         })
