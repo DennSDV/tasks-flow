@@ -577,6 +577,100 @@ check('a tool the agent owns itself keeps its full schema, is warned about once,
   }
 })
 
+// 13. A tool whose summary is not computed yet keeps its full description.
+check('applySummaries keeps the full description of a tool whose summary is not computed yet', () => {
+  const original = {
+    name: 'grep',
+    description: 'Search the files for a pattern. The second sentence says more about the tool than the first one.',
+    parameters: { type: 'object', properties: { pattern: { type: 'string', description: 'The pattern' } } },
+  }
+  const shadow = makeShadow(original, original.description)
+  const shadows = new Map([['grep', shadow]])
+  const originals = new Map([['grep', original]])
+  const written = applySummaries(shadows, originals, new Map())
+  assert.equal(written, 1)
+  // The full description, not the truncated first sentence: the mechanical
+  // summary is the floor of a summary the model failed to write, not the
+  // floor of a summary that does not exist yet.
+  assert.equal(shadow.description, original.description)
+  assert.notEqual(shadow.description, fallbackSummary(original.description))
+  // A summary that does exist wins over the description.
+  applySummaries(shadows, originals, new Map([['grep', 'Search the files.']]))
+  assert.equal(shadow.description, 'Search the files.')
+})
+
+// 14. A new tool keeps its full description until the summaries are computed.
+check('a new tool keeps its full description until the summaries are computed, a known tool keeps its summary', async () => {
+  const cachePath = fileURLToPath(new URL('../summaries.json', import.meta.url))
+  const backup = existsSync(cachePath) ? readFileSync(cachePath) : undefined
+  const read = {
+    name: 'read',
+    description: 'Read a file from the disk. The rest of the description is longer than the first sentence.',
+    parameters: { type: 'object', properties: { path: { type: 'string', description: 'The file' } } },
+  }
+  const grep = {
+    name: 'grep',
+    description: 'Search the files for a pattern. The rest of the description is longer than the first sentence.',
+    parameters: { type: 'object', properties: { pattern: { type: 'string', description: 'The pattern' } } },
+  }
+  // The tools the agent sees: the new one appears after the first agent.
+  const visible = [read]
+  // The description every shadow was registered with.
+  const registered = new Map()
+  const makeAgent = () => {
+    const scope = new Map()
+    return {
+      ctx: {
+        tools: {
+          register: (tool) => {
+            registered.set(tool.name, tool.description)
+            scope.set(tool.name, tool)
+            return () => scope.delete(tool.name)
+          },
+        },
+      },
+    }
+  }
+  const listeners = new Map()
+  const ctx = {
+    tools: {
+      getAll: () => visible,
+      get: (name) => visible.find(tool => tool.name === name),
+      register: () => () => {},
+    },
+    logger: { warn: () => {} },
+    systemPrompt: { section: () => undefined, getSectionOrder: () => 0 },
+    effect: (fn) => {
+      const disposer = fn()
+      return typeof disposer === 'function' ? disposer : () => {}
+    },
+    on: (event, handler) => listeners.set(event, handler),
+    get: (name) => (name === 'agents' ? { list: () => [] } : undefined),
+    inject: () => undefined,
+  }
+  try {
+    apply(ctx)
+    const created = listeners.get('agent/created')
+    // The first agent: no summary of the tool set is known yet, so the tool
+    // keeps its full description until the summaries are computed.
+    registered.clear()
+    await created({ agent: makeAgent() })
+    assert.equal(registered.get('read'), read.description)
+    // The summary of the tool set is known now.
+    visible.push(grep)
+    registered.clear()
+    await created({ agent: makeAgent() })
+    // A tool the last snapshot knows keeps that summary.
+    assert.equal(registered.get('read'), 'Read a file from the disk.')
+    // A tool that appeared after the last recompute has no summary yet: it
+    // keeps its full description, so the model knows what it does.
+    assert.equal(registered.get('grep'), grep.description)
+  } finally {
+    if (backup === undefined) rmSync(cachePath, { force: true })
+    else writeFileSync(cachePath, backup)
+  }
+})
+
 let failed = 0
 for (const { name, run } of checks) {
   try {

@@ -12,7 +12,7 @@
  * numbers in the README come from it.
  */
 import fs from 'node:fs';
-import { makeShadow, slimParameters, fallbackSummary } from '../index.js';
+import { makeShadow, slimParameters } from '../index.js';
 
 const dump = process.argv[2];
 const cacheFile = process.argv[3] ?? new URL('../summaries.json', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
@@ -31,7 +31,10 @@ const chars = (tool) => JSON.stringify({
   parameters: tool.parameters ?? {},
 }).length;
 
-const shadows = full.map((tool) => makeShadow(tool, summaries[tool.name] ?? fallbackSummary(tool.description)));
+// A tool whose summary is not computed yet keeps its full description, the
+// same as the plugin shows it: the mechanical summary is only the floor of a
+// summary the model failed to write.
+const shadows = full.map((tool) => makeShadow(tool, summaries[tool.name] ?? tool.description ?? ''));
 const toolDetail = {
   name: 'tool_detail',
   description: 'Read the full description and parameter schema of one tool whose schema this session shows in a compressed form.',

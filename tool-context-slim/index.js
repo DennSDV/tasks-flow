@@ -5,6 +5,10 @@
  * tool plus only the parameter names and types. The full specification of one
  * tool is available on demand through the `tool_detail` tool.
  *
+ * A tool whose summary is not computed yet keeps its full description: the
+ * summaries are computed once per tool-set version, and a new tool must be
+ * usable before that happens.
+ *
  * The compression is not dynamic. It is computed once per tool-set version:
  *   - when an agent is created and the tool set changed since the last run;
  *   - when the user presses "Refresh summaries" in the plugin settings.
@@ -280,6 +284,11 @@ export function makeShadow(tool, summary) {
  * The shadow object is never replaced: the running step captured it by
  * identity, so a changed description or schema is picked up by the next
  * assembly, and the captured definition stays the declared one.
+ *
+ * A tool whose summary is not computed yet keeps its full description. The
+ * mechanical summary is the floor of a summary the model failed to write, not
+ * the floor of a summary that does not exist: a truncated first sentence says
+ * less about a new tool than its description does.
  * @param {Map<string, object>} shadows - the shadows of the agent, by tool name.
  * @param {Map<string, object>} originals - the original definitions, by tool name.
  * @param {Map<string, string>} summaries - the summaries, by tool name.
@@ -290,7 +299,8 @@ export function applySummaries(shadows, originals, summaries) {
   for (const [name, shadow] of shadows) {
     const original = originals.get(name)
     if (original === undefined) continue
-    shadow.description = summaries.get(name) ?? fallbackSummary(original.description)
+    const summary = summaries.get(name)
+    shadow.description = summary === undefined ? (original.description ?? '') : summary
     shadow.parameters = slimParameters(original.parameters)
     written += 1
   }
@@ -452,6 +462,17 @@ export function apply(ctx) {
   }
 
   /**
+   * The summary known for one tool: the one of the last computed snapshot,
+   * when that snapshot has one. A tool it does not know is new and has no
+   * summary yet.
+   * @param {string} name - the name of the tool.
+   * @returns {string|undefined} the known summary, when there is one.
+   */
+  function knownSummary(name) {
+    return state.latest?.summaries.get(name)
+  }
+
+  /**
    * Remove the shadow of one tool: its registration is released, so the
    * inherited definition becomes visible again.
    * @param {object} entry - the agent's entry.
@@ -490,7 +511,11 @@ export function apply(ctx) {
         // A registered shadow is never replaced: the running step captured it.
         if (entry.shadows.has(tool.name)) continue
         const original = entry.originals.get(tool.name) ?? tool
-        const shadow = makeShadow(original, fallbackSummary(original.description))
+        // A tool the last snapshot knows keeps that summary; a tool that has
+        // none yet — a tool that appeared after the last recompute — keeps
+        // its full description until the summaries are computed for the tool
+        // set it belongs to.
+        const shadow = makeShadow(original, knownSummary(tool.name) ?? original.description ?? '')
         let dispose
         try {
           dispose = agent.ctx.tools.register(shadow)

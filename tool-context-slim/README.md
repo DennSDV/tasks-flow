@@ -75,6 +75,7 @@ The summaries are computed **once per tool-set version**, never per step:
 | An agent is created and the tool set changed since the last run | The summaries are computed (or read from the disk cache) and the agent gets the compressed schemas from its first prompt. |
 | The «Обновить сводки» button on the plugin page | The summaries are recomputed and written into the live agents. |
 | A tool was added or removed while agents are live | The live agents keep their old summaries; the plugin page shows a warning until the next recompute. |
+| A tool appeared and has no summary yet | The tool keeps its **full description** until the summaries are recomputed. A truncated first sentence would tell the model less about the new tool than its description does, and the cost is one description — not the whole set. |
 
 Recomputing writes the summaries into the shadow definitions **in place**, so
 the identity of a declared tool never changes and a running step cannot fail
@@ -91,7 +92,11 @@ The new schemas apply from the next step.
    tool-set digest, so a repeated run costs nothing. The file holds the key,
    the summaries, and the sizes before and after.
 4. A tool the model did not describe well falls back to a mechanical summary:
-   the first sentence of its description, capped at 120 characters.
+   the first sentence of its description, capped at 120 characters. That is the
+   floor of a summary the model failed to write. A tool that has no summary at
+   all — a tool that appeared after the last recompute — keeps its full
+   description instead, until the summaries are computed for the tool set it
+   belongs to.
 
 ## The tools of the agent's own scope
 
