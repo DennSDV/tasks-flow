@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Superseded by: [the Tasks Flow identity](2026-12-07-tasks-flow-identity.md) — 插件身份不再带作者缩写：现在是 `@local/dsh-tasks-flow`，行 id `ui-tasks-flow`，服务 `tasksFlow`，席位 `tasks-flow.*`，工具 `tasks_flow_*`，HTTP 前缀 `/api/tasks-flow`，注册表目录 `$DSH_HOME/tasks-flow`。下面的「与上游共存」决策依然成立：看板保留自己的身份。
+
 ## Problem
 
 本仓是上游 `dsh-web` monorepo 的一个分支：它不替换上游看板，而是在上游看板旁边再跑一块自己的看板。上游看板的身份写死在它拥有的每一处表面上：npm 包名 `@linxin666/dsh-client-ui-task-board`、独立安装行 id `ui-task-board`、cordis 服务 `taskBoard`、席位命名空间 `task-board.*`、八个模型可见工具 `task_board_*`、locale 与 settings 命名空间、HTTP 路由前缀 `/api/task-board`、磁盘上的账本目录，以及提示词公告段 `plugin:task-board`。同一个 profile 里复用其中任何一个名字都会与上游包相撞：loader 行 id 活在全局 id 空间里，cordis 服务在一个上下文里只注册一次，两块看板还会争抢同一个账本文件。

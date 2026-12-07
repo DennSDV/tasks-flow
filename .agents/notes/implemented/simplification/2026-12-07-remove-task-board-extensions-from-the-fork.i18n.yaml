@@ -1,5 +1,5 @@
 # Bilingual-pair consistency record (docs/i18n.md): the git blob hash of each
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with git hash-object.
-2026-12-07-remove-task-board-extensions-from-the-fork.md: 051dafe09ca5a07438c21d4d876220410533c082
-2026-12-07-remove-task-board-extensions-from-the-fork.zh.md: af8119ee05ecf760dbbb79343474718d63fd2bc1
+2026-12-07-remove-task-board-extensions-from-the-fork.md: 7b316e6b7f3f85bbb3a8198d9d22357cc219d75f
+2026-12-07-remove-task-board-extensions-from-the-fork.zh.md: 065bd5048096b3d5dc681dc8ee2959ec6c155b8b

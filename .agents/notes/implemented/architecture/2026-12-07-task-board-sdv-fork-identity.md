@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Superseded by: [the Tasks Flow identity](2026-12-07-tasks-flow-identity.md) — the fork's own identity no longer carries the author's initials; the plugin is now `@local/dsh-tasks-flow` with the loader row id `ui-tasks-flow`, the service `tasksFlow`, the seats `tasks-flow.*`, the tools `tasks_flow_*`, the HTTP prefix `/api/tasks-flow`, and the registry directory `$DSH_HOME/tasks-flow`. The coexistence decision below still stands: the board keeps a separate identity from the upstream board.
+
 ## Problem
 
 This repository is a fork of the upstream `dsh-web` monorepo that ships a second task board alongside the upstream one instead of replacing it. The upstream board's identity is baked into every surface it owns: the npm package name `@linxin666/dsh-client-ui-task-board`, the standalone loader row id `ui-task-board`, the cordis service `taskBoard`, the seat namespace `task-board.*`, the eight model-facing tools `task_board_*`, the locale and settings namespaces, the HTTP route prefix `/api/task-board`, the on-disk ledger directory, and the prompt section `plugin:task-board`. Reusing any of those names in one profile would collide with the upstream package: loader row ids live in a global id space, cordis services are single-instance per context, and a second board would fight the first over the same ledger file.

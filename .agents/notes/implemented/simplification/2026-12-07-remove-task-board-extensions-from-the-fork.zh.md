@@ -14,7 +14,7 @@ Status: implemented
 - **聚合不再挂载也不再依赖它们。** `packages/dsh-web-all/aggregate.yml` 去掉它们的 `patchFrom` 条目、`deps` 条目与 `familyIds:` 覆盖；`node scripts/aggregate.mjs` 从该清单重新生成聚合的 patch 行、`dependencies`、退役插件登记与 shell 元数据。于是聚合在本家族里只发布看板本身。
 - **`task-board-github` 家族保留 tombstone 并新增退役登记。** 子路径导出 `@linxin666/dsh-web-all/task-board-github` 继续可解析，`shellNotes` 条目继续留着，于是删除之前写下的 profile 仍能解析该行名，而不是在 import 阶段报错。该家族在 `retiredPlugins:` 里以真实包名 `@linxin666/dsh-client-ui-task-board-github` 登记，于是壳把指向该包名的残留行当作静默 no-op：不 import、不记 degraded。另外三个家族从来没有子路径 tombstone（它们一直是直挂行），因此也不需要。
 - **每处指向被删包的引用一并消失。** `packages/dsh-i18n` 里的 ru 字典 `task-board-github.ts`、`task-board-ssh.ts`、`task-board-team.ts` 及其命名空间键删除；设置桥白名单失去三个扩展命名空间及其别名；`scripts/i18n-audit.mjs` 不再审计这四个包；`scripts/sync-shared.mjs` 不再向它们复制 shared 模块；覆盖率基线与测试分片权重表失去对应条目；根 README 对、`docs/architecture.md` 与 `docs/publish-prep.md` 失去相应行。
-- **看板保留提供方契约。** 四个席位 `task-board-sdv.detail.section`、`task-board-sdv.settings.section`、`task-board-sdv.card.decoration` 与 `task-board-sdv.compose.section` 照旧，shared 的扩展工具指引带也照旧。未来的扩展挂到 `taskBoardSdv` 与这些席位上；它到来时看板这边什么都不用改。
+- **看板保留提供方契约。** 四个席位 `tasks-flow.detail.section`、`tasks-flow.settings.section`、`tasks-flow.card.decoration` 与 `tasks-flow.compose.section` 照旧，shared 的扩展工具指引带也照旧。未来的扩展挂到 `tasksFlow` 与这些席位上；它到来时看板这边什么都不用改。
 
 ## Alternatives considered
 
