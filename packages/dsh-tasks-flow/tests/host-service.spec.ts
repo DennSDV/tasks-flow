@@ -7,7 +7,7 @@ import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService, installStreamErrorGuards, safeConsoleError } from '../src/host-service.ts'
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
-import { createTask, EXECUTION_HISTORY_LIMIT, startExecution, withSchedule } from '../src/core/tasks.ts'
+import { createTask, EXECUTION_HISTORY_LIMIT, startExecution, withSchedule, type TaskRecord } from '../src/core/tasks.ts'
 import { LEGACY_AGENT_TEAMS_REASON } from '../src/core/subtask.ts'
 import { fixtureWorkspaces } from './workspace-fixture.ts'
 
@@ -767,7 +767,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
       ledger: new HostTaskLedger(root()),
       power: new PowerInhibitor({ platform: 'linux' }),
     })
-    service.power.updateReasons({ runningSessions: 0, armedSchedules: 0, sessionStateKnown: true })
+    service.power.updateReasons({ runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true })
     service.setConfiguration(false, true)
     service.setConfiguration(true, true)
     expect(service.power.snapshot().sessionStateKnown).toBe(false)
@@ -1078,15 +1078,17 @@ describe('TasksFlowHostService poll heartbeat', () => {
   })
 
   it('pushes an SSE frame when the running-session count changes', async () => {
-    let items: Array<{ sessionId: string; running: boolean }> = []
+    let items: Array<{ sessionId: string; running: boolean }> = [{ sessionId: 'session-a', running: false }]
     const { gateway } = makeGateway(request => {
       if (request.namespace !== 'session' || request.method !== 'list') throw new Error('unexpected gateway call')
       return { items }
     })
-    // Given a board that is watching a card, so it does poll
+    // Given a board that is watching a card, so it does poll, and a card run
+    // that owns a session of its own
     const ledger = new HostTaskLedger(root())
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
-    ledger.applyRequest('move', { kind: 'move', taskId: 'task-a', status: 'running' })
+    ledger.saveTaskRecord(startExecution(ledger.getTask('task-a') as TaskRecord, NOW, 'exec-1').task)
+    ledger.attachSession('task-a', 'exec-1', 'session-a')
     const service = new TasksFlowHostService(gateway, {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),
@@ -1100,6 +1102,33 @@ describe('TasksFlowHostService poll heartbeat', () => {
     items = [{ sessionId: 'session-a', running: true }]
     await poll.pollSessions()
     expect(pushes).toBe(before + 1)
+    service.dispose()
+  })
+
+  it('operator whose roster holds a foreign session sees it counted as no running work of its own', async () => {
+    // Given a board that is watching a card of its own
+    let items: Array<{ sessionId: string; running: boolean }> = []
+    const { gateway } = makeGateway(request => {
+      if (request.namespace !== 'session' || request.method !== 'list') throw new Error('unexpected gateway call')
+      return { items }
+    })
+    const ledger = new HostTaskLedger(root())
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('move', { kind: 'move', taskId: 'task-a', status: 'running' })
+    const service = new TasksFlowHostService(gateway, {
+      ledger,
+      power: new PowerInhibitor({ platform: 'linux' }),
+    })
+    const poll = service as unknown as { pollSessions(): Promise<void> }
+    await poll.pollSessions()
+
+    // When a session of another board — or of the operator's own conversation —
+    // shows up in the roster
+    items = [{ sessionId: 'session-foreign', running: true }]
+    await poll.pollSessions()
+
+    // Then it never becomes a hold reason of this board
+    expect(service.power.snapshot().runningTasks).toBe(0)
     service.dispose()
   })
 

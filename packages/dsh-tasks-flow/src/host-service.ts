@@ -4,7 +4,7 @@ import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from '.
 import { DEFAULT_SESSION_POLL_SECONDS, normalizeSessionPollSeconds, sessionPollMs } from './core/poll-cadence.ts'
 import { newestSettledSessionId, reusableSessionId } from './core/session-reuse.ts'
 import { LaunchAdmissionQueue, type QueuedLaunch } from './host/launch-admission.ts'
-import { HostTaskLedger, type OpenedRun, type OpenExecutionReference } from './host-ledger.ts'
+import { HostTaskLedger, type LedgerRuntimeView, type OpenedRun, type OpenExecutionReference } from './host-ledger.ts'
 import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
 import { LIANGSHEN_PRESET_ID } from './core/subtask.ts'
 import { workspaceOwningSession } from './core/workspace-target.ts'
@@ -54,6 +54,46 @@ const UNREADABLE_SETTLE_POLLS = 24
  * interrupted-start recovery.
  */
 const ABANDONED_LAUNCH_REASON = 'host stopped before this execution started'
+
+/**
+ * The board's own running sessions.
+ *
+ * The roster knows every session the host runs — this board's card runs, the
+ * operator's own conversation, another board's cards. Only the sessions this
+ * board opened are its business: the idle-sleep hold is this board's own
+ * promise about its own work, so counting foreign sessions would hold the
+ * machine awake for a product this board does not own.
+ *
+ * @param view - the board's own runtime view.
+ * @param items - the host roster's session summaries.
+ * @returns how many of the board's own sessions are running right now.
+ */
+function ownRunningSessions(view: LedgerRuntimeView, items: readonly SessionSummary[]): number {
+  const own = new Set<string>(view.openSessionIds)
+  if (own.size === 0) return 0
+  let count = 0
+  for (const item of items) {
+    if (!item.running) continue
+    if (own.has(String(item.sessionId))) count += 1
+  }
+  return count
+}
+
+/**
+ * The board's own launches that have not attached a session yet: a run that
+ * is admitted, launched or prompted is work in flight even before its
+ * session exists, and the machine must not sleep through it.
+ *
+ * @param view - the board's own runtime view.
+ * @returns how many of the board's launches are still without a session.
+ */
+function ownPendingLaunches(view: LedgerRuntimeView): number {
+  let count = 0
+  for (const execution of view.openExecutions) {
+    if (execution.sessionId === undefined) count += 1
+  }
+  return count
+}
 
 /**
  * Why a rework could not launch: it redoes work in the card's own
@@ -256,6 +296,24 @@ export class TasksFlowHostService {
    */
   private readonly unreadablePolls = new Map<string, number>()
   private preventIdleSleep = false
+  /**
+   * Whether the board still owes itself a roster reading.
+   *
+   * A board that was switched off cannot trust its own running state when it
+   * comes back: it may have missed a settle while it was away, so the first
+   * reading after a resume is what confirms it again. Until that reading
+   * lands, the board keeps its hold and says that its own state is unknown,
+   * instead of releasing on a gap.
+   */
+  private awaitingRoster = false
+  /**
+   * Whether the last roster reading succeeded.
+   *
+   * The roster is how the board confirms the state of its own sessions, so an
+   * unreadable roster leaves the board unable to confirm its own work: it
+   * keeps the hold rather than releasing on a missing reading.
+   */
+  private rosterKnown = false
   /** Live reader of the host model catalog; frozen per run group. */
   private readonly modelCatalog: () => Promise<ModelCatalogView | undefined>
   private readonly timers: HostTimerFace
@@ -485,9 +543,16 @@ export class TasksFlowHostService {
       this.schedulePoll()
     }
     if (resumed) {
-      const current = this.power.snapshot()
+      const view = this.ledger.runtimeView()
+      // The board has just come back: it owes itself a roster reading before
+      // it trusts its own running state again.
+      this.awaitingRoster = true
+      this.rosterKnown = false
       this.power.updateReasons({
-        runningSessions: current.runningSessions,
+        // The board has just come back: it cannot yet confirm its own running
+        // state, so it holds and says so rather than releasing on a gap.
+        runningTasks: 0,
+        pendingLaunches: ownPendingLaunches(view),
         armedSchedules: this.armedSchedules(),
         sessionStateKnown: false,
       })
@@ -938,17 +1003,23 @@ export class TasksFlowHostService {
       // switched off, and re-reads the roster while a card sits in the running
       // column. With neither, the poll is a no-op.
       if (runtime.openExecutions.length === 0 && runtime.armedSchedules === 0) return true
-    } else if (!runtime.needsSessionState) {
-      // Idle board: nothing to reconcile and nothing to count. Keep the last
-      // power reading (a stale count only delays the release of the idle-sleep
-      // assertion, never starts one) and stand down.
+    } else if (!runtime.needsSessionState && !this.awaitingRoster) {
+      // Idle board: nothing to reconcile, nothing to count, and its own state
+      // is already confirmed. Keep the last power reading (a stale count only
+      // delays the release of the idle-sleep assertion, never starts one) and
+      // stand down.
       return true
     }
     const running = await this.runner.listRunning()
     const previous = this.power.snapshot()
     if (!running.known) {
+      this.rosterKnown = false
       this.power.updateReasons({
-        runningSessions: previous.runningSessions,
+        // The roster could not be read, so the board cannot prove that none of
+        // its own work is running: it keeps the hold and says so, instead of
+        // releasing on a missing reading.
+        runningTasks: previous.runningTasks,
+        pendingLaunches: ownPendingLaunches(runtime),
         armedSchedules: runtime.armedSchedules,
         sessionStateKnown: false,
       })
@@ -963,8 +1034,14 @@ export class TasksFlowHostService {
     // Read after the RPC so executions attached while it was in flight are
     // included in this pass, matching the former full-state snapshot timing.
     const current = this.ledger.runtimeView()
+    this.rosterKnown = true
+    this.awaitingRoster = false
     this.power.updateReasons({
-      runningSessions: running.count,
+      // Only the board's own sessions count. The roster also holds the
+      // operator's own conversations and other boards' card runs; those are
+      // not this board's business and must not keep its hold up.
+      runningTasks: ownRunningSessions(current, running.items),
+      pendingLaunches: ownPendingLaunches(current),
       armedSchedules: current.armedSchedules,
       sessionStateKnown: true,
     })
@@ -1392,12 +1469,37 @@ export class TasksFlowHostService {
 
   private syncPowerReasons(): void {
     const current = this.power.snapshot()
+    const view = this.ledger.runtimeView()
     this.power.updateReasons({
-      runningSessions: current.runningSessions,
+      // The roster-derived count belongs to the board's own sessions only. An
+      // idle board owns no session at all, so its own running count is zero
+      // and its own state is known — the hold is released instead of being
+      // kept alive by a stale reading.
+      runningTasks: view.needsSessionState ? current.runningTasks : 0,
+      pendingLaunches: ownPendingLaunches(view),
       armedSchedules: this.armedSchedules(),
-      sessionStateKnown: current.sessionStateKnown,
+      sessionStateKnown: this.ownStateKnown(view),
     })
     this.power.setEnabled(this.active && this.preventIdleSleep)
+  }
+
+  /**
+   * Whether the board can confirm the state of its own work.
+   *
+   * The board's own ledger is authoritative for its own cards: a board with no
+   * card in the running column and no open execution owns no work in flight,
+   * so it knows that without asking the roster. A board that DOES have work in
+   * flight needs the roster to confirm that its own sessions are still
+   * running, and a board that just came back owes itself that reading before
+   * it trusts anything it missed while it was away.
+   *
+   * @param view - the board's own runtime view.
+   * @returns whether the board's own running state is confirmed.
+   */
+  private ownStateKnown(view: LedgerRuntimeView): boolean {
+    if (this.awaitingRoster) return false
+    if (!view.needsSessionState) return true
+    return this.rosterKnown
   }
 
   private emit(): void {

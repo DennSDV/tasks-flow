@@ -665,8 +665,12 @@ export function TasksFlowSettingsCard(props: TasksFlowSettingsCardProps) {
           <dd className={settingsCss.powerValue}>{power?.platform ?? t('settings.powerUnknown')}</dd>
           <dt className={settingsCss.powerTerm}>{t('settings.powerPhase')}</dt>
           <dd className={settingsCss.powerValue}>{power?.phase ?? t('settings.powerUnknown')}</dd>
+          <dt className={settingsCss.powerTerm}>{t('settings.powerHolder')}</dt>
+          <dd className={settingsCss.powerValue}>{power?.holder ?? t('settings.powerUnknown')}</dd>
           <dt className={settingsCss.powerTerm}>{t('settings.powerRunning')}</dt>
-          <dd className={settingsCss.powerValue}>{String(power?.runningSessions ?? 0)}</dd>
+          <dd className={settingsCss.powerValue}>{String(power?.runningTasks ?? 0)}</dd>
+          <dt className={settingsCss.powerTerm}>{t('settings.powerPending')}</dt>
+          <dd className={settingsCss.powerValue}>{String(power?.pendingLaunches ?? 0)}</dd>
           <dt className={settingsCss.powerTerm}>{t('settings.powerSchedules')}</dt>
           <dd className={settingsCss.powerValue}>{String(power?.armedSchedules ?? 0)}</dd>
         </dl>

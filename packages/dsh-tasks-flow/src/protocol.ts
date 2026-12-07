@@ -63,8 +63,15 @@ export interface TasksFlowPowerSnapshot {
   platform: string
   phase: PowerPhase
   enabled: boolean
-  runningSessions: number
+  /** Identity of the board that owns this hold. */
+  holder: string
+  /** The board's own card runs that own a live session right now. */
+  runningTasks: number
+  /** The board's own launches that have not attached a session yet. */
+  pendingLaunches: number
+  /** The board's own armed schedules. */
   armedSchedules: number
+  /** Whether the board could confirm its own running state. */
   sessionStateKnown: boolean
   lastError?: string
 }

@@ -50,7 +50,7 @@
 - **Host 调度器**：5 段 cron 支持 `*`、`*/n`、范围、逗号列表和周日 `0/7`。每条规则携带自己的 IANA 时区（默认跟随 Host 时区），日期/星期遵循 Vixie 语义：两个字段都受限时为 OR，其余组合为 AND。夏令时切换处的墙上时间空洞会被跳过，重复出现的歧义时刻只触发一次并取更早者。规则有两种计划：循环 cron（可设次数上限，支持不限、1、2 或任意正整数）或在未来某一时刻只执行一次的单次计划；Host 只统计它真正开启的执行，达到上限或单次已执行的规则会在账本里自行停止，而不是等被执行的工作去关掉它。
 - **确定性恢复**：已有 session id 的 running execution 在重启后继续观察；没有 session id 的启动中断会取消且不会重发。
 - **实时同步**：变更返回完整 revision snapshot；SSE 只提示 revision、scheduler 与 power 变化。镜像的重读入口共有五个：变更帧（revision 前进）、连接建立或重建（`EventSource.onopen`）、页面恢复可见、流报错（`EventSource.onerror`，按 `STREAM_ERROR_NOTIFY_MS` 节流）、以及镜像里仍有未结算执行时的一次有界校验读取（`src/client/pending-verify.ts`，`PENDING_VERIFICATION_MS` 15 秒，最后一条执行结算即停止）。连接可以保持打开却不再投递，此时既没有 `onerror` 也没有帧，所以帧无法从浏览器侧被验证。无未结算执行的空闲看板零读取。
-- **可选空闲睡眠保护**：默认关闭；开启后覆盖全部运行中的 DSH 会话、已启用且未归档的任务计划和未知会话状态。
+- **可选空闲睡眠保护**：默认关闭；开启后只为本看板自己的工作持锁——本看板运行中的卡片执行、本看板尚未挂上 session 的启动、本看板已启用且未归档的计划，以及本看板自己的未知会话状态。别的看板的会话或操作者自己的对话永远不会撑起本看板的持锁。
 - **系统提示词注入**：Host 通过 `SystemPrompt.section` 注册 order 205 的 `plugin:tasks-flow` 段；任务看板设置可单独关闭声明而不关闭看板。该提示也会提醒 agent 在最终回复前收尾可见的 `todo_write` 计划列表。
 - **Agent 工具**：每个会话都可使用八个面向模型的工具（`tasks_flow_list`、`tasks_flow_get`、`tasks_flow_create`、`tasks_flow_update`、`tasks_flow_set_parent`、`tasks_flow_run`、`tasks_flow_manage`、`tasks_flow_schedule`），它们驱动与浏览器完全相同的 Host 账本，因此 agent 可以在对话里列出看板、创建子任务、关联或解除关联、执行一张卡片、把卡片移到任意列（含不经执行直接声明完成、失败或进行中）、归档/恢复/删除卡片、对看板已无法观察的卡片强制结算，以及为卡片配置 cron 计划。
 - **Host 之外完成的执行结果（issue #1826）**：不由本 Host 执行的工作——例如在 DSH 之外用各自模型工作的 Codex、Claude Code——可以登记成一次真实执行，而不是只改一列。`tasks_flow_manage(action: 'record-external-outcome', result: 'succeeded'|'failed', initiatedBy: <完成者>)` 会追加一条 execution 记录，带上判定、完成者与可选摘要；终态列由这条记录推导，与 Host 结算走同一条规则（`core/tasks.ts` 的 `settledStatus`）。该记录带 `external` 标记、永远不带 session，并在卡片仍有未结算 execution 时被拒绝（本 Host 正在执行时它才是唯一权威），归档卡片同样拒绝。`running` 与 `cancelled` 不能这样登记：它们只属于 Host。手工 `move-done`/`move-failed` 仍然可用，也仍然只写列——区别在于这一条会留下记录，因此列与执行历史永远不会脱节。
@@ -121,7 +121,7 @@ dsh plugin --profile web add link:<绝对路径>/packages/dsh-tasks-flow
 | --- | --- | --- |
 | `enabled` | `true` | 启用 Host 服务与浏览器看板。 |
 | `announceToAgent` | `false` | 按需开启：开启后向 agent 系统提示加入任务看板说明。 |
-| `preventIdleSleep` | `false` | 存在运行中的 DSH 会话、已启用计划或未知会话状态时，持有一个系统空闲睡眠断言。 |
+| `preventIdleSleep` | `false` | 本看板有自己的理由时持有一个系统空闲睡眠断言：本看板运行中的卡片执行、本看板尚未挂上 session 的启动、本看板已启用的计划，或本看板自己的未知会话状态。别的看板的工作不会成为本看板的理由。 |
 | `trustedProxyHosts` | `[]` | 仅通过已认证 loopback 反向代理路径接受的规范 `host[:port]` authority 白名单。 |
 | `proxyTokenEnv` | `DSH_TASKS_FLOW_PROXY_TOKEN` | 保存反向代理 token 的环境变量名；token 本身不会写入插件配置。 |
 | `trustForwardedProxy` | `false` | 放行落在本机回环上游的被转发请求——也就是你自己的反向代理或隧道拨 `127.0.0.1:<端口>` 时产生的形态——且仍以浏览器同源标记为前提。关闭时一切被转发请求都判为远程（issue #1906）；开启后显式 `sec-fetch-site: cross-site` 标记照旧拒绝，上面那条 token 白名单反代路径不变。volatile：每次请求实时读取，改动无需重启即对下一次请求生效。 |
@@ -144,6 +144,8 @@ dsh plugin --profile web add link:<绝对路径>/packages/dsh-tasks-flow
 另一种形态是运维自己的隧道或反向代理转发到本机的请求。打开 `trustForwardedProxy` 后，携带转发头且落在回环上游（回环套接字与回环 Host）的请求仅凭浏览器同源标记即可通过；显式 `sec-fetch-site: cross-site` 标记照旧拒绝，经并非拨向本机的代理而来的请求仍判为远程。该开关是 volatile、按请求读取，改动对下一次请求生效；只有你自己运行那一跳时才打开它，因为不归你控制的代理可以替你伪造这些标记。
 
 macOS 后端启动 `/usr/bin/caffeinate -i -w <host-pid>`，绝不请求 `-d`。Windows 后端从 `SystemRoot` 启动绝对路径的 Windows PowerShell，固定 helper 只请求 `ES_CONTINUOUS | ES_SYSTEM_REQUIRED`；不请求 `ES_DISPLAY_REQUIRED`，不修改电源计划，也不需要管理员权限。Linux 后端只从 `/usr/bin/systemd-inhibit` 或 `/bin/systemd-inhibit` 启动 systemd-logind `idle` block inhibitor，不请求 `sleep`、`handle-lid-switch` 或显示器/屏保 inhibitor；没有 systemd-logind 时显示 `unsupported` 或可见错误，不启动桌面环境专用替代命令。其他平台报告 `unsupported`。
+
+持锁本身属于看板：它保有自己的计数器、自己的理由标签和自己的生命周期日志，并在每条日志行和 OS 层锁描述里写明自己的持有者身份（`tasks-flow`）。关掉一块看板的持锁不会释放另一块的持锁，两块看板的理由也从不互相派生。操作系统层的断言按其本质是整机范围的：`systemd-inhibit`、`caffeinate` 与 `SetThreadExecutionState` 都让整台机器保持唤醒，因此另一块有自己理由的看板会在同一时间持住同一台机器。这是平台属性，不是两块看板之间共享的计数器。
 
 ## 数据存储与迁移
 
@@ -202,6 +204,7 @@ pnpm --filter @local/dsh-tasks-flow build
 - 有限次规则按调度器真正开启的执行计数，手动执行绝不消耗定时预算。任何会话存在之前就启动失败的那次会退回次数，规则因此保留下一次出现；而确实已到达会话的运行即使随后失败也计数。
 - DST 采用 Host 本地墙上时钟语义：春季跳时中不存在的分钟会跳过，秋季回拨中重复的分钟不会执行第二次。
 - 电源保护只阻止空闲系统睡眠，明确允许显示器睡眠与锁屏。
+- 持锁属于看板自己，操作系统的断言却是整机范围的：`systemd-inhibit`、`caffeinate` 与 `SetThreadExecutionState` 让整台机器保持唤醒。因此同一台机器上的两块看板会在同一时间各持各的理由持住同一台机器，并各自在日志里写明自己的持有者身份。这是平台属性，不是共享的计数器：两块看板的理由都从不读取对方，也从不被对方清空。
 - 合盖、手动睡眠、休眠、关机、低电量强制睡眠和企业电源策略不在保证范围内。
 - 插件不创建唤醒定时器，也不能唤醒已经睡眠的机器。
 - Linux 需要 systemd-logind 及允许当前用户取得 idle block lock 的策略；容器、WSL、无 system bus 或非 systemd 系统可能显示 `unsupported` 或 `error`。桌面环境是否把 logind idle lock 与显示器空闲联动属于其自身策略，插件不请求屏保或显示器 inhibitor。

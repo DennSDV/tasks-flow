@@ -288,7 +288,8 @@ function boardView(snapshot: TasksFlowSnapshot, maxSubtaskDepth: number): Record
     ...(snapshot.scheduler.error === undefined ? {} : { schedulerError: snapshot.scheduler.error }),
     maxSubtaskDepth,
     sessionDefaultPermission: snapshot.sessionDefaultPermission ?? DEFAULT_SESSION_PERMISSION,
-    runningSessions: snapshot.power.runningSessions,
+    runningTasks: snapshot.power.runningTasks,
+    pendingLaunches: snapshot.power.pendingLaunches,
     armedSchedules: snapshot.power.armedSchedules,
     counts,
   }

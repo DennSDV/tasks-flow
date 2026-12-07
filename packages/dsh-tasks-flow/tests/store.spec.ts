@@ -36,26 +36,36 @@ function sampleLedger() {
 }
 
 describe('LocalStorageTaskStore', () => {
-  it('owns a browser-storage key of its own (never another board key)', () => {
-    // One browser origin, one localStorage namespace: a shared key would make
-    // the two boards overwrite each other's task document and import each
-    // other's cards into their own ledgers.
+  it('operator with two boards on one origin sees the browser storage key of this board alone', () => {
+    // Given one browser origin that may serve two boards at once
+    // When the board asks for its storage key
+    // Then the key is namespaced: a shared key would make the two boards
+    // overwrite each other's task document and import each other's cards
     expect(DEFAULT_STORAGE_KEY).not.toBe('dsh.taskFlow.v1')
     expect(DEFAULT_STORAGE_KEY).toBe('dsh.tasksFlow.v1')
   })
 
-  it('round-trips a ledger through storage', () => {
+  it('operator saving a ledger sees it round-trip through storage', () => {
+    // Given a browser storage the board can write to
     const storage = new FakeStorage()
     const store = new LocalStorageTaskStore('k', storage)
+
+    // When the board saves its ledger and reads it back
+    // Then the document comes back unchanged
     expect(store.load()).toEqual([])
     store.save(sampleLedger())
     expect(store.load()).toEqual(sampleLedger())
   })
 
-  it('persists under the configured key with a JSON document', () => {
+  it('operator saving a ledger sees it stored under the configured key as a JSON document', () => {
+    // Given a browser storage the board can write to
     const storage = new FakeStorage()
     const store = new LocalStorageTaskStore('dsh.tasksFlow.v1', storage)
+
+    // When the board saves its ledger
     store.save(sampleLedger())
+
+    // Then the document sits under the configured key as JSON
     expect(storage.getItem('dsh.tasksFlow.v1')).toBe(JSON.stringify(sampleLedger()))
   })
 

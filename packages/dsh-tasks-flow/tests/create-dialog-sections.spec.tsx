@@ -51,7 +51,7 @@ function renderModal(initialTask?: TaskRecord): HTMLElement {
     host: {
       revision: 1,
       scheduler: { timeZone: 'UTC' },
-      power: { platform: 'linux', phase: 'unsupported', enabled: false, runningSessions: 0, armedSchedules: 0, sessionStateKnown: true },
+      power: { platform: 'linux', phase: 'unsupported', enabled: false, holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true },
     },
   }
   const controller = {

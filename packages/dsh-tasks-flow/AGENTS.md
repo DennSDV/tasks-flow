@@ -81,7 +81,9 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## 电源保护
 
-- `preventIdleSleep` 默认 `false`。开启后，全部 DSH running session、任一已启用 cron 或未知 session 状态都构成持锁理由；仅在已确认无运行会话且无计划时释放。
+- `preventIdleSleep` 默认 `false`。开启后，**只有本看板自己的理由**构成持锁：本看板自己开出的、名义册确认仍在运行的会话（`runningTasks`，只认本看板未结算 execution 上挂着的 session id，绝不认别的看板的会话或操作者自己的对话）、本看板尚未挂上 session 的启动（`pendingLaunches`）、本看板已启用且未归档的计划（`armedSchedules`），以及本看板自己的未知状态（`sessionStateKnown=false`：名册读不到、或看板刚恢复还没重新读名册）。理由不足即释放；理由不足时「未知」本身也是一条理由，看板宁可继续持锁也不在缺口上释放。
+- 每块看板有自己的 `PowerInhibitor` 实例、自己的计数器、自己的理由标签与自己的日志行；持有者身份固定为 `tasks-flow`（`DEFAULT_POWER_HOLDER`），写进每条 acquired/released/failed 日志行和 Linux `systemd-inhibit` 的 `--who`/`--why` 描述。`updateReasons` 与 `release` 只动本实例的状态，绝不清空也不依赖别的看板的持锁。
+- 操作系统层的断言按平台本质是整机范围的（`systemd-inhibit` 的 idle block、`caffeinate -i`、`SetThreadExecutionState`）：同一台机器上的两块看板会同时持住同一台机器，各自为自己的理由持锁。这是平台限制，不是缺陷，也不因此引入共享计数器。
 - macOS 只允许 `/usr/bin/caffeinate -i -w <pid>`；Windows 只允许从 `SystemRoot` 解析的 Windows PowerShell 固定 helper 和 `ES_CONTINUOUS | ES_SYSTEM_REQUIRED`。Linux 只允许绝对路径 `systemd-inhibit` 的 `idle`/`block` lock，不得请求 `sleep`、显示器或 lid-switch inhibitor。
 - helper 必须 `shell: false`、固定参数、不依赖 PATH、失败有界退避，并在设置关闭、插件卸载和 Host 退出时清理；不得修改电源计划或要求管理员权限。无 systemd-logind 的 Linux 和其他平台只报 `unsupported` 或可见错误。
 

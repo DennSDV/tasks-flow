@@ -115,7 +115,7 @@ describe('controller claim initiator (issue #6)', () => {
     const snapshot = (revision: number, tasks: readonly TaskRecord[]): TasksFlowSnapshot => ({
       schemaVersion: 7, revision, tasks: [...tasks],
       scheduler: { timeZone: 'UTC', ledgerId: 'ledger-a' },
-      power: { platform: 'linux', phase: 'unsupported', enabled: false, runningSessions: 0, armedSchedules: 0, sessionStateKnown: true },
+      power: { platform: 'linux', phase: 'unsupported', enabled: false, holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true },
     })
     const transport: TasksFlowTransport = {
       bootstrap: async () => snapshot(1, [initial]),

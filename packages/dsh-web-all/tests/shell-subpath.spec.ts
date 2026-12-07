@@ -91,9 +91,12 @@ describe('family rows and their subpath tombstones', () => {
     expect(rows.find(row => row.id === 'web-ui-tasks-flow')?.name).toBe('@local/dsh-tasks-flow')
   })
 
-  it('the tasks-flow board owns its aggregate row id instead of the upstream board\'s', () => {
-    // Row ids live in the loader's global id space: one id mounts one plugin,
-    // the later row wins silently. The upstream aggregate publishes
+  it('operator installing the aggregate sees the tasks-flow board own its row id instead of the upstream board\'s', () => {
+    // Given an aggregate that publishes one loader row per board
+    // When the operator installs this aggregate beside the upstream one
+    // Then this board owns its own row id and the upstream one is gone:
+    // row ids live in the loader's global id space, one id mounts one plugin
+    // and the later row wins silently. The upstream aggregate publishes
     // `web-ui-task-board` for the upstream board, so this aggregate must mount
     // its own board under its own id — otherwise installing both aggregates
     // drops one of the two boards from the plugin list without an error.

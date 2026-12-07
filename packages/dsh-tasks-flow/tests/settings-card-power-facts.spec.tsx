@@ -36,7 +36,9 @@ function powerFrame(overrides: Partial<TasksFlowPowerSnapshot> = {}): { power: T
       platform: 'darwin',
       phase: 'active',
       enabled: true,
-      runningSessions: 2,
+      holder: 'tasks-flow',
+      runningTasks: 2,
+      pendingLaunches: 1,
       armedSchedules: 1,
       sessionStateKnown: true,
       ...overrides,
@@ -45,22 +47,24 @@ function powerFrame(overrides: Partial<TasksFlowPowerSnapshot> = {}): { power: T
 }
 
 describe('tasks-flow settings card power facts', () => {
-  it('operator opening the card before any host frame reads four labelled rows of fallbacks', () => {
+  it('operator opening the card before any host frame reads six labelled rows of fallbacks', () => {
     // Given the settings card expanded while the host has pushed no power frame
     const container = render(cardProps())
     act(() => { header(container, zh['settings.title']).click() })
 
     // When the operator reads the power block
-    // Then the four terms label four values and each value still holds the
+    // Then the six terms label six values and each value still holds the
     // card's fallback for a host that has not spoken yet, so the block reads as
     // labelled facts instead of one run-on sentence
     expect(powerRows(container)).toEqual([
       [zh['settings.powerPlatform'], zh['settings.powerUnknown']],
       [zh['settings.powerPhase'], zh['settings.powerUnknown']],
+      [zh['settings.powerHolder'], zh['settings.powerUnknown']],
       [zh['settings.powerRunning'], '0'],
+      [zh['settings.powerPending'], '0'],
       [zh['settings.powerSchedules'], '0'],
     ])
-    expect(container.querySelector('dl')?.children).toHaveLength(8)
+    expect(container.querySelector('dl')?.children).toHaveLength(12)
   })
 
   it('operator reading the card after a host power frame sees the pushed facts in the rows', () => {
@@ -71,12 +75,14 @@ describe('tasks-flow settings card power facts', () => {
     deliverFrame(powerFrame())
     act(() => { header(container, zh['settings.title']).click() })
 
-    // Then the rows hold the platform, phase, running session count and armed
-    // schedule count that frame carried, in that order
+    // Then the rows hold the platform, phase, holder, the board's own running
+    // and pending counts and its armed schedule count, in that order
     expect(powerRows(container)).toEqual([
       [zh['settings.powerPlatform'], 'darwin'],
       [zh['settings.powerPhase'], 'active'],
+      [zh['settings.powerHolder'], 'tasks-flow'],
       [zh['settings.powerRunning'], '2'],
+      [zh['settings.powerPending'], '1'],
       [zh['settings.powerSchedules'], '1'],
     ])
 

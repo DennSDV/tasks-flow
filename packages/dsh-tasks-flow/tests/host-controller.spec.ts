@@ -12,7 +12,7 @@ function snapshot(revision: number, tasks: TaskRecord[] = [], ledgerId = 'ledger
     scheduler: { timeZone: 'UTC', ledgerId },
     power: {
       platform: 'linux', phase: 'unsupported', enabled: false,
-      runningSessions: 0, armedSchedules: 0, sessionStateKnown: true,
+      holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true,
     },
   }
 }
@@ -232,13 +232,13 @@ describe('Host-backed BoardController', () => {
       scheduler: { timeZone: 'UTC', ledgerId: 'ledger-a', lastTickAt: 7 },
       power: {
         platform: 'linux', phase: 'unsupported', enabled: false,
-        runningSessions: 3, armedSchedules: 0, sessionStateKnown: true,
+        holder: 'tasks-flow', runningTasks: 3, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true,
       },
     })
     await Promise.resolve()
     expect(state).not.toHaveBeenCalled()
     expect(controller.getSnapshot().host?.scheduler.lastTickAt).toBe(7)
-    expect(controller.getSnapshot().host?.power.runningSessions).toBe(3)
+    expect(controller.getSnapshot().host?.power.runningTasks).toBe(3)
     expect(controller.getSnapshot().tasks).toEqual([confirmed])
     controller.dispose()
   })

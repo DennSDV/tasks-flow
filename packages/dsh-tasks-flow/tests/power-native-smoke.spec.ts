@@ -31,7 +31,7 @@ describe.runIf(enabled)('native power helper smoke', () => {
     const power = new PowerInhibitor({ spawn: realSpawn })
     let launched: ChildProcess | undefined
     try {
-      power.updateReasons({ runningSessions: 1, armedSchedules: 0, sessionStateKnown: true })
+      power.updateReasons({ runningTasks: 1, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true })
       power.setEnabled(true)
       await waitUntil(() => power.snapshot().phase === 'active' || power.snapshot().phase === 'error', 30_000)
       expect(power.snapshot().phase, power.snapshot().lastError).toBe('active')

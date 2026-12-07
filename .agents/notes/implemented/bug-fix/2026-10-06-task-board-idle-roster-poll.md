@@ -31,7 +31,7 @@ The requirement was not "poll less often" but "do not poll when there is nothing
 ## Consequences
 
 - An idle board reads no session roster at all: no per-session summary construction, no per-record stat, no allocation churn behind it. A board with work polls at `sessionPollSeconds`.
-- The power snapshot's `runningSessions` count freezes at its last read while the board is idle. This is deliberate: it is what keeps the optional idle-sleep assertion held rather than flapping, and a stale count only delays the release of that assertion, never starts one. The first pass after work appears refreshes it.
+- The power snapshot's own-work counts freeze at their last read while the board is idle. This is deliberate: it is what keeps the optional idle-sleep assertion held rather than flapping, and a stale count only delays the release of that assertion, never starts one. The first pass after work appears refreshes it. The counts are the board's own — the roster filtered by the board's own session ids — and their model is owned by [the board's own sleep hold](../feature/2026-12-07-task-board-own-idle-sleep-hold.md).
 - Settlement latency for a running card is unchanged in kind — it was already bounded by the poll cadence — and the cadence is now the user's choice.
 - A session tree that is down is retried with growing delays instead of every few seconds, and a recovered tree clears the ramp.
 - Session reuse now costs one roster read per opted-in launch instead of reading a value captured by the previous poll. Cards without the opt-in are unaffected.

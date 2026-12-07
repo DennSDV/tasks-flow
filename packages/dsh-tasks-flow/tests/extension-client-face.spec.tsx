@@ -69,7 +69,7 @@ class FakeHostChannel implements TasksFlowTransport {
       scheduler: { timeZone: 'UTC', ledgerId: 'ledger-fake' },
       power: {
         platform: 'linux', phase: 'unsupported', enabled: false,
-        runningSessions: 0, armedSchedules: 0, sessionStateKnown: true,
+        holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true,
       },
       extensions: { ...this.extensions },
     }

@@ -93,7 +93,7 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
       scheduler: state.scheduler,
       power: {
         platform: 'linux', phase: 'unsupported', enabled: false,
-        runningSessions: 0, armedSchedules: 0, sessionStateKnown: true,
+        holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true,
       },
     })
     const transport: TasksFlowTransport = {

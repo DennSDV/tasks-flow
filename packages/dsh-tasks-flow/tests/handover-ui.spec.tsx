@@ -42,7 +42,7 @@ function controller(snapshotOverrides: Partial<ControllerSnapshot> = {}, confirm
     selectedTaskId: 'card-1',
     executionOptions: { workspaces: [], presets: [] },
     pendingTaskIds: [],
-    host: { revision: 1, scheduler: { timeZone: 'UTC' }, power: { platform: 'linux', phase: 'unsupported', enabled: false, runningSessions: 0, armedSchedules: 0, sessionStateKnown: true }, sessionDefaultPermission: 'read-only' },
+    host: { revision: 1, scheduler: { timeZone: 'UTC' }, power: { platform: 'linux', phase: 'unsupported', enabled: false, holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true }, sessionDefaultPermission: 'read-only' },
     ...snapshotOverrides,
   }
   return {

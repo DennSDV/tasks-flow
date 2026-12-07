@@ -37,8 +37,30 @@ process.stdin.resume()
 const LINUX_INHIBIT_PATHS = ['/usr/bin/systemd-inhibit', '/bin/systemd-inhibit'] as const
 
 export interface PowerReasons {
-  runningSessions: number
+  /**
+   * The board's own card runs that own a live session right now. The count
+   * never includes another board's sessions: the hold is the board's own
+   * business, and a board that counted foreign work would hold the machine
+   * awake for a product it does not own.
+   */
+  runningTasks: number
+  /**
+   * The board's own launches that have not attached a session yet: a run
+   * that is being admitted, launched or prompted is work in flight even
+   * before its session exists.
+   */
+  pendingLaunches: number
+  /**
+   * The board's own armed schedules. A schedule fires while the machine is
+   * awake, so an armed rule is a reason to keep it awake.
+   */
   armedSchedules: number
+  /**
+   * Whether the board could confirm its own running state. False only while
+   * the session roster is unreadable: the board cannot prove that nothing of
+   * its own is running, so it keeps holding rather than releasing on a
+   * missing reading.
+   */
   sessionStateKnown: boolean
 }
 
@@ -65,12 +87,37 @@ export interface PowerInhibitorOptions {
   execPath?: string
   setTimeout?: typeof globalThis.setTimeout
   clearTimeout?: typeof globalThis.clearTimeout
+  /**
+   * Identity of the board that owns this hold. It names the holder in the
+   * logs and in the OS-level lock description, so two boards on one machine
+   * can be told apart.
+   */
+  holder?: string
+  /** Where the hold lifecycle is logged. */
+  logger?: (message: string) => void
+}
+
+/** The identity a board claims when it holds the machine awake. */
+export const DEFAULT_POWER_HOLDER = 'tasks-flow'
+
+function defaultPowerLogger(message: string): void {
+  try {
+    console.warn(message)
+  } catch {
+    // A failing stderr write must never break the hold itself.
+  }
 }
 
 export class PowerInhibitor {
   private readonly listeners = new Set<() => void>()
   private enabled = false
-  private reasons: PowerReasons = { runningSessions: 0, armedSchedules: 0, sessionStateKnown: false }
+  private reasons: PowerReasons = { runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: false }
+  /**
+   * The reasons that were in force right before the last reason update. A
+   * release triggered by that update is logged with them, so the log says
+   * what the hold was for, not what it became.
+   */
+  private reasonsBeforeChange: PowerReasons | undefined
   private phase: PowerPhase = 'disabled'
   private child: ChildProcess | undefined
   private retry: ReturnType<typeof setTimeout> | undefined
@@ -87,6 +134,8 @@ export class PowerInhibitor {
   private readonly execPath: string
   private readonly timer: typeof globalThis.setTimeout
   private readonly clearTimer: typeof globalThis.clearTimeout
+  private readonly holder: string
+  private readonly logger: (message: string) => void
   private linuxProbe: { executable?: string; available: boolean } | undefined
 
   constructor(options: PowerInhibitorOptions = {}) {
@@ -99,6 +148,8 @@ export class PowerInhibitor {
     this.execPath = options.execPath ?? process.execPath
     this.timer = options.setTimeout ?? globalThis.setTimeout
     this.clearTimer = options.clearTimeout ?? globalThis.clearTimeout
+    this.holder = options.holder ?? DEFAULT_POWER_HOLDER
+    this.logger = options.logger ?? defaultPowerLogger
   }
 
   setEnabled(enabled: boolean): void {
@@ -108,8 +159,10 @@ export class PowerInhibitor {
   }
 
   updateReasons(reasons: PowerReasons): void {
+    this.reasonsBeforeChange = this.reasons
     this.reasons = reasons
     this.sync()
+    this.reasonsBeforeChange = undefined
     this.emit()
   }
 
@@ -123,6 +176,7 @@ export class PowerInhibitor {
       platform: this.platform,
       phase: this.phase,
       enabled: this.enabled,
+      holder: this.holder,
       ...this.reasons,
       ...(this.lastError === undefined ? {} : { lastError: this.lastError }),
     }
@@ -137,7 +191,11 @@ export class PowerInhibitor {
   }
 
   private desired(): boolean {
-    return this.enabled && (!this.reasons.sessionStateKnown || this.reasons.runningSessions > 0 || this.reasons.armedSchedules > 0)
+    return this.enabled
+      && (!this.reasons.sessionStateKnown
+        || this.reasons.runningTasks > 0
+        || this.reasons.pendingLaunches > 0
+        || this.reasons.armedSchedules > 0)
   }
 
   private sync(): void {
@@ -213,6 +271,7 @@ export class PowerInhibitor {
       this.retryIndex = 0
     }
     this.lastError = undefined
+    this.log('acquired', this.reasonSummary())
     this.emit()
   }
 
@@ -221,6 +280,7 @@ export class PowerInhibitor {
     this.clearRetryReset()
     this.lastError = error instanceof Error ? error.message : String(error)
     this.phase = 'error'
+    this.log('failed', `error: ${this.lastError}`)
     this.emit()
     const child = this.child
     this.child = undefined
@@ -246,6 +306,7 @@ export class PowerInhibitor {
     this.child = undefined
     if (child === undefined) return
     this.stopping = true
+    this.log('released', this.reasonSummary(this.reasonsBeforeChange ?? this.reasons))
     if (this.platform === 'win32' || this.platform === 'linux') {
       child.stdin?.end()
       const force = this.timer(() => { if (child.exitCode === null) child.kill() }, 1_000)
@@ -297,8 +358,8 @@ export class PowerInhibitor {
       if (executable === undefined) throw new Error('systemd-inhibit is unavailable')
       return this.spawn(executable, [
         '--what=idle',
-        '--who=DeepSeek Harness task board',
-        '--why=DSH sessions are running or schedules are armed',
+        `--who=DSH ${this.holder} board`,
+        `--why=${this.holder} cards are running or schedules are armed`,
         '--mode=block',
         '--',
         this.execPath,
@@ -315,6 +376,29 @@ export class PowerInhibitor {
 
   private emit(): void {
     for (const listener of [...this.listeners]) listener()
+  }
+
+  /**
+   * The hold's own reason summary: the counters this board keeps, in one
+   * line, so a log reader can tell whose hold was taken and whose was
+   * released without reading any other board's log.
+   */
+  private reasonSummary(reasons: PowerReasons = this.reasons): string {
+    const parts: string[] = []
+    if (reasons.runningTasks > 0) parts.push(`running tasks: ${reasons.runningTasks}`)
+    if (reasons.pendingLaunches > 0) parts.push(`pending launches: ${reasons.pendingLaunches}`)
+    if (reasons.armedSchedules > 0) parts.push(`armed schedules: ${reasons.armedSchedules}`)
+    if (!reasons.sessionStateKnown) parts.push('own state: unknown')
+    return parts.length === 0 ? 'no own reason' : parts.join('; ')
+  }
+
+  /**
+   * Write one hold lifecycle line. The holder is named on every line: the
+   * machine-level assertion is shared by whatever runs on it, so the log is
+   * the place where the owner of a hold is visible.
+   */
+  private log(event: 'acquired' | 'released' | 'failed', detail: string): void {
+    this.logger(`[dsh-tasks-flow] sleep hold ${event} (holder: ${this.holder}; ${detail})`)
   }
 }
 

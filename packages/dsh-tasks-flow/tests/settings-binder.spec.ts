@@ -88,7 +88,7 @@ function context(services: { binder?: unknown; servedNamespaces?: string[] }) {
 }
 
 describe('tasks-flow settings card fields', () => {
-  it('the card publishes a renderer hook key of its own', () => {
+  it('operator opening the card sees it publish a renderer hook key of its own', () => {
     // Given a card bound to any form
     const { form } = depthForm({ maxSubtaskDepth: 1 })
     const controller = new TasksFlowSettingsCardController(form as never, async () => false)
