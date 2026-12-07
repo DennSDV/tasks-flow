@@ -1,7 +1,6 @@
 import type { TypertGateway } from '@deepseek-ai/dsh-api-gateway'
 import { DEFAULT_RUN_LAUNCH_WIDTH, normalizeRunLaunchWidth } from './core/launch-width.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { usedTokensToday } from './host-spend.ts'
 import { DEFAULT_SESSION_POLL_SECONDS, normalizeSessionPollSeconds, sessionPollMs } from './core/poll-cadence.ts'
 import { newestSettledSessionId, reusableSessionId } from './core/session-reuse.ts'
 import { LaunchAdmissionQueue, type QueuedLaunch } from './host/launch-admission.ts'
@@ -273,8 +272,19 @@ export class TasksFlowHostService {
    * action, so closing or raising the cap binds the next action.
    */
   private readonly spendBudgetTokens: () => number
-  /** Today's measured spend: absent measurement reads as "cannot see", never as zero. */
+  /**
+   * Today's measured spend: absent measurement reads as "cannot see", never as
+   * zero. The measurement is the board's own ledger, which counts the board's
+   * own sessions only.
+   */
   private readonly spendUsedToday: (now: number) => number | undefined
+  /**
+   * The board's own sessions, announced as the board attaches them to an
+   * execution. The spend ledger claims them there, so only the sessions the
+   * board opened — and the subagent children they delegate into — spend the
+   * board's budget.
+   */
+  private readonly onBoardSession: ((sessionId: string) => void) | undefined
   private lastPowerJson = ''
   private readonly now: () => number
   /** The deployment's workspaces, consulted to resolve a card that pins none. */
@@ -335,10 +345,18 @@ export class TasksFlowHostService {
      */
     spendBudgetTokens?: () => number
     /**
-     * Today's measured spend in tokens, or undefined when this deployment keeps
-     * no readable usage ledger. Defaults to the family usage ledger reader.
+     * Today's measured spend in tokens, or undefined when this deployment
+     * cannot measure it. Defaults to no measurement at all: the board's own
+     * spend ledger is created by the activation that mounts the board, and a
+     * board mounted without one answers "cannot see" and refuses nothing.
      */
     spendUsedToday?: (now: number) => number | undefined
+    /**
+     * The board's own sessions, announced as the board attaches them to an
+     * execution. Absent means the board is not measured at all, which is the
+     * same as no measurement.
+     */
+    onBoardSession?: (sessionId: string) => void
     /**
      * The official attachment storage, read at request time. Absent means the
      * deployment stores no attachments: every attachment action is then
@@ -387,7 +405,8 @@ export class TasksFlowHostService {
     this.cardDefaults = options.cardDefaults ?? (() => ({}))
     this.runLaunchWidth = options.runLaunchWidth ?? (() => DEFAULT_RUN_LAUNCH_WIDTH)
     this.spendBudgetTokens = options.spendBudgetTokens ?? (() => DEFAULT_SPEND_BUDGET_TOKENS)
-    this.spendUsedToday = options.spendUsedToday ?? (now => usedTokensToday(now))
+    this.spendUsedToday = options.spendUsedToday ?? (() => undefined)
+    this.onBoardSession = options.onBoardSession
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
     this.modelCatalog = options.modelCatalog ?? (async () => undefined)
     this.extensions = new TasksFlowExtensionRegistry({
@@ -836,6 +855,7 @@ export class TasksFlowHostService {
         // Bind the session to the execution before the prompt is queued.
         onSession: (id) => {
           attached = id
+          this.onBoardSession?.(id)
           this.ledger.attachSession(opened.task.id, opened.execution.id, id)
         },
       })
@@ -843,6 +863,9 @@ export class TasksFlowHostService {
     } catch (error) {
       const launchedSession = error instanceof SessionLaunchError ? error.sessionId : undefined
       if (launchedSession !== undefined) {
+        // A session the board opened is the board's own work even when the
+        // launch failed afterwards: what it spent counts against the day.
+        this.onBoardSession?.(launchedSession)
         this.ledger.attachSession(opened.task.id, opened.execution.id, launchedSession)
       }
       // A scheduled occurrence that failed before any session existed created

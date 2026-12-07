@@ -19,6 +19,13 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 - 思考档位的模型绑定、清空与继承以[思考强度决策](../../.agents/notes/implemented/feature/2026-10-11-task-board-reasoning-effort.md)为准。
 
+## 每日 token 上限
+
+- 配置键 `spendBudgetTokens`（默认 `0` = 不设闸，volatile，每次判定实时读取）计量的是**看板自己的工作**：`src/host-spend.ts` 的 `HostSpendLedger` 折叠 `session/event` 流，只统计看板自己拥有的会话——看板为卡片开的会话（`onBoardSession` 回调登记）以及这些会话派生的子代理子会话（`header.origin === 'subagent'` 且 `header.parentSession` 属于看板）。操作者自己的对话不是看板的工作，不消耗看板的额度。
+- 口径是 `inputTokens`（未缓存）+ `outputTokens`（已含 reasoning，不再叠加）+ `cacheReadTokens` + `cacheWriteTokens`，按本地日期 `YYYY-MM-DD` 分桶，单位是 token 而不是金额。计数落在看板自己的文件 `$DSH_HOME/tasks-flow/spend-ledger.json`（原子写 + 短防抖 + 损坏文件隔离），因此跨重启有效；防抖窗口内被杀的 Host 丢失未落盘的那部分，当天的上限因此偏低而不是偏高。
+- 两道闸：动作路径（`run`/`rerun`）以 `spend cap reached: N tokens of M today; raise the cap in the task board settings` 拒绝，定时路径（`openScheduled`）把同一句写进 `scheduler.error`、跳过本次触发且不消耗计划次数。文件读不出来时那一天报为无法计量（`usedTokensToday` 返回 `undefined`），闸门因此不拒绝任何运行，而不是靠猜测拒绝。
+- 契约全文见[每日 token 上限决策](../../.agents/notes/implemented/feature/2026-10-18-task-board-spend-cap.md)。
+
 ## 浏览器镜像与推送
 
 - SSE 只提示 `revision` / `scheduler` / `power`，不携带任务。镜像的重读入口只有五个：变更帧（revision 前进）、连接建立或重建（`EventSource.onopen`）、页面恢复可见、流报错（`EventSource.onerror`，按 `STREAM_ERROR_NOTIFY_MS` 节流）、以及镜像里仍有未结算执行时的一次有界校验读取（`src/client/pending-verify.ts`，`PENDING_VERIFICATION_MS` 15 秒）。无未结算执行的空闲看板一次都不读，符合「空闲看板不轮询」。

@@ -18,6 +18,7 @@ import type {} from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { TasksFlowHostService, type HostTimerFace } from './host-service.ts'
+import { HostSpendLedger } from './host-spend.ts'
 import { createOwnerPeer } from './host-runner.ts'
 import { parseTaskDraft, TaskParseError } from './host-ai.ts'
 import { TASK_PERMISSIONS, isTaskPermission, type TaskPermission } from './core/tasks.ts'
@@ -618,6 +619,17 @@ function applyImpl(ctx: Context, config?: Config): void {
       return false
     }
   }
+  // The board's own spend ledger: the tokens the board's own sessions spent
+  // today. The fold reads the session event stream, and only the sessions the
+  // board owns count — the operator's own conversation is not board work and
+  // never spends the board's budget.
+  const spendLedger = new HostSpendLedger()
+  ctx.on('session/event', (session, event) => {
+    spendLedger.observe(
+      { id: session.id, header: session.header },
+      { type: event.type, data: event.data },
+    )
+  })
   const host = new TasksFlowHostService(ctx.typertGateway, {
     workspaceRegistry: ctx.workspaceRegistry,
     ownerPeer,
@@ -625,6 +637,8 @@ function applyImpl(ctx: Context, config?: Config): void {
     maxSubtaskDepth: maxSubtaskDepth(),
     runLaunchWidth,
     spendBudgetTokens,
+    spendUsedToday: (now) => spendLedger.usedTokensToday(now),
+    onBoardSession: (sessionId) => { spendLedger.adoptSession(sessionId) },
     cardDefaults,
     modelCatalog,
     attachments: () => resolveAttachmentStore(ctx),
@@ -761,12 +775,16 @@ function applyImpl(ctx: Context, config?: Config): void {
       setToolsEnabled(false)
       for (const dispose of disposers) dispose()
       host.dispose()
+      spendLedger.dispose()
       throw error
     }
     return () => {
       setToolsEnabled(false)
       for (const dispose of disposers) dispose()
       host.dispose()
+      // The day's totals are written once more on the way out, so a Host that
+      // stops between two runs does not lose what the board spent today.
+      spendLedger.dispose()
     }
   }, 'tasks-flow: host ledger, scheduler, and routes')
 

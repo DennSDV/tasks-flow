@@ -3,12 +3,17 @@
  * spend reached the configured ceiling, on both the action path a client drives
  * and the cron path nobody can throw at.
  *
+ * The measurement is the board's own ledger: the tokens the board's own
+ * sessions spent today, counted from the session event stream and persisted
+ * beside the board's own task ledger. The operator's own conversation is not
+ * board work, so it never spends the board's budget.
+ *
  * The default is 0 = no gate, and that has to be the board that existed before
  * the cap. The cases that assert "nothing was measured" therefore count reader
  * calls as well as observing the card: an absent refusal alone would also pass
  * for a gate that refuses for some other reason.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TypertGateway } from '@deepseek-ai/dsh-api-gateway'
@@ -18,7 +23,7 @@ import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from '../src/core/spend-budget.ts'
-import { ledgerDayTokens, spendDateKey, usedTokensToday } from '../src/host-spend.ts'
+import { HostSpendLedger, spendDateKey, spendTokensOf } from '../src/host-spend.ts'
 import { nextRunAtMs } from '../src/core/schedule.ts'
 import { createTask, withSchedule, type TaskRecord } from '../src/core/tasks.ts'
 
@@ -74,6 +79,11 @@ function scheduledTask(id: string): TaskRecord {
   return { ...createTask({ title: id, description: '', prompt: id }, NOW - 1000, id), updatedAt: NOW }
 }
 
+/** One model call as the session event stream reports it. */
+function modelCall(inputTokens: number, outputTokens: number): { type: string; data: unknown } {
+  return { type: 'assistant/message', data: { usage: { inputTokens, outputTokens } } }
+}
+
 describe('token cap rules', () => {
   it('operator sees a day measured in tokens and refused only from a positive cap', () => {
     // Given the shipped default of no cap and a day that spent a million tokens
@@ -96,39 +106,88 @@ describe('token cap rules', () => {
   })
 })
 
-describe('today spend from the usage ledger', () => {
-  it('operator sees today summed over billed input and output, without reasoning twice', () => {
-    // Given a ledger holding a large yesterday and a two-provider today, whose
-    // reasoning tokens are already inside its output count
-    const path = join(root(), 'usage-ledger.json')
-    const today = spendDateKey(NOW)
-    const yesterday = spendDateKey(NOW - 86_400_000)
-    writeFileSync(path, JSON.stringify({
-      version: 1,
-      days: {
-        [yesterday]: { deepseek: { chat: { inputTokens: 9_999, outputTokens: 9_999, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, calls: 1, cost: 0 } } },
-        [today]: {
-          deepseek: { chat: { inputTokens: 100, outputTokens: 40, cacheReadTokens: 7, cacheWriteTokens: 3, reasoningTokens: 40, calls: 2, cost: 1 } },
-          openrouter: { other: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, calls: 1, cost: 0 } },
-        },
-      },
-    }), 'utf8')
-    // When the gate asks for the spend of that day
-    // Then only today counts, and only its billed input plus output
-    expect(usedTokensToday(NOW, path)).toBe(152)
+describe('the board own spend ledger', () => {
+  it('operator sees the board own sessions counted and the operator own session left out', () => {
+    // Given a board that opened one session, and an operator's own session
+    const ledger = new HostSpendLedger({ dir: root(), now: () => NOW })
+    ledger.adoptSession('board-session')
+    // When the board's session and the operator's session each report a call
+    ledger.observe({ id: 'board-session' }, modelCall(600, 400))
+    ledger.observe({ id: 'operator-session' }, modelCall(5_000, 5_000))
+    // Then only the board's own work spends the board's budget
+    expect(ledger.usedTokensToday(NOW)).toBe(1_000)
+    ledger.dispose()
   })
 
-  it('operator sees an unmeasurable day reported instead of read as no spend', () => {
-    // Given a missing ledger and a corrupt one
-    // When the gate asks for today's spend from either
-    // Then it answers "cannot see" rather than zero, and a degraded bucket
-    // still totals what it does carry
-    expect(usedTokensToday(NOW, join(root(), 'missing.json'))).toBeUndefined()
-    const path = join(root(), 'usage-ledger.json')
-    writeFileSync(path, '{not json', 'utf8')
-    expect(usedTokensToday(NOW, path)).toBeUndefined()
-    expect(ledgerDayTokens({ deepseek: { chat: { inputTokens: 5 } } })).toBe(5)
-    expect(ledgerDayTokens(undefined)).toBe(0)
+  it('operator sees a delegated subagent child counted as the board own work', () => {
+    // Given a board session and the subagent child it delegated into, plus a
+    // child of a session the board never opened
+    const ledger = new HostSpendLedger({ dir: root(), now: () => NOW })
+    ledger.adoptSession('board-session')
+    const child = { id: 'child-session', header: { origin: 'subagent', parentSession: 'board-session' } }
+    const foreignChild = { id: 'foreign-child', header: { origin: 'subagent', parentSession: 'operator-session' } }
+    // When the child and the foreign child each report a call
+    ledger.observe(child, modelCall(300, 100))
+    ledger.observe(foreignChild, modelCall(900, 900))
+    // Then the board's own child counts and the foreign one does not
+    expect(ledger.usedTokensToday(NOW)).toBe(400)
+    ledger.dispose()
+  })
+
+  it('operator sees one model call counted as billed input and output without reasoning twice', () => {
+    // Given a usage record whose reasoning tokens are already inside its output
+    const usage = { inputTokens: 100, outputTokens: 40, cacheReadTokens: 7, cacheWriteTokens: 3, reasoningTokens: 40 }
+    // When the ledger totals that call
+    // Then the total is the billed input plus the output, with no second reasoning
+    expect(spendTokensOf(usage)).toBe(150)
+    expect(spendTokensOf({ inputTokens: 'many' })).toBe(0)
+    expect(spendTokensOf(undefined)).toBe(0)
+  })
+
+  it('operator sees the day survive a restart of the host', () => {
+    // Given a board that counted a call and wrote the day to the disk
+    const dir = root()
+    const first = new HostSpendLedger({ dir, now: () => NOW })
+    first.adoptSession('board-session')
+    first.observe({ id: 'board-session' }, modelCall(600, 400))
+    first.flush()
+    first.dispose()
+
+    // When the host starts again and reads the same ledger
+    const second = new HostSpendLedger({ dir, now: () => NOW })
+    // Then the day still reads as spent, and the session is still the board's own
+    expect(second.usedTokensToday(NOW)).toBe(1_000)
+    second.observe({ id: 'board-session' }, modelCall(1, 1))
+    expect(second.usedTokensToday(NOW)).toBe(1_002)
+    second.dispose()
+  })
+
+  it('operator sees an unreadable ledger quarantined and the day reported as unmeasurable', () => {
+    // Given a ledger file that cannot be parsed
+    const dir = root()
+    const file = join(dir, 'spend-ledger.json')
+    writeFileSync(file, '{not json', 'utf8')
+    // When a host reads it
+    const ledger = new HostSpendLedger({ dir, now: () => NOW })
+    // Then the day cannot be measured, the file is kept aside, and the board
+    // still counts from here on
+    expect(ledger.usedTokensToday(NOW)).toBeUndefined()
+    expect(readdirSync(dir).some(name => name.startsWith('spend-ledger.json.corrupt-'))).toBe(true)
+    ledger.adoptSession('board-session')
+    ledger.observe({ id: 'board-session' }, modelCall(600, 400))
+    expect(ledger.usedTokensToday(NOW)).toBeUndefined()
+    ledger.dispose()
+  })
+
+  it('operator sees a day nobody spent read as zero rather than as unmeasurable', () => {
+    // Given a board that spent nothing yet
+    const ledger = new HostSpendLedger({ dir: root(), now: () => NOW })
+    // When the gate asks for today's spend
+    // Then it reads zero, and yesterday's bucket does not leak into today
+    expect(ledger.usedTokensToday(NOW)).toBe(0)
+    expect(ledger.usedTokensToday(NOW - 86_400_000)).toBe(0)
+    expect(spendDateKey(NOW)).toBe('2026-08-16')
+    ledger.dispose()
   })
 })
 
@@ -191,6 +250,30 @@ describe('the cap on the action path', () => {
     // Then both opened an execution instead of being refused on a guess
     expect(ledger.state().tasks.filter(task => task.executions.length === 1).map(task => task.id).sort())
       .toEqual(['below', 'blind'])
+  })
+
+  it('operator whose board work spent the cap sees the next run refused', () => {
+    // Given a board whose own session already spent the whole cap today
+    const spend = new HostSpendLedger({ dir: root(), now: () => NOW })
+    spend.adoptSession('session-1')
+    spend.observe({ id: 'session-1' }, modelCall(600, 400))
+    const ledger = new HostTaskLedger(root(), () => NOW)
+    seedCard(ledger, 'work')
+    const service = new TasksFlowHostService(idleGateway(), {
+      ledger,
+      power: new PowerInhibitor({ platform: 'linux' }),
+      now: () => NOW,
+      spendBudgetTokens: () => 1_000,
+      spendUsedToday: (now) => spend.usedTokensToday(now),
+    })
+
+    // When the operator starts the card
+    // Then the run is refused in the board's own wording, and no execution opens
+    expect(() => service.apply('run-capped', { kind: 'run', taskId: 'work' }))
+      .toThrow('spend cap reached: 1000 tokens of 1000 today; raise the cap in the task board settings')
+    expect(ledger.state().tasks[0].executions).toEqual([])
+    service.dispose()
+    spend.dispose()
   })
 })
 

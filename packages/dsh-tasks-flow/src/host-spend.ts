@@ -1,42 +1,105 @@
 /**
- * Today's measured spend, read from the usage ledger this deployment keeps at
- * `$DSH_HOME/dsh-usage/usage-ledger.json`.
+ * The board's own daily spend ledger: the tokens the board's own work spent
+ * today, counted from the session event stream and persisted beside the
+ * board's own task ledger.
  *
- * The measure is the family usage ledger rather than a counter this plugin
- * accumulates from `session/event`, for two reasons. The ledger is durable, so
- * a cap cannot be reset by restarting the Host (the Loader remounts a row on
- * any config change, and a spend counter that lived only in memory would forget
- * the day). And a second fold of the same events inside the board would have to
- * persist its own totals to be worth anything, which means a second writer of
- * spend state in one process.
+ * What is counted is board work and nothing else: the sessions the board
+ * opened for a card, the sessions it continued for a rerun, and the subagent
+ * sessions those sessions delegated into. The operator's own conversation is
+ * not board work, so it never spends the board's budget.
  *
- * What that costs: the file belongs to the dsh-usage plugin, so a deployment
- * that does not mount it keeps no ledger and the cap cannot measure anything.
- * That case is reported once per process and the gate then refuses nothing —
- * wedging the board because a sibling plugin is absent would be worse than a
- * cap that says it cannot see. The 3 s flush debounce of that plugin is the
- * other cost: the reading trails the busiest moments by at most one debounce.
+ * Why the board keeps its own file rather than reading a shared one: only the
+ * board knows which sessions are its own, and a counter that lives in another
+ * plugin's file is measurable only where that plugin is mounted — the cap of a
+ * board that must work on its own would read zero and refuse nothing. The
+ * price is a second writer of spend state in one process; the board's ledger
+ * is already the single writer of task state, and this file is written by the
+ * same plugin, in the same directory, with the same atomic write.
+ *
+ * Durability: the day's totals are written to disk atomically, so a Host
+ * restart does not hand the day back for free. A flush is debounced by a few
+ * seconds, so a crash inside that window loses at most the tokens of the
+ * events that had not been written yet — the cap then under-counts by that
+ * amount and never over-counts.
+ *
+ * A file that cannot be read is quarantined rather than trusted, and the day
+ * it covered is marked unmeasurable: the gates answer "cannot see" and refuse
+ * nothing, because a cap that cannot read its own source must never decide
+ * that no work may run.
  * @module @local/dsh-tasks-flow/host-spend
  */
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { dshHome } from './dsh-home.ts'
 
+/** Current shape version of the persisted spend ledger. */
+const SPEND_LEDGER_VERSION = 1
+
+/** How long a fold waits before the day's totals reach the disk. */
+const SPEND_FLUSH_DEBOUNCE_MS = 3_000
+
+/** How many days of history the file keeps; older buckets are dropped. */
+const SPEND_RETAIN_DAYS = 30
+
+/** How many board sessions the file remembers; older ids are dropped. */
+const SPEND_MAX_SESSIONS = 256
+
 /**
- * The token fields one ledger bucket totals. Billed input is uncached input
- * plus both cache buckets; output already includes reasoning, so reasoning is
- * deliberately not added again — the sum is the one the usage panel shows.
+ * One day's accumulated board spend.
  */
-const TOKEN_FIELDS = ['inputTokens', 'outputTokens', 'cacheReadTokens', 'cacheWriteTokens'] as const
-
-/** Reported at most once per process: an unmeasurable cap is a startup fact, not a per-run one. */
-let reportedUnmeasurable = false
+export interface SpendDay {
+  /** Tokens the board's own sessions spent that day. */
+  tokens: number
+  /** Model calls those tokens came from. */
+  calls: number
+}
 
 /**
- * Local-date key (`YYYY-MM-DD`) of an instant, the bucketing the usage ledger
- * itself uses: the cap and the usage panel therefore roll over at the same
- * local midnight.
+ * The persisted shape of the board's own spend ledger.
+ */
+export interface SpendLedgerDocument {
+  /** Shape version of this document. */
+  version: number
+  /** Local-date buckets, newest last. */
+  days: Record<string, SpendDay>
+  /** Board-owned session ids, so a Host restart keeps owning them. */
+  sessions: string[]
+  /** The day whose totals were lost, when the file could not be read. */
+  degraded?: { day: string; reason: string }
+}
+
+/**
+ * The session shape the fold reads. The session event stream is declared by
+ * the dsh-session package; the board reads the two header fields it needs
+ * structurally, so it depends on the shape rather than on that package.
+ */
+export interface SpendSessionLike {
+  /** The session's id. */
+  readonly id: string
+  /** The session's durable creation metadata. */
+  readonly header?: {
+    /** The session that created this one, for a subagent child. */
+    readonly parentSession?: string
+    /** Coarse product classification; `subagent` for a delegated child. */
+    readonly origin?: string
+  }
+}
+
+/**
+ * The event shape the fold reads.
+ */
+export interface SpendEventLike {
+  /** The appended event's type. */
+  readonly type: string
+  /** The appended event's payload. */
+  readonly data?: unknown
+}
+
+/**
+ * Local-date key (`YYYY-MM-DD`) of an instant: the bucketing the board's
+ * spend ledger uses, so the cap and the ledger roll over at the same local
+ * midnight.
  * @param ms - clock instant (ms epoch).
  * @returns the day key.
  */
@@ -48,58 +111,291 @@ export function spendDateKey(ms: number): string {
 }
 
 /**
- * Total tokens one ledger day recorded, across every provider and model of that
- * day. Anything that is not a finite token count contributes 0, so a ledger
+ * The tokens one model call spent. Billed input is uncached input plus both
+ * cache buckets; output already includes reasoning, so reasoning is
+ * deliberately not added again.
+ *
+ * Anything that is not a finite token count contributes 0, so a usage record
  * written by another version degrades to a smaller reading instead of NaN.
- * @param day - one day bucket as the ledger stores it, when it is one.
- * @returns the day's token total.
+ * @param usage - the usage record one model call reported.
+ * @returns the tokens that call spent.
  */
-export function ledgerDayTokens(day: unknown): number {
-  if (typeof day !== 'object' || day === null) return 0
+export function spendTokensOf(usage: unknown): number {
+  if (typeof usage !== 'object' || usage === null) return 0
+  const fields = usage as { inputTokens?: unknown; outputTokens?: unknown; cacheReadTokens?: unknown; cacheWriteTokens?: unknown }
   let total = 0
-  for (const models of Object.values(day as Record<string, unknown>)) {
-    if (typeof models !== 'object' || models === null) continue
-    for (const bucket of Object.values(models as Record<string, unknown>)) {
-      if (typeof bucket !== 'object' || bucket === null) continue
-      for (const field of TOKEN_FIELDS) {
-        const value = (bucket as Record<string, unknown>)[field]
-        if (typeof value === 'number' && Number.isFinite(value) && value > 0) total += value
-      }
-    }
+  for (const field of [fields.inputTokens, fields.outputTokens, fields.cacheReadTokens, fields.cacheWriteTokens]) {
+    if (typeof field === 'number' && Number.isFinite(field) && field > 0) total += field
   }
   return total
 }
 
 /**
- * Path of the usage ledger for this DSH home.
+ * Path of the board's own spend ledger for this DSH home.
  * @returns the absolute ledger path.
  */
 export function spendLedgerPath(): string {
-  return join(dshHome(), 'dsh-usage', 'usage-ledger.json')
+  return join(dshHome(), 'tasks-flow', 'spend-ledger.json')
 }
 
 /**
- * Tokens already spent today, or undefined when no measurement is available.
- *
- * Undefined is "cannot see", not "spent nothing": the caller fails open and
- * reports it, because a spend cap that cannot read its own source must never
- * decide that no work may run.
- * @param now - clock instant (ms epoch).
- * @param path - ledger path (test seam).
- * @returns today's token total, or undefined when the ledger is unreadable.
+ * The board's own daily spend ledger: the fold that counts the board's own
+ * sessions, and the file the totals survive a restart in.
  */
-export function usedTokensToday(now: number = Date.now(), path: string = spendLedgerPath()): number | undefined {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    const days = typeof parsed === 'object' && parsed !== null ? (parsed as { days?: unknown }).days : undefined
-    if (typeof days !== 'object' || days === null) return undefined
-    return ledgerDayTokens((days as Record<string, unknown>)[spendDateKey(now)])
-  } catch (error) {
-    if (!reportedUnmeasurable) {
-      reportedUnmeasurable = true
-      const detail = error instanceof Error ? error.message : String(error)
-      console.warn(`[dsh-tasks-flow] spend cap cannot be measured from ${path}: ${detail}; runs are not gated until that ledger is readable`)
-    }
-    return undefined
+export class HostSpendLedger {
+  private readonly file: string
+  private readonly now: () => number
+  private readonly warn: (message: string) => void
+  private document: SpendLedgerDocument
+  /** Board-owned session ids: the board's own, and the subagent children of those. */
+  private readonly owned = new Set<string>()
+  /** Pending debounce timer of the next write. */
+  private flushTimer: ReturnType<typeof setTimeout> | undefined
+  /** Whether the document changed since the last write. */
+  private dirty = false
+  private disposed = false
+
+  /**
+   * @param options - where the ledger lives, which clock it reads, and where
+   * it reports a problem.
+   */
+  constructor(options: { dir?: string; now?: () => number; warn?: (message: string) => void } = {}) {
+    this.file = join(options.dir ?? join(dshHome(), 'tasks-flow'), 'spend-ledger.json')
+    this.now = options.now ?? Date.now
+    this.warn = options.warn ?? ((message: string) => { console.warn(message) })
+    this.document = this.load()
+    for (const id of this.document.sessions) this.owned.add(id)
   }
+
+  /**
+   * Claim one session as the board's own: the session the board opened for a
+   * card, or the one it continued for a rerun.
+   * @param sessionId - the session the board attached to an execution.
+   */
+  adoptSession(sessionId: string): void {
+    if (this.owned.has(sessionId)) return
+    this.owned.add(sessionId)
+    this.rememberSession(sessionId)
+    this.dirty = true
+    this.scheduleFlush()
+  }
+
+  /**
+   * Fold one appended session event into the day's totals, when the session
+   * is the board's own work.
+   *
+   * A session the board did not open is not board work — unless it is a
+   * subagent child of a session the board owns, which is the board's work
+   * delegated one level down and is claimed here for the same reason.
+   * @param session - the session the event was appended to.
+   * @param event - the appended event.
+   */
+  observe(session: SpendSessionLike, event: SpendEventLike): void {
+    try {
+      if (!this.owns(session)) return
+      if (event.type !== 'assistant/message') return
+      const usage = (event.data as { usage?: unknown } | undefined)?.usage
+      if (usage === undefined) return
+      const tokens = spendTokensOf(usage)
+      if (tokens <= 0) return
+      const key = spendDateKey(this.now())
+      const day = this.document.days[key] ?? { tokens: 0, calls: 0 }
+      day.tokens += tokens
+      day.calls += 1
+      this.document.days[key] = day
+      this.dirty = true
+      this.scheduleFlush()
+    } catch {
+      // A malformed event must never break the session loop.
+    }
+  }
+
+  /**
+   * Whether one session is the board's own work.
+   * @param session - the session to judge.
+   * @returns true when the board owns the session.
+   */
+  owns(session: SpendSessionLike): boolean {
+    if (this.owned.has(session.id)) return true
+    const header = session.header
+    // A delegated child is the board's work one level down: it names the
+    // session that created it, and only a delegated child carries that
+    // classification.
+    if (header?.origin !== 'subagent') return false
+    const parent = header.parentSession
+    if (parent === undefined || !this.owned.has(parent)) return false
+    this.owned.add(session.id)
+    this.rememberSession(session.id)
+    this.dirty = true
+    this.scheduleFlush()
+    return true
+  }
+
+  /**
+   * Tokens the board's own work spent today, or undefined when the day cannot
+   * be measured.
+   *
+   * Undefined is "cannot see", not "spent nothing": the caller fails open and
+   * reports it, because a spend cap that cannot read its own source must
+   * never decide that no work may run.
+   * @param now - clock instant (ms epoch).
+   * @returns today's token total, or undefined when the day is unmeasurable.
+   */
+  usedTokensToday(now: number = this.now()): number | undefined {
+    const key = spendDateKey(now)
+    if (this.document.degraded?.day === key) return undefined
+    return this.document.days[key]?.tokens ?? 0
+  }
+
+  /**
+   * Write the pending totals to the disk now.
+   */
+  flush(): void {
+    if (this.flushTimer !== undefined) {
+      clearTimeout(this.flushTimer)
+      this.flushTimer = undefined
+    }
+    if (!this.dirty) return
+    this.dirty = false
+    try {
+      this.write()
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      this.warn(`[dsh-tasks-flow] spend ledger could not be written: ${detail}`)
+    }
+  }
+
+  /**
+   * Stop counting and write the pending totals once more.
+   */
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.flush()
+  }
+
+  /** Arm the debounce that writes the document. */
+  private scheduleFlush(): void {
+    if (this.flushTimer !== undefined || this.disposed) return
+    const timer = setTimeout(() => {
+      this.flushTimer = undefined
+      this.flush()
+    }, SPEND_FLUSH_DEBOUNCE_MS)
+    // The pending write must never keep a stopping Host alive.
+    timer.unref?.()
+    this.flushTimer = timer
+  }
+
+  /** Keep the remembered session list bounded and in insertion order. */
+  private rememberSession(sessionId: string): void {
+    const sessions = this.document.sessions.filter(id => id !== sessionId)
+    sessions.push(sessionId)
+    this.document.sessions = sessions.slice(-SPEND_MAX_SESSIONS)
+  }
+
+  /**
+   * Read the persisted document, quarantining one that cannot be read.
+   * @returns the loaded document, or an empty one with the day marked
+   * unmeasurable.
+   */
+  private load(): SpendLedgerDocument {
+    let raw: string
+    try {
+      raw = readFileSync(this.file, 'utf8')
+    } catch {
+      return emptyDocument()
+    }
+    try {
+      const parsed = JSON.parse(raw) as Partial<SpendLedgerDocument>
+      return {
+        version: typeof parsed.version === 'number' ? parsed.version : SPEND_LEDGER_VERSION,
+        days: normalizeDays(parsed.days),
+        sessions: Array.isArray(parsed.sessions)
+          ? parsed.sessions.filter((id): id is string => typeof id === 'string' && id !== '').slice(-SPEND_MAX_SESSIONS)
+          : [],
+        ...(typeof parsed.degraded?.day === 'string' && parsed.degraded.day !== ''
+          ? { degraded: { day: parsed.degraded.day, reason: typeof parsed.degraded.reason === 'string' ? parsed.degraded.reason : 'the ledger could not be read' } }
+          : {}),
+      }
+    } catch (error) {
+      // The file cannot be trusted: keep it as evidence and start over, with
+      // the day it covered marked unmeasurable so no gate decides from a
+      // total that was lost.
+      const detail = error instanceof Error ? error.message : String(error)
+      this.quarantine(detail)
+      return { ...emptyDocument(), degraded: { day: spendDateKey(this.now()), reason: `the spend ledger could not be read: ${detail}` } }
+    }
+  }
+
+  /**
+   * Move an unreadable ledger aside instead of deleting it: the record is the
+   * only evidence of what the board spent before the file broke.
+   * @param reason - why the file was quarantined.
+   */
+  private quarantine(reason: string): void {
+    try {
+      renameSync(this.file, `${this.file}.corrupt-${this.now()}-${process.pid}-${crypto.randomUUID()}`)
+    } catch {
+      // A refused rename must not stop the board from counting again.
+    }
+    this.warn(`[dsh-tasks-flow] the spend ledger could not be read (${reason}); it was quarantined and today's spend cannot be measured`)
+  }
+
+  /** Atomic write of the document (0600, tmp + rename + fsync). */
+  private write(): void {
+    this.prune()
+    mkdirSync(dirname(this.file), { recursive: true })
+    const tmp = `${this.file}.tmp-${process.pid}`
+    let fd: number | undefined
+    try {
+      fd = openSync(tmp, 'w', 0o600)
+      writeFileSync(fd, JSON.stringify(this.document, null, 2), { encoding: 'utf8' })
+      fsyncSync(fd)
+      closeSync(fd)
+      fd = undefined
+      try { chmodSync(tmp, 0o600) } catch { /* Windows ACLs own access */ }
+      renameSync(tmp, this.file)
+    } catch (error) {
+      if (fd !== undefined) closeSync(fd)
+      try { unlinkSync(tmp) } catch { /* best-effort temporary cleanup */ }
+      throw error
+    }
+  }
+
+  /** Drop the buckets and the remembered sessions that are no longer worth keeping. */
+  private prune(): void {
+    const cutoff = spendDateKey(this.now() - SPEND_RETAIN_DAYS * 86_400_000)
+    for (const key of Object.keys(this.document.days)) {
+      if (key < cutoff) delete this.document.days[key]
+    }
+    if (this.document.sessions.length > SPEND_MAX_SESSIONS) {
+      this.document.sessions = this.document.sessions.slice(-SPEND_MAX_SESSIONS)
+    }
+  }
+}
+
+/** An empty document, for a ledger that does not exist yet. */
+function emptyDocument(): SpendLedgerDocument {
+  return { version: SPEND_LEDGER_VERSION, days: {}, sessions: [] }
+}
+
+/**
+ * Read the persisted day buckets, keeping only the well-formed ones.
+ * @param days - the raw buckets of a loaded document.
+ * @returns the buckets that carry a finite token count.
+ */
+function normalizeDays(days: unknown): Record<string, SpendDay> {
+  if (typeof days !== 'object' || days === null) return {}
+  const result: Record<string, SpendDay> = {}
+  for (const [key, value] of Object.entries(days as Record<string, unknown>)) {
+    if (typeof value !== 'object' || value === null) continue
+    const tokens = (value as { tokens?: unknown }).tokens
+    const calls = (value as { calls?: unknown }).calls
+    if (typeof tokens !== 'number' || !Number.isFinite(tokens)) continue
+    result[key] = {
+      tokens,
+      calls: typeof calls === 'number' && Number.isFinite(calls) ? calls : 0,
+    }
+  }
+  return result
 }

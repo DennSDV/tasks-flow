@@ -6,7 +6,6 @@ import { dshHome } from './dsh-home.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from './core/schedule.ts'
 import { isTaskRecord, parseLedger } from './core/store.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { usedTokensToday } from './host-spend.ts'
 import { canMoveManually, hasOpenExecution, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
@@ -542,7 +541,11 @@ export class HostTaskLedger {
    */
   private readonly spendBudget: () => number
 
-  /** Today's measured spend in tokens, or undefined when nothing can be measured. */
+  /**
+   * Today's measured spend in tokens, or undefined when nothing can be
+   * measured. The measurement is the board's own ledger, which counts the
+   * board's own sessions only.
+   */
   private readonly spendUsed: (now: number) => number | undefined
 
   /**
@@ -568,7 +571,7 @@ export class HostTaskLedger {
     this.depthLimit = normalizeSubtaskDepth(options.maxSubtaskDepth ?? DEFAULT_SUBTASK_DEPTH)
     this.cardDefaults = options.cardDefaults ?? (() => ({}))
     this.spendBudget = options.spendBudgetTokens ?? (() => DEFAULT_SPEND_BUDGET_TOKENS)
-    this.spendUsed = options.spendUsedToday ?? (now => usedTokensToday(now))
+    this.spendUsed = options.spendUsedToday ?? (() => undefined)
     this.launchGate = options.launchGate
     this.processProbe = options.processProbe ?? defaultLockProcessProbe
     this.warn = options.warn ?? ((message) => { console.warn(message) })
