@@ -27,7 +27,7 @@
 
 # from ../dsh-tasks-flow
 - insert:
-    - id: web-ui-task-board
+    - id: web-ui-tasks-flow
       name: '@local/dsh-tasks-flow'
 
 # from ../dsh-agents

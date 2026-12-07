@@ -109,11 +109,15 @@ familyIds:
   dsh-agents: web-ui-agents
   dsh-win-bash: web-ui-win-bash
   ui-plugin-manager-update-check: web-ui-plugin-manager
-  # The tasks-flow board: its standalone row id is ui-tasks-flow (the loader's
-  # global id space already holds the other board's row), while the aggregate
-  # row id and the family subpath stay exactly where they were — a published
-  # aggregate row id is part of old profiles' per-row overrides.
-  ui-tasks-flow: web-ui-task-board
+  # The tasks-flow board: both its standalone row id and its aggregate row id
+  # are its own — ui-tasks-flow / web-ui-tasks-flow. The upstream board's
+  # published aggregate row id (web-ui-task-board) belongs to the upstream
+  # aggregate: row ids live in the loader's global id space, so a fork that
+  # reuses one makes the two bundles collide (the later row wins silently and
+  # one of the two boards disappears from the plugin list). The family subpath
+  # stays `task-board` on purpose: it is the legacy compat export that keeps
+  # pre-#1901 profile rows resolvable, not an id any row is mounted under.
+  ui-tasks-flow: web-ui-tasks-flow
 
 # 家族行标题与备注（shellNotes）：官方插件页里每条家族行的标题，以及标题下方那条灰色说明。
 # 单行 JSON flow mapping：id 是家族子路径（web-all/<sub> 的 <sub>），嵌套的 title.zh / title.en
@@ -242,10 +246,20 @@ tombstones:
 # 且不得同时出现在 deps 里（退役插件不能又是本包依赖）。新增退役家族时两段一起改。
 # 彻底移除的家族不进本段：壳与子路径导出都已消失，老 profile 的残留行名在 import 阶段就硬报错，
 # 不经过这里的静默 no-op，所以无需（也无法）登记。
-# 当前登记两个家族：remote-web-ui 与 update 的聚合行都已退役，包本身仍在仓库里、
-# 仍可独立安装，所以老 profile 的家族行要走静默 no-op，而不是被当成损坏插件。
+# 当前登记五个家族：remote-web-ui、update、git-graph、task-board-github 的聚合行都已退役，
+# task-board 是本 fork 把看板行改到自己 id 后空出来的上游家族位（详见下面那条登记的注释）。
+# 这些包本身仍在仓库里或 registry 上、仍可独立安装，所以老 profile 的家族行要走静默 no-op，
+# 而不是被当成损坏插件。
 retiredPlugins:
   - {"family": "remote-web-ui", "plugin": "@linxin666/dsh-remote-web-ui"}
   - {"family": "update", "plugin": "@linxin666/dsh-update"}
   - {"family": "git-graph", "plugin": "@linxin666/dsh-client-ui-git-graph"}
   - {"family": "task-board-github", "plugin": "@linxin666/dsh-client-ui-task-board-github"}
+  # task-board：本 fork 的看板行改用自己的 id（web-ui-tasks-flow），familyIds 里不再
+  # 借用上游的 web-ui-task-board——行 id 活在加载器的全局 id 空间里，借用会让两个聚合
+  # 包相撞，后来的行静默胜出，其中一块看板从插件列表里消失。
+  # 家族子路径 task-board 仍留在 tombstones 里（老 profile 记录的
+  # @linxin666/dsh-web-all/task-board 行名要继续能解析），但这个家族在本 fork 里已经
+  # 退役：它历史上承载的是上游看板包，而上游看板不在本聚合的依赖里。老 profile 残留的
+  # 那一行按静默 no-op 处理（不 import、不记 degraded），而不是报成「插件坏了」。
+  - {"family": "task-board", "plugin": "@linxin666/dsh-client-ui-task-board"}

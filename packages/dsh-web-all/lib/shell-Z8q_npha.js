@@ -890,6 +890,7 @@ defineMethod("transform", [
 const RETIRED_PLUGINS$1 = Object.freeze(Object.values({
 	"git-graph": "@linxin666/dsh-client-ui-git-graph",
 	"remote-web-ui": "@linxin666/dsh-remote-web-ui",
+	"task-board": "@linxin666/dsh-client-ui-task-board",
 	"task-board-github": "@linxin666/dsh-client-ui-task-board-github",
 	"update": "@linxin666/dsh-update"
 }).sort());
@@ -1207,4 +1208,4 @@ async function apply(ctx, config) {
 //#endregion
 export { inject as i, _resetDegradedRouteForTest as n, apply as r, Config as t };
 
-//# sourceMappingURL=shell-BQ6k6D-G.js.map
+//# sourceMappingURL=shell-Z8q_npha.js.map

@@ -15,6 +15,7 @@ Status: implemented
 | npm 包 | `@local/dsh-tasks-flow` |
 | 包目录 | `packages/dsh-tasks-flow` |
 | 加载器行 id（独立安装） | `ui-tasks-flow` |
+| 聚合行 id | `web-ui-tasks-flow` |
 | cordis 服务 | `tasksFlow` |
 | HTTP 前缀 | `/api/tasks-flow` |
 | 模型可调用工具 | `tasks_flow_list`、`tasks_flow_get`、`tasks_flow_create`、`tasks_flow_update`、`tasks_flow_set_parent`、`tasks_flow_run`、`tasks_flow_manage`、`tasks_flow_schedule` |
@@ -34,7 +35,8 @@ Status: implemented
 插件不拥有的标识保持原样，因为它们属于别的产品和别人已发布的行：
 
 - 上游看板的包、行 id、服务名、HTTP 前缀、存储键与工具族（`@linxin666/dsh-client-ui-task-board`、`ui-task-board`、`/api/task-board`、`dsh.taskBoard.v1`、`task_board_*`）——本插件与那个产品并存，而不是取代它；
-- 聚合包已发布的行 id `web-ui-task-board` 与家族子路径 `task-board`——已发布的聚合行 id 是老 profile 逐行覆盖的一部分，所以聚合包继续发布它一直发布的 id，独立安装的行则用新的 `ui-tasks-flow`；
+- 上游聚合包已发布的行 id `web-ui-task-board`——它属于上游聚合包，而加载器行 id 活在同一个全局 id 空间里：复用它的分支会让两个聚合包相撞，后来的行静默胜出，其中一块看板从插件列表里消失。因此本分支发布自己的聚合行 id：`web-ui-tasks-flow`（见上表）；
+- 家族子路径 `task-board`——这是让 #1901 之前的 profile 行仍能解析的兼容导出；如今没有任何行挂在它下面，它也不代表任何 id。聚合把它登记为退役家族（`retiredPlugins`），于是老 profile 里指名上游看板包的那一行按静默 no-op 处理，而不是记成一次降级的导入失败；
 - 共享 tool-surface 表里上游的段序 `'task-board': 200`，与新的 `'tasks-flow': 205` 并列。
 
 `shared/` 下的共享副本及其 113 份消费者副本都是生成的：改共享源，再用 `scripts/sync-shared.mjs` 重新生成其余部分。
@@ -51,6 +53,8 @@ Status: implemented
 
 **连上游标识一起改（行 id、聚合子路径、另一个看板的工具族）。** 放弃：那些标识属于上游产品和别人 profile 里已发布的行；在那里改名会破坏无关的安装，也不是本插件有权做的决定。
 
+**本分支沿用上游聚合行 id `web-ui-task-board`。** 属主于 2026-12-07 否决，理由是结构性的而非表面的：聚合行 id 不是插件拥有的名字，而是加载器全局 id 空间里的一个位置，上游聚合包正把那个位置留给上游看板。占用它的分支会让两个聚合包相撞——后来的行静默胜出、不报错，其中一块看板从插件列表里消失。本分支的聚合包因此把看板挂在 `web-ui-tasks-flow` 下（`packages/dsh-web-all/aggregate.yml` 的 `familyIds:`），设置面早已把这个 id 解析到 `tasks-flow` 命名空间。
+
 **只改 npm 包名的表面重命名。** 放弃：产品仍会发布 `task_board_sdv_*` 工具与 `task-board-sdv` 注册表目录，关联会留在用户真正遇到的每一个地方。
 
 ## Consequences
@@ -59,4 +63,4 @@ profile 用 `dsh plugin --profile <name> add link:<repo>/packages/dsh-tasks-flow
 
 曾在旧身份下跑过的安装，只有经过那次显式的目录迁移才保留看板数据；全新安装在 `$DSH_HOME/tasks-flow` 里从空账本开始。该插件在这个目录里写自己的账本锁，因此两个看板——本插件与上游看板——可以在同一个 home 里并存。
 
-聚合包继续发布 `web-ui-task-board` 与 `task-board`，老 profile 的逐行覆盖因此仍能解析；移动的只有独立安装的行 id 以及插件自己拥有的东西。读者若在包源码里 grep 旧名、缩写或旧工具前缀，除了记录旧名的历史 Agent Note 与归档文档之外一无所获。
+聚合包把自己的看板挂在 `web-ui-tasks-flow` 行 id 下，于是本分支的聚合包与上游聚合包可以并排安装：两块看板各有自己的行、自己的标题和自己的开关。家族子路径 `task-board` 仍作为兼容壳导出，让 #1901 之前的 profile 行仍能解析；它是展示用的标签，不是任何行挂载的 id。读者若在包源码里 grep 旧名、缩写或旧工具前缀，除了记录旧名的历史 Agent Note 与归档文档之外一无所获。

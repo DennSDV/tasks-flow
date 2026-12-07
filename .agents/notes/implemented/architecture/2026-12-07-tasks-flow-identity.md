@@ -15,6 +15,7 @@ The plugin is named **Tasks Flow** (`tasks_flow`), and every identifier it owns 
 | npm package | `@local/dsh-tasks-flow` |
 | package directory | `packages/dsh-tasks-flow` |
 | loader row id (standalone) | `ui-tasks-flow` |
+| aggregate row id | `web-ui-tasks-flow` |
 | cordis service | `tasksFlow` |
 | HTTP prefix | `/api/tasks-flow` |
 | model-callable tools | `tasks_flow_list`, `tasks_flow_get`, `tasks_flow_create`, `tasks_flow_update`, `tasks_flow_set_parent`, `tasks_flow_run`, `tasks_flow_manage`, `tasks_flow_schedule` |
@@ -34,7 +35,8 @@ The on-disk registry moves with the name: the ledger, the scheduler sidecar, and
 The identifiers the plugin does not own stay untouched, because they belong to other products and other people's published rows:
 
 - the upstream board's package, row id, service, HTTP prefix, storage key and tool family (`@linxin666/dsh-client-ui-task-board`, `ui-task-board`, `/api/task-board`, `dsh.taskBoard.v1`, `task_board_*`) — the plugin coexists with that product rather than replacing it;
-- the aggregate bundle's published row id `web-ui-task-board` and its family subpath `task-board` — a published aggregate row id is part of old profiles' per-row overrides, so the aggregate keeps publishing the ids it always published while the standalone row uses the new `ui-tasks-flow`;
+- the upstream aggregate's published row id `web-ui-task-board` — it belongs to the upstream aggregate, and loader row ids live in one global id space: a fork that reuses one makes the two bundles collide, the later row wins silently, and one of the two boards disappears from the plugin list. This fork therefore publishes its own aggregate row id, `web-ui-tasks-flow` (the table above);
+- the family subpath `task-board` — the legacy compat export that keeps pre-#1901 profile rows resolvable; no row is mounted under it any more, and it names no id. The aggregate registers it as a retired family (`retiredPlugins`), so a stale row that names the upstream board package mounts as a silent no-op instead of a degraded import;
 - the upstream section order `'task-board': 200` in the shared tool-surface table, alongside the new `'tasks-flow': 205`.
 
 The shared copies under `shared/` and their 113 consumer copies are generated: the shared source is edited and `scripts/sync-shared.mjs` regenerates the rest.
@@ -51,6 +53,8 @@ The board's semantic root is `data-dsh-plugin="tasks-flow"`, and the portrait ad
 
 **Renaming the upstream identifiers too (row ids, aggregate subpath, the other board's tool family).** Rejected: those identifiers belong to the upstream product and to published rows in other people's profiles; a rename there breaks unrelated installs and is not this plugin's decision to make.
 
+**Keeping the upstream aggregate row id `web-ui-task-board` for this fork.** Rejected by the owner on 2026-12-07, and the reason is structural rather than cosmetic: the aggregate row id is not a name the plugin owns but a slot in the loader's global id space, and the upstream aggregate publishes that slot for the upstream board. A fork that occupies it makes the two bundles collide — the later row wins silently, no error is raised, and one of the two boards vanishes from the plugin list. The fork's aggregate now mounts the board under `web-ui-tasks-flow` (`packages/dsh-web-all/aggregate.yml`, `familyIds:`), and the settings surface already resolves that id to the `tasks-flow` namespace.
+
 **A cosmetic rename of the npm package only.** Rejected: the product would keep publishing `task_board_sdv_*` tools and a `task-board-sdv` registry directory, so the association would survive every place a user actually meets it.
 
 ## Consequences
@@ -59,4 +63,4 @@ A profile installs the plugin with `dsh plugin --profile <name> add link:<repo>/
 
 An install that already ran under the former identity keeps its board data only through the explicit directory migration; a fresh install starts with an empty ledger in `$DSH_HOME/tasks-flow`. The plugin writes its own ledger lock in that directory, so two boards — this one and the upstream one — can run side by side in the same home.
 
-The aggregate bundle keeps publishing `web-ui-task-board` and `task-board`, so an old profile's per-row overrides still resolve; only the standalone row id and everything the plugin owns itself moved. A reader who greps the package sources for the former names, for the initials, or for the old tool prefix finds nothing but the historical Agent Notes and the archived documentation, which record the former name as such.
+The aggregate bundle mounts this board under its own row id `web-ui-tasks-flow`, so the fork's aggregate and the upstream aggregate can be installed side by side: each board keeps its own row, its own title and its own switch. The family subpath `task-board` stays exported as the legacy compat shell that keeps pre-#1901 profile rows resolvable; it is a display label, not an id any row is mounted under. A reader who greps the package sources for the former names, for the initials, or for the old tool prefix finds nothing but the historical Agent Notes and the archived documentation, which record the former name as such.

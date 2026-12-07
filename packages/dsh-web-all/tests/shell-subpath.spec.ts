@@ -88,7 +88,17 @@ describe('family rows and their subpath tombstones', () => {
     expect(rows.find(row => row.id === 'web-ui-compat')?.name).toBe(manifest.name)
     // Spot-check two rows against their real packages.
     expect(rows.find(row => row.id === 'web-ui-usage')?.name).toBe('@linxin666/dsh-usage')
-    expect(rows.find(row => row.id === 'web-ui-task-board')?.name).toBe('@local/dsh-tasks-flow')
+    expect(rows.find(row => row.id === 'web-ui-tasks-flow')?.name).toBe('@local/dsh-tasks-flow')
+  })
+
+  it('the tasks-flow board owns its aggregate row id instead of the upstream board\'s', () => {
+    // Row ids live in the loader's global id space: one id mounts one plugin,
+    // the later row wins silently. The upstream aggregate publishes
+    // `web-ui-task-board` for the upstream board, so this aggregate must mount
+    // its own board under its own id — otherwise installing both aggregates
+    // drops one of the two boards from the plugin list without an error.
+    expect(rows.find(row => row.name === '@local/dsh-tasks-flow')?.id).toBe('web-ui-tasks-flow')
+    expect(rows.some(row => row.id === 'web-ui-task-board')).toBe(false)
   })
 
   it('every former family subpath stays exported so a pre-#1901 profile still boots', () => {

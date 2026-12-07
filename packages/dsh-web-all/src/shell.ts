@@ -19,11 +19,15 @@
  *
  * Config contract (written by scripts/aggregate.mjs, then edited by the Host
  * settings surface):
- *   - id: web-ui-task-board
- *     name: '@linxin666/dsh-web-all/task-board'
+ *   - id: web-ui-<family>
+ *     name: '@linxin666/dsh-web-all/<family>'
  *     config:
- *       plugin: '@linxin666/dsh-client-ui-task-board'
+ *       plugin: '<the family plugin package>'
  *       (the real plugin's own config fields, at the row config root)
+ *
+ * Family rows mount their real packages directly (issue #1901), so a current
+ * row carries no `plugin` key at all; the shape above is what a profile
+ * written before that change still records, and the shell still resolves it.
  *
  * `plugin` is the shell's own key; every other key of the row config IS the
  * real plugin's config, forwarded verbatim. The flattened shape is what makes
