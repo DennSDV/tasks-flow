@@ -9,7 +9,7 @@
 - **独立 cordis bundle 包**：`"type": "module"`，node `^24.22.3 || >=26.13.1`，
   `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }` 声明 bundle 激活；
   `dsh.client` 声明浏览器半区注入与 `platform: "web"`（形态参照
-  `packages/dsh-task-board/`）。
+  `packages/dsh-tasks-flow/`）。
 - **聚合包 id 命名空间**：聚合生成器把子插件行 id 统一改为 `web-ui-*`（剥掉子包 `ui-` 前缀），
   与独立包安装共存，不再触发 loader 的 duplicate entry id；生成文件勿手改。host 半区经
   `shared/host/mount-once.ts`（sync-shared 同步副本）防重：同一插件双源加载时只注册一次，
@@ -46,7 +46,7 @@
   `@deepseek-ai/cordis` 是普通库，不受此限。
 - **共享构建预设**：所有 tsdown 包 import `shared/tsdown.client.ts`，禁止复制到
   包内；tsconfig 分层（solution + host/client 各自 program，参照
-  `dsh-task-board`）。
+  `dsh-tasks-flow`）。
 - **运行时共享模块**：settings 卡三件套、dsh-home、mount-once、http、loopback、
   pair-access、telemetry、tool-surface 等家族共享模块的事实源在 `shared/`
   （权威清单是 `scripts/sync-shared.mjs` 的 manifest），包内同名文件是生成的同步副本
@@ -100,7 +100,7 @@
 
 - 插件根容器与关键部件必须输出语义属性：根容器打 `data-dsh-plugin="<插件短名>"`，
   部件打裸值 `data-dsh-part`（归属交给 plugin 属性，如 `column` 而非
-  `task-board-column`）；枚举、owner 与锚定方式见
+  `tasks-flow-column`）；枚举、owner 与锚定方式见
   [semantic-attrs-v1.md](https://github.com/zhu1090093659/dsh-skins/blob/main/contracts/semantic-attrs-v1.md)（契约随皮肤中心迁至 dsh-skins 仓）。
 - 新增/修改枚举值必须与该契约表同 PR 更新；每个值要有 owner、含义与锚定方式，
   不得只堆字符串。

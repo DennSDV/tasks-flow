@@ -1049,7 +1049,7 @@ importers:
         specifier: ^4.1.11
         version: 4.1.12(@types/node@22.20.5)(@vitest/coverage-v8@4.1.12)(jsdom@25.0.1(supports-color@7.2.0))(yaml@2.9.1)
 
-  packages/dsh-task-board:
+  packages/dsh-tasks-flow:
     dependencies:
       '@deepseek-ai/schemastery':
         specifier: ~3.20.0-alpha.1
@@ -1269,9 +1269,6 @@ importers:
       '@linxin666/dsh-client-ui-skin-center':
         specifier: ^0.4.22
         version: 0.4.22(react@18.3.1)
-      '@linxin666/dsh-client-ui-task-board-sdv':
-        specifier: workspace:*
-        version: link:../dsh-task-board
       '@linxin666/dsh-client-ui-web-ui-settings':
         specifier: workspace:*
         version: link:../dsh-web-settings
@@ -1299,6 +1296,9 @@ importers:
       '@linxin666/dsh-win-bash':
         specifier: workspace:*
         version: link:../dsh-win-bash
+      '@local/dsh-tasks-flow':
+        specifier: workspace:*
+        version: link:../dsh-tasks-flow
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: ~4.2.0-alpha.1

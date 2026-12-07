@@ -16,13 +16,12 @@ patchFrom:
   - ../dsh-web-settings
   - ../dsh-plugin-manager
   - ../dsh-market
-  - ../dsh-task-board
-  # 看板的三个外部提供方扩展（dsh-task-board-github 的 GitHub Issues 同步、
-  # dsh-task-board-team 的团队协作、dsh-task-board-ssh 的远端执行）以及把看板
-  # 能力面接到远程桥的 dsh-task-board-remote 都不在本聚合里：这些包在本仓的
-  # SDV 分支版本中被移除，扩展随产品逐个另行交付。其中 task-board-github 曾是
-  # 子路径装配的家族，它的子路径导出按 tombstones 段留作退役空壳，老 profile
-  # 残留的旧行名照旧静默解析；另外三个一直是直挂行，没有子路径导出要留。
+  - ../dsh-tasks-flow
+  # 看板的外部提供方扩展（GitHub Issues 同步、团队协作、远端执行）以及把看板
+  # 能力面接到远程桥的远程扩展都不在本聚合里：这些包在本仓中被移除，扩展随产品
+  # 逐个另行交付。其中旧版的 GitHub 同步家族曾是子路径装配的家族，它的子路径导出按
+  # tombstones 段留作退役空壳，老 profile 残留的旧行名照旧静默解析；其余几个一直是
+  # 直挂行，没有子路径导出要留。
   # dsh-agents 紧跟在看板这一对之后：它也是「定义 + 真实会话执行」的家族面，用户在同
   # 一处找它们。这只是阅读上的归类，没有装载顺序依赖——它只用官方服务（宿主半区
   # systemPrompt / typertGateway / webServer，浏览器半区 locale / renderer / sidebar /
@@ -67,7 +66,7 @@ self:
 deps:
   - ../dsh-plugin-manager
   - ../dsh-market
-  - ../dsh-task-board
+  - ../dsh-tasks-flow
   # 与 patchFrom 同序：dsh-agents 的行紧跟看板这一对之后（理由见上）。
   - ../dsh-agents
   # 与 patchFrom 同序：桥的行紧跟在家族序列之后，两份清单可逐行对照。
@@ -110,10 +109,11 @@ familyIds:
   dsh-agents: web-ui-agents
   dsh-win-bash: web-ui-win-bash
   ui-plugin-manager-update-check: web-ui-plugin-manager
-  # SDV fork of the task board: its standalone row id changed (ui-task-board-sdv,
-  # the upstream board owns ui-task-board in the loader's global id space), but
-  # the aggregate row id and the family subpath stay exactly where they were.
-  ui-task-board-sdv: web-ui-task-board
+  # The tasks-flow board: its standalone row id is ui-tasks-flow (the loader's
+  # global id space already holds the other board's row), while the aggregate
+  # row id and the family subpath stay exactly where they were — a published
+  # aggregate row id is part of old profiles' per-row overrides.
+  ui-tasks-flow: web-ui-task-board
 
 # 家族行标题与备注（shellNotes）：官方插件页里每条家族行的标题，以及标题下方那条灰色说明。
 # 单行 JSON flow mapping：id 是家族子路径（web-all/<sub> 的 <sub>），嵌套的 title.zh / title.en
@@ -143,7 +143,7 @@ shellNotes:
   - {"id":"settings","title":{"zh":"插件设置","en":"Plugin settings"},"zh":"家族统一的设置页与分组","en":"The family's shared settings pages and groups.","ru":"Общие страницы настроек семейства и их группы."}
   - {"id":"skill-explorer","title":{"zh":"技能浏览器","en":"Skill explorer"},"zh":"检索并浏览已安装的技能","en":"Search and browse the skills installed here.","ru":"Поиск и просмотр установленных навыков."}
   - {"id":"ssh","title":{"zh":"SSH 终端","en":"SSH terminal"},"zh":"在远程主机上执行命令与传文件","en":"Run commands and copy files on remote hosts.","ru":"Выполнение команд и передача файлов на удалённых хостах."}
-  - {"id":"task-board","title":{"zh":"任务看板","en":"Task Board"},"zh":"看板里拖拽管理任务与子任务","en":"Manage tasks and subtasks by dragging them across columns.","ru":"Задачи и подзадачи, перетаскиваемые между колонками."}
+  - {"id":"task-board","title":{"zh":"任务流","en":"Tasks Flow"},"zh":"看板里拖拽管理任务与子任务","en":"Manage tasks and subtasks by dragging them across columns.","ru":"Задачи и подзадачи, перетаскиваемые между колонками."}
   - {"id":"task-board-github","title":{"zh":"GitHub 同步","en":"GitHub sync"},"zh":"把 GitHub 议题同步进看板","en":"Sync GitHub issues into the board.","ru":"Синхронизация задач GitHub с доской."}
   - {"id":"update","title":{"zh":"版本升级","en":"Version upgrade"},"zh":"检查并升级已装扩展的新版本","en":"Check for and install newer releases of the bundle.","ru":"Проверка и установка новых версий сборки."}
   - {"id":"usage","title":{"zh":"用量统计","en":"Usage"},"zh":"查看令牌与会话用量统计","en":"Token and session usage statistics.","ru":"Статистика использования токенов и сессий."}

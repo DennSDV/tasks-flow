@@ -194,7 +194,7 @@ function makeBody(overrides = {}) {
     `## 摘要（Summary）`,
     `添加测试功能`,
     `## 涉及包（Affected Packages）`,
-    `- [x] 任务看板 packages/dsh-task-board`,
+    `- [x] 任务看板 packages/dsh-tasks-flow`,
     `## PR 类别（PR Category）`,
     `- [x] 插件功能（任务看板 / Git 图谱 / 右侧面板 / 远程 Web UI / SSH / 设置 / 聚合包）`,
     `## PR 类型（PR Type）`,

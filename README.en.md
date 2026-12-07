@@ -5,7 +5,7 @@
 dsh-web is an all-in-one modular plugin ecosystem and AI agent workbench for DeepSeek Harness (DSH) Web GUI, DeepSeek Web UI, and the official DeepSeek Desktop client (covering 21 in-repository family packages and 4 satellite packages, 25 public `@linxin666/dsh-*` npm modules in total). Built for frontier reasoning and coding models including the DeepSeek V4.1 series and multi-provider ecosystems, it equips developers and power users with autonomous task automation boards (autonomous parent subtask dispatch and cron background scheduling), LiangShen Mode (minimal persona, PTC programmatic tool transport, and zero-cache-invalidation on-demand paging), Agent Squads (reusable member rosters and whole-squad Agent Teams runs), Live Browser View (right-docked CDP screencast and web automation), mobile phone app remote access, web-based SSH terminal operations and Linux cluster management, full session search and archive management, token usage and API cost monitoring (including Token Bank), and a unified workshop for themes, skins, and desktop pets (`dsh-market.com`). Users can install the complete plugin bundle into an existing `dsh web` instance via the official profile mechanism, or install and run it directly in the official DeepSeek Harness desktop client.
 
 <p align="center">
-  <img src="docs/dsh-web-banner.png" alt="dsh-web — Modular Plugin Ecosystem & Themes for DeepSeek Harness (DSH) Web GUI (Task Board, Mobile Remote, Web SSH, Token Tracker, Themes & Skins)" width="100%">
+  <img src="docs/dsh-web-banner.png" alt="dsh-web — Modular Plugin Ecosystem & Themes for DeepSeek Harness (DSH) Web GUI (Tasks Flow, Mobile Remote, Web SSH, Token Tracker, Themes & Skins)" width="100%">
 </p>
 
 <p align="center">
@@ -44,18 +44,18 @@ dsh-web is an all-in-one modular plugin ecosystem and AI agent workbench for Dee
 Stock DeepSeek Harness Web delivers fundamental chat interactions and tool execution capabilities. However, production workflows often require concurrent task scheduling, persistent background runs, remote collaboration, and developer-oriented tooling.
 
 dsh-web mounts directly into `dsh web` via official profiles without modifying DSH core source code, providing a comprehensive modular extension suite:
-- **Developer Operations & Collaboration Plugins**: Long-running autonomous task boards (autonomous parent subtask dispatch and scheduled execution), LiangShen Mode (minimal persona, PTC programmatic tool transport, and agile dispatcher discipline), Agent Squads (reusable member rosters and whole-squad Agent Teams collaboration), Live Browser View (right-docked CDP screencast and 11 browser tools), mobile phone app remote access, SSH terminal and cluster operations, full session archive management, and message branch editing;
+- **Developer Operations & Collaboration Plugins**: Long-running autonomous task flows (autonomous parent subtask dispatch and scheduled execution), LiangShen Mode (minimal persona, PTC programmatic tool transport, and agile dispatcher discipline), Agent Squads (reusable member rosters and whole-squad Agent Teams collaboration), Live Browser View (right-docked CDP screencast and 11 browser tools), mobile phone app remote access, SSH terminal and cluster operations, full session archive management, and message branch editing;
 - **Decoupled Visual Themes & Assets**: Functional plugins and visual assets remain strictly separated. The skin loader handles stylesheet and dynamic effect rendering, while themes and animated desktop pets can be installed on demand from the [DSH Workshop](#workshop-dsh-marketcom);
 - **Bundled or Pick-and-Choose**: Install everything with one command via `@linxin666/dsh-web-all`, or install individual plugins independently. The aggregate pre-integrates every family plugin - see the [plugin bundle installation and configuration guide](packages/dsh-web-all/README.md).
 
-![DeepSeek Harness Web GUI workspace powered by dsh-web modular plugin ecosystem (Task Board, LiangShen Mode, Agent Squads, and Themes)](docs/screenshots/13-hero-main.png)
+![DeepSeek Harness Web GUI workspace powered by dsh-web modular plugin ecosystem (Tasks Flow, LiangShen Mode, Agent Squads, and Themes)](docs/screenshots/13-hero-main.png)
 
 | Core Capability | Stock dsh web | dsh-web Modular Ecosystem Advantage |
 | --- | --- | --- |
 | Agent Presets & Disciplines | Stock presets only (Standard / Minimal, etc.), heavy context overhead | Stock presets + Workshop presets + LiangShen Mode (minimal persona, PTC program transport, on-demand tool-family paging, fact register, composer slot lever) |
 | Agent Squads & Team Orchestration | Ephemeral single-session subagent calls only | Reusable squad and member definitions (preset/permission/model/effort/system-prompt brief) + whole-squad Agent Teams runs with live state projection + 10 `squads_*` / `squad_member_*` model tools |
 | Live Browser View & Web Automation | No visual agent-driven browser viewport | Right-docked CDP live screencast tab + isolated Chromium by default or real signed-in browser attach + 11 `browser_*` interaction and lossless region-screenshot tools |
-| Autonomous Task Board | None | Host-authoritative Schema v7 5-column board + subtask trees with autonomous parent dispatch + multimodal card attachments + offline cron/one-shot scheduling & sleep inhibition + 8 model-callable tools |
+| Autonomous Tasks Flow | None | Host-authoritative Schema v7 5-column board + subtask trees with autonomous parent dispatch + multimodal card attachments + offline cron/one-shot scheduling & sleep inhibition + 8 model-callable tools |
 | Mobile Phone App Remote Access | Localhost browser only | Instant QR pairing for native phone apps, protocol v1 WebSocket streaming, public relay/tunnels & LAN ingress |
 | Remote Server Operations | None | Web-based SSH terminal (xterm.js), SFTP file transfer, tunnels & cluster commands |
 | Token Usage & Cost Monitor | None | Daily token consumption breakdowns, multi-provider balance tracking, plan quota reset monitoring & Token Bank |
@@ -66,7 +66,7 @@ dsh-web mounts directly into `dsh web` via official profiles without modifying D
 
 | User Goal & Scenario | Recommended Solution & Capability | Entry Point |
 | --- | --- | --- |
-| Build 24/7 autonomous background AI engineering pipelines, scheduled code audits, subtask trees with autonomous parent dispatch, or automatic GitHub issue-to-PR resolution | Task Board: host background scheduling, subtask trees & autonomous parent dispatch, and sleep inhibition | [Task board and cron execution](packages/dsh-task-board/README.md) |
+| Build 24/7 autonomous background AI engineering pipelines, scheduled code audits, subtask trees with autonomous parent dispatch, or automatic GitHub issue-to-PR resolution | Tasks Flow: host background scheduling, subtask trees & autonomous parent dispatch, and sleep inhibition | [Tasks Flow and cron execution](packages/dsh-tasks-flow/README.md) |
 | Maximize coding efficiency and minimize context waste with compact prompts, programmatic tool calling (PTC), and strict dispatcher discipline | LiangShen Mode: Minimal persona, run_code program transport, on-demand tool-family paging, fact register, and composer lever | [LiangShen Mode Preset & PTC](packages/dsh-liangshen/README.md) |
 | Assemble reusable specialist AI members and agent squads to launch individual member sessions or whole-squad Agent Teams runs | Agent Squads: reusable member definitions (preset/permission/model/effort/brief), whole-squad runs with live state projection, and 10 model tools | [Agent Squads & Team Runs](packages/dsh-agents/README.md) |
 | Watch an agent-driven Chromium live beside the chat to run web UI tests, inspect DOM snapshots, or attach to a signed-in browser | Live Browser View: right-docked CDP screencast, isolated Chromium or real-browser attach, and 11 interaction & lossless region-screenshot tools | [Live Browser View & CDP Control](packages/dsh-browser-view/README.md) |
@@ -86,7 +86,7 @@ The official desktop client shares the `~/.dsh` data directory with `dsh web` an
 
 1. Open the official desktop client and navigate to the **Plugins** section in **Settings** (or the sidebar plugins view);
 2. In the plugin installation input field, enter the aggregate package specifier `@linxin666/dsh-web-all` (or `@linxin666/dsh-web-all@latest`), then click **Install**;
-3. Restart the desktop client once installation completes to activate all family plugins, including the task board, themes, and remote access.
+3. Restart the desktop client once installation completes to activate all family plugins, including the task flow, themes, and remote access.
 
 ## Workshop (dsh-market.com)
 
@@ -100,19 +100,19 @@ The Workshop provides an open, transparent space for community creators to share
 
 ## Feature Plugins
 
-### Task Board (Enterprise Autonomous Execution Engine & Multi-Agent Pipelines)
+### Tasks Flow (Enterprise Autonomous Execution Engine & Multi-Agent Pipelines)
 
-Open from the "Task Board" icon in the sidebar (see [dsh-task-board README](packages/dsh-task-board/README.md)). More than a visual card interface, the Task Board is the **host-authoritative background autonomous execution and multi-agent scheduling engine** for the DeepSeek Harness official Web GUI and desktop client. Tasks are tracked through a 5-column lifecycle (Backlog, Todo, In Progress, Done, Failed) with project scoping, AI paste parsing, and multimodal card attachments (up to 8 image or file attachments per card, verified by SHA256 against the official attachment store; images queue as multimodal prompt parts and files inject as read-only host paths), backed by an atomic Schema v7 transaction ledger that delivers end-to-end automation from requirement decomposition and autonomous parent dispatch to external deliverables:
+Open from the "Tasks Flow" icon in the sidebar (see [dsh-tasks-flow README](packages/dsh-tasks-flow/README.md)). More than a visual card interface, Tasks Flow is the **host-authoritative background autonomous execution and multi-agent scheduling engine** for the DeepSeek Harness official Web GUI and desktop client. Tasks are tracked through a 5-column lifecycle (Backlog, Todo, In Progress, Done, Failed) with project scoping, AI paste parsing, and multimodal card attachments (up to 8 image or file attachments per card, verified by SHA256 against the official attachment store; images queue as multimodal prompt parts and files inject as read-only host paths), backed by an atomic Schema v7 transaction ledger that delivers end-to-end automation from requirement decomposition and autonomous parent dispatch to external deliverables:
 
 - **Host-Authoritative Execution & 24/7 Offline Automation**: Unlike fragile client-side boards that break when browser tabs close, all card transitions, scheduled triggers, and execution tracking run under the DSH Host background daemon as the single source of truth. Supports both recurring 5-field cron expressions (bound to an IANA time zone with an optional `maxRuns` execution cap) and one-shot (`once`) future schedules; the browser is purely an asynchronous viewport, so closing tabs, locking screens, or dropping connections does not interrupt autonomous agent execution or atomic disk settlement. Built-in cross-platform sleep inhibition (macOS `caffeinate`, Windows `ES_SYSTEM_REQUIRED`, Linux `systemd-inhibit`) powers down screens while preventing host idle sleep for reliable 24/7 background operation.
-- **Subtask Trees & Autonomous Parent Dispatch**: Complex engineering goals decompose into 1–3 levels of hierarchical subtasks (with built-in cycle and depth guards). Running any card opens **only one** session for that card itself—the Host never spawns separate sessions per subtask. When a card has unfinished descendants, the Host automatically runs that execution under the `liangshen` (LiangShen Mode) dispatcher preset and injects the unfinished subtask roster into the launch prompt: the parent session reads each subtask via `task_board_get`, dispatches them via `subagent` in dependency order (parallelizing independent subtasks), and backfills each subtask's verdict via `task_board_manage({ action: 'record-external-outcome' })` before finishing (with idempotent Host fallback settlement for any remaining descendants). When multiple cards trigger simultaneously, a rate-governed admission queue (`runLaunchWidth`, 1–16, default 3) controls concurrent session creation.
+- **Subtask Trees & Autonomous Parent Dispatch**: Complex engineering goals decompose into 1–3 levels of hierarchical subtasks (with built-in cycle and depth guards). Running any card opens **only one** session for that card itself—the Host never spawns separate sessions per subtask. When a card has unfinished descendants, the Host automatically runs that execution under the `liangshen` (LiangShen Mode) dispatcher preset and injects the unfinished subtask roster into the launch prompt: the parent session reads each subtask via `tasks_flow_get`, dispatches them via `subagent` in dependency order (parallelizing independent subtasks), and backfills each subtask's verdict via `tasks_flow_manage({ action: 'record-external-outcome' })` before finishing (with idempotent Host fallback settlement for any remaining descendants). When multiple cards trigger simultaneously, a rate-governed admission queue (`runLaunchWidth`, 1–16, default 3) controls concurrent session creation.
 - **Context Continuity: Session Reuse & Freeze Handover**: Tasks can enable session reuse to preserve active conversation context across recurring runs. Sessions can also freeze via the `<<<FREEZE` protocol into structured snapshots (goals, progress, next steps) with pinned workspace/preset/permission triplets, letting incoming agents seamlessly take over with built-in prompt injection defense and provenance audits.
 - **Enterprise Permission Gates & Token Spend Limits**: Cards pin workspaces, agent presets, sandbox permissions, models, and reasoning tiers (failing closed on invalid bindings). High-risk permissions above the session baseline require manual approval via the **Permission Gate** in the Web UI before execution or cron scheduling is permitted. Configurable daily token spend limits (`spendBudgetTokens`) safeguard against runaway loops and unexpected API costs.
-- **Model-Callable Agent Tool Surface & External Sync**: Exposes 8 native model tools (`task_board_list`, `task_board_get`, `task_board_create`, `task_board_update`, `task_board_set_parent`, `task_board_run`, `task_board_manage`, `task_board_schedule`), empowering conversation agents to inspect boards, split subtasks, orchestrate pipelines, and arm schedules autonomously. External work completed in tools like Claude Code or Codex can also register authoritative outcomes via `record-external-outcome`.
+- **Model-Callable Agent Tool Surface & External Sync**: Exposes 8 native model tools (`tasks_flow_list`, `tasks_flow_get`, `tasks_flow_create`, `tasks_flow_update`, `tasks_flow_set_parent`, `tasks_flow_run`, `tasks_flow_manage`, `tasks_flow_schedule`), empowering conversation agents to inspect boards, split subtasks, orchestrate pipelines, and arm schedules autonomously. External work completed in tools like Claude Code or Codex can also register authoritative outcomes via `record-external-outcome`.
 
 | Multi-Column Board & Agent Collaboration | Background Scheduling & Configuration |
 | --- | --- |
-| ![DeepSeek Harness Task Board — AI agent multi-column task scheduling and lifecycle](docs/screenshots/09-task-board.png) | ![DeepSeek Task Details & Scheduled Execution — Agent configuration, cron scheduling, and run history](docs/screenshots/10-task-board-detail-cron.png) |
+| ![DeepSeek Harness Tasks Flow — AI agent multi-column task scheduling and lifecycle](docs/screenshots/09-task-board.png) | ![DeepSeek Task Details & Scheduled Execution — Agent configuration, cron scheduling, and run history](docs/screenshots/10-task-board-detail-cron.png) |
 
 ### LiangShen Mode (Minimal Persona, PTC Runtime & Dispatcher Engine)
 
@@ -267,7 +267,7 @@ dsh web
 Install individual components independently if you prefer not to use the complete bundle:
 
 ```sh
-dsh plugin --profile web add @linxin666/dsh-client-ui-task-board-sdv@latest            # Task Board
+dsh plugin --profile web add @local/dsh-tasks-flow@latest            # Tasks Flow
 dsh plugin --profile web add @linxin666/dsh-liangshen@latest                       # LiangShen Mode (Minimal Preset & PTC)
 dsh plugin --profile web add @linxin666/dsh-agents@latest                          # Agent Squads (Reusable Roster & Squad Runs)
 dsh plugin --profile web add @linxin666/dsh-client-ui-browser-view@latest          # Live Browser View (Right-Docked CDP Screencast)
@@ -296,7 +296,7 @@ All plugins are published under the `@linxin666/dsh-*` npm scope (covering all 2
 | Package Name | Docs | Description |
 | --- | --- | --- |
 | [@linxin666/dsh-web-all](https://www.npmjs.com/package/@linxin666/dsh-web-all) | [README](packages/dsh-web-all/README.md) | Aggregate bundle: one-command installation of all feature plugins, skin center, desktop pet, and preset center |
-| [@linxin666/dsh-client-ui-task-board](https://www.npmjs.com/package/@linxin666/dsh-client-ui-task-board-sdv) | [README](packages/dsh-task-board/README.md) | Task board: host-authoritative Schema v7 5-column ledger, subtask trees with autonomous parent dispatch, multimodal card attachments & cron/one-shot scheduling |
+| [@local/dsh-tasks-flow](https://www.npmjs.com/package/@local/dsh-tasks-flow) | [README](packages/dsh-tasks-flow/README.md) | Tasks Flow: host-authoritative Schema v7 5-column ledger, subtask trees with autonomous parent dispatch, multimodal card attachments & cron/one-shot scheduling |
 | [@linxin666/dsh-liangshen](https://www.npmjs.com/package/@linxin666/dsh-liangshen) | [README](packages/dsh-liangshen/README.md) | LiangShen Mode: minimal system prompt, PTC programmatic tool transport, on-demand tool-family paging, fact register, dispatcher discipline & composer slot lever |
 | [@linxin666/dsh-agents](https://www.npmjs.com/package/@linxin666/dsh-agents) | [README](packages/dsh-agents/README.md) | Agent squads: reusable squad and member definitions, whole-squad Agent Teams runs with live projection, and 10 model-facing tools |
 | [@linxin666/dsh-client-ui-browser-view](https://www.npmjs.com/package/@linxin666/dsh-client-ui-browser-view) | [README](packages/dsh-browser-view/README.md) | Live browser view: right-docked CDP screencast tab, isolated Chromium or real signed-in browser attach, and 11 interaction & lossless region-screenshot tools |
@@ -382,7 +382,7 @@ Verify that the package was added with `--profile web` and run `dsh --profile we
 <details>
 <summary><strong>Will scheduled tasks continue running after closing the browser or when the computer sleeps?</strong></summary>
 
-Scheduling runs directly on the `dsh web` backend host daemon without requiring browser tabs to stay open, so closing browser tabs never interrupts running tasks. If the host process exits, shuts down, or enters deep sleep, missed intervals follow a skip-without-backfill policy, and overlapping triggers defer to the next cycle. Enable cross-platform "Power Management" in Task Board settings to keep the host awake during unattended runs while allowing displays to turn off.
+Scheduling runs directly on the `dsh web` backend host daemon without requiring browser tabs to stay open, so closing browser tabs never interrupts running tasks. If the host process exits, shuts down, or enters deep sleep, missed intervals follow a skip-without-backfill policy, and overlapping triggers defer to the next cycle. Enable cross-platform "Power Management" in Tasks Flow settings to keep the host awake during unattended runs while allowing displays to turn off.
 
 </details>
 
@@ -430,7 +430,7 @@ With `dsh-usage` installed, open "Settings > Usage Statistics" to view daily inp
 
 ## Known Limitations
 
-- Task board scheduling runs on the backend host; closing browser tabs will not interrupt tasks, but stopping the host process or putting the machine to sleep will skip missed schedules without backfilling. Optional power management prevents idle sleep only and cannot bypass manual sleep, lid closure, or power shutdown (see [dsh-task-board README](packages/dsh-task-board/README.md)).
+- Tasks Flow scheduling runs on the backend host; closing browser tabs will not interrupt tasks, but stopping the host process or putting the machine to sleep will skip missed schedules without backfilling. Optional power management prevents idle sleep only and cannot bypass manual sleep, lid closure, or power shutdown (see [dsh-tasks-flow README](packages/dsh-tasks-flow/README.md)).
 - SSH credentials (passwords and private key passphrases) persist locally in `~/.dsh/dsh-ssh.json` with 0600 permissions; reconnecting during connection drops may replay non-idempotent commands, and remote outputs return without sanitization (see [dsh-ssh README](packages/dsh-ssh/README.md)).
 - Mobile app streaming is relayed through a tunnel or the stable-hostname relay, adding wide-area round-trip latency to each update; the relay costs one hop more than a bare quick tunnel, and both are available.
 - Full repository builds require Node.js >= 24.22.3 / >= 26.13.1 and pnpm; standard npm installations have no developer tool prerequisites.
@@ -448,7 +448,7 @@ You can also join our [Discord community](https://discord.gg/6v4gm9u4S), or subm
 
 ### Keywords and Topics Index
 
-`DeepSeek` · `DeepSeek Harness` · `DSH` · `DeepSeek Web` · `DeepSeek Web UI` · `DeepSeek Web GUI` · `DeepSeek Desktop Client` · `DeepSeek Desktop` · `DeepSeek-V4.1` · `DeepSeek-V4.1-Flash` · `LiangShen Mode` · `Programmatic Tool Calling` · `PTC` · `Agent Squads` · `Agent Teams` · `Live Browser View` · `CDP Browser Automation` · `DeepSeek Plugins` · `DeepSeek Extensions` · `dsh-market.com` · `DSH Workshop` · `DeepSeek Task Board` · `DeepSeek Cron Scheduling` · `DeepSeek Autonomous Automation` · `DeepSeek Mobile Remote` · `DeepSeek Phone Access` · `DeepSeek Mobile App` · `DeepSeek SSH Terminal` · `DeepSeek Server DevOps` · `DeepSeek Token Tracker` · `DeepSeek API Cost Monitor` · `Token Bank` · `DeepSeek Themes` · `DeepSeek Skins` · `DeepSeek Live Wallpapers` · `Wallpaper Engine` · `DeepSeek Desktop Pet` · `DeepSeek Preset Center` · `DeepSeek Session Archive` · `MCP` · `Multi-Agent Collaboration` · `AI Agent Workspace` · `AI Coding Assistant` · `Open Source AI Agent`
+`DeepSeek` · `DeepSeek Harness` · `DSH` · `DeepSeek Web` · `DeepSeek Web UI` · `DeepSeek Web GUI` · `DeepSeek Desktop Client` · `DeepSeek Desktop` · `DeepSeek-V4.1` · `DeepSeek-V4.1-Flash` · `LiangShen Mode` · `Programmatic Tool Calling` · `PTC` · `Agent Squads` · `Agent Teams` · `Live Browser View` · `CDP Browser Automation` · `DeepSeek Plugins` · `DeepSeek Extensions` · `dsh-market.com` · `DSH Workshop` · `DeepSeek Tasks Flow` · `DeepSeek Cron Scheduling` · `DeepSeek Autonomous Automation` · `DeepSeek Mobile Remote` · `DeepSeek Phone Access` · `DeepSeek Mobile App` · `DeepSeek SSH Terminal` · `DeepSeek Server DevOps` · `DeepSeek Token Tracker` · `DeepSeek API Cost Monitor` · `Token Bank` · `DeepSeek Themes` · `DeepSeek Skins` · `DeepSeek Live Wallpapers` · `Wallpaper Engine` · `DeepSeek Desktop Pet` · `DeepSeek Preset Center` · `DeepSeek Session Archive` · `MCP` · `Multi-Agent Collaboration` · `AI Agent Workspace` · `AI Coding Assistant` · `Open Source AI Agent`
 
 ### Friendly Links
 
@@ -462,7 +462,7 @@ We welcome ecosystem integrations, custom development, and commercial collaborat
 ## Contributing
 
 - Review [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request; attach screenshots or evidence for user-facing modifications;
-- Follow Conventional Commits (such as `fix(task-board): resolve state sync issue`); emoji usage is prohibited across code, documentation, and commit messages;
+- Follow Conventional Commits (such as `fix(tasks-flow): resolve state sync issue`); emoji usage is prohibited across code, documentation, and commit messages;
 - Scaffold new plugins with `node scripts/dsh-plugin-new <name>`; new skins are scaffolded in the [dsh-skins](https://github.com/zhu1090093659/dsh-skins) repository with `node scripts/dsh-skin-new.cjs <id>`;
 - Verify repository quality gates before submitting: `pnpm typecheck && pnpm test && pnpm docs:check`; complete development workflow in [docs/development.md](docs/development.md).
 
@@ -477,7 +477,7 @@ Licensed under [Apache-2.0](LICENSE). Imported third-party code must retain orig
 
 **Plugins**
 
-- **dsh-task-board / dsh-agents / dsh-browser-view / dsh-win-bash / dsh-pet / dsh-remote-bridge / dsh-remote-web-ui / dsh-web-settings / dsh-ssh / dsh-skill-explorer / dsh-market / dsh-plugin-manager / dsh-community-plugins / dsh-web-all / dsh-liangshen / dsh-session-id / dsh-usage / dsh-session-archive / dsh-i18n / dsh-diagrams** — authored by zhu1090093659, Apache-2.0 (zhu1090093659; upstream licenses and provenance for the Git for Windows / MSYS2 runtime payload redistributed in `dsh-win-bash` are documented in [PROVENANCE.md](packages/dsh-win-bash/PROVENANCE.md))
+- **dsh-tasks-flow / dsh-agents / dsh-browser-view / dsh-win-bash / dsh-pet / dsh-remote-bridge / dsh-remote-web-ui / dsh-web-settings / dsh-ssh / dsh-skill-explorer / dsh-market / dsh-plugin-manager / dsh-community-plugins / dsh-web-all / dsh-liangshen / dsh-session-id / dsh-usage / dsh-session-archive / dsh-i18n / dsh-diagrams** — authored by zhu1090093659, Apache-2.0 (zhu1090093659; upstream licenses and provenance for the Git for Windows / MSYS2 runtime payload redistributed in `dsh-win-bash` are documented in [PROVENANCE.md](packages/dsh-win-bash/PROVENANCE.md))
 - **dsh-diagrams** — ships the [mermaid](https://github.com/mermaid-js/mermaid) runtime (MIT): the build copies it from the npm `mermaid` package into `lib/assets/mermaid.min.js`, served by the host route; no third-party source is committed. The package's own code is this repository's Apache-2.0 (zhu1090093659)
 - **dsh-ssh** — implemented against the capability list of [badseal/ssh-skill](https://github.com/badseal/ssh-skill); code is this repository's Apache-2.0 (zhu1090093659), the upstream capability list belongs to badseal/ssh-skill
 - **Community plugin index** — 139 external plugins with sources and licenses declared by their authors, registered in [community.json](https://github.com/zhu1090093659/dsh-community-plugins/blob/main/community.json), browsable in Settings → Community Plugins and on dsh-market.com

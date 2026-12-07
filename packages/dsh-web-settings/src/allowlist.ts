@@ -17,9 +17,9 @@
 export const FAMILY_NAMESPACES = [
   'dsh-ssh',
   'task-board',
-  // The SDV fork of the task board registers its own family namespace next to
-  // the upstream one, so both boards keep a settings form of their own.
-  'task-board-sdv',
+  // A second board registers its own family namespace next to the upstream
+  // one, so both boards keep a settings form of their own.
+  'tasks-flow',
   'pet',
   'skin-background',
   'skin-custom-theme',
@@ -44,15 +44,15 @@ const NAMESPACE_ALIASES: Readonly<Record<string, string | null>> = {
   'dsh-client-ui-task-board': 'task-board',
   'dsh-task-board': 'task-board',
   'task-board': 'task-board',
-  // The SDV fork of the task board is a second board with its own settings
-  // namespace; its package name, its standalone row id and its family
-  // namespace all resolve to it, and none of them collides with the upstream
-  // board's entries above.
-  'dsh-client-ui-task-board-sdv': 'task-board-sdv',
-  'dsh-task-board-sdv': 'task-board-sdv',
-  'task-board-sdv': 'task-board-sdv',
-  'ui-task-board-sdv': 'task-board-sdv',
-  'web-ui-task-board-sdv': 'task-board-sdv',
+  // The tasks-flow board is a second board with its own settings namespace;
+  // its package name, its standalone row id and its family namespace all
+  // resolve to it, and none of them collides with the upstream board's
+  // entries above.
+  '@local/dsh-tasks-flow': 'tasks-flow',
+  'dsh-tasks-flow': 'tasks-flow',
+  'tasks-flow': 'tasks-flow',
+  'ui-tasks-flow': 'tasks-flow',
+  'web-ui-tasks-flow': 'tasks-flow',
   'remote-web-ui': 'remote-web-ui',
   'dsh-pet': 'pet',
   pet: 'pet',

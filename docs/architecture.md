@@ -91,7 +91,7 @@ flowchart LR
 flowchart TB
     S["Web 设置页"] --> G["settings.section：Web 扩展（id web-ui-plugins）"]
     G -- "webUiExtensions.registerPage → web-ui.extension keyed 子槽" --> E["按 order 动态生成的已注册页面 TAB"]
-    E -- "web-ui.plugin.item 子槽" --> C["task-board、liangshen、ssh 等插件卡"]
+    E -- "web-ui.plugin.item 子槽" --> C["tasks-flow、liangshen、ssh 等插件卡"]
     E -- "dsh-workshop.panel 子槽" --> F["皮肤、宠物、插件、预设资产面板"]
     F -- "dsh-preset-center 注入" --> F1["Presets 面板"]
     S --> O["plugins.bundle.config：官方 bundle 配置卡（插件管理页）"]
@@ -179,7 +179,7 @@ flowchart LR
 | dsh-community-plugins | community.json 社区插件索引数据源（独立仓，以已发布包消费；惰性 cordis 行） |
 | dsh-skins | 皮肤中心：皮肤资产、试穿、无刷新原子切换（独立仓，以已发布包消费） |
 | dsh-pet | 注册表驱动桌宠：响应模型活动、命名与好感度（独立仓，以已发布包消费） |
-| dsh-task-board | 宿主权威任务板：真实会话执行与 cron 调度 |
+| dsh-tasks-flow | 宿主权威任务板：真实会话执行与 cron 调度 |
 | dsh-agents | Agent 编队协同（Squads）：定义、分组与多 Agent 并行真实会话执行（`squads_*` / `squad_member_*`） |
 | dsh-browser-view | 实时浏览器视图：嵌入式 Playwright / CDP 实时预览与人工接管侧栏面板 |
 | dsh-ssh | 远程 SSH：PTY 终端、SFTP、端口转发与 agent 工具 |

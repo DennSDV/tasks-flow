@@ -427,16 +427,16 @@ describe('createCompatScope batch mutate', () => {
     const written = [{ kind: 'claude', command: 'claude -p {prompt_file}' }]
     const { fetchFn } = fakeFetch(async (url) => {
       if (url === WEB_UI_SETTINGS_BRIDGE_PREFIX + '/describe') {
-        return describeResult([batchView('task-board-sdv', {}, 1, { user: {} })])
+        return describeResult([batchView('tasks-flow', {}, 1, { user: {} })])
       }
       return {
         ok: true,
-        value: batchView('task-board-sdv', { agentCommands: structuredClone(written) }, 2, {
+        value: batchView('tasks-flow', { agentCommands: structuredClone(written) }, 2, {
           user: { agentCommands: structuredClone(written) },
         }),
       }
     })
-    const scope = createCompatScope<{ agentCommands?: unknown[] }>({ namespace: 'task-board-sdv', fetchFn })
+    const scope = createCompatScope<{ agentCommands?: unknown[] }>({ namespace: 'tasks-flow', fetchFn })
     await vi.waitFor(() => { expect(scope.getSnapshot().status).toBe('ready') })
 
     // When an array field is written in one atomic batch

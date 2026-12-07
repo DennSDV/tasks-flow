@@ -1,6 +1,6 @@
 /**
  * Skill center panel styles, following the family's center-column panel
- * conventions (dsh-ssh / dsh-task-board).
+ * conventions (dsh-ssh / dsh-tasks-flow).
  *
  * Scoped by the plugin's own data attributes so nothing leaks into the rest of
  * the GUI. Theme-only rule: every color, surface, border, shadow and font

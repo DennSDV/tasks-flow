@@ -10,7 +10,7 @@ import { defineConfig } from 'vitest/config'
  * entry points import their own `*.module.css` files (the primitives package
  * alone imports 38 of them), and Node answers such an import with
  * ERR_UNKNOWN_FILE_EXTENSION. Same setting and same reason as
- * packages/dsh-task-board, dsh-update and dsh-session-id; it is what lets a
+ * packages/dsh-tasks-flow, dsh-update and dsh-session-id; it is what lets a
  * client test mount a component that value-imports
  * @deepseek-ai/dsh-client-ui-primitives.
  */

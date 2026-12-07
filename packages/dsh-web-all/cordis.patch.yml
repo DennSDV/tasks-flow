@@ -25,10 +25,10 @@
     - id: web-ui-market
       name: '@linxin666/dsh-client-ui-market'
 
-# from ../dsh-task-board
+# from ../dsh-tasks-flow
 - insert:
     - id: web-ui-task-board
-      name: '@linxin666/dsh-client-ui-task-board-sdv'
+      name: '@local/dsh-tasks-flow'
 
 # from ../dsh-agents
 - insert:

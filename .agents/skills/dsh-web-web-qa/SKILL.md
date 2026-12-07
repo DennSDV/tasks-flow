@@ -14,7 +14,7 @@ Use the real DSH Web GUI and the profile that loads the affected bundle. This sk
 1. Build the affected plugin or skin through its documented package command. Run the focused unit tests and `pnpm runtime-deps:check` when client runtime imports changed.
 2. Do not start a replacement standalone Vite application. The DSH Web shell requires its host boot data and must be verified through the existing DSH GUI.
 3. Confirm whether the documented HMR path applies. Otherwise refresh the real GUI after rebuilding and verify the loaded bundle is the changed one.
-4. When the verification needs its own host, point `DSH_HOME` at a scratch directory (`DSH_HOME=/tmp/dsh-verify-<topic>` with a free `--port`). A private home gives the probe its own profiles, sessions, settings, skins and task-board ledger, so it cannot deny the user's host the ledger lock or overwrite their state. A different port alone isolates nothing.
+4. When the verification needs its own host, point `DSH_HOME` at a scratch directory (`DSH_HOME=/tmp/dsh-verify-<topic>` with a free `--port`). A private home gives the probe its own profiles, sessions, settings, skins and tasks-flow ledger, so it cannot deny the user's host the ledger lock or overwrite their state. A different port alone isolates nothing.
 5. Run every helper that writes to a current directory somewhere disposable (`cd "$(mktemp -d)"`), never in the checkout, and name absolute paths in any delete. Archive extraction in particular writes the member under its own basename, which can overwrite a repository file at the tool's default working directory.
 
 ## Drive the browser
@@ -34,9 +34,9 @@ Use the real DSH Web GUI and the profile that loads the affected bundle. This sk
 
 ## Stop what you started
 
-Every instance the verification starts is stopped before the session reports the result. Launch background instances as managed background jobs, or keep their pid, and terminate them in the same session; an orphan reparented to launchd keeps holding the task-board ledger lock and the user's host cannot take the board.
+Every instance the verification starts is stopped before the session reports the result. Launch background instances as managed background jobs, or keep their pid, and terminate them in the same session; an orphan reparented to launchd keeps holding the tasks-flow ledger lock and the user's host cannot take the board.
 
-A shared service that reports a foreign owner names the pid (`task-board ledger is already owned by process <pid>`). Inspect that pid before signalling anything, terminate only processes attributable to this verification, and never signal the user's running host. Terminating one pid is not always enough: instances started in the same batch share a profile and a start time, and whichever survives takes the lock next. Record the reaping in the reported evidence; if an instance cannot be stopped, say so.
+A shared service that reports a foreign owner names the pid (`tasks-flow ledger is already owned by process <pid>`). Inspect that pid before signalling anything, terminate only processes attributable to this verification, and never signal the user's running host. Terminating one pid is not always enough: instances started in the same batch share a profile and a start time, and whichever survives takes the lock next. Record the reaping in the reported evidence; if an instance cannot be stopped, say so.
 
 ## Report evidence honestly
 

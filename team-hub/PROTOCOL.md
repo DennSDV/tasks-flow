@@ -1,6 +1,6 @@
 # Team Hub Protocol Specification v1
 
-Status: draft contract for M1 (team-hub), M2 (dsh-task-board-team), and M3 (Whale iOS App).
+Status: draft contract for M1 (team-hub), M2 (dsh-tasks-flow-team), and M3 (Whale iOS App).
 
 ## 1. Overview and Division of Authority
 
@@ -440,7 +440,7 @@ When an issue's `rework_instructions` is non-null and `status = 'assigned'`, it 
 
 ## 5. Host Execution Protocol
 
-The DSH Host plugin `@linxin666/dsh-task-board-team` coordinates local card execution with the Hub.
+The DSH Host plugin `@linxin666/dsh-tasks-flow-team` coordinates local card execution with the Hub.
 
 ### Registration and Heartbeat
 1. At Host startup, the plugin reads configured Hub URL and Host Token.
@@ -1043,7 +1043,7 @@ The following defaults are defined by this specification for operational paramet
 | Question expiration TTL | 86,400,000 ms (24 hours) | Gives team members a full business day to answer agent queries before the question automatically expires. |
 | Durable Object event replay buffer | 1,000 events or 3,600,000 ms (1 hour) | Accommodates typical mobile tunnel reconnection gaps while preventing unbounded memory consumption in Durable Objects. |
 | APNs JWT signing token cache TTL | 3,000,000 ms (50 minutes) | Apple permits JWT tokens up to 60 minutes; a 50-minute cache maximizes reuse while eliminating expiration edge cases. |
-| Execution summary character limit | 4,000 characters | Directly mirrors DSH task board `EXECUTION_SUMMARY_LIMIT` (`packages/dsh-task-board/src/core/tasks.ts`), preventing ledger truncation drift. |
+| Execution summary character limit | 4,000 characters | Directly mirrors DSH task board `EXECUTION_SUMMARY_LIMIT` (`packages/dsh-tasks-flow/src/core/tasks.ts`), preventing ledger truncation drift. |
 | Issue description byte limit | 65,536 bytes (64 KiB) | Directly mirrors the DSH task board opaque `integrations` payload cap (64 KiB) defined in the extension contract. |
 | Comment text byte limit | 32,768 bytes (32 KiB) | Permits detailed markdown explanations, logs, and code snippets while guarding against database bloat. |
 | Member API rate limit | 120 requests per minute | Accommodates rapid navigation in Web and iOS clients without triggering false rate limit rejections. |

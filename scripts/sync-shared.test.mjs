@@ -36,8 +36,8 @@ test('copies cover the settings trio for all consumers plus host and http helper
   // shared source and its spec remain in this repository. The plugin-card seat
   // copy has four consumers: the GitHub extension renders inside the board's
   // own settings card now, so it carries no card of its own.
-  // tool-surface.ts adds four copies in host halves (ssh, task-board,
-  // task-board-github, agents); they sit at a package root rather than under
+  // tool-surface.ts adds three copies in host halves (ssh, tasks-flow,
+  // agents); they sit at a package root rather than under
   // src/host/, so the bucket below does not claim them. dsh-agents also joined
   // the card trio and the plugin-card seat, which is the same six copies every
   // card-bearing package carries.
@@ -76,7 +76,7 @@ test('copies cover the settings trio for all consumers plus host and http helper
   // dsh-browser-view's real-browser settings card adds seven client copies:
   // the card chrome, form primitives, stylesheet, entry fallback, card seat,
   // segmented control and slider bubble.
-  // The three task-board provider extension packages left the family with the
+  // The three provider extension packages left the family with the
   // board fork: their shared copies went with them (settings-form,
   // PluginSettingsCard, settings-card.module.css, settings-entry-form, the
   // plugin-card seat, the segmented control, the slider bubble, tool-surface,
@@ -92,7 +92,7 @@ test('copies cover the settings trio for all consumers plus host and http helper
     || entry.target.includes('/src/pair-access.ts')
     || entry.target.includes('/src/connection-trust.ts')
     || entry.target.includes('/src/agent/')
-    || entry.target.endsWith('/packages/dsh-task-board/src/http.ts'))
+    || entry.target.endsWith('/packages/dsh-tasks-flow/src/http.ts'))
   assert.equal(hostCopies.length, 41)
 })
 
@@ -110,7 +110,7 @@ test('checkSync detects drift and applySync repairs it', async () => {
       await mkdir(dirname(entry.source), { recursive: true })
       await writeFile(entry.source, sourceText)
     }
-    const targetDir = join(root, 'packages', 'dsh-task-board', 'src', 'client')
+    const targetDir = join(root, 'packages', 'dsh-tasks-flow', 'src', 'client')
     await mkdir(targetDir, { recursive: true })
     await writeFile(join(targetDir, 'settings-form.ts'), renderCopy('export const bad = 2' + String.fromCharCode(10), 'settings-form.ts', 'shared/client/settings/settings-form.ts'))
 

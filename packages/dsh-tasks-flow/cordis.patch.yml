@@ -1,0 +1,14 @@
+# dsh-tasks-flow bundle patch: inserts the dual-face plugin row into the web
+# profile roster. Applied as a profile bundle layer (the `dsh.bundle.patch`
+# manifest field) over dsh-base; activate with
+# `dsh plugin --profile <name> add link:<repo>/packages/dsh-tasks-flow`.
+#
+# The row is a bare plugin by package name: the node half (exports ".") runs
+# in the host process (the system-prompt announcement section), and the
+# `dsh.client` declaration in package.json makes the browser half
+# (exports "./client", served at /plugins/<id>/client.js) load in the web GUI.
+# The row id lives in the loader's global id space, so this package claims
+# `ui-tasks-flow` and never reuses another board's row id.
+- insert:
+    - id: ui-tasks-flow
+      name: '@local/dsh-tasks-flow'

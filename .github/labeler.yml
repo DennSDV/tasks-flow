@@ -41,7 +41,7 @@ area/plugin:
           - 'packages/dsh-liangshen/**'
           - 'packages/dsh-plugin-manager/**'
           - 'packages/dsh-ssh/**'
-          - 'packages/dsh-task-board/**'
+          - 'packages/dsh-tasks-flow/**'
           - 'packages/dsh-usage/**'
 
 area/cordis:

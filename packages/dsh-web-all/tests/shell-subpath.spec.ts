@@ -88,7 +88,7 @@ describe('family rows and their subpath tombstones', () => {
     expect(rows.find(row => row.id === 'web-ui-compat')?.name).toBe(manifest.name)
     // Spot-check two rows against their real packages.
     expect(rows.find(row => row.id === 'web-ui-usage')?.name).toBe('@linxin666/dsh-usage')
-    expect(rows.find(row => row.id === 'web-ui-task-board')?.name).toBe('@linxin666/dsh-client-ui-task-board-sdv')
+    expect(rows.find(row => row.id === 'web-ui-task-board')?.name).toBe('@local/dsh-tasks-flow')
   })
 
   it('every former family subpath stays exported so a pre-#1901 profile still boots', () => {

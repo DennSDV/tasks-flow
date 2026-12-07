@@ -12,7 +12,7 @@
 
 <!-- 勾选本次改动涉及的包；仅脚本改动（维护类）可全部不勾选并说明。 -->
 
-- [ ] 任务看板 `packages/dsh-task-board`
+- [ ] 任务看板 `packages/dsh-tasks-flow`
 - [ ] 右侧面板 `packages/dsh-aionui-panel`
 - [ ] SSH 远程运维 `packages/dsh-ssh`
 - [ ] 宠物（[dsh-pet](https://github.com/zhu1090093659/dsh-pet) 仓）

@@ -3,7 +3,7 @@
  *
  * The host half is a cordis plugin loaded from the profile composition via
  * the row in cordis.patch.yml (id ui-__NAME__). Most GUI plugins have no host
- * behavior beyond a system-prompt announcement: see task-board's src/index.ts,
+ * behavior beyond a system-prompt announcement: see tasks-flow's src/index.ts,
  * which registers a SystemPrompt.section so every agent knows the plugin
  * exists. The actual UI lives in the browser half (src/client.ts).
  */

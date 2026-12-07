@@ -23,7 +23,7 @@ body:
       label: 涉及插件
       description: 选择问题涉及的插件或区域。
       options:
-        - 任务看板 (dsh-task-board)
+        - 任务看板 (dsh-tasks-flow)
         - 右侧面板 (dsh-aionui-panel)
         - SSH 远程运维 (dsh-ssh)
         - 宠物 (dsh-pet)
@@ -109,8 +109,8 @@ body:
       label: 引用代码
       description: 指向仓库内相关代码的精确位置（文件路径 + 函数 / 行号，可附 GitHub 链接），便于维护者定位。
       placeholder: |
-        packages/dsh-task-board/src/client/index.ts:120-135
-        https://github.com/zhu1090093659/dsh-web/blob/main/packages/dsh-task-board/src/client/index.ts#L120-L135
+        packages/dsh-tasks-flow/src/client/index.ts:120-135
+        https://github.com/zhu1090093659/dsh-web/blob/main/packages/dsh-tasks-flow/src/client/index.ts#L120-L135
     validations:
       required: true
   - type: textarea

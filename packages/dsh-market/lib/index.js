@@ -909,7 +909,7 @@ defineMethod("transform", [
 * previous entry still owns the name. Dropping that refused mount lost the
 * plugin for good - the previous entry then disposed its own mount, releasing
 * the name with nobody left to take it, and the family row stayed listed as
-* active while its host routes 404ed (the task-board panel showed
+* active while its host routes 404ed (the board panel showed
 * "board.hostError.notMounted", no degraded record appeared, and only a Host
 * restart recovered it).
 *

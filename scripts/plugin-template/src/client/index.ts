@@ -4,7 +4,7 @@
  * The GUI loads this half from the bundle at /plugins/ui-__NAME__/client.js
  * through window.__ModuleLoader__; the plugin context exposes the client
  * runtime services (sessions, workspaces, ui slots, ...). For a full example
- * of DOM injection, runtime wiring and React views, see task-board's
+ * of DOM injection, runtime wiring and React views, see tasks-flow's
  * src/client/index.ts, or the skins in the dsh-skins repository.
  */
 import type { Context } from '@deepseek-ai/cordis'

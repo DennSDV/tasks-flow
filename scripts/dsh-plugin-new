@@ -33,7 +33,7 @@ const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/
 function usage() {
   console.log('Usage: node scripts/dsh-plugin-new <name>')
   console.log('  Scaffold a new DSH web GUI plugin into packages/<name>/ from scripts/plugin-template/.')
-  console.log('  <name> uses lowercase letters, digits and single hyphens (e.g. task-board).')
+  console.log('  <name> uses lowercase letters, digits and single hyphens (e.g. tasks-flow).')
 }
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
@@ -47,7 +47,7 @@ if (!name) {
   process.exit(1)
 }
 if (!NAME_RE.test(name)) {
-  console.error(`[dsh-plugin-new] invalid plugin name "${name}": use lowercase letters, digits and single hyphens (e.g. task-board).`)
+  console.error(`[dsh-plugin-new] invalid plugin name "${name}": use lowercase letters, digits and single hyphens (e.g. tasks-flow).`)
   process.exit(1)
 }
 if (name.startsWith('ui-')) {

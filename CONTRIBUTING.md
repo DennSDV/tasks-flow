@@ -116,7 +116,7 @@ node_modules 出发——仅提交卫星仓并重启，GUI 加载的仍是发布
 
 提交信息格式 `type(scope): subject`，type 用 `feat` / `fix` / `chore` /
 `docs` / `test` / `refactor` / `perf`，scope 是包名或主题，关联 issue 时
-subject 末尾追加 `(#123)`。示例：`fix(task-board,ssh): hide composer under
+subject 末尾追加 `(#123)`。示例：`fix(tasks-flow,ssh): hide composer under
 active panel (#76 #87)`。提交信息禁止 emoji（全仓规则）。
 
 ## 提 PR 前检查清单

@@ -84,6 +84,7 @@ jobs:
             }
             if (
               pluginField.includes('task-board') ||
+              pluginField.includes('tasks-flow') ||
               pluginField.includes('aionui') ||
               pluginField.includes('ssh') ||
               pluginField.includes('doctor') ||

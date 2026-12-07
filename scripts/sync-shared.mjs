@@ -30,7 +30,7 @@ export const REPO_ROOT = resolve(SCRIPT_DIR, '..')
 // dsh-web-settings consumes the trio too: the family-wide telemetry switch is a
 // page-level setting, so it renders through the same card chrome (a static
 // header plus a trailing switch) instead of a section of its own.
-const SETTINGS_CONSUMERS = ['dsh-web-settings', 'dsh-task-board', 'dsh-market', 'dsh-liangshen', 'dsh-agents', 'dsh-usage', 'dsh-browser-view']
+const SETTINGS_CONSUMERS = ['dsh-web-settings', 'dsh-tasks-flow', 'dsh-market', 'dsh-liangshen', 'dsh-agents', 'dsh-usage', 'dsh-browser-view']
 const SETTINGS_CARD_CONSUMERS = [...SETTINGS_CONSUMERS]
 // Consumers of the entry-bound form fallback: every package whose card binds a
 // family settings namespace through the shared forms service. It is a superset
@@ -92,7 +92,7 @@ const MANIFEST = [
     file: 'plugin-card-seat.ts',
     source: 'shared/client/settings/plugin-card-seat.ts',
     targets: [
-      'packages/dsh-task-board/src/client/plugin-card-seat.ts',
+      'packages/dsh-tasks-flow/src/client/plugin-card-seat.ts',
       'packages/dsh-liangshen/src/client/plugin-card-seat.ts',
       'packages/dsh-agents/src/client/plugin-card-seat.ts',
       'packages/dsh-browser-view/src/client/plugin-card-seat.ts',
@@ -114,7 +114,7 @@ const MANIFEST = [
     source: 'shared/host/dsh-home.ts',
     targets: [
       'packages/dsh-liangshen/src/dsh-home.ts',
-      'packages/dsh-task-board/src/dsh-home.ts',
+      'packages/dsh-tasks-flow/src/dsh-home.ts',
       'packages/dsh-plugin-manager/src/host/dsh-home.ts',
       'packages/dsh-ssh/src/dsh-home.ts',
       'packages/dsh-web-settings/src/dsh-home.ts',
@@ -133,7 +133,7 @@ const MANIFEST = [
     source: 'shared/host/tool-surface.ts',
     targets: [
       'packages/dsh-ssh/src/tool-surface.ts',
-      'packages/dsh-task-board/src/tool-surface.ts',
+      'packages/dsh-tasks-flow/src/tool-surface.ts',
       'packages/dsh-agents/src/tool-surface.ts',
     ],
   },
@@ -144,7 +144,7 @@ const MANIFEST = [
       'packages/dsh-ssh/src/mount-once.ts',
       'packages/dsh-remote-bridge/src/mount-once.ts',
       'packages/dsh-liangshen/src/mount-once.ts',
-      'packages/dsh-task-board/src/mount-once.ts',
+      'packages/dsh-tasks-flow/src/mount-once.ts',
       'packages/dsh-plugin-manager/src/mount-once.ts',
       'packages/dsh-web-settings/src/mount-once.ts',
       'packages/dsh-skill-explorer/src/mount-once.ts',
@@ -164,7 +164,7 @@ const MANIFEST = [
       'packages/dsh-session-id/src/client/telemetry.ts',
       'packages/dsh-skill-explorer/src/client/telemetry.ts',
       'packages/dsh-ssh/src/client/telemetry.ts',
-      'packages/dsh-task-board/src/client/telemetry.ts',
+      'packages/dsh-tasks-flow/src/client/telemetry.ts',
       'packages/dsh-web-settings/src/client/telemetry.ts',
     ],
   },
@@ -176,7 +176,7 @@ const MANIFEST = [
     file: 'main-session.ts',
     source: 'shared/client/main-session.ts',
     targets: [
-      'packages/dsh-task-board/src/client/main-session.ts',
+      'packages/dsh-tasks-flow/src/client/main-session.ts',
       'packages/dsh-session-id/src/client/main-session.ts',
       'packages/dsh-liangshen/src/client/main-session.ts',
       'packages/dsh-session-archive/src/client/main-session.ts',
@@ -195,7 +195,7 @@ const MANIFEST = [
   {
     file: 'loopback.ts',
     source: 'shared/host/loopback.ts',
-    targets: ['packages/dsh-ssh/src/loopback.ts', 'packages/dsh-task-board/src/loopback.ts', 'packages/dsh-skill-explorer/src/loopback.ts', 'packages/dsh-plugin-manager/src/host/loopback.ts', 'packages/dsh-market/src/loopback.ts', 'packages/dsh-usage/src/host/loopback.ts', 'packages/dsh-session-archive/src/host/loopback.ts', 'packages/dsh-browser-view/src/host/loopback.ts', 'packages/dsh-diagrams/src/host/loopback.ts'],
+    targets: ['packages/dsh-ssh/src/loopback.ts', 'packages/dsh-tasks-flow/src/loopback.ts', 'packages/dsh-skill-explorer/src/loopback.ts', 'packages/dsh-plugin-manager/src/host/loopback.ts', 'packages/dsh-market/src/loopback.ts', 'packages/dsh-usage/src/host/loopback.ts', 'packages/dsh-session-archive/src/host/loopback.ts', 'packages/dsh-browser-view/src/host/loopback.ts', 'packages/dsh-diagrams/src/host/loopback.ts'],
   },
   {
     file: 'http.ts',
@@ -206,7 +206,7 @@ const MANIFEST = [
       'packages/dsh-web-settings/src/http.ts',
       'packages/dsh-ssh/src/http.ts',
       'packages/dsh-plugin-manager/src/host/http.ts',
-      'packages/dsh-task-board/src/http.ts',
+      'packages/dsh-tasks-flow/src/http.ts',
       'packages/dsh-usage/src/host/http.ts',
       'packages/dsh-session-archive/src/host/http.ts',
     ],
@@ -219,7 +219,7 @@ const MANIFEST = [
     source: 'shared/vitest.setup.ts',
     targets: [
       'packages/dsh-web-settings/vitest.setup.ts',
-      'packages/dsh-task-board/vitest.setup.ts',
+      'packages/dsh-tasks-flow/vitest.setup.ts',
     ],
   },
   {
@@ -240,7 +240,7 @@ const MANIFEST = [
       // it is on, and the shell owns that row: it may mount or replace it at
       // any time, so the guard re-applies its write through the same hub
       // instead of paying for a second body observer.
-      'packages/dsh-task-board/src/client/body-mutations.ts',
+      'packages/dsh-tasks-flow/src/client/body-mutations.ts',
     ],
   },
   {

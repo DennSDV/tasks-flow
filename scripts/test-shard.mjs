@@ -32,7 +32,7 @@ const ROOT = resolve(dirname(SCRIPT_PATH), '..')
  * the workspace rather than from this table.
  */
 export const PACKAGE_WEIGHTS = Object.freeze({
-  'packages/dsh-task-board': 20,
+  'packages/dsh-tasks-flow': 20,
   'shared': 11,
   'packages/dsh-ssh': 8,
   'packages/dsh-web-all': 7,

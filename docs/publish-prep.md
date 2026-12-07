@@ -4,7 +4,7 @@
 
 本版本统一发布 `packages/` 下由 `scripts/lib/family-packages.mjs` 发现的 18 个公开家族包；根 package.json 与 shared 私有包不发布，根的 `version` 与家族包同步 bump（git 安装仓库根别名 bundle 时，插件管理器显示的就是它）。所有家族包采用统一版本号（当前为 0.4.22），皮肤中心只随包分发 `blue-fantasy`，其余皮肤由 Workshop 按需安装。
 
-看板的四个外部扩展包（`dsh-task-board-github`、`dsh-task-board-team`、`dsh-task-board-ssh`、`dsh-task-board-remote`）不在本仓发布：它们随产品逐个另行交付，本仓只保留看板本体。聚合包 `dsh-web-all` 相应不再挂载这些家族行，`task-board-github` 的子路径导出按退役登记保留为空壳，老 profile 的残留行名照旧静默解析。
+看板的四个外部扩展包（`dsh-tasks-flow-github`、`dsh-tasks-flow-team`、`dsh-tasks-flow-ssh`、`dsh-tasks-flow-remote`）不在本仓发布：它们随产品逐个另行交付，本仓只保留看板本体。聚合包 `dsh-web-all` 相应不再挂载这些家族行，`task-board-github` 的子路径导出按退役登记保留为空壳，老 profile 的残留行名照旧静默解析。
 
 皮肤中心、宠物、社区插件索引与预设中心已拆分为独立仓库并各自发版：`@linxin666/dsh-client-ui-skin-center`（[dsh-skins](https://github.com/zhu1090093659/dsh-skins)）、`@linxin666/dsh-pet`（[dsh-pet](https://github.com/zhu1090093659/dsh-pet)）、`@linxin666/dsh-client-ui-community-plugins`（[dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins)）、`@linxin666/dsh-client-ui-preset-center`（[dsh-presets](https://github.com/zhu1090093659/dsh-presets)）。本仓的聚合包按 semver 依赖它们，`satellites/` 下各 submodule 的 gitlink 固定市场站要拉取的内容。四个卫星仓与本仓发布同一个版本号：卫星先发、本仓后发，聚合包的依赖范围、锁定条目与 gitlink 随对齐一起更新，逐步流程见 [dsh-web-release 技能](../.agents/skills/dsh-web-release/SKILL.md)。
 
@@ -23,7 +23,7 @@
 | packages/dsh-session-id | @linxin666/dsh-client-ui-session-id | 0.4.22 | public |
 | packages/dsh-skill-explorer | @linxin666/dsh-client-ui-skill-explorer | 0.4.22 | public |
 | packages/dsh-ssh | @linxin666/dsh-ssh | 0.4.22 | public |
-| packages/dsh-task-board | @linxin666/dsh-client-ui-task-board-sdv | 0.4.22 | public |
+| packages/dsh-tasks-flow | @local/dsh-tasks-flow | 0.4.22 | public |
 | packages/dsh-usage | @linxin666/dsh-usage | 0.4.22 | public |
 | packages/dsh-web-all | @linxin666/dsh-web-all | 0.4.22 | public |
 | packages/dsh-win-bash | @linxin666/dsh-win-bash | 0.4.22 | public |

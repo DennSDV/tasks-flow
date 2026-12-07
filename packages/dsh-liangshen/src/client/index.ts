@@ -194,7 +194,7 @@ export function apply(ctx: ClientContext): void {
 
   // Plugin configuration card: one staged form over the `liangshen` settings
   // namespace, contributed to the Web UI plugin group beside the
-  // remote-access and task-board cards.
+  // remote-access and tasks-flow cards.
   try {
     const settingsCard = new LiangShenSettingsCardController(bindSettingsForm(ctx))
     // Card seat: the family group's list seat, or the official

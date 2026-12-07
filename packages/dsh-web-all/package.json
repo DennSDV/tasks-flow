@@ -162,7 +162,7 @@
   "dependencies": {
     "@linxin666/dsh-client-ui-plugin-manager": "workspace:*",
     "@linxin666/dsh-client-ui-market": "workspace:*",
-    "@linxin666/dsh-client-ui-task-board-sdv": "workspace:*",
+    "@local/dsh-tasks-flow": "workspace:*",
     "@linxin666/dsh-agents": "workspace:*",
     "@linxin666/dsh-remote-bridge": "workspace:*",
     "@linxin666/dsh-ssh": "workspace:*",

@@ -12,8 +12,8 @@ describe('ru dictionaries internal consistency', () => {
     // moved from 20 to 19 when dsh-git-graph was retired from the family, from
     // 19 to 18 when the dsh-update package was deleted outright, and from 18
     // to 17 when the dsh-message-edit package was deleted outright. It moved
-    // from 17 to 18 when the task-board SSH provider gained its own namespace.
-    // It moved from 18 to 15 when the three task-board provider extension
+    // from 17 to 18 when the tasks-flow SSH provider gained its own namespace.
+    // It moved from 18 to 15 when the three tasks-flow provider extension
     // packages were removed from this repository: their ru dictionaries went
     // with them, so only the board's own namespace stays mirrored here.
     const namespaces = Object.keys(ruDictionaries)

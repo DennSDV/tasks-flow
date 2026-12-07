@@ -61,7 +61,7 @@ DSH Web GUI 插件 dsh-browser-view（实时浏览器视图）。包级规则：
 - 路由准入：state 路由与 socket upgrade 必须声明 `auth: 'anonymous'`。post-#8266 宿主把
   未声明策略的路由默认按 `required` 拒绝，面板会看不到状态、socket 也升不上去；准入
   放行后仍由插件自己的 loopback 围栏（`isLoopbackRequest`）裁决。这条与 diagrams /
-  usage / task-board 等自围栏路由同一写法。
+  usage / tasks-flow 等自围栏路由同一写法。
 
 ## 提交前检查
 
