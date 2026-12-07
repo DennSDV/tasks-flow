@@ -83,6 +83,9 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 析构只释放、不重注册：cordis 在 fiber 运行 disposer 前先标记 UNLOADING，届时 `Fiber.effect` 拒绝任何新注册，所以 `setToolsEnabled(false)` 不碰扩展工具注册表（只有启用路径重绑），`syncTools` 也把 `INACTIVE_EFFECT` 视为「宿主正在退场」而不上报——其他拒绝仍按 error 记录。提供方的 `active` 是「看板 x 扩展」这道闸，不是宿主生命周期，两者不可互相推断。
 - 刻意不提供 `confirm-permission`：高于权限基线的绑定只能由人工在界面确认。工具面同样不接受命令、可执行路径或 shell 文本。
 - 工具描述是面向模型的英文文案（含中文触发词），不进 locales 字典；领域拒绝以 `ok:false` 值返回，便于模型自行纠正。
+- **工具面必须自报家门**（`src/core/board-identity.ts` 是唯一事实源）：同一个 DSH profile 里可能同时装着两块看板，各有各的模型可见工具族，所以八个工具的描述都以 `TASKS_FLOW_BOARD_SCOPE` 开头——看板名、npm 包名、ledger 路径各说一遍。空结果同样自报家门：`tasks_flow_list` 的看板汇总带 `board` / `boardPackage` / `boardLedger`，`tasks_flow_get` 的应答也带。意义在于：找不到自己卡片的那个 agent 必须明白自己查错了看板，而不是断定「卡片不存在」。
+- **异板 id 的拒绝必须点名看板**（`unknownCard` / `unknownParent`）：文案是「no card with id X on the Tasks Flow board (plugin …, ledger …)」加「do not create a copy of it here」。笼统的「no task with id X」读起来就是「卡片不存在」，模型接着就会建一份副本——卡片跨看板泄漏正是这条机制造成的。账本层的错误文案（`task not found`、`parent task not found`）保持原样：浏览器与扩展提供方读的是自己的那一层。
+- **`tasks_flow_create` 明文禁止复制别板卡片**（`TASKS_FLOW_FOREIGN_CARD_RULE`），未知的 `parentId` 在建卡之前就被拒绝：子任务建在父卡所属的那块看板上。宿主层没有、也不可能有机械闸门：dsh-session 的 `SessionOrigin` 只允许 `'subagent' | 'side'`，会话头里没有插件标记，`session/list` 也不带看板身份——所以可执行的一层只剩「模型看得见的看板身份」。两块看板的隔离契约与这道闸见[身份决策 Agent Note](../../.agents/notes/implemented/architecture/2026-12-07-tasks-flow-identity.md)。
 
 ## 外部提供方扩展契约
 

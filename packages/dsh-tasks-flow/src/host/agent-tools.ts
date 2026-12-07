@@ -20,6 +20,13 @@ import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
 import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation } from '../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../core/subtask.ts'
 import {
+  TASKS_FLOW_BOARD_SCOPE,
+  TASKS_FLOW_FOREIGN_CARD_RULE,
+  boardIdentityView,
+  unknownCardMessage,
+  unknownParentMessage,
+} from '../core/board-identity.ts'
+import {
   TASK_PERMISSIONS,
   type ExecutionRecord,
   type NewTaskInput,
@@ -94,6 +101,28 @@ function json(value: unknown): Json {
 /** A domain refusal the model is expected to read and act on. */
 function refused(code: string, message: string): Json {
   return json({ ok: false, code, message })
+}
+
+/**
+ * The refusal for a card id this board does not own.
+ *
+ * The message names the board: a bare "no task with id X" reads as "this
+ * card does not exist", and a model that believes that creates one - the
+ * cross-board leak this board must not have.
+ * @param taskId - the id the caller asked for.
+ * @returns the refusal value.
+ */
+function unknownCard(taskId: string): Json {
+  return refused('task-not-found', unknownCardMessage(taskId))
+}
+
+/**
+ * The refusal for a parent id this board does not own.
+ * @param parentId - the id the caller offered as the parent.
+ * @returns the refusal value.
+ */
+function unknownParent(parentId: string): Json {
+  return refused('parent-not-found', unknownParentMessage(parentId))
 }
 
 function messageOf(error: unknown): string {
@@ -283,6 +312,9 @@ function boardView(snapshot: TasksFlowSnapshot, maxSubtaskDepth: number): Record
     else counts[task.status] += 1
   }
   return {
+    // The board names itself in its own result, so a model that only reads
+ // the answer (not the description) still learns which board answered.
+    ...boardIdentityView(),
     revision: snapshot.revision,
     timeZone: snapshot.scheduler.timeZone,
     ...(snapshot.scheduler.error === undefined ? {} : { schedulerError: snapshot.scheduler.error }),
@@ -317,8 +349,10 @@ function buildSetParentTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_set_parent',
     description: [
+      TASKS_FLOW_BOARD_SCOPE,
       'Attach an existing task under a parent (making it a subtask) or detach it back to the root board by setting its parentId.',
       'Pass an empty parentId to detach.',
+      'A parent id this board does not know is refused by name: the card may live on another board, and a card there is not attached here.',
       'The Host refuses the link when the parent is unknown or archived, when the moved task is one of its own descendants, when the resulting depth exceeds the deployment subtask limit (default one level, maximum three), or while the task has an unsettled execution (its link may still be a stored run group parent pointer).',
       'Running a task opens one run group over its subtree concurrently and leaves a subtask that already sits in the done column alone; a parent card settles only after its own turn and every direct subtask it opened have settled.',
     ].join(' '),
@@ -329,13 +363,22 @@ function buildSetParentTool(host: TasksFlowToolHost): ToolDefinition {
     output: { schema: { type: 'json' }, render: renderJson },
     async execute(args, exec) {
       try {
+        // A card id this board does not own is named before the link is
+        // attempted, so the caller learns which board answered instead of
+        // guessing from a generic "task not found".
+        const known = host.snapshot().tasks
+        if (!known.some(task => task.id === args.taskId)) return unknownCard(args.taskId)
+        if (typeof args.parentId === 'string' && args.parentId !== ''
+          && !known.some(task => task.id === args.parentId)) {
+          return unknownParent(args.parentId)
+        }
         const snapshot = await host.apply(
           crypto.randomUUID(),
           { kind: 'set-parent', taskId: args.taskId, parentId: args.parentId === '' ? null : args.parentId },
           callingSessionId(exec),
         )
         const task = snapshot.tasks.find(item => item.id === args.taskId)
-        if (task === undefined) return refused('task-not-found', 'no task with id ' + args.taskId)
+        if (task === undefined) return unknownCard(args.taskId)
         return json({ ok: true, task: taskSummary(task, snapshot.tasks, snapshot.sessionDefaultPermission, host) })
       } catch (error) {
         return refused('refused', messageOf(error))
@@ -348,6 +391,7 @@ function buildRunTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_run',
     description: [
+      TASKS_FLOW_BOARD_SCOPE,
       'Run a task on the board now, or re-run a settled one.',
       'Running a card opens ONE session for that card: no session is opened for its subtasks, and the card agent dispatches them itself with subagent. A card whose subtasks are still unfinished runs under this board\'s own tasks-flow-dispatcher agent preset and is told which cards to pick up.',
       'Clicking a subtask runs that subtask as its own root, again without opening anything for its descendants.',
@@ -362,6 +406,10 @@ function buildRunTool(host: TasksFlowToolHost): ToolDefinition {
     output: { schema: { type: 'json' }, render: renderJson },
     async execute(args, exec) {
       const before = host.snapshot()
+      // The card must exist on THIS board. The refusal names the board, so a
+      // card that lives on the other board of the same profile is answered as
+      // foreign instead of as missing.
+      if (!before.tasks.some(task => task.id === args.taskId)) return unknownCard(args.taskId)
       try {
         const snapshot = await host.apply(
           crypto.randomUUID(),
@@ -407,6 +455,7 @@ function buildManageTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_manage',
     description: [
+      TASKS_FLOW_BOARD_SCOPE,
       'Move, archive, restore, delete, or settle one task board card.',
       'move-backlog, move-todo, move-running, move-done and move-failed are the manual column moves and cover every column; a card the runner is executing (one with an open execution) cannot be moved.',
       'A manual move writes the card column only and never fabricates an execution record, so the card reports a declaration rather than evidence of a run: done/failed declare work finished (or failed) outside a Host-run execution — human work, an external system, a decision made elsewhere — and running says the work is under way without a tracked session. Use tasks_flow_run when the work should actually run in a session here.',
@@ -452,7 +501,7 @@ function buildManageTool(host: TasksFlowToolHost): ToolDefinition {
           return refused('missing-initiator', 'record-external-outcome needs initiatedBy naming who completed the work outside this Host')
         }
         if (!host.snapshot().tasks.some(task => task.id === args.taskId)) {
-          return refused('task-not-found', 'no task with id ' + args.taskId)
+          return unknownCard(args.taskId)
         }
         try {
           const snapshot = await host.apply(crypto.randomUUID(), {
@@ -487,13 +536,13 @@ function buildManageTool(host: TasksFlowToolHost): ToolDefinition {
       const action = actions[args.action]
       if (action === undefined) return refused('unknown-action', 'unsupported action ' + args.action)
       if (!host.snapshot().tasks.some(task => task.id === args.taskId)) {
-        return refused('task-not-found', 'no task with id ' + args.taskId)
+        return unknownCard(args.taskId)
       }
       try {
         const snapshot = await host.apply(crypto.randomUUID(), action, initiator)
         if (args.action === 'delete') return json({ ok: true, action: args.action, taskId: args.taskId })
         const task = snapshot.tasks.find(item => item.id === args.taskId)
-        if (task === undefined) return refused('task-not-found', 'no task with id ' + args.taskId)
+        if (task === undefined) return unknownCard(args.taskId)
         return json({ ok: true, action: args.action, task: taskSummary(task, snapshot.tasks, snapshot.sessionDefaultPermission, host) })
       } catch (error) {
         return refused('refused', messageOf(error))
@@ -506,6 +555,7 @@ function buildScheduleTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_schedule',
     description: [
+      TASKS_FLOW_BOARD_SCOPE,
       'Arm, change, or disarm a task scheduled runs. Two kinds of plan exist: a recurring 5-field cron rule (day-of-month and day-of-week follow Vixie semantics: both restricted means OR, otherwise AND), and a one-shot that runs once at a future instant.',
       'For a one-shot pass mode "once" with at (the planned instant, ms since epoch UTC). For a recurring rule pass mode "cron" (or omit mode) with a cron expression, optionally capped by maxRuns (a positive whole number of scheduled executions; omit for unlimited, pass 0 to clear a cap).',
       'The wall clock is read in the rule stored IANA time zone; omit timeZone to use the Host zone reported by tasks_flow_list/tasks_flow_get. DST gaps are skipped and an ambiguous fall-back time fires once, at the earlier instant.',
@@ -534,7 +584,7 @@ function buildScheduleTool(host: TasksFlowToolHost): ToolDefinition {
       // A missing card must read as a missing card: the ledger reports an
       // unknown id through the same refusal as a malformed cron.
       if (!host.snapshot().tasks.some(task => task.id === args.taskId)) {
-        return refused('task-not-found', 'no task with id ' + args.taskId)
+        return unknownCard(args.taskId)
       }
       const patch: SetSchedulePatch = {
         ...(args.enabled === undefined ? {} : { enabled: args.enabled }),
@@ -550,7 +600,7 @@ function buildScheduleTool(host: TasksFlowToolHost): ToolDefinition {
       try {
         const snapshot = await host.apply(crypto.randomUUID(), { kind: 'set-schedule', taskId: args.taskId, patch }, callingSessionId(exec))
         const task = snapshot.tasks.find(item => item.id === args.taskId)
-        if (task === undefined) return refused('task-not-found', 'no task with id ' + args.taskId)
+        if (task === undefined) return unknownCard(args.taskId)
         return json({
           ok: true,
           schedule: task.schedule === undefined ? null : scheduleView(task.schedule),
@@ -568,9 +618,11 @@ function buildListTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_list',
     description: [
+      TASKS_FLOW_BOARD_SCOPE,
       'List tasks on the DSH task board (the Host-authoritative ledger behind the Web GUI task board).',
       'Filters: status column, parentId (direct subtasks), rootsOnly, tag, free-text query, and archived inclusion.',
       'Returns each task id, title, column, parent/subtask link, execution targets, schedule and latest run outcome (a card a provider runs remotely also carries a `remote` summary: host, agent, mode, whether a follow-up is possible), plus the board summary (revision, time zone, subtask depth limit, session-default permission).',
+      'The board summary names this board and its ledger. An empty result means THIS board holds no such card - it says nothing about any other board.',
       'Use tasks_flow_get for one task in full, tasks_flow_create to add work, and tasks_flow_run to execute it.',
     ].join(' '),
     parameters: {
@@ -615,8 +667,10 @@ function buildGetTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_get',
     description: [
+      TASKS_FLOW_BOARD_SCOPE,
       'Read one task board card in full: prompt, description, labels, column, parent link, direct subtasks, execution targets, schedule, permission gate state, and the last ten execution attempts with their session ids and outcomes.',
       'Use it before running or editing a card, after a run to read the settled outcome, and to read each subtask card before dispatching it with subagent.',
+      'A card id this board does not know is refused by name. If the card lives on another board, read it with that board\'s own tools instead of creating a copy of it here.',
       'A card written before team runs were retired may still report teamRun: true; the field is history and never changes how the Host runs the card.',
     ].join(' '),
     parameters: {
@@ -627,8 +681,8 @@ function buildGetTool(host: TasksFlowToolHost): ToolDefinition {
     async execute(args) {
       const snapshot = host.snapshot()
       const task = snapshot.tasks.find(item => item.id === args.taskId)
-      if (task === undefined) return refused('task-not-found', 'no task with id ' + args.taskId)
-      return json({ ok: true, task: taskDetail(task, snapshot.tasks, snapshot.sessionDefaultPermission, host) })
+      if (task === undefined) return unknownCard(args.taskId)
+      return json({ ok: true, ...boardIdentityView(), task: taskDetail(task, snapshot.tasks, snapshot.sessionDefaultPermission, host) })
     },
   })
 }
@@ -637,8 +691,11 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_create',
     description: [
+      TASKS_FLOW_BOARD_SCOPE,
       'Create a task on the DSH task board, or a subtask by passing parentId.',
+      TASKS_FLOW_FOREIGN_CARD_RULE,
       'A subtask inherits every execution target it does not override (workspace, agent preset, permission, model, reasoning effort) from its parent, and inherits the parent human permission confirmation together with an inherited binding.',
+      'A parentId this board does not know is refused by name: the parent card may live on another board, and a subtask is created on the board that owns that card.',
       'The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper.',
       'The task lands in the todo column and does NOT run; call tasks_flow_run to execute it.',
     ].join(' '),
@@ -681,6 +738,13 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
     output: { schema: { type: 'json' }, render: renderJson },
     async execute(args, exec) {
       if (args.title.trim() === '') return refused('title-required', 'title must not be blank')
+      // A parent this board does not know is refused by name before the card
+      // is minted: a subtask whose parent lives on another board must be
+      // created on that board, not as an unlinked copy here.
+      if (args.parentId !== undefined && args.parentId !== ''
+        && !host.snapshot().tasks.some(task => task.id === args.parentId)) {
+        return unknownParent(args.parentId)
+      }
       const id = crypto.randomUUID()
       const tags = (args.tags ?? []).map(tag => ({
         name: tag.name,
@@ -729,8 +793,10 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_update',
     description: [
+      TASKS_FLOW_BOARD_SCOPE,
       'Edit a task board card: title, description, prompt, labels, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse).',
       'Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels.',
+      'A card id this board does not know is refused by name. Edit a card that lives on another board with that board\'s own tools, not here.',
       'Title, description and prompt freeze once the task has started executing; the execution targets stay editable because they only affect future runs.',
       'Changing the pinned permission re-arms the permission confirmation gate.',
     ].join(' '),
@@ -800,10 +866,12 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
           }))
       }
       if (Object.keys(patch).length === 0) return refused('nothing-to-change', 'pass at least one field to update')
+      // The card must exist on THIS board; the refusal names the board.
+      if (!host.snapshot().tasks.some(task => task.id === args.taskId)) return unknownCard(args.taskId)
       try {
         const snapshot = await host.apply(crypto.randomUUID(), { kind: 'update', taskId: args.taskId, patch }, callingSessionId(exec))
         const task = snapshot.tasks.find(item => item.id === args.taskId)
-        if (task === undefined) return refused('task-not-found', 'no task with id ' + args.taskId)
+        if (task === undefined) return unknownCard(args.taskId)
         return json({ ok: true, task: taskDetail(task, snapshot.tasks, snapshot.sessionDefaultPermission, host) })
       } catch (error) {
         return refused('refused', messageOf(error))
@@ -811,4 +879,3 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
     },
   })
 }
-

@@ -86,6 +86,8 @@
 
 这里刻意没有「确认权限」工具：该门禁存在的意义就是由人工放行高于默认值的权限，若 agent 能自行盖章，这道门就形同虚设。遇到 `confirmation-required` 的 agent 应当请用户在界面确认该卡片。工具调用带归属：执行会把发起会话记为 initiator，创建/更新则会把发起会话写进续接卡片快照。
 
+工具面始终自报家门：它服务的是哪一块看板。每个工具的描述都写明本看板的名字、npm 包名与账本路径（`Tasks Flow`、`@local/dsh-tasks-flow`、`$DSH_HOME/tasks-flow/ledger-v2.json`），`tasks_flow_list` 的看板摘要与 `tasks_flow_get` 的结果也带同样三个字段；本看板不认识的卡片 id 会被点名拒绝——「no card with id X on the Tasks Flow board …」，而不是被说成「卡片不存在」。这条拒绝同时给出正确做法：用拥有该卡片的那块看板的工具去处理，绝不在这里复制一份。落在错误看板上的副本是一张谁也找不到的、无关联的第二张卡片——工具面自报家门之前，跨看板泄漏正是这样发生的。`tasks_flow_create` 会在建卡之前拒绝未知的 `parentId`，因此子任务只建在拥有其父卡的那块看板上。
+
 ## 安装
 
 安装聚合包或单独安装本包，然后重启 `dsh web`：
@@ -238,3 +240,5 @@ pnpm --filter @local/dsh-tasks-flow build
 - **浏览器存储键是 `dsh.tasksFlow.v1`。** 别的看板的浏览器键在这里既不读也不写：一个浏览器 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务文档、并把对方的卡片导入自己的账本。
 - **设置卡发布的是渲染器钩子 `tasksFlowSettingsCard`。** 渲染器的标准源钩子名字是全局的，渲染器拒绝根级重复钩子，所以这个钩子名只属于本包。
 - **设置卡只绑定本包自己的行。** 它绑定 `tasks-flow` namespace 或 `ui-tasks-flow` 行 id，绝不绑定聚合行 id——那属于安装 `dsh-web-all` 聚合包的一方；两者的关联由聚合清单的 `familyIds:` 映射给出。
+
+隔离在能强制的地方强制。两块看板的 id 空间互不相交，各自都会大声拒绝对方的卡片 id：异板 id 的读法是「no card with id X on the Tasks Flow board」，绝不是「卡片不存在」，并且拒绝文案会告诉调用方改用拥有方的工具，而不是就地复制一份。本包不读也不写另一块看板的账本、浏览器存储与附件存储，导入路径也限定在 `dsh.tasksFlow.v2.*` 命名空间内。宿主没有给出「某个会话由哪块看板发起」这一信息——`SessionOrigin` 只允许 `subagent` 与 `side`，会话头不带插件标记，会话名册也不带看板身份——因此阻止跨看板复制的可执行一层，就是工具描述与工具结果里模型看得见的看板身份，并由 `tests/agent-tools.spec.ts` 的用例固定。

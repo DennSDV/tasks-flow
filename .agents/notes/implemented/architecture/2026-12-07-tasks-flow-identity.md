@@ -46,6 +46,20 @@ The shared copies under `shared/` and their 113 consumer copies are generated: t
 
 The board's semantic root is `data-dsh-plugin="tasks-flow"`, and the portrait adaptation layer of `packages/dsh-remote-web-ui` hides that root on a phone together with the upstream board's root: the two boards are the same kind of desktop-oriented surface, and the phone mirror carries neither.
 
+## The separation contract
+
+Two boards in one profile are a normal state rather than an accident, so the boundary between them is stated where a model reads it.
+
+The model-visible surface names the board it reaches. Every one of the eight `tasks_flow_*` tool descriptions opens with the board's name, its npm package and its ledger path (`Tasks Flow`, `@local/dsh-tasks-flow`, `$DSH_HOME/tasks-flow/ledger-v2.json`), and says that another board may be mounted in the same profile under its own tool family — the upstream board serves its cards with `task_board_*` — and that the two boards' cards are not reachable through each other. The board summary of `tasks_flow_list` and the result of `tasks_flow_get` carry the same three fields, so an answer names its board even when the answer is empty.
+
+A card id the board does not own is refused by name. The refusal reads "no card with id X on the Tasks Flow board (plugin …, ledger …)", states that the board only knows the cards it owns, and says to work with such a card through the board that owns it and not to create a copy of it here. `tasks_flow_create` refuses an unknown `parentId` before it mints a card, so a subtask is created on the board that owns its parent, and its description states the rule that a foreign card is never re-created on this board.
+
+The single source of these strings is `packages/dsh-tasks-flow/src/core/board-identity.ts`.
+
+### Why the guard is model-visible
+
+The Host offers no channel that attributes a session to the board that launched it: `SessionOrigin` in `dsh-session` admits only `subagent` and `side`, a session header carries no plugin marker, and `session/list` carries no board identity. A mechanical gate at the Host level therefore cannot tell "this agent is working for another board" from "this agent is working in an ordinary conversation". The enforceable layer is the identity the model reads, and the contract is asserted by tests in `packages/dsh-tasks-flow/tests/agent-tools.spec.ts`.
+
 ## Alternatives considered
 
 **Lanes, rhythm, nodes.** Rejected: all three read as a board metaphor again, and "lanes" collides with the column metaphor the product inherited. The owner rejected any name built on the word "flow" until "tasks flow" was chosen, and the final name keeps the subject (the tasks) in front of the metaphor.
@@ -60,6 +74,14 @@ The board's semantic root is `data-dsh-plugin="tasks-flow"`, and the portrait ad
 
 **A cosmetic rename of the npm package only.** Rejected: the product would keep publishing `task_board_sdv_*` tools and a `task-board-sdv` registry directory, so the association would survive every place a user actually meets it.
 
+**Patching the upstream board's tool descriptions.** Rejected: the upstream package is a third-party install (`@linxin666/dsh-client-ui-task-board`), not part of this repository, and a profile must keep working when that package is upgraded or absent.
+
+**A shared board registry that both boards consult.** Rejected: it would make one board's cards visible to the other, which is exactly the coupling the separation exists to prevent. The contract runs one way: each board names itself, and neither reads the other.
+
+**Guarding on the calling session's origin.** Rejected: no such signal exists at the Host level (see above), and a gate that guessed would either refuse legitimate card creation from an ordinary conversation or miss a foreign one.
+
+**Guessing from the card title.** Rejected: titles are neither unique nor owned by this board, and matching on them would refuse legitimate work.
+
 ## Consequences
 
 A profile installs the plugin with `dsh plugin --profile <name> add link:<repo>/packages/dsh-tasks-flow` and mounts one loader row with the id `ui-tasks-flow`. The eight model-callable tools are reachable under `tasks_flow_*`; nothing publishes the former names any more.
@@ -67,3 +89,5 @@ A profile installs the plugin with `dsh plugin --profile <name> add link:<repo>/
 An install that already ran under the former identity keeps its board data only through the explicit directory migration; a fresh install starts with an empty ledger in `$DSH_HOME/tasks-flow`. The plugin writes its own ledger lock in that directory, so two boards — this one and the upstream one — can run side by side in the same home.
 
 The aggregate bundle mounts this board under its own row id `web-ui-tasks-flow`, so the fork's aggregate and the upstream aggregate can be installed side by side: each board keeps its own row, its own title and its own switch. The family subpath `task-board` stays exported as the legacy compat shell that keeps pre-#1901 profile rows resolvable; it is a display label, not an id any row is mounted under. A reader who greps the package sources for the former names, for the initials, or for the old tool prefix finds nothing but the historical Agent Notes and the archived documentation, which record the former name as such.
+
+Until this contract shipped, the two tool families carried byte-identical descriptions, so nothing in a session's prompt said which board a tool reached. A run launched by the upstream board told the agent to find its subtask card; the agent asked this board, found an empty ledger, and re-created the card here — an unlinked copy that no later tool call could find, and that left the original card without the report the run had produced. The contract removes that mechanism: the board names itself before the agent has to guess, and a card id the board does not own is refused with the board's name on it.

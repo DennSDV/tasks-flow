@@ -1044,3 +1044,126 @@ describe('a card whose run a provider takes over', () => {
     expect((get.task as Record<string, unknown>).status).toBe('todo')
   })
 })
+
+describe('board identity against a second board in the same profile', () => {
+  it('operator reads every tool description and finds the board named in it', () => {
+    // Given a live board service
+    const live = harness()
+
+    // When the tool surface is read
+    const descriptions = live.tools.map(tool => tool.description)
+
+    // Then every description names this board by name, by package and by ledger
+    for (const description of descriptions) {
+      expect(description).toContain('Tasks Flow')
+      expect(description).toContain('@local/dsh-tasks-flow')
+      expect(description).toContain('$DSH_HOME/tasks-flow/ledger-v2.json')
+    }
+  })
+
+  it('operator reads every tool description and finds the other board family named in it', () => {
+    // Given a live board service
+    const live = harness()
+
+    // When the tool surface is read
+    const descriptions = live.tools.map(tool => tool.description)
+
+    // Then every description separates this board from the upstream family
+    for (const description of descriptions) {
+      expect(description).toContain('task_board_*')
+    }
+  })
+
+  it('operator reads the create tool description and finds the foreign-card rule in it', () => {
+    // Given a live board service
+    const live = harness()
+
+    // When the create tool description is read
+    const create = live.tools.find(tool => tool.name === 'tasks_flow_create')
+
+    // Then it states the rule that stops the cross-board copy
+    expect(create?.description).toContain('Never re-create a card that belongs to another board')
+  })
+
+  it('operator points every card tool at a foreign card id and hears the board refuse it', async () => {
+    // Given a board holding one card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+
+    // When every id-taking tool is pointed at a card of the other board
+    const attempts = [
+      await call(live, 'tasks_flow_get', { taskId: 'foreign-card-id' }),
+      await call(live, 'tasks_flow_update', { taskId: 'foreign-card-id', title: 'x' }),
+      await call(live, 'tasks_flow_run', { taskId: 'foreign-card-id' }),
+      await call(live, 'tasks_flow_manage', { taskId: 'foreign-card-id', action: 'move-done' }),
+      await call(live, 'tasks_flow_schedule', { taskId: 'foreign-card-id', enabled: true, cron: '0 9 * * *' }),
+    ]
+
+    // Then every refusal names this board and refuses the copy instead of
+    // reading as "the card does not exist"
+    for (const attempt of attempts) {
+      expect(attempt.ok).toBe(false)
+      const message = String(attempt.message)
+      expect(message).toContain('Tasks Flow')
+      expect(message).toContain('@local/dsh-tasks-flow')
+      expect(message).toContain('do not create a copy of it here')
+    }
+
+    // And a foreign id offered as the parent is refused the same way
+    const linked = await call(live, 'tasks_flow_set_parent', { taskId, parentId: 'foreign-card-id' })
+    expect(linked.ok).toBe(false)
+    expect(linked.code).toBe('parent-not-found')
+    expect(String(linked.message)).toContain('Tasks Flow')
+    expect(String(linked.message)).toContain('foreign-card-id')
+  })
+
+  it('operator offers a foreign parent id and is refused before a subtask is minted', async () => {
+    // Given a board holding one card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+
+    // When a subtask is created under a parent of the other board
+    const created = await call(live, 'tasks_flow_create', { title: 'child', parentId: 'foreign-parent-id' })
+
+    // Then the refusal names this board and no card is minted
+    expect(created.ok).toBe(false)
+    expect(created.code).toBe('parent-not-found')
+    expect(String(created.message)).toContain('Tasks Flow')
+    expect(String(created.message)).toContain('foreign-parent-id')
+    const list = await call(live, 'tasks_flow_list')
+    expect(list.total).toBe(1)
+  })
+
+  it('operator lists the board and reads a card and finds the board identity in both answers', async () => {
+    // Given a board holding one card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the board is listed and the card is read
+    const list = await call(live, 'tasks_flow_list')
+    const get = await call(live, 'tasks_flow_get', { taskId })
+
+    // Then both name the board and its ledger
+    expect(list.board).toMatchObject({
+      board: 'Tasks Flow',
+      boardPackage: '@local/dsh-tasks-flow',
+      boardLedger: '$DSH_HOME/tasks-flow/ledger-v2.json',
+    })
+    expect(get.board).toBe('Tasks Flow')
+    expect(get.boardLedger).toBe('$DSH_HOME/tasks-flow/ledger-v2.json')
+  })
+
+  it('operator lists an empty board and finds the board identity in the answer', async () => {
+    // Given an empty board
+    const live = harness()
+
+    // When the board is listed
+    const list = await call(live, 'tasks_flow_list')
+
+    // Then the answer says which board is empty
+    expect(list.total).toBe(0)
+    expect(list.board).toMatchObject({ board: 'Tasks Flow', boardLedger: '$DSH_HOME/tasks-flow/ledger-v2.json' })
+  })
+})
