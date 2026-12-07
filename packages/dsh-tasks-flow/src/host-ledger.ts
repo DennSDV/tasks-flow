@@ -1148,7 +1148,7 @@ export class HostTaskLedger {
       ancestor.executions.some(entry => entry.runGroupId === groupId))) return false
     const descendants = new Set(lineageOutstandingDescendants(this.document.tasks, root.id, this.maxSubtaskDepth).map(task => task.id))
     if (descendants.size === 0) return false
-    const note = `本次执行由父卡「${root.title}」统一判定，本卡未单独开会话执行；结论继承自父卡运行`
+    const note = `This run was settled by the parent card "${root.title}": this card ran no session of its own, and its conclusion is inherited from the parent card's run`
     let changed = false
     this.document.tasks = this.document.tasks.map(task => {
       if (!descendants.has(task.id)) return task

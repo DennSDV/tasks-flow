@@ -156,7 +156,7 @@ function admit(
 const TAG: TaskTag = { name: 'line', promptPrefix: 'Focus on the parser.' }
 
 /** The tag section of a seeded card's prompt. */
-const TAG_SECTION = '标签提示（任务看板标签，每次执行前注入）：\n- [line] Focus on the parser.'
+const TAG_SECTION = 'Tag hints (task board tags, injected before every run):\n- [line] Focus on the parser.'
 
 /** The prompt a seeded card gets when nothing is injected ahead of its tag section. */
 const UNTOUCHED_PROMPT = TAG_SECTION + '\n\ndo the work'
@@ -170,11 +170,11 @@ const UNTOUCHED_PROMPT = TAG_SECTION + '\n\ndo the work'
  */
 function cardContextSection(cardId: string): string {
   return [
-    '本次执行由 tasks flow 插件的任务卡片启动：',
-    `- 任务卡片 ID：${cardId}`,
-    '- 关联卡片：',
-    '  （无）',
-    `开始执行前，先用 tasks_flow_get 读取任务卡片 ${cardId} 的描述（description）、标签与执行目标，把卡片的要求看全，再开始执行上面的任务正文：任务正文只是卡片的一部分。`,
+    'This run was started from a task card of the tasks-flow plugin:',
+    `- Task card id: ${cardId}`,
+    '- Linked cards:',
+    '  (none)',
+    `Before you start, read the task card ${cardId} with tasks_flow_get (its description, labels and execution target) so that you see the whole card; the task body above is only one part of it.`,
   ].join('\n')
 }
 

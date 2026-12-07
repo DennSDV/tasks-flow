@@ -39,7 +39,7 @@ The requirement behind the change is that a run knows where it came from: which 
 - A run pressed on a card now ends its prompt with a block naming that card, its parent card (when it has one) and the cards linked to it, plus the instruction to read the card's description before acting. A run pressed on a subtask names the parent card it belongs to.
 - The prompts of card-started runs changed, so the assertions that pinned them byte-for-byte were updated to the new shape. The prompts of runs nobody pressed on a card did not change at all.
 - `PromptContext` carries an optional `cardContext`, and `OpenedRun` carries an optional `cardContext`; both are absent rather than empty when there is nothing to say.
-- The section's copy is agent-facing text in the host half, not a browser string: it is not in the locale dictionaries and is not translated.
+- The section's copy is agent-facing text in the host half, not a browser string: it is not in the locale dictionaries, and it is written in English — the host half speaks to the model in one language (see `2026-12-08-task-board-english-model-prompts.md`).
 
 ## Testing
 

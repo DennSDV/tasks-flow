@@ -57,7 +57,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - root 存在未完成后代时（任一后代不在「完成」列且未归档，口径唯一来源是 `src/core/subtask.ts` 的 `hasOutstandingDescendants` / `outstandingDescendants`），这次执行在启动时强制改用 `TASKS_FLOW_PRESET_ID`（`tasks-flow-dispatcher`，**本看板自己的派发预设**，id、提示词与组合行全部由本包的 `src/dispatcher-preset.ts` 声明，host 半区经 `ctx.agentPresets.register` 向宿主注册表提交）：这是执行时的覆盖，绝不写进卡片的 `mode`。强制生效时跳过 session 复用、新开会话。部署没有注册该预设时 fail closed：卡片进失败列，原因写明缺少 `tasks-flow-dispatcher` 预设，**绝不回落到别的看板的同名/同用预设**；声明了但挂载失败时同样 fail closed（原因写明预设不可用及挂载诊断）。部署运行 legacy Agent Teams 那一代时同样 fail closed（指纹是 `LEGACY_AGENT_TEAMS_TOOL`，即 `spawn_teammate` 这个工具）：那一代的会话不可编排，而定时 / 无人值守执行没有人可回复，因此启动在任何会话存在之前就被拒绝，卡片上写明 `LEGACY_AGENT_TEAMS_REASON`。探测读不到工具注册表时一律按「不是 legacy」处理，强制行为与从前一致。没有未完成后代的卡不受影响，执行形态与平常一致。
 - 自己的派发预设由本包声明，不由别的包代劳：`src/dispatcher-preset.ts` 持有 preset id（`TASKS_FLOW_PRESET_ID`）、persona 前缀（看板自己的派发提示词）与组合行（persona / agent-instructions / time-context / 文件与 shell 工具 / todo / web / compaction 组 / delegation 组），`declareDispatcherPreset` 在注册表服务可用时注册、卸载时注销，注册失败只记日志不拖垮看板。组合行只写官方 `@deepseek-ai/*` 包名，注册表在宿主安装的解析基准下挂载它们，因此行解析到宿主自己的那一份。本看板的预设刻意不带 `ask_user_question`：派发可能由定时触发，没人可答，停下来提问会把卡片永远留在运行列。
 - 启动 Prompt 多一段派发指令：列出各未完成子卡的标题、任务 id 与状态，说明本次不为它们额外开会话，要求先用 `tasks_flow_get` 读子卡，再用 `subagent` 按依赖顺序派发（互不依赖的可以并发），完工前用 `tasks_flow_manage({action:'record-external-outcome'})` 一次性回填结论。
-- 结论兜底：root 自身执行终结时，对本次运行仍未回填、且属于 root 未完成后代的卡片，Host 写一条 external 记录（`initiatedBy` 前缀 `parent-run:`，说明「本卡未单独开会话执行、结论继承自父卡运行」）。同一张卡已有本 run group 的 execution、仍有未结算执行、或已有更晚的终态记录时跳过，因此幂等；`cancelled` 的父判定不写。
+- 结论兜底：root 自身执行终结时，对本次运行仍未回填、且属于 root 未完成后代的卡片，Host 写一条 external 记录（`initiatedBy` 前缀 `parent-run:`，说明该卡未单独开会话执行、结论继承自父卡运行）。同一张卡已有本 run group 的 execution、仍有未结算执行、或已有更晚的终态记录时跳过，因此幂等；`cancelled` 的父判定不写。
 - 为什么这样定：子任务之间有串行依赖，Host 侧并发开会话只能把依赖顺序变成运气；Agent Team 的 teammate 同样是一次性全派生，解决不了串行，还在看板上多压一层语义。因此该模式整体退役：协议的 create/patch 团队字段、快照里的团队可用性标志、agent 工具的团队运行参数、团队 provider 配置项与 Host 侧 `spawnTeammate` 调度面全部移除；`TaskRecord.teamRun` 只为读历史保留，不迁移、不写新值。
 - 历史账本里已有的 team run group 仍要能收口：启动恢复与每次会话轮询先折叠已可裁决的运行——Lead 已记录自身结果时，Team 仍挂着的成员一并按 Lead 判定结算；成员全部结算的父子链一并终结。折叠幂等，已折叠的运行不再写入，因此旧运行不会挂死。
 
@@ -68,6 +68,13 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 收集时机在账本开执行那一刻（`host-ledger.ts` 的 `apply` → `startRun`），因此只有卡片真的存在时才有上下文：卡片已被移除时不带任何东西。`OpenedRun.cardContext` 随执行记录一起传到 `host-service.ts` 的 `launch()`，再进 runner 的 `PromptContext`。
 - 卡片标题等受卡片控制的文本进这段说明前必须过 `escapeProvenanceDelimiter`（`src/core/provenance.ts`），免得一张卡的标题伪造出来源声明的包裹标记。
 - 该段必须显式要求模型先读卡片描述：任务正文只是卡片的一部分，描述、标签与执行目标都在卡片上。
+
+## 模型可见文本的语言
+
+- host 半区写给模型的 Prompt 段落一律用英文：卡片启动上下文、派发指令、定时前言、返工包裹、交接前言、标签提示、附件段、来源声明包裹与面向模型的公告（`TASKS_FLOW_GUIDANCE`）。同一段不得存在第二种措辞。
+- 浏览器半区面向操作者的文案照旧走 `zh` / `en` locale 字典；host 面向用户的错误文案也照旧保留自己的措辞——两者都不是 Prompt。
+- 中文只作为触发词出现（公告里的「任务流 / 任务看板 / 定时任务」），让中文操作者仍能指到本插件。
+- 冻结块的段落标题与解析错误不在此列：前者是与存量用户内容之间的输入格式契约，后者是面向用户的文本。决策全文见[英文 Prompt 决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-english-model-prompts.md)。
 
 ## Agent 工具面
 

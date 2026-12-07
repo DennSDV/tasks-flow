@@ -39,7 +39,7 @@ Tasks Flow 看板的一张卡片携带的不只是任务正文。它还有描述
 - 按卡片发起的执行，其 Prompt 末尾多出一段：写出该卡、它的父卡（有的话）与关联卡片，并附上「先读卡片描述再动手」的指令。按子卡发起的执行会写出它所属的父卡。
 - 按卡片发起的 Prompt 变了，因此钉住它们逐字节内容的断言改成了新形态；没人按卡片发起的执行，Prompt 一个字节也没变。
 - `PromptContext` 带一个可选的 `cardContext`，`OpenedRun` 也带一个可选的 `cardContext`；没有可说的事时它们是缺席，而不是空值。
-- 这段说明的文案是 host 半区面向 agent 的文本，不是浏览器文案：它不在 locale 字典里，也不翻译。
+- 这段说明的文案是 host 半区面向 agent 的文本，不是浏览器文案：它不在 locale 字典里，且以英文书写——host 半区对模型只讲一种语言（见 `2026-12-08-task-board-english-model-prompts.zh.md`）。
 
 ## Testing
 

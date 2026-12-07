@@ -194,7 +194,7 @@ describe('the attachments of an execution', () => {
     expect(text).toContain(path)
     expect(text).toContain('notes.txt')
     // And the section is not folded into the handover preamble
-    expect(text).not.toContain('交接包引用')
+    expect(text).not.toContain('Handover bundle references')
   })
 
   it('operator running a card whose file has no readable path fails before the prompt', async () => {

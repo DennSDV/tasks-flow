@@ -24,9 +24,9 @@ A task row carries an optional `tags: { name, promptPrefix? }[]`. The name is th
 
 ### Execution prompt
 
-- `promptText` prepends a `标签提示` block listing `- [name] prefix` for the tags that carry one, before the handover preamble and before the task body. A task with no prefixed tag produces exactly the string it produced before the feature.
+- `promptText` prepends a `Tag hints` block listing `- [name] prefix` for the tags that carry one, before the handover preamble and before the task body. A task with no prefixed tag produces exactly the string it produced before the feature.
 - The block sits outside the continuation-card provenance wrap: the card's instruction stays inside its source declaration.
-- Prefixes are delimiter-escaped through the same helper the card text uses, so a hint cannot forge the "来源声明" markers.
+- Prefixes are delimiter-escaped through the same helper the card text uses, so a hint cannot forge the "PROVENANCE BEGIN" / "PROVENANCE END" markers.
 
 ### Board surfaces
 

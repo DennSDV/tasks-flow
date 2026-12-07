@@ -10,11 +10,17 @@
  * Pure logic, so the Host half and the browser half share one escaper.
  */
 
+/** The delimiter that opens the board's own wrap. */
+export const PROVENANCE_BEGIN = 'PROVENANCE BEGIN'
+
+/** The delimiter that closes the board's own wrap. */
+export const PROVENANCE_END = 'PROVENANCE END'
+
 /**
  * Neutralize a forged provenance delimiter inside card-controlled text.
  * @param value - the card-controlled text.
  * @returns the text with its delimiters neutralized.
  */
 export function escapeProvenanceDelimiter(value: string): string {
-  return value.replaceAll('来源声明 开始', '来源声明·开始').replaceAll('来源声明 结束', '来源声明·结束')
+  return value.replaceAll(PROVENANCE_BEGIN, 'PROVENANCE·BEGIN').replaceAll(PROVENANCE_END, 'PROVENANCE·END')
 }

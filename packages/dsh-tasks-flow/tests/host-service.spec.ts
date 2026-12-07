@@ -170,8 +170,8 @@ describe('single-session runs', () => {
     expect(prompts).toHaveLength(1)
     // ...and its prompt names the subtask card and how to dispatch it
     expect(prompts[0].text).toContain('collect carbon')
-    expect(prompts[0].text).toContain('任务 a')
-    expect(prompts[0].text).toContain('状态 todo')
+    expect(prompts[0].text).toContain('task a')
+    expect(prompts[0].text).toContain('status todo')
     expect(prompts[0].text).toContain('subagent')
     expect(prompts[0].text).toContain("tasks_flow_manage({action:'record-external-outcome'")
 
@@ -201,9 +201,9 @@ describe('single-session runs', () => {
     // context every card-pressed run carries
     expect(creates[0].agentPreset).toBeUndefined()
     expect(prompts[0].text.startsWith('do it')).toBe(true)
-    expect(prompts[0].text).not.toContain('不会为它们额外开启会话')
-    expect(prompts[0].text).toContain('本次执行由 tasks flow 插件的任务卡片启动')
-    expect(prompts[0].text).toContain('任务卡片 ID：root')
+    expect(prompts[0].text).not.toContain('opens no session of its own for them')
+    expect(prompts[0].text).toContain('This run was started from a task card of the tasks-flow plugin')
+    expect(prompts[0].text).toContain('Task card id: root')
     service.dispose()
   })
 
@@ -332,7 +332,7 @@ describe('single-session runs', () => {
     expect(subtask?.executions).toHaveLength(1)
     expect(subtask?.executions.at(-1)?.external).toBe(true)
     expect(subtask?.executions.at(-1)?.initiatedBy).toBe('parent-run:root')
-    expect(subtask?.executions.at(-1)?.error).toContain('结论继承自父卡')
+    expect(subtask?.executions.at(-1)?.error).toContain('inherited from the parent card')
 
     // When the board runs its settlement pass again
     ledger.finalizeReadyRuns()

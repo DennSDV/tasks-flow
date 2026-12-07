@@ -110,18 +110,18 @@ export function collectCardLaunchContext(tasks: readonly TaskRecord[], cardId: s
  */
 export function cardLaunchContextSection(launch: CardLaunchContext): string {
   const lines = [
-    '本次执行由 tasks flow 插件的任务卡片启动：',
-    `- 任务卡片 ID：${launch.cardId}`,
+    'This run was started from a task card of the tasks-flow plugin:',
+    `- Task card id: ${launch.cardId}`,
   ]
-  if (launch.parentId !== undefined) lines.push(`- 父卡片 ID：${launch.parentId}`)
-  lines.push('- 关联卡片：')
+  if (launch.parentId !== undefined) lines.push(`- Parent card id: ${launch.parentId}`)
+  lines.push('- Linked cards:')
   if (launch.linked.length === 0) {
-    lines.push('  （无）')
+    lines.push('  (none)')
   } else {
     for (const card of launch.linked) {
-      lines.push(`  - ${card.id} ${escapeProvenanceDelimiter(card.title)}（状态：${card.status}）`)
+      lines.push(`  - ${card.id} ${escapeProvenanceDelimiter(card.title)} (status: ${card.status})`)
     }
   }
-  lines.push(`开始执行前，先用 tasks_flow_get 读取任务卡片 ${launch.cardId} 的描述（description）、标签与执行目标，把卡片的要求看全，再开始执行上面的任务正文：任务正文只是卡片的一部分。`)
+  lines.push(`Before you start, read the task card ${launch.cardId} with tasks_flow_get (its description, labels and execution target) so that you see the whole card; the task body above is only one part of it.`)
   return lines.join('\n')
 }

@@ -13,12 +13,12 @@ Status: implemented
 对 `82a9bb45...6621323a` 的双轴审查发现已交付安全补丁的两个对抗性漏洞：
 
 - CRITICAL（场景 b）：`protocol.ts` 的 `importedTask` 原样透传 `permissionConfirmedAt`，构造携带 `handover.permission: "danger-full-access"` 加伪造确认戳的导入文档（本板自己的浏览器文档 `dsh.tasksFlow.v1`；上游的键 `dsh.taskBoard.v1` 既不读也不写）或线上 `import` 动作即可落地为已确认的高权卡——`run`/`rerun`/cron 全放行，整体绕过 T4 confirm-permission 门。
-- HIGH（场景 c）：`host-runner.ts` 的 `promptText` 用纯文本 `来源声明 开始/结束` 包裹冻结卡文本，但卡片可控正文（prompt/标题）与 `freeze.frozenBy` 未转义——卡片文本内嵌 `来源声明 结束` 可提前闭合未经审查警示区，让注入内容脱离警告语境。
+- HIGH（场景 c）：`host-runner.ts` 的 `promptText` 用纯文本来源声明定界串包裹冻结卡文本（今天是 `PROVENANCE BEGIN` / `PROVENANCE END`；发现该漏洞时包裹写作 `来源声明 开始/结束`），但卡片可控正文（prompt/标题）与 `freeze.frozenBy` 未转义——卡片文本内嵌收尾定界串可提前闭合未经审查警示区，让注入内容脱离警告语境。
 
 ## 决策
 
 - `importedTask` 不再携带 `permissionConfirmedAt`：该字段在 import 时无条件剥除。import 不是人工确认动作，高权绑定导入后重新武装确认门（import 后 `requiresPermissionConfirmation` 返回 true，直到 `confirm-permission` 执行）。行为落在 `protocol.ts`，注释标明对应对抗场景 b。
-- `promptText` 把卡片可控字符串（`body`、`freeze.frozenBy`）经 `escapeProvenanceDelimiter` 处理：将 `来源声明 开始` / `来源声明 结束` 中的空格替换为间隔号（`来源声明·开始` / `来源声明·结束`）。内容保持可读，但真实定界串无法再被伪造；模板自己的收尾标记是输出 prompt 中唯一的字面出现。
+- `promptText` 把卡片可控字符串（`body`、`freeze.frozenBy`）经 `escapeProvenanceDelimiter` 处理：将 `PROVENANCE BEGIN` / `PROVENANCE END` 中的空格替换为间隔号（`PROVENANCE·BEGIN` / `PROVENANCE·END`）。内容保持可读，但真实定界串无法再被伪造；模板自己的收尾标记是输出 prompt 中唯一的字面出现。
 - 琐碎卫生：`src/core/freeze-snapshot.ts` 补上缺失的文件尾换行。
 
 ## 备选方案

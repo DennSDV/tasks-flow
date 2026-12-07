@@ -597,7 +597,7 @@ describe('rework of an executed card', () => {
     // The only prompt is the card's own first run: the rework itself never
     // reached a session, so it queued nothing.
     expect(prompts[0].text.startsWith('do the work')).toBe(true)
-    expect(prompts[0].text).toContain('本次执行由 tasks flow 插件的任务卡片启动')
+    expect(prompts[0].text).toContain('This run was started from a task card of the tasks-flow plugin')
     host.dispose()
   })
 

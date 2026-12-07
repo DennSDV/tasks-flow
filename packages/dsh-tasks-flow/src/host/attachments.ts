@@ -612,8 +612,8 @@ export async function resolveExecutionAttachments(
  */
 export function attachmentPromptPreamble(files: readonly ExecutionFilePart[]): string | undefined {
   if (files.length === 0) return undefined
-  const lines = files.map(file => `- ${file.name}（${file.path}，${file.bytes} 字节，${file.mediaType}）`)
-  return `附件文件（任务看板附件，只读路径；请直接读取这些文件，不要修改或移动它们）：
+  const lines = files.map(file => `- ${file.name} (${file.path}, ${file.bytes} bytes, ${file.mediaType})`)
+  return `Attachment files (task board attachments, read-only paths; read these files directly and do not modify or move them):
 ${lines.join('\n')}`
 }
 
