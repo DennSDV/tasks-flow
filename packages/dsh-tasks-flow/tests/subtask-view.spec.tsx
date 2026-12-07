@@ -351,7 +351,9 @@ describe('new subtask form', () => {
 
     // Then the payload carries the parent link and its targets, while the
     // permission stays unset so the Host inherits the binding AND its
-    // confirmation stamp instead of pinning a fresh unconfirmed one
+    // confirmation stamp instead of pinning a fresh unconfirmed one. The
+    // label inheritance mode is stated outright (the new card hands its own
+    // labels down by default).
     expect(created).toEqual([{
       title: '',
       description: '',
@@ -364,6 +366,7 @@ describe('new subtask form', () => {
       permission: undefined,
       model: 'p/m',
       schedule: undefined,
+      tagInheritance: 'all',
     }])
   })
 

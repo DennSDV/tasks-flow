@@ -4,7 +4,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## Host 账本、执行与调度
 
-- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 8, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7 文档在 Host 启动时逐字段无损迁移为 v8 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
+- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 9, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8 文档在 Host 启动时逐字段无损迁移为 v9 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
 - 卡片的**预期结果**（`TaskRecord.expectedResult`，可选文本）是写给人看、跑给模型用的评判标准：建卡的人写下「怎样才算做对」，Host 把它作为一段英文 Prompt 交给运行中的模型（`src/host-runner.ts` 的 `expectedResultPromptSection`），模型据此检查自己的工作并核对任务的全部要求。该字段属于卡片内容（`TASK_FROZEN_FIELDS`），因此与 Prompt 共用归档/运行中的编辑门；更新时空白文本**清除**它、`undefined` 保留原值；卡片没有该字段时 Prompt 与此前逐字节相同。
 - 浏览器文档 `dsh.tasksFlow.v1` 只用于一次性导入且必须保留；导入 marker（`dsh.tasksFlow.v2.hostImported`）只能在 Host 确认后写。别的看板的浏览器键属于那块看板：既不读也不写，一个 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务并互相导入卡片。所有生产变更走 `protocol.ts` 的严格同源 action 协议，UI 不得先写未确认状态。
 - 手动与 cron 统一走 `HostExecutionRunner`。钉住的 workspace、agent preset、permission 任一失效都在任务 Prompt 前 fail closed；未钉 workspace 且部署没有可解析的工作区时同样拒绝（原因写明「在卡片上选择工作区」，由浏览器半区按语言渲染），不把决定交给 `session.create` 的进程工作目录兜底，因此空 registry 的新部署需要先建/选工作区才能跑未钉住的卡片；默认每次 execution 创建独立会话，任务开启 `reuseSession` 后可复用上一次会话——复用条件由 `core/session-reuse.ts` 唯一裁定：上一执行已结算、该 session 仍在名册中且空闲（名册未知一律不复用）、且**该 session 不在工作区注册表的归档集里**（issue #2068：归档会话的回合在 `agent/pre-step` 就被宿主门禁拒掉、一个模型请求都不发，看板只会收到 `blocked`，所以必须改开新会话而不是继续那个会话；注册表面不报告归档集时按「未知」处理、保持既有复用行为，绝不当成空集），复用时重新应用钉住的 permission/model 再入队 Prompt，不重命名、不新建。归档被拒时 Host 日志写明卡片 id 与被跳过的 session id，避免「悄悄换新会话」无从诊断。名册与归档集都由这次启动自己读取（`reuseDecision`，`reuseSessionFor` 与 `reworkSessionFor` 共用），不沿用轮询缓存：空闲看板不轮询后，缓存的名册可能已经过期，归档更是随时可发生的用户动作。这条判定是 probe-then-act：归档集读在模型目录、preset 断言、`/permission`、`selectModel` 之前，若用户恰好在这段窗口里归档，Prompt 仍可能进归档会话，宿主门禁会以 `blocked` 结束该回合——这是残留竞态，不在本规则能消除的范围内。命令派发（`/permission`）在目标会话尚未进入内存 `ctx.agents` 时经 `sessionController.resolveAgent` 按需唤醒持久化冷会话（issue #1861），与紧随其后的 `session/selectModel`、`session/prompt` 激活策略一致。
@@ -32,6 +32,16 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - SSE 只提示 `revision` / `scheduler` / `power`，不携带任务。镜像的重读入口只有五个：变更帧（revision 前进）、连接建立或重建（`EventSource.onopen`）、页面恢复可见、流报错（`EventSource.onerror`，按 `STREAM_ERROR_NOTIFY_MS` 节流）、以及镜像里仍有未结算执行时的一次有界校验读取（`src/client/pending-verify.ts`，`PENDING_VERIFICATION_MS` 15 秒）。无未结算执行的空闲看板一次都不读，符合「空闲看板不轮询」。
 - 流必须能被判定为失效：`/api/tasks-flow/events` 的写失败（Node 只在写回调里报告，返回值是背压而非错误）与响应 `error` 事件都立刻清心跳、注销订阅并 `destroy` 响应，浏览器因此看到连接关闭、`EventSource.onerror` 触发重读。心跳是 SSE 注释帧，浏览器不把它交给面板，所以它只负责在链路上保活，不是数据帧，也不得被当作数据帧使用。
 - 为什么必须有校验读取：帧是唯一无法从浏览器验证的信号——连接可以保持打开却不再投递（半开套接字、停读的中转），此时既没有 `onerror` 也没有帧，镜像会一直显示「进行中」，而账本早已写入 sessionId 并结算。
+
+## 标签继承
+
+- 模式长在**父卡片**上（`TaskRecord.tagInheritance`，取值 `all` / `prompt` / `none`），因为它是父卡片对子任务的表态，不是子卡片自己的属性。缺省（字段不存在）= 不继承：字段出现之前写的卡片因此什么都不传，与从前逐字节一致。
+- 事实源唯一：`src/core/tag-inheritance.ts` 的 `selectInheritedTags`（选哪些标签）与 `applyTagInheritance`（重算整本账本的继承标签）。两侧（host / client）共用这一份实现，禁止在别处再写一份同义推导。
+- `prompt` 只传**带执行提示**的标签：没有提示的标签只作展示与筛选，复制到每个子任务上只会掩盖哪些标签真正影响运行。`all` 传全部。
+- 继承是**活的**，不是创建时的一次性拷贝：创建子任务、关联子任务（`set-parent`）、改父卡片标签、改模式、整账本重命名/删除标签、以及加载与导入，都在同一笔事务里重算子任务的标签。父卡片去掉的标签会被收回，父卡片新增的标签会被带上。
+- 子卡片自己的标签**不会被父卡片收走**：继承来的副本与卡片自有标签分开记录（`TaskRecord.inheritedTags` 记名字，`TaskRecord.tags` 仍是合起来的那一份，看板只显示一个列表）。子卡片自有的同名标签**优先**于继承来的同名标签，且不记为继承，因此父卡片侧后来的改动抢不走它。
+- 字段语义与门禁：`tagInheritance` 是闭集三值，线上闸门（`protocol.ts`）拒绝未知值，`store.ts` 的加载修复把未知值降级为「不继承」；账本 schema 因此升到 **v9**（v8 只加卡片的预期结果，v9 只加标签继承模式），旧文档经既有迁移路径无损升级。
+- 该模式不是**冻结内容**：它不描述一次运行做了什么，只描述子任务拿到什么，因此与标签一样在首次执行后仍可编辑。
 
 ## 卡片附件（issue #1979）
 

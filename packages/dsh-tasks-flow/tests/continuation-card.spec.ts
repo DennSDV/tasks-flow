@@ -87,7 +87,7 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
   function makeController(root: string): { controller: BoardController; ledger: HostTaskLedger } {
     const ledger = new HostTaskLedger(root, () => NOW)
     const toSnapshot = (state: { revision: number; tasks: TaskRecord[]; scheduler: TasksFlowSnapshot['scheduler'] }): TasksFlowSnapshot => ({
-      schemaVersion: 8,
+      schemaVersion: 9,
       revision: state.revision,
       tasks: state.tasks,
       scheduler: state.scheduler,

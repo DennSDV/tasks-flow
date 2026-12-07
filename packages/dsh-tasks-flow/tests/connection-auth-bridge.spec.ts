@@ -23,7 +23,7 @@ import type { TasksFlowSnapshot } from '../src/protocol.ts'
 import { resolveConnectionTrust } from '../src/index.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 8,
+  schemaVersion: 9,
   revision: 0,
   tasks: [],
   scheduler: { timeZone: 'UTC' },

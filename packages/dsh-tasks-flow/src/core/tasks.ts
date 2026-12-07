@@ -348,6 +348,40 @@ export interface TaskTag {
 
 /** Maximum number of tags carried by one task. */
 export const TASK_TAG_LIMIT = 8
+
+/**
+ * How a parent card passes its labels down to the subtasks created under it.
+ *
+ * - `all`: every label of the parent is copied onto the subtask.
+ * - `prompt`: only the labels that carry a prompt line are copied, because
+ *   only those change what the run does.
+ * - `none`: nothing is copied; the subtask keeps its own labels only.
+ *
+ * The mode lives on the PARENT card and is absent on a card that never
+ * declared one, which reads as `none`: a card written before the field
+ * existed keeps its children exactly as they were.
+ */
+export type TagInheritanceMode = 'all' | 'prompt' | 'none'
+
+/** Every inheritance mode this build understands. */
+export const TAG_INHERITANCE_MODES: readonly TagInheritanceMode[] = ['all', 'prompt', 'none']
+
+/** The mode a card that declares none falls back to. */
+export const DEFAULT_TAG_INHERITANCE_MODE: TagInheritanceMode = 'none'
+
+/** Whether an unknown value names an inheritance mode this build knows. */
+export function isTagInheritanceMode(value: unknown): value is TagInheritanceMode {
+  return typeof value === 'string' && (TAG_INHERITANCE_MODES as readonly string[]).includes(value)
+}
+
+/**
+ * Repair a persisted inheritance mode: only a known mode survives, so a
+ * hand-edited ledger degrades to "inherit nothing" instead of carrying a
+ * value no rule can read.
+ */
+export function normalizeTagInheritanceMode(value: unknown): TagInheritanceMode | undefined {
+  return isTagInheritanceMode(value) ? value : undefined
+}
 /** Maximum length of a tag name. */
 export const TAG_NAME_MAX_LENGTH = 32
 /** Maximum length of a tag's injected prompt line. */
@@ -532,6 +566,25 @@ export interface TaskRecord {
    */
   tags?: TaskTag[]
   /**
+   * Which of this card's labels its subtasks inherit (see
+   * {@link TagInheritanceMode}). Absent means "inherit nothing": a card
+   * written before the field existed never pushes labels onto its children.
+   *
+   * The mode is the parent's own statement about its children, so it lives on
+   * the parent, not on the child: changing it re-derives the children's
+   * labels (see `core/tag-inheritance.ts`).
+   */
+  tagInheritance?: TagInheritanceMode
+  /**
+   * Names of the labels this card inherited from its parent (issue #1521
+   * follow-up). The inherited copies live in {@link TaskRecord.tags} together
+   * with the card's own labels, so the board shows one list; this field is
+   * what tells the two apart, which is what lets a parent's labels be
+   * re-derived (removed, renamed, re-scoped) without eating the child's own
+   * labels.
+   */
+  inheritedTags?: string[]
+  /**
    * Human confirmation stamp for an above-default effective permission
    * (ms epoch). Absent while the binding awaits confirmation; any permission
    * or handover change re-arms the gate by clearing it.
@@ -656,6 +709,11 @@ export interface NewTaskInput {
    * ahead of the execution prompt; a bare name changes nothing at run time.
    */
   tags?: TaskTag[]
+  /**
+   * Which of this card's labels its subtasks inherit. Absent means the card
+   * inherits nothing (and its children inherit nothing from it).
+   */
+  tagInheritance?: TagInheritanceMode
   /** Opaque external-provider metadata keyed by extension id. */
   integrations?: Record<string, TasksFlowExtensionPayload>
   /** Column the created card opens in; absent means the board default (todo). */
@@ -766,6 +824,7 @@ export function freezeOf(
 /** Create a task from user input. */
 export function createTask(input: NewTaskInput, now: number, id: string): TaskRecord {
   const tags = normalizeTags(input.tags)
+  const tagInheritance = normalizeTagInheritanceMode(input.tagInheritance)
   const integrations = normalizeTaskIntegrations(input.integrations)
   const attachments = normalizeAttachments(input.attachments)
   return {
@@ -790,6 +849,7 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     ...(input.freeze === undefined ? {} : { freeze: freezeOf(input.freeze, now) }),
     ...(input.handover === undefined ? {} : { handover: { ...input.handover, bundledAt: now } }),
     ...(tags === undefined ? {} : { tags }),
+    ...(tagInheritance === undefined ? {} : { tagInheritance }),
     ...(integrations === undefined ? {} : { integrations }),
     ...(attachments === undefined ? {} : { attachments }),
     ...(input.hidden === true ? { hidden: true } : {}),

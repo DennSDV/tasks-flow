@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeTags, normalizeTargetId, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -323,6 +323,14 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     // dropped, and a list that repairs to nothing clears the field instead of
     // dropping the task row.
     task.tags = normalizeTags(row.tags)
+    // The inheritance mode is repaired like the other optional card settings:
+    // a mode this build does not know clears the field (the card hands nothing
+    // down) instead of dropping the task row.
+    task.tagInheritance = normalizeTagInheritanceMode(row.tagInheritance)
+    // The record of the inherited label names is repaired the same way: only
+    // usable names survive, and a list that repairs to nothing clears the
+    // field.
+    task.inheritedTags = normalizeInheritedTags(row.inheritedTags)
     task.permissionConfirmedAt = typeof row.permissionConfirmedAt === 'number' && Number.isFinite(row.permissionConfirmedAt) ? row.permissionConfirmedAt : undefined
     task.integrations = normalizeTaskIntegrations(row.integrations)
     // Attachments are repaired field by field like the tags: a malformed entry
@@ -333,6 +341,23 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     tasks.push(task)
   }
   return tasks
+}
+
+/**
+ * Repair the record of the labels one card inherited from its parent: only
+ * non-blank names survive, repeats are dropped, and a list that repairs to
+ * nothing clears the field.
+ */
+function normalizeInheritedTags(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const names: string[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue
+    const name = entry.trim()
+    if (name === '' || names.includes(name)) continue
+    names.push(name)
+  }
+  return names.length === 0 ? undefined : names
 }
 
 /** localStorage-backed store (the browser backend). */

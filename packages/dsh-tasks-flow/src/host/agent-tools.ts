@@ -27,6 +27,7 @@ import {
   unknownParentMessage,
 } from '../core/board-identity.ts'
 import {
+  TAG_INHERITANCE_MODES,
   TASK_PERMISSIONS,
   type ExecutionRecord,
   type NewTaskInput,
@@ -35,6 +36,7 @@ import {
   type TaskPermission,
   type TaskRecord,
   type TaskTag,
+  type TagInheritanceMode,
 } from '../core/tasks.ts'
 import type { SetSchedulePatch } from '../core/use-cases/task-schedule.ts'
 import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
@@ -223,6 +225,10 @@ function taskSummary(
     ...(subtaskCount === 0 ? {} : { subtaskCount }),
     ...(task.archivedAt === undefined ? {} : { archivedAt: task.archivedAt }),
     ...(task.tags === undefined ? {} : { tags: task.tags.map(tagView) }),
+    // Which of this card's labels its subtasks inherit. The model creates the
+    // subtasks, so it has to be able to see the rule the parent's labels
+    // follow.
+    ...(task.tagInheritance === undefined ? {} : { tagInheritance: task.tagInheritance }),
     ...(task.workspaceId === undefined ? {} : { workspaceId: task.workspaceId }),
     ...(task.mode === undefined ? {} : { mode: task.mode }),
     ...(task.permission === undefined ? {} : { permission: task.permission }),
@@ -698,6 +704,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       'Create a task on the DSH task board, or a subtask by passing parentId.',
       TASKS_FLOW_FOREIGN_CARD_RULE,
       'A subtask inherits every execution target it does not override (workspace, agent preset, permission, model, reasoning effort) from its parent, and inherits the parent human permission confirmation together with an inherited binding.',
+      'A subtask also inherits the labels its parent hands down: the parent tagInheritance mode decides whether all of them, only the ones carrying a promptPrefix, or none are copied onto the new card.',
       'A parentId this board does not know is refused by name: the parent card may live on another board, and a subtask is created on the board that owns that card.',
       'The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper.',
       'The task lands in the todo column and does NOT run; call tasks_flow_run to execute it.',
@@ -725,6 +732,11 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
             promptPrefix: { type: 'string', description: 'Optional prompt line injected before the task prompt (at most 200 characters).' },
           },
         },
+      },
+      tagInheritance: {
+        type: 'string',
+        enum: [...TAG_INHERITANCE_MODES],
+        description: 'Which of this card\'s labels its subtasks inherit: "all" copies every label, "prompt" copies only the labels that carry a promptPrefix, "none" copies nothing. Omit for a card that hands nothing down.',
       },
       schedule: {
         type: 'object',
@@ -776,6 +788,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
         applyCardDefaults: true,
         ...(args.reuseSession === true ? { reuseSession: true } : {}),
         ...(tags.length === 0 ? {} : { tags }),
+        ...(args.tagInheritance === undefined ? {} : { tagInheritance: args.tagInheritance }),
         ...(args.schedule === undefined ? {} : {
           schedule: {
             enabled: args.schedule.enabled,
@@ -803,7 +816,7 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
     name: 'tasks_flow_update',
     description: [
       TASKS_FLOW_BOARD_SCOPE,
-      'Edit a task board card: title, description, prompt, expected result, labels, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse).',
+      'Edit a task board card: title, description, prompt, expected result, labels, the label inheritance mode, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse).',
       'Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels.',
       'A card id this board does not know is refused by name. Edit a card that lives on another board with that board\'s own tools, not here.',
       'Title, description, prompt and expected result freeze once the task has started executing; the execution targets stay editable because they only affect future runs.',
@@ -847,6 +860,13 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
           },
         },
       },
+      tagInheritance: {
+        oneOf: [
+          { type: 'string', enum: [...TAG_INHERITANCE_MODES] },
+          { type: 'string', const: '' },
+        ],
+        description: 'Which of this card\'s labels its subtasks inherit: "all", "prompt" or "none". An empty string clears the mode (the card hands nothing down).',
+      },
     },
     output: { schema: { type: 'json' }, render: renderJson },
     async execute(args, exec) {
@@ -877,6 +897,11 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
             name: tag.name,
             ...(tag.promptPrefix === undefined ? {} : { promptPrefix: tag.promptPrefix }),
           }))
+      }
+      if (has(args, 'tagInheritance') && typeof args.tagInheritance === 'string') {
+        // An empty mode is the wire's clearing value (back to handing nothing
+        // down); a named mode is stored as it was written.
+        patch.tagInheritance = args.tagInheritance === '' ? null : args.tagInheritance as TagInheritanceMode
       }
       if (Object.keys(patch).length === 0) return refused('nothing-to-change', 'pass at least one field to update')
       // The card must exist on THIS board; the refusal names the board.

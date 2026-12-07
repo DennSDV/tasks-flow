@@ -5,6 +5,7 @@
  * ways into the tree cannot disagree. Pure ledger transition.
  */
 import { DEFAULT_SUBTASK_DEPTH, checkParentLink, normalizeSubtaskDepth, type ParentLinkRejection } from '../subtask.ts'
+import { applyTagInheritance } from '../tag-inheritance.ts'
 import type { TaskRecord } from '../tasks.ts'
 
 /** Result of a parent-link transition. */
@@ -58,8 +59,10 @@ export function applySetParent(
   if (!check.ok) return { tasks, applied: false, error: REJECTION_TEXT[check.reason ?? 'unknown-task'] }
   const nextParentId = parentId === null || parentId === '' ? undefined : parentId
   if (nextParentId === task.parentId) return { tasks: [...tasks], applied: true }
-  return {
-    tasks: tasks.map(candidate => candidate.id === id ? { ...candidate, parentId: nextParentId, updatedAt: now } : candidate),
-    applied: true,
-  }
+  const linked = tasks.map(candidate => candidate.id === id ? { ...candidate, parentId: nextParentId, updatedAt: now } : candidate)
+  // The link is also a label link: a card that just became a subtask inherits
+  // the labels of the parent it joined, and a card that just left its parent
+  // keeps the labels it picked for itself. The labels are re-derived in the
+  // same transition, so the tree and the labels never disagree.
+  return { tasks: applyTagInheritance(linked, now), applied: true }
 }

@@ -5,7 +5,7 @@
  * are controlled components.
  */
 import { useId, useState, type ReactNode } from 'react'
-import { TAG_NAME_MAX_LENGTH, TAG_PROMPT_MAX_LENGTH, TASK_TAG_LIMIT, normalizeTags, type TaskTag } from '../../core/tasks.ts'
+import { TAG_NAME_MAX_LENGTH, TAG_PROMPT_MAX_LENGTH, TASK_TAG_LIMIT, normalizeTags, type TaskTag, type TagInheritanceMode } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { IconClose, IconPlus } from './icons.tsx'
@@ -232,11 +232,20 @@ export function TaskContentFields({
 export function TaskTagFields({
   tags,
   knownTags,
+  inheritance,
+  onInheritanceChange,
   onChange,
 }: {
   tags: TaskTag[]
   /** Labels already carried elsewhere on the board. */
   knownTags: TaskTag[]
+  /**
+   * Which of the card's labels its subtasks inherit; undefined hides the
+   * control (a form that has no say in the mode).
+   */
+  inheritance?: TagInheritanceMode
+  /** Receives the chosen inheritance mode. */
+  onInheritanceChange?: (mode: TagInheritanceMode) => void
   onChange: (tags: TaskTag[]) => void
 }) {
   const update = (index: number, patch: Partial<TaskTag>): void => {
@@ -293,7 +302,39 @@ export function TaskTagFields({
         <IconPlus size={14} />
         {t('new.tagAdd')}
       </button>
+      {inheritance !== undefined && onInheritanceChange !== undefined && (
+        <TagInheritanceField value={inheritance} onChange={onInheritanceChange} />
+      )}
     </div>
+  )
+}
+
+/**
+ * The label-inheritance switch, shown in the label section of a card: which
+ * of the card's labels a new subtask under it receives. The mode is the
+ * parent's own statement, so it lives with the labels rather than with the
+ * execution targets.
+ */
+export function TagInheritanceField({ value, onChange }: {
+  /** The chosen mode. */
+  value: TagInheritanceMode
+  /** Receives the chosen mode. */
+  onChange: (mode: TagInheritanceMode) => void
+}) {
+  return (
+    <label className={css.field}>
+      <span className={css.fieldLabel}>{t('new.tagInheritance')}</span>
+      <span className={css.fieldHint}>{t('new.tagInheritanceHint')}</span>
+      <select
+        className={css.select}
+        value={value}
+        onChange={event => { onChange(event.target.value as TagInheritanceMode) }}
+      >
+        <option value="all">{t('new.tagInheritance.all')}</option>
+        <option value="prompt">{t('new.tagInheritance.prompt')}</option>
+        <option value="none">{t('new.tagInheritance.none')}</option>
+      </select>
+    </label>
   )
 }
 

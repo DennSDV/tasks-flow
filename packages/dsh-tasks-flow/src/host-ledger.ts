@@ -28,6 +28,7 @@ import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type Sche
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
+import { applyTagInheritance } from './core/tag-inheritance.ts'
 import { TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS, TASKS_FLOW_SCHEMA_VERSION, TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowSchedulerSnapshot } from './protocol.ts'
 import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation, type TaskPermission } from './core/handover.ts'
 import { collectCardLaunchContext, isCardLaunchTrigger, type CardLaunchContext } from './core/launch-context.ts'
@@ -1229,7 +1230,10 @@ export class HostTaskLedger {
         for (const task of incoming) merged.set(task.id, merged.has(task.id) ? mergeTask(merged.get(task.id)!, task) : task)
         // An imported child can name a parent this ledger has never seen (a
         // partial export): the dangling link is dropped, the task survives.
-        this.document.tasks = repairParentLinks([...merged.values()])
+        // The imported cards carry their own inheritance mode, so the imported
+        // tree is re-derived the same way a live one is: a child reads the
+        // labels of the parent it was imported under.
+        this.document.tasks = [...applyTagInheritance(repairParentLinks([...merged.values()]), now)]
         this.document.scheduler.importedSources = [...sources, action.sourceId]
         this.document.scheduler.error = invalidScheduleIds.length === 0
           ? undefined
@@ -1909,7 +1913,14 @@ export class HostTaskLedger {
   }
 
   private normalizeDocument(parsed: ParsedLedgerDocument): LedgerDocument {
-    const tasks = parseHostTasks(parsed.tasks as readonly unknown[]).map(task => ({ ...task, executions: retainRecentExecutions(task.executions) }))
+    // The inherited labels are re-derived on load: the ledger is the single
+    // truth, but a document written by an older build (or edited by hand) may
+    // hold a parent whose labels no longer match what its children carry. The
+    // derivation is idempotent, so a consistent ledger loads unchanged.
+    const tasks = [...applyTagInheritance(
+      parseHostTasks(parsed.tasks as readonly unknown[]).map(task => ({ ...task, executions: retainRecentExecutions(task.executions) })),
+      this.now(),
+    )]
     const invalidScheduleIds = (parsed.tasks as unknown[]).flatMap(value => {
       if (typeof value !== 'object' || value === null) return []
       const row = value as { id?: unknown; schedule?: unknown }

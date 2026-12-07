@@ -8,8 +8,9 @@
  * back to the runtime default); an unknown permission string is ignored so
  * stale UI can never persist a value the execution service rejects.
  */
-import { freezeOf, hasOpenExecution, isTaskPermission, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskTag } from '../tasks.ts'
+import { freezeOf, hasOpenExecution, isTaskPermission, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
+import { applyTagInheritance } from '../tag-inheritance.ts'
 import type { FreezeSnapshot } from '../freeze-snapshot.ts'
 import type { TaskHandoverInput } from '../handover.ts'
 
@@ -28,6 +29,16 @@ export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' |
    * explicit null (or a list that normalizes to nothing) clears them.
    */
   tags?: TaskTag[] | null
+  /**
+   * Replaces the card's label-inheritance mode: which of its labels its
+   * subtasks receive. An explicit null clears the mode (the card then hands
+   * nothing down, which is what a card without the field did before).
+   *
+   * The mode is not card content in the frozen sense - it says nothing about
+   * what a run does, only about what the children are given - so it stays
+   * editable after the first run, like the labels themselves.
+   */
+  tagInheritance?: TagInheritanceMode | null
   /**
    * Replaces the card's attachments (issue #1979).
    *
@@ -113,9 +124,9 @@ export function applyUpdateTask(
   patch: TaskUpdatePatch,
   now: number,
 ): readonly TaskRecord[] {
-  return tasks.map(task => {
+  const patched = tasks.map(task => {
     if (task.id !== id) return task
-    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, ...rest } = patch
+    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, ...rest } = patch
     const workspaceId = 'workspaceId' in patch ? normalizeTargetId(patch.workspaceId) : undefined
     const mode = 'mode' in patch ? normalizeTargetId(patch.mode) : undefined
     const permission = 'permission' in patch ? normalizePermission(task.permission, patch.permission) : undefined
@@ -147,6 +158,14 @@ export function applyUpdateTask(
     // Tags use the same convention: a present array replaces the set (after
     // repair), an explicit null or a fully-invalid list clears it.
     if ('tags' in patch) next.tags = tagsPatch == null ? undefined : normalizeTags(tagsPatch)
+    // The inheritance mode follows the tag convention: an explicit null (or
+    // an absent value) clears the mode - the card then hands nothing down -
+    // while a mode this build does not know leaves the current one alone.
+    if ('tagInheritance' in patch) {
+      const value = tagInheritancePatch
+      if (value == null) next.tagInheritance = undefined
+      else if (isTagInheritanceMode(value)) next.tagInheritance = value
+    }
     // Attachments follow the same convention: a present array replaces the
     // whole set (after repair), an explicit null clears it.
     if ('attachments' in patch) next.attachments = attachmentsPatch == null ? undefined : normalizeAttachments(attachmentsPatch)
@@ -170,4 +189,10 @@ export function applyUpdateTask(
     if (reasoningEffort !== undefined || 'reasoningEffort' in patch) next.reasoningEffort = reasoningEffort
     return next
   })
+  // The labels of a card are the labels its children read: changing them (or
+  // the mode that says how they are passed down) re-derives the children's
+  // labels in the same transition, so the board never shows a child that
+  // still carries a label its parent dropped.
+  if ('tags' in patch || 'tagInheritance' in patch) return applyTagInheritance(patched, now)
+  return patched
 }

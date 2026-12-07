@@ -25,6 +25,7 @@
  */
 
 import { TAG_NAME_MAX_LENGTH, collectKnownTags, normalizeTags, type TaskRecord, type TaskTag } from '../tasks.ts'
+import { applyTagInheritance } from '../tag-inheritance.ts'
 
 /** Outcome of one ledger-wide label edit. */
 export interface TagEditResult {
@@ -85,9 +86,37 @@ export function applyRenameTag(
       if (merged.some(entry => entry.name === name)) continue
       merged.push(name === tag.name ? tag : { ...tag, name })
     }
-    return { ...task, tags: normalizeTags(merged), updatedAt: now }
+    // The inherited copies ride the rename with the card's own labels: a
+    // child's inherited label is the same label under the new name, so the
+    // record of WHICH labels it inherited follows the rename too. Otherwise
+    // the re-derivation below would read the child as owning the renamed
+    // label and never take it back when the parent drops it.
+    const inherited = renameInherited(task.inheritedTags, source, target)
+    return { ...task, tags: normalizeTags(merged), ...(inherited === undefined ? {} : { inheritedTags: inherited }), updatedAt: now }
   })
-  return { tasks: changed ? next : tasks, changed }
+  if (!changed) return { tasks, changed }
+  // The renamed label is also the label the children read: re-derive their
+  // inherited copies from the parents' new names.
+  return { tasks: applyTagInheritance(next, now), changed }
+}
+
+/**
+ * Follow a label rename in the record of the labels a card inherited: the
+ * inherited copy of the renamed label is the same label under the new name.
+ * @param inherited - the inherited label names the card records, if any.
+ * @param source - the label that was renamed.
+ * @param target - the new name.
+ * @returns the renamed list, or undefined when the card records none.
+ */
+function renameInherited(inherited: readonly string[] | undefined, source: string, target: string): string[] | undefined {
+  if (inherited === undefined) return undefined
+  const renamed: string[] = []
+  for (const name of inherited) {
+    const next = name === source ? target : name
+    if (renamed.includes(next)) continue
+    renamed.push(next)
+  }
+  return renamed.length === 0 ? undefined : renamed
 }
 
 /**
@@ -113,7 +142,10 @@ export function applyDeleteTag(
     changed = true
     return { ...task, tags: normalizeTags(tags.filter(tag => tag.name !== target)), updatedAt: now }
   })
-  return { tasks: changed ? next : tasks, changed }
+  if (!changed) return { tasks, changed }
+  // A label that is gone from the board is gone from the children too: the
+  // inherited copies are re-derived so none of them keeps the deleted name.
+  return { tasks: applyTagInheritance(next, now), changed }
 }
 
 /** One label the manager offers to clear, with the tasks it would be taken from. */

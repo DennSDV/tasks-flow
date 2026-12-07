@@ -644,6 +644,9 @@ export class TasksFlowExtensionRegistry {
         // states nothing, so it is left out rather than stored as an empty
         // string.
         ...(draft.expectedResult === undefined || draft.expectedResult.trim() === '' ? {} : { expectedResult: draft.expectedResult.trim() }),
+        // The inheritance mode travels like any other card setting: it says
+        // which of the new card's labels its own subtasks receive.
+        ...(draft.tagInheritance === undefined ? {} : { tagInheritance: draft.tagInheritance }),
         ...(payload === undefined ? {} : { integrations: { [entry.extension.id]: payload } }),
         ...(options?.hidden === true ? { hidden: true } : {}),
       },

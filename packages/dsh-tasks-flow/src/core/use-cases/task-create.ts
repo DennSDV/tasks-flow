@@ -7,6 +7,7 @@
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '../schedule.ts'
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
+import { applyTagInheritance } from '../tag-inheritance.ts'
 import { createTask, isTaskPermission, withSchedule, type NewTaskInput, type TaskRecord } from '../tasks.ts'
 
 /** Result of a create transition: the new task (when accepted) + the next ledger. */
@@ -117,5 +118,9 @@ export function applyCreateTask(
       }
     }
   }
-  return { task, tasks: [...tasks, task] }
+  // The new card's labels are re-derived from its parent right away: a subtask
+  // created under a parent that hands its labels down carries them from the
+  // start, and a root card is unaffected.
+  const ledger = applyTagInheritance([...tasks, task], now)
+  return { task: ledger.find(candidate => candidate.id === task.id) ?? task, tasks: ledger }
 }

@@ -946,6 +946,12 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                 </section>
               )}
 
+              {current.inheritedTags !== undefined && current.inheritedTags.length > 0 && (
+                <p className={css.detailText} data-dsh-part="inherited-tags">
+                  {t('detail.tagInheritance.inherited', { tags: current.inheritedTags.join(', ') })}
+                </p>
+              )}
+
               {current.attachments !== undefined && current.attachments.length > 0 && (
                 <section className={css.detailSection}>
                   <h4>{t('detail.attachments')}</h4>

@@ -7,7 +7,7 @@
  */
 import { useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
-import { collectKnownTags, type TaskRecord, type TaskTag } from '../../core/tasks.ts'
+import { collectKnownTags, type TaskRecord, type TaskTag, type TagInheritanceMode } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import { ModalShell, TaskContentFields, TaskTagFields, cleanTags } from './TaskForm.tsx'
 import { AttachmentField, type AttachmentSelection } from './AttachmentField.tsx'
@@ -23,6 +23,9 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
   // What a correct outcome looks like; the Host hands it to the running model.
   const [expectedResult, setExpectedResult] = useState(task.expectedResult ?? '')
   const [tags, setTags] = useState<TaskTag[]>(task.tags ?? [])
+  // Which of this card's labels its subtasks inherit. A card that declared no
+  // mode hands nothing down, and the form says so.
+  const [tagInheritance, setTagInheritance] = useState<TagInheritanceMode>(task.tagInheritance ?? 'none')
   // The card's attachments: the stored ones the user kept, plus the files
   // staged locally. A staged file is uploaded when the card is SAVED.
   const [attachments, setAttachments] = useState<AttachmentSelection>({
@@ -81,6 +84,11 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
         ? {}
         : { expectedResult }),
       ...(tagList.length > 0 ? { tags: tagList } : (task.tags === undefined ? {} : { tags: null })),
+      // The mode rides the patch only when it changed: a card that never
+      // declared one sends nothing, so its patch stays what it always was.
+      ...(tagInheritance === (task.tagInheritance ?? 'none')
+        ? {}
+        : { tagInheritance: task.tagInheritance === undefined ? null : tagInheritance }),
       // An array REPLACES the stored set; an explicit null clears it. A card
       // whose set did not change sends nothing at all.
       ...(unchanged
@@ -117,7 +125,13 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
         onExpectedResultChange={setExpectedResult}
       />
 
-      <TaskTagFields tags={tags} knownTags={collectKnownTags(controller.getSnapshot().tasks)} onChange={setTags} />
+      <TaskTagFields
+        tags={tags}
+        knownTags={collectKnownTags(controller.getSnapshot().tasks)}
+        inheritance={tagInheritance}
+        onInheritanceChange={setTagInheritance}
+        onChange={setTags}
+      />
 
       <AttachmentField
         selection={attachments}
@@ -151,6 +165,9 @@ function markStaged(
 /** Edit-tags modal: edit labels only, shown for tasks after first execution. */
 export function EditTagsModal({ controller, task, onClose, phase }: { controller: BoardController; task: TaskRecord; onClose: () => void; phase?: OverlayPhase }) {
   const [tags, setTags] = useState<TaskTag[]>(task.tags ?? [])
+  // The inheritance mode travels with the labels: a card that already ran may
+  // still hand its labels down to its subtasks.
+  const [tagInheritance, setTagInheritance] = useState<TagInheritanceMode>(task.tagInheritance ?? 'none')
   const [error, setError] = useState<string | undefined>(undefined)
   const [pending, setPending] = useState(false)
 
@@ -159,6 +176,9 @@ export function EditTagsModal({ controller, task, onClose, phase }: { controller
     const tagList = cleanTags(tags)
     const patch = {
       tags: tagList.length > 0 ? tagList : null,
+      ...(tagInheritance === (task.tagInheritance ?? 'none')
+        ? {}
+        : { tagInheritance: task.tagInheritance === undefined ? null : tagInheritance }),
     }
     if (await controller.updateTask(task.id, patch)) {
       onClose()
@@ -179,8 +199,13 @@ export function EditTagsModal({ controller, task, onClose, phase }: { controller
       onClose={onClose}
       phase={phase}
     >
-      <TaskTagFields tags={tags} knownTags={collectKnownTags(controller.getSnapshot().tasks)} onChange={setTags} />
+      <TaskTagFields
+        tags={tags}
+        knownTags={collectKnownTags(controller.getSnapshot().tasks)}
+        inheritance={tagInheritance}
+        onInheritanceChange={setTagInheritance}
+        onChange={setTags}
+      />
     </ModalShell>
   )
 }
-

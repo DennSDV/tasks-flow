@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { TaskTagFields, cleanTags } from '../src/client/board/TaskForm.tsx'
-import { TASK_TAG_LIMIT, tagTone, type TaskRecord, type TaskTag } from '../src/core/tasks.ts'
+import { TASK_TAG_LIMIT, tagTone, type TaskRecord, type TaskTag, type TagInheritanceMode } from '../src/core/tasks.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { t } from '../src/client/locales.ts'
 
@@ -339,3 +339,67 @@ describe('task detail tags and edit-tags flow', () => {
   })
 })
 
+describe('the label inheritance switch', () => {
+  /** Mount the shared label editor with the inheritance control on it. */
+  function mountEditor(inheritance: TagInheritanceMode) {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    roots.push(root)
+    let current = inheritance
+    const render = (): void => {
+      act(() => {
+        root.render(
+          <TaskTagFields
+            tags={[]}
+            knownTags={[]}
+            inheritance={current}
+            onInheritanceChange={(next) => { current = next; render() }}
+            onChange={() => {}}
+          />,
+        )
+      })
+    }
+    render()
+    return { container, value: () => current }
+  }
+
+  it('user sees the three modes offered with the stored one shown', () => {
+    // Given a card whose labels are handed down in every mode
+    const editor = mountEditor('all')
+    // When the label editor is rendered
+    // Then the control offers exactly the three modes
+    const options = [...editor.container.querySelectorAll('option')].map(option => option.getAttribute('value'))
+    expect(options).toEqual(['all', 'prompt', 'none'])
+    // And the stored mode is the one shown
+    expect(editor.container.querySelector('select')?.value).toBe('all')
+  })
+
+  it('user picking another mode sees it reported', () => {
+    // Given a card whose labels are handed down in every mode
+    const editor = mountEditor('all')
+    const select = editor.container.querySelector('select') as HTMLSelectElement
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!
+    // When the user picks the prompt mode
+    act(() => {
+      setter.call(select, 'prompt')
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    // Then the chosen mode is reported
+    expect(editor.value()).toBe('prompt')
+  })
+
+  it('user in a form without a say in the mode sees no switch', () => {
+    // Given a label editor that carries no inheritance control
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    roots.push(root)
+    // When the editor is rendered
+    act(() => {
+      root.render(<TaskTagFields tags={[]} knownTags={[]} onChange={() => {}} />)
+    })
+    // Then no mode control is rendered
+    expect(container.querySelectorAll('select')).toHaveLength(0)
+  })
+})

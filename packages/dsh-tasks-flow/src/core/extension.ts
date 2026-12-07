@@ -13,7 +13,7 @@
  */
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { TasksFlowAction, TasksFlowModelCatalog, TasksFlowSnapshot } from '../protocol.ts'
-import type { ExecutionOutcome, TaskRecord, TaskStatus } from './tasks.ts'
+import type { ExecutionOutcome, TaskRecord, TaskStatus, TagInheritanceMode } from './tasks.ts'
 
 /**
  * Cordis service name the host and browser halves each publish.
@@ -214,6 +214,12 @@ export interface TasksFlowTaskDraft {
    * person wrote.
    */
   expectedResult?: string
+  /**
+   * Which of the new card's labels its subtasks inherit. Absent leaves the
+   * card handing nothing down, exactly as a card written before the field
+   * existed does.
+   */
+  tagInheritance?: TagInheritanceMode
 }
 
 /** Options of {@link TasksFlowTasksFace.create}. */

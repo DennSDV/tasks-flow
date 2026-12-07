@@ -9,7 +9,7 @@ import { resolveCardTargets, type CardTargetSource } from '../../core/card-defau
 import { isValidCron, nextRunAtMs } from '../../core/schedule.ts'
 import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
-import { collectKnownTags, TASK_PERMISSIONS, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag } from '../../core/tasks.ts'
+import { collectKnownTags, TASK_PERMISSIONS, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { defaultZonedInputValue, nextRunLabel, parseZonedInput, runCapOption, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
@@ -152,6 +152,11 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     initialTask?.handover?.references !== undefined ? initialTask.handover.references.join('\n') : '',
   )
   const [tags, setTags] = useState<TaskTag[]>(initialTask?.tags ?? [])
+  // Which of this card's labels its own subtasks inherit. A new card starts
+  // at "all": handing the labels down is the point of putting them on the
+  // parent. A card that never declared a mode (one written before the field
+  // existed) hands nothing down, and the form says so.
+  const [tagInheritance, setTagInheritance] = useState<TagInheritanceMode>(initialTask?.tagInheritance ?? 'all')
   // The card's attachments: what a duplicated card already carries, plus the
   // files staged locally. A staged file is a local preview until the card is
   // SAVED: the upload happens on save, never on selection.
@@ -342,6 +347,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       ...(reuseSession ? { reuseSession: true } : {}),
       ...(Object.keys(integrations).length === 0 ? {} : { integrations }),
       ...(tagList.length > 0 ? { tags: tagList } : {}),
+      // The inheritance mode is stated explicitly: it says what the card's
+      // own subtasks are given, and a card that states it is the only kind
+      // that hands anything down.
+      ...(tagInheritance === undefined ? {} : { tagInheritance }),
       ...(attachments.persisted.length + uploaded.length > 0
         // The storage is content-addressed: the same content uploaded twice
         // answers with one identifier, and the card may claim it once.
@@ -581,7 +590,13 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       </CollapsibleSection>
 
       <CollapsibleSection title={t('new.section.labels')} summary={labelsSummary}>
-        <TaskTagFields tags={tags} knownTags={collectKnownTags(controller.getSnapshot().tasks)} onChange={setTags} />
+        <TaskTagFields
+          tags={tags}
+          knownTags={collectKnownTags(controller.getSnapshot().tasks)}
+          inheritance={tagInheritance}
+          onInheritanceChange={setTagInheritance}
+          onChange={setTags}
+        />
       </CollapsibleSection>
 
       <CollapsibleSection
