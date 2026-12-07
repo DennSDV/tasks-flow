@@ -19,6 +19,8 @@ The mechanism contract lives in `docs/telemetry.md`; package README pairs link t
 
 Users keep the final say: the Web Plugins settings section carries one family-wide switch that writes the `dsh-web-ui-telemetry-opt-out` localStorage key, and the shared reporter returns before minting a visitor id, marking the day, or sending whenever that key is set or the browser's `navigator.doNotTrack` asks not to be tracked. Every wired package consumes the same reporter, so one switch covers the family; the default stays on.
 
+A product that ships outside the family can declare a telemetry channel of its own; the family channel stays the default for family members. See [the scoped telemetry channel note](2026-12-07-scoped-telemetry-channel.md).
+
 ## Alternatives considered
 
 - npm download counts: rejected, structurally inflated and unfixable.

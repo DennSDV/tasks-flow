@@ -403,6 +403,11 @@ export const zh = {
   'board.showSubtasks': '显示子任务',
   'board.subtaskFilterHint': '看板默认只显示父任务；搜索或按标签筛选时会自动展开子任务。',
   'settings.enabledTopic': '基础',
+  'settings.privacyTopic': '隐私与遥测',
+  'settings.privacyCardHint': '本产品自己的匿名安装统计开关。',
+  'settings.telemetryTitle': '匿名安装遥测',
+  'settings.telemetryDescription': '开启时，本产品每个浏览器每个 UTC 日向 dsh-market.com 上报一次心跳：只带包名与版本，不含任何任务内容、任务标题、会话或账号信息；访客标识只保存在本机浏览器里。关闭后本产品不再上报，与 DSH 家族插件的开关互不影响。',
+  'settings.telemetrySuppressedElsewhere': '家族的总开关或浏览器的 Do Not Track 信号也会一并停掉本产品的心跳。',
 } satisfies Record<string, string>
 
 /** en dictionary, complete against the zh key set. */
@@ -803,6 +808,11 @@ export const en: Record<keyof typeof zh, string> = {
   'board.showSubtasks': 'Show subtasks',
   'board.subtaskFilterHint': 'The board shows parent tasks only; a text or label filter reveals the subtasks automatically.',
   'settings.enabledTopic': 'Basics',
+  'settings.privacyTopic': 'Privacy and telemetry',
+  'settings.privacyCardHint': "This product's own anonymous install statistics switch.",
+  'settings.telemetryTitle': 'Anonymous install telemetry',
+  'settings.telemetryDescription': "While on, this product sends one heartbeat per browser per UTC day to dsh-market.com: the package name and version only, never task content, task titles, sessions or accounts; the visitor id stays in this browser. Turning it off stops this product's reporting and leaves the DSH family plugins' switch alone.",
+  'settings.telemetrySuppressedElsewhere': "The family's switch and the browser's Do Not Track signal also stop this product's heartbeat.",
 }
 
 /** The dictionary key union. */

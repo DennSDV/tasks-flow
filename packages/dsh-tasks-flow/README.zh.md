@@ -115,7 +115,7 @@ dsh plugin --profile web add link:<绝对路径>/packages/dsh-tasks-flow
 
 ## 配置
 
-本插件的设置卡把选项组织成可折叠的分区——基础、新建卡片默认值，以及提供方扩展贡献的分区。每个分区默认折叠。改动即时生效：点选的选项立刻写入，输入的值在停止输入、按 Enter 或离开输入框时写入；按 Escape 恢复已保存的值。
+本插件的设置卡把选项组织成可折叠的分区——基础、新建卡片默认值、隐私与遥测，以及提供方扩展贡献的分区。每个分区默认折叠。改动即时生效：点选的选项立刻写入，输入的值在停止输入、按 Enter 或离开输入框时写入；按 Escape 恢复已保存的值。
 
 | 键 | 默认值 | 行为 |
 | --- | --- | --- |
@@ -216,7 +216,11 @@ pnpm --filter @local/dsh-tasks-flow build
 
 浏览器半区每个 UTC 日向 dsh-market.com 发送一次匿名安装心跳：仅含一个 localStorage 随机 ID 与本包名，无其他数据。服务端只存储该 ID 的加盐哈希，不存 IP，且只暴露聚合计数。完整契约见 [docs/telemetry.md](../../docs/telemetry.md)。
 
-心跳用的 localStorage 键是家族共用的那组（`dsh-web-ui-telemetry-visitor` 与 `dsh-web-ui-telemetry-day:*`），不是本包私有的：它们承载的是整个 `dsh-web-*` 家族的一条匿名通道，载荷里的包名才是把本插件与家族其它成员区分开的东西；opt-out 键同理。按插件拆键会把家族的匿名统计分裂成两份，也会破坏 [docs/telemetry.md](../../docs/telemetry.md) 里的共享契约。
+心跳用的 localStorage 键是本包自己那组（`dsh-tasks-flow-telemetry-visitor`、`dsh-tasks-flow-telemetry-day:*` 与 `dsh-tasks-flow-telemetry-opt-out`），不是家族共用的 `dsh-web-ui-telemetry-*`：本包是独立产品而非家族成员，它的匿名浏览器身份不与 `dsh-web-*` 各插件共享，因此持有服务端表的一方无法把两股流量关联起来，产品方也能只关掉自己这一路而不动家族看板。载荷仍发往同一个边缘端点（`https://dsh-market.com/api/telemetry/event`），内容仍只有本包名。
+
+开关在本包自己的设置卡里、位于「隐私与遥测」分区：它只读写 `dsh-tasks-flow-telemetry-opt-out`，因此关掉它不会影响家族看板的遥测。无论开关处于什么状态，仍有两路信号会让这条通道静默：浏览器的 Do Not Track 头，以及家族自己的 opt-out——后者对所有通道都是全局总开关，家族关掉遥测的浏览器在包括本通道在内的任何通道上都不上报；家族开关打开时，设置卡会说明这一点。
+
+在本通道存在之前就关掉家族遥测的浏览器会保留那个选择：产品一次性把已存的家族 opt-out 复制到自己的键里，因此产品开关初始就是用户已经选过的状态，之后再移除家族开关也不会悄悄把本产品的遥测打开。家族已存的 visitor id 则刻意不迁移——复用它会把两股流量重新放回同一个浏览器身份之下，而独立通道存在的意义正是避免这一点。
 
 ## 身份与并存
 

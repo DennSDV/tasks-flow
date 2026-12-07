@@ -38,6 +38,7 @@ import { en, zh, setRuntimeTranslate, type TasksFlowKey } from './locales.ts'
 import { HttpTasksFlowHostTransport } from './host-api.ts'
 import { startPendingVerification } from './pending-verify.ts'
 import { reportDailyHeartbeat } from './telemetry.ts'
+import { migrateFamilyTelemetryOptOut, TASKS_FLOW_TELEMETRY_SCOPE } from './telemetry-scope.ts'
 import { installPluginCard } from './plugin-card-seat.ts'
 import { createServedEntryForm } from './settings-entry-form.ts'
 import { TasksFlowClientService } from './service.ts'
@@ -167,8 +168,14 @@ export const inject = ['slots', 'sessions', 'workspaces', 'connection', 'configF
  */
 export function apply(ctx: ClientContext): void {
   // Anonymous install heartbeat (docs/telemetry.md): one beat per browser per
-  // UTC day, package name only, silent failure.
-  reportDailyHeartbeat([{ name: TASKS_FLOW_PACKAGE }])
+  // UTC day, package name only, silent failure. It goes out on this product's
+  // own telemetry channel, so it shares no visitor id, no daily marker and no
+  // opt-out switch with the dsh-web family plugins.
+  // The one-time migration runs first: a browser that had turned the family's
+  // telemetry off keeps that choice on this channel, so the product's own
+  // switch starts in the state the user already chose.
+  migrateFamilyTelemetryOptOut()
+  reportDailyHeartbeat([{ name: TASKS_FLOW_PACKAGE }], TASKS_FLOW_TELEMETRY_SCOPE)
 
   // A duplicated client injection (module factory executed twice in one page
   // lifetime) would otherwise mount a second sidebar entry and board view.

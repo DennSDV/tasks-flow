@@ -115,7 +115,7 @@ dsh plugin --profile web add link:<absolute path to>/packages/dsh-tasks-flow
 
 ## Configuration
 
-This plugin's settings card groups its options into collapsible sections — Basics, New-card defaults, and the section a provider extension contributes. Every section starts collapsed. A change takes effect as it is made: a pick is written at once, and a typed value once typing pauses, on Enter, or when the field is left; Escape puts the stored value back.
+This plugin's settings card groups its options into collapsible sections — Basics, New-card defaults, Privacy and telemetry, and the section a provider extension contributes. Every section starts collapsed. A change takes effect as it is made: a pick is written at once, and a typed value once typing pauses, on Enter, or when the field is left; Escape puts the stored value back.
 
 | Key | Default | Behavior |
 | --- | --- | --- |
@@ -216,7 +216,11 @@ Set `DSH_POWER_SMOKE=1` to opt into the native helper smoke test on Windows, mac
 
 The browser half sends one anonymous install heartbeat per UTC day to dsh-market.com: a random localStorage id plus this package's name, nothing else. The server stores only a salted hash of that id, never IP addresses, and exposes aggregate counts only. See [docs/telemetry.md](../../docs/telemetry.md) for the full contract.
 
-The heartbeat's localStorage keys are the family's shared ones (`dsh-web-ui-telemetry-visitor` and `dsh-web-ui-telemetry-day:*`), not this package's private ones: they carry one anonymous channel for the whole `dsh-web-*` family, and the package name in the payload is what tells this plugin apart from the others in the family. The opt-out key is shared for the same reason. Splitting the keys per plugin would fork the family's anonymous statistics and break the shared contract in [docs/telemetry.md](../../docs/telemetry.md).
+The heartbeat's localStorage keys are this package's own (`dsh-tasks-flow-telemetry-visitor`, `dsh-tasks-flow-telemetry-day:*` and `dsh-tasks-flow-telemetry-opt-out`), not the family's shared ones (`dsh-web-ui-telemetry-*`). This package is a standalone product, not a family member: its heartbeat shares no anonymous browser identity with the `dsh-web-*` plugins, so whoever holds the server-side table cannot join the two traffic streams, and the owner can switch this one off without touching the family boards. The payload still goes to the same edge endpoint (`https://dsh-market.com/api/telemetry/event`) and still carries this package's name.
+
+The switch lives in this package's own settings card, under the "Privacy and telemetry" topic: it reads and writes `dsh-tasks-flow-telemetry-opt-out` and nothing else, so turning it off leaves the family boards' telemetry untouched. Two signals still silence this channel whatever the switch says: the browser's Do Not Track header, and the family's own opt-out, which stays a global kill switch over every channel — a browser that turned telemetry off for the family reports on no channel, this one included. The settings card says so while the family's switch is on.
+
+A browser that had turned the family's telemetry off before this channel existed keeps that choice: the product copies the stored family opt-out into its own key once, so the product's switch starts in the state the user already chose and removing the family switch later does not silently turn this product's telemetry on. The family's stored visitor id is deliberately not carried over — reusing it would put both streams under one browser identity again, which is what the separate channel exists to prevent.
 
 ## Identity and coexistence
 

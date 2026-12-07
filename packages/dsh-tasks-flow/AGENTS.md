@@ -75,6 +75,13 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - macOS 只允许 `/usr/bin/caffeinate -i -w <pid>`；Windows 只允许从 `SystemRoot` 解析的 Windows PowerShell 固定 helper 和 `ES_CONTINUOUS | ES_SYSTEM_REQUIRED`。Linux 只允许绝对路径 `systemd-inhibit` 的 `idle`/`block` lock，不得请求 `sleep`、显示器或 lid-switch inhibitor。
 - helper 必须 `shell: false`、固定参数、不依赖 PATH、失败有界退避，并在设置关闭、插件卸载和 Host 退出时清理；不得修改电源计划或要求管理员权限。无 systemd-logind 的 Linux 和其他平台只报 `unsupported` 或可见错误。
 
+## 遥测通道
+
+- 本包是独立产品，不属于 `dsh-web-*` 家族，因此匿名安装心跳走自己的通道：`dsh-tasks-flow-telemetry-visitor` / `dsh-tasks-flow-telemetry-day:*` / `dsh-tasks-flow-telemetry-opt-out`（`src/client/telemetry-scope.ts`），与家族共用的 `dsh-web-ui-telemetry-*` 互不相干，端点仍是 `https://dsh-market.com/api/telemetry/event`。共享实现 `shared/client/telemetry.ts` 是事实源（家族默认 scope 行为不变）。
+- 设置卡「隐私与遥测」分区里的开关只写本包自己的 opt-out 键，不动家族开关；家族 opt-out 仍是所有通道的全局总开关，浏览器 DNT 信号同样优先。
+- 一次性迁移 `migrateFamilyTelemetryOptOut()`：把家族已存的 opt-out 复制到本包自己的键，避免用户早先关闭遥测却在本通道上被悄悄打开；家族的 visitor ID 刻意不迁移（复用即等于重新合并身份）。迁移标记键 `dsh-tasks-flow-telemetry-migrated` 保证只迁一次。
+- 契约与数据口径见 [docs/telemetry.md](../../docs/telemetry.md)。
+
 ## 文件归属与测试
 
 - Host 协议、账本、runner、scheduler 编排和 power 状态机放 `src/`；浏览器 transport 与 UI 放 `src/client/`；纯 cron、任务转换与子任务层级规则（`src/core/subtask.ts`）留 `src/core/`。

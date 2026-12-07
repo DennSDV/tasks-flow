@@ -73,3 +73,44 @@
   margin: 0;
   padding: 0;
 }
+
+/* This product's telemetry row: the title and what it sends on the left, the
+   switch on the right. The row keeps its control on the right while the two
+   share a line and hands it the next line only when the text's room would
+   fall under its basis. */
+.telemetryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 8px;
+  padding: 4px 0;
+}
+
+.telemetryText {
+  flex: 1 1 140px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.telemetryTitle {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.telemetryDesc {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* A line under the description, in the business colour, saying why the row
+   does not act the way its control reads. */
+.telemetryNote {
+  display: block;
+  margin-top: 2px;
+  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+}

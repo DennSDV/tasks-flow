@@ -2613,11 +2613,17 @@ window.__ModuleLoader__.load({
 		};
 		//#endregion
 		//#region src/client/telemetry.ts
-		/** localStorage key carrying the family-wide telemetry opt-out ('1' = off). */
-		const TELEMETRY_OPT_OUT_KEY = "dsh-web-ui-telemetry-opt-out";
-		const VISITOR_KEY = "dsh-web-ui-telemetry-visitor";
-		const DAY_KEY_PREFIX = "dsh-web-ui-telemetry-day:";
-		const ENDPOINT = "https://dsh-market.com/api/telemetry/event";
+		/**
+		* The family channel: one visitor id, one per-day marker set and one opt-out
+		* for the whole `dsh-web-*` family. Every family plugin reports on it unless
+		* it declares a channel of its own.
+		*/
+		const FAMILY_TELEMETRY_SCOPE = {
+			optOutKey: "dsh-web-ui-telemetry-opt-out",
+			visitorKey: "dsh-web-ui-telemetry-visitor",
+			dayKeyPrefix: "dsh-web-ui-telemetry-day:",
+			endpoint: "https://dsh-market.com/api/telemetry/event"
+		};
 		/** The building package's version, when the bundle carries it. */
 		function bakedVersion() {
 			try {
@@ -2626,10 +2632,29 @@ window.__ModuleLoader__.load({
 				return;
 			}
 		}
-		/** Whether the user switched the family-wide opt-out on (reads storage only). */
-		function isTelemetryOptedOut() {
+		/**
+		* Whether the scope's own opt-out key is set ('1' = off); reads storage only.
+		* @param scope - the channel to read; the family channel by default.
+		* @returns true when this channel is opted out on its own.
+		*/
+		function isTelemetryOptedOut(scope = FAMILY_TELEMETRY_SCOPE) {
 			try {
-				return localStorage.getItem(TELEMETRY_OPT_OUT_KEY) === "1";
+				return localStorage.getItem(scope.optOutKey) === "1";
+			} catch {
+				return false;
+			}
+		}
+		/**
+		* Whether the family-wide switch also silences this channel. It does for
+		* every channel but the family one: the family switch says "no telemetry
+		* from these plugins at all", so a scoped channel never reports on top of it.
+		* @param scope - the channel to test against the family switch.
+		* @returns true when the family-wide opt-out applies to this channel.
+		*/
+		function familyOptOutApplies(scope) {
+			if (scope.optOutKey === FAMILY_TELEMETRY_SCOPE.optOutKey) return false;
+			try {
+				return localStorage.getItem(FAMILY_TELEMETRY_SCOPE.optOutKey) === "1";
 			} catch {
 				return false;
 			}
@@ -2642,28 +2667,44 @@ window.__ModuleLoader__.load({
 				return false;
 			}
 		}
-		/** Whether a heartbeat must be suppressed right now: opt-out stored, or the browser asks not to be tracked. */
-		function isTelemetrySuppressed() {
-			return isTelemetryOptedOut() || doNotTrackRequested();
+		/**
+		* Whether a heartbeat must be suppressed right now: this channel's own
+		* opt-out, the family-wide switch (for a scoped channel), or the browser
+		* asks not to be tracked.
+		* @param scope - the channel to test; the family channel by default.
+		* @returns true when nothing may be sent on this channel.
+		*/
+		function isTelemetrySuppressed(scope = FAMILY_TELEMETRY_SCOPE) {
+			return isTelemetryOptedOut(scope) || familyOptOutApplies(scope) || doNotTrackRequested();
 		}
-		/** Read or lazily create the anonymous visitor id; null when storage is unavailable. */
-		function visitorId() {
+		/**
+		* Read or lazily create the channel's anonymous visitor id; null when storage
+		* is unavailable.
+		* @param scope - the channel whose visitor id is read.
+		* @returns the visitor id, or null when it cannot be stored.
+		*/
+		function visitorId(scope) {
 			try {
-				const existing = localStorage.getItem(VISITOR_KEY);
+				const existing = localStorage.getItem(scope.visitorKey);
 				if (existing && /^[A-Za-z0-9_-]{16,64}$/.test(existing)) return existing;
 				const fresh = crypto.randomUUID().replaceAll("-", "");
-				localStorage.setItem(VISITOR_KEY, fresh);
+				localStorage.setItem(scope.visitorKey, fresh);
 				return fresh;
 			} catch {
 				return null;
 			}
 		}
-		/** Drop stale per-day dedup keys so localStorage does not grow forever. */
-		function pruneDayKeys(today) {
+		/**
+		* Drop stale per-day dedup keys of this channel so localStorage does not
+		* grow forever. Other channels' keys are left alone.
+		* @param today - the UTC day that is kept.
+		* @param scope - the channel whose day keys are pruned.
+		*/
+		function pruneDayKeys(today, scope) {
 			try {
 				for (let index = localStorage.length - 1; index >= 0; index -= 1) {
 					const key = localStorage.key(index);
-					if (key !== null && key.startsWith(DAY_KEY_PREFIX) && key !== DAY_KEY_PREFIX + today) localStorage.removeItem(key);
+					if (key !== null && key.startsWith(scope.dayKeyPrefix) && key !== scope.dayKeyPrefix + today) localStorage.removeItem(key);
 				}
 			} catch {}
 		}
@@ -2671,17 +2712,19 @@ window.__ModuleLoader__.load({
 		* Fire the daily heartbeat for the given items at most once per UTC day per
 		* browser. Never throws and never blocks the caller. Items without an explicit
 		* version inherit the bundle's baked build version.
+		* @param items - the package names and versions to report.
+		* @param scope - the channel to report on; the family channel by default.
 		*/
-		function reportDailyHeartbeat(items) {
+		function reportDailyHeartbeat(items, scope = FAMILY_TELEMETRY_SCOPE) {
 			try {
-				if (isTelemetrySuppressed()) return;
+				if (isTelemetrySuppressed(scope)) return;
 				if (items.length === 0) return;
 				const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 				if (navigator.webdriver) return;
-				if (localStorage.getItem(DAY_KEY_PREFIX + today) !== null) return;
-				const visitor = visitorId();
+				if (localStorage.getItem(scope.dayKeyPrefix + today) !== null) return;
+				const visitor = visitorId(scope);
 				if (visitor === null) return;
-				pruneDayKeys(today);
+				pruneDayKeys(today, scope);
 				const payloadItems = items.map((item) => {
 					const out = { name: item.name };
 					const version = item.version ?? bakedVersion();
@@ -2694,13 +2737,13 @@ window.__ModuleLoader__.load({
 					visitor,
 					items: payloadItems
 				});
-				fetch(ENDPOINT, {
+				fetch(scope.endpoint, {
 					method: "POST",
 					headers: { "content-type": "application/json" },
 					body,
 					keepalive: true
 				}).then((response) => {
-					if (response.ok) localStorage.setItem(DAY_KEY_PREFIX + today, "1");
+					if (response.ok) localStorage.setItem(scope.dayKeyPrefix + today, "1");
 				}).catch(() => {});
 			} catch {}
 		}

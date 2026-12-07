@@ -16,6 +16,7 @@ import { TASK_PERMISSIONS } from '../core/tasks.ts'
 import { parseModelRoute, type ModelCatalogView } from '../core/model-catalog.ts'
 import { CardDefaultPresetField } from './CardDefaultPresetField.tsx'
 import { PluginSettingsCard, BooleanField, ChoiceField, ValueField } from './PluginSettingsCard.tsx'
+import { TasksFlowTelemetryToggle } from './TelemetryToggle.tsx'
 import {
   modelChoiceRows,
   modelOptionsFromCatalog,
@@ -629,6 +630,24 @@ export function TasksFlowSettingsCard(props: TasksFlowSettingsCardProps) {
             onEdit={(text) => { props.edit('cardDefaultReasoningEffort', text) }}
             onReset={() => { props.resetField('cardDefaultReasoningEffort') }}
           />
+        </PluginSettingsCard>
+
+        {/* Privacy: this product's own telemetry channel and the switch that
+            stops it. The switch writes this product's opt-out key alone, so
+            the dsh-web family plugins keep theirs; the family's switch still
+            silences this channel as a global kill switch. */}
+        <PluginSettingsCard
+          t={t}
+          density="nested"
+          titleKey="settings.privacyTopic"
+          descriptionKey="settings.privacyCardHint"
+          defaultOpen={false}
+          hideFooter
+          state={nestedShell}
+          onSave={props.save}
+          onDiscard={props.discard}
+        >
+          <TasksFlowTelemetryToggle t={t} />
         </PluginSettingsCard>
 
         {/* Provider sections: a family extension contributes its own nested

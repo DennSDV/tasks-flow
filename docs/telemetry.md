@@ -31,6 +31,16 @@ UV（独立实例数）= 当日去重访客 ID 数，即当天首次出现该组
 
 关闭遥测不影响插件市场浏览、安装与在线更新，它们走各自的网络请求。
 
+## 独立通道
+
+家族共用一条匿名通道：访客 ID、日标记与 opt-out 都是 `dsh-web-ui-telemetry-*` 这组键，全体家族插件共用一份随机身份，载荷里的条目名才是区分成员的东西。
+
+不属于家族的独立产品可以声明自己的通道（`TelemetryScope`，见 `shared/client/telemetry.ts`）：`createTelemetryScope('<namespace>')` 产出 `dsh-<namespace>-telemetry-visitor` / `dsh-<namespace>-telemetry-day:*` / `dsh-<namespace>-telemetry-opt-out` 三组键，浏览器身份与家族那条互不相干，持有服务端表的一方无法把两股流量关联起来，产品方也能只关掉自己这一路而不动家族看板。端点仍是同一个 `https://dsh-market.com/api/telemetry/event`，独立的是浏览器侧身份。
+
+两条规则对所有通道一致：家族的 opt-out 始终是全局总开关（家族关掉后任何通道都不上报），浏览器的 Do Not Track 信号同样优先于任何开关。独立通道自己的 opt-out 只写自己的键。
+
+从家族通道迁到独立通道的产品必须迁移已存偏好：一次性把家族已存的 opt-out 复制到自己的键里，避免用户早已选择关闭遥测却在独立通道上被悄悄打开。家族的访客 ID 刻意不迁移——复用它等于把两股流量重新放回同一浏览器身份之下，违背独立通道的初衷。`packages/dsh-tasks-flow/src/client/telemetry-scope.ts` 是这一迁移的实现。
+
 ## 查看数据
 
 ```sh
@@ -55,6 +65,8 @@ GitHub README 展示用两个无需密钥的 shields 端点徽章（只返回聚
 ## 接入新包
 
 reporter 的事实源在 `shared/client/telemetry.ts`，包内副本经 `scripts/sync-shared.mjs` 同步（禁止手改）。接入只需两步：在 `sync-shared.mjs` 的 `telemetry.ts` 条目下加目标路径并重跑同步；在该包 `src/client/index.ts` 的 `apply()` 开头调用一次 `reportDailyHeartbeat([{ name: '<npm 包名>' }])`（version 由构建预设自动填充；channel 仅当来源可判定时显式传入）。行为测试参照 `packages/dsh-market/src/client/telemetry.test.ts`。
+
+属于家族成员的包用默认通道即可；不属于家族的独立产品另立通道（见上节）：在自己的包里 `createTelemetryScope('<namespace>')` 得到自己的 scope，把它作为 `reportDailyHeartbeat` 的第二个参数传入，并在自己的设置卡里提供只写自己那个 opt-out 键的开关。
 
 ## 部署
 
