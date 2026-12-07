@@ -55,7 +55,7 @@ dsh-web 通过官方 profile 机制挂载到 `dsh web`，零修改侵入官方�
 | Agent 预设与执行纪律 | 仅官方标准预设（Standard / Minimal 等），静态上下文开销大 | 官方预设 + 创意工坊社区预设 + 梁神模式（极简 Persona 约束、PTC 程序化工具传输、按需工具族温和分页、关键事实登记簿与老虎机拨杆） |
 | 智能体小队与团队编排 | 仅单次会话内临时子代理调用 | 可复用小队与成员定义（预设/权限/模型/思考档位/系统提示词简报）+ 整队 Agent Teams 协同运行与实时状态投影 + 10 项 `squads_*` / `squad_member_*` 原生工具 |
 | 实时浏览器视图与视觉交互 | 无可视化受控浏览器视图 | 右侧栏 CDP 实时投屏标签页 + 默认隔离 Chromium 与真实已登录浏览器接管 + 11 项 `browser_*` 交互与无损区域截图工具 |
-| 自动化任务看板 | 无 | Host 权威 Schema v7 五列看板 + 树状子任务与父卡自治派发 + 卡片多模态附件 + 离线 Cron/单次定时与防休眠电源保护 + GitHub / Team Hub / 手机远端三扩展 + 8 项模型原生工具面 |
+| 自动化任务看板 | 无 | Host 权威 Schema v7 五列看板 + 树状子任务与父卡自治派发 + 卡片多模态附件 + 离线 Cron/单次定时与防休眠电源保护 + 8 项模型原生工具面 |
 | 手机 App 远程访问 | 仅限本机浏览器 | 手机 App 扫码直连、协议 v1 WebSocket 实时流式交互、公网中继/隧道与局域网接入 |
 | 远程服务器运维 | 无 | 网页版 SSH 终端 (xterm.js)、SFTP 文件传输、端口转发隧道与集群批量命令 |
 | Token 用量与成本监控 | 无 | 每日 Token 消耗明细、多供应商余额查询预警、套餐使用进度与 Token 银行鲸元券 |
@@ -66,7 +66,7 @@ dsh-web 通过官方 profile 机制挂载到 `dsh web`，零修改侵入官方�
 
 | 核心使用场景与用户需求 | 推荐解决方案与能力 | 快速入口 |
 | --- | --- | --- |
-| 打造 24/7 无人值守 AI 研发流水线，通过 Cron/单次定时巡检、树状子任务父卡自治派发或 Issue 自动修复提 PR | 任务看板：Host 权威后台调度、树状子任务与父卡自治派发、GitHub / Team Hub / 手机远端扩展、防休眠电源守护 | [任务看板与 cron 定时执行](packages/dsh-task-board/README.zh.md) |
+| 打造 24/7 无人值守 AI 研发流水线，通过 Cron/单次定时巡检、树状子任务父卡自治派发或 Issue 自动修复提 PR | 任务看板：Host 权威后台调度、树状子任务与父卡自治派发、防休眠电源守护 | [任务看板与 cron 定时执行](packages/dsh-task-board/README.zh.md) |
 | 追求极致编码推理效率与超低上下文开销，需要极简 Prompt、程序化工具调用（PTC）与严苛 Agent 调度/工作纪律 | 梁神模式：极简 Persona、run_code 程序化传输、按需工具族温和分页、关键事实登记簿与老虎机拨杆开关 | [梁神模式预设与 PTC 传输](packages/dsh-liangshen/README.zh.md) |
 | 组建可复用的专业 AI 成员与智能体小队，按需单独点播成员会话或以 Agent Teams 整队协同攻坚 | 智能体小队：可复用成员定义（预设/权限/模型/思考档位/简报）、整队协同运行与实时状态投影、10 项模型原生工具 | [智能体小队与整队运行](packages/dsh-agents/README.zh.md) |
 | 在对话右侧实时观看 Agent 驱动的 Chromium 画面，执行网页交互测试、DOM 快照或复用本机已登录浏览器 | 实时浏览器视图：右侧栏 CDP 实时投屏、隔离 Chromium 与真实浏览器接管、11 项交互与无损区域截图工具 | [实时浏览器视图与 CDP 控制](packages/dsh-browser-view/README.zh.md) |
@@ -106,7 +106,6 @@ dsh-web 通过官方 profile 机制挂载到 `dsh web`，零修改侵入官方�
 
 - **宿主权威后台驱动与 7x24 小时离线无人值守**：区别于传统仅在前端网页轮询的脆弱看板，所有卡片流转、调度触发与执行监控完全由 DSH 后端 Host 进程作为唯一权威驱动。支持循环 5 字段 Cron 表达式（绑定 IANA 时区与可选 `maxRuns` 次数预算）与单次未来时刻（`once`）两类定时计划；浏览器仅为异步视图，关闭网页标签页、熄灭屏幕或断开网络，后台智能体会话照常并发执行与原子落盘结算。内置跨平台防休眠电源管理（macOS `caffeinate`、Windows `ES_SYSTEM_REQUIRED`、带有 systemd-logind 的 Linux `systemd-inhibit`），允许显示器正常关闭的同时阻止整机因闲置休眠，确保夜间无人值守巡检与流水线准时打卡。
 - **树状子任务与父卡自治派发（Subtask Trees & Autonomous Parent Dispatch）**：复杂工程目标可拆解为 1 至 3 层树状子任务（内置环路与深度护栏）。执行任意卡片只为该卡片自身开启**唯一一个**会话，Host 绝不为子任务批量派生独立会话；当执行的卡片存在未完成后代时，Host 自动在本次运行中强制切入 `liangshen`（梁神模式）调度者预设，并在启动 Prompt 中注入未完成子卡清单，由父会话通过 `task_board_get` 逐张读取子卡详情、按依赖顺序通过 `subagent` 自治派发（互不依赖的子任务并发执行），完工前调用 `task_board_manage({ action: 'record-external-outcome' })` 一次性回填各子卡结论（未显式回填的后代由 Host 在父卡终结时幂等兜底结算）。多张独立卡片在同一时刻触发时，由受控准入队列（`runLaunchWidth`，1 至 16，默认 3）治理并发创建会话的宽度。
-- **GitHub Issues、云端团队协作与手机远端三路扩展**：通过标准外部提供方契约无缝挂载三大官方扩展：[dsh-client-ui-task-board-github](packages/dsh-task-board-github/README.zh.md) 实现任务看板与 GitHub Issues / PR 状态的双向实时同步，远端 Issue 自动入列驱动 Agent 定位修复、运行测试、创建关联 PR 并在合并后自动关单；[dsh-client-ui-task-board-team](packages/dsh-task-board-team/README.zh.md) 将本地 `dsh-agents` 成员绑定至云端 `team-hub`，按租约领取指派 Issue 为本地镜像卡执行，支持决策问题上报、双向评论（`team_comment`）与审阅打回返工；[dsh-task-board-remote](packages/dsh-task-board-remote/README.zh.md) 将看板能力面（`board.v1`）挂载至远程桥扩展缝，让已配对手机直接读写同一份宿主权威账本。
 - **会话持久化复用与冻结交接包（Freeze Handover）**：周期性任务可开启会话复用，保留完整上下文记忆；支持通过 `<<<FREEZE` 协议将会话上下文一键冻结为包含“目标/进度/下一步”的结构化快照，并绑定工作区、预设与权限三元组，接手 Agent 瞬间无缝继承前序成果，同时内置提示词注入防御与来源审计。
 - **企业级权限基线、安全确认门与消费熔断保护**：任务可细粒度钉住工作区、Agent 预设、沙箱权限、执行模型与推理思考强度，钉子校验失败即 Fail-Closed；超出安全基线的高权限操作设有「人工确认门（Permission Gate）」，未在 Web 界面显式放行前坚决拒绝执行与调度，杜绝 Agent 越权危害宿主系统；支持配置看板级每日 Token 消费预算上限（`spendBudgetTokens`），防止后台死循环产生意外费用。
 - **面向智能体的双向工具面与外部成果统一**：向大模型完整暴露 8 个原生工具（`task_board_list`、`task_board_get`、`task_board_create`、`task_board_update`、`task_board_set_parent`、`task_board_run`、`task_board_manage`、`task_board_schedule`），赋予对话中的 Agent 自身查看看板、分解子任务、编排流水线与自动化调度的全套能力；同时支持通过 `record-external-outcome` 统一登记在 Claude Code、Codex 等外部工具中完成的工作，让异构开发流统一汇总至一张看板。
@@ -197,9 +196,6 @@ dsh-web 通过官方 profile 机制挂载到 `dsh web`，零修改侵入官方�
 
 - **图示渲染**（[`@linxin666/dsh-client-ui-diagrams`](packages/dsh-diagrams/README.zh.md)）：在会话正文与文档预览面板中将 `mermaid` 代码块按需原地渲染为 SVG 图示，跟随界面明暗主题重绘并经双重安全消毒。
 - **Windows 常驻 Bash**（[`@linxin666/dsh-win-bash`](packages/dsh-win-bash/README.zh.md)）：为 Windows x64 会话提供经 SHA256 与强制完整性标签校验的随包 MinGit 常驻 `win_bash` 进程，保留跨调用目录与环境变量状态并自动剥离终端转义序列。
-- **任务看板 GitHub 同步**（[`@linxin666/dsh-client-ui-task-board-github`](packages/dsh-task-board-github/README.zh.md)）：为任务看板无缝接入 GitHub Issues 与 PR 状态双向同步，自动化驱动 AI Agent 修复缺陷与提 PR。
-- **任务看板团队协作**（[`@linxin666/dsh-client-ui-task-board-team`](packages/dsh-task-board-team/README.zh.md)）：将本地 `dsh-agents` 成员绑定至云端 `team-hub`，按租约认领指派 Issue 为镜像卡执行，支持问题路由、`team_comment` 评论与审阅返工。
-- **任务看板远端面**（[`@linxin666/dsh-task-board-remote`](packages/dsh-task-board-remote/README.zh.md)）：将任务看板能力面（`board.v1`）挂载至 `dsh-remote-bridge` 扩展缝，使已配对手机直接读写同一份宿主账本。
 - **Skill 中心**（[`@linxin666/dsh-client-ui-skill-explorer`](packages/dsh-skill-explorer/README.zh.md)）：按来源集中查看与管理已加载的 agent skills，支持按名称与功能描述实时搜索过滤，多工作区独立呈现，支持一键启停、新建与删除。
 - **插件增强（更新与开关）**（[`@linxin666/dsh-client-ui-plugin-manager`](packages/dsh-plugin-manager/README.zh.md)）：为官方插件页补充注册表新版本检测、DSH 运行时最低版本门控与一键升级，支持内置插件按标题/包名/行 ID 关键词检索与分页浏览（每页 20 项），并提供可视化启停开关与配置编辑。
 - **创意工坊与综合设置面板**：含 [**创意工坊客户端**](packages/dsh-market/README.zh.md)（`@linxin666/dsh-client-ui-market`，在线浏览与一键安装皮肤、宠物、插件与预设）与 [**综合设置面板**](packages/dsh-web-settings/README.zh.md)（`@linxin666/dsh-client-ui-web-ui-settings`，集中承载家族插件开关与配置表单）。
@@ -271,14 +267,11 @@ dsh web
 如果不需要安装全家桶，可根据实际需求单独安装各个功能模块：
 
 ```sh
-dsh plugin --profile web add @linxin666/dsh-client-ui-task-board@latest            # 任务看板
+dsh plugin --profile web add @linxin666/dsh-client-ui-task-board-sdv@latest            # 任务看板
 dsh plugin --profile web add @linxin666/dsh-liangshen@latest                       # 梁神模式（极简预设与 PTC 传输）
 dsh plugin --profile web add @linxin666/dsh-agents@latest                          # 智能体小队（可复用成员与整队运行）
 dsh plugin --profile web add @linxin666/dsh-client-ui-browser-view@latest          # 实时浏览器视图（右侧栏 CDP 投屏与控制）
 dsh plugin --profile web add @linxin666/dsh-remote-bridge@latest                   # 手机 App 远程访问（协议 v1 桥接）
-dsh plugin --profile web add @linxin666/dsh-client-ui-task-board-github@latest     # 任务看板 GitHub Issues 同步扩展
-dsh plugin --profile web add @linxin666/dsh-client-ui-task-board-team@latest       # 任务看板云端团队协作扩展
-dsh plugin --profile web add @linxin666/dsh-task-board-remote@latest               # 任务看板手机远端面扩展
 dsh plugin --profile web add @linxin666/dsh-ssh@latest                             # 远程连接（SSH 终端与集群运维）
 dsh plugin --profile web add @linxin666/dsh-usage@latest                           # 使用统计与 Token 银行
 dsh plugin --profile web add @linxin666/dsh-session-archive@latest                 # 会话归档管理
@@ -303,10 +296,7 @@ dsh plugin --profile web add @linxin666/dsh-i18n@latest                         
 | npm 包名 | 文档入口 | 功能说明 |
 | --- | --- | --- |
 | [@linxin666/dsh-web-all](https://www.npmjs.com/package/@linxin666/dsh-web-all) | [README](packages/dsh-web-all/README.zh.md) | 全家桶聚合包：一站式包含全部功能插件、皮肤中心、桌面宠物与预设中心 |
-| [@linxin666/dsh-client-ui-task-board](https://www.npmjs.com/package/@linxin666/dsh-client-ui-task-board) | [README](packages/dsh-task-board/README.zh.md) | 任务看板：Host 权威 Schema v7 五列账本、树状子任务父卡自治派发、多模态卡片附件与 Cron/单次定时调度 |
-| [@linxin666/dsh-client-ui-task-board-github](https://www.npmjs.com/package/@linxin666/dsh-client-ui-task-board-github) | [README](packages/dsh-task-board-github/README.zh.md) | 任务看板扩展：GitHub Issues 与 PR 状态双向同步及自动化提 PR 闭环 |
-| [@linxin666/dsh-client-ui-task-board-team](https://www.npmjs.com/package/@linxin666/dsh-client-ui-task-board-team) | [README](packages/dsh-task-board-team/README.zh.md) | 任务看板扩展：绑定本地 `dsh-agents` 成员认领云端 `team-hub` Issue、问题路由、双向评论与返工 |
-| [@linxin666/dsh-task-board-remote](https://www.npmjs.com/package/@linxin666/dsh-task-board-remote) | [README](packages/dsh-task-board-remote/README.zh.md) | 任务看板远端面：将看板能力面（`board.v1`）挂载至 `dsh-remote-bridge` 供已配对手机读写同一账本 |
+| [@linxin666/dsh-client-ui-task-board](https://www.npmjs.com/package/@linxin666/dsh-client-ui-task-board-sdv) | [README](packages/dsh-task-board/README.zh.md) | 任务看板：Host 权威 Schema v7 五列账本、树状子任务父卡自治派发、多模态卡片附件与 Cron/单次定时调度 |
 | [@linxin666/dsh-liangshen](https://www.npmjs.com/package/@linxin666/dsh-liangshen) | [README](packages/dsh-liangshen/README.zh.md) | 梁神模式：极简系统提示词、PTC 程序化工具传输、按需工具族温和分页、事实登记簿、调度者纪律与老虎机拨杆 |
 | [@linxin666/dsh-agents](https://www.npmjs.com/package/@linxin666/dsh-agents) | [README](packages/dsh-agents/README.zh.md) | 智能体小队：可复用小队与成员定义、整队 Agent Teams 运行与实时投影、10 项模型原生工具 |
 | [@linxin666/dsh-client-ui-browser-view](https://www.npmjs.com/package/@linxin666/dsh-client-ui-browser-view) | [README](packages/dsh-browser-view/README.zh.md) | 实时浏览器视图：右侧栏 CDP 实时投屏、隔离 Chromium 与真实已登录浏览器接管、11 项交互与无损区域截图工具 |
@@ -487,7 +477,7 @@ dsh-web 针对主流操作系统、现代化浏览器及网络拓扑进行了深
 
 **插件**
 
-- **dsh-task-board / dsh-task-board-github / dsh-task-board-remote / dsh-task-board-team / dsh-agents / dsh-browser-view / dsh-win-bash / dsh-pet / dsh-remote-bridge / dsh-remote-web-ui / dsh-web-settings / dsh-ssh / dsh-skill-explorer / dsh-market / dsh-plugin-manager / dsh-community-plugins / dsh-web-all / dsh-liangshen / dsh-session-id / dsh-usage / dsh-session-archive / dsh-i18n / dsh-diagrams** — 本仓库原创（zhu1090093659），Apache-2.0（zhu1090093659；`dsh-win-bash` 随包分发的 Git for Windows / MSYS2 运行时载荷许可证与来源清单见 [PROVENANCE.md](packages/dsh-win-bash/PROVENANCE.md)）
+- **dsh-task-board / dsh-agents / dsh-browser-view / dsh-win-bash / dsh-pet / dsh-remote-bridge / dsh-remote-web-ui / dsh-web-settings / dsh-ssh / dsh-skill-explorer / dsh-market / dsh-plugin-manager / dsh-community-plugins / dsh-web-all / dsh-liangshen / dsh-session-id / dsh-usage / dsh-session-archive / dsh-i18n / dsh-diagrams** — 本仓库原创（zhu1090093659），Apache-2.0（zhu1090093659；`dsh-win-bash` 随包分发的 Git for Windows / MSYS2 运行时载荷许可证与来源清单见 [PROVENANCE.md](packages/dsh-win-bash/PROVENANCE.md)）
 - **dsh-diagrams** — 随包分发 [mermaid](https://github.com/mermaid-js/mermaid) 运行库（MIT）：构建时从 npm 的 `mermaid` 包复制到 `lib/assets/mermaid.min.js` 并由宿主路由伺服，仓库不提交任何第三方源码；本包自身代码为本仓库 Apache-2.0（zhu1090093659）
 - **dsh-ssh** — 依据 [badseal/ssh-skill](https://github.com/badseal/ssh-skill) 的能力清单实现；代码为本仓库 Apache-2.0（zhu1090093659），上游能力清单归属 badseal/ssh-skill
 - **社区插件索引** — 139 项外部插件，来源与版权由各作者声明，登记于 [community.json](https://github.com/zhu1090093659/dsh-community-plugins/blob/main/community.json)，可在「设置 → 社区插件」与 dsh-market.com 查看

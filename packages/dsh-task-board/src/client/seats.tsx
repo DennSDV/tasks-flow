@@ -67,7 +67,7 @@ export class TaskBoardSeatBoundary extends Component<{ children: ReactNode }, { 
   }
 
   componentDidCatch(error: unknown): void {
-    console.error('[dsh-task-board] a provider seat failed to render', error)
+    console.error('[dsh-task-board-sdv] a provider seat failed to render', error)
   }
 
   render(): ReactNode {

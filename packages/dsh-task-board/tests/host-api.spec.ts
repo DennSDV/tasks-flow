@@ -38,29 +38,29 @@ describe('HttpTaskBoardHostTransport migration', () => {
     // A refused connection is reported as an unreachable Host, never as the
     // raw fetch rejection (#1528).
     await expect(transport.bootstrap(legacy)).rejects.toMatchObject({ failure: 'unreachable' })
-    expect(storage.getItem('dsh.taskBoard.v2.hostImported')).toBeNull()
+    expect(storage.getItem('dsh.taskBoard.sdv.v2.hostImported')).toBeNull()
     fail = false
     await expect(transport.bootstrap(legacy)).resolves.toEqual(snapshot)
-    expect(storage.getItem('dsh.taskBoard.v2.hostImported')).toBe('ledger-a')
+    expect(storage.getItem('dsh.taskBoard.sdv.v2.hostImported')).toBe('ledger-a')
     expect(bodies[1].requestId).toBe(bodies[0].requestId)
     expect(bodies[1].action.sourceId).toBe(bodies[0].action.sourceId)
   })
 
   it('does not post the legacy ledger after the origin marker is present', async () => {
     const storage = new MemoryStorage()
-    storage.setItem('dsh.taskBoard.v2.hostImported', 'ledger-a')
+    storage.setItem('dsh.taskBoard.sdv.v2.hostImported', 'ledger-a')
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(snapshot), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
     await new HttpTaskBoardHostTransport(storage).bootstrap([
       createTask({ title: 'backup', description: '', prompt: '' }, 1, 'backup'),
     ])
     // The client posts DOCUMENT-RELATIVE routes (issue #1707).
-    expect(fetchMock).toHaveBeenCalledWith('api/task-board/state', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }))
+    expect(fetchMock).toHaveBeenCalledWith('api/task-board-sdv/state', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }))
   })
 
   it('imports the retained v1 backup again for a new Host ledger generation', async () => {
     const storage = new MemoryStorage()
-    storage.setItem('dsh.taskBoard.v2.hostImported', 'old-ledger')
+    storage.setItem('dsh.taskBoard.sdv.v2.hostImported', 'old-ledger')
     const next = { ...snapshot, revision: 0, scheduler: { timeZone: 'UTC', ledgerId: 'recovered-ledger' } }
     const fetchMock = vi.fn(async () => new Response(JSON.stringify(next), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
@@ -68,7 +68,7 @@ describe('HttpTaskBoardHostTransport migration', () => {
       createTask({ title: 'backup', description: '', prompt: '' }, 1, 'backup'),
     ])
     expect(fetchMock).toHaveBeenCalledTimes(2)
-    expect(storage.getItem('dsh.taskBoard.v2.hostImported')).toBe('recovered-ledger')
+    expect(storage.getItem('dsh.taskBoard.sdv.v2.hostImported')).toBe('recovered-ledger')
   })
 
   it('aborts a Host request that never settles', async () => {
@@ -182,7 +182,7 @@ describe('HttpTaskBoardHostTransport ledger-lock diagnosis (#1730)', () => {
     ok: true,
     degraded: [
       {
-        plugin: '@linxin666/dsh-client-ui-task-board',
+        plugin: '@linxin666/dsh-client-ui-task-board-sdv',
         stage: 'start',
         message: 'Error: task-board ledger is already owned by process 4242',
         reason: 'task-board ledger is already owned by process 4242',
@@ -213,7 +213,7 @@ describe('HttpTaskBoardHostTransport ledger-lock diagnosis (#1730)', () => {
     hostWithHealth({
       ok: true,
       degraded: [
-        { plugin: '@linxin666/dsh-client-ui-task-board', stage: 'import', reason: 'Cannot find module @linxin666/dsh-client-ui-task-board', at: '2026-09-28T00:00:00.000Z' },
+        { plugin: '@linxin666/dsh-client-ui-task-board-sdv', stage: 'import', reason: 'Cannot find module @linxin666/dsh-client-ui-task-board-sdv', at: '2026-09-28T00:00:00.000Z' },
       ],
     })
     // When the panel reads the board state

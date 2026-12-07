@@ -1,7 +1,7 @@
 /**
  * Task-board settings for availability, agent announcement, and optional Host
  * idle-sleep protection. Registers into the `web-ui.plugin.item` child slot
- * the Web UI plugin group renders, bound to the `task-board` namespace.
+ * the Web UI plugin group renders, bound to the `task-board-sdv` namespace.
  */
 
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -9,6 +9,7 @@ import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { useEffect, useState } from 'react'
 import type { TaskBoardModelCatalog, TaskBoardPowerSnapshot } from '../protocol.ts'
+import { TASK_BOARD_API_PREFIX } from '../protocol.ts'
 import type { TaskBoardExtensionDispatch } from '../core/extension.ts'
 import type { ExecutionPresetOption } from '../core/controller.ts'
 import { TASK_PERMISSIONS } from '../core/tasks.ts'
@@ -38,6 +39,13 @@ import {
 } from './settings-form.ts'
 import type { TaskBoardKey } from './locales.ts'
 import settingsCss from './board-settings.module.css'
+
+/**
+ * The board's own routes, DOCUMENT-RELATIVE (the page is served with
+ * `<base href="./">`). Derived from the shared prefix so the host half and this
+ * card cannot drift onto different paths.
+ */
+const CLIENT_API_PREFIX = TASK_BOARD_API_PREFIX.slice(1)
 
 /** The depth choices the card offers, derived from the supported range. */
 const SUBTASK_DEPTH_CHOICES: readonly string[] = Array.from(
@@ -230,8 +238,16 @@ export interface TaskBoardSettingsCardState extends CardShell {
 /** The registration-side face the card's slot entry injects. */
 export interface TaskBoardSettingsCardFace extends CardActions {
   hooks: {
-    /** Card snapshot bound by the renderer as useTaskBoardSettingsCard. */
-    taskBoardSettingsCard: SnapshotStore<TaskBoardSettingsCardState>
+    /**
+     * Card snapshot bound by the renderer as `useTaskBoardSdvSettingsCard`.
+     *
+     * The key is namespaced: a renderer standard-source hook is a GLOBAL
+     * name, and the renderer rejects a duplicate root hook (`duplicate root
+     * standard hook`). The upstream board publishes `taskBoardSettingsCard`,
+     * so the upstream card and this one would collide the moment both boards
+     * render in the same page.
+     */
+    taskBoardSdvSettingsCard: SnapshotStore<TaskBoardSettingsCardState>
   }
   /** Deliver one provider action over the board's same-origin channel. */
   dispatch: TaskBoardExtensionDispatch
@@ -304,7 +320,7 @@ export class TaskBoardSettingsCardController {
    * @returns the card's snapshot and its form actions.
    */
   inject(): TaskBoardSettingsCardFace {
-    return { hooks: { taskBoardSettingsCard: this.store }, ...this.form.actions(), dispatch: this.dispatch }
+    return { hooks: { taskBoardSdvSettingsCard: this.store }, ...this.form.actions(), dispatch: this.dispatch }
   }
 
   /**
@@ -319,9 +335,9 @@ export class TaskBoardSettingsCardController {
 /** Props the renderer binds for the task-board card. */
 export type TaskBoardSettingsCardProps =
   PropsRuntime<'web-ui.plugin.item'>
-  & PropsLocale<'task-board'>
+  & PropsLocale<'task-board-sdv'>
   & InjectFace<TaskBoardSettingsCardFace>
-  & PropsRenderSlots<'task-board.settings.section'>
+  & PropsRenderSlots<'task-board-sdv.settings.section'>
 
 /** Kanban mark for the card header: three columns of unequal depth. */
 function BoardMark() {
@@ -341,7 +357,7 @@ function BoardMark() {
  */
 export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
   const { t, renderSlot, dispatch } = props
-  const state = props.useTaskBoardSettingsCard(snapshot => snapshot)
+  const state = props.useTaskBoardSdvSettingsCard((snapshot: TaskBoardSettingsCardState) => snapshot)
   const disabled = !state.writable
   const [power, setPower] = useState<TaskBoardPowerSnapshot | undefined>()
   const [modelCatalog, setModelCatalog] = useState<TaskBoardModelCatalog | undefined>()
@@ -350,13 +366,13 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
     // one frame on subscribe; polling the full /state snapshot every 5 s
     // re-cloned and re-serialized the whole ledger server-side for one field.
     let live = true
-    void fetch('api/task-board/model-catalog')
+    void fetch(`${CLIENT_API_PREFIX}/model-catalog`)
       .then(r => r.ok ? r.json() : undefined)
       .then((data: TaskBoardModelCatalog | undefined) => {
         if (data?.catalog && live) setModelCatalog(data)
       })
       .catch(() => {})
-    const events = new EventSource('api/task-board/events')
+    const events = new EventSource(`${CLIENT_API_PREFIX}/events`)
     events.onmessage = (message: MessageEvent<string>): void => {
       try {
         const frame = JSON.parse(message.data) as { power?: TaskBoardPowerSnapshot }
@@ -435,7 +451,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
           onDiscard={props.discard}
         >
           <BooleanField
-            id="settings-task-board-enabled"
+            id="settings-task-board-sdv-enabled"
             label={t('settings.enabled')}
             hint={t('settings.enabledHintBrief')}
             hintTitle={t('settings.enabledHint')}
@@ -448,7 +464,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('enabled') }}
           />
           <BooleanField
-            id="settings-task-board-announce"
+            id="settings-task-board-sdv-announce"
             label={t('settings.announceToAgent')}
             hint={t('settings.announceToAgentHintBrief')}
             hintTitle={t('settings.announceToAgentHint')}
@@ -461,7 +477,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('announceToAgent') }}
           />
           <BooleanField
-            id="settings-task-board-prevent-idle-sleep"
+            id="settings-task-board-sdv-prevent-idle-sleep"
             label={t('settings.preventIdleSleep')}
             hint={t('settings.preventIdleSleepHintBrief')}
             hintTitle={t('settings.preventIdleSleepHint')}
@@ -474,7 +490,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('preventIdleSleep') }}
           />
           <BooleanField
-            id="settings-task-board-trust-forwarded-proxy"
+            id="settings-task-board-sdv-trust-forwarded-proxy"
             label={t('settings.trustForwardedProxy')}
             hint={t('settings.trustForwardedProxyHintBrief')}
             hintTitle={t('settings.trustForwardedProxyHint')}
@@ -487,7 +503,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('trustForwardedProxy') }}
           />
           <ValueField
-            id="settings-task-board-session-poll"
+            id="settings-task-board-sdv-session-poll"
             label={t('settings.sessionPollSeconds')}
             hint={t('settings.sessionPollSecondsHintBrief')}
             hintTitle={t('settings.sessionPollSecondsHint')}
@@ -499,7 +515,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('sessionPollSeconds') }}
           />
           <ChoiceField
-            id="settings-task-board-subtask-depth"
+            id="settings-task-board-sdv-subtask-depth"
             label={t('settings.maxSubtaskDepth')}
             hint={t('settings.maxSubtaskDepthHintBrief')}
             hintTitle={t('settings.maxSubtaskDepthHint')}
@@ -514,7 +530,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('maxSubtaskDepth') }}
           />
           <ValueField
-            id="settings-task-board-run-launch-width"
+            id="settings-task-board-sdv-run-launch-width"
             label={t('settings.runLaunchWidth')}
             hint={t('settings.runLaunchWidthHintBrief')}
             hintTitle={t('settings.runLaunchWidthHint')}
@@ -526,7 +542,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('runLaunchWidth') }}
           />
           <ValueField
-            id="settings-task-board-spend-budget"
+            id="settings-task-board-sdv-spend-budget"
             label={t('settings.spendBudgetTokens')}
             hint={t('settings.spendBudgetTokensHintBrief')}
             hintTitle={t('settings.spendBudgetTokensHint')}
@@ -556,7 +572,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
           onDiscard={props.discard}
         >
           <CardDefaultPresetField
-            id="settings-task-board-card-default-mode"
+            id="settings-task-board-sdv-card-default-mode"
             label={t('new.agentPreset')}
             hint={t('settings.cardDefaultModeHintBrief')}
             hintTitle={t('settings.cardDefaultModeHint')}
@@ -567,7 +583,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('cardDefaultMode') }}
           />
           <ChoiceField
-            id="settings-task-board-card-default-permission"
+            id="settings-task-board-sdv-card-default-permission"
             label={t('new.permission')}
             hint={t('settings.cardDefaultPermissionHintBrief')}
             hintTitle={t('settings.cardDefaultPermissionHint')}
@@ -579,7 +595,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             onReset={() => { props.resetField('cardDefaultPermission') }}
           />
           <ChoiceField
-            id="settings-task-board-card-default-model"
+            id="settings-task-board-sdv-card-default-model"
             label={t('new.model')}
             hint={t('settings.cardDefaultModelHintBrief')}
             hintTitle={t('settings.cardDefaultModelHint')}
@@ -599,7 +615,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             }}
           />
           <ChoiceField
-            id="settings-task-board-card-default-effort"
+            id="settings-task-board-sdv-card-default-effort"
             label={t('exec.reasoning')}
             hint={t(reasoningHintKey(defaultModels, defaultModel))}
             inheritLabel={t('exec.reasoning.inherit')}
@@ -621,7 +637,7 @@ export function TaskBoardSettingsCard(props: TaskBoardSettingsCardProps) {
             the family provider extension is the one that does. Each
             contributed card keeps its own chrome and save row, and an empty
             seat draws nothing. */}
-        {renderSlot('task-board.settings.section', { dispatch })}
+        {renderSlot('task-board-sdv.settings.section', { dispatch })}
       </ul>
       {/* Live power facts as label/value rows, then the battery caveat: quiet
           small print that closes the card instead of a run-on sentence. */}

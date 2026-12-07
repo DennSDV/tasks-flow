@@ -1,0 +1,5 @@
+# Bilingual-pair consistency record (docs/i18n.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with git hash-object.
+2026-12-07-task-board-sdv-fork-identity.md: c40e05e374e774b22b79e0057029cdbf7cba8827
+2026-12-07-task-board-sdv-fork-identity.zh.md: 7703e4ebec273096dd32aa7342ee5eef77182eae

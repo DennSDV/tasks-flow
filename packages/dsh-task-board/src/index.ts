@@ -32,20 +32,21 @@ import { PLUGIN_TOOL_SECTION_ORDERS, visibleToolText } from './tool-surface.ts'
 import { makeTaskBoardRoutes, type TaskBoardConnectionTrust } from './host-routes.ts'
 import type { ModelInfoResolver, TaskBoardAttachmentStore } from './host/attachments.ts'
 import { TASK_BOARD_SERVICE_NAME, type TaskBoardExtension } from './core/extension.ts'
+import { TASK_BOARD_PACKAGE } from './core/package-name.ts'
 import type { TaskBoardAction } from './protocol.ts'
 import { mountOnce } from './mount-once.ts'
 import { normalizeCatalog, type ModelCatalogView } from './core/model-catalog.ts'
 
 /** Order of the announcement section within the shared tool-guidance band. */
-const SECTION_ORDER = PLUGIN_TOOL_SECTION_ORDERS['task-board']
+const SECTION_ORDER = PLUGIN_TOOL_SECTION_ORDERS['task-board-sdv']
 
 /** Default environment variable holding the authenticated proxy token. */
-export const DEFAULT_PROXY_TOKEN_ENV = 'DSH_TASK_BOARD_PROXY_TOKEN'
+export const DEFAULT_PROXY_TOKEN_ENV = 'DSH_TASK_BOARD_SDV_PROXY_TOKEN'
 
 export const inject = ['systemPrompt', 'typertGateway', 'workspaceRegistry', 'webServer', 'agents', 'commands']
 
 /** Model-facing announcement: plugin presence, capabilities, and limits. */
-export const TASK_BOARD_GUIDANCE = '本机已安装 dsh-task-board 插件（DSH Web GUI 的任务看板）：侧边栏「任务看板」入口；在 dsh-web 插件全家桶仓库（packages/dsh-task-board）统一维护，经聚合包 web-ui-all 一键安装。能力：多列看板管理任务；Host 权威账本；关闭浏览器后仍由 Host 执行和结算；任务可钉住工作区、agent 预设和权限；任务可建子任务（深度上限可配 1..3，默认 1 层，子任务不能再带子任务），执行父任务会并发执行其子任务树，子任务可单独覆盖权限与模型；另注册 task_board_* agent 工具（list/get/create/update/set_parent/run/manage/schedule），任何会话都可直接读写看板、子任务与定时计划，但运行任务会真实执行并消耗额度，高于会话默认权限的绑定仍必须由用户在 GUI 人工确认（工具刻意不提供确认能力）；支持 Host 本地时区的 5 段 cron，错过的触发点不补跑；可选且默认关闭的空闲系统睡眠保护允许屏幕熄灭，但不承诺拦截合盖、手动睡眠、休眠、关机或唤醒已睡眠机器。执行消耗 API 额度。用户提到「任务看板 / 看板 / 定时任务」时即指本插件，请据此协作。若你同时用 todo_write 维护会话顶部的可见计划列表，最终回复前必须再次调用 todo_write 收尾：没有剩余工作时不要保留 in_progress，已完成的最后一步要标为 completed。'
+export const TASK_BOARD_GUIDANCE = '本机已安装 dsh-task-board-sdv 插件（DSH Web GUI 任务看板的 SDV 分支，与上游 dsh-task-board 并存、彼此独立）：侧边栏「任务看板 SDV」入口。能力：多列看板管理任务；Host 权威账本（独立账本 $DSH_HOME/task-board-sdv，与上游看板不共享）；关闭浏览器后仍由 Host 执行和结算；任务可钉住工作区、agent 预设和权限；任务可建子任务（深度上限可配 1..3，默认 1 层，子任务不能再带子任务），执行父任务会并发执行其子任务树，子任务可单独覆盖权限与模型；另注册 task_board_sdv_* agent 工具（list/get/create/update/set_parent/run/manage/schedule），任何会话都可直接读写本看板、子任务与定时计划，但运行任务会真实执行并消耗额度，高于会话默认权限的绑定仍必须由用户在 GUI 人工确认（工具刻意不提供确认能力）；支持 Host 本地时区的 5 段 cron，错过的触发点不补跑；可选且默认关闭的空闲系统睡眠保护允许屏幕熄灭，但不承诺拦截合盖、手动睡眠、休眠、关机或唤醒已睡眠机器。执行消耗 API 额度。本分支与上游看板各自独立：上游看板用自己的 task_board_* 工具与账本，本分支用 task_board_sdv_* 工具与 $DSH_HOME/task-board-sdv 账本，两者互不读写；用户说「任务看板 / 看板 / 定时任务」时若上下文提到 sdv 或 SDV 即指本分支，否则指上游看板，请据此协作。若你同时用 todo_write 维护会话顶部的可见计划列表，最终回复前必须再次调用 todo_write 收尾：没有剩余工作时不要保留 in_progress，已完成的最后一步要标为 completed。'
 
 /**
  * Plugin config, validated by the same-named schemastery schema.
@@ -275,10 +276,10 @@ export function resolveProxyAccess(config: Config | undefined, env: NodeJS.Proce
   const trustedProxyHosts = config?.trustedProxyHosts ?? []
   if (trustedProxyHosts.length === 0) return { trustedProxyHosts, trustForwardedProxy }
   const proxyTokenEnv = config?.proxyTokenEnv ?? DEFAULT_PROXY_TOKEN_ENV
-  if (proxyTokenEnv.trim() === '') throw new Error('task-board: proxyTokenEnv must not be empty')
+  if (proxyTokenEnv.trim() === '') throw new Error('task-board-sdv: proxyTokenEnv must not be empty')
   const proxyToken = env[proxyTokenEnv]
   if (proxyToken === undefined || proxyToken === '') {
-    throw new Error(`task-board: trustedProxyHosts requires a non-empty ${proxyTokenEnv} environment variable`)
+    throw new Error(`task-board-sdv: trustedProxyHosts requires a non-empty ${proxyTokenEnv} environment variable`)
   }
   return { trustedProxyHosts, proxyToken, trustForwardedProxy }
 }
@@ -452,7 +453,7 @@ export function resolveModelInfoReader(ctx: Context): ModelInfoResolver | undefi
       const info = await llm.resolveModelInfo(provider, model)
       return { ...(info.inputModalities === undefined ? {} : { inputModalities: info.inputModalities }) }
     } catch (error) {
-      console.warn('[dsh-task-board] could not resolve the model info of ' + provider + '/' + model + '; the image preflight allows the route', error)
+      console.warn('[dsh-task-board-sdv] could not resolve the model info of ' + provider + '/' + model + '; the image preflight allows the route', error)
       return undefined
     }
   }
@@ -535,7 +536,7 @@ export async function resolveExecutionAgent(
  * @param ctx - the plugin context (systemPrompt injected).
  * @param config - resolved plugin config (schema defaults applied by the loader).
  */
-export const apply = mountOnce('@linxin666/dsh-client-ui-task-board', applyImpl)
+export const apply = mountOnce(TASK_BOARD_PACKAGE, applyImpl)
 
 function applyImpl(ctx: Context, config?: Config): void {
   /** Current master switch (the browser half reads the same field from its own form). */
@@ -735,7 +736,7 @@ function applyImpl(ctx: Context, config?: Config): void {
         return () => {
           admittedConnection = undefined
         }
-      }, 'task-board: connection trust')
+      }, 'task-board-sdv: connection trust')
     })
   }
 
@@ -767,7 +768,7 @@ function applyImpl(ctx: Context, config?: Config): void {
       for (const dispose of disposers) dispose()
       host.dispose()
     }
-  }, 'task-board: host ledger, scheduler, and routes')
+  }, 'task-board-sdv: host ledger, scheduler, and routes')
 
   let disposeSection: (() => void) | undefined
   let applied: { enabled: boolean; announceToAgent: boolean; preventIdleSleep: boolean; maxSubtaskDepth: number; sessionPollSeconds: number } | undefined
@@ -798,9 +799,9 @@ function applyImpl(ctx: Context, config?: Config): void {
     }
     if (!next.enabled || !next.announceToAgent) return
     disposeSection = ctx.systemPrompt.section({
-      name: 'plugin:task-board',
+      name: 'plugin:task-board-sdv',
       order: SECTION_ORDER,
-      // The announcement names the task_board_* tools, so it renders only while
+      // The announcement names the task_board_sdv_* tools, so it renders only while
       // at least one of them is reachable: a runtime that serves no tool
       // registry, or a restriction that withholds them, must not leave guidance
       // telling the model to call tools this session cannot see.

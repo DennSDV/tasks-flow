@@ -19,9 +19,6 @@ import { ru as sessionArchive } from './session-archive.ts'
 import { ru as skillExplorer } from './skill-explorer.ts'
 import { ru as ssh } from './ssh.ts'
 import { ru as taskBoard } from './task-board.ts'
-import { ru as taskBoardGithub } from './task-board-github.ts'
-import { ru as taskBoardSsh } from './task-board-ssh.ts'
-import { ru as taskBoardTeam } from './task-board-team.ts'
 import { ru as usage } from './usage.ts'
 import { ru as webSettings } from './web-settings.ts'
 
@@ -39,10 +36,10 @@ export const ruDictionaries: Record<string, Record<string, string>> = {
   'dsh-web-ui-session-archive': sessionArchive,
   'dsh-skill-explorer': skillExplorer,
   'dsh-ssh': ssh,
-  'task-board': taskBoard,
-  'task-board-github': taskBoardGithub,
-  'task-board-ssh': taskBoardSsh,
-  'task-board-team': taskBoardTeam,
+  // The SDV fork of the task board registers its own locale namespace, so the
+  // family ru dictionary is keyed by the fork's namespace (the fork no longer
+  // registers the upstream `task-board` one).
+  'task-board-sdv': taskBoard,
   'dsh-web-ui-usage': usage,
   'web-ui-plugins': webSettings,
 }

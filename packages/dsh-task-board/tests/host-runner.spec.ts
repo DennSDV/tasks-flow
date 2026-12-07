@@ -342,7 +342,7 @@ describe('HostExecutionRunner', () => {
       await expect(runner.inspect('session-a')).resolves.toEqual({ outcome: 'failed', error: 'agent turn ended with an error' })
       historyOk = false
       await expect(runner.inspect('session-a')).resolves.toEqual({ outcome: 'pending', unreadable: true, reason: 'session/page failed: offline' })
-      expect(warnSpy).toHaveBeenCalledWith('[dsh-task-board] session/page failed during execution inspection; keeping the outcome pending', expect.any(Error))
+      expect(warnSpy).toHaveBeenCalledWith('[dsh-task-board-sdv] session/page failed during execution inspection; keeping the outcome pending', expect.any(Error))
     } finally {
       warnSpy.mockRestore()
     }
@@ -469,9 +469,9 @@ describe('HostExecutionRunner', () => {
       }
       const runner = new HostExecutionRunner(gateway)
       await expect(runner.listRunning()).resolves.toEqual({ known: false })
-      expect(errorSpy).toHaveBeenCalledWith('[dsh-task-board] session/list failed; treating the host session roster as unknown', expect.any(Error))
+      expect(errorSpy).toHaveBeenCalledWith('[dsh-task-board-sdv] session/list failed; treating the host session roster as unknown', expect.any(Error))
       await expect(runner.inspect('session-a')).resolves.toEqual({ outcome: 'pending' })
-      expect(warnSpy).toHaveBeenCalledWith('[dsh-task-board] session/list failed during execution inspection; keeping the outcome pending', expect.any(Error))
+      expect(warnSpy).toHaveBeenCalledWith('[dsh-task-board-sdv] session/list failed during execution inspection; keeping the outcome pending', expect.any(Error))
     } finally {
       errorSpy.mockRestore()
       warnSpy.mockRestore()
@@ -561,7 +561,7 @@ describe('HostExecutionRunner', () => {
       await expect(runner.listRunning()).resolves.toEqual({ known: false })
       expect(gateway.invoke).toHaveBeenCalledTimes(3)
       expect(errorSpy).toHaveBeenCalledTimes(1)
-      expect(errorSpy).toHaveBeenCalledWith('[dsh-task-board] session/list failed; treating the host session roster as unknown', expect.any(Error))
+      expect(errorSpy).toHaveBeenCalledWith('[dsh-task-board-sdv] session/list failed; treating the host session roster as unknown', expect.any(Error))
     } finally {
       errorSpy.mockRestore()
     }

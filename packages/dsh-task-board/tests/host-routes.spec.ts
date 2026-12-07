@@ -58,7 +58,7 @@ describe('task-board HTTP routes', () => {
 
   it('accepts loopback JSON mutations and rejects cross-origin, non-JSON, and unknown fields', async () => {
     const valid = { requestId: 'request-a', action: { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } } }
-    const actionResponse = await fetch(`${base}/api/task-board/action`, {
+    const actionResponse = await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(valid),
     })
     expect(actionResponse.status).toBe(200)
@@ -66,31 +66,31 @@ describe('task-board HTTP routes', () => {
     expect(actionResponse.headers.get('cache-control')).toBe('no-store')
     expect(apply).toHaveBeenCalledOnce()
 
-    expect((await fetch(`${base}/api/task-board/action`, {
+    expect((await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(valid),
     })).status).toBe(403)
-    const forbiddenState = await fetch(`${base}/api/task-board/state`)
+    const forbiddenState = await fetch(`${base}/api/task-board-sdv/state`)
     expect(forbiddenState.status).toBe(403)
     expect(forbiddenState.headers.get('referrer-policy')).toBe('no-referrer')
     expect(forbiddenState.headers.get('cache-control')).toBe('no-store')
-    expect((await fetch(`${base}/api/task-board/events`)).status).toBe(403)
-    const stateResponse = await fetch(`${base}/api/task-board/state`, {
+    expect((await fetch(`${base}/api/task-board-sdv/events`)).status).toBe(403)
+    const stateResponse = await fetch(`${base}/api/task-board-sdv/state`, {
       headers: { 'sec-fetch-site': 'same-origin' },
     })
     expect(stateResponse.status).toBe(200)
     expect(stateResponse.headers.get('referrer-policy')).toBe('no-referrer')
     expect(stateResponse.headers.get('cache-control')).toBe('no-store')
 
-    expect((await fetch(`${base}/api/task-board/action`, {
+    expect((await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://example.invalid' }, body: JSON.stringify(valid),
     })).status).toBe(403)
-    expect((await fetch(`${base}/api/task-board/action`, {
+    expect((await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST', headers: { 'content-type': 'application/json', origin: base.replace('http:', 'https:') }, body: JSON.stringify(valid),
     })).status).toBe(200)
-    expect((await fetch(`${base}/api/task-board/action`, {
+    expect((await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST', headers: { 'content-type': 'text/plain', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify(valid),
     })).status).toBe(415)
-    expect((await fetch(`${base}/api/task-board/action`, {
+    expect((await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({
         requestId: 'request-b', action: { kind: 'run', taskId: 'task-a', command: 'cmd.exe' },
       }),
@@ -106,8 +106,8 @@ describe('task-board HTTP routes', () => {
     const shellCookie = { cookie: 'dsh-auth-cG9ydA=v1.body.signature' }
     // When the panel reads its state and submits an action through that
     // forward,
-    const state = await requestStatus(`${base}/api/task-board/state`, shellCookie)
-    const action = await fetch(`${base}/api/task-board/action`, {
+    const state = await requestStatus(`${base}/api/task-board-sdv/state`, shellCookie)
+    const action = await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...shellCookie },
       body: JSON.stringify({ requestId: 'request-desktop', action: { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } } }),
@@ -117,9 +117,9 @@ describe('task-board HTTP routes', () => {
     // without the credential stays refused.
     expect(state).toBe(200)
     expect(action.status).toBe(200)
-    expect(await requestStatus(`${base}/api/task-board/state`, { ...shellCookie, 'sec-fetch-site': 'cross-site' })).toBe(403)
-    expect(await requestStatus(`${base}/api/task-board/state`, {})).toBe(403)
-    expect(await requestStatus(`${base}/api/task-board/state`, { cookie: 'theme=dark' })).toBe(403)
+    expect(await requestStatus(`${base}/api/task-board-sdv/state`, { ...shellCookie, 'sec-fetch-site': 'cross-site' })).toBe(403)
+    expect(await requestStatus(`${base}/api/task-board-sdv/state`, {})).toBe(403)
+    expect(await requestStatus(`${base}/api/task-board-sdv/state`, { cookie: 'theme=dark' })).toBe(403)
   })
 
   it('accepts only an allowlisted same-origin proxy Host with its server token', async () => {
@@ -139,7 +139,7 @@ describe('task-board HTTP routes', () => {
     await new Promise<void>(resolve => { proxy.listen(0, '127.0.0.1', resolve) })
     const address = proxy.address()
     if (address === null || typeof address === 'string') throw new Error('proxy test server did not bind')
-    const url = `http://127.0.0.1:${address.port}/api/task-board/state`
+    const url = `http://127.0.0.1:${address.port}/api/task-board-sdv/state`
     try {
       const browserHeaders = {
         host: 'tasks.example.test',
@@ -147,12 +147,12 @@ describe('task-board HTTP routes', () => {
         'sec-fetch-site': 'same-origin',
       }
       expect(await requestStatus(url, browserHeaders)).toBe(403)
-      expect(await requestStatus(url, { ...browserHeaders, 'x-dsh-task-board-proxy-token': 'wrong' })).toBe(403)
-      expect(await requestStatus(url, { ...browserHeaders, 'x-dsh-task-board-proxy-token': 'server-secret' })).toBe(200)
+      expect(await requestStatus(url, { ...browserHeaders, 'x-dsh-task-board-sdv-proxy-token': 'wrong' })).toBe(403)
+      expect(await requestStatus(url, { ...browserHeaders, 'x-dsh-task-board-sdv-proxy-token': 'server-secret' })).toBe(200)
       expect(await requestStatus(url, {
         ...browserHeaders,
         origin: 'https://evil.example.test',
-        'x-dsh-task-board-proxy-token': 'server-secret',
+        'x-dsh-task-board-sdv-proxy-token': 'server-secret',
       })).toBe(403)
     } finally {
       await new Promise<void>((resolve, reject) => { proxy.close(error => { if (error) reject(error); else resolve() }) })
@@ -160,7 +160,7 @@ describe('task-board HTTP routes', () => {
   })
 
   it('enforces the 64 KiB ordinary-action limit', async () => {
-    const response = await fetch(`${base}/api/task-board/action`, {
+    const response = await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
       body: JSON.stringify({
@@ -197,7 +197,7 @@ describe('task-board HTTP routes', () => {
     if (address === null || typeof address === 'string') throw new Error('SSE test server did not bind')
     try {
       const received = await new Promise<Record<string, unknown>>((resolve, reject) => {
-        const outgoing = request(`http://127.0.0.1:${address.port}/api/task-board/events`, {
+        const outgoing = request(`http://127.0.0.1:${address.port}/api/task-board-sdv/events`, {
           headers: { 'sec-fetch-site': 'same-origin' },
         }, response => {
           let buffer = ''
@@ -259,7 +259,7 @@ describe('task-board parse route (#1540)', () => {
   afterEach(async () => { await closeServer() })
 
   function post(body: unknown, headers: Record<string, string> = { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' }): Promise<Response> {
-    return fetch(`${base}/api/task-board/parse`, { method: 'POST', headers, body: JSON.stringify(body) })
+    return fetch(`${base}/api/task-board-sdv/parse`, { method: 'POST', headers, body: JSON.stringify(body) })
   }
 
   it('answers the draft the Host parser produced', async () => {
@@ -284,7 +284,7 @@ describe('task-board parse route (#1540)', () => {
     expect((await post({ text: '   ' })).status).toBe(400)
     expect((await post({ model: 'deepseek/deepseek-chat' })).status).toBe(400)
     expect((await post({ text: 42 })).status).toBe(400)
-    expect((await fetch(`${base}/api/task-board/parse`, { headers: { 'sec-fetch-site': 'same-origin' } })).status).toBe(405)
+    expect((await fetch(`${base}/api/task-board-sdv/parse`, { headers: { 'sec-fetch-site': 'same-origin' } })).status).toBe(405)
   })
 
   it('refuses a paste larger than the parse budget', async () => {
@@ -372,7 +372,7 @@ describe('task-board event stream health', () => {
       eventPayload: () => ({ revision: 1, scheduler: { timeZone: 'UTC' }, power: snapshot.power }),
       subscribe: () => unsubscribe,
     } as unknown as TaskBoardHostService
-    const route = makeTaskBoardRoutes(service).find(candidate => candidate.path === '/api/task-board/events')
+    const route = makeTaskBoardRoutes(service).find(candidate => candidate.path === '/api/task-board-sdv/events')
     if (route === undefined) throw new Error('the events route is not registered')
     const handler = route.handler as unknown as (req: unknown, res: unknown) => void
     handler(new FakeStreamRequest(), response)

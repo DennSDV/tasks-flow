@@ -385,7 +385,7 @@ describe('run launch admission width', () => {
     const queuedExecution = latest(ledger, 'card-1')?.id
     if (queuedExecution === undefined) throw new Error('the batch did not open card-1')
 
-    // When the operator force-settles that waiting run (task_board_manage settle)
+    // When the operator force-settles that waiting run (task_board_sdv_manage settle)
     ledger.settle('card-1', queuedExecution, 'cancelled', 'settled by the operator')
 
     // Then it never gets a session of its own, and the run in flight still does

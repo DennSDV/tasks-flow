@@ -534,7 +534,7 @@ export class TaskBoardHostService {
     return this.extensions.describeTask(task)
   }
 
-  /** The run handle a running provider holds for one card, for `task_board_run`. */
+  /** The run handle a running provider holds for one card, for `task_board_sdv_run`. */
   describeRun(taskId: string): Record<string, Record<string, unknown>> | undefined {
     return this.extensions.describeRun(taskId)
   }
@@ -569,7 +569,7 @@ export class TaskBoardHostService {
    * Give a root card created without a workspace pin the workspace its creator
    * is in.
    *
-   * An agent's `task_board_create` arrives with the calling session, and the
+   * An agent's `task_board_sdv_create` arrives with the calling session, and the
    * GUI submits the session the main view shows, so the card lands where the
    * work was asked for instead of where the Host process happens to run. A card
    * that names a workspace keeps it, and a subtask keeps inheriting its lineage
@@ -761,7 +761,7 @@ export class TaskBoardHostService {
     // are left to finish — their session may already exist.
     const abandoned = this.launches.drain()
     if (abandoned.length > 0) {
-      safeConsoleError(`[dsh-task-board] ${abandoned.length} run member(s) were still waiting for a launch slot when the Host stopped; each is settled as cancelled`)
+      safeConsoleError(`[dsh-task-board-sdv] ${abandoned.length} run member(s) were still waiting for a launch slot when the Host stopped; each is settled as cancelled`)
     }
     this.extensions.dispose()
     this.clearScheduleTimer()
@@ -968,7 +968,7 @@ export class TaskBoardHostService {
     const decision = await this.reuseDecision(task, false)
     if (decision.sessionId !== undefined) return decision.sessionId
     if (decision.archivedSessionId !== undefined) {
-      safeConsoleWarn(`[dsh-task-board] session reuse skipped for task ${task.id}: session ${decision.archivedSessionId} is archived, starting a fresh conversation`)
+      safeConsoleWarn(`[dsh-task-board-sdv] session reuse skipped for task ${task.id}: session ${decision.archivedSessionId} is archived, starting a fresh conversation`)
     }
     return undefined
   }
@@ -1000,7 +1000,7 @@ export class TaskBoardHostService {
       // launch must never fail over its own reuse probe: log it neutrally (the
       // caller decides between a fresh session and a refusal) and reuse nothing.
       this.notePollFailure()
-      safeConsoleError('[dsh-task-board] the session reuse probe failed; reuse is skipped for this launch', error)
+      safeConsoleError('[dsh-task-board-sdv] the session reuse probe failed; reuse is skipped for this launch', error)
       return {}
     }
     if (!running.known) return {}
@@ -1144,7 +1144,7 @@ export class TaskBoardHostService {
     this.unreadablePolls.set(execution.executionId, polls)
     const detail = reason ?? 'no reason reported'
     if (polls === 1) {
-      safeConsoleError('[dsh-task-board] execution session ' + (execution.sessionId ?? 'unknown')
+      safeConsoleError('[dsh-task-board-sdv] execution session ' + (execution.sessionId ?? 'unknown')
         + ' history is unreadable; it stays pending for up to ' + UNREADABLE_SETTLE_POLLS + ' polls: ' + detail)
     }
     if (polls < UNREADABLE_SETTLE_POLLS) return
@@ -1257,7 +1257,7 @@ export class TaskBoardHostService {
 
   private scheduleLaunch(opened: OpenedRun, schedule?: ScheduledRunContext, freezeCatalog?: RunCatalogFreezer): void {
     this.enqueueLaunch(opened, () => this.launch(opened, schedule, freezeCatalog).catch(error => {
-      safeConsoleError('[dsh-task-board] execution launch settlement failed', error)
+      safeConsoleError('[dsh-task-board-sdv] execution launch settlement failed', error)
     }), schedule)
   }
 
@@ -1319,7 +1319,7 @@ export class TaskBoardHostService {
       else this.notePollFailure()
     }).catch(error => {
       this.notePollFailure()
-      safeConsoleError('[dsh-task-board] session polling failed', error)
+      safeConsoleError('[dsh-task-board-sdv] session polling failed', error)
     }).finally(() => { this.pollInFlight = false })
   }
 

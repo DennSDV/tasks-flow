@@ -103,7 +103,7 @@ export function cardProps(withProvider = false, runLaunchWidth = ''): TaskBoardS
       )
       : undefined,
     dispatch: async () => false,
-    useTaskBoardSettingsCard: (select: (snapshot: TaskBoardSettingsCardState) => unknown) => select(state),
+    useTaskBoardSdvSettingsCard: (select: (snapshot: TaskBoardSettingsCardState) => unknown) => select(state),
     edit: () => {},
     resetField: () => {},
     save: () => {},

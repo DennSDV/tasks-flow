@@ -134,7 +134,7 @@ describe('new-task AI parse section (#1540)', () => {
 
   it('user sees the picker start from the model this browser used last (#1621)', () => {
     // Given this browser remembered the parse model deepseek/deepseek-chat
-    window.localStorage.setItem('dsh-task-board.parse-model', 'deepseek/deepseek-chat')
+    window.localStorage.setItem('dsh-task-board-sdv.parse-model', 'deepseek/deepseek-chat')
 
     // When the new-task modal opens
     const { container } = renderModal()
@@ -145,14 +145,14 @@ describe('new-task AI parse section (#1540)', () => {
 
   it('user sees a remembered model the roster dropped fall back to the default (#1621)', () => {
     // Given this browser remembered a model the deployment no longer offers
-    window.localStorage.setItem('dsh-task-board.parse-model', 'vendor/gone')
+    window.localStorage.setItem('dsh-task-board-sdv.parse-model', 'vendor/gone')
 
     // When the new-task modal opens
     const { container } = renderModal()
 
     // Then the picker falls back to the Host default and forgets the stale model
     expect(container.querySelector<HTMLSelectElement>('[data-dsh-part="ai-parse"] select')!.value).toBe('')
-    expect(window.localStorage.getItem('dsh-task-board.parse-model')).toBe('')
+    expect(window.localStorage.getItem('dsh-task-board-sdv.parse-model')).toBe('')
   })
 
   it('user sees the model picked for the next modal remembered (#1621)', () => {
@@ -164,11 +164,11 @@ describe('new-task AI parse section (#1540)', () => {
     chooseOption(select, 'deepseek/deepseek-chat')
 
     // Then it is remembered for the next modal
-    expect(window.localStorage.getItem('dsh-task-board.parse-model')).toBe('deepseek/deepseek-chat')
+    expect(window.localStorage.getItem('dsh-task-board-sdv.parse-model')).toBe('deepseek/deepseek-chat')
 
     // And clearing the picker forgets it
     chooseOption(select, '')
-    expect(window.localStorage.getItem('dsh-task-board.parse-model')).toBe('')
+    expect(window.localStorage.getItem('dsh-task-board-sdv.parse-model')).toBe('')
   })
 
   it('user starting a parse sees a secondary action, never a second primary one', () => {

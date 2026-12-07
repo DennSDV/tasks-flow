@@ -1,4 +1,4 @@
-//#region ../../../../../../usr/local/lib/nodejs/node-v26.13.1-linux-x64/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/cosmokit/lib/index.js
+//#region C:/Users/Denis/AppData/Roaming/npm/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/cosmokit/lib/index.js
 /** Return true when a value is `null` or `undefined`. */
 function isNullable(value) {
 	return value === null || value === void 0;
@@ -252,7 +252,7 @@ var Time;
 	Time.template = template;
 })(Time || (Time = {}));
 //#endregion
-//#region ../../../../../../usr/local/lib/nodejs/node-v26.13.1-linux-x64/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/schemastery/lib/index.mjs
+//#region C:/Users/Denis/AppData/Roaming/npm/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/schemastery/lib/index.mjs
 const kSchema = Symbol.for("schemastery");
 const kValidationError = Symbol.for("ValidationError");
 globalThis.__schemastery_index__ ??= 0;
@@ -930,6 +930,7 @@ function listDegraded() {
 const RETIRED_PLUGINS$1 = Object.freeze(Object.values({
 	"git-graph": "@linxin666/dsh-client-ui-git-graph",
 	"remote-web-ui": "@linxin666/dsh-remote-web-ui",
+	"task-board-github": "@linxin666/dsh-client-ui-task-board-github",
 	"update": "@linxin666/dsh-update"
 }).sort());
 Schema.any().volatile();

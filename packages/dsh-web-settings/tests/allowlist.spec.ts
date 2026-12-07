@@ -105,11 +105,11 @@ describe('resolveNamespaceEntry', () => {
     // aggregate's subplugin (`@linxin666/dsh-web-all/x`).
     expect(resolveNamespaceEntry('@linxin666/dsh-client-ui-task-board')).toBe('task-board')
     expect(resolveNamespaceEntry('@linxin666/dsh-web-all/task-board')).toBe('task-board')
-    expect(resolveNamespaceEntry('@linxin666/dsh-client-ui-task-board-ssh')).toBe('task-board-ssh')
-    expect(resolveNamespaceEntry('dsh-task-board-ssh')).toBe('task-board-ssh')
-    expect(resolveNamespaceEntry('task-board-ssh')).toBe('task-board-ssh')
-    expect(resolveNamespaceEntry('web-ui-task-board-ssh')).toBe('task-board-ssh')
-    expect(resolveNamespaceEntry('ui-task-board-ssh')).toBe('task-board-ssh')
+    expect(resolveNamespaceEntry('@linxin666/dsh-client-ui-task-board-sdv')).toBe('task-board-sdv')
+    expect(resolveNamespaceEntry('dsh-task-board-sdv')).toBe('task-board-sdv')
+    expect(resolveNamespaceEntry('task-board-sdv')).toBe('task-board-sdv')
+    expect(resolveNamespaceEntry('web-ui-task-board-sdv')).toBe('task-board-sdv')
+    expect(resolveNamespaceEntry('ui-task-board-sdv')).toBe('task-board-sdv')
     expect(resolveNamespaceEntry('@linxin666/dsh-ssh')).toBe('dsh-ssh')
     expect(resolveNamespaceEntry('@linxin666/dsh-web-all/pet')).toBe('pet')
     expect(resolveNamespaceEntry('@linxin666/dsh-client-ui-skin-center')).toBe('skin-background')
@@ -198,7 +198,7 @@ describe('composeAllowlist', () => {
     expect(composeAllowlist([], [])).toEqual([])
   })
 
-  it('exposes task-board-ssh in the default family fallback when registered', () => {
-    expect(composeAllowlist([], ['task-board', 'task-board-ssh'])).toEqual(['task-board', 'task-board-ssh'])
+  it('exposes task-board-sdv in the default family fallback when registered', () => {
+    expect(composeAllowlist([], ['task-board', 'task-board-sdv'])).toEqual(['task-board', 'task-board-sdv'])
   })
 })

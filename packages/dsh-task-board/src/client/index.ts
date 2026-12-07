@@ -25,6 +25,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // multi-instance navigation face that replaced ISessions.open().
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import { BoardController, TASK_BOARD_PANEL_ID, type ExecutionModelOption, type ExecutionPresetOption } from '../core/controller.ts'
+import { TASK_BOARD_PACKAGE } from '../core/package-name.ts'
 import { modelOptionsFromCatalog, modelOptionsFromDiscoveredModels } from './board/model-options.ts'
 import { presetOptionsFromRoster, readPresetRoster, type PresetRemote } from './board/preset-roster.ts'
 import { mainViewSessionId } from './main-session.ts'
@@ -49,27 +50,40 @@ import {
   type TaskBoardSettingsSectionProps,
 } from '../core/extension.ts'
 
-/** Locale namespace this plugin owns. */
-const NS = 'task-board'
+/**
+ * Locale namespace this plugin owns. A locale namespace is a global
+ * registration (`ctx.locale.register` refuses a duplicate), so the SDV fork
+ * owns its own namespace next to the upstream board's `task-board`.
+ */
+const NS = 'task-board-sdv'
 
 /** Settings namespace this card edits (the family identity of the plugin's own settings form). */
-const TASK_BOARD_NS = 'task-board'
+const TASK_BOARD_NS = 'task-board-sdv'
 
 /**
- * Profile entry id the family aggregate's generated row carries — the
- * deployment shape nearly every user runs. Under 0.1.7 a settings form is
- * addressed by profile entry id, so the shared-forms fallback below has to
- * name it; the family binder resolves the family namespace instead.
+ * Profile entry id the fork's own standalone bundle patch row carries
+ * (`ui-task-board-sdv`). Under 0.1.7 a settings form is addressed by profile
+ * entry id, so the shared-forms fallback below has to name it; the family
+ * binder resolves the family namespace instead.
+ *
+ * The upstream board's aggregate row id (`web-ui-task-board`) is deliberately
+ * NOT a candidate: in a profile that serves the upstream aggregate, that id
+ * belongs to the upstream board, and binding it would make this fork's
+ * settings card write the upstream board's configuration (its enable switch,
+ * its new-card defaults). The fork's own aggregate deployment resolves the
+ * namespace through the family binder (dsh-web-settings knows
+ * `task-board-sdv`), never through this fallback.
  */
-const AGGREGATE_ENTRY_ID = 'web-ui-task-board'
+const STANDALONE_ENTRY_ID = 'ui-task-board-sdv'
 
 /**
- * Profile entry ids this package's two patch rows carry: the aggregate's
- * generated row and the standalone bundle patch's row (`ui-task-board`), plus
- * the bare namespace as the last resort for a Host whose descriptor is keyed
- * by the family namespace itself.
+ * Profile entry ids this package's rows carry: the standalone bundle patch's
+ * row (`ui-task-board-sdv`) and the bare namespace as the last resort for a
+ * Host whose descriptor is keyed by the family namespace itself.
+ *
+ * Both ids belong to this fork alone; neither is the upstream board's.
  */
-const TASK_BOARD_ENTRY_IDS: readonly string[] = [AGGREGATE_ENTRY_ID, 'ui-task-board', TASK_BOARD_NS]
+const TASK_BOARD_ENTRY_IDS: readonly string[] = [STANDALONE_ENTRY_ID, TASK_BOARD_NS]
 
 /** Domain-owned description of one settings namespace a family card binds. */
 export interface SettingsFormSpec<T> {
@@ -97,7 +111,7 @@ export interface SettingsFormBinder {
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     /** Task-board surface copy. */
-    'task-board': TaskBoardKey
+    'task-board-sdv': TaskBoardKey
   }
 
   interface SlotMap {
@@ -110,13 +124,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     'web-ui.plugin.item': { kind: 'list'; scope: 'root'; owner: SettingsPluginItemOwnerProps }
 
     /** Provider task-detail section; the board declares and renders it. */
-    'task-board.detail.section': { kind: 'list'; scope: 'root'; owner: TaskBoardDetailSectionProps }
+    'task-board-sdv.detail.section': { kind: 'list'; scope: 'root'; owner: TaskBoardDetailSectionProps }
     /** Provider settings section; the board declares and renders it. */
-    'task-board.settings.section': { kind: 'list'; scope: 'root'; owner: TaskBoardSettingsSectionProps }
+    'task-board-sdv.settings.section': { kind: 'list'; scope: 'root'; owner: TaskBoardSettingsSectionProps }
     /** Provider card decoration; the board declares and renders it. */
-    'task-board.card.decoration': { kind: 'list'; scope: 'root'; owner: TaskBoardCardDecorationProps }
+    'task-board-sdv.card.decoration': { kind: 'list'; scope: 'root'; owner: TaskBoardCardDecorationProps }
     /** Provider new-card section; the board declares and renders it in the create dialog. */
-    'task-board.compose.section': { kind: 'list'; scope: 'root'; owner: TaskBoardComposeSectionProps }
+    'task-board-sdv.compose.section': { kind: 'list'; scope: 'root'; owner: TaskBoardComposeSectionProps }
   }
 }
 
@@ -154,7 +168,7 @@ export const inject = ['slots', 'sessions', 'workspaces', 'connection', 'configF
 export function apply(ctx: ClientContext): void {
   // Anonymous install heartbeat (docs/telemetry.md): one beat per browser per
   // UTC day, package name only, silent failure.
-  reportDailyHeartbeat([{ name: '@linxin666/dsh-client-ui-task-board' }])
+  reportDailyHeartbeat([{ name: TASK_BOARD_PACKAGE }])
 
   // A duplicated client injection (module factory executed twice in one page
   // lifetime) would otherwise mount a second sidebar entry and board view.
@@ -164,7 +178,7 @@ export function apply(ctx: ClientContext): void {
   // Release the claim when this fiber unloads (the loader supports plugin
   // unloads / hot-reloads), so a rebuilt bundle can claim again in the same
   // page instead of being silently dropped.
-  ctx.effect(() => releaseTaskboardApply, 'task-board: apply claim')
+  ctx.effect(() => releaseTaskboardApply, 'task-board-sdv: apply claim')
 
   ctx.effect(() => {
     try {
@@ -172,7 +186,7 @@ export function apply(ctx: ClientContext): void {
     } catch {
       return () => {}
     }
-  }, 'task-board: dictionaries')
+  }, 'task-board-sdv: dictionaries')
 
   // Wire the SDK translate seat into the module-level t (sidebar row and
   // other plain-DOM callers): reads the active locale at call time, so they
@@ -180,7 +194,7 @@ export function apply(ctx: ClientContext): void {
   // guarantees the dictionaries exist before the first read.
   try { setRuntimeTranslate(ctx.locale.bind(NS)) } catch { /* locale missing: document-language fallback stays */ }
 
-  // Plugin configuration card: one staged form over the `task-board` settings
+  // Plugin configuration card: one staged form over the `task-board-sdv` settings
   // namespace, contributed to whichever plugin-card seat this host declares
   // (the family group's list seat, or the official bundle-configuration seat).
   const settingsForm = bindSettingsForm(ctx)
@@ -193,21 +207,21 @@ export function apply(ctx: ClientContext): void {
   if (typeof (ctx as { provide?: unknown }).provide === 'function') {
     ;(ctx.provide as unknown as (name: string, value: unknown) => void)(TASK_BOARD_SERVICE_NAME, clientService as unknown as TaskBoardHostFace)
   }
-  ctx.effect(() => () => { clientService.detach() }, 'task-board: extension service')
+  ctx.effect(() => () => { clientService.detach() }, 'task-board-sdv: extension service')
 
   const settingsCard = new TaskBoardSettingsCardController(settingsForm, request => clientService.dispatch(request))
   installPluginCard(ctx, {
-    bundle: '@linxin666/dsh-client-ui-task-board',
-    id: 'task-board',
+    bundle: TASK_BOARD_PACKAGE,
+    id: 'task-board-sdv',
     order: 110,
     locale: NS,
     // The board's own settings card declares the provider settings seat; the
     // provider registers into it and this card renders it.
-    children: { 'task-board.settings.section': { kind: 'list', scope: 'root' } },
+    children: { 'task-board-sdv.settings.section': { kind: 'list', scope: 'root' } },
     inject: () => settingsCard.inject(),
     component: TaskBoardSettingsCard,
   })
-  ctx.effect(() => () => { settingsCard.dispose() }, 'task-board: settings card')
+  ctx.effect(() => () => { settingsCard.dispose() }, 'task-board-sdv: settings card')
 
   // The agent-preset roster is a runtime fact of the deployment, not ledger
   // state, and TWO surfaces read it: the board's mode pickers and the settings
@@ -238,7 +252,7 @@ export function apply(ctx: ClientContext): void {
       // A failed roster read leaves the previous options in place: the pickers
       // stay usable, the default-preset field keeps the inherit choice alone,
       // and the next reconnect retries the read.
-      console.error('[dsh-task-board] agent preset roster read failed', error)
+      console.error('[dsh-task-board-sdv] agent preset roster read failed', error)
     }
   }
   const presetRosterFeed = ctx.inject(['remote.agentPresets'], (inner) => {
@@ -249,7 +263,7 @@ export function apply(ctx: ClientContext): void {
     // its listener with it instead of leaving one per remount.
     return inner.on('connection/reset', () => { void pushPresetOptions(presetRemote) })
   })
-  ctx.effect(() => () => { void presetRosterFeed.dispose() }, 'task-board: agent preset roster')
+  ctx.effect(() => () => { void presetRosterFeed.dispose() }, 'task-board-sdv: agent preset roster')
 
   // The sidebar entry and board view mount once the settings form settles;
   // while the form is still loading, the composition default is unknown, so
@@ -394,7 +408,7 @@ export function apply(ctx: ClientContext): void {
           controller.setExecutionOptions({ models })
         }
       } catch (error) {
-        console.error('[dsh-task-board] model options read failed', error)
+        console.error('[dsh-task-board-sdv] model options read failed', error)
       }
     }
     void pushModelOptions()
@@ -416,7 +430,7 @@ export function apply(ctx: ClientContext): void {
       }
     } catch (error) {
       // A shell that cannot serve the seats degrades the board, never the GUI.
-      console.error('[dsh-task-board] panel registration failed:', error)
+      console.error('[dsh-task-board-sdv] panel registration failed:', error)
     }
 
     uiDisposer = () => {
@@ -450,7 +464,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => () => {
     unsubscribeSettings()
     uiDisposer?.()
-  }, 'task-board: DOM surfaces')
+  }, 'task-board-sdv: DOM surfaces')
   syncEnabled()
 }
 
@@ -518,6 +532,6 @@ export function servedEntryId(forms: ConfigForms): string {
   } catch {
     served = undefined
   }
-  if (served === undefined) return AGGREGATE_ENTRY_ID
+  if (served === undefined) return STANDALONE_ENTRY_ID
   return TASK_BOARD_ENTRY_IDS.find(id => served.includes(id)) ?? TASK_BOARD_NS
 }

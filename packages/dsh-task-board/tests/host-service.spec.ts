@@ -173,7 +173,7 @@ describe('single-session runs', () => {
     expect(prompts[0].text).toContain('任务 a')
     expect(prompts[0].text).toContain('状态 todo')
     expect(prompts[0].text).toContain('subagent')
-    expect(prompts[0].text).toContain("task_board_manage({action:'record-external-outcome'")
+    expect(prompts[0].text).toContain("task_board_sdv_manage({action:'record-external-outcome'")
 
     // The subtask got no execution of its own, and the card keeps its own pin
     const tasks = ledger.state().tasks

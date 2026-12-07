@@ -525,9 +525,9 @@ describe('the execution prompt shape', () => {
     expect(composed).toContain('状态 todo')
     expect(composed).toContain('任务 b')
     expect(composed).toContain('状态 failed')
-    expect(composed).toContain('task_board_get')
+    expect(composed).toContain('task_board_sdv_get')
     expect(composed).toContain('subagent')
-    expect(composed).toContain("task_board_manage({action:'record-external-outcome'")
+    expect(composed).toContain("task_board_sdv_manage({action:'record-external-outcome'")
     expect(composed).toContain('do it')
   })
 

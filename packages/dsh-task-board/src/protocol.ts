@@ -44,7 +44,13 @@ export const TASK_BOARD_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
   TASK_BOARD_OLDER_SCHEMA_VERSION,
   TASK_BOARD_OLDEST_SCHEMA_VERSION,
 ]
-export const TASK_BOARD_API_PREFIX = '/api/task-board'
+/**
+ * HTTP route prefix the host half owns. Route paths live in one global
+ * namespace, so the SDV fork claims its own prefix instead of the upstream
+ * board's `/api/task-board`: two boards in one profile must not answer each
+ * other's requests.
+ */
+export const TASK_BOARD_API_PREFIX = '/api/task-board-sdv'
 
 /** Longest accepted caller identity on an external outcome record. */
 export const EXTERNAL_INITIATOR_MAX_LENGTH = 200

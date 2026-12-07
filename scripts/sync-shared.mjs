@@ -30,7 +30,7 @@ export const REPO_ROOT = resolve(SCRIPT_DIR, '..')
 // dsh-web-settings consumes the trio too: the family-wide telemetry switch is a
 // page-level setting, so it renders through the same card chrome (a static
 // header plus a trailing switch) instead of a section of its own.
-const SETTINGS_CONSUMERS = ['dsh-web-settings', 'dsh-task-board', 'dsh-task-board-github', 'dsh-task-board-team', 'dsh-task-board-ssh', 'dsh-market', 'dsh-liangshen', 'dsh-agents', 'dsh-usage', 'dsh-browser-view']
+const SETTINGS_CONSUMERS = ['dsh-web-settings', 'dsh-task-board', 'dsh-market', 'dsh-liangshen', 'dsh-agents', 'dsh-usage', 'dsh-browser-view']
 const SETTINGS_CARD_CONSUMERS = [...SETTINGS_CONSUMERS]
 // Consumers of the entry-bound form fallback: every package whose card binds a
 // family settings namespace through the shared forms service. It is a superset
@@ -38,13 +38,8 @@ const SETTINGS_CARD_CONSUMERS = [...SETTINGS_CONSUMERS]
 // same way.
 // dsh-web-settings is deliberately absent: it renders the card chrome around a
 // local browser preference and binds no Host namespace, so it needs no entry-
-// bound form transport. dsh-task-board-team is the second absence, for the same
-// reason one level down: its settings card is the provider section inside the
-// board's own card, and its fields are written through the board's action
-// channel rather than a family settings namespace — it takes the card chrome
-// and the field rows, not the entry-bound transport.
 const SETTINGS_ENTRY_FORM_CONSUMERS = [
-  ...SETTINGS_CONSUMERS.filter(pkg => pkg !== 'dsh-web-settings' && pkg !== 'dsh-task-board-team'),
+  ...SETTINGS_CONSUMERS.filter(pkg => pkg !== 'dsh-web-settings'),
   'dsh-session-archive',
 ]
 
@@ -139,7 +134,6 @@ const MANIFEST = [
     targets: [
       'packages/dsh-ssh/src/tool-surface.ts',
       'packages/dsh-task-board/src/tool-surface.ts',
-      'packages/dsh-task-board-github/src/tool-surface.ts',
       'packages/dsh-agents/src/tool-surface.ts',
     ],
   },
@@ -151,8 +145,6 @@ const MANIFEST = [
       'packages/dsh-remote-bridge/src/mount-once.ts',
       'packages/dsh-liangshen/src/mount-once.ts',
       'packages/dsh-task-board/src/mount-once.ts',
-      'packages/dsh-task-board-github/src/mount-once.ts',
-      'packages/dsh-task-board-ssh/src/mount-once.ts',
       'packages/dsh-plugin-manager/src/mount-once.ts',
       'packages/dsh-web-settings/src/mount-once.ts',
       'packages/dsh-skill-explorer/src/mount-once.ts',
@@ -203,7 +195,7 @@ const MANIFEST = [
   {
     file: 'loopback.ts',
     source: 'shared/host/loopback.ts',
-    targets: ['packages/dsh-ssh/src/loopback.ts', 'packages/dsh-task-board/src/loopback.ts', 'packages/dsh-task-board-github/src/loopback.ts', 'packages/dsh-skill-explorer/src/loopback.ts', 'packages/dsh-plugin-manager/src/host/loopback.ts', 'packages/dsh-market/src/loopback.ts', 'packages/dsh-usage/src/host/loopback.ts', 'packages/dsh-session-archive/src/host/loopback.ts', 'packages/dsh-browser-view/src/host/loopback.ts', 'packages/dsh-diagrams/src/host/loopback.ts'],
+    targets: ['packages/dsh-ssh/src/loopback.ts', 'packages/dsh-task-board/src/loopback.ts', 'packages/dsh-skill-explorer/src/loopback.ts', 'packages/dsh-plugin-manager/src/host/loopback.ts', 'packages/dsh-market/src/loopback.ts', 'packages/dsh-usage/src/host/loopback.ts', 'packages/dsh-session-archive/src/host/loopback.ts', 'packages/dsh-browser-view/src/host/loopback.ts', 'packages/dsh-diagrams/src/host/loopback.ts'],
   },
   {
     file: 'http.ts',
@@ -215,7 +207,6 @@ const MANIFEST = [
       'packages/dsh-ssh/src/http.ts',
       'packages/dsh-plugin-manager/src/host/http.ts',
       'packages/dsh-task-board/src/http.ts',
-      'packages/dsh-task-board-github/src/host/http.ts',
       'packages/dsh-usage/src/host/http.ts',
       'packages/dsh-session-archive/src/host/http.ts',
     ],
@@ -229,7 +220,6 @@ const MANIFEST = [
     targets: [
       'packages/dsh-web-settings/vitest.setup.ts',
       'packages/dsh-task-board/vitest.setup.ts',
-      'packages/dsh-task-board-github/vitest.setup.ts',
     ],
   },
   {

@@ -120,7 +120,7 @@ async function settle(): Promise<void> {
 
 describe('task-board client execution-target option feeds', () => {
   beforeEach(() => {
-    delete (globalThis as { __dshTaskboardApplied?: boolean }).__dshTaskboardApplied
+    delete (globalThis as { __dshTaskboardSdvApplied?: boolean }).__dshTaskboardSdvApplied
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
   })
 

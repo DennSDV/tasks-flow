@@ -230,7 +230,7 @@ describe('view state', () => {
 
     // Then the layout was asked for the board panel, then the conversation,
     // then the board again
-    expect(selections).toEqual(['task-board', null, 'task-board'])
+    expect(selections).toEqual(['task-board-sdv', null, 'task-board-sdv'])
   })
 
   it('operator reopening an open board sees no second panel selection (#1233)', () => {
@@ -243,7 +243,7 @@ describe('view state', () => {
     controller.openBoard()
 
     // Then the layout is not asked to re-select the same panel
-    expect(selections).toEqual(['task-board'])
+    expect(selections).toEqual(['task-board-sdv'])
   })
 
   it('operator keeps the board open when the layout face throws before its root entry mounts', () => {

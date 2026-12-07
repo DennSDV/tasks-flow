@@ -556,7 +556,13 @@ export class HostTaskLedger {
    */
   private launchGate: TaskBoardLaunchHandler | undefined
 
-  constructor(dir: string = join(dshHome(), 'task-board'), private readonly now: () => number = Date.now, options: { sessionDefaultPermission?: TaskPermission | (() => TaskPermission); maxSubtaskDepth?: number; cardDefaults?: () => CardDefaults; spendBudgetTokens?: () => number; spendUsedToday?: (now: number) => number | undefined; processProbe?: LockProcessProbe; warn?: (message: string) => void; launchGate?: TaskBoardLaunchHandler } = {}) {
+  /**
+   * The ledger directory. The ledger is single-writer: it carries a lock file
+   * that only one Host process may hold, so the SDV fork keeps its own
+   * directory instead of the upstream board's `task-board` one. Two boards in
+   * one profile therefore hold two independent ledgers.
+   */
+  constructor(dir: string = join(dshHome(), 'task-board-sdv'), private readonly now: () => number = Date.now, options: { sessionDefaultPermission?: TaskPermission | (() => TaskPermission); maxSubtaskDepth?: number; cardDefaults?: () => CardDefaults; spendBudgetTokens?: () => number; spendUsedToday?: (now: number) => number | undefined; processProbe?: LockProcessProbe; warn?: (message: string) => void; launchGate?: TaskBoardLaunchHandler } = {}) {
     // Resolved before the load/repair passes below: they can evaluate the gate.
     const baseline = options.sessionDefaultPermission
     this.sessionDefault = typeof baseline === 'function' ? baseline : () => baseline ?? DEFAULT_SESSION_PERMISSION
@@ -767,7 +773,7 @@ export class HostTaskLedger {
       if (owner.token !== this.lockToken) {
         // Another start took the ledger over. Stop beating for a lock that is
         // not ours and say so once: an operator needs to know two hosts met.
-        this.warn(`[task-board] lost the ledger lock to another owner; this instance stops renewing ${this.lockFile}`)
+        this.warn(`[task-board-sdv] lost the ledger lock to another owner; this instance stops renewing ${this.lockFile}`)
         this.stopLockHeartbeat()
         return
       }
@@ -1099,7 +1105,7 @@ export class HostTaskLedger {
    * A card with unfinished subtasks runs as an autonomous dispatcher: its
    * session reads the subtasks, dispatches them with subagents, and is asked to
    * write their conclusions back with
-   * `task_board_manage({action:'record-external-outcome'})` before it finishes.
+   * `task_board_sdv_manage({action:'record-external-outcome'})` before it finishes.
    * A run that never wrote one back would leave those cards parked with no
    * record of what the parent decided about them, so once the RUN CARD's
    * execution reached a decisive terminal record, every outstanding descendant
@@ -2034,7 +2040,7 @@ export class HostTaskLedger {
       }
     }
     const seconds = Number.isFinite(age) ? `${Math.round(age / 1000)}s` : 'an unreadable age'
-    this.warn(`[task-board] reclaimed the ledger lock of process ${pid}: its identity could not be probed and its heartbeat is ${seconds} old${kept ? `; the record was kept as ${orphan}` : ''}`)
+    this.warn(`[task-board-sdv] reclaimed the ledger lock of process ${pid}: its identity could not be probed and its heartbeat is ${seconds} old${kept ? `; the record was kept as ${orphan}` : ''}`)
   }
 
   private acquireLock(): number {
@@ -2072,7 +2078,7 @@ export class HostTaskLedger {
             try { return this.now() - statSync(this.lockFile).mtimeMs } catch { return Number.POSITIVE_INFINITY }
           })()
           if (age < UNREADABLE_LOCK_GRACE_MS) {
-            throw new Error(`task-board ledger lock is unreadable: ${this.lockFile}; if this is a leftover from an unclean shutdown and no other DSH host is running, remove it manually and retry`)
+            throw new Error(`task-board-sdv ledger lock is unreadable: ${this.lockFile}; if this is a leftover from an unclean shutdown and no other DSH host is running, remove it manually and retry`)
           }
           try { unlinkSync(this.lockFile) } catch (unlinkError) {
             if ((unlinkError as NodeJS.ErrnoException).code !== 'ENOENT') throw unlinkError
@@ -2114,7 +2120,7 @@ export class HostTaskLedger {
             const hint = confirmedOwner
               ? ''
               : `; if this PID was reused after a crash and no other DSH host is running, remove ${this.lockFile} manually and retry`
-            throw new Error(`task-board ledger is already owned by process ${pid}${hint}`, { cause: error })
+            throw new Error(`task-board-sdv ledger is already owned by process ${pid}${hint}`, { cause: error })
           }
           if (staleHeartbeat && !staleReuse) this.quarantineOrphanLock(pid, lockAge)
         }
@@ -2123,6 +2129,6 @@ export class HostTaskLedger {
         }
       }
     }
-    throw new Error(`task-board ledger lock could not be acquired: ${this.lockFile}`)
+    throw new Error(`task-board-sdv ledger lock could not be acquired: ${this.lockFile}`)
   }
 }

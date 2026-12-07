@@ -325,7 +325,7 @@ export function TaskBoard({ controller }: { controller: BoardController }) {
   }
 
   return (
-    <div className={css.board} data-dsh-taskboard-board="" data-dsh-plugin="task-board">
+    <div className={css.board} data-dsh-taskboard-sdv-board="" data-dsh-plugin="task-board-sdv">
       <header className={css.boardHeader}>
         {/* Shared hook: dsh-web-all offsets center-view back controls beside the collapsed mobile sidebar. */}
         <button

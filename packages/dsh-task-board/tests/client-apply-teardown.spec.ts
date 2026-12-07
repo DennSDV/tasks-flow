@@ -114,7 +114,7 @@ function applyContext() {
 describe('task-board client apply fiber ownership', () => {
   beforeEach(() => {
     // The cross-module apply guard is a globalThis flag; each case starts fresh.
-    delete (globalThis as { __dshTaskboardApplied?: boolean }).__dshTaskboardApplied
+    delete (globalThis as { __dshTaskboardSdvApplied?: boolean }).__dshTaskboardSdvApplied
     // Every host call (telemetry, ledger bootstrap) fails fast: this spec is
     // about registration lifetime, not transport.
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))

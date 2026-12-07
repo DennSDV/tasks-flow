@@ -12,18 +12,18 @@
 
 <p align="center">
   <strong>DeepSeek Harness（DSH）官方 Web GUI 与桌面客户端自动化任务管理与长程后台执行引擎</strong><br>
-  <em>Host 权威事务账本 · 父卡自治派发子任务 · 离线 Cron 与防休眠电源保护 · GitHub Issue-to-PR 闭环</em>
+  <em>Host 权威事务账本 · 父卡自治派发子任务 · 离线 Cron 与防休眠电源保护</em>
 </p>
 
 一个高可用、可热插拔的 DeepSeek Harness (DSH) Web GUI 与官方桌面客户端任务自动化插件，提供 Host 权威任务账本、真实 DSH 会话自动化执行、Cron 表达式后台定时调度、跨平台空闲睡眠保护与父卡自治派发子任务。用户无需常驻浏览器，即可在后台无人值守运行代码巡检、健康检查与定时自动化流水线。插件只通过 `cordis.patch.yml` 与 profile 机制挂载，零修改侵入 DSH 官方源码。
 
 - 宿主权威架构与离线后台执行：浏览器仅为异步视图，关闭页面或断网不影响 Host 调度、会话执行与原子账本结算；内置跨平台防休眠电源管理（macOS/Windows/Linux），允许显示器息屏同时阻止整机闲置休眠，确保无人值守长程自动化。
-- 树状子任务的父卡自治派发：任务可以带子任务，深度按部署设置 1 到 3 层。执行一张卡只开它自己的一个会话：Host 不为子任务开任何会话，这个会话自己用 `task_board_get` 读子卡、用 `subagent` 按依赖顺序派发、完工前用 `task_board_manage` 回填结论。还有未完成子任务时，这次执行改用梁神（liangshen）派发预设。
-- 全自动 GitHub 闭环、冻结交接与智能工具面：无缝双向同步 GitHub Issues，自动驱动 Agent 修复并创建关联 PR；支持 `<<<FREEZE` 会话上下文安全快照与交接包；提供 8 项面向模型的原生工具，支持 Agent 自主规划与外部执行结果登记。
+- 树状子任务的父卡自治派发：任务可以带子任务，深度按部署设置 1 到 3 层。执行一张卡只开它自己的一个会话：Host 不为子任务开任何会话，这个会话自己用 `task_board_sdv_get` 读子卡、用 `subagent` 按依赖顺序派发、完工前用 `task_board_sdv_manage` 回填结论。还有未完成子任务时，这次执行改用梁神（liangshen）派发预设。
+- 冻结交接与智能工具面：支持 `<<<FREEZE` 会话上下文安全快照与交接包；提供 8 项面向模型的原生工具，支持 Agent 自主规划与外部执行结果登记。上游看板旁边的提供方扩展包（GitHub Issues 同步、云端 team-hub、SSH 执行、远程桥接）不属于本分支：它们挂在上游的 `taskBoard` 服务上，带进来只会扩大本分支的面而不服务它。四个提供方席位仍然声明着，为本分支写的扩展接 `taskBoardSdv` 与这四个席位即可。
 
 ## 功能
 
-卡片保留多行标题、描述预览及可见的元数据。预览去除 Markdown 标记，详情中的描述与 Prompt 按安全 Markdown 渲染，不执行原始 HTML 或自动加载远程图片；超过约八行的内容默认按固定高度钳制并带渐隐提示，点「展开全文」展开、可再收起，未超出的内容原样渲染且无切换按钮。任务原文保持不变。标题开头的方括号前缀（如 `[Bug]:`）渲染为类型徽章，描述预览跳过 Issue 表单的模板内容（勾选列表、小节标题、空字段占位），存在摘要类小节时优先取它。卡片左侧色条显示最近一次执行（运行中、成功、失败、取消）；所在列与该次执行不一致的卡片标注为手动结算。每列显示能区分卡片的时间——待规划/待办为创建时间、运行中为开始时间、已完成/已失败为结算时间——按 Host 时区读取。最近一次执行的会话可直接从卡片打开。每个列头都可切换紧凑单行卡片（已完成列默认紧凑，选择保存在浏览器中）。五个主列与归档先按提供方来源分组——GitHub 显示完整 `owner/repository`——未被提供方认领的卡片进入「本地任务」组；来源组按名称排序，折叠选择按浏览器保存。已完成的来源组默认折叠，其他主列与归档默认展开，搜索总会露出命中的分组。已完成、已失败与归档在每个来源组内部再按「今天 / 近 7 天 / 更早」分组，该来源超过 30 张卡时折叠最早一组，搜索时不折叠。
+卡片保留多行标题、描述预览及可见的元数据。预览去除 Markdown 标记，详情中的描述与 Prompt 按安全 Markdown 渲染，不执行原始 HTML 或自动加载远程图片；超过约八行的内容默认按固定高度钳制并带渐隐提示，点「展开全文」展开、可再收起，未超出的内容原样渲染且无切换按钮。任务原文保持不变。标题开头的方括号前缀（如 `[Bug]:`）渲染为类型徽章，描述预览跳过 Issue 表单的模板内容（勾选列表、小节标题、空字段占位），存在摘要类小节时优先取它。卡片左侧色条显示最近一次执行（运行中、成功、失败、取消）；所在列与该次执行不一致的卡片标注为手动结算。每列显示能区分卡片的时间——待规划/待办为创建时间、运行中为开始时间、已完成/已失败为结算时间——按 Host 时区读取。最近一次执行的会话可直接从卡片打开。每个列头都可切换紧凑单行卡片（已完成列默认紧凑，选择保存在浏览器中）。五个主列与归档先按提供方来源分组——分组标签由提供方自己给出——未被提供方认领的卡片进入「本地任务」组；来源组按名称排序，折叠选择按浏览器保存。已完成的来源组默认折叠，其他主列与归档默认展开，搜索总会露出命中的分组。已完成、已失败与归档在每个来源组内部再按「今天 / 近 7 天 / 更早」分组，该来源超过 30 张卡时折叠最早一组，搜索时不折叠。
 
 - **任务看板 UI**：看板是 shell 自己的中栏面板——它像桌面版【插件】页那样，向 shell 的官方侧栏面板列表贡献一行、向布局的中栏座位贡献一页，因此行的几何、选中高亮、折叠 rail、标签与语言切换都由 shell 统一负责；看板提供五列布局、搜索、任务详情、归档/恢复、执行历史和执行会话跳转。五列都可以手工切换：拖拽卡片或从详情页的「移动到…」菜单切换状态，只写列、不产生执行记录——「已完成」「已失败」声明工作在受追踪的执行之外结束（或失败），「进行中」则表示工作正在进行但没有对应会话；真正在执行中的卡片在结算前拒绝任何移动。归档任务除恢复、删除和查看 transcript 外保持只读，恢复前不能手动或定时执行。
 - **两个互补的自动化入口**：shell 官方「自动化任务」页管理 Host Schedule 服务里的提醒与定时提示；「任务看板」管理卡片、子任务、真实会话执行、cron 与执行历史。两个入口同时保留，用户可按任务形态选择，看板不会隐藏或接管官方页面。
@@ -35,12 +35,12 @@
 - **执行快照与跑后编辑**：每次执行在开启瞬间把当时的执行 Prompt 与标题冻结为该执行记录的字段（`promptSnapshot`/`titleSnapshot`），因此已结算卡片的标题、描述与 Prompt 在两次运行之间保持可编辑——修改只影响下一次运行，执行历史永远从各自记录的快照作答，而不是卡片当前文本；没有这两个字段的旧执行记录照常展示，绝不回填伪造。附件不随此解锁：执行记录不快照附件，附件仍在首次执行后固定，改动请走「修改并新建副本」。运行中的卡片与归档卡片依旧锁定内容。
 - **标签清理**：标签管理器里的**清理**一行给出一个阈值输入框（默认 5，可填 1 到 99），用来清掉看板已经不再使用的标签。携带某个标签的任务数小于该阈值、且这些任务全部是已完成或已失败时，这个标签成为候选；已归档卡片按同一口径参与，所以归档后已结算的卡片会让它的标签放行，归档后仍未完成的卡片会把标签留住。清理先算出候选再动账本：没有候选时只说明这一点、不碰账本；有候选则打开确认框，逐个列出标签与携带它的任务数，确认后每个标签都走管理器的删除按钮所用的同一笔整账本删除。标签会从所有卡片（含已归档）上移除，执行提示随之一并消失，任务本身不受其他影响；删除不可撤销。
 - **子任务与父卡自治派发**：任务可以有子任务——在详情页新建子任务（表单以父任务的工作区、模式、权限和模型为起点，每一项都可覆盖），或把一个还没有父任务的现有任务关联为子任务；子任务不在运行中时也可以解除关联。父子关系的准入由 Host 判定：父任务必须存在且在看板上、任务不能挂到自己的后代之下、树的深度不得超过配置的 `maxSubtaskDepth`（默认 1 层，最大 3 层）。执行一张卡只为这张卡开一个会话，不为它的子任务开任何会话；直接点某张子卡执行也是同一件事：它自己就是这次运行的 root，即使它有父卡、自己也有子任务，也不会展开。已在「完成」列的子任务不在这次的派发集合里，因此把子任务逐个做完再执行父卡只花一个会话，而不是整棵树重来；需要重新派发就把它移回「待办」列。看板会标注父任务与子任务卡片，详情页列出直接子任务并说明一次执行会怎么做，顶栏提供一键隐藏子任务。
-- **父卡自治派发与子卡记账**：点击一张带未完成子任务的卡，只开这张卡自己的会话，别的都不开。这次执行强制使用 `packages/dsh-liangshen` 提供的 `liangshen` 派发预设，卡片自己存的 Agent 预设绝不被改写，session 复用被跳过、新开一个会话；部署没有注册 `liangshen` 预设时失败关闭，原因写在卡片上；运行 legacy Agent Teams 那一代的部署同样失败关闭——该预设在那里无法编排，只会停下来等人回复，而无人值守的运行等不到回复：这次执行在任何会话存在之前就被拒绝，卡片上写明出口。启动 Prompt 会列出每张未完成子卡的标题、任务 id 与状态，说明本次不为它们开会话，并要求这个会话用 `task_board_get` 读每张子卡、用 `subagent` 按依赖顺序派发（互不依赖的可以并发）、完工前用 `task_board_manage({action:'record-external-outcome'})` 把结论一次性写回。会话没有回填的结论由 Host 在父卡自身运行结束时补上：仍未回填的未完成子卡继承这次运行的判定，记为一条 external 记录，发起方写作 `parent-run:<父卡 id>`，原因说明本卡未单独开会话执行、结论继承自父卡运行。这次回填幂等，父卡判定为 cancelled 时不写。没有未完成子任务的卡不受影响。
+- **父卡自治派发与子卡记账**：点击一张带未完成子任务的卡，只开这张卡自己的会话，别的都不开。这次执行强制使用 `packages/dsh-liangshen` 提供的 `liangshen` 派发预设，卡片自己存的 Agent 预设绝不被改写，session 复用被跳过、新开一个会话；部署没有注册 `liangshen` 预设时失败关闭，原因写在卡片上；运行 legacy Agent Teams 那一代的部署同样失败关闭——该预设在那里无法编排，只会停下来等人回复，而无人值守的运行等不到回复：这次执行在任何会话存在之前就被拒绝，卡片上写明出口。启动 Prompt 会列出每张未完成子卡的标题、任务 id 与状态，说明本次不为它们开会话，并要求这个会话用 `task_board_sdv_get` 读每张子卡、用 `subagent` 按依赖顺序派发（互不依赖的可以并发）、完工前用 `task_board_sdv_manage({action:'record-external-outcome'})` 把结论一次性写回。会话没有回填的结论由 Host 在父卡自身运行结束时补上：仍未回填的未完成子卡继承这次运行的判定，记为一条 external 记录，发起方写作 `parent-run:<父卡 id>`，原因说明本卡未单独开会话执行、结论继承自父卡运行。这次回填幂等，父卡判定为 cancelled 时不写。没有未完成子任务的卡不受影响。
 - **项目分区（issue #1536）**：看板头部新增项目下拉，选项来自当前部署的 DSH 工作区——「全部项目」加每个已注册项目。选定项目后各列只显示钉在该项目上的任务，未钉工作区的任务只在「全部项目」下可见；在某个项目下打开「新建任务」会把该项目预选为任务工作区，「新建项目…」则用与 GUI「添加项目」相同的运行时接口把宿主目录注册为项目。未选项目而创建的根任务——无论来自表单还是看板的 agent 工具——继承创建它的会话所在的工作区；仍未钉住工作区的卡片在部署最近使用的工作区里执行，而不是落到宿主自身的工作目录。
 - **粘贴文本 AI 解析（issue #1540）**：新建任务表单可以把从别处复制的一段话交给模型，整理成标题、描述和执行 Prompt。模型取当前部署已配置的模型（与任务「模型」下拉同一份列表，默认选中第一项），调用在宿主侧完成，走看板既有的回环与同源校验，预算 45 秒并支持取消。解析结果只填进表单：不提交就不会创建任务，解析失败也不会改动你已经输入的内容。
 - **可折叠的任务表单**：新建/复制/子任务对话框把配置分成可折叠区域——任务内容默认展开，其后依次是标签、执行设置、运行方式、交接与续跑、定时运行——每个折叠区域都保留一行当前值摘要，因此对话框不需要滚动条（正文仍保留极矮窗口下的溢出兜底）。Agent 预设字段更名为「Agent 预设」，把部署内置预设以本地化名称列出，并附上任何用户预设；默认的「继承」选项会写明未钉住时真正使用的预设。
 - **卡片附件（issue #1979）**：一张卡片最多带八个文件或图片。新建与编辑表单支持三种加入方式——拖放、粘贴、文件选择器；选中的文件在保存卡片之前只是一份本地预览：上传发生在保存时，因此被放弃的卡片不会在存储里留下对象。拖放区可聚焦、可用键盘操作，保存进行期间移除按钮禁用。图片按位图图片存储，随执行以 Prompt 的图片部件下发，位置在文字部件之后；其余文件按原样存储，以只读路径进入执行会话，并写在独立于交接引用的附件小节里。卡片只保存**元数据**——类型、存储标识、名称、大小、媒体类型、精确字节的摘要，以及图片的像素尺寸——绝不保存字节、base64 或 data URL。展示名称始终是一行规范形、不含任何路径部分，因此既不会破坏 Prompt，也不会指向某个目录。账本提交附件之前，Host 会拿官方附件存储证明这条声明：图片读回比对，文件流式读取并重算摘要，存储无法证明的引用会让整个动作被拒绝，因此伪造的客户端声明不会成为已存事实。每次执行都会重新解析附件；声明不支持图片的路由会在 Prompt 入队之前拒绝这次运行。看板的限额是每卡 8 个附件、单附件 10 MiB、每卡合计 32 MiB；部署自身的附件存储更严格时（含每条消息的图片预算）会下调公布的上限，Host 在写入卡片与执行解析两处都强制该预算。同一个存储对象只被认领一次：同一份内容不会在一张卡上出现两次。
-- **Host 权威账本**：任务、计划和执行记录存于 `$DSH_HOME/task-board/ledger-v2.json`；浏览器动作只有经 Host 确认后才成为 UI 状态。
+- **Host 权威账本**：任务、计划和执行记录存于 `$DSH_HOME/task-board-sdv/ledger-v2.json`；浏览器动作只有经 Host 确认后才成为 UI 状态。
 - **有界执行历史**：每个任务只保留最近 20 条执行记录；新运行开始时截掉最旧的记录，使账本大小与每次写入成本不随任务历史无限增长。
 - **真实执行**：手动运行和定时运行共用 Host runner，默认新建独立会话、重命名、应用 agent 预设和 `/permission <id>`，以 queue 模式发送任务 Prompt 执行普通单回合对话，并按该回合结果结算。
 - **任务思考强度**：所选模型在 Host 模型目录中声明支持的思考档位时，任务模型选择器提供思考强度下拉框。留空沿用模型/宿主默认值，只提供该模型声明的档位。任务保存该选择，并在选择执行模型时应用，包括复用已有会话的执行。
@@ -51,11 +51,11 @@
 - **确定性恢复**：已有 session id 的 running execution 在重启后继续观察；没有 session id 的启动中断会取消且不会重发。
 - **实时同步**：变更返回完整 revision snapshot；SSE 只提示 revision、scheduler 与 power 变化。镜像的重读入口共有五个：变更帧（revision 前进）、连接建立或重建（`EventSource.onopen`）、页面恢复可见、流报错（`EventSource.onerror`，按 `STREAM_ERROR_NOTIFY_MS` 节流）、以及镜像里仍有未结算执行时的一次有界校验读取（`src/client/pending-verify.ts`，`PENDING_VERIFICATION_MS` 15 秒，最后一条执行结算即停止）。连接可以保持打开却不再投递，此时既没有 `onerror` 也没有帧，所以帧无法从浏览器侧被验证。无未结算执行的空闲看板零读取。
 - **可选空闲睡眠保护**：默认关闭；开启后覆盖全部运行中的 DSH 会话、已启用且未归档的任务计划和未知会话状态。
-- **系统提示词注入**：Host 通过 `SystemPrompt.section` 注册 order 200 的 `plugin:task-board` 段；任务看板设置可单独关闭声明而不关闭看板。该提示也会提醒 agent 在最终回复前收尾可见的 `todo_write` 计划列表。
-- **Agent 工具**：每个会话都可使用八个面向模型的工具（`task_board_list`、`task_board_get`、`task_board_create`、`task_board_update`、`task_board_set_parent`、`task_board_run`、`task_board_manage`、`task_board_schedule`），它们驱动与浏览器完全相同的 Host 账本，因此 agent 可以在对话里列出看板、创建子任务、关联或解除关联、执行一张卡片、把卡片移到任意列（含不经执行直接声明完成、失败或进行中）、归档/恢复/删除卡片、对看板已无法观察的卡片强制结算，以及为卡片配置 cron 计划。
-- **Host 之外完成的执行结果（issue #1826）**：不由本 Host 执行的工作——例如在 DSH 之外用各自模型工作的 Codex、Claude Code——可以登记成一次真实执行，而不是只改一列。`task_board_manage(action: 'record-external-outcome', result: 'succeeded'|'failed', initiatedBy: <完成者>)` 会追加一条 execution 记录，带上判定、完成者与可选摘要；终态列由这条记录推导，与 Host 结算走同一条规则（`core/tasks.ts` 的 `settledStatus`）。该记录带 `external` 标记、永远不带 session，并在卡片仍有未结算 execution 时被拒绝（本 Host 正在执行时它才是唯一权威），归档卡片同样拒绝。`running` 与 `cancelled` 不能这样登记：它们只属于 Host。手工 `move-done`/`move-failed` 仍然可用，也仍然只写列——区别在于这一条会留下记录，因此列与执行历史永远不会脱节。
+- **系统提示词注入**：Host 通过 `SystemPrompt.section` 注册 order 205 的 `plugin:task-board-sdv` 段；任务看板设置可单独关闭声明而不关闭看板。该提示也会提醒 agent 在最终回复前收尾可见的 `todo_write` 计划列表。
+- **Agent 工具**：每个会话都可使用八个面向模型的工具（`task_board_sdv_list`、`task_board_sdv_get`、`task_board_sdv_create`、`task_board_sdv_update`、`task_board_sdv_set_parent`、`task_board_sdv_run`、`task_board_sdv_manage`、`task_board_sdv_schedule`），它们驱动与浏览器完全相同的 Host 账本，因此 agent 可以在对话里列出看板、创建子任务、关联或解除关联、执行一张卡片、把卡片移到任意列（含不经执行直接声明完成、失败或进行中）、归档/恢复/删除卡片、对看板已无法观察的卡片强制结算，以及为卡片配置 cron 计划。
+- **Host 之外完成的执行结果（issue #1826）**：不由本 Host 执行的工作——例如在 DSH 之外用各自模型工作的 Codex、Claude Code——可以登记成一次真实执行，而不是只改一列。`task_board_sdv_manage(action: 'record-external-outcome', result: 'succeeded'|'failed', initiatedBy: <完成者>)` 会追加一条 execution 记录，带上判定、完成者与可选摘要；终态列由这条记录推导，与 Host 结算走同一条规则（`core/tasks.ts` 的 `settledStatus`）。该记录带 `external` 标记、永远不带 session，并在卡片仍有未结算 execution 时被拒绝（本 Host 正在执行时它才是唯一权威），归档卡片同样拒绝。`running` 与 `cancelled` 不能这样登记：它们只属于 Host。手工 `move-done`/`move-failed` 仍然可用，也仍然只写列——区别在于这一条会留下记录，因此列与执行历史永远不会脱节。
 
-- **外部提供方扩展**：GitHub Issues 扩展（`@linxin666/dsh-client-ui-task-board-github`，默认开启）把 GitHub Issues 同步成看板卡片。它是本看板的提供方，因此其配置渲染在本插件自己的设置卡里——仅当扩展已安装时该区块才出现，且只有扩展开启时才显示仓库与凭据表单；见[扩展包 README](../dsh-task-board-github/README.zh.md)。
+- **外部提供方扩展**：本看板声明四个提供方席位——`task-board-sdv.detail.section`、`task-board-sdv.settings.section`、`task-board-sdv.card.decoration` 与 `task-board-sdv.compose.section`——供扩展包填充。提供方的配置渲染在本插件自己的设置卡里：仅当扩展已安装时该区块才出现，且只有扩展开启时才显示它自己的表单。扩展包本身不在本仓库里，它们随产品逐个交付，各自登记到本看板的 `taskBoardSdv` 服务与 `task-board-sdv.*` 席位上。
 
 ## 架构与协议
 
@@ -66,21 +66,21 @@
 - `src/host-service.ts` 负责调度触发武装（按账本最近的到期时刻武装单个定时器，宿主未提供 `timer` 服务时回退到进程定时器）、错过触发跳过、runner 启动、重启对账和电源保护理由；次数预算由账本自己执行，因此单次计划或已用尽上限的循环规则绝不会被第二次开启。
 - `src/client/native-panel.tsx` 注册看板的侧栏行与中栏页面（官方 `sidebar.panellist` 列表座位与 keyed `main` 座位），并维护与 ssh 面板的中栏互斥协议。
 - `src/client/host-api.ts` 单次导入旧浏览器数据、提交幂等动作，并把 Host snapshot 当作唯一已确认 UI 状态。
-- 同源接口为 `GET /api/task-board/state`、`GET /api/task-board/events` 和 `POST /api/task-board/action`。
+- 同源接口为 `GET /api/task-board-sdv/state`、`GET /api/task-board-sdv/events` 和 `POST /api/task-board-sdv/action`。
 - 所有接口都要求浏览器认证。在看板自己的围栏下，这体现为浏览器同源标记：`sec-fetch-site: same-origin`、`Origin` 头，或 Host 的 `dsh-auth-*` 浏览器认证 cookie。最后一种是 DSH 桌面版到达看板的方式：它从 `dsh-app://app/` 提供 Web GUI，并自行转发该页面的请求，转发时删掉 `Origin` 与 `sec-fetch-site`，改为附上启动时用 Host 启动链接换来的、与 authority 绑定的 cookie。直接访问只允许 DSH loopback origin。由 DSH 自己经可信反向代理或 Ingress 提供服务的部署，改由 Host 的 `connection` 服务放行：它执行自己的 Host/Origin 围栏并校验签名浏览器会话，再把请求交给看板；DSH 不负责前置的同机认证反向代理，仍必须使用显式 Host 白名单和服务端注入 token；部署自己的隧道拨的是本机回环上游时，也可以改为打开 `trustForwardedProxy`（见「配置」），该形态仅凭同源标记即可通过。POST 还必须为 JSON。普通动作上限 64 KiB，导入上限 2 MiB。action 联合中没有命令、可执行路径、shell 文本或任意参数字段。
 
 ## Agent 工具
 
 看板不止能从界面操作，也能从对话里操作。每个工具都驱动同一个 Host 账本，因此在界面创建的任务对 agent 立即可见，反之亦然；界面遵守的每一道门禁在这里同样生效。工具面跟随 `enabled` 开关：看板关闭时不响应任何工具调用；运行时不提供工具注册表的部署仍会正常挂载看板，界面不受影响。
 
-- `task_board_list`：按列、父任务、仅根任务、标签、自由文本与归档状态筛选卡片，并返回看板摘要——revision、时区、子任务深度上限、会话默认权限与各列计数。
-- `task_board_get`：读取单张卡片的完整信息——Prompt、标签、父任务链接、直接子任务、执行目标、计划、权限门状态，以及最近十次执行（含会话 id、发起方与结果）。
-- `task_board_create`：创建任务；带 `parentId` 时创建子任务。未单独设置的执行目标继承父任务，并受部署的子任务深度上限约束。
-- `task_board_update`：修改内容、标签与执行目标；空字符串清除某个目标，空标签数组清除全部标签。
-- `task_board_set_parent`：把现有卡片挂到某个父任务下，或用空 parentId 解除关联。
-- `task_board_run`：立即执行一张卡片（可选择重跑已结算的卡片），只开这张卡自己的会话：Host 不为它的子任务开会话，带未完成子任务的卡会被告知要派发哪些子卡；会消耗真实 API 额度，且未确认的高于默认权限的绑定会以 `confirmation-required` 被拒绝。
-- `task_board_manage`：把卡片移到任意列——只写列、绝不伪造执行记录，因此待规划/待办用于规划、已完成/已失败用于声明工作在受追踪的执行之外结束、进行中用于表示工作正在进行但没有会话；真正有未结算执行的卡片会拒绝移动直到结算——归档或恢复、删除，或对看板已无法观察的运行中卡片强制结算（记为 cancelled 并记录调用者原因，卡片回到待办），同样受 Host 的运行中子任务与父子关系护栏约束。
-- `task_board_schedule`：启用、修改或关闭卡片的计划——循环 cron（可选 `maxRuns` 上限，传 `0` 清空回不限次）或在 `at`（epoch 毫秒）指定时刻只执行一次的单次计划——包括其 IANA 时区（`timeZone` 传空字符串即清除，回退到 Host 时区）。
+- `task_board_sdv_list`：按列、父任务、仅根任务、标签、自由文本与归档状态筛选卡片，并返回看板摘要——revision、时区、子任务深度上限、会话默认权限与各列计数。
+- `task_board_sdv_get`：读取单张卡片的完整信息——Prompt、标签、父任务链接、直接子任务、执行目标、计划、权限门状态，以及最近十次执行（含会话 id、发起方与结果）。
+- `task_board_sdv_create`：创建任务；带 `parentId` 时创建子任务。未单独设置的执行目标继承父任务，并受部署的子任务深度上限约束。
+- `task_board_sdv_update`：修改内容、标签与执行目标；空字符串清除某个目标，空标签数组清除全部标签。
+- `task_board_sdv_set_parent`：把现有卡片挂到某个父任务下，或用空 parentId 解除关联。
+- `task_board_sdv_run`：立即执行一张卡片（可选择重跑已结算的卡片），只开这张卡自己的会话：Host 不为它的子任务开会话，带未完成子任务的卡会被告知要派发哪些子卡；会消耗真实 API 额度，且未确认的高于默认权限的绑定会以 `confirmation-required` 被拒绝。
+- `task_board_sdv_manage`：把卡片移到任意列——只写列、绝不伪造执行记录，因此待规划/待办用于规划、已完成/已失败用于声明工作在受追踪的执行之外结束、进行中用于表示工作正在进行但没有会话；真正有未结算执行的卡片会拒绝移动直到结算——归档或恢复、删除，或对看板已无法观察的运行中卡片强制结算（记为 cancelled 并记录调用者原因，卡片回到待办），同样受 Host 的运行中子任务与父子关系护栏约束。
+- `task_board_sdv_schedule`：启用、修改或关闭卡片的计划——循环 cron（可选 `maxRuns` 上限，传 `0` 清空回不限次）或在 `at`（epoch 毫秒）指定时刻只执行一次的单次计划——包括其 IANA 时区（`timeZone` 传空字符串即清除，回退到 Host 时区）。
 
 这里刻意没有「确认权限」工具：该门禁存在的意义就是由人工放行高于默认值的权限，若 agent 能自行盖章，这道门就形同虚设。遇到 `confirmation-required` 的 agent 应当请用户在界面确认该卡片。工具调用带归属：执行会把发起会话记为 initiator，创建/更新则会把发起会话写进续接卡片快照。
 
@@ -89,7 +89,7 @@
 安装聚合包或单独安装本包，然后重启 `dsh web`：
 
 ```sh
-dsh plugin --profile web add @linxin666/dsh-client-ui-task-board@latest
+dsh plugin --profile web add @linxin666/dsh-client-ui-task-board-sdv@latest
 ```
 
 本地开发安装：
@@ -102,9 +102,20 @@ pnpm build
 dsh plugin --profile web add link:$(pwd)/packages/dsh-task-board
 ```
 
+### 与上游看板并行安装本分支
+
+本包是 SDV 分支版本：npm 包名、加载器行、cordis 服务、路由前缀、Agent 工具、设置命名空间与账本目录都带 `-sdv` 后缀，因此可以和上游 `@linxin666/dsh-client-ui-task-board` 装在同一个 profile 里而互不冲突（行 id、文件、设置、账本各自分开）。从工作树安装：
+
+```sh
+pnpm --filter @linxin666/dsh-client-ui-task-board-sdv build
+dsh plugin --profile web add link:<绝对路径>/packages/dsh-task-board
+```
+
+`link:` 只建符号链接，所以本包必须先构建好、自身依赖已装好（`pnpm --filter ... build`）；本分支的账本落在 `$DSH_HOME/task-board-sdv/`，两个看板可以同时运行。
+
 ## 配置
 
-本插件的设置卡把选项组织成可折叠的分区——基础、新建卡片默认值，以及提供方扩展（GitHub Issues 集成）贡献的分区。每个分区默认折叠。改动即时生效：点选的选项立刻写入，输入的值在停止输入、按 Enter 或离开输入框时写入；按 Escape 恢复已保存的值。
+本插件的设置卡把选项组织成可折叠的分区——基础、新建卡片默认值，以及提供方扩展贡献的分区。每个分区默认折叠。改动即时生效：点选的选项立刻写入，输入的值在停止输入、按 Enter 或离开输入框时写入；按 Escape 恢复已保存的值。
 
 | 键 | 默认值 | 行为 |
 | --- | --- | --- |
@@ -112,7 +123,7 @@ dsh plugin --profile web add link:$(pwd)/packages/dsh-task-board
 | `announceToAgent` | `false` | 按需开启：开启后向 agent 系统提示加入任务看板说明。 |
 | `preventIdleSleep` | `false` | 存在运行中的 DSH 会话、已启用计划或未知会话状态时，持有一个系统空闲睡眠断言。 |
 | `trustedProxyHosts` | `[]` | 仅通过已认证 loopback 反向代理路径接受的规范 `host[:port]` authority 白名单。 |
-| `proxyTokenEnv` | `DSH_TASK_BOARD_PROXY_TOKEN` | 保存反向代理 token 的环境变量名；token 本身不会写入插件配置。 |
+| `proxyTokenEnv` | `DSH_TASK_BOARD_SDV_PROXY_TOKEN` | 保存反向代理 token 的环境变量名；token 本身不会写入插件配置。 |
 | `trustForwardedProxy` | `false` | 放行落在本机回环上游的被转发请求——也就是你自己的反向代理或隧道拨 `127.0.0.1:<端口>` 时产生的形态——且仍以浏览器同源标记为前提。关闭时一切被转发请求都判为远程（issue #1906）；开启后显式 `sec-fetch-site: cross-site` 标记照旧拒绝，上面那条 token 白名单反代路径不变。volatile：每次请求实时读取，改动无需重启即对下一次请求生效。 |
 | `sessionDefaultPermission` | 跟随宿主 | 权限确认门的显式基线。未设置时跟随宿主自己的默认权限预设（DSH 新会话的起始权限），部署不提供权限目录时回退 `read-only`。卡片有效权限（交接包或钉住字段）高于该基线时，运行前必须经人工确认；cron 拒绝调度待确认卡片。 |
 | `maxSubtaskDepth` | `1` | 子任务深度上限，1 到 3。取 1 时一个任务只能有一层子任务，子任务不能再创建或关联子任务。它只决定一张卡下面能挂多深：执行一张卡只开它自己的一个会话、子任务由它自己派发，所以层级深浅不改变一次执行开几个会话。 |
@@ -136,16 +147,16 @@ macOS 后端启动 `/usr/bin/caffeinate -i -w <host-pid>`，绝不请求 `-d`。
 
 ## 数据存储与迁移
 
-- 权威账本文件固定为 `$DSH_HOME/task-board/ledger-v2.json`（文件名为历史沿用）；当前文档 schema 为 v7，更旧的文档（v2/v3/v4/v5/v6）会在下一次 Host 启动时逐字段无损迁移并原地写回。POSIX 新文件权限为 `0600`；Windows 继承用户目录 ACL。
+- 权威账本文件固定为 `$DSH_HOME/task-board-sdv/ledger-v2.json`（文件名为历史沿用）；当前文档 schema 为 v7，更旧的文档（v2/v3/v4/v5/v6）会在下一次 Host 启动时逐字段无损迁移并原地写回。POSIX 新文件权限为 `0600`；Windows 继承用户目录 ACL。
 - v6 增加调度计划类型与次数预算，v7 增加卡片附件元数据（`attachments`）。两者都是增量式的：该字段出现之前写入的卡片行为完全不变；非法的附件列表逐条修复（丢弃不可用条目，并应用数量与字节上限），而不是丢掉整行任务。旧版浏览器 import **不接受**附件：v1 导出从不携带附件，因此声称携带附件的文档会被拒绝，而不是绕过存储校验进入账本。
 - 历史遗留的目标运行与任务验收字段（任务行上的 `goalRun`、`skipVerification`，以及历史 schema v5 在执行记录上引入的 `verification` 块）已移除，账本 schema 保持 v7 不变：加载旧数据时忽略并丢弃这些字段、不再写回，绝不因此拒绝整行，卡片与历史执行记录保持完整可用。
 - v2 到 v3 迁移失败（任务行结构非法）时失败关闭并报出明确错误，原文件保持不动；绝不静默以空账本重启。损坏或未知 schema 的文件会移动到防碰撞的 `ledger-v2.json.corrupt-*` 名称，Host 以空账本和可见 scheduler 错误启动，不覆盖损坏字节。
-- 每个 origin 首次加载新版页面时，按稳定 source id 和 request id 导入 `dsh.taskBoard.v1`。任务按 id 合并，浏览器端严格较新的顶层字段优先，时间戳相同时保留 Host 字段，执行记录按 execution id 合并。
+- 每个 origin 首次加载新版页面时，按稳定 source id 和 request id 导入本分支自己的浏览器文档 `dsh.taskBoard.sdv.v1`。任务按 id 合并，浏览器端严格较新的顶层字段优先，时间戳相同时保留 Host 字段，执行记录按 execution id 合并。上游看板的 `dsh.taskBoard.v1` 文档既不读也不写：一个浏览器 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务列表、并把对方的卡片导入自己的账本。
 - 最近 256 个 request id 与动作的 SHA-256 指纹会随账本持久化，因此 Host 重启后的变更重试仍保持幂等，且不会复制完整动作载荷。
 - 外部结果 execution 记录只新增一个可选布尔字段（`external`）。该字段出现之前写入的账本没有它，读取时既不会凭空补写、也不会把「没有该字段」当成外部执行，因此旧文档原样读回；非布尔值会被丢弃，不会被当成可信来源标记。无需升级 schema，因为既有行中该字段一律缺席。
 - 任务标签是任务行上的可选 `tags` 字段（`{ name, promptPrefix? }[]`），无需 bump schema：不含该字段的 v3 文档原样加载，非法的标签列表逐条修复（丢弃空名、重复项与超长名，并封顶数量），而不是丢掉整行任务。
-- 只有导入成功并经 Host 确认后，`dsh.taskBoard.v2.hostImported` 才保存当前 Host 账本 generation；新建或损坏恢复出的新 generation 会再次接收保留的 v1 数据。v1 localStorage 原值保持不变，作为只读回退备份。
-- 同一时间只有一个 Host 进程能通过 `$DSH_HOME/task-board/ledger-v2.lock` 持有任务看板账本目录；第二个使用同一 DSH home 的 Host 会失败关闭，不并发写账本。
+- 只有导入成功并经 Host 确认后，`dsh.taskBoard.sdv.v2.hostImported` 才保存当前 Host 账本 generation；新建或损坏恢复出的新 generation 会再次接收保留的 v1 数据。v1 localStorage 原值保持不变，作为只读回退备份。
+- 同一时间只有一个 Host 进程能通过 `$DSH_HOME/task-board-sdv/ledger-v2.lock` 持有任务看板账本目录；第二个使用同一 DSH home 的 Host 会失败关闭，不并发写账本。
 
 ## 安全模型
 
@@ -165,9 +176,9 @@ macOS 后端启动 `/usr/bin/caffeinate -i -w <host-pid>`，绝不请求 `-d`。
 需要 Node 20 或更高版本及官方 NPM SDK 包；不使用 DSH 源码 checkout。
 
 ```sh
-pnpm --filter @linxin666/dsh-client-ui-task-board typecheck
-pnpm --filter @linxin666/dsh-client-ui-task-board test
-pnpm --filter @linxin666/dsh-client-ui-task-board build
+pnpm --filter @linxin666/dsh-client-ui-task-board-sdv typecheck
+pnpm --filter @linxin666/dsh-client-ui-task-board-sdv test
+pnpm --filter @linxin666/dsh-client-ui-task-board-sdv build
 ```
 
 设置 `DSH_POWER_SMOKE=1` 可在 Windows、macOS 或 Linux 上显式启用原生 helper smoke：真实启动固定 helper、等待 ready、在清理路径释放并确认进程退出，不修改系统电源计划。Linux 会先以有界超时探测 systemd-logind；没有可用 system bus 时原生部分跳过，纯逻辑测试仍可运行。
@@ -204,3 +215,15 @@ pnpm --filter @linxin666/dsh-client-ui-task-board build
 ## 数据遥测
 
 浏览器半区每个 UTC 日向 dsh-market.com 发送一次匿名安装心跳：仅含一个 localStorage 随机 ID 与本包名，无其他数据。服务端只存储该 ID 的加盐哈希，不存 IP，且只暴露聚合计数。完整契约见 [docs/telemetry.md](../../docs/telemetry.md)。
+
+心跳用的 localStorage 键是家族共用的那组（`dsh-web-ui-telemetry-visitor` 与 `dsh-web-ui-telemetry-day:*`），不是本包私有的：它们承载的是整个 `dsh-web-*` 家族的一条匿名通道，载荷里的包名才是把本分支与上游看板区分开的东西；opt-out 键同理。按插件拆键会把家族的匿名统计分裂成两份，也会破坏 [docs/telemetry.md](../../docs/telemetry.md) 里的共享契约。
+
+## 与上游看板并存运行
+
+本分支是第二块**独立**看板。它的 npm 包名、加载器行（`ui-task-board-sdv`）、cordis 服务（`taskBoardSdv`）、路由前缀（`api/task-board-sdv`）、agent 工具（`task_board_sdv_*`）、本地化与设置 namespace（`task-board-sdv`）、提供方席位（`task-board-sdv.*`）、面板与插件卡 id、账本目录（`$DSH_HOME/task-board-sdv/`）、代理令牌头与环境变量、DOM 属性与 localStorage 键全是自己的，因此上游 `@linxin666/dsh-client-ui-task-board` 与本包可以在同一个 profile 里同时运行，行、文件、设置、钩子与账本都不冲突。
+
+其中三处值得单独说明：
+
+- **浏览器存储键是 `dsh.taskBoard.sdv.v1`。** 上游看板的 `dsh.taskBoard.v1` 在这里既不读也不写：一个浏览器 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务文档、并把对方的卡片导入自己的账本。
+- **设置卡发布的是渲染器钩子 `taskBoardSdvSettingsCard`。** 渲染器的标准源钩子名字是全局的，渲染器拒绝根级重复钩子；上游卡片发布的是 `taskBoardSettingsCard`，所以本分支不能用同一个名字。
+- **设置卡只绑定本包自己的行。** 它绑定 `task-board-sdv` namespace 或 `ui-task-board-sdv` 行 id，绝不绑定聚合行 id `web-ui-task-board`——那属于安装 `dsh-web-all` 聚合包的一方；两者的关联由聚合清单的 `familyIds:` 映射给出。

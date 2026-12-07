@@ -9,7 +9,7 @@ import type { TaskRecord, TaskStatus } from '../../core/tasks.ts'
 /** Reserved group for cards no provider claimed. */
 export const LOCAL_SOURCE_GROUP_ID = 'local'
 /** Browser storage key for explicit source-fold overrides. */
-export const SOURCE_GROUP_FOLDS_KEY = 'dsh.taskBoard.sourceGroupFolds.v1'
+export const SOURCE_GROUP_FOLDS_KEY = 'dsh.taskBoard.sdv.sourceGroupFolds.v1'
 
 export type SourceGroupView = TaskStatus | 'archived'
 export type SourceGroupFolds = Readonly<Record<string, boolean>>

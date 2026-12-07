@@ -24,9 +24,18 @@ import {
  */
 const CLIENT_API_PREFIX = TASK_BOARD_API_PREFIX.slice(1)
 
-const IMPORT_MARKER = 'dsh.taskBoard.v2.hostImported'
-const SOURCE_KEY = 'dsh.taskBoard.v2.sourceId'
-const IMPORT_REQUEST_KEY = 'dsh.taskBoard.v2.importRequestId'
+/**
+ * Import bookkeeping keys. The source document is this fork's own browser
+ * store (`dsh.taskBoard.sdv.v1`): the upstream board's `dsh.taskBoard.v1`
+ * belongs to the upstream board and is neither read nor written here, so the
+ * two boards never import each other's cards. The marker records WHICH ledger
+ * the import landed in: the upstream board's ledger id and this fork's ledger
+ * id differ, so they need separate markers or one board would keep
+ * re-importing into the other.
+ */
+const IMPORT_MARKER = 'dsh.taskBoard.sdv.v2.hostImported'
+const SOURCE_KEY = 'dsh.taskBoard.sdv.v2.sourceId'
+const IMPORT_REQUEST_KEY = 'dsh.taskBoard.sdv.v2.importRequestId'
 const REQUEST_TIMEOUT_MS = 15_000
 /** An upload moves real bytes, so it gets a wider budget than a JSON call. */
 const UPLOAD_TIMEOUT_MS = 120_000

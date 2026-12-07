@@ -15,7 +15,7 @@
    The container query context stays: the board's responsive rules measure the
    PANEL rather than the viewport, so a narrow column or a resized window
    narrows the board at the same threshold the shell uses for its columns. */
-[data-dsh-taskboard-view] {
+[data-dsh-taskboard-sdv-view] {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -2075,7 +2075,7 @@
 /* Viewport-specific mobile treatment: overlays occupy the dynamic viewport,
    preserve notches/home indicators, and keep their action rows reachable. */
 @media (max-width: 768px) {
-  [data-dsh-taskboard-view] {
+  [data-dsh-taskboard-sdv-view] {
     height: 100vh;
     height: 100dvh;
   }

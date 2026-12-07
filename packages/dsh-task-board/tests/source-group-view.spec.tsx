@@ -16,7 +16,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => { root.unmount() })
   document.body.replaceChildren()
   globalThis.localStorage?.removeItem(SOURCE_GROUP_FOLDS_KEY)
-  globalThis.localStorage?.removeItem('dsh.taskBoard.compactColumns.v1')
+  globalThis.localStorage?.removeItem('dsh.taskBoard.sdv.compactColumns.v1')
 })
 
 function task(id: string, status: TaskStatus, source?: string, overrides: Partial<TaskRecord> = {}): TaskRecord {

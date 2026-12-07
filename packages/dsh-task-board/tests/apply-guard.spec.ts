@@ -10,7 +10,7 @@ import { claimTaskboardApply, releaseTaskboardApply } from '../src/client/apply-
 
 describe('claimTaskboardApply', () => {
   beforeEach(() => {
-    globalThis.__dshTaskboardApplied = undefined
+    globalThis.__dshTaskboardSdvApplied = undefined
   })
 
   it('grants the first claim', () => {
@@ -28,7 +28,7 @@ describe('claimTaskboardApply', () => {
     // but they share one globalThis flag.
     expect(claimTaskboardApply()).toBe(true)
     expect(claimTaskboardApply()).toBe(false)
-    expect(globalThis.__dshTaskboardApplied).toBe(true)
+    expect(globalThis.__dshTaskboardSdvApplied).toBe(true)
   })
 
   it('grants again after the claim is released (fiber unload / hot-reload)', () => {
@@ -39,7 +39,7 @@ describe('claimTaskboardApply', () => {
 
   it('grants again after a full page reload (flag cleared)', () => {
     expect(claimTaskboardApply()).toBe(true)
-    globalThis.__dshTaskboardApplied = undefined
+    globalThis.__dshTaskboardSdvApplied = undefined
     expect(claimTaskboardApply()).toBe(true)
   })
 })

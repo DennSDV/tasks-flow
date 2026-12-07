@@ -144,7 +144,7 @@ function mountBoard(): MountedBoard {
   const ctx = {
     get: (name: string) => name === 'tools' ? toolRegistry : undefined,
     provide: (name: string, value: unknown) => {
-      if (name === 'taskBoard') service = value as typeof service
+      if (name === 'taskBoardSdv') service = value as typeof service
     },
     typertGateway: emptyRosterGateway(),
     workspaceRegistry: {},
@@ -254,7 +254,7 @@ describe('provider tool registration against a shutting-down host', () => {
 
     // Then the refusal is reported, because it is not the host going away: every
     // line the board printed names this tool's registration, and there is one
-    const failures = reports.filter(report => report.message === '[dsh-task-board] extension "reports" tool "reports_list" registration failed')
+    const failures = reports.filter(report => report.message === '[dsh-task-board-sdv] extension "reports" tool "reports_list" registration failed')
     expect(reports).toEqual(failures)
     expect(failures.length).toBeGreaterThan(0)
     registry.dispose()

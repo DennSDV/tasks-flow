@@ -45,7 +45,7 @@ describe('dsh-i18n client apply', () => {
   it('skips only the throwing namespace when register throws (duplicate owner)', () => {
     const { ctx, register } = makeCtx()
     register.mockImplementation((ns: string) => {
-      if (ns === 'task-board') throw new Error('duplicate (ns, locale)')
+      if (ns === 'task-board-sdv') throw new Error('duplicate (ns, locale)')
       return () => {}
     })
     apply(ctx)
@@ -55,7 +55,7 @@ describe('dsh-i18n client apply', () => {
   it('covers every audited namespace exactly once', () => {
     const namespaces = Object.keys(ruDictionaries)
     expect(new Set(namespaces).size).toBe(namespaces.length)
-    expect(namespaces).toContain('task-board')
+    expect(namespaces).toContain('task-board-sdv')
     expect(namespaces).toContain('settings.pluginManager')
     expect(namespaces).toContain('web-ui-plugins')
   })

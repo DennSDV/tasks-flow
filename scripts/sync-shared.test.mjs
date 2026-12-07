@@ -72,24 +72,19 @@ test('copies cover the settings trio for all consumers plus host and http helper
   // with it: mount-once, client telemetry, loopback, http, the package-root
   // vitest setup and the console-output capture. dsh-message-edit was deleted
   // outright, taking its one client telemetry copy with it.
-  // dsh-task-board-ssh joined the card consumers: the SSH provider's section is a
-  // topic inside the board's own settings card, so it takes the same five card
-  // derivations plus the entry-bound form fallback its card binds through. That
-  // is six client copies and no package-root test setup — the provider's own
-  // component tests mount nothing that needs the browser module loader.
   // Two connection-trust host copies bring the totals to 135 / 80 / 44.
   // dsh-browser-view's real-browser settings card adds seven client copies:
   // the card chrome, form primitives, stylesheet, entry fallback, card seat,
-  // segmented control and slider bubble. dsh-task-board-team fills the board's
-  // provider-settings seat with the same nested card, so it takes the five card
-  // derivations (chrome, form primitives, stylesheet, segmented control, slider
-  // bubble) and deliberately none of the entry-bound form fallback: its fields
-  // are written through the board, not a family settings namespace.
-  // dsh-task-board-ssh also adds src/mount-once.ts (the host-half single-instance
-  // guard), bringing totals below to 136 / 80 / 45.
-  assert.equal(entries.length, 136)
+  // segmented control and slider bubble.
+  // The three task-board provider extension packages left the family with the
+  // board fork: their shared copies went with them (settings-form,
+  // PluginSettingsCard, settings-card.module.css, settings-entry-form, the
+  // plugin-card seat, the segmented control, the slider bubble, tool-surface,
+  // mount-once, loopback, http and the package-root vitest setup), bringing the
+  // totals below to 113 / 63 / 41.
+  assert.equal(entries.length, 113)
   const clientTrio = entries.filter(entry => entry.target.includes('/src/client/'))
-  assert.equal(clientTrio.length, 80)
+  assert.equal(clientTrio.length, 63)
   const hostCopies = entries.filter(entry => entry.target.includes('/src/host/')
     || entry.target.includes('/src/dsh-home.ts')
     || entry.target.includes('/src/mount-once.ts')
@@ -98,7 +93,7 @@ test('copies cover the settings trio for all consumers plus host and http helper
     || entry.target.includes('/src/connection-trust.ts')
     || entry.target.includes('/src/agent/')
     || entry.target.endsWith('/packages/dsh-task-board/src/http.ts'))
-  assert.equal(hostCopies.length, 45)
+  assert.equal(hostCopies.length, 41)
 })
 
 test('checkSync detects drift and applySync repairs it', async () => {

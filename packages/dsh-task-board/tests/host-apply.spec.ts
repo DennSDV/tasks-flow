@@ -136,7 +136,7 @@ async function mountBoard(
       volatileListener?.()
     },
     action: async (envelope) => {
-      const response = await fetch(`${base}/api/task-board/action`, {
+      const response = await fetch(`${base}/api/task-board-sdv/action`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
         body: JSON.stringify(envelope),
@@ -144,7 +144,7 @@ async function mountBoard(
       return { status: response.status, body: await response.json() as { error?: string; revision?: number } }
     },
     state: async () => {
-      const response = await fetch(`${base}/api/task-board/state`, {
+      const response = await fetch(`${base}/api/task-board-sdv/state`, {
         headers: { 'sec-fetch-site': 'same-origin' },
       })
       return { status: response.status, body: await response.json() as { maxSubtaskDepth?: number; sessionDefaultPermission?: string } }
@@ -194,7 +194,7 @@ describe('host activation settings', () => {
 
     // When the activation is inspected
     // Then it announces the board in the system prompt
-    expect(board.sections()).toEqual(['plugin:task-board'])
+    expect(board.sections()).toEqual(['plugin:task-board-sdv'])
   })
 
   it('admin sees the announcement leave the prompt when the row is handed switched off', async () => {
@@ -211,7 +211,7 @@ describe('host activation settings', () => {
     // Given a running activation that announces the board
     const board = await mountBoard(Config({ enabled: true, announceToAgent: true }))
     mounted.push(board)
-    expect(board.sections()).toEqual(['plugin:task-board'])
+    expect(board.sections()).toEqual(['plugin:task-board-sdv'])
 
     // When the Host commits the user's write and the loader announces the committed field
     board.commit('announceToAgent', false)
@@ -219,7 +219,7 @@ describe('host activation settings', () => {
     // Then the section is gone from the same activation, and a switch back restores it
     expect(board.sections()).toEqual([])
     board.commit('announceToAgent', true)
-    expect(board.sections()).toEqual(['plugin:task-board'])
+    expect(board.sections()).toEqual(['plugin:task-board-sdv'])
   })
 
   it('operator switching the board off sees its HTTP surface refuse work without a remount', async () => {

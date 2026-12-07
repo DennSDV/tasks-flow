@@ -14,13 +14,13 @@
 
 declare global {
   // eslint-disable-next-line no-var
-  var __dshTaskboardApplied: boolean | undefined
+  var __dshTaskboardSdvApplied: boolean | undefined
 }
 
 /** Claims the plugin apply slot. Returns true when this call won the slot. */
 export function claimTaskboardApply(): boolean {
-  if (globalThis.__dshTaskboardApplied === true) return false
-  globalThis.__dshTaskboardApplied = true
+  if (globalThis.__dshTaskboardSdvApplied === true) return false
+  globalThis.__dshTaskboardSdvApplied = true
   return true
 }
 
@@ -31,5 +31,5 @@ export function claimTaskboardApply(): boolean {
  * silently dropped.
  */
 export function releaseTaskboardApply(): void {
-  globalThis.__dshTaskboardApplied = undefined
+  globalThis.__dshTaskboardSdvApplied = undefined
 }

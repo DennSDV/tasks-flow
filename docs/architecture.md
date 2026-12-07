@@ -180,9 +180,6 @@ flowchart LR
 | dsh-skins | 皮肤中心：皮肤资产、试穿、无刷新原子切换（独立仓，以已发布包消费） |
 | dsh-pet | 注册表驱动桌宠：响应模型活动、命名与好感度（独立仓，以已发布包消费） |
 | dsh-task-board | 宿主权威任务板：真实会话执行与 cron 调度 |
-| dsh-task-board-github | 任务看板外部提供方扩展：GitHub Issues 同步（默认开启，设置可关） |
-| dsh-task-board-team | 任务看板外部提供方扩展：团队协作与多成员汇总（Team Hub） |
-| dsh-task-board-remote | 任务看板扩展：把 `board.v1` 能力面绑定到手机远程桥接 |
 | dsh-agents | Agent 编队协同（Squads）：定义、分组与多 Agent 并行真实会话执行（`squads_*` / `squad_member_*`） |
 | dsh-browser-view | 实时浏览器视图：嵌入式 Playwright / CDP 实时预览与人工接管侧栏面板 |
 | dsh-ssh | 远程 SSH：PTY 终端、SFTP、端口转发与 agent 工具 |

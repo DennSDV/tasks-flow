@@ -7,8 +7,8 @@
 
 /** zh dictionary (key-set source of truth). */
 export const zh = {
-  'entry.label': '任务看板',
-  'board.title': '任务看板',
+  'entry.label': '任务看板 SDV',
+  'board.title': '任务看板 SDV',
   'board.close': '返回会话',
   'board.new': '新建任务',
   'board.search': '筛选任务…',
@@ -299,12 +299,12 @@ export const zh = {
   'exec.hint': '执行时生效：工作区决定执行会话落在哪个工作区；Agent 预设决定会话的组合（工具面与提示词段）；权限经 /permission 命令应用到会话。留空则继承部署默认。',
   'exec.hint.short': '留空继承部署默认，执行时生效',
   // 插件设置卡片（settings.plugin.item 席位）。
-  'settings.title': '任务看板',
+  'settings.title': '任务看板 SDV',
   'settings.description': '任务编排与 agent 播报。',
   'settings.enabled': '总开关',
   'settings.enabledCardHint': '播报、睡眠保护与子任务层级。',
-  'settings.enabledHint': '关闭后隐藏侧边栏入口与看板视图，并注销 task_board_* agent 工具；开启时任何会话都可以通过这些工具读写看板、子任务与定时计划。',
-  'settings.enabledHintBrief': '关掉后隐藏入口与看板视图，并注销 task_board_* 工具。',
+  'settings.enabledHint': '关闭后隐藏侧边栏入口与看板视图，并注销 task_board_sdv_* agent 工具；开启时任何会话都可以通过这些工具读写看板、子任务与定时计划。',
+  'settings.enabledHintBrief': '关掉后隐藏入口与看板视图，并注销 task_board_sdv_* 工具。',
   'settings.announceToAgent': '播报给 agent',
   'settings.announceToAgentHint': '开启：每条 agent 系统提示都会包含本看板的说明；关闭：不播报，agent 仅在用户主动提及时了解看板。',
   'settings.announceToAgentHintBrief': '每条系统提示都带上本看板说明。',
@@ -407,8 +407,8 @@ export const zh = {
 
 /** en dictionary, complete against the zh key set. */
 export const en: Record<keyof typeof zh, string> = {
-  'entry.label': 'Task Board',
-  'board.title': 'Task Board',
+  'entry.label': 'Task Board SDV',
+  'board.title': 'Task Board SDV',
   'board.close': 'Back to chat',
   'board.new': 'New Task',
   'board.search': 'Filter tasks…',
@@ -699,12 +699,12 @@ export const en: Record<keyof typeof zh, string> = {
   'exec.hint': 'Applied when the task runs: the workspace decides where the execution session lands; the agent preset composes the session (tool face and prompt sections); the permission is applied through the /permission command. Blank inherits the deployment default.',
   'exec.hint.short': 'Blank inherits the deployment default; applied at run time',
   // Plugin settings card (the `settings.plugin.item` seat).
-  'settings.title': 'Task Board',
+  'settings.title': 'Task Board SDV',
   'settings.description': 'Task orchestration and agent announcement.',
   'settings.enabled': 'Master switch',
   'settings.enabledCardHint': 'Announcement, sleep protection and subtask depth.',
-  'settings.enabledHint': 'When off, the sidebar entry and board view are hidden and the task_board_* agent tools are unregistered; while on, any session can read and drive the board, its subtasks and its schedules through those tools.',
-  'settings.enabledHintBrief': 'Off hides the entry and board view and unregisters the task_board_* tools.',
+  'settings.enabledHint': 'When off, the sidebar entry and board view are hidden and the task_board_sdv_* agent tools are unregistered; while on, any session can read and drive the board, its subtasks and its schedules through those tools.',
+  'settings.enabledHintBrief': 'Off hides the entry and board view and unregisters the task_board_sdv_* tools.',
   'settings.announceToAgent': 'Announce to agents',
   'settings.announceToAgentHint': 'On: every agent system prompt includes a note about this board. Off: no announcement; agents learn about the board only when you mention it.',
   'settings.announceToAgentHintBrief': 'Every system prompt carries a note about this board.',

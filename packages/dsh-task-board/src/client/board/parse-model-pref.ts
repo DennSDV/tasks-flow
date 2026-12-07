@@ -4,7 +4,7 @@
  * (issue #1621). An empty value is a real choice — "let the Host use its
  * default model" — and is remembered as such.
  */
-const PARSE_MODEL_KEY = 'dsh-task-board.parse-model'
+const PARSE_MODEL_KEY = 'dsh-task-board-sdv.parse-model'
 
 /** The nearest browser storage, or undefined when the global itself throws. */
 function defaultStorage(): Storage | undefined {

@@ -15,8 +15,15 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { TaskBoardAction, TaskBoardModelCatalog, TaskBoardSnapshot } from '../protocol.ts'
 import type { ExecutionOutcome, TaskRecord, TaskStatus } from './tasks.ts'
 
-/** Cordis service name the host and browser halves each publish. */
-export const TASK_BOARD_SERVICE_NAME = 'taskBoard'
+/**
+ * Cordis service name the host and browser halves each publish.
+ *
+ * A cordis service name is a global registry key: `ctx.provide` throws when
+ * the name is already registered. The SDV fork therefore publishes under its
+ * own name so it can live beside the upstream board (which owns `taskBoard`)
+ * in one DSH process.
+ */
+export const TASK_BOARD_SERVICE_NAME = 'taskBoardSdv'
 
 /**
  * Contract version of {@link TASK_BOARD_SERVICE_NAME}. A provider declares the
@@ -25,18 +32,23 @@ export const TASK_BOARD_SERVICE_NAME = 'taskBoard'
  */
 export const TASK_BOARD_API_VERSION = 1
 
-/** Child seat a provider registers its task-detail section into. */
-export const TASK_BOARD_DETAIL_SECTION = 'task-board.detail.section'
+/**
+ * Child seat a provider registers its task-detail section into.
+ *
+ * Seat keys are global too: a second declaration of the same child key is
+ * refused. The SDV fork declares its own `task-board-sdv.*` seats.
+ */
+export const TASK_BOARD_DETAIL_SECTION = 'task-board-sdv.detail.section'
 /** Child seat a provider registers its settings section into. */
-export const TASK_BOARD_SETTINGS_SECTION = 'task-board.settings.section'
+export const TASK_BOARD_SETTINGS_SECTION = 'task-board-sdv.settings.section'
 /** Child seat a provider registers its card decoration into. */
-export const TASK_BOARD_CARD_DECORATION = 'task-board.card.decoration'
+export const TASK_BOARD_CARD_DECORATION = 'task-board-sdv.card.decoration'
 /**
  * Child seat a provider registers its new-card section into: its own
  * create-time configuration, rendered inside the create dialog's execution
  * settings, whose draft the board stores on the card it creates.
  */
-export const TASK_BOARD_COMPOSE_SECTION = 'task-board.compose.section'
+export const TASK_BOARD_COMPOSE_SECTION = 'task-board-sdv.compose.section'
 
 /** Every child seat the board declares for extensions, in render order. */
 export const TASK_BOARD_EXTENSION_SEATS: readonly string[] = [
@@ -186,7 +198,7 @@ export interface TaskBoardTaskDraft {
   mode?: string
   /**
    * Model the created card pins, in `provider/model` form — the same field
-   * `task_board_create` takes. Resolved against the host catalog at launch, so
+   * `task_board_sdv_create` takes. Resolved against the host catalog at launch, so
    * an unknown route is a run-time answer, not a creation-time one.
    */
   model?: string
@@ -279,7 +291,7 @@ export interface TaskBoardSessionsFace {
  * different places and a provider may want to answer only some of them: the
  * board's own run action ({@link 'manual'}), a settled card sent back to run
  * again ({@link 'rerun'}), an armed schedule ({@link 'schedule'}), and the
- * `task_board_run` model-visible tool ({@link 'tool'}).
+ * `task_board_sdv_run` model-visible tool ({@link 'tool'}).
  *
  * A rework arrives as `manual`: it is the same human entry point, opening a
  * run in the card's own conversation rather than a fresh one.
@@ -446,7 +458,7 @@ export interface TaskBoardExtension {
   handleAction?(request: TaskBoardExtensionActionRequest): unknown | Promise<unknown>
   /**
    * Model-facing summary of one card this provider owns, merged into the card
-   * the `task_board_get` / `task_board_list` tools return under `remote`. An
+   * the `task_board_sdv_get` / `task_board_sdv_list` tools return under `remote`. An
    * object may carry `localPermission: false` to say the board's local session
    * permission gate does not apply to the card, which drops `permissionPending`
    * from the tool output. Optional: the API version stays 1.
@@ -454,7 +466,7 @@ export interface TaskBoardExtension {
   describeTask?(task: TaskRecord): Record<string, unknown> | undefined
   /**
    * The handle of the run the provider took over for `taskId`, read right after
-   * `task_board_run` so the caller gets identifiers instead of an empty list.
+   * `task_board_sdv_run` so the caller gets identifiers instead of an empty list.
    * Optional on the same terms as {@link TaskBoardExtension.describeTask}.
    */
   describeRun?(taskId: string): Record<string, unknown> | undefined
@@ -599,7 +611,7 @@ export interface TaskBoardHostFace {
    * table of its own.
    *
    * `trigger` says which entry asked for a run, when the caller knows better
-   * than the board's default: the `task_board_run` tool passes `tool` so a
+   * than the board's default: the `task_board_sdv_run` tool passes `tool` so a
    * launch handler can tell an agent's run from a person's. Only a `run` action
    * reads it — `rerun`, `rework` and the human run path are their own triggers.
    */
@@ -627,7 +639,7 @@ declare module '@deepseek-ai/cordis' {
      * {@link resolveTaskBoardClientFace} and this shared declaration names the
      * host face that registration-side consumers type against.
      */
-    taskBoard: TaskBoardHostFace
+    taskBoardSdv: TaskBoardHostFace
   }
 }
 

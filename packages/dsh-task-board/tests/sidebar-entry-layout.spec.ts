@@ -54,11 +54,11 @@ describe('task-board native panel registration', () => {
   it('operator sees the panel keep the semantic anchor and container-query context', () => {
     // Given the page wrapper and the stylesheet
     // When the board renders as the shell's selected panel page
-    const view = rule(css, '[data-dsh-taskboard-view]')
+    const view = rule(css, '[data-dsh-taskboard-sdv-view]')
 
     // Then the L2 anchor and plugin id stay on the page root
-    expect(source).toContain('data-dsh-taskboard-view=""')
-    expect(source).toContain('data-dsh-plugin="task-board"')
+    expect(source).toContain('data-dsh-taskboard-sdv-view=""')
+    expect(source).toContain('data-dsh-plugin="task-board-sdv"')
     // And the board measures the PANEL, not the viewport
     expect(view).toContain('container-name: task-board-view')
     expect(view).toContain('container-type: inline-size')

@@ -138,7 +138,7 @@ describe('task-board connection authentication bridge', () => {
     const board = await startBoard({ connection: () => connectionAnswering(undefined, seen) }, GATEWAY_ADDRESS)
     try {
       // When the proxy forwards the browser's state request on the trusted authority
-      const status = await send(`${board.base}/api/task-board/state`, PROXY_BROWSER)
+      const status = await send(`${board.base}/api/task-board-sdv/state`, PROXY_BROWSER)
       // Then the connection verdict admits it, and the service judged the very request the board received
       expect(status).toBe(200)
       expect(seen[0]?.host).toBe(PROXY_HOST)
@@ -153,7 +153,7 @@ describe('task-board connection authentication bridge', () => {
     const unauthenticated = await startBoard({ connection: () => connectionAnswering(401) }, GATEWAY_ADDRESS)
     try {
       // When that caller posts an action through the proxy
-      const status = await send(`${unauthenticated.base}/api/task-board/action`, {
+      const status = await send(`${unauthenticated.base}/api/task-board-sdv/action`, {
         ...PROXY_BROWSER,
         'content-type': 'application/json',
       }, CREATE_BODY)
@@ -166,7 +166,7 @@ describe('task-board connection authentication bridge', () => {
     // And when the same action arrives with a session the service accepts
     const authenticated = await startBoard({ connection: () => connectionAnswering(undefined) }, GATEWAY_ADDRESS)
     try {
-      const status = await send(`${authenticated.base}/api/task-board/action`, {
+      const status = await send(`${authenticated.base}/api/task-board-sdv/action`, {
         ...PROXY_BROWSER,
         'content-type': 'application/json',
       }, CREATE_BODY)
@@ -183,10 +183,10 @@ describe('task-board connection authentication bridge', () => {
     const board = await startBoard({})
     try {
       // When a request arrives on a foreign proxy authority
-      const throughProxy = await send(`${board.base}/api/task-board/state`, PROXY_BROWSER)
+      const throughProxy = await send(`${board.base}/api/task-board-sdv/state`, PROXY_BROWSER)
       // Then nothing admits it, while the direct loopback session keeps working
       expect(throughProxy).toBe(403)
-      expect(await send(`${board.base}/api/task-board/state`, { 'sec-fetch-site': 'same-origin' })).toBe(200)
+      expect(await send(`${board.base}/api/task-board-sdv/state`, { 'sec-fetch-site': 'same-origin' })).toBe(200)
     } finally {
       await board.close()
     }
@@ -197,7 +197,7 @@ describe('task-board connection authentication bridge', () => {
     const board = await startBoard({ connection: () => connectionAnswering(401) })
     try {
       // When the browser reaches the board directly over loopback with its same-origin marker
-      const status = await send(`${board.base}/api/task-board/state`, { 'sec-fetch-site': 'same-origin' })
+      const status = await send(`${board.base}/api/task-board-sdv/state`, { 'sec-fetch-site': 'same-origin' })
       // Then the loopback fence still admits it: the bridge is an additional path, not a replacement
       expect(status).toBe(200)
     } finally {
@@ -213,9 +213,9 @@ describe('task-board connection authentication bridge', () => {
     }, GATEWAY_ADDRESS)
     try {
       // When the proxy request arrives before the service mounts, then after
-      const early = await send(`${board.base}/api/task-board/state`, PROXY_BROWSER)
+      const early = await send(`${board.base}/api/task-board-sdv/state`, PROXY_BROWSER)
       mounted = true
-      const late = await send(`${board.base}/api/task-board/state`, PROXY_BROWSER)
+      const late = await send(`${board.base}/api/task-board-sdv/state`, PROXY_BROWSER)
       // Then the fence asks again per request and follows the newly mounted service
       expect(early).toBe(403)
       expect(late).toBe(200)
@@ -261,8 +261,8 @@ describe('connection trust resolution', () => {
     const rejectedBoard = await startBoard({ connection: () => rejectService }, GATEWAY_ADDRESS)
     try {
       // When requests arrive through a trusted proxy for admitted vs rejected peer sessions
-      const admittedStatus = await send(`${admittedBoard.base}/api/task-board/state`, PROXY_BROWSER)
-      const rejectedStatus = await send(`${rejectedBoard.base}/api/task-board/action`, {
+      const admittedStatus = await send(`${admittedBoard.base}/api/task-board-sdv/state`, PROXY_BROWSER)
+      const rejectedStatus = await send(`${rejectedBoard.base}/api/task-board-sdv/action`, {
         ...PROXY_BROWSER,
         'content-type': 'application/json',
       }, CREATE_BODY)
@@ -289,12 +289,12 @@ describe('connection trust resolution', () => {
     const board = await startBoard({ connection: () => broken })
     try {
       // When the browser reaches the board directly over loopback
-      const direct = await send(`${board.base}/api/task-board/state`, { 'sec-fetch-site': 'same-origin' })
+      const direct = await send(`${board.base}/api/task-board-sdv/state`, { 'sec-fetch-site': 'same-origin' })
       // Then the bridge failure is not an admission decision: the pre-existing
       // loopback fence still answers, and the route never escapes as a 400
       expect(direct).toBe(200)
       // And it is not an admission either: a foreign proxy authority stays refused
-      const proxied = await send(`${board.base}/api/task-board/state`, PROXY_BROWSER)
+      const proxied = await send(`${board.base}/api/task-board-sdv/state`, PROXY_BROWSER)
       expect(proxied).toBe(403)
     } finally {
       await board.close()

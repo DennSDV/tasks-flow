@@ -293,7 +293,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     for (const [extensionId, draft] of composeDrafts.current) {
       if (draft === undefined) continue
       if (!isTaskBoardExtensionPayload(draft)) {
-        console.warn(`[dsh-task-board] dropped the ${extensionId} new-card draft: not an extension payload, or over the size limit`)
+        console.warn(`[dsh-task-board-sdv] dropped the ${extensionId} new-card draft: not an extension payload, or over the size limit`)
         continue
       }
       integrations[extensionId] = draft

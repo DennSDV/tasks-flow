@@ -12,7 +12,7 @@ import { IconClose, IconPlus } from './icons.tsx'
 import { useDialog, usePresence, type OverlayPhase } from './overlay.tsx'
 
 /** DOM id shared by the tag-name inputs and their datalist (one board at a time). */
-const TAG_NAME_LIST_ID = 'dsh-task-board-tag-names'
+const TAG_NAME_LIST_ID = 'dsh-task-board-sdv-tag-names'
 
 /** Modal overlay: closes on backdrop press, submits through the form. */
 export function ModalShell({

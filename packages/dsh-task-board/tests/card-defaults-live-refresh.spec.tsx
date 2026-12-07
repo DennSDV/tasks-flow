@@ -36,10 +36,10 @@ class StubEventSource {
 }
 
 /** The global faces this file replaces for the client's own reads. */
-const globalWithFaces = globalThis as { EventSource?: unknown; fetch?: unknown; __dshTaskboardApplied?: boolean }
+const globalWithFaces = globalThis as { EventSource?: unknown; fetch?: unknown; __dshTaskboardSdvApplied?: boolean }
 
 beforeEach(() => {
-  delete globalWithFaces.__dshTaskboardApplied
+  delete globalWithFaces.__dshTaskboardSdvApplied
   globalWithFaces.EventSource = StubEventSource
   window.localStorage.clear()
 })
@@ -49,7 +49,7 @@ afterEach(() => {
   document.body.replaceChildren()
   delete globalWithFaces.EventSource
   delete globalWithFaces.fetch
-  delete globalWithFaces.__dshTaskboardApplied
+  delete globalWithFaces.__dshTaskboardSdvApplied
   window.localStorage.clear()
 })
 
@@ -118,7 +118,7 @@ function liveSettingsForm(initial: Record<string, unknown>) {
   const listeners = new Set<() => void>()
   const announce = (): void => { for (const listener of [...listeners]) listener() }
   const form = {
-    entryId: 'task-board',
+    entryId: 'task-board-sdv',
     getSnapshot: () => ({
       status: 'ready' as const,
       value: { ...user },
@@ -150,7 +150,7 @@ function liveSettingsForm(initial: Record<string, unknown>) {
 /** A deployment that serves no settings surface at all. */
 function unavailableSettingsForm() {
   return {
-    entryId: 'task-board',
+    entryId: 'task-board-sdv',
     getSnapshot: () => ({ status: 'unavailable' as const, value: undefined, base: undefined, user: undefined, revision: undefined, writable: false as const }),
     subscribe: () => () => {},
     mutate: async () => false,

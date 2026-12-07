@@ -1,5 +1,5 @@
 /**
- * The board's browser-half extension service (`taskBoard`).
+ * The board's browser-half extension service (`taskBoardSdv`).
  *
  * It gives a provider's browser half the client capability face from the
  * contract: dispatch over the board's same-origin action channel, card
@@ -114,7 +114,7 @@ export class TaskBoardClientService implements TaskBoardClientFace {
         listener(mirror)
       } catch (error) {
         // A provider's mirror callback must never break the board.
-        console.error('[dsh-task-board] extension mirror callback failed', error)
+        console.error('[dsh-task-board-sdv] extension mirror callback failed', error)
       }
     }
   }

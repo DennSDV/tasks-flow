@@ -28,17 +28,7 @@
 # from ../dsh-task-board
 - insert:
     - id: web-ui-task-board
-      name: '@linxin666/dsh-client-ui-task-board'
-
-# from ../dsh-task-board-github
-- insert:
-    - id: web-ui-task-board-github
-      name: '@linxin666/dsh-client-ui-task-board-github'
-
-# from ../dsh-task-board-team
-- insert:
-    - id: web-ui-task-board-team
-      name: '@linxin666/dsh-client-ui-task-board-team'
+      name: '@linxin666/dsh-client-ui-task-board-sdv'
 
 # from ../dsh-agents
 - insert:
@@ -50,20 +40,10 @@
     - id: web-ui-remote-bridge
       name: '@linxin666/dsh-remote-bridge'
 
-# from ../dsh-task-board-remote
-- insert:
-    - id: web-ui-task-board-remote
-      name: '@linxin666/dsh-task-board-remote'
-
 # from ../dsh-ssh
 - insert:
     - id: web-ui-ssh
       name: '@linxin666/dsh-ssh'
-
-# from ../dsh-task-board-ssh
-- insert:
-    - id: web-ui-task-board-ssh
-      name: '@linxin666/dsh-client-ui-task-board-ssh'
 
 # from ../dsh-liangshen
 - insert:

@@ -155,7 +155,7 @@ describe('the attachment routes', () => {
 
   it('operator submitting an action reaches the verified attachment path', async () => {
     // Given an ordinary action on the board
-    const response = await fetch(`${base}/api/task-board/action`, {
+    const response = await fetch(`${base}/api/task-board-sdv/action`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
       body: JSON.stringify({
@@ -171,7 +171,7 @@ describe('the attachment routes', () => {
 
   it('operator uploading an attachment without the browser marker is refused', async () => {
     // Given an upload request that carries no browser same-origin marker
-    const response = await fetch(`${base}/api/task-board/attachments/upload?kind=file&name=a.txt`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/upload?kind=file&name=a.txt`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream' },
       body: 'hello',
@@ -184,7 +184,7 @@ describe('the attachment routes', () => {
 
   it('operator uploading a file receives the host-computed metadata', async () => {
     // Given an upload request carrying the raw bytes of a file
-    const response = await fetch(`${base}/api/task-board/attachments/upload?kind=file&name=notes.txt&mediaType=text/plain`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/upload?kind=file&name=notes.txt&mediaType=text/plain`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream', 'sec-fetch-site': 'same-origin' },
       body: 'hello world',
@@ -203,7 +203,7 @@ describe('the attachment routes', () => {
 
   it('operator uploading an image receives the host-computed metadata', async () => {
     // Given an upload request for an image with a declared media type
-    const response = await fetch(`${base}/api/task-board/attachments/upload?kind=image&name=shot.png&mediaType=image/png`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/upload?kind=image&name=shot.png&mediaType=image/png`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream', 'sec-fetch-site': 'same-origin' },
       body: new Uint8Array([1, 2, 3]),
@@ -221,7 +221,7 @@ describe('the attachment routes', () => {
 
   it('operator uploading an image without a declared media type is refused', async () => {
     // Given an upload request for an image that declares no type
-    const response = await fetch(`${base}/api/task-board/attachments/upload?kind=image&name=shot.png`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/upload?kind=image&name=shot.png`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream', 'sec-fetch-site': 'same-origin' },
       body: new Uint8Array([1, 2, 3]),
@@ -237,7 +237,7 @@ describe('the attachment routes', () => {
   it('operator uploading an image past the deployment limit is refused', async () => {
     // Given an upload request that carries more image bytes than the
     // deployment's own image policy allows
-    const response = await fetch(`${base}/api/task-board/attachments/upload?kind=image&name=big.png&mediaType=image/png`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/upload?kind=image&name=big.png&mediaType=image/png`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream', 'sec-fetch-site': 'same-origin' },
       body: new Uint8Array(2048),
@@ -250,7 +250,7 @@ describe('the attachment routes', () => {
 
   it('operator uploading a file past the card limit is refused', async () => {
     // Given an upload request that carries more bytes than one attachment may hold
-    const response = await fetch(`${base}/api/task-board/attachments/upload?kind=file&name=big.bin`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/upload?kind=file&name=big.bin`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream', 'sec-fetch-site': 'same-origin' },
       body: new Uint8Array(10 * 1024 * 1024 + 1),
@@ -277,7 +277,7 @@ describe('the attachment routes', () => {
     const address = refusing.address()
     if (address === null || typeof address === 'string') throw new Error('test server did not bind')
     try {
-      const response = await fetch(`http://127.0.0.1:${address.port}/api/task-board/attachments/upload?kind=image&name=shot.png&mediaType=image/png`, {
+      const response = await fetch(`http://127.0.0.1:${address.port}/api/task-board-sdv/attachments/upload?kind=image&name=shot.png&mediaType=image/png`, {
         method: 'POST',
         headers: { 'content-type': 'application/octet-stream', 'sec-fetch-site': 'same-origin' },
         body: new Uint8Array([1, 2, 3]),
@@ -308,7 +308,7 @@ describe('the attachment routes', () => {
     const address = bare.address()
     if (address === null || typeof address === 'string') throw new Error('test server did not bind')
     try {
-      const response = await fetch(`http://127.0.0.1:${address.port}/api/task-board/attachments/upload?kind=file&name=a.txt`, {
+      const response = await fetch(`http://127.0.0.1:${address.port}/api/task-board-sdv/attachments/upload?kind=file&name=a.txt`, {
         method: 'POST',
         headers: { 'content-type': 'application/octet-stream', 'sec-fetch-site': 'same-origin' },
         body: 'hello',
@@ -325,7 +325,7 @@ describe('the attachment routes', () => {
 
   it('operator uploading a file with a forged name receives the canonical name', async () => {
     // Given an upload request whose name carries a path and a newline
-    const response = await fetch(`${base}/api/task-board/attachments/upload?kind=file&name=${encodeURIComponent('dir\\notes\n.txt')}&mediaType=text/plain`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/upload?kind=file&name=${encodeURIComponent('dir\\notes\n.txt')}&mediaType=text/plain`, {
       method: 'POST',
       headers: { 'content-type': 'application/octet-stream', 'sec-fetch-site': 'same-origin' },
       body: 'hello world',
@@ -360,7 +360,7 @@ describe('the attachment routes', () => {
     const address = server2.address()
     if (address === null || typeof address === 'string') throw new Error('test server did not bind')
     try {
-      const response = await fetch(`http://127.0.0.1:${address.port}/api/task-board/action`, {
+      const response = await fetch(`http://127.0.0.1:${address.port}/api/task-board-sdv/action`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
         body: JSON.stringify({
@@ -382,7 +382,7 @@ describe('the attachment routes', () => {
     // Given a stored image that no card of this board references
     const stored = await store.store.saveImage({ data: new Uint8Array([1, 2, 3]), mediaType: 'image/png', name: 'shot.png' })
     // When the operator asks for it
-    const response = await fetch(`${base}/api/task-board/attachments/image?id=${String(stored.attachmentId)}`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/image?id=${String(stored.attachmentId)}`, {
       headers: { 'sec-fetch-site': 'same-origin' },
     })
     // Then the route refuses to serve it
@@ -403,7 +403,7 @@ describe('the attachment routes', () => {
       height: 10,
     })
     // When the operator asks for it
-    const response = await fetch(`${base}/api/task-board/attachments/image?id=${String(stored.attachmentId)}`, {
+    const response = await fetch(`${base}/api/task-board-sdv/attachments/image?id=${String(stored.attachmentId)}`, {
       headers: { 'sec-fetch-site': 'same-origin' },
     })
     const bytes = new Uint8Array(await response.arrayBuffer())

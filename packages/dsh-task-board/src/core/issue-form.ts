@@ -6,7 +6,7 @@
  * The patterns are data about those forms, not UI copy, so they live in the
  * shared core rather than in a locale dictionary; the browser half imports them.
  *
- * @module @linxin666/dsh-client-ui-task-board/core/issue-form
+ * @module @linxin666/dsh-client-ui-task-board-sdv/core/issue-form
  */
 
 /** Section headings whose body is the issue's own summary (zh and en forms). */

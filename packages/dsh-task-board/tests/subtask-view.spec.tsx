@@ -24,7 +24,7 @@ const NOW = 1_700_000_000_000
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => { root.unmount() })
   document.body.replaceChildren()
-  globalThis.localStorage?.removeItem('dsh.taskBoard.sourceGroupFolds.v1')
+  globalThis.localStorage?.removeItem('dsh.taskBoard.sdv.sourceGroupFolds.v1')
 })
 
 function task(id: string, overrides: Partial<TaskRecord> = {}): TaskRecord {
@@ -432,7 +432,7 @@ describe('board subtask filter', () => {
     const failed = task('child-failed', { parentId: 'parent', status: 'failed' })
     const { controller } = fakeController([parent, done, failed])
     // This case inspects the flat list, not the new done-source default fold.
-    globalThis.localStorage?.setItem('dsh.taskBoard.sourceGroupFolds.v1', JSON.stringify({ 'done:local': false }))
+    globalThis.localStorage?.setItem('dsh.taskBoard.sdv.sourceGroupFolds.v1', JSON.stringify({ 'done:local': false }))
 
     // When the user opens the board
     const container = render(<TaskBoard controller={controller} />)

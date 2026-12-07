@@ -17,14 +17,12 @@ patchFrom:
   - ../dsh-plugin-manager
   - ../dsh-market
   - ../dsh-task-board
-  # dsh-task-board-github 必须紧跟看板之后：它是看板的外部提供方扩展
-  # （GitHub Issues 同步），聚合展开的行序就是浏览器半区与宿主半区的装载
-  # 顺序，扩展向看板的提供方席位登记之前看板必须先就位。
-  - ../dsh-task-board-github
-  # dsh-task-board-team 是看板的第二个外部提供方（团队协作 / team-hub），同样
-  # 必须排在 `../dsh-task-board` 之后：它向看板的提供方席位与能力面登记，装载顺序
-  # 反了只是多等一次服务，但两份清单保持「提供方紧跟看板」的同一读法。
-  - ../dsh-task-board-team
+  # 看板的三个外部提供方扩展（dsh-task-board-github 的 GitHub Issues 同步、
+  # dsh-task-board-team 的团队协作、dsh-task-board-ssh 的远端执行）以及把看板
+  # 能力面接到远程桥的 dsh-task-board-remote 都不在本聚合里：这些包在本仓的
+  # SDV 分支版本中被移除，扩展随产品逐个另行交付。其中 task-board-github 曾是
+  # 子路径装配的家族，它的子路径导出按 tombstones 段留作退役空壳，老 profile
+  # 残留的旧行名照旧静默解析；另外三个一直是直挂行，没有子路径导出要留。
   # dsh-agents 紧跟在看板这一对之后：它也是「定义 + 真实会话执行」的家族面，用户在同
   # 一处找它们。这只是阅读上的归类，没有装载顺序依赖——它只用官方服务（宿主半区
   # systemPrompt / typertGateway / webServer，浏览器半区 locale / renderer / sidebar /
@@ -44,21 +42,7 @@ patchFrom:
   # （#1901 之后家族行直挂真实包），与官方行名册和独立安装行 id（remote-bridge）
   # 都不相交，因此不需要 familyIds 覆盖。
   - ../dsh-remote-bridge
-  # dsh-task-board-remote 紧跟远程桥：它的宿主半区把看板的 board.v1 能力面绑到桥的
-  # remoteBridge 扩展缝上，还要拿到看板插件（dsh-task-board）的 taskBoard 服务。
-  # 两条接缝先就位更稳——行自身会等这两个服务，先挂载只是少一次等待，不是硬依赖，
-  # 所以不往前挪。
-  # 行 id 派生为 web-ui-task-board-remote、行 name 就是真实包名（#1901 之后家族行直挂
-  # 真实包），与官方行名册和独立安装行 id（task-board-remote）都不相交，因此不需要
-  # familyIds 覆盖。
-  - ../dsh-task-board-remote
   - ../dsh-ssh
-  # dsh-task-board-ssh 是看板的第三个外部提供方（把钉住主机的卡片送到远端执行），
-  # 同时依赖看板的提供方席位与 dsh-ssh 的 dshSsh 服务，因此排在两者之后：
-  # 行自身会等这两个服务，先挂载只是少一次等待，不是硬依赖。
-  # 行 id 派生为 web-ui-task-board-ssh、行 name 就是真实包名，与官方行名册和
-  # 独立安装行 id（ui-task-board-ssh）都不相交，因此不需要 familyIds 覆盖。
-  - ../dsh-task-board-ssh
   - ../dsh-liangshen
   - ../dsh-skill-explorer
   - ../dsh-usage
@@ -84,20 +68,11 @@ deps:
   - ../dsh-plugin-manager
   - ../dsh-market
   - ../dsh-task-board
-  # 排在 ../dsh-task-board 之后：扩展依赖看板的提供方契约，deps 顺序与
-  # patchFrom 顺序保持一致便于对照。
-  - ../dsh-task-board-github
-  # 与 patchFrom 同序：看板的第二个提供方（团队协作）紧跟 github 提供方。
-  - ../dsh-task-board-team
   # 与 patchFrom 同序：dsh-agents 的行紧跟看板这一对之后（理由见上）。
   - ../dsh-agents
   # 与 patchFrom 同序：桥的行紧跟在家族序列之后，两份清单可逐行对照。
   - ../dsh-remote-bridge
-  # 与 patchFrom 同序：看板的远程能力面行紧跟在桥之后（它绑桥的扩展缝）。
-  - ../dsh-task-board-remote
   - ../dsh-ssh
-  # 与 patchFrom 同序：看板的远端执行提供方行紧跟 dsh-ssh 之后（它要这两个服务）。
-  - ../dsh-task-board-ssh
   - ../dsh-liangshen
   - ../dsh-skill-explorer
   - ../dsh-usage
@@ -135,6 +110,10 @@ familyIds:
   dsh-agents: web-ui-agents
   dsh-win-bash: web-ui-win-bash
   ui-plugin-manager-update-check: web-ui-plugin-manager
+  # SDV fork of the task board: its standalone row id changed (ui-task-board-sdv,
+  # the upstream board owns ui-task-board in the loader's global id space), but
+  # the aggregate row id and the family subpath stay exactly where they were.
+  ui-task-board-sdv: web-ui-task-board
 
 # 家族行标题与备注（shellNotes）：官方插件页里每条家族行的标题，以及标题下方那条灰色说明。
 # 单行 JSON flow mapping：id 是家族子路径（web-all/<sub> 的 <sub>），嵌套的 title.zh / title.en
@@ -269,3 +248,4 @@ retiredPlugins:
   - {"family": "remote-web-ui", "plugin": "@linxin666/dsh-remote-web-ui"}
   - {"family": "update", "plugin": "@linxin666/dsh-update"}
   - {"family": "git-graph", "plugin": "@linxin666/dsh-client-ui-git-graph"}
+  - {"family": "task-board-github", "plugin": "@linxin666/dsh-client-ui-task-board-github"}

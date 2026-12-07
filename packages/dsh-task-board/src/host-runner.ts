@@ -85,7 +85,7 @@ export function createOwnerPeer(ctx: Context): GatewayPeer {
   const controller = new AbortController()
   let completion: Promise<void> | undefined
   const peer: GatewayPeer = {
-    id: `task-board-owner:${crypto.randomUUID()}` as GatewayPeer['id'],
+    id: `task-board-sdv-owner:${crypto.randomUUID()}` as GatewayPeer['id'],
     ctx,
     principal: { kind: 'owner' },
     signal: controller.signal,
@@ -98,7 +98,7 @@ export function createOwnerPeer(ctx: Context): GatewayPeer {
       return completion
     },
   }
-  ctx.effect(() => () => { void peer.dispose() }, 'task-board owner peer')
+  ctx.effect(() => () => { void peer.dispose() }, 'task-board-sdv owner peer')
   return peer
 }
 
@@ -284,7 +284,7 @@ function dispatchPromptPreamble(context: PromptContext): string | undefined {
   if (descendants.length === 0) return undefined
   const lines = descendants.map(descendant =>
     `- ${escapeProvenanceDelimiter(descendant.title)}（任务 ${descendant.id}，状态 ${descendant.status}）`)
-  return `本卡还有 ${descendants.length} 个未完成的子任务，本次执行不会为它们额外开启会话，由你在本会话内自行派发：\n${lines.join('\n')}\n先用 task_board_get 读取每张子卡的内容与执行目标，再用 subagent 按依赖顺序派发（互不依赖的可以并发），完工前用 task_board_manage({action:'record-external-outcome', result, initiatedBy, summary}) 一次性回填各子卡的结论。`
+  return `本卡还有 ${descendants.length} 个未完成的子任务，本次执行不会为它们额外开启会话，由你在本会话内自行派发：\n${lines.join('\n')}\n先用 task_board_sdv_get 读取每张子卡的内容与执行目标，再用 subagent 按依赖顺序派发（互不依赖的可以并发），完工前用 task_board_sdv_manage({action:'record-external-outcome', result, initiatedBy, summary}) 一次性回填各子卡的结论。`
 }
 
 /**
@@ -638,7 +638,7 @@ export class HostExecutionRunner {
   async followUp(sessionId: string, text: string): Promise<void> {
     await this.invoke('session', 'prompt', {
       sessionId,
-      requestId: 'task-board-follow-up-' + crypto.randomUUID(),
+      requestId: 'task-board-sdv-follow-up-' + crypto.randomUUID(),
       mode: 'queue' as const,
       content: [{ type: 'text' as const, text }],
     })
@@ -707,7 +707,7 @@ export class HostExecutionRunner {
         | null
       selection = projections?.values?.modelSelection?.next ?? projections?.values?.modelSelection?.lastUsed
     } catch (error) {
-      console.warn('[dsh-task-board] session/projections failed while resolving the execution model route', error)
+      console.warn('[dsh-task-board-sdv] session/projections failed while resolving the execution model route', error)
       return undefined
     }
     if (typeof selection?.provider === 'string' && selection.provider !== ''
@@ -760,7 +760,7 @@ export class HostExecutionRunner {
       const routeLabel = `${route.provider === undefined ? '' : route.provider + '/'}${route.model}`
       const decision = resolveReasoningEffort(requestedEffort, catalog, route)
       if (decision.dropped !== undefined) {
-        console.warn(`[dsh-task-board] model route ${routeLabel} does not declare reasoning effort "${decision.dropped}"; session ${sessionId} runs at the model default`)
+        console.warn(`[dsh-task-board-sdv] model route ${routeLabel} does not declare reasoning effort "${decision.dropped}"; session ${sessionId} runs at the model default`)
       }
       // The catalog completes a bare model pin into the provider the session
       // request must name; an undeclared pin keeps its own spelling exactly as
@@ -794,7 +794,7 @@ export class HostExecutionRunner {
         if (decision.effort !== undefined) {
           throw new Error(`session ${sessionId} refused the model selection "${provider === undefined ? modelId : provider + '/' + modelId}" with reasoning effort "${decision.effort}": ` + (modelError instanceof Error ? modelError.message : String(modelError)), { cause: modelError })
         }
-        console.warn(`[dsh-task-board] failed to select model "${provider === undefined ? modelId : provider + '/' + modelId}" for session ${sessionId}, falling back to default:`, modelError)
+        console.warn(`[dsh-task-board-sdv] failed to select model "${provider === undefined ? modelId : provider + '/' + modelId}" for session ${sessionId}, falling back to default:`, modelError)
       }
     }
     // The attachments are resolved AFTER the preflight and BEFORE the prompt:
@@ -804,7 +804,7 @@ export class HostExecutionRunner {
     const promptContext: PromptContext = resolved.files.length === 0 ? context : { ...context, files: resolved.files }
     await this.invoke('session', 'prompt', {
       sessionId,
-      requestId: 'task-board-' + crypto.randomUUID(),
+      requestId: 'task-board-sdv-' + crypto.randomUUID(),
       mode: 'queue' as const,
       content: [
         { type: 'text' as const, text: promptText(task, promptContext) },
@@ -841,7 +841,7 @@ export class HostExecutionRunner {
     try {
       return await this.invoke('session', 'modelCatalog', {})
     } catch (error) {
-      console.warn('[dsh-task-board] session/modelCatalog failed; the board falls back to the pinned route', error)
+      console.warn('[dsh-task-board-sdv] session/modelCatalog failed; the board falls back to the pinned route', error)
       return undefined
     }
   }
@@ -855,19 +855,19 @@ export class HostExecutionRunner {
         if (isInvocationUnavailable(error)) {
           if (!this.unsupportedSessionListWarned) {
             this.unsupportedSessionListWarned = true
-            console.warn('[dsh-task-board] DSH runtime session endpoint unavailable (requires DSH >= 0.1.2-alpha.2); task board roster auto-discovery is disabled', error)
+            console.warn('[dsh-task-board-sdv] DSH runtime session endpoint unavailable (requires DSH >= 0.1.2-alpha.2); task board roster auto-discovery is disabled', error)
           }
           return { known: false }
         }
         if (isDefinitionWithdrawn(error)) {
           if (!this.unsupportedSessionListWarned) {
             this.unsupportedSessionListWarned = true
-            console.warn('[dsh-task-board] the host gateway withdrew the session/list definition for this DSH cohort; task board roster auto-discovery is disabled', error)
+            console.warn('[dsh-task-board-sdv] the host gateway withdrew the session/list definition for this DSH cohort; task board roster auto-discovery is disabled', error)
           }
           return { known: false }
         }
         if (!isServiceUnavailable(error) || attempt >= this.unavailableAttempts) {
-          console.error('[dsh-task-board] session/list failed; treating the host session roster as unknown', error)
+          console.error('[dsh-task-board-sdv] session/list failed; treating the host session roster as unknown', error)
           return { known: false }
         }
         await delay(this.unavailableBackoffMs)
@@ -897,15 +897,15 @@ export class HostExecutionRunner {
         if (isInvocationUnavailable(error)) {
           if (!this.unsupportedSessionListWarned) {
             this.unsupportedSessionListWarned = true
-            console.warn('[dsh-task-board] DSH runtime session endpoint unavailable (requires DSH >= 0.1.2-alpha.2); task board roster auto-discovery is disabled', error)
+            console.warn('[dsh-task-board-sdv] DSH runtime session endpoint unavailable (requires DSH >= 0.1.2-alpha.2); task board roster auto-discovery is disabled', error)
           }
           return { outcome: 'pending' }
         }
         if (isDefinitionWithdrawn(error)) {
-          console.warn('[dsh-task-board] the host gateway withdrew the session/list definition for this DSH cohort; keeping the outcome pending', error)
+          console.warn('[dsh-task-board-sdv] the host gateway withdrew the session/list definition for this DSH cohort; keeping the outcome pending', error)
           return { outcome: 'pending' }
         }
-        console.warn('[dsh-task-board] session/list failed during execution inspection; keeping the outcome pending', error)
+        console.warn('[dsh-task-board-sdv] session/list failed during execution inspection; keeping the outcome pending', error)
         return { outcome: 'pending' }
       }
       items = response.items
@@ -929,7 +929,7 @@ export class HostExecutionRunner {
       }
       opening = { cursor: follow.cursor, records: follow.records, hasMore: follow.hasMore }
     } catch (error) {
-      console.warn('[dsh-task-board] session/follow failed during execution inspection; keeping the outcome pending', error)
+      console.warn('[dsh-task-board-sdv] session/follow failed during execution inspection; keeping the outcome pending', error)
       return { outcome: 'pending', unreadable: true, reason: 'session/follow failed: ' + failureText(error) }
     }
     const openingEvents = opening.records.map(record => ({ event: recordEvent(record) }))
@@ -959,7 +959,7 @@ export class HostExecutionRunner {
           ...(beforeSeq === undefined ? {} : { beforeSeq }),
         }) as SessionPage
       } catch (error) {
-        console.warn('[dsh-task-board] session/page failed during execution inspection; keeping the outcome pending', error)
+        console.warn('[dsh-task-board-sdv] session/page failed during execution inspection; keeping the outcome pending', error)
         return { outcome: 'pending', unreadable: true, reason: 'session/page failed: ' + failureText(error) }
       }
       const pageEntries = pageEvents(history)

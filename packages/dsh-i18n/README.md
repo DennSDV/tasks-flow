@@ -39,8 +39,7 @@ The plugin is a pure browser bundle (the host half intentionally has no behavior
 | `dsh-web-ui-session-archive` | dsh-session-archive |
 | `dsh-skill-explorer` | dsh-skill-explorer |
 | `dsh-ssh` | dsh-ssh |
-| `task-board` | dsh-task-board |
-| `task-board-github` | dsh-task-board-github |
+| `task-board-sdv` | dsh-task-board |
 | `dsh-web-ui-usage` | dsh-usage |
 | `web-ui-plugins` | dsh-web-settings |
 

@@ -34,8 +34,12 @@ const IMPORT_LIMIT = 2 * 1024 * 1024
  */
 export const HEARTBEAT_MS = 15_000
 
-/** Header replaced by an authenticated same-host reverse proxy. */
-export const TASK_BOARD_PROXY_TOKEN_HEADER = 'x-dsh-task-board-proxy-token'
+/**
+ * Header replaced by an authenticated same-host reverse proxy. The SDV fork
+ * uses its own header name so a proxy configured for the upstream board is not
+ * silently accepted by this one.
+ */
+export const TASK_BOARD_PROXY_TOKEN_HEADER = 'x-dsh-task-board-sdv-proxy-token'
 
 /**
  * The composition's Host connection service, narrowed to the one check the
@@ -123,12 +127,12 @@ function resolveAccess(access: TaskBoardRouteAccess): ResolvedRouteAccess {
   for (const authority of access.trustedProxyHosts ?? []) {
     const parsed = parseAuthority(authority)
     if (parsed === undefined || parsed.canonical !== authority.toLowerCase()) {
-      throw new Error(`task-board: trustedProxyHosts entry ${JSON.stringify(authority)} is not a canonical host[:port] authority`)
+      throw new Error(`task-board-sdv: trustedProxyHosts entry ${JSON.stringify(authority)} is not a canonical host[:port] authority`)
     }
     trustedProxyHosts.add(parsed.canonical)
   }
   if (trustedProxyHosts.size > 0 && (access.proxyToken === undefined || access.proxyToken === '')) {
-    throw new Error('task-board: authenticated proxy hosts require a non-empty proxy token')
+    throw new Error('task-board-sdv: authenticated proxy hosts require a non-empty proxy token')
   }
   return {
     trustedProxyHosts,
@@ -429,7 +433,7 @@ export function makeTaskBoardRoutes(
       }
       const parseTask = options.parseTask
       if (parseTask === undefined) {
-        return writeJson(res, 503, { ok: false, code: 'no-model', error: 'task-board parsing is unavailable' }, { 'cache-control': 'no-store' })
+        return writeJson(res, 503, { ok: false, code: 'no-model', error: 'task-board-sdv parsing is unavailable' }, { 'cache-control': 'no-store' })
       }
       // The model call outlives a closed tab: stop it when the response goes
       // away instead of holding the provider request open for the full timeout.

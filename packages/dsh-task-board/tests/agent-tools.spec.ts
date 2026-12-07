@@ -1,5 +1,5 @@
 /**
- * Agent tool surface: every task_board_* tool drives the real Host ledger, so
+ * Agent tool surface: every task_board_sdv_* tool drives the real Host ledger, so
  * these tests run the real service (temporary ledger directory, a gateway
  * double for session creation) and assert the same gates the board UI honors.
  *
@@ -115,7 +115,7 @@ async function call(
 
 /** The single task id a fresh board holds. */
 async function onlyTaskId(live: Harness): Promise<string> {
-  const list = await call(live, 'task_board_list')
+  const list = await call(live, 'task_board_sdv_list')
   const tasks = list.tasks as Array<{ id: string }>
   const id = tasks[0]?.id
   if (id === undefined) throw new Error('board holds no task')
@@ -141,7 +141,7 @@ describe('agent tool definitions', () => {
   it('operator finds no tool that could lift the permission confirmation gate', () => {
     // Given the declared tool names and the manage tool's action choices
     const live = harness()
-    const manage = live.tools.find(tool => tool.name === 'task_board_manage')
+    const manage = live.tools.find(tool => tool.name === 'task_board_sdv_manage')
 
     // When the surface is inspected for a confirmation capability
     const names = TASK_BOARD_TOOL_NAMES.join(',')
@@ -157,7 +157,7 @@ describe('agent tool definitions', () => {
   it('operator can clear a permission without an empty member in any enum', () => {
     // Given a live board service
     const live = harness()
-    const update = live.tools.find(tool => tool.name === 'task_board_update')
+    const update = live.tools.find(tool => tool.name === 'task_board_sdv_update')
     const permission = (update!.parameters as { properties?: Record<string, { oneOf?: Array<{ enum?: string[] }> }> }).properties?.permission
 
     // When the update tool's permission parameter is read
@@ -179,32 +179,32 @@ describe('tool argument validation', () => {
 
     // When the model calls it without the required taskId
     // Then the typed schema rejects the call
-    await expect(call(live, 'task_board_get', {})).rejects.toThrow()
-    expect((await call(live, 'task_board_list')).total).toBe(0)
+    await expect(call(live, 'task_board_sdv_get', {})).rejects.toThrow()
+    expect((await call(live, 'task_board_sdv_list')).total).toBe(0)
   })
 
   it('operator asking manage for a confirmation action is rejected by the schema', async () => {
     // Given a card and the lifecycle tool
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the model tries to confirm a permission binding through it
     // Then the action enum has no such member and the call is rejected
-    await expect(call(live, 'task_board_manage', { taskId, action: 'confirm-permission' })).rejects.toThrow()
+    await expect(call(live, 'task_board_sdv_manage', { taskId, action: 'confirm-permission' })).rejects.toThrow()
   })
 })
 
-describe('task_board_list and task_board_get', () => {
+describe('task_board_sdv_list and task_board_sdv_get', () => {
   it('user lists board cards with their column, lineage and board summary', async () => {
     // Given a board with a root task and one subtask
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root', prompt: 'do root' })
+    await call(live, 'task_board_sdv_create', { title: 'root', prompt: 'do root' })
     const rootId = await onlyTaskId(live)
-    await call(live, 'task_board_create', { title: 'child', parentId: rootId, prompt: 'do child' })
+    await call(live, 'task_board_sdv_create', { title: 'child', parentId: rootId, prompt: 'do child' })
 
     // When the user lists every card
-    const list = await call(live, 'task_board_list')
+    const list = await call(live, 'task_board_sdv_list')
     const tasks = list.tasks as Array<{ title: string; parentId?: string; subtaskCount?: number }>
     const board = list.board as { maxSubtaskDepth: number; sessionDefaultPermission: string; counts: Record<string, number> }
 
@@ -220,12 +220,12 @@ describe('task_board_list and task_board_get', () => {
   it('user reads one card in full and gets a refusal for an unknown id', async () => {
     // Given a board holding one task with a prompt
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root', prompt: 'do root' })
+    await call(live, 'task_board_sdv_create', { title: 'root', prompt: 'do root' })
     const rootId = await onlyTaskId(live)
 
     // When the user reads that card and then an unknown id
-    const detail = await call(live, 'task_board_get', { taskId: rootId })
-    const missing = await call(live, 'task_board_get', { taskId: 'no-such-task' })
+    const detail = await call(live, 'task_board_sdv_get', { taskId: rootId })
+    const missing = await call(live, 'task_board_sdv_get', { taskId: 'no-such-task' })
 
     // Then the detail carries the prompt and the miss is a domain refusal
     expect((detail.task as { prompt: string }).prompt).toBe('do root')
@@ -234,15 +234,15 @@ describe('task_board_list and task_board_get', () => {
   })
 })
 
-describe('task_board_create', () => {
+describe('task_board_sdv_create', () => {
   it('user creating a subtask gets the parent execution targets inherited', async () => {
     // Given a parent pinned to a permission, a model and a reasoning effort
     const live = harness()
-    await call(live, 'task_board_create', { title: 'parent', permission: 'workspace-write', model: 'p/m', reasoningEffort: 'high' })
+    await call(live, 'task_board_sdv_create', { title: 'parent', permission: 'workspace-write', model: 'p/m', reasoningEffort: 'high' })
     const parentId = await onlyTaskId(live)
 
     // When the user creates a subtask without its own targets
-    const created = await call(live, 'task_board_create', { title: 'child', parentId })
+    const created = await call(live, 'task_board_sdv_create', { title: 'child', parentId })
 
     // Then the subtask stores the parent model and effort plus the link, while
     // the permission is left unset so it can only be inherited while attached
@@ -257,13 +257,13 @@ describe('task_board_create', () => {
   it('operator setting and clearing a card reasoning effort through the tool surface', async () => {
     // Given a card that pins a model
     const live = harness()
-    const created = await call(live, 'task_board_create', { title: 'card', model: 'p/m' })
+    const created = await call(live, 'task_board_sdv_create', { title: 'card', model: 'p/m' })
     const taskId = (created.task as { id: string }).id
 
     // When the operator sets an effort, reads the card, then clears it
-    const pinned = await call(live, 'task_board_update', { taskId, reasoningEffort: 'high' })
-    const read = await call(live, 'task_board_get', { taskId })
-    const cleared = await call(live, 'task_board_update', { taskId, reasoningEffort: '' })
+    const pinned = await call(live, 'task_board_sdv_update', { taskId, reasoningEffort: 'high' })
+    const read = await call(live, 'task_board_sdv_get', { taskId })
+    const cleared = await call(live, 'task_board_sdv_update', { taskId, reasoningEffort: '' })
 
     // Then every edit is reported back and the cleared card pins nothing
     expect(pinned.ok).toBe(true)
@@ -276,32 +276,32 @@ describe('task_board_create', () => {
   it('user creating a subtask of a subtask is refused at the default depth', async () => {
     // Given a root with one subtask on a default-depth board
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const rootId = await onlyTaskId(live)
-    await call(live, 'task_board_create', { title: 'child', parentId: rootId })
-    const list = await call(live, 'task_board_list')
+    await call(live, 'task_board_sdv_create', { title: 'child', parentId: rootId })
+    const list = await call(live, 'task_board_sdv_list')
     const childId = (list.tasks as Array<{ id: string; title: string }>).find(task => task.title === 'child')?.id as string
 
     // When the user creates a subtask of that subtask
-    const refused = await call(live, 'task_board_create', { title: 'grand', parentId: childId })
+    const refused = await call(live, 'task_board_sdv_create', { title: 'grand', parentId: childId })
 
     // Then the Host refuses it and the board keeps two cards
     expect(refused.ok).toBe(false)
     expect(String(refused.message)).toContain('depth limit (1)')
-    expect((await call(live, 'task_board_list')).total).toBe(2)
+    expect((await call(live, 'task_board_sdv_list')).total).toBe(2)
   })
 
   it('operator raising the depth limit lets the same subtask of a subtask through', async () => {
     // Given a board configured for two subtask levels
     const live = harness({ maxSubtaskDepth: 2 })
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const rootId = await onlyTaskId(live)
-    await call(live, 'task_board_create', { title: 'child', parentId: rootId })
-    const list = await call(live, 'task_board_list')
+    await call(live, 'task_board_sdv_create', { title: 'child', parentId: rootId })
+    const list = await call(live, 'task_board_sdv_list')
     const childId = (list.tasks as Array<{ id: string; title: string }>).find(task => task.title === 'child')?.id as string
 
     // When the operator creates the deeper card
-    const created = await call(live, 'task_board_create', { title: 'grand', parentId: childId })
+    const created = await call(live, 'task_board_sdv_create', { title: 'grand', parentId: childId })
 
     // Then the deeper link is accepted
     expect(created.ok).toBe(true)
@@ -309,19 +309,19 @@ describe('task_board_create', () => {
   })
 })
 
-describe('task_board_set_parent', () => {
+describe('task_board_sdv_set_parent', () => {
   it('user links an existing card under a parent and detaches it again', async () => {
     // Given a root and a free card
     const live = harness()
-    await call(live, 'task_board_create', { title: 'parent' })
+    await call(live, 'task_board_sdv_create', { title: 'parent' })
     const parentId = await onlyTaskId(live)
-    await call(live, 'task_board_create', { title: 'free' })
-    const list = await call(live, 'task_board_list')
+    await call(live, 'task_board_sdv_create', { title: 'free' })
+    const list = await call(live, 'task_board_sdv_list')
     const freeId = (list.tasks as Array<{ id: string; title: string }>).find(task => task.title === 'free')?.id as string
 
     // When the user links, then detaches
-    const linked = await call(live, 'task_board_set_parent', { taskId: freeId, parentId })
-    const detached = await call(live, 'task_board_set_parent', { taskId: freeId, parentId: '' })
+    const linked = await call(live, 'task_board_sdv_set_parent', { taskId: freeId, parentId })
+    const detached = await call(live, 'task_board_sdv_set_parent', { taskId: freeId, parentId: '' })
 
     // Then the link appears and disappears
     expect((linked.task as { parentId?: string }).parentId).toBe(parentId)
@@ -329,23 +329,23 @@ describe('task_board_set_parent', () => {
   })
 })
 
-describe('task_board_run', () => {
+describe('task_board_sdv_run', () => {
   it('user running a card starts a session for that card alone and names its subtasks', async () => {
     // Given a root with two subtasks
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root', prompt: 'do root' })
+    await call(live, 'task_board_sdv_create', { title: 'root', prompt: 'do root' })
     const rootId = await onlyTaskId(live)
-    await call(live, 'task_board_create', { title: 'a', parentId: rootId, prompt: 'do a' })
-    await call(live, 'task_board_create', { title: 'b', parentId: rootId, prompt: 'do b' })
+    await call(live, 'task_board_sdv_create', { title: 'a', parentId: rootId, prompt: 'do a' })
+    await call(live, 'task_board_sdv_create', { title: 'b', parentId: rootId, prompt: 'do b' })
 
     // When the user runs the root
-    const run = await call(live, 'task_board_run', { taskId: rootId })
+    const run = await call(live, 'task_board_sdv_run', { taskId: rootId })
 
     // Then only the root is reported as started, in a run group of its own, and
     // the card keeps counting the subtasks its own session has to dispatch
     expect(run.ok).toBe(true)
     expect((run.started as unknown[]).length).toBe(1)
-    const detail = await call(live, 'task_board_get', { taskId: rootId })
+    const detail = await call(live, 'task_board_sdv_get', { taskId: rootId })
     const task = detail.task as { latestExecution?: { cascade?: boolean }; subtaskCount?: number }
     expect(task.subtaskCount).toBe(2)
     expect(task.latestExecution?.cascade).toBe(true)
@@ -354,21 +354,21 @@ describe('task_board_run', () => {
   it('user reading the running card back sees its own session attached', async () => {
     // Given a running card that still has an unfinished subtask
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root', prompt: 'do root' })
+    await call(live, 'task_board_sdv_create', { title: 'root', prompt: 'do root' })
     const rootId = await onlyTaskId(live)
-    await call(live, 'task_board_create', { title: 'a', parentId: rootId, prompt: 'do a' })
-    await call(live, 'task_board_run', { taskId: rootId })
+    await call(live, 'task_board_sdv_create', { title: 'a', parentId: rootId, prompt: 'do a' })
+    await call(live, 'task_board_sdv_run', { taskId: rootId })
 
     // When the user lists the running column
     // Then it holds exactly the card that was run, with a real session id, and
     // the subtask is still waiting for that session to dispatch it
     await vi.waitFor(async () => {
-      const running = await call(live, 'task_board_list', { status: 'running' })
+      const running = await call(live, 'task_board_sdv_list', { status: 'running' })
       const tasks = running.tasks as Array<{ latestExecution?: { sessionId?: string } }>
       expect(tasks.length).toBe(1)
       expect(typeof tasks[0].latestExecution?.sessionId).toBe('string')
     })
-    const todo = await call(live, 'task_board_list', { status: 'todo' })
+    const todo = await call(live, 'task_board_sdv_list', { status: 'todo' })
     expect((todo.tasks as Array<{ title: string }>).map(task => task.title)).toEqual(['a'])
   })
 
@@ -376,18 +376,18 @@ describe('task_board_run', () => {
     // Given a deployment whose session default is workspace-write, one card
     // pinned at that level (allowed) and one above it (unconfirmed)
     const live = harness({ sessionDefaultPermission: 'workspace-write' })
-    await call(live, 'task_board_create', { title: 'allowed', permission: 'workspace-write' })
-    await call(live, 'task_board_create', { title: 'danger', permission: 'danger-full-access' })
-    const list = await call(live, 'task_board_list')
+    await call(live, 'task_board_sdv_create', { title: 'allowed', permission: 'workspace-write' })
+    await call(live, 'task_board_sdv_create', { title: 'danger', permission: 'danger-full-access' })
+    const list = await call(live, 'task_board_sdv_list')
     const dangerId = (list.tasks as Array<{ id: string; title: string }>).find(task => task.title === 'danger')?.id as string
 
     // When the user runs the gated card
-    const run = await call(live, 'task_board_run', { taskId: dangerId })
+    const run = await call(live, 'task_board_sdv_run', { taskId: dangerId })
 
     // Then the gate refuses it and the card never enters the running column
     expect(run.ok).toBe(false)
     expect(run.code).toBe('confirmation-required')
-    const detail = await call(live, 'task_board_get', { taskId: dangerId })
+    const detail = await call(live, 'task_board_sdv_get', { taskId: dangerId })
     expect((detail.task as { status: string }).status).toBe('todo')
     expect((detail.task as { permissionPending?: boolean }).permissionPending).toBe(true)
   })
@@ -395,11 +395,11 @@ describe('task_board_run', () => {
   it('user running a card pinned at the configured session default is allowed through', async () => {
     // Given a deployment whose session default is workspace-write and a card at that level
     const live = harness({ sessionDefaultPermission: 'workspace-write' })
-    await call(live, 'task_board_create', { title: 'allowed', permission: 'workspace-write' })
+    await call(live, 'task_board_sdv_create', { title: 'allowed', permission: 'workspace-write' })
     const taskId = await onlyTaskId(live)
 
     // When the user runs it
-    const run = await call(live, 'task_board_run', { taskId })
+    const run = await call(live, 'task_board_sdv_run', { taskId })
 
     // Then no confirmation is demanded
     expect(run.ok).toBe(true)
@@ -409,61 +409,61 @@ describe('task_board_run', () => {
   it('user whose run carries the calling session id gets it recorded on the execution', async () => {
     // Given a plain card
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root', prompt: 'do root' })
+    await call(live, 'task_board_sdv_create', { title: 'root', prompt: 'do root' })
     const taskId = await onlyTaskId(live)
 
     // When the run is issued by an agent session
-    await call(live, 'task_board_run', { taskId }, { agent: { session: { id: 'session-claimer' } } })
+    await call(live, 'task_board_sdv_run', { taskId }, { agent: { session: { id: 'session-claimer' } } })
 
     // Then the audit stamp names that session
-    const detail = await call(live, 'task_board_get', { taskId })
+    const detail = await call(live, 'task_board_sdv_get', { taskId })
     const executions = (detail.task as { executions: Array<{ initiatedBy?: string }> }).executions
     expect(executions[0]?.initiatedBy).toBe('session-claimer')
   })
 })
 
-describe('task_board_manage', () => {
+describe('task_board_sdv_manage', () => {
   it('user archiving a parent takes its subtask tree off the board', async () => {
     // Given a root with one subtask
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const rootId = await onlyTaskId(live)
-    await call(live, 'task_board_create', { title: 'child', parentId: rootId })
+    await call(live, 'task_board_sdv_create', { title: 'child', parentId: rootId })
 
     // When the user archives the parent and then lists the archive
-    await call(live, 'task_board_manage', { taskId: rootId, action: 'archive' })
-    const archived = await call(live, 'task_board_list', { includeArchived: true })
+    await call(live, 'task_board_sdv_manage', { taskId: rootId, action: 'archive' })
+    const archived = await call(live, 'task_board_sdv_list', { includeArchived: true })
 
     // Then both cards carry the archive stamp and leave the columns
     const tasks = archived.tasks as Array<{ archivedAt?: number }>
     expect(tasks.every(task => task.archivedAt === NOW)).toBe(true)
-    expect((await call(live, 'task_board_list')).total).toBe(0)
+    expect((await call(live, 'task_board_sdv_list')).total).toBe(0)
   })
 
   it('user deleting a parent that still has subtasks is refused', async () => {
     // Given a root with one subtask
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const rootId = await onlyTaskId(live)
-    await call(live, 'task_board_create', { title: 'child', parentId: rootId })
+    await call(live, 'task_board_sdv_create', { title: 'child', parentId: rootId })
 
     // When the user deletes the parent
-    const removed = await call(live, 'task_board_manage', { taskId: rootId, action: 'delete' })
+    const removed = await call(live, 'task_board_sdv_manage', { taskId: rootId, action: 'delete' })
 
     // Then the Host refuses and both cards survive
     expect(removed.ok).toBe(false)
     expect(String(removed.message)).toContain('subtasks')
-    expect((await call(live, 'task_board_list')).total).toBe(2)
+    expect((await call(live, 'task_board_sdv_list')).total).toBe(2)
   })
 
   it('user moving a card to the backlog column sees the new column', async () => {
     // Given a card in the todo column
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the user moves it to the backlog
-    const moved = await call(live, 'task_board_manage', { taskId, action: 'move-backlog' })
+    const moved = await call(live, 'task_board_sdv_manage', { taskId, action: 'move-backlog' })
 
     // Then the card reports the backlog column
     expect(moved.ok).toBe(true)
@@ -473,11 +473,11 @@ describe('task_board_manage', () => {
   it('user marking a card done declares completion without a run', async () => {
     // Given a card in the todo column
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the user records work that finished outside the board
-    const moved = await call(live, 'task_board_manage', { taskId, action: 'move-done' })
+    const moved = await call(live, 'task_board_sdv_manage', { taskId, action: 'move-done' })
 
     // Then the card reports the done column and holds no execution record
     expect(moved.ok).toBe(true)
@@ -488,18 +488,18 @@ describe('task_board_manage', () => {
   it('user reporting work finished outside this Host gets a recorded outcome in the run history', async () => {
     // Given a card that was never run here
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the calling agent records the outcome it reached with its own model
-    const recorded = await call(live, 'task_board_manage', {
+    const recorded = await call(live, 'task_board_sdv_manage', {
       taskId, action: 'record-external-outcome', result: 'succeeded', initiatedBy: 'codex', summary: 'shipped it',
     })
 
     // Then the card is done AND the model reads back one recorded execution
     expect(recorded.ok).toBe(true)
     expect((recorded.task as { status: string }).status).toBe('done')
-    const detail = await call(live, 'task_board_get', { taskId })
+    const detail = await call(live, 'task_board_sdv_get', { taskId })
     const executions = (detail.task as { executions: Array<{ result?: string; external?: boolean; initiatedBy?: string; sessionId?: string }> }).executions
     expect(executions).toHaveLength(1)
     expect(executions[0]).toMatchObject({ result: 'succeeded', external: true, initiatedBy: 'codex' })
@@ -509,48 +509,48 @@ describe('task_board_manage', () => {
   it('user reporting an external outcome for a card this Host is running is refused', async () => {
     // Given a card the Host is executing
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
-    await call(live, 'task_board_run', { taskId })
+    await call(live, 'task_board_sdv_run', { taskId })
 
     // When the agent tries to write the terminal verdict over the live run
-    const refused = await call(live, 'task_board_manage', {
+    const refused = await call(live, 'task_board_sdv_manage', {
       taskId, action: 'record-external-outcome', result: 'succeeded', initiatedBy: 'codex',
     })
 
     // Then the Host keeps the card and says why
     expect(refused.ok).toBe(false)
     expect(refused.message).toContain('running task cannot receive an external outcome')
-    expect((await call(live, 'task_board_get', { taskId })).task).toMatchObject({ status: 'running' })
+    expect((await call(live, 'task_board_sdv_get', { taskId })).task).toMatchObject({ status: 'running' })
   })
 
   it('user recording an external outcome without naming who finished it is refused', async () => {
     // Given a card nobody has run
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the agent omits the caller, and then omits the verdict
-    const noCaller = await call(live, 'task_board_manage', { taskId, action: 'record-external-outcome', result: 'succeeded' })
-    const noVerdict = await call(live, 'task_board_manage', { taskId, action: 'record-external-outcome', initiatedBy: 'codex' })
+    const noCaller = await call(live, 'task_board_sdv_manage', { taskId, action: 'record-external-outcome', result: 'succeeded' })
+    const noVerdict = await call(live, 'task_board_sdv_manage', { taskId, action: 'record-external-outcome', initiatedBy: 'codex' })
 
     // Then both are refused with the missing field named, and nothing was written
     expect(noCaller.ok).toBe(false)
     expect(noCaller.message).toContain('initiatedBy')
     expect(noVerdict.ok).toBe(false)
     expect(noVerdict.message).toContain('result')
-    expect((await call(live, 'task_board_get', { taskId })).task).toMatchObject({ status: 'todo' })
+    expect((await call(live, 'task_board_sdv_get', { taskId })).task).toMatchObject({ status: 'todo' })
   })
 
 
   it('user parks a card in the running column and sees it there without a run', async () => {
     // Given a card in the todo column
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the user records work that is under way outside the board
-    const moved = await call(live, 'task_board_manage', { taskId, action: 'move-running' })
+    const moved = await call(live, 'task_board_sdv_manage', { taskId, action: 'move-running' })
 
     // Then the card reports the running column and holds no execution record
     expect(moved.ok).toBe(true)
@@ -559,16 +559,16 @@ describe('task_board_manage', () => {
   })
 })
 
-describe('task_board_schedule', () => {
+describe('task_board_sdv_schedule', () => {
   it('user arming a cron schedule sees the next run, and disarming clears it', async () => {
     // Given a plain card
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the user arms and then disarms a cron schedule
-    const armed = await call(live, 'task_board_schedule', { taskId, enabled: true, cron: '0 9 * * *' })
-    const disarmed = await call(live, 'task_board_schedule', { taskId, enabled: false })
+    const armed = await call(live, 'task_board_sdv_schedule', { taskId, enabled: true, cron: '0 9 * * *' })
+    const disarmed = await call(live, 'task_board_sdv_schedule', { taskId, enabled: false })
 
     // Then the rule carries its expression and next run, and then stops
     const schedule = armed.schedule as { enabled: boolean; cron: string; nextRunAt?: number }
@@ -581,11 +581,11 @@ describe('task_board_schedule', () => {
   it('user arming a rule in an explicit zone sees that zone on the schedule', async () => {
     // Given a plain card
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the user arms a rule pinned to a zone
-    const armed = await call(live, 'task_board_schedule', {
+    const armed = await call(live, 'task_board_sdv_schedule', {
       taskId, enabled: true, cron: '0 9 * * *', timeZone: 'Asia/Shanghai',
     })
 
@@ -600,12 +600,12 @@ describe('task_board_schedule', () => {
   it('user clearing the time zone with an empty string gets the stored zone removed', async () => {
     // Given a card whose rule is pinned to a zone
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
-    await call(live, 'task_board_schedule', { taskId, enabled: true, cron: '0 9 * * *', timeZone: 'Asia/Shanghai' })
+    await call(live, 'task_board_sdv_schedule', { taskId, enabled: true, cron: '0 9 * * *', timeZone: 'Asia/Shanghai' })
 
     // When the model clears it with an empty string
-    const cleared = await call(live, 'task_board_schedule', { taskId, timeZone: '' })
+    const cleared = await call(live, 'task_board_sdv_schedule', { taskId, timeZone: '' })
 
     // Then no zone is stored any more
     expect((cleared.schedule as { timeZone?: string }).timeZone).toBeUndefined()
@@ -614,27 +614,27 @@ describe('task_board_schedule', () => {
   it('user arming a rule with an unusable zone is refused and the rule stays unset', async () => {
     // Given a card
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the model names a zone that cannot resolve
-    const refused = await call(live, 'task_board_schedule', { taskId, enabled: true, cron: '0 9 * * *', timeZone: 'Nowhere/Nope' })
+    const refused = await call(live, 'task_board_sdv_schedule', { taskId, enabled: true, cron: '0 9 * * *', timeZone: 'Nowhere/Nope' })
 
     // Then the action is refused and no rule was written
     expect(refused.ok).toBe(false)
-    const get = await call(live, 'task_board_get', { taskId })
+    const get = await call(live, 'task_board_sdv_get', { taskId })
     expect((get.task as { schedule?: unknown }).schedule).toBeUndefined()
   })
 
   it('user arming a one-shot from the conversation sees its planned instant and budget', async () => {
     // Given a plain card and a future instant
     const live = harness()
-    await call(live, 'task_board_create', { title: 'once' })
+    await call(live, 'task_board_sdv_create', { title: 'once' })
     const taskId = await onlyTaskId(live)
     const at = NOW + 3_600_000
 
     // When the model arms a single planned instant
-    const armed = await call(live, 'task_board_schedule', { taskId, mode: 'once', at, enabled: true })
+    const armed = await call(live, 'task_board_sdv_schedule', { taskId, mode: 'once', at, enabled: true })
 
     // Then the rule is a one-shot: no cron, one run budgeted, armed at the instant
     const schedule = armed.schedule as { enabled: boolean; mode: string; at?: number; cron?: string; runCount: number; nextRunAt?: number }
@@ -648,17 +648,17 @@ describe('task_board_schedule', () => {
   it('user capping a recurring rule from the conversation carries and clears the cap', async () => {
     // Given a plain card
     const live = harness()
-    await call(live, 'task_board_create', { title: 'capped' })
+    await call(live, 'task_board_sdv_create', { title: 'capped' })
     const taskId = await onlyTaskId(live)
 
     // When the model caps the rule and then clears the cap with 0
-    const capped = await call(live, 'task_board_schedule', { taskId, enabled: true, cron: '* * * * *', maxRuns: 2 })
+    const capped = await call(live, 'task_board_sdv_schedule', { taskId, enabled: true, cron: '* * * * *', maxRuns: 2 })
     expect((capped.schedule as { maxRuns?: number }).maxRuns).toBe(2)
-    const cleared = await call(live, 'task_board_schedule', { taskId, maxRuns: 0 })
+    const cleared = await call(live, 'task_board_sdv_schedule', { taskId, maxRuns: 0 })
     expect((cleared.schedule as { maxRuns?: number }).maxRuns).toBeUndefined()
 
     // And a one-shot in the past is refused instead of firing at once
-    const past = await call(live, 'task_board_schedule', { taskId, mode: 'once', at: NOW - 1_000, enabled: true })
+    const past = await call(live, 'task_board_sdv_schedule', { taskId, mode: 'once', at: NOW - 1_000, enabled: true })
     expect(past.ok).toBe(false)
   })
 
@@ -667,7 +667,7 @@ describe('task_board_schedule', () => {
     const live = harness()
 
     // When the user arms a schedule for a card that does not exist
-    const refused = await call(live, 'task_board_schedule', { taskId: 'no-such-task', enabled: true, cron: '0 9 * * *' })
+    const refused = await call(live, 'task_board_sdv_schedule', { taskId: 'no-such-task', enabled: true, cron: '0 9 * * *' })
 
     // Then the refusal names the missing card
     expect(refused.ok).toBe(false)
@@ -680,16 +680,16 @@ describe('inherited permission bindings', () => {
   it('user running a subtask under a confirmed parent is allowed through', async () => {
     // Given a parent the human confirmed at danger-full-access and a subtask under it
     const live = harness({ sessionDefaultPermission: 'read-only' })
-    await call(live, 'task_board_create', { title: 'parent', permission: 'danger-full-access' })
+    await call(live, 'task_board_sdv_create', { title: 'parent', permission: 'danger-full-access' })
     const snapshot = live.host.snapshot()
     const parentId = snapshot.tasks[0]?.id as string
-    await call(live, 'task_board_create', { title: 'child', parentId })
-    const childId = (await call(live, 'task_board_list')).tasks as Array<{ id: string; title: string }>
+    await call(live, 'task_board_sdv_create', { title: 'child', parentId })
+    const childId = (await call(live, 'task_board_sdv_list')).tasks as Array<{ id: string; title: string }>
     const subtaskId = childId.find(task => task.title === 'child')?.id as string
     live.host.apply('human-confirm', { kind: 'confirm-permission', taskId: parentId })
 
     // When the user runs the subtask
-    const run = await call(live, 'task_board_run', { taskId: subtaskId })
+    const run = await call(live, 'task_board_sdv_run', { taskId: subtaskId })
 
     // Then the attached parent binding carries its confirmation to the child
     expect(run.ok).toBe(true)
@@ -698,14 +698,14 @@ describe('inherited permission bindings', () => {
   it('user running a subtask whose inherited parent binding is unconfirmed is refused', async () => {
     // Given an elevated parent that no human has confirmed, and a subtask under it
     const live = harness({ sessionDefaultPermission: 'read-only' })
-    await call(live, 'task_board_create', { title: 'parent', permission: 'danger-full-access' })
+    await call(live, 'task_board_sdv_create', { title: 'parent', permission: 'danger-full-access' })
     const parentId = live.host.snapshot().tasks[0]?.id as string
-    await call(live, 'task_board_create', { title: 'child', parentId })
-    const listed = (await call(live, 'task_board_list')).tasks as Array<{ id: string; title: string }>
+    await call(live, 'task_board_sdv_create', { title: 'child', parentId })
+    const listed = (await call(live, 'task_board_sdv_list')).tasks as Array<{ id: string; title: string }>
     const childId = listed.find(task => task.title === 'child')?.id as string
 
     // When the user runs the subtask
-    const run = await call(live, 'task_board_run', { taskId: childId })
+    const run = await call(live, 'task_board_sdv_run', { taskId: childId })
 
     // Then the inherited binding is gated exactly like a directly pinned one
     expect(run.ok).toBe(false)
@@ -715,16 +715,16 @@ describe('inherited permission bindings', () => {
   it('user detaching a subtask with an inherited binding leaves nothing elevated on it', async () => {
     // Given a confirmed elevated parent and a subtask that never pinned its own permission
     const live = harness({ sessionDefaultPermission: 'read-only' })
-    await call(live, 'task_board_create', { title: 'parent', permission: 'danger-full-access' })
+    await call(live, 'task_board_sdv_create', { title: 'parent', permission: 'danger-full-access' })
     const parentId = live.host.snapshot().tasks[0]?.id as string
-    await call(live, 'task_board_create', { title: 'child', parentId })
-    const listed = (await call(live, 'task_board_list')).tasks as Array<{ id: string; title: string }>
+    await call(live, 'task_board_sdv_create', { title: 'child', parentId })
+    const listed = (await call(live, 'task_board_sdv_list')).tasks as Array<{ id: string; title: string }>
     const childId = listed.find(task => task.title === 'child')?.id as string
     live.host.apply('human-confirm', { kind: 'confirm-permission', taskId: parentId })
 
     // When the agent detaches the subtask
-    await call(live, 'task_board_set_parent', { taskId: childId, parentId: '' })
-    const detail = await call(live, 'task_board_get', { taskId: childId })
+    await call(live, 'task_board_sdv_set_parent', { taskId: childId, parentId: '' })
+    const detail = await call(live, 'task_board_sdv_get', { taskId: childId })
     const task = detail.task as { parentId?: string; permission?: string; permissionConfirmedAt?: number }
 
     // Then the card is a root holding neither the binding nor the confirmation,
@@ -759,13 +759,13 @@ describe('team runs are gone from the tool surface', () => {
     const live = harness()
 
     // When a caller still sends the retired argument
-    const created = await call(live, 'task_board_create', { title: 'root', teamRun: true })
+    const created = await call(live, 'task_board_sdv_create', { title: 'root', teamRun: true })
 
     // Then the card carries no team opt-in, and the tool surface advertises none
     expect(created.ok).toBe(true)
     const task = created.task as { id: string; teamRun?: boolean }
     expect(task.teamRun).toBeUndefined()
-    const run = await call(live, 'task_board_run', { taskId: task.id })
+    const run = await call(live, 'task_board_sdv_run', { taskId: task.id })
     expect(run.ok).toBe(true)
   })
 
@@ -780,23 +780,23 @@ describe('team runs are gone from the tool surface', () => {
       expect(JSON.stringify(definition.parameters ?? {})).not.toContain('teamRun')
       expect(definition.description).not.toContain('Agent Team')
     }
-    const run = live.tools.find(definition => definition.name === 'task_board_run')
+    const run = live.tools.find(definition => definition.name === 'task_board_sdv_run')
     expect(run?.description).toContain('ONE session')
     expect(run?.description).toContain('subagent')
-    const manage = live.tools.find(definition => definition.name === 'task_board_manage')
+    const manage = live.tools.find(definition => definition.name === 'task_board_sdv_manage')
     expect(manage?.description).toContain('backfill every subtask card')
   })
 })
 
-describe('task_board_update', () => {
+describe('task_board_sdv_update', () => {
   it('user editing one field leaves the other fields untouched', async () => {
     // Given a card with content and a pinned model
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root', description: 'keep me', prompt: 'do root', model: 'p/m' })
+    await call(live, 'task_board_sdv_create', { title: 'root', description: 'keep me', prompt: 'do root', model: 'p/m' })
     const taskId = await onlyTaskId(live)
 
     // When the user changes only the title
-    const updated = await call(live, 'task_board_update', { taskId, title: 'renamed' })
+    const updated = await call(live, 'task_board_sdv_update', { taskId, title: 'renamed' })
 
     // Then the title changed and the description, prompt and model survived
     const task = updated.task as { title: string; description: string; prompt: string; model: string }
@@ -809,11 +809,11 @@ describe('task_board_update', () => {
   it('user clearing the pinned permission with an empty value falls back to the session default', async () => {
     // Given a card pinned to a permission
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root', permission: 'workspace-write' })
+    await call(live, 'task_board_sdv_create', { title: 'root', permission: 'workspace-write' })
     const taskId = await onlyTaskId(live)
 
     // When the user clears the field
-    const updated = await call(live, 'task_board_update', { taskId, permission: '' })
+    const updated = await call(live, 'task_board_sdv_update', { taskId, permission: '' })
 
     // Then no permission pin remains
     expect((updated.task as { permission?: string }).permission).toBeUndefined()
@@ -822,11 +822,11 @@ describe('task_board_update', () => {
   it('user submitting an edit with no fields at all gets a refusal', async () => {
     // Given a card
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the user submits an empty patch
-    const refused = await call(live, 'task_board_update', { taskId })
+    const refused = await call(live, 'task_board_sdv_update', { taskId })
 
     // Then nothing is written and the refusal says why
     expect(refused.ok).toBe(false)
@@ -838,12 +838,12 @@ describe('board switched off', () => {
   it('operator switching the board off makes a tool call fail closed', async () => {
     // Given a card on an active board
     const live = harness()
-    await call(live, 'task_board_create', { title: 'root' })
+    await call(live, 'task_board_sdv_create', { title: 'root' })
     const taskId = await onlyTaskId(live)
 
     // When the operator switches the board off and the agent runs the card
     live.host.setConfiguration(false, false)
-    const refused = await call(live, 'task_board_run', { taskId })
+    const refused = await call(live, 'task_board_sdv_run', { taskId })
 
     // Then the Host refuses the work instead of executing it
     expect(refused.ok).toBe(false)
@@ -996,11 +996,11 @@ describe('a card whose run a provider takes over', () => {
     // Given a provider that takes every run over
     const live = harness()
     withProvider(live)
-    await call(live, 'task_board_create', { title: 'remote job', prompt: 'p' })
+    await call(live, 'task_board_sdv_create', { title: 'remote job', prompt: 'p' })
     const taskId = await onlyTaskId(live)
 
     // When the card is run through the board tool
-    const run = await call(live, 'task_board_run', { taskId })
+    const run = await call(live, 'task_board_sdv_run', { taskId })
 
     // Then the handle is lifted to the top level and the note names the next call
     expect(run.ok).toBe(true)
@@ -1013,12 +1013,12 @@ describe('a card whose run a provider takes over', () => {
     // Given a provider that describes its cards
     const live = harness()
     withProvider(live)
-    await call(live, 'task_board_create', { title: 'remote job', prompt: 'p' })
+    await call(live, 'task_board_sdv_create', { title: 'remote job', prompt: 'p' })
     const taskId = await onlyTaskId(live)
 
     // When the card is listed and read
-    const list = await call(live, 'task_board_list')
-    const get = await call(live, 'task_board_get', { taskId })
+    const list = await call(live, 'task_board_sdv_list')
+    const get = await call(live, 'task_board_sdv_get', { taskId })
 
     // Then both carry the remote summary, and a card outside the Host reports no pending permission
     const row = (list.tasks as Array<Record<string, unknown>>)[0]
@@ -1031,15 +1031,15 @@ describe('a card whose run a provider takes over', () => {
     // Given a provider that refuses the launch
     const live = harness()
     withProvider(live, { refuse: true })
-    await call(live, 'task_board_create', { title: 'remote job', prompt: 'p' })
+    await call(live, 'task_board_sdv_create', { title: 'remote job', prompt: 'p' })
     const taskId = await onlyTaskId(live)
 
     // When the card is run
-    const run = await call(live, 'task_board_run', { taskId })
+    const run = await call(live, 'task_board_sdv_run', { taskId })
 
     // Then the refusal carries the stable code and the card did not move
     expect(run).toMatchObject({ ok: false, code: 'run-active', message: 'a run is already in flight' })
-    const get = await call(live, 'task_board_get', { taskId })
+    const get = await call(live, 'task_board_sdv_get', { taskId })
     expect((get.task as Record<string, unknown>).status).toBe('todo')
   })
 })

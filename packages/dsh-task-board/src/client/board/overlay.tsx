@@ -16,7 +16,7 @@
  *   opened it when it closes, Tab cycles inside it, and Escape asks the owner
  *   to close.
  *
- * @module @linxin666/dsh-client-ui-task-board/client/board/overlay
+ * @module @linxin666/dsh-client-ui-task-board-sdv/client/board/overlay
  */
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 

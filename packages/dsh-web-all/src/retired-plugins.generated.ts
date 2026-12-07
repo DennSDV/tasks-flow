@@ -15,6 +15,7 @@
 export const RETIRED_FAMILIES: Readonly<Record<string, string>> = {
   'git-graph': '@linxin666/dsh-client-ui-git-graph',
   'remote-web-ui': '@linxin666/dsh-remote-web-ui',
+  'task-board-github': '@linxin666/dsh-client-ui-task-board-github',
   'update': '@linxin666/dsh-update',
 }
 

@@ -71,7 +71,7 @@ function localeFilesOnDisk(dir) {
 
 test('each package locale directory and exports map agree on one file per language', () => {
   const dirs = packageDirs()
-  assert.ok(dirs.length >= 20, `expected to scan the plugin packages under packages/, found ${dirs.length}`)
+  assert.ok(dirs.length >= 18, `expected to scan the plugin packages under packages/, found ${dirs.length}`)
   for (const dir of dirs) {
     const rel = relOf(dir)
     const manifest = readJson(join(dir, 'package.json'), `${rel}/package.json`)

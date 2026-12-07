@@ -98,7 +98,7 @@ export function usedTokensToday(now: number = Date.now(), path: string = spendLe
     if (!reportedUnmeasurable) {
       reportedUnmeasurable = true
       const detail = error instanceof Error ? error.message : String(error)
-      console.warn(`[dsh-task-board] spend cap cannot be measured from ${path}: ${detail}; runs are not gated until that ledger is readable`)
+      console.warn(`[dsh-task-board-sdv] spend cap cannot be measured from ${path}: ${detail}; runs are not gated until that ledger is readable`)
     }
     return undefined
   }

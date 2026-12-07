@@ -34,7 +34,7 @@ describe('task-board settings card disclosure', () => {
     expect(all).toHaveLength(1)
     expect(all[0]?.textContent).toContain(zh['settings.title'])
     expect(all[0]?.getAttribute('aria-expanded')).toBe('false')
-    expect(container.querySelector('#settings-task-board-enabled')).toBeNull()
+    expect(container.querySelector('#settings-task-board-sdv-enabled')).toBeNull()
   })
 
   it('operator tells the board card apart from its topics by the glyph leading its header', () => {
@@ -86,10 +86,10 @@ describe('task-board settings card disclosure', () => {
     // Then its own controls are editable and show the stored board values, the
     // runtime-behavior fields sit with them, and the sibling topics stayed closed
     expect(header(container, zh['settings.enabledTopic']).getAttribute('aria-expanded')).toBe('true')
-    expect(container.querySelector('#settings-task-board-enabled [aria-pressed="true"]')?.textContent).toBe(zh['settings.on'])
-    expect(container.querySelector('#settings-task-board-announce [aria-pressed="true"]')?.textContent).toBe(zh['settings.inherit'])
-    expect(container.querySelector('#settings-task-board-prevent-idle-sleep [aria-pressed="true"]')?.textContent).toBe(zh['settings.inherit'])
-    expect(container.querySelector('#settings-task-board-subtask-depth')?.textContent).toBe(zh['settings.inherit'])
+    expect(container.querySelector('#settings-task-board-sdv-enabled [aria-pressed="true"]')?.textContent).toBe(zh['settings.on'])
+    expect(container.querySelector('#settings-task-board-sdv-announce [aria-pressed="true"]')?.textContent).toBe(zh['settings.inherit'])
+    expect(container.querySelector('#settings-task-board-sdv-prevent-idle-sleep [aria-pressed="true"]')?.textContent).toBe(zh['settings.inherit'])
+    expect(container.querySelector('#settings-task-board-sdv-subtask-depth')?.textContent).toBe(zh['settings.inherit'])
     expect(header(container, zh['settings.cardDefaultsTitle']).getAttribute('aria-expanded')).toBe('false')
   })
 
@@ -97,7 +97,7 @@ describe('task-board settings card disclosure', () => {
     // Given the expanded settings card with a stored admission width
     const container = render(cardProps(false, '8'))
     act(() => { header(container, zh['settings.title']).click() })
-    expect(container.querySelector('#settings-task-board-run-launch-width')).toBeNull()
+    expect(container.querySelector('#settings-task-board-sdv-run-launch-width')).toBeNull()
 
     // When the operator opens the board topic
     act(() => { header(container, zh['settings.enabledTopic']).click() })
@@ -105,7 +105,7 @@ describe('task-board settings card disclosure', () => {
     // Then the width is editable beside the depth limit, shows the stored value,
     // and explains in one line that waiting members still start (they only
     // start in batches), with the batch reasoning kept on its hover title
-    const width = container.querySelector<HTMLInputElement>('#settings-task-board-run-launch-width')
+    const width = container.querySelector<HTMLInputElement>('#settings-task-board-sdv-run-launch-width')
     expect(width?.type).toBe('text')
     expect(width?.value).toBe('8')
     expect(container.textContent).toContain(zh['settings.runLaunchWidth'])
@@ -113,7 +113,7 @@ describe('task-board settings card disclosure', () => {
     expect(titles(container)).toContain(zh['settings.runLaunchWidthHint'])
     // ...and it sits with the runtime-behavior field beside it, whose own
     // rendered copy is what the operator reads there
-    const pollLabel = container.querySelector<HTMLLabelElement>('label[for="settings-task-board-session-poll"]')
+    const pollLabel = container.querySelector<HTMLLabelElement>('label[for="settings-task-board-sdv-session-poll"]')
     expect(pollLabel?.textContent).toBe(zh['settings.sessionPollSeconds'])
   })
 
@@ -121,20 +121,20 @@ describe('task-board settings card disclosure', () => {
     // Given the expanded settings card with the defaults topic still closed
     const container = render(cardProps())
     act(() => { header(container, zh['settings.title']).click() })
-    expect(container.querySelector('#settings-task-board-card-default-mode')).toBeNull()
+    expect(container.querySelector('#settings-task-board-sdv-card-default-mode')).toBeNull()
 
     // When the operator opens the new-card-defaults topic
     act(() => { header(container, zh['settings.cardDefaultsTitle']).click() })
 
     // Then the four prefills are there, each resting on the choice that applies
     // no default at all, and the sibling topics stayed closed
-    const mode = container.querySelector<HTMLSelectElement>('#settings-task-board-card-default-mode')
+    const mode = container.querySelector<HTMLSelectElement>('#settings-task-board-sdv-card-default-mode')
     expect(mode?.tagName).toBe('SELECT')
     expect([...(mode?.options ?? [])].map(option => option.value)).toEqual([''])
     expect(mode?.options[0]?.textContent).toBe(zh['exec.mode.inherit'])
-    expect(container.querySelector('#settings-task-board-card-default-permission')?.textContent).toBe(zh['exec.permission.default'])
-    expect(container.querySelector('#settings-task-board-card-default-model')?.textContent).toBe(zh['exec.model.default'])
-    expect(container.querySelector('#settings-task-board-card-default-effort')?.textContent).toBe(zh['exec.reasoning.inherit'])
+    expect(container.querySelector('#settings-task-board-sdv-card-default-permission')?.textContent).toBe(zh['exec.permission.default'])
+    expect(container.querySelector('#settings-task-board-sdv-card-default-model')?.textContent).toBe(zh['exec.model.default'])
+    expect(container.querySelector('#settings-task-board-sdv-card-default-effort')?.textContent).toBe(zh['exec.reasoning.inherit'])
     expect(header(container, zh['settings.enabledTopic']).getAttribute('aria-expanded')).toBe('false')
   })
 

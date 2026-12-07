@@ -34,7 +34,7 @@ describe('board responsive css', () => {
   })
 
   it('responds to the board container rather than only the viewport', () => {
-    expect(css).toMatch(/\[data-dsh-taskboard-view\]\s*\{[^}]*container-name:\s*task-board-view/s)
+    expect(css).toMatch(/\[data-dsh-taskboard-sdv-view\]\s*\{[^}]*container-name:\s*task-board-view/s)
     expect(css).toContain('@container task-board-view (max-width: 768px)')
     expect(css).toContain('@container task-board-view (max-width: 720px)')
     expect(css).toContain('@container task-board-view (max-width: 600px)')

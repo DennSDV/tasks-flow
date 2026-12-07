@@ -1,6 +1,6 @@
 /**
  * The task-board announcement is visibility-gated: the guidance names the
- * `task_board_*` tools, so it renders only while at least one of them is
+ * `task_board_sdv_*` tools, so it renders only while at least one of them is
  * reachable. This is the native convention
  * (`@deepseek-ai/dsh-tool-subagent` renders its section through the same
  * `tools.get(name, scope)` read), and it is what keeps a deployment that
@@ -30,7 +30,7 @@ describe('task-board announcement visibility', () => {
 
   it('user whose board tools are reachable reads the announcement', () => {
     // Given the board's tools are on the wire
-    const text = visibleToolText(registryWith(['task_board_list']), TASK_BOARD_TOOL_NAMES, TASK_BOARD_GUIDANCE)
+    const text = visibleToolText(registryWith(['task_board_sdv_list']), TASK_BOARD_TOOL_NAMES, TASK_BOARD_GUIDANCE)
 
     // When it renders
     // Then the guidance is present

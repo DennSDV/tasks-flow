@@ -90,7 +90,7 @@ function settingsForm(initial: Record<string, unknown>) {
   const user: Record<string, unknown> = { ...initial }
   const ops: Op[] = []
   const form = {
-    entryId: 'task-board',
+    entryId: 'task-board-sdv',
     getSnapshot: () => ({
       status: 'ready' as const,
       value: { ...user },
@@ -133,7 +133,7 @@ async function renderCard(options: { stored?: Record<string, unknown>; presets?:
   const controller = new TaskBoardSettingsCardController(target.form as never, async () => false)
   if (options.presets !== undefined) controller.setPresetRoster(options.presets)
   const face = controller.inject()
-  const store = face.hooks.taskBoardSettingsCard
+  const store = face.hooks.taskBoardSdvSettingsCard
   function Bound() {
     const [state, setState] = useState<TaskBoardSettingsCardState>(() => store.getSnapshot())
     useEffect(() => store.subscribe(() => { setState(store.getSnapshot()) }), [])
@@ -141,7 +141,7 @@ async function renderCard(options: { stored?: Record<string, unknown>; presets?:
       t,
       renderSlot: () => undefined,
       dispatch: async () => false,
-      useTaskBoardSettingsCard: (select: (snapshot: TaskBoardSettingsCardState) => unknown) => select(state),
+      useTaskBoardSdvSettingsCard: (select: (snapshot: TaskBoardSettingsCardState) => unknown) => select(state),
       edit: face.edit,
       resetField: face.resetField,
       save: face.save,
@@ -175,10 +175,10 @@ function openDefaultsTopic(container: HTMLElement): void {
   act(() => { header(container, t('settings.cardDefaultsTitle')).click() })
 }
 
-const MODE_FIELD = 'settings-task-board-card-default-mode'
-const PERMISSION_FIELD = 'settings-task-board-card-default-permission'
-const MODEL_FIELD = 'settings-task-board-card-default-model'
-const EFFORT_FIELD = 'settings-task-board-card-default-effort'
+const MODE_FIELD = 'settings-task-board-sdv-card-default-mode'
+const PERMISSION_FIELD = 'settings-task-board-sdv-card-default-permission'
+const MODEL_FIELD = 'settings-task-board-sdv-card-default-model'
+const EFFORT_FIELD = 'settings-task-board-sdv-card-default-effort'
 
 /** One staged field's select as the skin-active branch renders it. */
 function field(container: HTMLElement, id: string): HTMLSelectElement {
@@ -276,7 +276,7 @@ describe('task-board settings: new-card defaults of the create dialog', () => {
     // Then nothing is written and the card reports the draft as blocking, so a
     // value the Host would refuse never reaches the document.
     expect(ops).toEqual([])
-    expect(controller.inject().hooks.taskBoardSettingsCard.getSnapshot().invalid).toBe(true)
+    expect(controller.inject().hooks.taskBoardSdvSettingsCard.getSnapshot().invalid).toBe(true)
   })
 
   it('operator typing a default model that is not a provider/model route sees the save blocked', async () => {
@@ -291,7 +291,7 @@ describe('task-board settings: new-card defaults of the create dialog', () => {
     // Then nothing is written: only a qualified route is a value an execution
     // can pin, and the card says so instead of storing an unresolvable one.
     expect(ops).toEqual([])
-    expect(controller.inject().hooks.taskBoardSettingsCard.getSnapshot().invalid).toBe(true)
+    expect(controller.inject().hooks.taskBoardSdvSettingsCard.getSnapshot().invalid).toBe(true)
   })
 
   it('operator reading the default-preset field sees the deployment roster and a broken preset unselectable', async () => {

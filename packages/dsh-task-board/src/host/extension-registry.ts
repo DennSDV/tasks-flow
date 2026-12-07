@@ -43,7 +43,7 @@ import { isTaskStatus, type TaskRecord, type TaskStatus } from '../core/tasks.ts
 export class TaskBoardExtensionError extends Error {
   readonly code: string
   constructor(code: string, message: string) {
-    super(`task-board extension [${code}]: ${message}`)
+    super(`task-board-sdv extension [${code}]: ${message}`)
     this.name = 'TaskBoardExtensionError'
     this.code = code
   }
@@ -324,13 +324,13 @@ export class TaskBoardExtensionRegistry {
     const existing = this.entries.get(extension.id)
     if (existing !== undefined) {
       if (existing.extension !== extension) {
-        this.logger.warn(`[dsh-task-board] extension "${extension.id}" is already registered; the second registration is ignored`)
+        this.logger.warn(`[dsh-task-board-sdv] extension "${extension.id}" is already registered; the second registration is ignored`)
       }
       return () => { this.unregister(extension.id) }
     }
     if (extension.apiVersion !== TASK_BOARD_API_VERSION) {
       const message = `extension "${extension.id}" declares apiVersion ${String(extension.apiVersion)} but this board serves ${TASK_BOARD_API_VERSION}`
-      this.logger.error('[dsh-task-board] ' + message)
+      this.logger.error('[dsh-task-board-sdv] ' + message)
       throw new TaskBoardExtensionError('api-version-mismatch', message)
     }
     const entry: RegistryEntry = { extension, active: false, subscriptions: emptySubscriptions(), tools: [], launchHandlers: new Set() }
@@ -390,11 +390,11 @@ export class TaskBoardExtensionRegistry {
         try {
           answer = handler(task, context)
         } catch (error) {
-          this.logger.error(`[dsh-task-board] extension "${entry.extension.id}" launch handler failed; the launch proceeds unhandled`, error)
+          this.logger.error(`[dsh-task-board-sdv] extension "${entry.extension.id}" launch handler failed; the launch proceeds unhandled`, error)
           continue
         }
         const decision = launchDecision(answer, (message) => {
-          this.logger.warn(`[dsh-task-board] extension "${entry.extension.id}" launch handler ${message}; the launch proceeds unhandled`)
+          this.logger.warn(`[dsh-task-board-sdv] extension "${entry.extension.id}" launch handler ${message}; the launch proceeds unhandled`)
         })
         if (decision !== undefined) return decision
       }
@@ -424,7 +424,7 @@ export class TaskBoardExtensionRegistry {
         const view = read(entry)
         if (typeof view === 'object' && view !== null && !Array.isArray(view)) result[entry.extension.id] = view
       } catch (error) {
-        this.logger.error(`[dsh-task-board] extension "${entry.extension.id}" description failed`, error)
+        this.logger.error(`[dsh-task-board-sdv] extension "${entry.extension.id}" description failed`, error)
       }
     }
     return Object.keys(result).length === 0 ? undefined : result
@@ -472,7 +472,7 @@ export class TaskBoardExtensionRegistry {
         try {
           callback(payload)
         } catch (error) {
-          this.logger.error(`[dsh-task-board] extension "${entry.extension.id}" ${kind} callback failed`, error)
+          this.logger.error(`[dsh-task-board-sdv] extension "${entry.extension.id}" ${kind} callback failed`, error)
         }
       }
     }
@@ -495,7 +495,7 @@ export class TaskBoardExtensionRegistry {
     try {
       entry.extension.start?.(this.capabilities(entry))
     } catch (error) {
-      this.logger.error(`[dsh-task-board] extension "${entry.extension.id}" start() failed`, error)
+      this.logger.error(`[dsh-task-board-sdv] extension "${entry.extension.id}" start() failed`, error)
     }
     this.syncTools(entry)
   }
@@ -510,7 +510,7 @@ export class TaskBoardExtensionRegistry {
       try {
         entry.extension.stop?.()
       } catch (error) {
-        this.logger.error(`[dsh-task-board] extension "${entry.extension.id}" stop() failed`, error)
+        this.logger.error(`[dsh-task-board-sdv] extension "${entry.extension.id}" stop() failed`, error)
       }
     }
     entry.published = undefined
@@ -544,7 +544,7 @@ export class TaskBoardExtensionRegistry {
         // to a registration the teardown made too late, not a fault of the tool
         // definition; only a real refusal of the definition is reported.
         if (isInactiveContext(error)) return
-        this.logger.error(`[dsh-task-board] extension "${entry.extension.id}" tool "${tool.definition.name}" registration failed`, error)
+        this.logger.error(`[dsh-task-board-sdv] extension "${entry.extension.id}" tool "${tool.definition.name}" registration failed`, error)
       }
     }
   }
@@ -554,7 +554,7 @@ export class TaskBoardExtensionRegistry {
       const dispose = tool.dispose
       tool.dispose = undefined
       if (dispose === undefined) continue
-      try { dispose() } catch (error) { this.logger.error('[dsh-task-board] tool disposer failed', error) }
+      try { dispose() } catch (error) { this.logger.error('[dsh-task-board-sdv] tool disposer failed', error) }
     }
   }
 
@@ -802,7 +802,7 @@ export class TaskBoardExtensionRegistry {
       const dispose = tool.dispose
       tool.dispose = undefined
       if (dispose !== undefined) {
-        try { dispose() } catch (error) { this.logger.error('[dsh-task-board] tool disposer failed', error) }
+        try { dispose() } catch (error) { this.logger.error('[dsh-task-board-sdv] tool disposer failed', error) }
       }
     }
   }

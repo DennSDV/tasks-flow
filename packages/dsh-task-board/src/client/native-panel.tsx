@@ -14,7 +14,7 @@
  * ui-layout / ui-sidebar therefore does not matter, and neither does a shell
  * that cannot serve the seats (the callback simply never runs).
  *
- * @module @linxin666/dsh-client-ui-task-board/client
+ * @module @linxin666/dsh-client-ui-task-board-sdv/client
  */
 import { useMemo } from 'react'
 import type { ReactNode } from 'react'
@@ -69,7 +69,7 @@ export function TaskBoardPanelIcon({ size }: { size: number; active: boolean }):
 /**
  * The main-slot page. The layout mounts it only while the board is the selected
  * panel, so the conversation keeps the center column untouched the rest of the
- * time; the wrapper carries the pinned `data-dsh-taskboard-view` semantic
+ * time; the wrapper carries the pinned `data-dsh-taskboard-sdv-view` semantic
  * anchor (L2 contract, skins) and the container query context the board's
  * responsive rules read.
  * @param props - the framework main-slot share plus this entry's injected face.
@@ -82,7 +82,7 @@ export function TaskBoardPanel({ controller, renderSlot }: {
 }): ReactNode {
   const seats = useMemo(() => seatsFromRenderSlot(renderSlot), [renderSlot])
   return (
-    <div className={css.panel} data-dsh-taskboard-view="" data-dsh-plugin="task-board">
+    <div className={css.panel} data-dsh-taskboard-sdv-view="" data-dsh-plugin="task-board-sdv">
       <TaskBoardSeatsProvider value={seats}>
         <TaskBoard controller={controller} />
       </TaskBoardSeatsProvider>
@@ -128,9 +128,9 @@ export function registerTaskBoardPanel(ctx: ClientContext, controller: BoardCont
     // The board declares the provider child seats here; a provider registers
     // into them and this entry renders them through the injected renderSlot.
     children: {
-      'task-board.detail.section': { kind: 'list', scope: 'root' },
-      'task-board.card.decoration': { kind: 'list', scope: 'root' },
-      'task-board.compose.section': { kind: 'list', scope: 'root' },
+      'task-board-sdv.detail.section': { kind: 'list', scope: 'root' },
+      'task-board-sdv.card.decoration': { kind: 'list', scope: 'root' },
+      'task-board-sdv.compose.section': { kind: 'list', scope: 'root' },
     },
     inject: (): PanelFace => ({ controller }),
   }, TaskBoardPanel as never)))

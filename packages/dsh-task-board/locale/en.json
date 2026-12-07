@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Task Board",
-    "description": "Drag tasks across columns; cron runs them for real."
+    "title": "Task Board SDV",
+    "description": "Drag tasks across columns; cron runs them for real. SDV fork."
   }
 }

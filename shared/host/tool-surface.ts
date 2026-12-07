@@ -31,6 +31,10 @@
 export const PLUGIN_TOOL_SECTION_ORDERS = {
   ssh: 150,
   'task-board': 200,
+  // The SDV fork of the task board: a second board may sit beside the upstream
+  // one in the same profile, and two announcement sections must not share an
+  // order. It keeps its own band right after the upstream board's.
+  'task-board-sdv': 205,
   agents: 220,
 } as const
 

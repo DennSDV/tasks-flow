@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 import { degradedRowOf, ledgerOwnerPid } from '../src/core/degraded-reason.ts'
 import { TASK_BOARD_PACKAGE } from '../src/core/package-name.ts'
 
-const PLUGIN = '@linxin666/dsh-client-ui-task-board'
+const PLUGIN = '@linxin666/dsh-client-ui-task-board-sdv'
 
 describe('degradedRowOf', () => {
   it('operator sees this board row read back with its stage and reason', () => {

@@ -8,7 +8,7 @@
  * row read as one product. Icon-only controls pass a localized `title` and an
  * accessible name at the call site; the glyph itself is always decorative.
  *
- * @module @linxin666/dsh-client-ui-task-board/client/board/icons
+ * @module @linxin666/dsh-client-ui-task-board-sdv/client/board/icons
  */
 import type { ReactNode, ReactElement } from 'react'
 

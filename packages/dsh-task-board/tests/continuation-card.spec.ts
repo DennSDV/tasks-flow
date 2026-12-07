@@ -258,4 +258,4 @@ describe('continuation card: import keeps the freeze snapshot', () => {
 })
 
 // Keep the API prefix import honest (the action protocol stays the only production mutation path).
-expect(TASK_BOARD_API_PREFIX).toBe('/api/task-board')
+expect(TASK_BOARD_API_PREFIX).toBe('/api/task-board-sdv')

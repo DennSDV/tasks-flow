@@ -102,7 +102,7 @@ describe('real cordis fiber shutdown', () => {
           },
           on: () => {},
           provide: (name: string, value: unknown) => {
-            if (name === 'taskBoard') published.push(value as { registerExtension?: (extension: TaskBoardExtension) => () => void })
+            if (name === 'taskBoardSdv') published.push(value as { registerExtension?: (extension: TaskBoardExtension) => () => void })
           },
         }
         apply(shim as never, Config({ enabled: true }))

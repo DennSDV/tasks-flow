@@ -106,11 +106,11 @@ async function mountBoard(config: ReturnType<typeof Config>): Promise<MountedBoa
       volatileListener?.()
     },
     state: async () => {
-      const response = await fetch(`${base}/api/task-board/state`, { headers: { 'sec-fetch-site': 'same-origin' } })
+      const response = await fetch(`${base}/api/task-board-sdv/state`, { headers: { 'sec-fetch-site': 'same-origin' } })
       return await response.json() as BoardState
     },
     action: async (envelope) => {
-      const response = await fetch(`${base}/api/task-board/action`, {
+      const response = await fetch(`${base}/api/task-board-sdv/action`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin' },
         body: JSON.stringify(envelope),

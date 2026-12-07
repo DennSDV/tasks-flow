@@ -17,7 +17,9 @@
 export const FAMILY_NAMESPACES = [
   'dsh-ssh',
   'task-board',
-  'task-board-ssh',
+  // The SDV fork of the task board registers its own family namespace next to
+  // the upstream one, so both boards keep a settings form of their own.
+  'task-board-sdv',
   'pet',
   'skin-background',
   'skin-custom-theme',
@@ -42,11 +44,15 @@ const NAMESPACE_ALIASES: Readonly<Record<string, string | null>> = {
   'dsh-client-ui-task-board': 'task-board',
   'dsh-task-board': 'task-board',
   'task-board': 'task-board',
-  'dsh-client-ui-task-board-ssh': 'task-board-ssh',
-  'dsh-task-board-ssh': 'task-board-ssh',
-  'task-board-ssh': 'task-board-ssh',
-  'web-ui-task-board-ssh': 'task-board-ssh',
-  'ui-task-board-ssh': 'task-board-ssh',
+  // The SDV fork of the task board is a second board with its own settings
+  // namespace; its package name, its standalone row id and its family
+  // namespace all resolve to it, and none of them collides with the upstream
+  // board's entries above.
+  'dsh-client-ui-task-board-sdv': 'task-board-sdv',
+  'dsh-task-board-sdv': 'task-board-sdv',
+  'task-board-sdv': 'task-board-sdv',
+  'ui-task-board-sdv': 'task-board-sdv',
+  'web-ui-task-board-sdv': 'task-board-sdv',
   'remote-web-ui': 'remote-web-ui',
   'dsh-pet': 'pet',
   pet: 'pet',

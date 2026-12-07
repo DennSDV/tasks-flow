@@ -77,7 +77,12 @@ function currentOf(sessions: SessionsControllerFace | undefined): string | undef
 }
 
 /** Stable id shared by the board's sidebar panel row and its main-slot page. */
-export const TASK_BOARD_PANEL_ID = 'task-board'
+/**
+ * Panel id shared by the sidebar row and the main-slot occupant. Panel ids
+ * live in the shell's global panel list, so the SDV fork claims its own id
+ * instead of the upstream board's `task-board`.
+ */
+export const TASK_BOARD_PANEL_ID = 'task-board-sdv'
 
 /**
  * The layout's panel-navigation face. The board no longer owns the center

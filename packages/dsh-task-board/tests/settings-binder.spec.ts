@@ -19,7 +19,7 @@ function depthForm(initial: Record<string, unknown>) {
   const user: Record<string, unknown> = { ...initial }
   const ops: Array<{ op: 'set' | 'unset'; path: string[]; value?: unknown }> = []
   const form = {
-    entryId: 'task-board',
+    entryId: 'task-board-sdv',
     getSnapshot: () => ({
       status: 'ready' as const,
       value: { ...user },
@@ -88,6 +88,21 @@ function context(services: { binder?: unknown; servedNamespaces?: string[] }) {
 }
 
 describe('task-board settings card fields', () => {
+  it('the card publishes a renderer hook key of its own', () => {
+    // Given a card bound to any form
+    const { form } = depthForm({ maxSubtaskDepth: 1 })
+    const controller = new TaskBoardSettingsCardController(form as never, async () => false)
+
+    // When the card injects its face
+    const face = controller.inject()
+
+    // Then the hook key is namespaced: a renderer standard-source hook is a
+    // global name and the renderer rejects a duplicate root hook, so the
+    // upstream card and this one must not publish the same key
+    expect(Object.keys(face.hooks)).toEqual(['taskBoardSdvSettingsCard'])
+    controller.dispose()
+  })
+
   it('user choosing a deeper subtask limit stages the numeric value the Host schema expects', async () => {
     // Given a card bound to a form whose depth already is the default
     const { form, ops } = depthForm({ maxSubtaskDepth: 1 })
@@ -100,7 +115,7 @@ describe('task-board settings card fields', () => {
 
     // Then the Host receives a number and the field settles as overridden
     expect(ops).toEqual([{ op: 'set', path: ['maxSubtaskDepth'], value: 3 }])
-    expect(face.hooks.taskBoardSettingsCard.getSnapshot().maxSubtaskDepth).toEqual({ text: '3', overridden: true, invalid: false })
+    expect(face.hooks.taskBoardSdvSettingsCard.getSnapshot().maxSubtaskDepth).toEqual({ text: '3', overridden: true, invalid: false })
     controller.dispose()
   })
 
@@ -116,7 +131,7 @@ describe('task-board settings card fields', () => {
 
     // Then the user layer entry is dropped instead of writing a value
     expect(ops).toEqual([{ op: 'unset', path: ['maxSubtaskDepth'] }])
-    expect(face.hooks.taskBoardSettingsCard.getSnapshot().maxSubtaskDepth.overridden).toBe(false)
+    expect(face.hooks.taskBoardSdvSettingsCard.getSnapshot().maxSubtaskDepth.overridden).toBe(false)
     controller.dispose()
   })
 })
@@ -126,48 +141,61 @@ describe('task-board settings binding', () => {
     // Given a page that serves the family binder and this package's aggregate row
     const form = fakeForm('resolved')
     const bind = vi.fn(() => form)
-    const { ctx, boundEntryIds } = context({ binder: { bind }, servedNamespaces: ['web-ui-task-board'] })
+    const { ctx, boundEntryIds } = context({ binder: { bind }, servedNamespaces: ['ui-task-board-sdv'] })
 
     // When the card binds its settings form
     const bound = bindSettingsForm(ctx as never)
 
     // Then the family binder answered, resolving the namespace itself, and no entry id was guessed
     expect(bound).toBe(form)
-    expect(bind).toHaveBeenCalledWith({ namespace: 'task-board' })
+    expect(bind).toHaveBeenCalledWith({ namespace: 'task-board-sdv' })
     expect(boundEntryIds).not.toHaveBeenCalled()
   })
 
-  it('user without the family group sees the card bound at this package own aggregate row', () => {
-    // Given a page with no family binder whose mirror serves the aggregate row id
-    const { ctx, boundEntryIds } = context({ servedNamespaces: ['web-ui-task-board', 'web-ui-pet'] })
+  it('user without the family group sees the card bound at this package own row', () => {
+    // Given a page with no family binder whose mirror serves this package's row
+    const { ctx, boundEntryIds } = context({ servedNamespaces: ['ui-task-board-sdv', 'web-ui-pet'] })
 
     // When the card binds its settings form
     bindSettingsForm(ctx as never)
 
-    // Then it binds the row this package's own patch generates, not a sibling's
-    expect(boundEntryIds).toHaveBeenCalledWith('web-ui-task-board')
+    // Then it binds this package's own row, not a sibling's
+    expect(boundEntryIds).toHaveBeenCalledWith('ui-task-board-sdv')
+  })
+
+  it('user beside the upstream board never binds the upstream board row', () => {
+    // Given a page whose mirror serves the upstream board's aggregate row
+    const { ctx, boundEntryIds } = context({ servedNamespaces: ['web-ui-task-board', 'ui-task-board'] })
+
+    // When the card binds its settings form
+    bindSettingsForm(ctx as never)
+
+    // Then the upstream rows are left alone: the fork writes its own namespace
+    expect(boundEntryIds).not.toHaveBeenCalledWith('web-ui-task-board')
+    expect(boundEntryIds).not.toHaveBeenCalledWith('ui-task-board')
+    expect(boundEntryIds).toHaveBeenCalledWith('task-board-sdv')
   })
 
   it('user on a standalone install sees the card bound at the standalone row id', () => {
     // Given a page whose profile carries this package's standalone bundle row
-    const { ctx, boundEntryIds } = context({ servedNamespaces: ['ui-task-board'] })
+    const { ctx, boundEntryIds } = context({ servedNamespaces: ['ui-task-board-sdv'] })
 
     // When the card binds its settings form
     bindSettingsForm(ctx as never)
 
     // Then that row id is the one bound
-    expect(boundEntryIds).toHaveBeenCalledWith('ui-task-board')
+    expect(boundEntryIds).toHaveBeenCalledWith('ui-task-board-sdv')
   })
 
-  it('user on a Host with no answer yet sees the card bind the aggregate row id', () => {
+  it('user on a Host with no answer yet sees the card bind this package own row', () => {
     // Given a page whose describe mirror holds no answer, as at plugin activation
     const { ctx, boundEntryIds } = context({})
 
     // When the card binds its settings form
     bindSettingsForm(ctx as never)
 
-    // Then it binds the row the family aggregate generates, so the form settles with the mirror
-    expect(boundEntryIds).toHaveBeenCalledWith('web-ui-task-board')
+    // Then it binds this package's own row, so the form settles with the mirror
+    expect(boundEntryIds).toHaveBeenCalledWith('ui-task-board-sdv')
   })
 
   it('user of a profile serving none of this package rows sees the card bind its bare namespace', () => {
@@ -178,6 +206,6 @@ describe('task-board settings binding', () => {
     bindSettingsForm(ctx as never)
 
     // Then the namespace itself is addressed, which is the pre-0.1.7 keying shape
-    expect(boundEntryIds).toHaveBeenCalledWith('task-board')
+    expect(boundEntryIds).toHaveBeenCalledWith('task-board-sdv')
   })
 })

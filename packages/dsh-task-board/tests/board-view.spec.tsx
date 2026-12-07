@@ -19,7 +19,7 @@ const roots: Root[] = []
 
 beforeEach(() => {
   // These legacy row/density cases inspect done cards, not source-fold defaults.
-  globalThis.localStorage?.setItem('dsh.taskBoard.sourceGroupFolds.v1', JSON.stringify({ 'done:local': false }))
+  globalThis.localStorage?.setItem('dsh.taskBoard.sdv.sourceGroupFolds.v1', JSON.stringify({ 'done:local': false }))
 })
 
 afterEach(() => {
@@ -28,7 +28,7 @@ afterEach(() => {
   }
   document.body.replaceChildren()
   document.documentElement.removeAttribute('data-dsh-taskboard-active')
-  globalThis.localStorage?.removeItem('dsh.taskBoard.sourceGroupFolds.v1')
+  globalThis.localStorage?.removeItem('dsh.taskBoard.sdv.sourceGroupFolds.v1')
 })
 
 function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
@@ -78,9 +78,9 @@ describe('TaskBoard L2 semantic attributes (#506)', () => {
     roots.push(root)
     await act(async () => { root.render(<TaskBoard controller={fakeController()} />) })
 
-    const board = container.querySelector('[data-dsh-taskboard-board]')
+    const board = container.querySelector('[data-dsh-taskboard-sdv-board]')
     expect(board).not.toBeNull()
-    expect(board!.getAttribute('data-dsh-plugin')).toBe('task-board')
+    expect(board!.getAttribute('data-dsh-plugin')).toBe('task-board-sdv')
     expect(board!.querySelector('button[data-dsh-center-view-back]')).not.toBeNull()
 
     const columns = container.querySelectorAll('section[data-status]')
@@ -307,10 +307,10 @@ describe('TaskBoard panel page lifecycle & interaction (#506, #1233)', () => {
     // lays out against the center column instead of the viewport.
     await act(async () => { root.render(<TaskBoardPanel controller={fakeController()} />) })
 
-    const view = container.querySelector('[data-dsh-taskboard-view]')
+    const view = container.querySelector('[data-dsh-taskboard-sdv-view]')
     expect(view).not.toBeNull()
-    expect(view!.getAttribute('data-dsh-plugin')).toBe('task-board')
-    expect(view!.querySelector('[data-dsh-taskboard-board]')).not.toBeNull()
+    expect(view!.getAttribute('data-dsh-plugin')).toBe('task-board-sdv')
+    expect(view!.querySelector('[data-dsh-taskboard-sdv-board]')).not.toBeNull()
   })
 
   it('clicking the back button calls controller.closeBoard() (#1233)', async () => {
@@ -337,7 +337,7 @@ describe('TaskBoard settled-column density and recency groups', () => {
 
   it('operator sees a long done column compact, grouped, with the oldest group folded until expanded', async () => {
     // Given 31 done cards: one settled now and thirty settled a month ago, and no saved density
-    globalThis.localStorage?.removeItem('dsh.taskBoard.compactColumns.v1')
+    globalThis.localStorage?.removeItem('dsh.taskBoard.sdv.compactColumns.v1')
     const now = Date.now()
     const old = now - 30 * 24 * 60 * 60 * 1000
     const tasks = [
@@ -366,7 +366,7 @@ describe('TaskBoard settled-column density and recency groups', () => {
     // Then every card renders full-size and the choice is stored
     expect(cards()).toHaveLength(31)
     expect(cards().every(card => card.getAttribute('data-compact') === null)).toBe(true)
-    expect(globalThis.localStorage?.getItem('dsh.taskBoard.compactColumns.v1')).toBe('[]')
+    expect(globalThis.localStorage?.getItem('dsh.taskBoard.sdv.compactColumns.v1')).toBe('[]')
   })
 })
 
@@ -379,7 +379,7 @@ describe('TaskBoard card rows, density switches and column rails', () => {
   it('operator sees the same card rows in every column, whether a card idles, runs or has settled', async () => {
     // Given every column at full density and a board whose cards are idle,
     // running, succeeded and failed
-    globalThis.localStorage?.setItem('dsh.taskBoard.compactColumns.v1', '[]')
+    globalThis.localStorage?.setItem('dsh.taskBoard.sdv.compactColumns.v1', '[]')
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)

@@ -68,14 +68,14 @@ function remoteView(views: Record<string, Record<string, unknown>> | undefined):
 
 /** Registered tool names, in registration order. */
 export const TASK_BOARD_TOOL_NAMES = [
-  'task_board_list',
-  'task_board_get',
-  'task_board_create',
-  'task_board_update',
-  'task_board_set_parent',
-  'task_board_run',
-  'task_board_manage',
-  'task_board_schedule',
+  'task_board_sdv_list',
+  'task_board_sdv_get',
+  'task_board_sdv_create',
+  'task_board_sdv_update',
+  'task_board_sdv_set_parent',
+  'task_board_sdv_run',
+  'task_board_sdv_manage',
+  'task_board_sdv_schedule',
 ] as const
 
 /** Unconstrained JSON value the tools return (their output schema is the JSON node). */
@@ -174,7 +174,7 @@ function executionView(execution: ExecutionRecord): Record<string, unknown> {
 /**
  * One compact task row for the model: identity, column, lineage, execution
  * targets, schedule, and the latest run. The prompt body rides only
- * task_board_get, so a fifty-task list stays readable.
+ * task_board_sdv_get, so a fifty-task list stays readable.
  */
 function taskSummary(
   task: TaskRecord,
@@ -275,7 +275,7 @@ function liftHandle(handle: Record<string, unknown>): Record<string, unknown> {
   return lifted
 }
 
-/** Board summary attached to task_board_list. */
+/** Board summary attached to task_board_sdv_list. */
 function boardView(snapshot: TaskBoardSnapshot, maxSubtaskDepth: number): Record<string, unknown> {
   const counts = { backlog: 0, todo: 0, running: 0, done: 0, failed: 0, archived: 0 }
   for (const task of snapshot.tasks) {
@@ -314,7 +314,7 @@ export function buildTaskBoardTools(host: TaskBoardToolHost): ToolDefinition[] {
 
 function buildSetParentTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
-    name: 'task_board_set_parent',
+    name: 'task_board_sdv_set_parent',
     description: [
       'Attach an existing task under a parent (making it a subtask) or detach it back to the root board by setting its parentId.',
       'Pass an empty parentId to detach.',
@@ -345,14 +345,14 @@ function buildSetParentTool(host: TaskBoardToolHost): ToolDefinition {
 
 function buildRunTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
-    name: 'task_board_run',
+    name: 'task_board_sdv_run',
     description: [
       'Run a task on the board now, or re-run a settled one.',
       'Running a card opens ONE session for that card: no session is opened for its subtasks, and the card agent dispatches them itself with subagent. A card whose subtasks are still unfinished runs under the liangshen agent preset and is told which cards to pick up.',
       'Clicking a subtask runs that subtask as its own root, again without opening anything for its descendants.',
       'A card whose effective permission is above the deployment session default is refused with confirmation-required until a HUMAN confirms the binding in the board UI; this tool cannot confirm it.',
       'A card whose run a provider takes over (for example a card pinned to a remote host) answers with that run handle at the top level - executionId, runId, logPath, target, estimatedDurationMs - and a note naming the call that blocks until it settles; a second run request against a card that already has a run in flight is refused with a stable code instead of overwriting it.',
-      'Executions consume real API quota. Sessions are created asynchronously, so read their ids and outcomes back with task_board_get.',
+      'Executions consume real API quota. Sessions are created asynchronously, so read their ids and outcomes back with task_board_sdv_get.',
     ].join(' '),
     parameters: {
       taskId: { type: 'string', required: true, description: 'The task to run; only this card gets a session, its unfinished subtasks are dispatched by that session own agent.' },
@@ -389,7 +389,7 @@ function buildRunTool(host: TaskBoardToolHost): ToolDefinition {
           started,
           ...(handle === undefined ? {} : { run: handle, ...liftHandle(handle) }),
           ...(root === undefined ? {} : { task: taskSummary(root, snapshot.tasks, snapshot.sessionDefaultPermission, host) }),
-          note: waitHint ?? 'Executions run asynchronously; call task_board_get to read session ids and the settled outcome.',
+          note: waitHint ?? 'Executions run asynchronously; call task_board_sdv_get to read session ids and the settled outcome.',
         })
       } catch (error) {
         const message = messageOf(error)
@@ -404,11 +404,11 @@ function buildRunTool(host: TaskBoardToolHost): ToolDefinition {
 
 function buildManageTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
-    name: 'task_board_manage',
+    name: 'task_board_sdv_manage',
     description: [
       'Move, archive, restore, delete, or settle one task board card.',
       'move-backlog, move-todo, move-running, move-done and move-failed are the manual column moves and cover every column; a card the runner is executing (one with an open execution) cannot be moved.',
-      'A manual move writes the card column only and never fabricates an execution record, so the card reports a declaration rather than evidence of a run: done/failed declare work finished (or failed) outside a Host-run execution — human work, an external system, a decision made elsewhere — and running says the work is under way without a tracked session. Use task_board_run when the work should actually run in a session here.',
+      'A manual move writes the card column only and never fabricates an execution record, so the card reports a declaration rather than evidence of a run: done/failed declare work finished (or failed) outside a Host-run execution — human work, an external system, a decision made elsewhere — and running says the work is under way without a tracked session. Use task_board_sdv_run when the work should actually run in a session here.',
       'record-external-outcome is the record-backed version of move-done and move-failed: use it when YOU, or another agent outside this Host, actually finished or failed the card with your own model, so the terminal column and the run history both derive from one execution record. It takes result (succeeded or failed) and initiatedBy (who completed it, for example your own agent name) plus an optional summary, and it is refused while the card still has an open execution: the Host stays the only authority over a run it is executing. It cannot record running or cancelled — those remain Host-only. A parent card that dispatched its subtasks uses it once, at the end, to backfill every subtask card with the conclusion it reached; the Host records an inherited verdict on a subtask the parent never wrote back, so the write-back is what keeps each subtask conclusion its own.',
       'settle force-closes the open execution of a card the board can no longer observe (a stuck running card) and records it cancelled with the caller as the reason, so the card returns to the todo column and can be run again.',
       'archive takes the whole subtask tree off the board and is refused while any member has an unsettled execution; restore brings the task, its ancestors and its subtree back; delete removes one card and is refused while it still has subtasks (detach or delete them first) or while it runs.',
@@ -466,7 +466,7 @@ function buildManageTool(host: TaskBoardToolHost): ToolDefinition {
             ok: true,
             action: args.action,
             ...(task === undefined ? {} : { task: taskSummary(task, snapshot.tasks, snapshot.sessionDefaultPermission, host) }),
-            note: 'The outcome is recorded as its own execution, so the terminal column and the run history agree. Read it back with task_board_get.',
+            note: 'The outcome is recorded as its own execution, so the terminal column and the run history agree. Read it back with task_board_sdv_get.',
           })
         } catch (error) {
           return refused('refused', messageOf(error))
@@ -503,11 +503,11 @@ function buildManageTool(host: TaskBoardToolHost): ToolDefinition {
 
 function buildScheduleTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
-    name: 'task_board_schedule',
+    name: 'task_board_sdv_schedule',
     description: [
       'Arm, change, or disarm a task scheduled runs. Two kinds of plan exist: a recurring 5-field cron rule (day-of-month and day-of-week follow Vixie semantics: both restricted means OR, otherwise AND), and a one-shot that runs once at a future instant.',
       'For a one-shot pass mode "once" with at (the planned instant, ms since epoch UTC). For a recurring rule pass mode "cron" (or omit mode) with a cron expression, optionally capped by maxRuns (a positive whole number of scheduled executions; omit for unlimited, pass 0 to clear a cap).',
-      'The wall clock is read in the rule stored IANA time zone; omit timeZone to use the Host zone reported by task_board_list/task_board_get. DST gaps are skipped and an ambiguous fall-back time fires once, at the earlier instant.',
+      'The wall clock is read in the rule stored IANA time zone; omit timeZone to use the Host zone reported by task_board_sdv_list/task_board_sdv_get. DST gaps are skipped and an ambiguous fall-back time fires once, at the earlier instant.',
       'A due scheduled task runs exactly what a manual run of that card does: one session for the card, never one per subtask.',
       'The scheduler counts executions it actually starts; once a rule reaches its run budget it stops itself in the ledger, and a manual run never consumes the budget. A schedule whose tree contains an unconfirmed above-default permission is refused and does not consume the budget; the reason is reported in the list board summary as schedulerError.',
       'Missed occurrences during Host downtime are skipped, never queued (a one-shot whose instant passed while the Host was down is stopped as missed); a task that is already running skips its occurrence without consuming the budget.',
@@ -565,12 +565,12 @@ function buildScheduleTool(host: TaskBoardToolHost): ToolDefinition {
 
 function buildListTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
-    name: 'task_board_list',
+    name: 'task_board_sdv_list',
     description: [
       'List tasks on the DSH task board (the Host-authoritative ledger behind the Web GUI task board).',
       'Filters: status column, parentId (direct subtasks), rootsOnly, tag, free-text query, and archived inclusion.',
       'Returns each task id, title, column, parent/subtask link, execution targets, schedule and latest run outcome (a card a provider runs remotely also carries a `remote` summary: host, agent, mode, whether a follow-up is possible), plus the board summary (revision, time zone, subtask depth limit, session-default permission).',
-      'Use task_board_get for one task in full, task_board_create to add work, and task_board_run to execute it.',
+      'Use task_board_sdv_get for one task in full, task_board_sdv_create to add work, and task_board_sdv_run to execute it.',
     ].join(' '),
     parameters: {
       status: { type: 'string', enum: ['backlog', 'todo', 'running', 'done', 'failed'], description: 'Only cards in this column.' },
@@ -612,14 +612,14 @@ function buildListTool(host: TaskBoardToolHost): ToolDefinition {
 
 function buildGetTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
-    name: 'task_board_get',
+    name: 'task_board_sdv_get',
     description: [
       'Read one task board card in full: prompt, description, labels, column, parent link, direct subtasks, execution targets, schedule, permission gate state, and the last ten execution attempts with their session ids and outcomes.',
       'Use it before running or editing a card, after a run to read the settled outcome, and to read each subtask card before dispatching it with subagent.',
       'A card written before team runs were retired may still report teamRun: true; the field is history and never changes how the Host runs the card.',
     ].join(' '),
     parameters: {
-      taskId: { type: 'string', required: true, description: 'Task id, as reported by task_board_list or task_board_create.' },
+      taskId: { type: 'string', required: true, description: 'Task id, as reported by task_board_sdv_list or task_board_sdv_create.' },
     },
     output: { schema: { type: 'json' }, render: renderJson },
     isConcurrencySafe: () => true,
@@ -634,12 +634,12 @@ function buildGetTool(host: TaskBoardToolHost): ToolDefinition {
 
 function buildCreateTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
-    name: 'task_board_create',
+    name: 'task_board_sdv_create',
     description: [
       'Create a task on the DSH task board, or a subtask by passing parentId.',
       'A subtask inherits every execution target it does not override (workspace, agent preset, permission, model, reasoning effort) from its parent, and inherits the parent human permission confirmation together with an inherited binding.',
       'The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper.',
-      'The task lands in the todo column and does NOT run; call task_board_run to execute it.',
+      'The task lands in the todo column and does NOT run; call task_board_sdv_run to execute it.',
     ].join(' '),
     parameters: {
       title: { type: 'string', required: true, description: 'Short display title (one line).' },
@@ -726,7 +726,7 @@ function buildCreateTool(host: TaskBoardToolHost): ToolDefinition {
 
 function buildUpdateTool(host: TaskBoardToolHost): ToolDefinition {
   return defineTool({
-    name: 'task_board_update',
+    name: 'task_board_sdv_update',
     description: [
       'Edit a task board card: title, description, prompt, labels, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse).',
       'Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels.',

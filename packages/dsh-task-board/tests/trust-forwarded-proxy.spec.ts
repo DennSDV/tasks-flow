@@ -137,7 +137,7 @@ describe('task-board forwarded-proxy switch', () => {
     const board = await startBoard({ trustForwardedProxy: () => false })
     try {
       // When the operator's proxy forwards a browser request onto the loopback upstream
-      const status = await stateStatus(`${board.base}/api/task-board/state`, { ...FORWARDED, ...BROWSER })
+      const status = await stateStatus(`${board.base}/api/task-board-sdv/state`, { ...FORWARDED, ...BROWSER })
       // Then the #1906 fence still refuses it
       expect(status).toBe(403)
     } finally {
@@ -150,10 +150,10 @@ describe('task-board forwarded-proxy switch', () => {
     const board = await startBoard({ trustForwardedProxy: () => true })
     try {
       // When the operator's proxy forwards a browser request onto the loopback upstream
-      const forwarded = await stateStatus(`${board.base}/api/task-board/state`, { ...FORWARDED, ...BROWSER })
+      const forwarded = await stateStatus(`${board.base}/api/task-board-sdv/state`, { ...FORWARDED, ...BROWSER })
       // Then the fence admits it, while a direct local request stays admitted too
       expect(forwarded).toBe(200)
-      expect(await stateStatus(`${board.base}/api/task-board/state`, { ...BROWSER })).toBe(200)
+      expect(await stateStatus(`${board.base}/api/task-board-sdv/state`, { ...BROWSER })).toBe(200)
     } finally {
       await board.close()
     }
@@ -164,7 +164,7 @@ describe('task-board forwarded-proxy switch', () => {
     const board = await startBoard({ trustForwardedProxy: () => true }, '203.0.113.7')
     try {
       // When that request asks for the board state
-      const status = await stateStatus(`${board.base}/api/task-board/state`, { ...FORWARDED, ...BROWSER })
+      const status = await stateStatus(`${board.base}/api/task-board-sdv/state`, { ...FORWARDED, ...BROWSER })
       // Then the switch grants nothing: a request relayed from elsewhere never becomes local
       expect(status).toBe(403)
     } finally {
@@ -177,8 +177,8 @@ describe('task-board forwarded-proxy switch', () => {
     const board = await startBoard({ trustForwardedProxy: () => true })
     try {
       // When it asks for the board state
-      const bare = await stateStatus(`${board.base}/api/task-board/state`, { ...FORWARDED })
-      const cookieOnly = await stateStatus(`${board.base}/api/task-board/state`, { ...FORWARDED, cookie: 'theme=dark' })
+      const bare = await stateStatus(`${board.base}/api/task-board-sdv/state`, { ...FORWARDED })
+      const cookieOnly = await stateStatus(`${board.base}/api/task-board-sdv/state`, { ...FORWARDED, cookie: 'theme=dark' })
       // Then both are refused: the browser same-origin marker is required on top of any trust
       expect(bare).toBe(403)
       expect(cookieOnly).toBe(403)
@@ -193,7 +193,7 @@ describe('task-board forwarded-proxy switch', () => {
     try {
       // When the browser labels it cross-site (it carries an Origin, so the
       // marker alone would pass) and it asks the board to mutate
-      const status = await stateStatus(`${board.base}/api/task-board/state`, {
+      const status = await stateStatus(`${board.base}/api/task-board-sdv/state`, {
         ...FORWARDED,
         origin: 'https://evil.example.test',
         'sec-fetch-site': 'cross-site',
@@ -210,7 +210,7 @@ describe('task-board forwarded-proxy switch', () => {
     // Given a switch the fence reads per request, currently off
     let trusted = false
     const board = await startBoard({ trustForwardedProxy: () => trusted })
-    const url = `${board.base}/api/task-board/state`
+    const url = `${board.base}/api/task-board-sdv/state`
     try {
       // When the operator saves the setting and the next request arrives
       expect(await stateStatus(url, { ...FORWARDED, ...BROWSER })).toBe(403)

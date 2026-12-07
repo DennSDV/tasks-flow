@@ -2,8 +2,15 @@
  * Legacy v1 browser persistence and the store seam used by pure client tests.
  *
  * Production v2 state is Host-authoritative. This backend is retained only to
- * read `dsh.taskBoard.v1` for one-time import; the old value is never removed,
- * so it remains a read-only rollback copy after migration.
+ * read this fork's own `dsh.taskBoard.sdv.v1` document for one-time import; the
+ * value is never removed, so it remains a read-only rollback copy after
+ * migration.
+ *
+ * The upstream board's key (`dsh.taskBoard.v1`) is NOT read and NOT written
+ * here: localStorage is one namespace per browser origin, so a shared key
+ * would make the two boards read and overwrite each other's task document in
+ * the same page, and the one-time import would carry the upstream board's
+ * cards into this fork's ledger (and the other way round).
  *
  * The seam keeps the backend swappable (e.g. an IndexedDB or a host-file
  * channel later); tests run against the in-memory backend and a jsdom
@@ -37,8 +44,15 @@ export interface TaskStore {
   subscribeExternal?(listener: () => void): () => void
 }
 
-/** Storage key for the task ledger document. */
-export const DEFAULT_STORAGE_KEY = 'dsh.taskBoard.v1'
+/**
+ * Storage key for the task ledger document.
+ *
+ * The fork owns this key outright. The upstream board's `dsh.taskBoard.v1`
+ * belongs to the upstream board and stays untouched: one browser origin, one
+ * localStorage namespace, two boards — a shared key would make them overwrite
+ * each other's task list and import each other's cards.
+ */
+export const DEFAULT_STORAGE_KEY = 'dsh.taskBoard.sdv.v1'
 
 /** Structural shape of the storage event fired in sibling tabs (DOM-free). */
 export interface StorageChangeEvent {
@@ -243,11 +257,11 @@ export function parseLedger(raw: string | null): TaskRecord[] {
   try {
     parsed = JSON.parse(raw)
   } catch (error) {
-    console.error('[dsh-task-board] persisted task ledger is not valid JSON; starting empty', error)
+    console.error('[dsh-task-board-sdv] persisted task ledger is not valid JSON; starting empty', error)
     return []
   }
   if (!Array.isArray(parsed)) {
-    console.error('[dsh-task-board] persisted task ledger is not an array; starting empty')
+    console.error('[dsh-task-board-sdv] persisted task ledger is not an array; starting empty')
     return []
   }
   const tasks: TaskRecord[] = []
@@ -256,7 +270,7 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     // todo instead of dropping the row); the schedule is repaired field by
     // field; every other field must be valid.
     if (!isTaskRecordShape(row)) {
-      console.warn('[dsh-task-board] dropping invalid task row from persisted ledger', row)
+      console.warn('[dsh-task-board-sdv] dropping invalid task row from persisted ledger', row)
       continue
     }
     // Always (re)assign the schedule: a repair that returns undefined must
@@ -339,7 +353,7 @@ export class LocalStorageTaskStore implements TaskStore {
     } catch (error) {
       // Storage read failures (private mode, quota) degrade to an empty ledger,
       // never break the board.
-      console.error('[dsh-task-board] task ledger read failed; starting empty', error)
+      console.error('[dsh-task-board-sdv] task ledger read failed; starting empty', error)
       return []
     }
   }
@@ -350,7 +364,7 @@ export class LocalStorageTaskStore implements TaskStore {
       this.storage.setItem(this.key, JSON.stringify(tasks))
     } catch (error) {
       // Write failures only skip persistence; in-memory state stays live.
-      console.error('[dsh-task-board] task ledger write failed (persistence skipped)', error)
+      console.error('[dsh-task-board-sdv] task ledger write failed (persistence skipped)', error)
     }
   }
 
@@ -359,7 +373,7 @@ export class LocalStorageTaskStore implements TaskStore {
     try {
       this.storage.removeItem(this.key)
     } catch (error) {
-      console.error('[dsh-task-board] task ledger clear failed', error)
+      console.error('[dsh-task-board-sdv] task ledger clear failed', error)
     }
   }
 

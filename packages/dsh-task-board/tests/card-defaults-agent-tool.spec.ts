@@ -1,5 +1,5 @@
 /**
- * The board's own agent tool and the new-card defaults: `task_board_create` is
+ * The board's own agent tool and the new-card defaults: `task_board_sdv_create` is
  * the caller that opts in, so a card a model creates from a conversation starts
  * from the same configured targets the GUI dialog offers — while a tool call
  * that passes its own values still keeps them.
@@ -71,7 +71,7 @@ describe('the agent create tool and the new-card defaults', () => {
     const live = harness({ mode: 'preset-team', permission: 'workspace-write', model: 'acme/reasoner', reasoningEffort: 'high' })
 
     // When the model creates a card without naming any execution target
-    const result = await call(live.tools, 'task_board_create', { title: 'From a conversation' })
+    const result = await call(live.tools, 'task_board_sdv_create', { title: 'From a conversation' })
 
     // Then the card starts from all four configured defaults
     expect(createdCard(result)).toMatchObject({
@@ -87,7 +87,7 @@ describe('the agent create tool and the new-card defaults', () => {
     const live = harness({ mode: 'preset-team', permission: 'workspace-write', model: 'acme/reasoner', reasoningEffort: 'high' })
 
     // When the model names its own preset, binding and model
-    const result = await call(live.tools, 'task_board_create', {
+    const result = await call(live.tools, 'task_board_sdv_create', {
       title: 'Pinned by the model',
       mode: 'preset-mine',
       permission: 'read-only',
@@ -103,10 +103,10 @@ describe('the agent create tool and the new-card defaults', () => {
   it('user asking a model to create a subtask sees the parent binding left out of it', async () => {
     // Given a parent pinned above the session baseline and a board with a default binding
     const live = harness({ permission: 'workspace-write' })
-    const parent = await call(live.tools, 'task_board_create', { title: 'Parent', permission: 'danger-full-access' })
+    const parent = await call(live.tools, 'task_board_sdv_create', { title: 'Parent', permission: 'danger-full-access' })
 
     // When the model creates a subtask of it without naming a binding
-    const result = await call(live.tools, 'task_board_create', { title: 'Child', parentId: createdCard(parent).id })
+    const result = await call(live.tools, 'task_board_sdv_create', { title: 'Child', parentId: createdCard(parent).id })
 
     // Then the subtask takes the configured default, never the parent's binding
     expect(createdCard(result).permission).toBe('workspace-write')
@@ -117,7 +117,7 @@ describe('the agent create tool and the new-card defaults', () => {
     const live = harness({})
 
     // When the model creates a card without naming any execution target
-    const task = createdCard(await call(live.tools, 'task_board_create', { title: 'Plain' }))
+    const task = createdCard(await call(live.tools, 'task_board_sdv_create', { title: 'Plain' }))
 
     // Then the card pins nothing, exactly as it did before the settings existed
     expect(['mode', 'permission', 'model', 'reasoningEffort'].filter(key => key in task)).toEqual([])

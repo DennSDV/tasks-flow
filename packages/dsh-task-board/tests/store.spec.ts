@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 const NOW = 1_700_000_000_000
 import {
-  InMemoryTaskStore, LocalStorageTaskStore, isTaskRecord, parseLedger,
+  DEFAULT_STORAGE_KEY, InMemoryTaskStore, LocalStorageTaskStore, isTaskRecord, parseLedger,
   type StorageChangeEvent, type StorageEvents,
 } from '../src/core/store.ts'
 import { createTask, withSchedule } from '../src/core/tasks.ts'
@@ -36,6 +36,14 @@ function sampleLedger() {
 }
 
 describe('LocalStorageTaskStore', () => {
+  it('owns a browser-storage key of its own (never the upstream board key)', () => {
+    // One browser origin, one localStorage namespace: a shared key would make
+    // the two boards overwrite each other's task document and import each
+    // other's cards into their own ledgers.
+    expect(DEFAULT_STORAGE_KEY).not.toBe('dsh.taskBoard.v1')
+    expect(DEFAULT_STORAGE_KEY).toBe('dsh.taskBoard.sdv.v1')
+  })
+
   it('round-trips a ledger through storage', () => {
     const storage = new FakeStorage()
     const store = new LocalStorageTaskStore('k', storage)
@@ -46,9 +54,9 @@ describe('LocalStorageTaskStore', () => {
 
   it('persists under the configured key with a JSON document', () => {
     const storage = new FakeStorage()
-    const store = new LocalStorageTaskStore('dsh.taskBoard.v1', storage)
+    const store = new LocalStorageTaskStore('dsh.taskBoard.sdv.v1', storage)
     store.save(sampleLedger())
-    expect(storage.getItem('dsh.taskBoard.v1')).toBe(JSON.stringify(sampleLedger()))
+    expect(storage.getItem('dsh.taskBoard.sdv.v1')).toBe(JSON.stringify(sampleLedger()))
   })
 
   it('clears the document on clear()', () => {
@@ -96,12 +104,12 @@ describe('LocalStorageTaskStore.subscribeExternal', () => {
   it('notifies only for its own key (or a full storage clear)', () => {
     const storage = new FakeStorage()
     const events = new FakeEvents()
-    const store = new LocalStorageTaskStore('dsh.taskBoard.v1', storage, events)
+    const store = new LocalStorageTaskStore('dsh.taskBoard.sdv.v1', storage, events)
     const listener = vi.fn()
     store.subscribeExternal(listener)
     events.fire('some.other.key')
     expect(listener).not.toHaveBeenCalled()
-    events.fire('dsh.taskBoard.v1')
+    events.fire('dsh.taskBoard.sdv.v1')
     expect(listener).toHaveBeenCalledTimes(1)
     // A null key means the whole storage was cleared by another tab.
     events.fire(null)

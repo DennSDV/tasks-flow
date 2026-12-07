@@ -403,8 +403,8 @@ describe('the trigger a launch handler receives', () => {
     // Given a board whose provider records the trigger of every launch
     const { host, recorded } = boardWithHandler()
     seedCard(host)
-    const tool = buildTaskBoardTools(host).find(candidate => candidate.name === 'task_board_run')
-    if (tool === undefined) throw new Error('task_board_run is not registered')
+    const tool = buildTaskBoardTools(host).find(candidate => candidate.name === 'task_board_sdv_run')
+    if (tool === undefined) throw new Error('task_board_sdv_run is not registered')
 
     // When an agent session runs the card through the tool
     await tool.execute({ taskId: 'card' }, { agent: { session: { id: 'session-agent' } } } as never)
@@ -436,7 +436,7 @@ describe('a provider whose handler fails', () => {
     expect(creates).toHaveLength(1)
     expect(prompts).toEqual([{ sessionId: 'session-1', text: UNTOUCHED_PROMPT, mode: 'queue' }])
     expect(log.errors).toEqual([
-      '[dsh-task-board] extension "worker" launch handler failed; the launch proceeds unhandled',
+      '[dsh-task-board-sdv] extension "worker" launch handler failed; the launch proceeds unhandled',
     ])
     host.dispose()
   })

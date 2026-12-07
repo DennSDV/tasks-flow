@@ -86,7 +86,7 @@ function cardProps(trustForwardedProxy = ''): TaskBoardSettingsCardProps {
     t: (key: string) => (zh as Record<string, string>)[key] ?? key,
     renderSlot: () => undefined,
     dispatch: async () => false,
-    useTaskBoardSettingsCard: (select: (snapshot: TaskBoardSettingsCardState) => unknown) => select(state),
+    useTaskBoardSdvSettingsCard: (select: (snapshot: TaskBoardSettingsCardState) => unknown) => select(state),
     edit: () => {},
     resetField: () => {},
     save: () => {},
@@ -129,7 +129,7 @@ function settingsForm(initial: Record<string, unknown>) {
   const user: Record<string, unknown> = { ...initial }
   const ops: Op[] = []
   const form = {
-    entryId: 'task-board',
+    entryId: 'task-board-sdv',
     getSnapshot: () => ({
       status: 'ready' as const,
       value: { ...user },
@@ -173,7 +173,7 @@ describe('task-board settings: the forwarded-proxy trust switch', () => {
     // Then the switch is a real control on that topic, resting on the inherit
     // choice and carrying one visible line on when turning it on is justified,
     // while the full warning stays on its hover title
-    const control = container.querySelector('#settings-task-board-trust-forwarded-proxy')
+    const control = container.querySelector('#settings-task-board-sdv-trust-forwarded-proxy')
     expect(control?.querySelector('[aria-pressed="true"]')?.textContent).toBe(zh['settings.inherit'])
     expect(control?.getAttribute('aria-label')).toBe(zh['settings.trustForwardedProxy'])
     expect(container.textContent).toContain(zh['settings.trustForwardedProxyHintBrief'])
@@ -191,14 +191,14 @@ describe('task-board settings: the forwarded-proxy trust switch', () => {
     act(() => { header(container, zh['settings.enabledTopic']).click() })
 
     // Then the control shows the stored value instead of the inherit choice
-    expect(container.querySelector('#settings-task-board-trust-forwarded-proxy [aria-pressed="true"]')?.textContent).toBe(zh['settings.on'])
+    expect(container.querySelector('#settings-task-board-sdv-trust-forwarded-proxy [aria-pressed="true"]')?.textContent).toBe(zh['settings.on'])
   })
 
   it('operator turning the switch on sees it committed into the volatile field alone', async () => {
     // Given a board whose switch is unset, so the schema default (off) applies
     const target = settingsForm({ enabled: true, preventIdleSleep: false })
     const controller = new TaskBoardSettingsCardController(target.form as never, async () => false)
-    expect(controller.inject().hooks.taskBoardSettingsCard.getSnapshot().trustForwardedProxy)
+    expect(controller.inject().hooks.taskBoardSdvSettingsCard.getSnapshot().trustForwardedProxy)
       .toEqual({ text: '', overridden: false, invalid: false })
 
     // When the operator turns only that switch on and saves

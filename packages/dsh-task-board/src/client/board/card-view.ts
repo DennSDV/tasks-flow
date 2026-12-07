@@ -6,7 +6,7 @@
  * every rule is unit-testable without mounting React. Nothing here writes the
  * record: the type prefix, the tone and the time label are presentation only.
  *
- * @module @linxin666/dsh-client-ui-task-board/client/board/card-view
+ * @module @linxin666/dsh-client-ui-task-board-sdv/client/board/card-view
  */
 import { hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import type { TaskBoardKey } from '../locales.ts'
@@ -184,7 +184,7 @@ export function groupByRecency<T>(items: readonly T[], at: (item: T) => number, 
 export const DEFAULT_COMPACT_COLUMNS: readonly TaskStatus[] = ['done']
 
 /** Browser storage key of the per-column density choice. */
-export const COMPACT_COLUMNS_KEY = 'dsh.taskBoard.compactColumns.v1'
+export const COMPACT_COLUMNS_KEY = 'dsh.taskBoard.sdv.compactColumns.v1'
 
 const STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'running', 'done', 'failed']
 
