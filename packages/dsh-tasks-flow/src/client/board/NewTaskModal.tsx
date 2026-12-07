@@ -67,6 +67,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   const [title, setTitle] = useState(initialTask?.title ?? '')
   const [description, setDescription] = useState(initialTask?.description ?? '')
   const [prompt, setPrompt] = useState(initialTask?.prompt ?? '')
+  // What a correct outcome looks like. The Host hands this text to the running
+  // model, so the run can judge its own work and check every requirement.
+  const [expectedResult, setExpectedResult] = useState(initialTask?.expectedResult ?? '')
   // The four execution targets this dialog opens on, resolved by the one rule
   // the Host create path also uses (core/card-defaults.ts): what the card is
   // created from (a duplicate's source, a subtask's parent) first, the board's
@@ -321,6 +324,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       title,
       description,
       prompt,
+      // A blank expectation is OMITTED, never sent as an empty value: a card
+      // without one runs exactly as it did before the field existed.
+      ...(expectedResult.trim() === '' ? {} : { expectedResult }),
       ...(parentTask === undefined ? {} : { parentId: parentTask.id }),
       freeze,
       handover,
@@ -556,9 +562,11 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           title={title}
           description={description}
           prompt={prompt}
+          expectedResult={expectedResult}
           onTitleChange={value => { setTitle(value); setError(undefined) }}
           onDescriptionChange={setDescription}
           onPromptChange={setPrompt}
+          onExpectedResultChange={setExpectedResult}
         />
         {isDuplicate && (
           <label className={css.scheduleToggle}>

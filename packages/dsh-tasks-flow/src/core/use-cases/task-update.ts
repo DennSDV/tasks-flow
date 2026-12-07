@@ -17,7 +17,7 @@ import type { TaskHandoverInput } from '../handover.ts'
  * Editable fields on a task (the update patch surface). `freeze` replaces the
  * continuation-card snapshot (restamping frozenAt); an explicit null clears it.
  */
-export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
+export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
   freeze?: FreezeSnapshot & { redacted?: boolean } | null
   /** Replaces the handover bundle (restamping bundledAt); an explicit null clears it. */
   handover?: TaskHandoverInput | null
@@ -52,7 +52,13 @@ export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' |
  *   stays what it was. `canEditTaskAttachments` owns that boundary.
  */
 export const TASK_CONTENT_FIELDS = ['title', 'description', 'prompt'] as const
-export const TASK_FROZEN_FIELDS = [...TASK_CONTENT_FIELDS, 'attachments'] as const
+/**
+ * The expected result is card content as well: it is part of what the card
+ * hands to its execution, so it is edited under the same gate as the prompt
+ * (never under an open execution, never on an archived card).
+ */
+export const TASK_EXPECTED_RESULT_FIELD = 'expectedResult' as const
+export const TASK_FROZEN_FIELDS = [...TASK_CONTENT_FIELDS, TASK_EXPECTED_RESULT_FIELD, 'attachments'] as const
 
 /** Whether an update patch touches any task-content field. */
 export function hasContentPatch(patch: TaskUpdatePatch): boolean {
@@ -122,6 +128,16 @@ export function applyUpdateTask(
       if (!(field in patch)) continue
       const value = patch[field]
       next[field] = value === undefined ? task[field] : value.trim()
+    }
+    // The expected result follows the content convention with one addition:
+    // it is trimmed like the other content fields, an absent key keeps the
+    // current value, and blank text CLEARS the field — a card with no
+    // expectation hands the model nothing to judge itself against, and a
+    // leftover empty section would say nothing useful.
+    if ('expectedResult' in patch) {
+      const value = patch.expectedResult
+      const trimmed = value === undefined ? undefined : value.trim()
+      next.expectedResult = value === undefined ? task.expectedResult : trimmed === '' ? undefined : trimmed
     }
     // null (or a vanished key value) clears the snapshot; a present object
     // replaces it with a fresh frozenAt stamp.

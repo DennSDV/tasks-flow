@@ -402,6 +402,73 @@ describe('extension registry contract', () => {
     host.dispose()
   })
 
+  it('operator creating a card with an expected result reads it back from the board', () => {
+    // Given a provider that states what a correct outcome of its card looks like
+    const host = makeBoard()
+    const { face } = admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
+
+    // When the draft carries the expectation
+    const created = face().tasks.create({
+      ...makeTaskInput('Judged'),
+      expectedResult: 'The card renders the accent color',
+    })
+
+    // Then the stored card carries it, so the run gets the yardstick
+    expect(face().tasks.get(created.id)?.expectedResult).toBe('The card renders the accent color')
+    host.dispose()
+  })
+
+  it('operator creating a card with a blank expected result states none', () => {
+    // Given a provider whose expectation is whitespace
+    const host = makeBoard()
+    const { face } = admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
+
+    // When it creates the card
+    const created = face().tasks.create({ ...makeTaskInput('Blank'), expectedResult: '   ' })
+
+    // Then no expectation is stored at all
+    expect(face().tasks.get(created.id)?.expectedResult).toBeUndefined()
+    host.dispose()
+  })
+
+  it('operator patching the expected result replaces it and clearing it removes it', () => {
+    // Given a card that states an expectation
+    const host = makeBoard()
+    const { face } = admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
+    host.apply('c1', { kind: 'create', id: 't1', input: { ...makeTaskInput('T1'), expectedResult: 'The first yardstick' } })
+
+    // When the provider replaces it and then clears it
+    face().tasks.patchContent('t1', { expectedResult: 'The second yardstick' })
+    expect(face().tasks.get('t1')?.expectedResult).toBe('The second yardstick')
+    face().tasks.patchContent('t1', { expectedResult: '' })
+
+    // Then the card states the replacement and then none at all
+    expect(face().tasks.get('t1')?.expectedResult).toBeUndefined()
+    host.dispose()
+  })
+
+  it('operator cannot patch the expected result of a started card through the provider face', () => {
+    // Given a card that has already started executing
+    const host = makeBoard()
+    const { face } = admit(host, { id: 'editor', apiVersion: TASKS_FLOW_API_VERSION })
+    host.apply('c1', { kind: 'create', id: 't1', input: makeTaskInput('T1') })
+    const task = host.ledger.getTask('t1') as TaskRecord
+    host.ledger.saveTaskRecord(startExecution(task, 100, 'exec-1').task)
+
+    // When the provider tries to change the yardstick of the run
+    let error: unknown
+    try {
+      face().tasks.patchContent('t1', { expectedResult: 'A yardstick written after the fact' })
+    } catch (cause) {
+      error = cause
+    }
+
+    // Then the board's own content gate refuses it
+    expect((error as TasksFlowExtensionError).code).toBe('content-frozen')
+    expect(host.ledger.getTask('t1')?.expectedResult).toBeUndefined()
+    host.dispose()
+  })
+
   it('operator creating a card with an unknown preset sees the run refused, not the create', async () => {
     // Given a provider pinning a preset this deployment does not register, on a
     // board that serves a workspace

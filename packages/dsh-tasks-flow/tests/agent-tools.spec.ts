@@ -274,6 +274,38 @@ describe('tasks_flow_create', () => {
     expect((cleared.task as { reasoningEffort?: string }).reasoningEffort).toBeUndefined()
   })
 
+  it('operator stating, reading and clearing a card expected result through the tool surface', async () => {
+    // Given a card created with the outcome it asks for
+    const live = harness()
+    const created = await call(live, 'tasks_flow_create', {
+      title: 'card',
+      expectedResult: 'The login button renders the accent color',
+    })
+    const taskId = (created.task as { id: string }).id
+
+    // When the model reads the card, replaces the expectation and clears it
+    const read = await call(live, 'tasks_flow_get', { taskId })
+    const replaced = await call(live, 'tasks_flow_update', { taskId, expectedResult: 'The button turns green' })
+    const cleared = await call(live, 'tasks_flow_update', { taskId, expectedResult: '' })
+
+    // Then every step is reported back and the cleared card states none
+    expect((created.task as { expectedResult?: string }).expectedResult).toBe('The login button renders the accent color')
+    expect((read.task as { expectedResult?: string }).expectedResult).toBe('The login button renders the accent color')
+    expect((replaced.task as { expectedResult?: string }).expectedResult).toBe('The button turns green')
+    expect((cleared.task as { expectedResult?: string }).expectedResult).toBeUndefined()
+  })
+
+  it('user creating a card without an expected result states none', async () => {
+    // Given a card created with nothing but a title
+    const live = harness()
+
+    // When the card is created
+    const created = await call(live, 'tasks_flow_create', { title: 'plain' })
+
+    // Then the card carries no expectation at all
+    expect((created.task as { expectedResult?: string }).expectedResult).toBeUndefined()
+  })
+
   it('user creating a subtask of a subtask is refused at the default depth', async () => {
     // Given a root with one subtask on a default-depth board
     const live = harness()

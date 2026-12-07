@@ -259,6 +259,9 @@ function taskDetail(
   return {
     ...taskSummary(task, tasks, sessionDefault, host),
     prompt: task.prompt,
+    // What a correct outcome of this card looks like. The run reads it as its
+    // own yardstick, so an agent that works the card reads it here too.
+    ...(task.expectedResult === undefined ? {} : { expectedResult: task.expectedResult }),
     depth: taskDepth(tasks, task.id),
     ...(parent === undefined ? {} : { parent: { id: parent.id, title: parent.title, status: parent.status } }),
     ...(task.freeze === undefined
@@ -703,6 +706,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       title: { type: 'string', required: true, description: 'Short display title (one line).' },
       description: { type: 'string', description: 'Longer human description shown in the detail view.' },
       prompt: { type: 'string', description: 'The instruction sent to the execution agent; the title is used when blank.' },
+      expectedResult: { type: 'string', description: 'What a correct outcome of the card looks like. The run reads this text and checks its own work against it, so state it as a verifiable outcome, not as a restatement of the prompt.' },
       parentId: { type: 'string', description: 'Parent task id, making this a subtask. Omit for a root task.' },
       workspaceId: { type: 'string', description: 'Workspace id the execution must run in; omit to inherit the workspace this session is in (root task) or the parent value (subtask).' },
       mode: { type: 'string', description: 'Agent preset id the execution session is composed from; omit to adopt the board new-card default, and the deployment default when none is configured.' },
@@ -754,6 +758,11 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
         title: args.title,
         description: args.description ?? '',
         prompt: args.prompt ?? '',
+        // The expected result is the card's own yardstick: the run reads it and
+        // checks its work against it. Blank text means the card states none.
+        ...(args.expectedResult === undefined || args.expectedResult.trim() === ''
+          ? {}
+          : { expectedResult: args.expectedResult }),
         ...(args.parentId === undefined || args.parentId === '' ? {} : { parentId: args.parentId }),
         ...(args.workspaceId === undefined || args.workspaceId === '' ? {} : { workspaceId: args.workspaceId }),
         ...(args.mode === undefined || args.mode === '' ? {} : { mode: args.mode }),
@@ -794,10 +803,10 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
     name: 'tasks_flow_update',
     description: [
       TASKS_FLOW_BOARD_SCOPE,
-      'Edit a task board card: title, description, prompt, labels, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse).',
+      'Edit a task board card: title, description, prompt, expected result, labels, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse).',
       'Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels.',
       'A card id this board does not know is refused by name. Edit a card that lives on another board with that board\'s own tools, not here.',
-      'Title, description and prompt freeze once the task has started executing; the execution targets stay editable because they only affect future runs.',
+      'Title, description, prompt and expected result freeze once the task has started executing; the execution targets stay editable because they only affect future runs.',
       'Changing the pinned permission re-arms the permission confirmation gate.',
     ].join(' '),
     parameters: {
@@ -805,6 +814,7 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       title: { type: 'string', description: 'New title (a blank title is refused by the Host).' },
       description: { type: 'string', description: 'New description.' },
       prompt: { type: 'string', description: 'New execution prompt.' },
+      expectedResult: { type: 'string', description: 'New expected result: what a correct outcome of the card looks like. The run reads it as its own yardstick; an empty string clears it.' },
       workspaceId: { type: 'string', description: 'New workspace id; an empty string clears it.' },
       mode: { type: 'string', description: 'New agent preset id; an empty string clears it.' },
       // `enum` with a clearing value would advertise the empty string as a
@@ -844,6 +854,9 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       if (has(args, 'title') && typeof args.title === 'string') patch.title = args.title
       if (has(args, 'description') && typeof args.description === 'string') patch.description = args.description
       if (has(args, 'prompt') && typeof args.prompt === 'string') patch.prompt = args.prompt
+      // An empty expectation clears the field: the card then hands the run no
+      // yardstick at all.
+      if (has(args, 'expectedResult') && typeof args.expectedResult === 'string') patch.expectedResult = args.expectedResult
       if (has(args, 'workspaceId') && typeof args.workspaceId === 'string') patch.workspaceId = args.workspaceId
       if (has(args, 'mode') && typeof args.mode === 'string') patch.mode = args.mode
       if (has(args, 'model') && typeof args.model === 'string') patch.model = args.model

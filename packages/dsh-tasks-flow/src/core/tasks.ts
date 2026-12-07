@@ -439,6 +439,14 @@ export interface TaskRecord {
   /** The prompt sent to dsh when this task is executed. */
   prompt: string
   /**
+   * What a correct outcome of this card looks like, written by the person who
+   * created it. The Host hands this text to the running model, so the run can
+   * judge its own work against it and check that every requirement of the
+   * card is met before it finishes. Absent on every card written before the
+   * field existed: such a card runs exactly as it did.
+   */
+  expectedResult?: string
+  /**
    * Parent task id: present only on a subtask. The Host owns the lineage gate
    * (see `core/subtask.ts`), which refuses a cycle, an archived parent, and
    * any link that would exceed `maxSubtaskDepth` — so every chain the Host
@@ -584,6 +592,12 @@ export interface NewTaskInput {
   title: string
   description: string
   prompt: string
+  /**
+   * Optional statement of what a correct outcome looks like, handed to the
+   * running model so it can assess its own work. Blank text is stored as
+   * "no expectation" rather than as an empty section.
+   */
+  expectedResult?: string
   /**
    * Parent task id, turning this creation into a subtask. Absent keeps a root
    * task; the create use case validates the link (existence, depth) and
@@ -759,6 +773,9 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     title: input.title.trim(),
     description: input.description.trim(),
     prompt: input.prompt.trim(),
+    ...(input.expectedResult === undefined || input.expectedResult.trim() === ''
+      ? {}
+      : { expectedResult: input.expectedResult.trim() }),
     parentId: normalizeTargetId(input.parentId),
     status: input.status ?? 'todo',
     createdAt: now,

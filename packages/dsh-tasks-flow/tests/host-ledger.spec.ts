@@ -182,7 +182,7 @@ describe('HostTaskLedger', () => {
     const recoveredId = ledger.state().scheduler.ledgerId
     expect(ledger.state().tasks).toEqual([])
     expect(ledger.state().scheduler.error).toContain('quarantined')
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ schemaVersion: 7, tasks: [] })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ schemaVersion: 8, tasks: [] })
     const quarantined = readdirSync(root).find(name => name.startsWith('ledger-v2.json.corrupt-'))
     expect(quarantined).toBeDefined()
     expect(readFileSync(join(root, quarantined!), 'utf8')).toBe('{not json')
@@ -1047,7 +1047,7 @@ describe('ledger schema v4 migration', () => {
     expect(state.scheduler.lastTickAt).toBe(NOW - 1_000)
     // The migration is written back immediately as the current generation, keeping every field.
     const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
-    expect(onDisk.schemaVersion).toBe(7)
+    expect(onDisk.schemaVersion).toBe(8)
     expect(onDisk.revision).toBe(41)
     expect(onDisk.tasks).toEqual(state.tasks)
     expect(onDisk.scheduler.ledgerId).toBe('ledger-legacy')
@@ -1110,12 +1110,60 @@ describe('ledger schema v4 migration', () => {
     ledger.dispose()
   })
 
+  it('operator upgrading a v7 ledger keeps every card and adds no expectation of its own', () => {
+    // Given a v7 document whose cards state no expected result
+    const root = tempRoot()
+    const v7Document = JSON.stringify({
+      schemaVersion: 7, revision: 12,
+      tasks: [
+        { ...task('legacy-card'), title: 'Legacy card', prompt: 'do the work' },
+        { ...task('legacy-attached'), title: 'Legacy card with an expectation', prompt: 'do the work', expectedResult: 'The report exists' },
+      ],
+      scheduler: { timeZone: 'UTC', ledgerId: 'ledger-v7' },
+      recentRequests: [],
+    })
+    writeFileSync(join(root, 'ledger-v2.json'), v7Document, 'utf8')
+
+    // When the document is loaded and migrated
+    const ledger = new HostTaskLedger(root, () => NOW + 2_000)
+
+    // Then the cards survive, and only the one that stated an expectation keeps it
+    expect(ledger.state().revision).toBe(12)
+    expect(ledger.state().tasks.map(entry => entry.title)).toEqual(['Legacy card', 'Legacy card with an expectation'])
+    expect(ledger.state().tasks[0].expectedResult).toBeUndefined()
+    expect(ledger.state().tasks[1].expectedResult).toBe('The report exists')
+
+    // And the migration is written back as the current generation
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
+    expect(onDisk.schemaVersion).toBe(8)
+    expect(onDisk.tasks[1].expectedResult).toBe('The report exists')
+    ledger.dispose()
+  })
+
+  it('operator upgrading a v7 ledger drops an unusable expectation instead of rejecting the row', () => {
+    // Given a v7 document whose card carries a blank expectation
+    const root = tempRoot()
+    writeFileSync(join(root, 'ledger-v2.json'), JSON.stringify({
+      schemaVersion: 7, revision: 13,
+      tasks: [{ ...task('legacy-blank'), expectedResult: '   ' }],
+      scheduler: { timeZone: 'UTC', ledgerId: 'ledger-v7b' },
+      recentRequests: [],
+    }), 'utf8')
+
+    // When the document is loaded and migrated
+    const ledger = new HostTaskLedger(root, () => NOW + 2_000)
+
+    // Then the card loads without an expectation
+    expect(ledger.state().tasks[0].expectedResult).toBeUndefined()
+    ledger.dispose()
+  })
+
   it('cold-starts an empty v4 ledger on a fresh directory and reloads an empty v4 document', () => {
     const fresh = tempRoot()
     const ledger = new HostTaskLedger(fresh, () => NOW)
     expect(ledger.state().tasks).toEqual([])
     expect(ledger.state().revision).toBe(0)
-    expect(JSON.parse(readFileSync(join(fresh, 'ledger-v2.json'), 'utf8')).schemaVersion).toBe(7)
+    expect(JSON.parse(readFileSync(join(fresh, 'ledger-v2.json'), 'utf8')).schemaVersion).toBe(8)
     ledger.dispose()
 
     const existing = tempRoot()
@@ -1171,7 +1219,7 @@ describe('ledger schema v4 migration', () => {
     expect(after.revision).toBe(before.revision)
     expect(after.tasks).toEqual(before.tasks)
     expect(after.scheduler.ledgerId).toBe(before.scheduler.ledgerId)
-    expect(JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8')).schemaVersion).toBe(7)
+    expect(JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8')).schemaVersion).toBe(8)
     reloaded.dispose()
   })
 })

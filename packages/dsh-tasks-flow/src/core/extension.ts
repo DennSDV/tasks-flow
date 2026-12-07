@@ -207,6 +207,13 @@ export interface TasksFlowTaskDraft {
    * declare it.
    */
   reasoningEffort?: string
+  /**
+   * What a correct outcome of the card looks like, in the provider's own words.
+   * Absent leaves the card without an expectation. The board hands it to the
+   * running model as the yardstick of the run, exactly as it does for a card a
+   * person wrote.
+   */
+  expectedResult?: string
 }
 
 /** Options of {@link TasksFlowTasksFace.create}. */
@@ -238,8 +245,11 @@ export interface TasksFlowTasksFace {
    * Patch a task's content. Reuses the board's own content gate: a task that
    * has started executing keeps its recorded title/description/prompt.
    * Throws when the card is frozen.
+   *
+   * An empty `expectedResult` clears the card's expectation; an absent one
+   * leaves it as it was.
    */
-  patchContent(taskId: string, patch: { title?: string; description?: string; prompt?: string }): void
+  patchContent(taskId: string, patch: { title?: string; description?: string; prompt?: string; expectedResult?: string }): void
   /**
    * Move a task through the board's existing status gates (running lock,
    * permission confirmation gate). Throws on refusal.

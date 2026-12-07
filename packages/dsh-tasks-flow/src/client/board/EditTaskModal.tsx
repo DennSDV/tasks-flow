@@ -20,6 +20,8 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
   const [prompt, setPrompt] = useState(task.prompt)
+  // What a correct outcome looks like; the Host hands it to the running model.
+  const [expectedResult, setExpectedResult] = useState(task.expectedResult ?? '')
   const [tags, setTags] = useState<TaskTag[]>(task.tags ?? [])
   // The card's attachments: the stored ones the user kept, plus the files
   // staged locally. A staged file is uploaded when the card is SAVED.
@@ -72,6 +74,12 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
       title,
       description,
       prompt,
+      // The expectation rides the patch only when it changed: a blank text
+      // clears the field (the card then states no expectation at all), and an
+      // untouched card sends nothing, so its patch stays what it always was.
+      ...(expectedResult.trim() === (task.expectedResult ?? '').trim()
+        ? {}
+        : { expectedResult }),
       ...(tagList.length > 0 ? { tags: tagList } : (task.tags === undefined ? {} : { tags: null })),
       // An array REPLACES the stored set; an explicit null clears it. A card
       // whose set did not change sends nothing at all.
@@ -102,9 +110,11 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
         title={title}
         description={description}
         prompt={prompt}
+        expectedResult={expectedResult}
         onTitleChange={value => { setTitle(value); setError(undefined) }}
         onDescriptionChange={setDescription}
         onPromptChange={setPrompt}
+        onExpectedResultChange={setExpectedResult}
       />
 
       <TaskTagFields tags={tags} knownTags={collectKnownTags(controller.getSnapshot().tasks)} onChange={setTags} />

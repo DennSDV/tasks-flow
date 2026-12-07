@@ -919,6 +919,13 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                 <ClampedMarkdown source={current.prompt !== '' ? current.prompt : current.title} />
               </section>
 
+              {current.expectedResult !== undefined && current.expectedResult.trim() !== '' && (
+                <section className={css.detailSection} data-dsh-part="expected-result">
+                  <h4>{t('detail.expectedResult')}</h4>
+                  <ClampedMarkdown source={current.expectedResult} />
+                </section>
+              )}
+
               {current.tags !== undefined && current.tags.length > 0 && (
                 <section className={css.detailSection} data-dsh-part="tags">
                   <h4>{t('new.tags')}</h4>

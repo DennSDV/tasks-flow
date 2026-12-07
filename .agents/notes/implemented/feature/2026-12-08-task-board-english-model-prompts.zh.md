@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-1. **所有面向模型的 Prompt 段落都是英文。** host 半区每段只写一种措辞，且是英文：卡片启动上下文（`src/core/launch-context.ts`）、派发指令、定时前言、返工包裹、交接前言、标签提示与来源声明包裹（`src/host-runner.ts`）、附件段（`src/host/attachments.ts`）、继承结论的说明（`src/host-ledger.ts`）与面向模型的公告（`src/index.ts` 的 `TASKS_FLOW_GUIDANCE`）。任何 Prompt 段落都不写成别的语言，也不存在同义文案的第二份写法。
+1. **所有面向模型的 Prompt 段落都是英文。** host 半区每段只写一种措辞，且是英文：卡片启动上下文（`src/core/launch-context.ts`）、派发指令、定时前言、返工包裹、交接前言、标签提示、预期结果段与来源声明包裹（`src/host-runner.ts`）、附件段（`src/host/attachments.ts`）、继承结论的说明（`src/host-ledger.ts`）与面向模型的公告（`src/index.ts` 的 `TASKS_FLOW_GUIDANCE`）。任何 Prompt 段落都不写成别的语言，也不存在同义文案的第二份写法。
 
 2. **来源声明包裹的契约不变，只是换了英文字母。** 定界串是 `PROVENANCE BEGIN` 与 `PROVENANCE END`；`escapeProvenanceDelimiter`（`src/core/provenance.ts`）照旧中和卡片可控文本里的它们——把空格换成间隔号（`PROVENANCE·BEGIN` / `PROVENANCE·END`）。审查加固那份记录建立的性质——卡片文本无法伪造看板的包裹——完全不变，变的只是定界串的拼写。
 

@@ -4,7 +4,7 @@ import { HostApiError, HttpTasksFlowHostTransport, type HostApiFailure } from '.
 import type { TasksFlowEventPayload, TasksFlowSnapshot } from '../src/protocol.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 7,
+  schemaVersion: 8,
   revision: 1,
   tasks: [],
   scheduler: { timeZone: 'UTC', ledgerId: 'ledger-a' },

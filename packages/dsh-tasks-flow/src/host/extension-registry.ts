@@ -640,6 +640,10 @@ export class TasksFlowExtensionRegistry {
         ...(draft.mode === undefined ? {} : { mode: draft.mode }),
         ...(draft.model === undefined ? {} : { model: draft.model }),
         ...(draft.reasoningEffort === undefined ? {} : { reasoningEffort: draft.reasoningEffort }),
+        // The expectation travels like any other content field: a blank one
+        // states nothing, so it is left out rather than stored as an empty
+        // string.
+        ...(draft.expectedResult === undefined || draft.expectedResult.trim() === '' ? {} : { expectedResult: draft.expectedResult.trim() }),
         ...(payload === undefined ? {} : { integrations: { [entry.extension.id]: payload } }),
         ...(options?.hidden === true ? { hidden: true } : {}),
       },
@@ -649,14 +653,14 @@ export class TasksFlowExtensionRegistry {
     return task
   }
 
-  private patchContent(entry: RegistryEntry, taskId: string, patch: { title?: string; description?: string; prompt?: string }): void {
+  private patchContent(entry: RegistryEntry, taskId: string, patch: { title?: string; description?: string; prompt?: string; expectedResult?: string }): void {
     this.assertActive(entry, 'patch content')
     if (this.applyAction === undefined) throw new TasksFlowExtensionError('unavailable', 'this deployment serves no action applier')
     const task = this.requireTask(taskId)
     // The board's own content authority: an executed (or archived) card keeps
     // the title/description/prompt that were actually planned and run.
     if (!canEditTaskContent(task)) throw new TasksFlowExtensionError('content-frozen', `task ${taskId} has started executing; its content is read-only`)
-    const keys = (['title', 'description', 'prompt'] as const).filter(field => patch[field] !== undefined)
+    const keys = (['title', 'description', 'prompt', 'expectedResult'] as const).filter(field => patch[field] !== undefined)
     if (keys.length === 0) return
     this.applyAction({ kind: 'update', taskId, patch: { ...patch } })
   }

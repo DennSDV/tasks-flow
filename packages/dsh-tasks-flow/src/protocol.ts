@@ -12,9 +12,11 @@ import { isTaskAttachmentList } from './core/attachment.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 7 as const
-/** Ledger documents written before v7; loaded once and migrated on startup. */
-export const TASKS_FLOW_LEGACY_SCHEMA_VERSION = 6 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 8 as const
+/** Ledger documents written before v8 (the card's expected result). */
+export const TASKS_FLOW_LEGACY_SCHEMA_VERSION = 7 as const
+/** Ledger documents written before v7 (the card attachment metadata). */
+export const TASKS_FLOW_PRE_ATTACHMENT_SCHEMA_VERSION = 6 as const
 /** Ledger documents written before v6 (the scheduling mode and run budget). */
 export const TASKS_FLOW_PRE_RUN_BUDGET_SCHEMA_VERSION = 5 as const
 /** Ledger documents written before v5; migrated through the v5 normalization too. */
@@ -33,12 +35,14 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
 /**
  * Every older generation the loader migrates in place. v5 only added the
  * per-execution acceptance block, v6 only added the scheduling mode and run
- * budget, and v7 only added the card attachment metadata, so the migration is
- * the normalization pass that re-validates each row; a document from any
- * listed generation upgrades losslessly.
+ * budget, v7 only added the card attachment metadata, and v8 only added the
+ * card's expected result, so the migration is the normalization pass that
+ * re-validates each row; a document from any listed generation upgrades
+ * losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
   TASKS_FLOW_LEGACY_SCHEMA_VERSION,
+  TASKS_FLOW_PRE_ATTACHMENT_SCHEMA_VERSION,
   TASKS_FLOW_PRE_RUN_BUDGET_SCHEMA_VERSION,
   TASKS_FLOW_PRE_ACCEPTANCE_SCHEMA_VERSION,
   TASKS_FLOW_OLDER_SCHEMA_VERSION,
@@ -321,6 +325,9 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   // The model pin is carried by the import (with the level bound to it), so a
   // non-string value is refused here like the other carried known fields.
   if (value.model !== undefined && typeof value.model !== 'string') return false
+  // The expected result rides the import like the other human-written text, so
+  // a non-string value is refused here rather than repaired on the way in.
+  if (value.expectedResult !== undefined && typeof value.expectedResult !== 'string') return false
   if (value.integrations !== undefined && normalizeTaskIntegrations(value.integrations) === undefined) return false
   // 安全门（对抗场景 e）：import 不接受附件——旧版浏览器导出从不携带附件，
   // 一条声称携带附件的导入必须被拒绝，而不是让未经校验的引用进入账本。
@@ -399,6 +406,9 @@ function importedTask(value: unknown): TaskRecord | undefined {
     ...(task.freeze === undefined ? {} : { freeze: task.freeze }),
     ...(task.handover === undefined ? {} : { handover: task.handover }),
     ...(task.tags === undefined ? {} : { tags: task.tags }),
+    // The expected result is human-written card content, so it rides the
+    // import like the description and the prompt do.
+    ...(task.expectedResult === undefined ? {} : { expectedResult: task.expectedResult }),
     ...(task.integrations === undefined ? {} : { integrations: task.integrations }),
     // 安全门（对抗场景 b）：import 不是人工确认动作，确认戳一律剥除——
     // 高于会话默认权限的绑定经 import 进入后必须重新武装 confirm-permission 门。
@@ -433,9 +443,12 @@ function handoverPayload(value: unknown): TaskHandoverInput | undefined {
 
 function createInput(value: unknown): value is NewTaskInput {
   const input = record(value)
-  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'integrations', 'attachments'])) return false
+  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'integrations', 'attachments'])) return false
   if (input.parentId !== undefined && (typeof input.parentId !== 'string' || input.parentId.trim() === '')) return false
   if (typeof input.title !== 'string' || typeof input.description !== 'string' || typeof input.prompt !== 'string') return false
+  // The expected result is free text like the prompt: the gate keeps a
+  // malformed value off the ledger, the use case trims it.
+  if (!optionalString(input.expectedResult)) return false
   // The reasoning effort is an adapter-owned id the Host resolves against the
   // live model catalog, so this gate only keeps a malformed value (a number, an
   // object, null) off the ledger; blank text means "inherit" like every other
@@ -469,10 +482,10 @@ function createInput(value: unknown): value is NewTaskInput {
 
 function updatePatch(value: unknown): boolean {
   const patch = record(value)
-  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'attachments'])) return false
+  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'attachments'])) return false
   // null (or false) clears the reuse opt-in; only a real boolean is accepted.
   if (patch.reuseSession !== undefined && patch.reuseSession !== null && typeof patch.reuseSession !== 'boolean') return false
-  for (const key of ['title', 'description', 'prompt', 'workspaceId', 'mode', 'model', 'reasoningEffort'] as const) {
+  for (const key of ['title', 'description', 'prompt', 'expectedResult', 'workspaceId', 'mode', 'model', 'reasoningEffort'] as const) {
     if (!optionalString(patch[key])) return false
   }
   if (patch.permission !== undefined && !isTaskPermission(patch.permission)) return false

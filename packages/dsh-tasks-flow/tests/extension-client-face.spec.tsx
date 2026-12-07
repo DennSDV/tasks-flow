@@ -63,7 +63,7 @@ class FakeHostChannel implements TasksFlowTransport {
 
   private snapshot(): TasksFlowSnapshot {
     return {
-      schemaVersion: 7,
+      schemaVersion: 8,
       revision: 1,
       tasks: [...this.tasks],
       scheduler: { timeZone: 'UTC', ledgerId: 'ledger-fake' },

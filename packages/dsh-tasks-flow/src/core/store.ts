@@ -311,6 +311,12 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     task.archivedAt = typeof row.archivedAt === 'number' && Number.isFinite(row.archivedAt) ? row.archivedAt : undefined
     task.permission = isTaskPermission(row.permission) ? row.permission as TaskPermission : undefined
     task.reuseSession = row.reuseSession === true ? true : undefined
+    // The expected result is repaired like the other optional text fields: a
+    // non-string or blank value from a hand-edited document clears the
+    // expectation instead of dropping the task row.
+    task.expectedResult = typeof row.expectedResult === 'string' && row.expectedResult.trim() !== ''
+      ? row.expectedResult.trim()
+      : undefined
     task.freeze = normalizeFreeze(row.freeze)
     task.handover = normalizeHandover(row.handover)
     // Tags are repaired field by field like the schedule: a malformed entry is

@@ -152,22 +152,27 @@ export function CollapsibleSection({
   )
 }
 
-/** Title + description + prompt fields shared by the new and edit task forms. */
+/** Title + description + prompt + expected-result fields shared by the new and edit task forms. */
 export function TaskContentFields({
   title,
   description,
   prompt,
+  expectedResult,
   onTitleChange,
   onDescriptionChange,
   onPromptChange,
+  onExpectedResultChange,
 }: {
   title: string
   description: string
   prompt: string
+  /** What a correct outcome looks like; empty means the card states none. */
+  expectedResult: string
   /** Receives the new title; the owner also clears its error state. */
   onTitleChange: (value: string) => void
   onDescriptionChange: (value: string) => void
   onPromptChange: (value: string) => void
+  onExpectedResultChange: (value: string) => void
 }) {
   return (
     <>
@@ -201,6 +206,17 @@ export function TaskContentFields({
           value={prompt}
           placeholder={t('new.promptPlaceholder')}
           onChange={event => onPromptChange(event.target.value)}
+        />
+      </label>
+
+      <label className={css.field}>
+        <span className={css.fieldLabel}>{t('new.expectedResult')}</span>
+        <textarea
+          className={css.input}
+          rows={3}
+          value={expectedResult}
+          placeholder={t('new.expectedResultPlaceholder')}
+          onChange={event => onExpectedResultChange(event.target.value)}
         />
       </label>
     </>
