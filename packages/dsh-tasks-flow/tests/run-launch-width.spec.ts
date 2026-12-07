@@ -14,6 +14,7 @@ import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { DEFAULT_RUN_LAUNCH_WIDTH, RUN_LAUNCH_WIDTH_MAX, normalizeRunLaunchWidth } from '../src/core/launch-width.ts'
+import { TASKS_FLOW_PRESET_ID } from '../src/core/subtask.ts'
 import { fixtureWorkspaces } from './workspace-fixture.ts'
 
 const roots: string[] = []
@@ -58,7 +59,7 @@ function createGate(failCreateOn?: (ordinal: number) => string | undefined) {
   let peak = 0
   const waiting: Array<() => void> = []
   const invoke = vi.fn(async (request: GatewayRequest) => {
-    if (request.namespace === 'agentPresets' && request.method === 'list') return { presets: [{ id: 'liangshen' }] }
+    if (request.namespace === 'agentPresets' && request.method === 'list') return { presets: [{ id: TASKS_FLOW_PRESET_ID }] }
     if (request.namespace !== 'session') throw new Error('unexpected namespace: ' + request.namespace)
     if (request.method === 'create') {
       calls += 1

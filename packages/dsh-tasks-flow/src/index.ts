@@ -29,6 +29,7 @@ import { DEFAULT_SPEND_BUDGET_TOKENS } from './core/spend-budget.ts'
 import { DEFAULT_SESSION_PERMISSION } from './core/handover.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { buildTasksFlowTools, TASKS_FLOW_TOOL_NAMES } from './host/agent-tools.ts'
+import { declareDispatcherPreset } from './dispatcher-preset.ts'
 import { PLUGIN_TOOL_SECTION_ORDERS, visibleToolText } from './tool-surface.ts'
 import { makeTasksFlowRoutes, type TasksFlowConnectionTrust } from './host-routes.ts'
 import type { ModelInfoResolver, TasksFlowAttachmentStore } from './host/attachments.ts'
@@ -856,4 +857,10 @@ function applyImpl(ctx: Context, config?: Config): void {
   // commit event is what makes the edit take effect without a restart.
   ctx.on('loader/volatile-update', () => { sync() })
   sync()
+
+  // The board's own dispatcher preset. It is declared with the Host's
+  // agent-preset registry when the registry is available, so a deployment that
+  // serves one lists this board's preset under its own id — never another
+  // board's preset with the same name.
+  declareDispatcherPreset(ctx)
 }

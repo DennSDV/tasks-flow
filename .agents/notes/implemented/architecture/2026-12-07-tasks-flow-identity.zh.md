@@ -28,6 +28,7 @@ Status: implemented
 | 系统提示词分段 | `plugin:tasks-flow`，在 `PLUGIN_TOOL_SECTION_ORDERS` 中顺序为 `205` |
 | 代理令牌变量与头 | `DSH_TASKS_FLOW_PROXY_TOKEN`、`x-dsh-tasks-flow-proxy-token` |
 | 包常量 | `TASKS_FLOW_PACKAGE = '@local/dsh-tasks-flow'` |
+| agent 预设 id | `tasks-flow-dispatcher` |
 | 面向用户的标题 | `任务流` / `Tasks Flow` / `Поток задач` |
 
 磁盘上的注册表随名字一起迁移：账本、调度器边车文件以及守护它们的锁从 `$DSH_HOME/task-board-sdv` 迁到 `$DSH_HOME/tasks-flow`，旧目录删除。新目录持有自己的锁，因此该插件从不与上游看板共用账本锁。

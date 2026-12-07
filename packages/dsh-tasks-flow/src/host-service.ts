@@ -6,7 +6,7 @@ import { newestSettledSessionId, reusableSessionId } from './core/session-reuse.
 import { LaunchAdmissionQueue, type QueuedLaunch } from './host/launch-admission.ts'
 import { HostTaskLedger, type LedgerRuntimeView, type OpenedRun, type OpenExecutionReference } from './host-ledger.ts'
 import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
-import { LIANGSHEN_PRESET_ID } from './core/subtask.ts'
+import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { workspaceOwningSession } from './core/workspace-target.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
@@ -866,7 +866,7 @@ export class TasksFlowHostService {
       // forced under the dispatcher preset and told which cards to pick up. The
       // force is applied here, per execution; the card's stored `mode` is
       // never rewritten by it.
-      const forcedPreset = this.ledger.hasOutstandingDescendants(opened.task.id) ? LIANGSHEN_PRESET_ID : undefined
+      const forcedPreset = this.ledger.hasOutstandingDescendants(opened.task.id) ? TASKS_FLOW_PRESET_ID : undefined
       const descendants = forcedPreset === undefined ? [] : this.ledger.outstandingDescendants(opened.task.id)
       // The rework this execution carries, when it carries one: it decides both
       // the session this run continues in and the section the prompt states.

@@ -9,7 +9,7 @@ import {
   DEFAULT_SUBTASK_DEPTH,
   LEGACY_AGENT_TEAMS_REASON,
   LEGACY_AGENT_TEAMS_TOOL,
-  LIANGSHEN_PRESET_ID,
+  TASKS_FLOW_PRESET_ID,
   SUBTASK_DEPTH_MAX,
   ancestorChain,
   cascadeTargets,
@@ -415,11 +415,13 @@ describe('the run a card request opens', () => {
     expect(hasOutstandingDescendants([task('root')], 'root', SUBTASK_DEPTH_MAX)).toBe(false)
   })
 
-  it('operator sees the dispatch preset name the package that ships it', () => {
-    // Given the preset id packages/dsh-liangshen declares for its dispatcher
+  it('operator sees the dispatch preset name this board owns', () => {
+    // Given the preset this board declares for its dispatcher
     // When the board's forced dispatch preset constant is read
-    // Then it is that same id, so a forced run composes the preset that package ships
-    expect(LIANGSHEN_PRESET_ID).toBe('liangshen')
+    // Then it is this board's own id, never another board's preset, so a forced
+    // run composes the preset this package ships
+    expect(TASKS_FLOW_PRESET_ID).toBe('tasks-flow-dispatcher')
+    expect(TASKS_FLOW_PRESET_ID).not.toBe('liangshen')
   })
 
   it('operator reads the legacy-runtime refusal off the one tool generation that blocks dispatch', () => {
@@ -429,11 +431,11 @@ describe('the run a card request opens', () => {
     // Then the fingerprint is exactly that tool, and the sentence names both the
     // forced preset and the fix, and recognizes itself
     expect(LEGACY_AGENT_TEAMS_TOOL).toBe('spawn_teammate')
-    expect(LEGACY_AGENT_TEAMS_REASON).toContain(LIANGSHEN_PRESET_ID)
+    expect(LEGACY_AGENT_TEAMS_REASON).toContain(TASKS_FLOW_PRESET_ID)
     expect(LEGACY_AGENT_TEAMS_REASON).toContain('legacy Agent Teams')
     expect(LEGACY_AGENT_TEAMS_REASON).toContain('restart the Host')
     expect(isLegacyAgentTeamsReason(LEGACY_AGENT_TEAMS_REASON)).toBe(true)
-    expect(isLegacyAgentTeamsReason('agent preset not found: liangshen')).toBe(false)
+    expect(isLegacyAgentTeamsReason('agent preset not found: tasks-flow-dispatcher')).toBe(false)
     expect(isLegacyAgentTeamsReason('')).toBe(false)
   })
 

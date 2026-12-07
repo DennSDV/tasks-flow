@@ -8,7 +8,7 @@ import { TasksFlowHostService, installStreamErrorGuards, safeConsoleError } from
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { createTask, EXECUTION_HISTORY_LIMIT, startExecution, withSchedule, type TaskRecord } from '../src/core/tasks.ts'
-import { LEGACY_AGENT_TEAMS_REASON } from '../src/core/subtask.ts'
+import { LEGACY_AGENT_TEAMS_REASON, TASKS_FLOW_PRESET_ID } from '../src/core/subtask.ts'
 import { fixtureWorkspaces } from './workspace-fixture.ts'
 
 const roots: string[] = []
@@ -101,7 +101,7 @@ describe('single-session runs', () => {
    * so a test can read what the Host really asked for.
    */
   function launchGateway(options: { presets?: readonly string[] } = {}) {
-    const presets = options.presets ?? ['liangshen']
+    const presets = options.presets ?? [TASKS_FLOW_PRESET_ID]
     const prompts: Array<{ sessionId: string; text: string }> = []
     const creates: Array<{ workspaceId?: string; agentPreset?: string }> = []
     let created = 0
@@ -166,7 +166,7 @@ describe('single-session runs', () => {
 
     // Then exactly one session was created, under the dispatcher preset
     expect(creates).toHaveLength(1)
-    expect(creates[0].agentPreset).toBe('liangshen')
+    expect(creates[0].agentPreset).toBe(TASKS_FLOW_PRESET_ID)
     expect(prompts).toHaveLength(1)
     // ...and its prompt names the subtask card and how to dispatch it
     expect(prompts[0].text).toContain('collect carbon')
@@ -207,22 +207,23 @@ describe('single-session runs', () => {
     // Given a root pinned to another preset that still has an unfinished subtask
     const ledger = new HostTaskLedger(root(), () => NOW)
     seedTree(ledger, 'other')
-    const { gateway, creates } = launchGateway({ presets: ['other', 'liangshen'] })
+    const { gateway, creates } = launchGateway({ presets: ['other', TASKS_FLOW_PRESET_ID] })
     const service = serviceFor(ledger, gateway)
 
     // When the user runs it
     service.apply('run-1', { kind: 'run', taskId: 'root' })
     await flushLaunchChain()
 
-    // Then the execution session is composed from liangshen while the card's
-    // own pin is exactly what the user stored
-    expect(creates[0].agentPreset).toBe('liangshen')
+    // Then the execution session is composed from this board's own dispatcher
+    // preset while the card's own pin is exactly what the user stored
+    expect(creates[0].agentPreset).toBe(TASKS_FLOW_PRESET_ID)
     expect(ledger.state().tasks.find(task => task.id === 'root')?.mode).toBe('other')
     service.dispose()
   })
 
   it('user on a deployment without the dispatcher preset sees the run fail with a readable reason', async () => {
-    // Given a deployment whose agent-preset registry does not serve liangshen
+    // Given a deployment whose agent-preset registry does not serve this board's
+    // dispatcher preset
     const ledger = new HostTaskLedger(root(), () => NOW)
     seedTree(ledger)
     const { gateway, prompts } = launchGateway({ presets: ['other'] })
@@ -236,8 +237,30 @@ describe('single-session runs', () => {
     expect(prompts).toHaveLength(0)
     const rootCard = ledger.state().tasks.find(task => task.id === 'root')
     expect(rootCard?.status).toBe('failed')
-    expect(rootCard?.executions.at(-1)?.error).toContain('liangshen')
+    expect(rootCard?.executions.at(-1)?.error).toContain(TASKS_FLOW_PRESET_ID)
     expect(rootCard?.executions.at(-1)?.error).toContain('unfinished subtasks')
+    service.dispose()
+  })
+
+  it('user on a deployment that serves another board\'s preset alone still sees the run fail closed', async () => {
+    // Given a deployment that serves the OTHER board's dispatcher preset, under
+    // the id that board owns, and not this board's own preset
+    const ledger = new HostTaskLedger(root(), () => NOW)
+    seedTree(ledger)
+    const { gateway, prompts, creates } = launchGateway({ presets: ['liangshen'] })
+    const service = serviceFor(ledger, gateway)
+
+    // When the user runs the card
+    service.apply('run-1', { kind: 'run', taskId: 'root' })
+    await flushLaunchChain()
+
+    // Then no session is composed from the foreign preset: the run fails
+    // closed on this board's own missing preset
+    expect(prompts).toHaveLength(0)
+    expect(creates).toHaveLength(0)
+    const rootCard = ledger.state().tasks.find(task => task.id === 'root')
+    expect(rootCard?.status).toBe('failed')
+    expect(rootCard?.executions.at(-1)?.error).toContain(TASKS_FLOW_PRESET_ID)
     service.dispose()
   })
 
@@ -1147,7 +1170,7 @@ describe('TasksFlowHostService poll heartbeat', () => {
     const { gateway } = makeGateway(request => {
       // The card keeps an unfinished subtask, so its run is composed from the
       // dispatcher preset the registry has to serve.
-      if (request.namespace === 'agentPresets' && request.method === 'list') return { presets: [{ id: 'liangshen' }] }
+      if (request.namespace === 'agentPresets' && request.method === 'list') return { presets: [{ id: TASKS_FLOW_PRESET_ID }] }
       if (request.namespace !== 'session') throw new Error('unexpected namespace')
       if (request.method === 'create') {
         const sessionId = 'session-' + String(sessions.length + 1)

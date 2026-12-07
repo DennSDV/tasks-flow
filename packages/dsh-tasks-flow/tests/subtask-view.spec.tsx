@@ -167,7 +167,7 @@ describe('task detail subtask block', () => {
     // session this card opens, and names the preset that run is fixed to
     const section = container.querySelector('[data-dsh-part="subtasks"]')
     expect(section?.textContent).toContain(t('detail.subtasks.runHint', { count: '2' }))
-    expect(section?.textContent).toContain('liangshen')
+    expect(section?.textContent).toContain('tasks-flow-dispatcher')
 
     // And it is a sentence, never a control: the card stores no such field
     expect(section?.querySelector('input')).toBeNull()
@@ -185,7 +185,7 @@ describe('task detail subtask block', () => {
     const section = container.querySelector('[data-dsh-part="subtasks"]')
     expect(section?.textContent).toContain(t('detail.subtasks.empty'))
     expect(section?.textContent).not.toContain(t('detail.subtasks.runHintSettled'))
-    expect(section?.textContent).not.toContain('liangshen')
+    expect(section?.textContent).not.toContain('tasks-flow-dispatcher')
   })
 
   it('user opening a subtask at the depth limit sees the limit instead of the add controls', () => {

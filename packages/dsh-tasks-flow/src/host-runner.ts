@@ -3,7 +3,7 @@ import type { InvokeRemoteRequest, TypertGateway } from '@deepseek-ai/dsh-api-ga
 import type { SessionAddress, SessionHistoryRecord, SessionListValue, SessionPage, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { CommandResult } from '@deepseek-ai/dsh-commands/types'
 import type { Workspace } from '@deepseek-ai/dsh-workspace/types'
-import { LEGACY_AGENT_TEAMS_REASON, LIANGSHEN_PRESET_ID } from './core/subtask.ts'
+import { LEGACY_AGENT_TEAMS_REASON, TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { MISSING_WORKSPACE_REASON, mostRecentWorkspaceId } from './core/workspace-target.ts'
 import { declaredRoute, normalizeReasoningEffort, resolveReasoningEffort, type ReasoningRoute } from './core/reasoning-effort.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
@@ -557,15 +557,19 @@ export class HostExecutionRunner {
       const presets = await this.invoke('agentPresets', 'list', {}) as { presets?: readonly { id: string; broken?: string }[] }
       const preset = presets.presets?.find(item => item.id === mode)
       // A forced preset is the run's shape, not a stored preference: a
-      // deployment that does not serve it (the `liangshen` dispatcher preset is
-      // shipped by packages/dsh-liangshen) cannot run this card the way its tree
-      // requires, so the run fails closed with the reason readable on the card.
+      // deployment that does not serve it (this board's own dispatcher preset,
+      // declared by `src/dispatcher-preset.ts`) cannot run this card the way
+      // its tree requires, so the run fails closed with the reason readable on
+      // the card. It never falls back to another board's preset.
       if (preset === undefined && options.agentPreset !== undefined) {
         throw new Error('agent preset not found: ' + mode + ' (a card with unfinished subtasks runs under the '
-          + LIANGSHEN_PRESET_ID + ' preset, which this deployment does not serve)')
+          + TASKS_FLOW_PRESET_ID + ' preset, which this deployment does not serve)')
       }
       if (preset === undefined) throw new Error('agent preset not found: ' + mode)
-      if (preset.broken !== undefined) throw new Error('agent preset is unavailable: ' + preset.broken)
+      // A declared but unusable preset is a refusal too: the roster keeps the
+      // broken declaration visible, and running the card under it would fail
+      // inside the session instead of on the card.
+      if (preset.broken !== undefined) throw new Error('agent preset is unavailable: ' + mode + ': ' + preset.broken)
       // A forced preset is the run's shape, so the deployment must also be
       // able to orchestrate under it: the dispatcher preset's own compatibility
       // gate judges the tool surface at session start and, when the legacy

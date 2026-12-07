@@ -20,6 +20,7 @@ import { TasksFlowHostService } from '../src/host-service.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { fixtureWorkspaces } from './workspace-fixture.ts'
 import type { TaskPermission } from '../src/core/tasks.ts'
+import { TASKS_FLOW_PRESET_ID } from '../src/core/subtask.ts'
 
 const roots: string[] = []
 const NOW = 1_700_000_000_000
@@ -53,7 +54,7 @@ function gateway(): TypertGateway {
     invoke: async (request: { namespace: string; method: string }) => {
       // A card with unfinished subtasks runs under the dispatcher preset, so a
       // runnable deployment serves it.
-      if (request.namespace === 'agentPresets') return { presets: [{ id: 'liangshen' }] }
+      if (request.namespace === 'agentPresets') return { presets: [{ id: TASKS_FLOW_PRESET_ID }] }
       // The activation tests start the real service, which polls the roster.
       if (request.method === 'list') return { items: [] }
       if (request.method === 'create') {

@@ -247,11 +247,14 @@ export function hasOutstandingDescendants(
 }
 
 /**
- * Agent preset a run with unfinished subtasks is forced under. The id comes
- * from packages/dsh-liangshen (its own `LIANGSHEN_PRESET_ID`); the force is
- * applied at launch and never written into a card's `mode` field.
+ * Agent preset a run with unfinished subtasks is forced under. This board's
+ * OWN dispatcher preset: the id is declared here, the prompt and the
+ * composition rows live in `src/dispatcher-preset.ts`, and this package
+ * registers them with the Host's agent-preset registry. No other board's
+ * preset is involved, and the force is applied at launch and never written
+ * into a card's `mode` field.
  */
-export const LIANGSHEN_PRESET_ID = 'liangshen'
+export const TASKS_FLOW_PRESET_ID = 'tasks-flow-dispatcher'
 
 /**
  * The tool a legacy Agent Teams runtime registers, and the one fingerprint
@@ -260,8 +263,8 @@ export const LIANGSHEN_PRESET_ID = 'liangshen'
  * `interrupt_agent` with team-scoped variants, so children exist but are
  * unreachable. The current runtime adds a shared task board instead and reuses
  * the coordination tools, so those three names prove nothing and are never
- * gated on (the criterion is the same one
- * `packages/dsh-liangshen/presets/liangshen/dispatcher-rules.mjs` states).
+ * gated on (the criterion is the same one this board's own dispatcher prompt
+ * states).
  */
 export const LEGACY_AGENT_TEAMS_TOOL = 'spawn_teammate'
 
@@ -277,7 +280,7 @@ export const LEGACY_AGENT_TEAMS_TOOL = 'spawn_teammate'
  * otherwise stop and wait for a human reply that an unattended run never
  * brings.
  */
-export const LEGACY_AGENT_TEAMS_REASON = 'this deployment runs the legacy Agent Teams runtime, which cannot dispatch a card that has unfinished subtasks under the ' + LIANGSHEN_PRESET_ID + ' preset; disable that runtime and restart the Host, or finish the subtasks before running'
+export const LEGACY_AGENT_TEAMS_REASON = 'this deployment runs the legacy Agent Teams runtime, which cannot dispatch a card that has unfinished subtasks under the ' + TASKS_FLOW_PRESET_ID + ' preset; disable that runtime and restart the Host, or finish the subtasks before running'
 
 /**
  * Whether a recorded failure text is the legacy-runtime refusal, which the
