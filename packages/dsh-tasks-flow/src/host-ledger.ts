@@ -30,6 +30,7 @@ import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS, TASKS_FLOW_SCHEMA_VERSION, TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowSchedulerSnapshot } from './protocol.ts'
 import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation, type TaskPermission } from './core/handover.ts'
+import { collectCardLaunchContext, isCardLaunchTrigger, type CardLaunchContext } from './core/launch-context.ts'
 import type { TasksFlowLaunchDecision, TasksFlowLaunchHandler, TasksFlowLaunchTrigger } from './core/extension.ts'
 
 interface PersistedScheduler extends TasksFlowSchedulerSnapshot {
@@ -79,6 +80,12 @@ export interface OpenedRun {
    * own prompt text. Present only when a provider answered `local` with one.
    */
   promptPreamble?: string
+  /**
+   * The launch context of a card-originated run: which card the person
+   * launched, which parent card it belongs to, and which cards are linked to
+   * it. Present only when the run was pressed on a card in the board.
+   */
+  cardContext?: CardLaunchContext
 }
 
 /**
@@ -1433,6 +1440,15 @@ export class HostTaskLedger {
         // unconfirmed as the parent would be without its own stamp.
         const refusal = this.bindingRefusal(task)
         if (refusal !== undefined) throw new Error(bindingRefusalMessage(refusal, this.sessionDefaultPermission, 'run'))
+        // A run a person started on a card tells the model which card it runs,
+        // which parent card that card belongs to and which cards are linked to
+        // it, so the session reads the card before it starts. A launch nobody
+        // pressed on the board (the model-visible run tool, a due schedule, a
+        // rework in the card's own conversation) carries no such context: its
+        // prompt stays exactly what it was.
+        const cardContext = action.kind !== 'rework' && isCardLaunchTrigger(trigger)
+          ? collectCardLaunchContext(this.document.tasks, task.id)
+          : undefined
         const started = this.startRun(
           task,
           now,
@@ -1443,6 +1459,7 @@ export class HostTaskLedger {
           // A rework is the human entry point again, so only an explicit caller
           // hint (the run tool) and the rerun action name their own trigger.
           action.kind === 'run' ? trigger ?? 'manual' : action.kind === 'rerun' ? 'rerun' : 'manual',
+          cardContext,
         )
         runs = started.runs
         startCommitted = started.committed
@@ -1567,6 +1584,8 @@ export class HostTaskLedger {
    * @param rework - the reviewer's instructions, when this run redoes previous
    *   work; recorded on the execution it opens.
    * @param trigger - which entry asked for this run, handed to the gate.
+   * @param cardContext - the launch context of a card-originated run; absent
+   *   for every launch nobody pressed on a card.
    */
   private startRun(
     root: TaskRecord,
@@ -1576,6 +1595,7 @@ export class HostTaskLedger {
     progress?: ScheduleProgress,
     rework?: ExecutionRework,
     trigger: TasksFlowLaunchTrigger = 'manual',
+    cardContext?: CardLaunchContext,
   ): StartRunOutcome {
     const before = this.document.tasks
     const [participant] = cascadeTargets(before, root.id)
@@ -1618,6 +1638,7 @@ export class HostTaskLedger {
         task: resolveExecutionTargets(opened.task, before, this.maxSubtaskDepth),
         execution: opened.execution,
         ...(preamble === undefined ? {} : { promptPreamble: preamble }),
+        ...(cardContext === undefined ? {} : { cardContext }),
       }],
       committed: true,
     }

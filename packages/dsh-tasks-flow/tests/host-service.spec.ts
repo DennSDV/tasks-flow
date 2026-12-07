@@ -197,9 +197,13 @@ describe('single-session runs', () => {
     await flushLaunchChain()
 
     // Then the run is the card's own plain execution: no forced preset and no
-    // dispatch paragraph at all
+    // dispatch paragraph at all — only the card's own text and the launch
+    // context every card-pressed run carries
     expect(creates[0].agentPreset).toBeUndefined()
-    expect(prompts[0].text).toBe('do it')
+    expect(prompts[0].text.startsWith('do it')).toBe(true)
+    expect(prompts[0].text).not.toContain('不会为它们额外开启会话')
+    expect(prompts[0].text).toContain('本次执行由 tasks flow 插件的任务卡片启动')
+    expect(prompts[0].text).toContain('任务卡片 ID：root')
     service.dispose()
   })
 

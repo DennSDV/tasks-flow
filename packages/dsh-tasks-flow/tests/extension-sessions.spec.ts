@@ -594,7 +594,10 @@ describe('rework of an executed card', () => {
     expect(failed.executions.at(-1)?.error).toContain('session roster')
     expect(creates).toHaveLength(1)
     expect(prompts).toHaveLength(1)
-    expect(prompts[0].text).toBe('do the work')
+    // The only prompt is the card's own first run: the rework itself never
+    // reached a session, so it queued nothing.
+    expect(prompts[0].text.startsWith('do the work')).toBe(true)
+    expect(prompts[0].text).toContain('本次执行由 tasks flow 插件的任务卡片启动')
     host.dispose()
   })
 

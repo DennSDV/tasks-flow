@@ -61,6 +61,14 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 为什么这样定：子任务之间有串行依赖，Host 侧并发开会话只能把依赖顺序变成运气；Agent Team 的 teammate 同样是一次性全派生，解决不了串行，还在看板上多压一层语义。因此该模式整体退役：协议的 create/patch 团队字段、快照里的团队可用性标志、agent 工具的团队运行参数、团队 provider 配置项与 Host 侧 `spawnTeammate` 调度面全部移除；`TaskRecord.teamRun` 只为读历史保留，不迁移、不写新值。
 - 历史账本里已有的 team run group 仍要能收口：启动恢复与每次会话轮询先折叠已可裁决的运行——Lead 已记录自身结果时，Team 仍挂着的成员一并按 Lead 判定结算；成员全部结算的父子链一并终结。折叠幂等，已折叠的运行不再写入，因此旧运行不会挂死。
 
+## 卡片启动上下文
+
+- 事实源唯一：`src/core/launch-context.ts`。`collectCardLaunchContext(tasks, cardId)` 收集这张卡自己、它记录的父卡（父卡行已被删除时仍留下 id）与它的直接子卡，`cardLaunchContextSection(launch)` 渲染成一段说明；host 半区的 `promptText` 只在 `PromptContext.cardContext` 存在时把它追加到 Prompt **末尾**。两侧（host / client）共用同一份实现，禁止在别处再写一份同义文案。
+- 触发口径（`isCardLaunchTrigger`）：`undefined`（浏览器动作路径）、`manual`、`rerun` 三种算「有人按了卡片」；`schedule`（到点的定时执行）与 `tool`（模型自己请求的执行）不算；返工（`rework`）不算——返工继续的是卡片自己的对话，模型已经在那张卡的上下文里。
+- 收集时机在账本开执行那一刻（`host-ledger.ts` 的 `apply` → `startRun`），因此只有卡片真的存在时才有上下文：卡片已被移除时不带任何东西。`OpenedRun.cardContext` 随执行记录一起传到 `host-service.ts` 的 `launch()`，再进 runner 的 `PromptContext`。
+- 卡片标题等受卡片控制的文本进这段说明前必须过 `escapeProvenanceDelimiter`（`src/core/provenance.ts`），免得一张卡的标题伪造出来源声明的包裹标记。
+- 该段必须显式要求模型先读卡片描述：任务正文只是卡片的一部分，描述、标签与执行目标都在卡片上。
+
 ## Agent 工具面
 
 - 八个模型可见工具 `tasks_flow_list` / `tasks_flow_get` / `tasks_flow_create` / `tasks_flow_update` / `tasks_flow_set_parent` / `tasks_flow_run` / `tasks_flow_manage` / `tasks_flow_schedule` 定义在 `src/host/agent-tools.ts`，经 `ctx.tools.register` 注册。它们只调用同一个 `TasksFlowHostService`（账本 action + 快照），不复制业务规则：fail closed 钉子、权限确认门、子任务深度门禁、运行中任务锁在工具面全部照旧生效。`tasks_flow_manage` 的动作集合为 `move-backlog` / `move-todo` / `move-running` / `move-done` / `move-failed` / `archive` / `restore` / `delete` / `settle` / `record-external-outcome`（原 `reset-verification` 动作已随任务验收子系统移除）；其中 `settle` 把看板已无法观察的运行中卡片（含它辖下的成员 execution）强制结算为 cancelled，原因里记录调用者，卡片回到待办列，供人工/agent 解卡——移动、归档、删除都拒绝运行中的卡片，这是运行中卡片此前唯一的出口。

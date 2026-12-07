@@ -161,6 +161,33 @@ const TAG_SECTION = '标签提示（任务看板标签，每次执行前注入�
 /** The prompt a seeded card gets when nothing is injected ahead of its tag section. */
 const UNTOUCHED_PROMPT = TAG_SECTION + '\n\ndo the work'
 
+/**
+ * The launch-context section a run pressed on a card carries at the end of its
+ * prompt: the card it runs, the cards linked to it, and the order to read the
+ * card's own description first.
+ * @param cardId - the card the run was pressed on.
+ * @returns the section as the board writes it.
+ */
+function cardContextSection(cardId: string): string {
+  return [
+    '本次执行由 tasks flow 插件的任务卡片启动：',
+    `- 任务卡片 ID：${cardId}`,
+    '- 关联卡片：',
+    '  （无）',
+    `开始执行前，先用 tasks_flow_get 读取任务卡片 ${cardId} 的描述（description）、标签与执行目标，把卡片的要求看全，再开始执行上面的任务正文：任务正文只是卡片的一部分。`,
+  ].join('\n')
+}
+
+/**
+ * The prompt a run pressed on a card gets: the card's own text, then the launch
+ * context that tells the session which card it runs.
+ * @param cardId - the card the run was pressed on.
+ * @returns the prompt the board queues.
+ */
+function cardRunPrompt(cardId: string): string {
+  return UNTOUCHED_PROMPT + '\n\n' + cardContextSection(cardId)
+}
+
 /** Create one card through the board's own create action. */
 function seedCard(host: TasksFlowHostService, id = 'card'): TaskRecord {
   host.apply('seed-create-' + id, {
@@ -234,9 +261,10 @@ describe('a launch nobody intercepts', () => {
 
     // Then the session asked for, the prompt queued and the run recorded are
     // exactly what a board without the seam produces: the tag section, then the
-    // card body, and nothing injected in front of either
+    // card body, then the launch context of the card that was pressed, and
+    // nothing injected in front of any of them
     expect(creates).toEqual([{ workspaceId: 'workspace-fixture' }])
-    expect(prompts).toEqual([{ sessionId: 'session-1', text: UNTOUCHED_PROMPT, mode: 'queue' }])
+    expect(prompts).toEqual([{ sessionId: 'session-1', text: cardRunPrompt('card'), mode: 'queue' }])
     expect(recordOf(host, 'card')).toEqual({ sessionId: 'session-1', startedAt: NOW, initiatedBy: 'session-operator', promptSnapshot: 'do the work', titleSnapshot: 'Card' })
     expect(host.ledger.getTask('card')?.status).toBe('running')
     expect(host.ledger.getTask('card')?.updatedAt).toBe(NOW)
@@ -263,7 +291,7 @@ describe('a launch a provider keeps local', () => {
     expect(creates).toHaveLength(1)
     expect(prompts).toEqual([{
       sessionId: 'session-1',
-      text: 'Run this card against the lab host.\n\n' + UNTOUCHED_PROMPT,
+      text: 'Run this card against the lab host.\n\n' + cardRunPrompt('card'),
       mode: 'queue',
     }])
     expect(host.ledger.getTask('card')?.executions).toHaveLength(1)
@@ -283,7 +311,7 @@ describe('a local launch with nothing to say', () => {
 
     // Then the prompt is exactly the one an unintercepted run produces: no
     // separator, no empty section
-    expect(prompts).toEqual([{ sessionId: 'session-1', text: UNTOUCHED_PROMPT, mode: 'queue' }])
+    expect(prompts).toEqual([{ sessionId: 'session-1', text: cardRunPrompt('card'), mode: 'queue' }])
     host.dispose()
   })
 })
@@ -434,7 +462,7 @@ describe('a provider whose handler fails', () => {
     // Then the launch proceeded exactly as an unintercepted one, and the
     // provider's failure was recorded instead of swallowed
     expect(creates).toHaveLength(1)
-    expect(prompts).toEqual([{ sessionId: 'session-1', text: UNTOUCHED_PROMPT, mode: 'queue' }])
+    expect(prompts).toEqual([{ sessionId: 'session-1', text: cardRunPrompt('card'), mode: 'queue' }])
     expect(log.errors).toEqual([
       '[dsh-tasks-flow] extension "worker" launch handler failed; the launch proceeds unhandled',
     ])
@@ -489,7 +517,7 @@ describe('a provider that stops running', () => {
 
     // Then it was not consulted again and the card ran in the board's own session
     expect(recorded.seen.map(entry => entry.taskId)).toEqual(['card'])
-    expect(prompts).toEqual([{ sessionId: 'session-1', text: UNTOUCHED_PROMPT, mode: 'queue' }])
+    expect(prompts).toEqual([{ sessionId: 'session-1', text: cardRunPrompt('other'), mode: 'queue' }])
     expect(host.ledger.getTask('other')?.executions).toHaveLength(1)
     host.dispose()
   })
@@ -514,7 +542,7 @@ describe('a provider that stops running', () => {
 
     // Then its handler was released with the registration
     expect(recorded.seen.map(entry => entry.taskId)).toEqual(['card'])
-    expect(prompts).toEqual([{ sessionId: 'session-1', text: UNTOUCHED_PROMPT, mode: 'queue' }])
+    expect(prompts).toEqual([{ sessionId: 'session-1', text: cardRunPrompt('other'), mode: 'queue' }])
     host.dispose()
   })
 })

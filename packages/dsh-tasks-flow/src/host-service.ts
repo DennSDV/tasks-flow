@@ -890,6 +890,10 @@ export class TasksFlowHostService {
         // run local states its own context once, ahead of everything the board
         // would have said on this run.
         ...(opened.promptPreamble === undefined ? {} : { launchPreamble: opened.promptPreamble }),
+        // The launch context of a card-originated run: which card the person
+        // pressed, which parent card it belongs to and which cards are linked
+        // to it. A launch nobody pressed on a card carries none.
+        ...(opened.cardContext === undefined ? {} : { cardContext: opened.cardContext }),
         ...(descendants.length === 0 ? {} : {
           descendants: descendants.map(descendant => ({
             id: descendant.id,
