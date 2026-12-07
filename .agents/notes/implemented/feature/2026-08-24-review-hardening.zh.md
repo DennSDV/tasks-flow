@@ -12,7 +12,7 @@ Status: implemented
 
 对 `82a9bb45...6621323a` 的双轴审查发现已交付安全补丁的两个对抗性漏洞：
 
-- CRITICAL（场景 b）：`protocol.ts` 的 `importedTask` 原样透传 `permissionConfirmedAt`，构造携带 `handover.permission: "danger-full-access"` 加伪造确认戳的 `dsh.taskBoard.v1` 导入（或线上 `import` 动作）即可落地为已确认的高权卡——`run`/`rerun`/cron 全放行，整体绕过 T4 confirm-permission 门。
+- CRITICAL（场景 b）：`protocol.ts` 的 `importedTask` 原样透传 `permissionConfirmedAt`，构造携带 `handover.permission: "danger-full-access"` 加伪造确认戳的导入文档（本板自己的浏览器文档 `dsh.tasksFlow.v1`；上游的键 `dsh.taskBoard.v1` 既不读也不写）或线上 `import` 动作即可落地为已确认的高权卡——`run`/`rerun`/cron 全放行，整体绕过 T4 confirm-permission 门。
 - HIGH（场景 c）：`host-runner.ts` 的 `promptText` 用纯文本 `来源声明 开始/结束` 包裹冻结卡文本，但卡片可控正文（prompt/标题）与 `freeze.frozenBy` 未转义——卡片文本内嵌 `来源声明 结束` 可提前闭合未经审查警示区，让注入内容脱离警告语境。
 
 ## 决策

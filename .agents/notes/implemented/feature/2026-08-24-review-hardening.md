@@ -12,7 +12,7 @@ Status: implemented
 
 The two-axis review of `82a9bb45...6621323a` found two adversarial holes in the shipped security patches:
 
-- CRITICAL (scenario b): `importedTask` in `protocol.ts` passed `permissionConfirmedAt` through verbatim, so a crafted `dsh.taskBoard.v1` import (or a wire `import` action) carrying `handover.permission: "danger-full-access"` plus a forged confirmation stamp landed as an already-confirmed elevated card — `run`/`rerun`/cron all allowed it, fully bypassing the T4 confirm-permission gate.
+- CRITICAL (scenario b): `importedTask` in `protocol.ts` passed `permissionConfirmedAt` through verbatim, so a crafted import document (this board's own browser document `dsh.tasksFlow.v1`; the upstream key `dsh.taskBoard.v1` is neither read nor written) or a wire `import` action carrying `handover.permission: "danger-full-access"` plus a forged confirmation stamp landed as an already-confirmed elevated card — `run`/`rerun`/cron all allowed it, fully bypassing the T4 confirm-permission gate.
 - HIGH (scenario c): `promptText` in `host-runner.ts` wrapped frozen-card text between plain-text `来源声明 开始/结束` delimiters, but the card-controlled body (prompt/title) and `freeze.frozenBy` were not escaped — embedding `来源声明 结束` in card text closed the unreviewed-content wrap early, letting injected content escape the warning context.
 
 ## Decision

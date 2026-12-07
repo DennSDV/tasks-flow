@@ -40,6 +40,8 @@ Status: implemented
 - 家族子路径 `task-board`——这是让 #1901 之前的 profile 行仍能解析的兼容导出；如今没有任何行挂在它下面，它也不代表任何 id。聚合把它登记为退役家族（`retiredPlugins`），于是老 profile 里指名上游看板包的那一行按静默 no-op 处理，而不是记成一次降级的导入失败；
 - 共享 tool-surface 表里上游的段序 `'task-board': 200`，与新的 `'tasks-flow': 205` 并列。
 
+浏览器存储键同样被分开。上游看板的 `dsh.taskBoard.v1` 留在上游看板那里：本插件既不读也不写它——一个浏览器 origin 只有一个 `localStorage` 命名空间，共用键会让两块看板互相覆盖任务文档，并把对方的卡片导入自己的账本。本插件自己的键是 `dsh.tasksFlow.v1`（`packages/dsh-tasks-flow/src/core/store.ts`），一次性导入的记账在 `dsh.tasksFlow.v2.*` 下（`packages/dsh-tasks-flow/src/client/host-api.ts`）。
+
 `shared/` 下的共享副本及其 113 份消费者副本都是生成的：改共享源，再用 `scripts/sync-shared.mjs` 重新生成其余部分。
 
 看板的语义根是 `data-dsh-plugin="tasks-flow"`；`packages/dsh-remote-web-ui` 的竖屏适配层把该根与上游看板的根一起在手机上隐藏：两块看板是同一类面向桌面的表面，手机镜像两块都不带。

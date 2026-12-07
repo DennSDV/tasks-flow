@@ -40,6 +40,8 @@ The identifiers the plugin does not own stay untouched, because they belong to o
 - the family subpath `task-board` — the legacy compat export that keeps pre-#1901 profile rows resolvable; no row is mounted under it any more, and it names no id. The aggregate registers it as a retired family (`retiredPlugins`), so a stale row that names the upstream board package mounts as a silent no-op instead of a degraded import;
 - the upstream section order `'task-board': 200` in the shared tool-surface table, alongside the new `'tasks-flow': 205`.
 
+The browser storage keys are separated the same way. The upstream board's `dsh.taskBoard.v1` stays with the upstream board: this plugin neither reads nor writes it, because one browser origin has one `localStorage` namespace, and a shared key would make the two boards overwrite each other's task documents and import each other's cards into their own ledgers. The plugin's own key is `dsh.tasksFlow.v1` (`packages/dsh-tasks-flow/src/core/store.ts`), and the one-time import bookkeeping lives under `dsh.tasksFlow.v2.*` (`packages/dsh-tasks-flow/src/client/host-api.ts`).
+
 The shared copies under `shared/` and their 113 consumer copies are generated: the shared source is edited and `scripts/sync-shared.mjs` regenerates the rest.
 
 The board's semantic root is `data-dsh-plugin="tasks-flow"`, and the portrait adaptation layer of `packages/dsh-remote-web-ui` hides that root on a phone together with the upstream board's root: the two boards are the same kind of desktop-oriented surface, and the phone mirror carries neither.
