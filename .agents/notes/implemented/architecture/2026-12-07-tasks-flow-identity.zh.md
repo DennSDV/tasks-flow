@@ -39,6 +39,8 @@ Status: implemented
 
 `shared/` 下的共享副本及其 113 份消费者副本都是生成的：改共享源，再用 `scripts/sync-shared.mjs` 重新生成其余部分。
 
+看板的语义根是 `data-dsh-plugin="tasks-flow"`；`packages/dsh-remote-web-ui` 的竖屏适配层把该根与上游看板的根一起在手机上隐藏：两块看板是同一类面向桌面的表面，手机镜像两块都不带。
+
 ## Alternatives considered
 
 **Lanes、rhythm、nodes。** 放弃：三个名字都仍然是看板隐喻，其中 "lanes" 还与产品继承来的列隐喻冲突。属主否决了一切建立在 "flow" 一词上的名字，直到选定 "tasks flow"；最终名字把主语（任务）放在隐喻前面。

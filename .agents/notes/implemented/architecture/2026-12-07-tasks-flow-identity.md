@@ -39,6 +39,8 @@ The identifiers the plugin does not own stay untouched, because they belong to o
 
 The shared copies under `shared/` and their 113 consumer copies are generated: the shared source is edited and `scripts/sync-shared.mjs` regenerates the rest.
 
+The board's semantic root is `data-dsh-plugin="tasks-flow"`, and the portrait adaptation layer of `packages/dsh-remote-web-ui` hides that root on a phone together with the upstream board's root: the two boards are the same kind of desktop-oriented surface, and the phone mirror carries neither.
+
 ## Alternatives considered
 
 **Lanes, rhythm, nodes.** Rejected: all three read as a board metaphor again, and "lanes" collides with the column metaphor the product inherited. The owner rejected any name built on the word "flow" until "tasks flow" was chosen, and the final name keeps the subject (the tasks) in front of the metaphor.

@@ -309,6 +309,9 @@ const ADAPT_CSS: readonly string[] = [
   `body.${ACTIVE_CLASS} [data-dsh-plugin="ssh"],`,
   `body.${ACTIVE_CLASS} [data-dsh-plugin="skill-explorer"],`,
   `body.${ACTIVE_CLASS} [data-dsh-plugin="task-board"],`,
+  // The fork's own board is a second desktop-oriented surface with the same
+  // shape, so it joins the same hidden set under its own semantic root.
+  `body.${ACTIVE_CLASS} [data-dsh-plugin="tasks-flow"],`,
   `body.${ACTIVE_CLASS} [data-dsh-plugin="pet"],`,
   `body.${ACTIVE_CLASS} [data-dsh-plugin="usage"]{display:none !important}`,
   // The official workbench (Files / source control) mounts into a
