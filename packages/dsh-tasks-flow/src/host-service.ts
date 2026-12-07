@@ -225,7 +225,7 @@ export class TasksFlowHostService {
   readonly ledger: HostTaskLedger
   readonly runner: HostExecutionRunner
   readonly power: PowerInhibitor
-  /** The official attachment storage, read live so a late mount is honoured. */
+  /** The board's own attachment storage, read live so a late mount is honoured. */
   private readonly attachmentStore: () => TasksFlowAttachmentStore | undefined
   private readonly listeners = new Set<() => void>()
   /** The one recurring timer: the session-roster poll. */
@@ -358,9 +358,9 @@ export class TasksFlowHostService {
      */
     onBoardSession?: (sessionId: string) => void
     /**
-     * The official attachment storage, read at request time. Absent means the
-     * deployment stores no attachments: every attachment action is then
-     * refused and the board publishes no attachment limits.
+     * The board's own attachment storage, read at request time. Absent means
+     * the board stores no attachments: every attachment action is then refused
+     * and the board publishes no attachment limits.
      */
     attachments?: () => TasksFlowAttachmentStore | undefined
     /**
@@ -613,7 +613,7 @@ export class TasksFlowHostService {
   }
 
   /**
-   * Apply an action whose attachments the Host proved against the official
+   * Apply an action whose attachments the Host proved against the board's own
    * storage first.
    *
    * This is the board's trust boundary for attachment metadata: the browser
@@ -633,16 +633,16 @@ export class TasksFlowHostService {
   }
 
   /**
-   * Prove every attachment of an action against the official storage.
+   * Prove every attachment of an action against the board's own storage.
    *
-   * An action without attachments is untouched: the board keeps working in a
-   * deployment that serves no attachment storage at all.
+   * An action without attachments is untouched: the board keeps working even
+   * where no attachment storage is mounted at all.
    */
   private async verifyActionAttachments(action: Exclude<TasksFlowAction, { kind: 'extension-action' }>): Promise<void> {
     const attachments = attachmentsOfAction(action)
     if (attachments === undefined || attachments.length === 0) return
     const store = this.attachmentStore()
-    if (store === undefined) throw new Error('this deployment serves no attachment storage')
+    if (store === undefined) throw new Error('the board serves no attachment storage')
     // The failure keeps its CLASS: a storage that is unavailable must reach
     // the caller as "the storage is unavailable" (503), not as a generic
     // rejected action (400).

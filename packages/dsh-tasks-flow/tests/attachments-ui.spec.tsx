@@ -13,6 +13,7 @@ import { t } from '../src/client/locales.ts'
 import { openFormSection } from './form-sections.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import type { TaskAttachment } from '../src/core/attachment.ts'
+import { ownedAttachmentId } from '../src/core/attachment.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -37,7 +38,7 @@ afterEach(() => {
 /** The metadata the Host computed for the uploaded file. */
 const stored: TaskAttachment = {
   kind: 'file',
-  attachmentId: 'file-1',
+  attachmentId: ownedAttachmentId('file', 'a1'.repeat(32)),
   name: 'notes.txt',
   bytes: 5,
   mediaType: 'text/plain',
@@ -260,7 +261,7 @@ describe('the attachment field of the new-task dialog', () => {
         uploads += 1
         return {
           kind: 'file',
-          attachmentId: uploads === 1 ? 'file-first' : 'file-second',
+          attachmentId: ownedAttachmentId('file', uploads === 1 ? 'a1'.repeat(32) : 'b2'.repeat(32)),
           name: file.name,
           bytes: file.size,
           mediaType: file.type,
@@ -289,7 +290,10 @@ describe('the attachment field of the new-task dialog', () => {
     expect(uploadAttachment).toHaveBeenCalledTimes(2)
     // And the card carries both, because the Host answered two identifiers
     const input = createTaskConfirmed.mock.calls[0][0]
-    expect(input.attachments?.map(attachment => attachment.attachmentId)).toEqual(['file-first', 'file-second'])
+    expect(input.attachments?.map(attachment => attachment.attachmentId)).toEqual([
+      ownedAttachmentId('file', 'a1'.repeat(32)),
+      ownedAttachmentId('file', 'b2'.repeat(32)),
+    ])
   })
 
   it('user staging two files the Host stores as one object keeps the first', async () => {
@@ -297,7 +301,7 @@ describe('the attachment field of the new-task dialog', () => {
     const { controller, createTaskConfirmed, uploadAttachment } = fakeController({
       upload: async (file: File) => ({
         kind: 'file',
-        attachmentId: 'file-same',
+        attachmentId: ownedAttachmentId('file', 'c3'.repeat(32)),
         name: file.name,
         bytes: file.size,
         mediaType: file.type,
@@ -317,7 +321,7 @@ describe('the attachment field of the new-task dialog', () => {
     // Then both were uploaded, but the card claims the object once
     expect(uploadAttachment).toHaveBeenCalledTimes(2)
     const input = createTaskConfirmed.mock.calls[0][0]
-    expect(input.attachments?.map(attachment => attachment.attachmentId)).toEqual(['file-same'])
+    expect(input.attachments?.map(attachment => attachment.attachmentId)).toEqual([ownedAttachmentId('file', 'c3'.repeat(32))])
   })
 
   it('user releasing the object URL of a removed file and of a closed form', async () => {

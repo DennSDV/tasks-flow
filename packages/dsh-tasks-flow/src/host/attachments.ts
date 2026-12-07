@@ -1,14 +1,15 @@
 /**
  * Host-side attachment plumbing: the trusted upload path, the verification
- * against the official attachment storage, and the execution-time resolution
- * of a card's attachments into prompt parts.
+ * against the board's own attachment storage, and the execution-time
+ * resolution of a card's attachments into prompt parts.
  *
- * The board keeps METADATA in the ledger; the bytes live in the official
- * storage (`ctx.attachments`). This module is the only place that touches
+ * The board keeps METADATA in the ledger; the bytes live in the board's OWN
+ * storage (`$DSH_HOME/tasks-flow/attachments`, see
+ * `src/host/attachment-store.ts`). This module is the only place that touches
  * both: it publishes bytes into the storage, proves a recorded claim against
  * it, and reads the objects back for an execution.
  *
- * The official storage has NO deletion API. Removing an attachment or deleting
+ * The board's storage has NO deletion API. Removing an attachment or deleting
  * a card therefore removes METADATA only: the stored object stays where it is.
  */
 import { createHash } from 'node:crypto'
@@ -31,15 +32,15 @@ import {
 } from '../core/attachment.ts'
 
 /**
- * The official attachment storage, narrowed to the members the board uses.
+ * The board's own attachment storage, narrowed to the members the board uses.
  *
  * The board declares the face structurally (like the other optional services
  * it resolves) so the Host half needs no value import of the SDK package: the
- * deployment's own attachment service provides it, and a deployment without
- * one simply refuses attachment work.
+ * board's own store implements it, and a deployment that mounts no storage at
+ * all simply refuses attachment work.
  */
 export interface TasksFlowAttachmentStore {
-  /** Deployment-resolved image policy. */
+  /** The image policy in force: the board's own caps, lowered by the deployment's. */
   readonly imageLimits: {
     maxImageBytes: number
     maxImagesPerMessage: number
@@ -129,8 +130,8 @@ export function sanitizeAttachmentName(value: unknown): string {
 }
 
 /**
- * The per-image byte cap this deployment enforces: the board's own ceiling
- * lowered by the storage's own policy when that policy is stricter.
+ * The per-image byte cap in force: the board's own ceiling lowered by the
+ * deployment's policy when that policy is stricter.
  */
 export function effectiveImageByteLimit(store: TasksFlowAttachmentStore | undefined): number {
   const deployment = store?.imageLimits?.maxImageBytes
@@ -165,8 +166,8 @@ export async function readRequestBytes(req: IncomingMessage, limit: number): Pro
 /**
  * A byte stream that measures and digests what it yields.
  *
- * The file path streams the request straight into the official storage: the
- * bytes are never collected in memory, and the count and digest the board
+ * The file path streams the request straight into the board's own storage:
+ * the bytes are never collected in memory, and the count and digest the board
  * records are the ones computed from the bytes that actually went in.
  */
 export class MeasuredStream {
@@ -207,7 +208,7 @@ export class MeasuredStream {
 
 /**
  * The request body as a byte stream: the file path hands it straight to the
- * official storage, so the bytes are never collected in memory.
+ * board's own storage, so the bytes are never collected in memory.
  */
 export function requestChunks(req: IncomingMessage): AsyncIterable<Uint8Array> {
   return req as unknown as AsyncIterable<Uint8Array>
@@ -248,13 +249,13 @@ export function fileRefOf(attachment: TaskAttachment): FileAttachmentRef {
 }
 
 /**
- * Publish one image into the official storage and describe it with
+ * Publish one image into the board's own storage and describe it with
  * host-computed metadata.
  *
- * The image is validated before it is stored (the storage checks the decoded
+ * The image is validated before it is stored (the storage checks the container
  * bytes against the declared type), and the recorded digest is computed over
- * the NORMALIZED bytes the storage actually kept — not over what the client
- * sent — so the metadata and the object can never disagree.
+ * the bytes the storage actually kept — not over what the client sent — so
+ * the metadata and the object can never disagree.
  */
 export async function storeImage(
   store: TasksFlowAttachmentStore,
@@ -292,7 +293,7 @@ export async function storeImage(
 }
 
 /**
- * Publish one file into the official storage and describe it with
+ * Publish one file into the board's own storage and describe it with
  * host-computed metadata. The digest is computed from the streamed bytes, so
  * the record and the stored object agree by construction.
  */
@@ -333,9 +334,9 @@ export async function storeFile(
 }
 
 /**
- * Map an official attachment failure onto the board's own classes, so a
- * storage fault reads as "the storage is unavailable" and a rejected image
- * reads as "the image is not acceptable" — never as an internal error.
+ * Map a storage failure onto the board's own classes, so a storage fault
+ * reads as "the storage is unavailable" and a rejected image reads as "the
+ * image is not acceptable" — never as an internal error.
  */
 export function asAttachmentError(error: unknown): TasksFlowAttachmentError {
   if (error instanceof TasksFlowAttachmentError) return error
@@ -367,7 +368,7 @@ export function asAttachmentError(error: unknown): TasksFlowAttachmentError {
 }
 
 /**
- * Prove every recorded attachment against the official storage: an image is
+ * Prove every recorded attachment against the board's own storage: an image is
  * read back and compared, a file is streamed and its digest recomputed.
  *
  * A reference the storage does not know, and a record whose metadata does not
@@ -389,14 +390,14 @@ export async function verifyAttachments(
 }
 
 /**
- * The official image batch limits of a deployment: how many images one
- * message may carry and how many bytes they may add up to.
+ * The image batch limits in force: how many images one message may carry and
+ * how many bytes they may add up to.
  *
  * The board's own caps (eight attachments, 10 MiB each, 32 MiB per card) stay
  * in force; the deployment's policy can only lower them, and it governs the
  * IMAGES of one card because that is what one prompt carries.
  */
-export function officialImageBatchLimits(store: TasksFlowAttachmentStore | undefined): {
+export function imageBatchLimits(store: TasksFlowAttachmentStore | undefined): {
   maxImages: number
   maxImageBytes: number
   maxMessageImageBytes: number
@@ -420,7 +421,7 @@ export function officialImageBatchLimits(store: TasksFlowAttachmentStore | undef
  *
  * The check counts only the images: plain files travel as paths and never
  * enter the prompt admission, so they are not part of that budget.
- * @param store - the official attachment storage.
+ * @param store - the board's own attachment storage.
  * @param attachments - the card's attachments.
  */
 export function assertImageBatchWithinLimits(
@@ -428,26 +429,26 @@ export function assertImageBatchWithinLimits(
   attachments: readonly TaskAttachment[],
 ): void {
   if (store === undefined) return
-  const limits = officialImageBatchLimits(store)
+  const limits = imageBatchLimits(store)
   const images = attachments.filter(attachment => attachment.kind === 'image')
   if (images.length > limits.maxImages) {
     throw new TasksFlowAttachmentError(
       'too-large',
-      `the card carries ${images.length} images, the deployment admits ${limits.maxImages} per message`,
+      `the card carries ${images.length} images, the board admits ${limits.maxImages} per message`,
     )
   }
   const bytes = images.reduce((sum, attachment) => sum + attachment.bytes, 0)
   if (bytes > limits.maxMessageImageBytes) {
     throw new TasksFlowAttachmentError(
       'too-large',
-      `the card's images total ${bytes} bytes, the deployment admits ${limits.maxMessageImageBytes} per message`,
+      `the card's images total ${bytes} bytes, the board admits ${limits.maxMessageImageBytes} per message`,
     )
   }
   for (const image of images) {
     if (image.bytes > limits.maxImageBytes) {
       throw new TasksFlowAttachmentError(
         'too-large',
-        `an image exceeds the deployment limit of ${limits.maxImageBytes} bytes`,
+        `an image exceeds the board's limit of ${limits.maxImageBytes} bytes`,
       )
     }
   }
@@ -507,7 +508,7 @@ export function publishedAttachmentLimits(store: TasksFlowAttachmentStore | unde
   maxImageBytes: number
   maxMessageImageBytes: number
 } {
-  const batch = officialImageBatchLimits(store)
+  const batch = imageBatchLimits(store)
   return {
     maxAttachments: TASK_ATTACHMENT_LIMIT,
     maxBytes: TASK_ATTACHMENT_MAX_BYTES,
@@ -585,7 +586,7 @@ export async function resolveExecutionAttachments(
     if (path === undefined || path === '') {
       throw new TasksFlowAttachmentError(
         'unreadable',
-        `attachment ${attachment.attachmentId} has no readable path in this deployment`,
+        `attachment ${attachment.attachmentId} has no readable path on this host`,
       )
     }
     try {
@@ -593,7 +594,7 @@ export async function resolveExecutionAttachments(
     } catch (error) {
       throw new TasksFlowAttachmentError(
         'unreadable',
-        `attachment ${attachment.name} is not readable in this deployment`,
+        `attachment ${attachment.name} is not readable on this host`,
         { cause: error },
       )
     }

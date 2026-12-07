@@ -9,6 +9,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   canonicalAttachmentName,
   dedupeAttachments,
+  isOwnedAttachmentId,
+  ownedAttachmentId,
+  parseOwnedAttachmentId,
   TASK_ATTACHMENT_LIMIT,
   TASK_ATTACHMENT_MAX_BYTES,
   TASK_ATTACHMENT_TOTAL_MAX_BYTES,
@@ -25,6 +28,17 @@ import { HostTaskLedger } from '../src/host-ledger.ts'
 
 const NOW = new Date(2026, 7, 16, 10, 0, 30).getTime()
 const roots: string[] = []
+
+/** The storage identifier of one stored image of this board. */
+const IMAGE_ID = ownedAttachmentId('image', 'a1'.repeat(32))
+/** The storage identifier of one stored file of this board. */
+const FILE_ID = ownedAttachmentId('file', 'b2'.repeat(32))
+
+/**
+ * A storage identifier of ANOTHER board's space: the shape a foreign object
+ * would carry, and the one this board must refuse.
+ */
+const FOREIGN_ID = `task-board-sdv:v1:image:sha256:${'c3'.repeat(32)}`
 
 /** A fresh temporary ledger directory; its files are removed by name afterwards. */
 function tempRoot(): string {
@@ -44,7 +58,7 @@ afterEach(() => {
 function imageAttachment(overrides: Partial<TaskAttachment> = {}): TaskAttachment {
   return {
     kind: 'image',
-    attachmentId: 'attachment-image-1',
+    attachmentId: IMAGE_ID,
     name: 'shot.png',
     bytes: 2048,
     mediaType: 'image/png',
@@ -59,7 +73,7 @@ function imageAttachment(overrides: Partial<TaskAttachment> = {}): TaskAttachmen
 function fileAttachment(overrides: Partial<TaskAttachment> = {}): TaskAttachment {
   return {
     kind: 'file',
-    attachmentId: 'attachment-file-1',
+    attachmentId: FILE_ID,
     name: 'notes.txt',
     bytes: 128,
     mediaType: 'text/plain',
@@ -103,7 +117,7 @@ describe('card attachment metadata', () => {
   it('operator loading a card keeps at most the allowed number of attachments', () => {
     // Given a card carrying more attachments than the board allows
     const many = Array.from({ length: TASK_ATTACHMENT_LIMIT + 3 }, (_, index) =>
-      imageAttachment({ attachmentId: `attachment-${index}`, bytes: 1024 }))
+      imageAttachment({ attachmentId: ownedAttachmentId('image', index.toString(16).padStart(64, '0')), bytes: 1024 }))
     const tasks = parseLedger(JSON.stringify([cardRow({ attachments: many })]))
     // When the ledger loads the document
     // Then the list is capped at the card limit
@@ -117,14 +131,14 @@ describe('card attachment metadata', () => {
     // one attachment that alone exhausts the total budget
     const tasks = parseLedger(JSON.stringify([cardRow({
       attachments: [
-        imageAttachment({ attachmentId: 'normal', bytes: 1024 }),
-        imageAttachment({ attachmentId: 'oversized', bytes: TASK_ATTACHMENT_MAX_BYTES + 1 }),
-        imageAttachment({ attachmentId: 'exhausting', bytes: TASK_ATTACHMENT_TOTAL_MAX_BYTES }),
+        imageAttachment({ attachmentId: ownedAttachmentId('image', '01'.repeat(32)), bytes: 1024 }),
+        imageAttachment({ attachmentId: ownedAttachmentId('image', '02'.repeat(32)), bytes: TASK_ATTACHMENT_MAX_BYTES + 1 }),
+        imageAttachment({ attachmentId: ownedAttachmentId('image', '03'.repeat(32)), bytes: TASK_ATTACHMENT_TOTAL_MAX_BYTES }),
       ],
     })]))
     // When the ledger loads the document
     // Then only the attachment inside both caps survives
-    expect(tasks[0].attachments?.map(attachment => attachment.attachmentId)).toEqual(['normal'])
+    expect(tasks[0].attachments?.map(attachment => attachment.attachmentId)).toEqual([ownedAttachmentId('image', '01'.repeat(32))])
   })
 
   it('operator submitting attachments through the wire keeps only a well-formed list', () => {
@@ -274,7 +288,7 @@ describe('the attachment shape itself', () => {
     // Given a list inside the limits and a list that breaks them
     const inside = [imageAttachment(), fileAttachment()]
     const tooMany = Array.from({ length: TASK_ATTACHMENT_LIMIT + 1 }, (_, index) =>
-      imageAttachment({ attachmentId: `attachment-${index}` }))
+      imageAttachment({ attachmentId: ownedAttachmentId('image', index.toString(16).padStart(64, '0')) }))
     const tooHeavy = [imageAttachment({ bytes: TASK_ATTACHMENT_MAX_BYTES + 1 })]
     // When the wire gate reads the lists
     // Then only the list inside the limits is accepted
@@ -369,7 +383,7 @@ describe('the attachment identity', () => {
     // When the ledger repairs the list
     // Then the first entry wins and the repeat is dropped
     expect(tasks[0].attachments).toHaveLength(1)
-    expect(tasks[0].attachments?.[0].attachmentId).toBe('attachment-image-1')
+    expect(tasks[0].attachments?.[0].attachmentId).toBe(IMAGE_ID)
   })
 
   it('operator merging two lists of attachments sees the repeated identifier dropped', () => {
@@ -377,7 +391,7 @@ describe('the attachment identity', () => {
     const merged = dedupeAttachments([imageAttachment(), fileAttachment(), imageAttachment()])
     // When they are merged
     // Then the first entry of the repeated identifier wins
-    expect(merged.map(attachment => attachment.attachmentId)).toEqual(['attachment-image-1', 'attachment-file-1'])
+    expect(merged.map(attachment => attachment.attachmentId)).toEqual([IMAGE_ID, FILE_ID])
   })
 })
 
@@ -424,5 +438,55 @@ describe('the image dimensions', () => {
     // When the ledger repairs the list
     // Then the unusable record is dropped instead of being completed with a 0x0
     expect(tasks[0].attachments).toBeUndefined()
+  })
+})
+
+describe('the attachment namespace', () => {
+  it('operator reading a minted identifier sees the board own space in it', () => {
+    // Given the identifier the board mints for a stored object
+    const id = ownedAttachmentId('file', 'd4'.repeat(32))
+    // When the board reads it
+    // Then it carries the board's own namespace, and the parts are readable
+    expect(id.startsWith('tasks-flow:v1:')).toBe(true)
+    expect(isOwnedAttachmentId(id)).toBe(true)
+    expect(parseOwnedAttachmentId(id)).toEqual({ kind: 'file', sha256: 'd4'.repeat(32) })
+  })
+
+  it('operator submitting an attachment of another board space is refused', () => {
+    // Given a create action that claims an object of another board's storage
+    const parsed = parseActionEnvelope({
+      requestId: 'request-a',
+      action: {
+        kind: 'create',
+        id: 'task-a',
+        input: {
+          title: 'A', description: '', prompt: '',
+          attachments: [imageAttachment({ attachmentId: FOREIGN_ID })],
+        },
+      },
+    })
+    // When the wire gate reads the action
+    // Then the action is refused: the object is not ours to claim
+    expect(parsed).toBeUndefined()
+  })
+
+  it('operator loading a card that names an object of another board space drops that record', () => {
+    // Given a persisted card whose attachment names another board's object
+    const tasks = parseLedger(JSON.stringify([cardRow({
+      attachments: [imageAttachment({ attachmentId: FOREIGN_ID }), fileAttachment()],
+    })]))
+    // When the ledger repairs the list
+    // Then only our own object survives
+    expect(tasks[0].attachments?.map(attachment => attachment.attachmentId)).toEqual([FILE_ID])
+  })
+
+  it('operator reading an identifier of another board space is told it is not ours', () => {
+    // Given identifiers that name another board's space or nothing at all
+    // When the board reads them
+    // Then they are refused as identifiers of this board
+    expect(isOwnedAttachmentId(FOREIGN_ID)).toBe(false)
+    expect(parseOwnedAttachmentId(FOREIGN_ID)).toBeUndefined()
+    expect(isOwnedAttachmentId('sha256:' + 'a1'.repeat(32))).toBe(false)
+    expect(parseOwnedAttachmentId('sha256:' + 'a1'.repeat(32))).toBeUndefined()
   })
 })

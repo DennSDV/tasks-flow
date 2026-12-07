@@ -32,6 +32,7 @@ import { buildTasksFlowTools, TASKS_FLOW_TOOL_NAMES } from './host/agent-tools.t
 import { PLUGIN_TOOL_SECTION_ORDERS, visibleToolText } from './tool-surface.ts'
 import { makeTasksFlowRoutes, type TasksFlowConnectionTrust } from './host-routes.ts'
 import type { ModelInfoResolver, TasksFlowAttachmentStore } from './host/attachments.ts'
+import { deploymentImageLimits, OwnedAttachmentStore } from './host/attachment-store.ts'
 import { TASKS_FLOW_SERVICE_NAME, type TasksFlowExtension } from './core/extension.ts'
 import { TASKS_FLOW_PACKAGE } from './core/package-name.ts'
 import type { TasksFlowAction } from './protocol.ts'
@@ -418,21 +419,39 @@ export function resolveLlmRuntime(ctx: Context): LlmRuntime | undefined {
 }
 
 /**
- * Resolve the optional attachment storage.
+ * Read the deployment's OFFICIAL attachment storage.
  *
- * The board does not inject the service: a deployment without one must still
- * mount the board, and every attachment surface then answers with a typed
- * "storage unavailable" failure instead of the plugin failing to load.
+ * The board never writes into it: the bytes of a card's attachments live in
+ * the board's own storage (see {@link createOwnedAttachmentStore}). This
+ * service is read for its POLICY only — the image caps it publishes can lower
+ * the board's own caps, never raise them.
  * @param ctx - the plugin context.
- * @returns the attachment storage, or undefined when this deployment serves none.
+ * @returns the deployment's storage, or undefined when it serves none.
  */
-export function resolveAttachmentStore(ctx: Context): TasksFlowAttachmentStore | undefined {
+export function resolveDeploymentAttachmentStore(ctx: Context): TasksFlowAttachmentStore | undefined {
   try {
     const store = ctx.get('attachments') as TasksFlowAttachmentStore | undefined
     return store !== undefined && typeof store.saveImage === 'function' ? store : undefined
   } catch {
     return undefined
   }
+}
+
+/**
+ * Build the board's OWN attachment storage.
+ *
+ * The store lives under `$DSH_HOME/tasks-flow/attachments`, so the files of
+ * this board never share a bucket with another board's files or with the
+ * deployment's official attachment storage. It is the board's own service:
+ * it is always available, and its deployment policy (when the deployment
+ * publishes one) can only lower the caps the board enforces.
+ * @param ctx - the plugin context, read for the deployment's image policy.
+ * @returns the board's own attachment storage.
+ */
+export function createOwnedAttachmentStore(ctx: Context): OwnedAttachmentStore {
+  return new OwnedAttachmentStore({
+    deploymentLimits: () => deploymentImageLimits(resolveDeploymentAttachmentStore(ctx)),
+  })
 }
 
 /**
@@ -630,6 +649,11 @@ function applyImpl(ctx: Context, config?: Config): void {
       { type: event.type, data: event.data },
     )
   })
+  // The board's own attachment storage. It is the board's service, not the
+  // deployment's: the bytes of a card's attachments live under the board's
+  // own root (`$DSH_HOME/tasks-flow/attachments`), and the deployment's
+  // official storage is read for its image policy only.
+  const attachmentStore = createOwnedAttachmentStore(ctx)
   const host = new TasksFlowHostService(ctx.typertGateway, {
     workspaceRegistry: ctx.workspaceRegistry,
     ownerPeer,
@@ -641,7 +665,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     onBoardSession: (sessionId) => { spendLedger.adoptSession(sessionId) },
     cardDefaults,
     modelCatalog,
-    attachments: () => resolveAttachmentStore(ctx),
+    attachments: () => attachmentStore,
     modelInfo: () => resolveModelInfoReader(ctx),
     legacyAgentTeams,
     timers: resolveHostTimers(ctx),
@@ -761,7 +785,7 @@ function applyImpl(ctx: Context, config?: Config): void {
         ...resolveProxyAccess(config),
         connection: () => admittedConnection ?? resolveConnectionTrust(ctx),
       }, {
-        attachments: () => resolveAttachmentStore(ctx),
+        attachments: () => attachmentStore,
         parseTask: async (request, signal) => {
           const llm = resolveLlmRuntime(ctx)
           if (llm === undefined) throw new TaskParseError('no-model', 'this deployment serves no llm service')

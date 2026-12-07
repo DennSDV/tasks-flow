@@ -123,11 +123,11 @@ export interface TasksFlowSnapshot {
     maxBytes: number
     /** Maximum byte length of all attachments of one card together. */
     maxTotalBytes: number
-    /** Maximum number of IMAGES one card may carry (the official per-message budget). */
+    /** Maximum number of IMAGES one card may carry (the per-message budget). */
     maxImages: number
     /** Maximum byte length of one image. */
     maxImageBytes: number
-    /** Maximum byte length of all images of one card together (the official per-message budget). */
+    /** Maximum byte length of all images of one card together (the per-message budget). */
     maxMessageImageBytes: number
   }
 }
@@ -439,9 +439,9 @@ function createInput(value: unknown): value is NewTaskInput {
   if (input.permission !== undefined && !isTaskPermission(input.permission)) return false
   if (input.tags !== undefined && !isTaskTagList(input.tags)) return false
   if (input.integrations !== undefined && normalizeTaskIntegrations(input.integrations) === undefined) return false
-  // Attachments are host-verified against the official storage before the
-  // ledger sees them; the wire gate only keeps a malformed, duplicated or
-  // oversized list off the action.
+  // Attachments are host-verified against the board's own storage before the
+  // ledger sees them; the wire gate only keeps a malformed, duplicated,
+  // oversized or FOREIGN list off the action.
   if (input.attachments !== undefined && !isTaskAttachmentList(input.attachments)) return false
   if (input.freeze !== undefined && freezePayload(input.freeze) === undefined) return false
   if (input.handover !== undefined && handoverPayload(input.handover) === undefined) return false

@@ -14,6 +14,7 @@ import {
   type TasksFlowAttachmentStore,
 } from '../src/host/attachments.ts'
 import type { TaskAttachment } from '../src/core/attachment.ts'
+import { ownedAttachmentId } from '../src/core/attachment.ts'
 import type { TasksFlowSnapshot } from '../src/protocol.ts'
 
 const snapshot: TasksFlowSnapshot = {
@@ -61,7 +62,7 @@ function fakeStore(options: { refuseImages?: boolean } = {}) {
       }
     },
     async saveImage(input) {
-      const attachmentId = `image-${objects.size + 1}`
+      const attachmentId = ownedAttachmentId('image', sha256Hex(input.data))
       objects.set(attachmentId, {
         bytes: input.data,
         mediaType: input.mediaType,
@@ -100,7 +101,7 @@ function fakeStore(options: { refuseImages?: boolean } = {}) {
       const bytes = new Uint8Array(total)
       let offset = 0
       for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength }
-      const attachmentId = `file-${files.size + 1}`
+      const attachmentId = ownedAttachmentId('file', sha256Hex(bytes))
       const name = input.name ?? 'file'
       files.set(attachmentId, { bytes, name })
       return { attachmentId: attachmentId as never, name, bytes: total }

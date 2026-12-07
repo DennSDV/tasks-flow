@@ -436,12 +436,12 @@ function invokeWireArgs(namespace: string, method: string, request: Record<strin
 
 /**
  * The optional runtime faces an execution needs beyond the session gateway:
- * the official attachment storage and the model-info reader the image
+ * the board's own attachment storage and the model-info reader the image
  * preflight uses. Both are read live, so a deployment that mounts them after
  * the board still gains the capability.
  */
 export interface TasksFlowRuntimeFaces {
-  /** The official attachment storage, or undefined when the deployment has none. */
+  /** The board's own attachment storage, or undefined when it has none. */
   attachments?: () => TasksFlowAttachmentStore | undefined
   /** The model-info reader, or undefined when the deployment serves no model information. */
   llm?: () => ModelInfoResolver | undefined
@@ -816,16 +816,15 @@ export class HostExecutionRunner {
   /**
    * Resolve a card's attachments for one execution.
    *
-   * A card without attachments resolves to nothing, even in a deployment that
-   * serves no attachment storage at all. A card WITH attachments cannot run
-   * without the storage: the run fails with a readable reason instead of
-   * silently dropping the attachment and running the card as if it carried
-   * none.
+   * A card without attachments resolves to nothing, even where no attachment
+   * storage is mounted at all. A card WITH attachments cannot run without the
+   * storage: the run fails with a readable reason instead of silently
+   * dropping the attachment and running the card as if it carried none.
    */
   private async resolveAttachments(attachments: readonly TaskAttachment[]): Promise<ResolvedAttachments> {
     if (attachments.length === 0) return { images: [], files: [] }
     const store = this.faces.attachments?.()
-    if (store === undefined) throw new Error('this deployment serves no attachment storage')
+    if (store === undefined) throw new Error('the board serves no attachment storage')
     return await resolveExecutionAttachments(store, attachments)
   }
 

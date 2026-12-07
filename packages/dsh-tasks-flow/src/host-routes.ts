@@ -90,9 +90,9 @@ export interface TasksFlowRouteAccess {
 export interface TasksFlowRouteOptions {
   parseTask?: (request: TasksFlowParseRequest, signal: AbortSignal) => Promise<TasksFlowParseDraft>
   /**
-   * The official attachment storage, read at request time so a deployment that
-   * mounts it after these routes still gains the attachment surface. Absent
-   * means this deployment stores no attachments, and every attachment route
+   * The board's own attachment storage, read at request time so a deployment
+   * that mounts it after these routes still gains the attachment surface.
+   * Absent means this board stores no attachments, and every attachment route
    * answers with a typed "storage unavailable" failure.
    */
   attachments?: () => TasksFlowAttachmentStore | undefined
@@ -334,7 +334,7 @@ export function makeTasksFlowRoutes(
           return writeJson(res, 413, { ok: false, error: 'body-too-large' }, { 'cache-control': 'no-store' })
         }
         // The verified path: an action that carries attachments is proven
-        // against the official storage BEFORE the ledger commits it, so a
+        // against the board's own storage BEFORE the ledger commits it, so a
         // spoofed claim can never become a stored fact.
         writeJson(res, 200, await service.applyVerified(parsed.requestId, parsed.action, parsed.initiator), { 'cache-control': 'no-store' })
       } catch (error) {
@@ -475,7 +475,7 @@ export function makeTasksFlowRoutes(
       if (!guard(req, res)) return
       const store = options.attachments?.()
       if (store === undefined) {
-        return writeJson(res, 503, { ok: false, code: 'storage-unavailable', error: 'this deployment serves no attachment storage' }, { 'cache-control': 'no-store' })
+        return writeJson(res, 503, { ok: false, code: 'storage-unavailable', error: 'this board serves no attachment storage' }, { 'cache-control': 'no-store' })
       }
       const query = requestQuery(req)
       const kind = query.get('kind')
@@ -520,7 +520,7 @@ export function makeTasksFlowRoutes(
       if (!guard(req, res)) return
       const store = options.attachments?.()
       if (store === undefined) {
-        return writeJson(res, 503, { ok: false, code: 'storage-unavailable', error: 'this deployment serves no attachment storage' }, { 'cache-control': 'no-store' })
+        return writeJson(res, 503, { ok: false, code: 'storage-unavailable', error: 'this board serves no attachment storage' }, { 'cache-control': 'no-store' })
       }
       const id = requestQuery(req).get('id') ?? ''
       // An image is served only when a card of THIS board references it: an

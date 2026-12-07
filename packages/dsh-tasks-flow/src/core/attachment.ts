@@ -3,10 +3,10 @@
  * images it carries.
  *
  * The ledger stores METADATA only — never bytes, never base64, never a data
- * URL, never an upload timestamp. The bytes live in the official attachment
- * storage; this record says WHICH object, how large it is, and what it is, so
- * an execution can resolve the object and the Host can prove the recorded
- * claim against the storage before the claim reaches the ledger.
+ * URL, never an upload timestamp. The bytes live in the board's OWN
+ * attachment storage; this record says WHICH object, how large it is, and
+ * what it is, so an execution can resolve the object and the Host can prove
+ * the recorded claim against the storage before the claim reaches the ledger.
  *
  * The module is pure (no cordis, no runtime imports) so both halves — the Host
  * ledger and the browser form — share one vocabulary and one set of limits.
@@ -49,8 +49,60 @@ export const TASK_ATTACHMENT_LIMIT = 8
 export const TASK_ATTACHMENT_MAX_BYTES = 10 * 1024 * 1024
 /** Maximum byte length of all attachments of one card together (32 MiB). */
 export const TASK_ATTACHMENT_TOTAL_MAX_BYTES = 32 * 1024 * 1024
-/** Raster media types the official image path accepts. */
+/** Raster media types the image path accepts. */
 export const TASK_ATTACHMENT_IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
+
+/**
+ * The namespace every storage identifier of this board carries.
+ *
+ * The board stores its attachment bytes itself, under its own root
+ * (`$DSH_HOME/tasks-flow/attachments`). The identifier of a stored object
+ * therefore names that namespace, and a reference that carries another one
+ * is refused: it belongs to another board's space, and this board must never
+ * accept an object it does not own.
+ */
+export const TASK_ATTACHMENT_ID_NAMESPACE = 'tasks-flow:v1'
+
+/** The prefix every storage identifier of this board starts with. */
+export const TASK_ATTACHMENT_ID_PREFIX = `${TASK_ATTACHMENT_ID_NAMESPACE}:`
+
+const OWNED_ATTACHMENT_ID_PATTERN = /^tasks-flow:v1:(image|file):sha256:([0-9a-f]{64})$/
+
+/**
+ * Mint the storage identifier of one stored object.
+ * @param kind - whether the object is an image or a file.
+ * @param sha256 - the digest of the exact stored bytes.
+ * @returns the board's own storage identifier.
+ */
+export function ownedAttachmentId(kind: TaskAttachmentKind, sha256: string): string {
+  return `${TASK_ATTACHMENT_ID_PREFIX}${kind}:sha256:${sha256}`
+}
+
+/**
+ * Whether a value is a storage identifier of this board.
+ *
+ * This is the rule that separates one board's object from another's: a card
+ * may only name an object that carries this board's namespace.
+ * @param value - the candidate identifier.
+ * @returns whether the identifier belongs to this board's space.
+ */
+export function isOwnedAttachmentId(value: unknown): value is string {
+  return typeof value === 'string' && OWNED_ATTACHMENT_ID_PATTERN.test(value)
+}
+
+/**
+ * Read the parts of one storage identifier of this board.
+ * @param value - the candidate identifier.
+ * @returns the kind and the digest, or undefined when the identifier is not ours.
+ */
+export function parseOwnedAttachmentId(value: unknown): { kind: TaskAttachmentKind; sha256: string } | undefined {
+  if (typeof value !== 'string') return undefined
+  const match = OWNED_ATTACHMENT_ID_PATTERN.exec(value)
+  const kind = match?.[1]
+  const sha256 = match?.[2]
+  if (kind === undefined || sha256 === undefined) return undefined
+  return { kind: kind === 'image' ? 'image' : 'file', sha256 }
+}
 
 /** Longest accepted display name of an attachment. */
 const ATTACHMENT_NAME_MAX_LENGTH = 255
@@ -122,6 +174,10 @@ export function isTaskAttachment(value: unknown): value is TaskAttachment {
   // A storage identifier is opaque: a value that looks like a path or a URL is
   // refused rather than stored, so no consumer can mistake it for one.
   if (id.includes('/') || id.includes('\\') || id.includes('..')) return false
+  // The identifier must name an object of THIS board's space: a reference
+  // that belongs to another board's storage is refused here, so it can never
+  // reach the ledger and can never be read back as one of our objects.
+  if (!isOwnedAttachmentId(id)) return false
   if (typeof value.name !== 'string') return false
   // The name must ALREADY be canonical: a payload that carries a path, a
   // newline or a control character is refused rather than repaired, because
@@ -161,6 +217,9 @@ export function repairAttachment(value: unknown): TaskAttachment | undefined {
   const id = value.attachmentId
   if (id === '' || id.length > ATTACHMENT_ID_MAX_LENGTH) return undefined
   if (id.includes('/') || id.includes('\\') || id.includes('..')) return undefined
+  // An object of another board's space is not ours to keep: the entry is
+  // dropped, and the bytes stay where they were written.
+  if (!isOwnedAttachmentId(id)) return undefined
   if (typeof value.bytes !== 'number' || !Number.isInteger(value.bytes) || value.bytes < 0) return undefined
   if (typeof value.mediaType !== 'string' || !MEDIA_TYPE_PATTERN.test(value.mediaType)) return undefined
   if (typeof value.sha256 !== 'string' || !SHA256_PATTERN.test(value.sha256)) return undefined

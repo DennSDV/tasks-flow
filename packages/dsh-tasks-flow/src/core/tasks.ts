@@ -551,9 +551,9 @@ export interface TaskRecord {
   hidden?: boolean
   /**
    * Files and images the card carries (issue #1979). Metadata only: the bytes
-   * live in the official attachment storage, and this record names the stored
-   * object, its size and the digest of the exact bytes the Host verified
-   * there. Additive and absent on every card written before the field
+   * live in the board's own attachment storage, and this record names the
+   * stored object, its size and the digest of the exact bytes the Host
+   * verified there. Additive and absent on every card written before the field
    * existed, so an old card keeps running exactly as it did.
    */
   attachments?: TaskAttachment[]
@@ -650,8 +650,9 @@ export interface NewTaskInput {
   hidden?: boolean
   /**
    * Files and images the new card carries (issue #1979). The metadata is
-   * host-verified against the official attachment storage before it reaches
-   * the ledger, so a create never records a claim the storage cannot prove.
+   * host-verified against the board's own attachment storage before it
+   * reaches the ledger, so a create never records a claim the storage cannot
+   * prove.
    */
   attachments?: TaskAttachment[]
 }

@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Workspace } from '@deepseek-ai/dsh-workspace/types'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import type { TaskAttachment } from '../src/core/attachment.ts'
+import { ownedAttachmentId } from '../src/core/attachment.ts'
 import { HostExecutionRunner } from '../src/host-runner.ts'
 import type { TasksFlowAttachmentStore } from '../src/host/attachments.ts'
 import { TasksFlowAttachmentError } from '../src/host/attachments.ts'
@@ -98,7 +99,7 @@ function fakeStore(options: { filePath?: string | undefined; maxImagesPerMessage
 function imageAttachment(overrides: Partial<TaskAttachment> = {}): TaskAttachment {
   return {
     kind: 'image',
-    attachmentId: 'image-1',
+    attachmentId: ownedAttachmentId('image', 'a1'.repeat(32)),
     name: 'shot.png',
     bytes: 3,
     mediaType: 'image/png',
@@ -113,7 +114,7 @@ function imageAttachment(overrides: Partial<TaskAttachment> = {}): TaskAttachmen
 function fileAttachment(): TaskAttachment {
   return {
     kind: 'file',
-    attachmentId: 'file-1',
+    attachmentId: ownedAttachmentId('file', 'b2'.repeat(32)),
     name: 'notes.txt',
     bytes: 3,
     mediaType: 'text/plain',
@@ -287,7 +288,7 @@ describe('the attachments of an execution', () => {
     // Given a card carrying more images than the deployment admits per message
     const { store } = fakeStore({ maxImagesPerMessage: 2 })
     const images = Array.from({ length: 3 }, (_, index) =>
-      imageAttachment({ attachmentId: `image-${index}` }))
+      imageAttachment({ attachmentId: ownedAttachmentId('image', index.toString(16).padStart(64, '0')) }))
     const { gateway, prompts } = recordingGateway()
     const runner = new HostExecutionRunner(gateway, undefined, workspaceRegistry(), undefined, undefined, {
       attachments: () => store,
