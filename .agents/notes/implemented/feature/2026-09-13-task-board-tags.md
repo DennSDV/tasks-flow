@@ -57,3 +57,5 @@ A task row carries an optional `tags: { name, promptPrefix? }[]`. The name is th
 - Required verification: `tests/tags.spec.ts` covers repair, the strict gate, the no-tag byte-identity, injection order, delimiter escaping, and the conjunctive filter; `pnpm --filter @linxin666/dsh-client-ui-task-board test` and `pnpm i18n:check` are the package gates.
 
 See [task-modal-shared-form](../simplification/2026-08-26-task-modal-shared-form.md) for the shared modal fields this change extends.
+
+Labels later became inheritable: a parent card states which of its labels its subtasks receive — see [task-board-tag-inheritance](2026-12-08-task-board-tag-inheritance.md). That note adds a mode on the parent and the live derivation of the children's labels; it does not change what a label is, how it is stored, or how the filter and the prompt injection read it.

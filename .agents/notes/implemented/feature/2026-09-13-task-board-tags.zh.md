@@ -57,3 +57,5 @@ Status: implemented
 - 必需的验证：`tests/tags.spec.ts` 覆盖修复、严格门禁、无标签字节一致、注入顺序、分隔符转义与「与」语义筛选；`pnpm --filter @linxin666/dsh-client-ui-task-board test` 与 `pnpm i18n:check` 是包级门禁。
 
 共享弹窗字段的既有决定见 [task-modal-shared-form](../simplification/2026-08-26-task-modal-shared-form.zh.md)，本次改动扩展了它。
+
+标签后来可以获得继承：父卡片声明自己的哪些标签传给子任务——见 [task-board-tag-inheritance](2026-12-08-task-board-tag-inheritance.zh.md)。那份记录在父卡片上增加一个模式，以及子任务标签的活的重算；它不改变标签是什么、怎么存，也不改变筛选器与 Prompt 注入怎么读它。
