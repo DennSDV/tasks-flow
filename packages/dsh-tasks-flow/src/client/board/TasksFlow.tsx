@@ -89,7 +89,7 @@ export function matchesTagFilter(task: TaskRecord, selected: readonly string[]):
  * re-renders only when its own task changes — not when a sibling card status,
  * the filter, or the selection moves.
  */
-const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksDone, subtasksRunning, subtasksFailed }: {
+const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, subtasksFailed }: {
   task: TaskRecord
   pending: boolean
   timeZone?: string
@@ -98,6 +98,7 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpe
   compact: boolean
   subtaskCount: number
   isSubtask: boolean
+  subtasksTodo: number
   subtasksDone: number
   subtasksRunning: number
   subtasksFailed: number
@@ -113,6 +114,7 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpe
       compact={compact}
       subtaskCount={subtaskCount}
       isSubtask={isSubtask}
+      subtasksTodo={subtasksTodo}
       subtasksDone={subtasksDone}
       subtasksRunning={subtasksRunning}
       subtasksFailed={subtasksFailed}
@@ -211,16 +213,18 @@ export function TasksFlow({ controller, configuration }: {
   // Direct subtask count and state roll-up per task, for the card badge: a
   // hidden tree still has to report how many children run, fail, or finish.
   const subtaskCounts = new Map<string, number>()
-  const subtaskRollup = new Map<string, { done: number; running: number; failed: number }>()
+  const subtaskRollup = new Map<string, { todo: number; running: number; done: number; failed: number }>()
   for (const task of onBoard) {
     if (task.parentId === undefined) continue
     subtaskCounts.set(task.parentId, (subtaskCounts.get(task.parentId) ?? 0) + 1)
-    const rollup = subtaskRollup.get(task.parentId) ?? { done: 0, running: 0, failed: 0 }
+    const rollup = subtaskRollup.get(task.parentId) ?? { todo: 0, running: 0, done: 0, failed: 0 }
     // "Running" in the badge means the runner is executing that subtask; a
     // subtask parked in the running column by hand is not executing anything.
     if (hasOpenExecution(task)) rollup.running += 1
     else if (task.status === 'done') rollup.done += 1
     else if (task.status === 'failed') rollup.failed += 1
+    // Every other child is still waiting, whatever column it sits in.
+    else rollup.todo += 1
     subtaskRollup.set(task.parentId, rollup)
   }
   const hasSubtasks = subtaskCounts.size > 0
@@ -298,6 +302,7 @@ export function TasksFlow({ controller, configuration }: {
       compact={compact}
       subtaskCount={subtaskCounts.get(task.id) ?? 0}
       isSubtask={task.parentId !== undefined}
+      subtasksTodo={subtaskRollup.get(task.id)?.todo ?? 0}
       subtasksDone={subtaskRollup.get(task.id)?.done ?? 0}
       subtasksRunning={subtaskRollup.get(task.id)?.running ?? 0}
       subtasksFailed={subtaskRollup.get(task.id)?.failed ?? 0}

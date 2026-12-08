@@ -297,9 +297,11 @@ describe('task board columns and cards share the panel visual contract', () => {
     expect(base).toContain('var(--dsw-alias-state-warn-primary)')
     expect(succeeded).toContain('var(--dsw-alias-state-success-secondary)')
     expect(failed).toContain('var(--dsw-alias-state-error-secondary)')
-    expect(block(".cardSubtask[data-tone='failed']")).toContain('var(--dsw-alias-state-error-secondary)')
-    expect(block(".cardSubtask[data-tone='running']")).toContain('var(--dsw-alias-state-warn-secondary)')
-    expect(block(".cardSubtask[data-tone='done']")).toContain('var(--dsw-alias-state-success-secondary)')
+    // The subtask breakdown paints each group in the colour of its own state.
+    expect(block(".cardSubtaskGroup[data-status='todo']")).toContain('var(--dsw-alias-state-success-primary)')
+    expect(block(".cardSubtaskGroup[data-status='running']")).toContain('var(--dsw-alias-state-warn-primary)')
+    expect(block(".cardSubtaskGroup[data-status='done']")).toContain('var(--dsw-alias-state-idle-primary)')
+    expect(block(".cardSubtaskGroup[data-status='failed']")).toContain('var(--dsw-alias-state-error-primary)')
     // The card surface itself writes no literal colour.
     expect(surface).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })

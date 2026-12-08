@@ -449,8 +449,15 @@ describe('board subtask filter', () => {
     expect(container.textContent).toContain('parent')
     expect(container.textContent).not.toContain('child-done')
     expect(container.textContent).not.toContain('child-failed')
-    expect(container.textContent).toContain(t('card.subtasks', { count: '2' }))
-    expect(container.textContent).toContain(t('card.subtasksFailed', { count: '1' }))
+    // And the badge splits the direct subtasks by state: to do, in progress,
+    // done, and the failures that follow them.
+    const badge = container.querySelector('[data-dsh-part="subtask-count"]')
+    expect([...badge?.querySelectorAll('[data-status]') ?? []].map(group =>
+      `${group.getAttribute('data-status')}=${group.textContent}`,
+    )).toEqual(['todo=0', 'running=0', 'done=1', 'failed=1'])
+    // And the card still names the failures for a screen reader.
+    expect(container.querySelector('[data-dsh-part="card-open"]')?.getAttribute('aria-label'))
+      .toContain(t('card.subtasksFailed', { count: '1' }))
 
     // When the user reveals the subtasks
     click(container, t('board.showSubtasks'))

@@ -109,6 +109,7 @@ function TaskCardInner({
   compact = false,
   subtaskCount = 0,
   isSubtask = false,
+  subtasksTodo = 0,
   subtasksDone = 0,
   subtasksRunning = 0,
   subtasksFailed = 0,
@@ -125,6 +126,8 @@ function TaskCardInner({
   subtaskCount?: number
   /** Whether this card is itself a subtask. */
   isSubtask?: boolean
+  /** Direct subtasks still waiting, for the roll-up badge. */
+  subtasksTodo?: number
   /** Direct subtasks already settled as done, for the roll-up badge. */
   subtasksDone?: number
   /** Direct subtasks currently running, for the roll-up badge. */
@@ -156,6 +159,7 @@ function TaskCardInner({
     !archived && !busy && resultText !== '' ? resultText : '',
     outcome.declared ? t('card.declared') : '',
     subtasksFailed > 0 ? t('card.subtasksFailed', { count: String(subtasksFailed) }) : '',
+    subtasksRunning > 0 ? t('card.subtasksRunning', { count: String(subtasksRunning) }) : '',
     tagNames.length > 0 ? t('card.tagsLabel', { tags: tagNames.join(', ') }) : '',
   ].filter(Boolean).join(' · ')
   // The tooltip names what the clamped surface cannot show — the full title and
@@ -286,22 +290,33 @@ function TaskCardInner({
             )}
             {subtaskCount > 0 && (
               // A board that hides subtask cards still has to report them: the badge
-              // rolls up the direct children and takes the tone of the worst state,
-              // so a hidden failing tree cannot look green.
+              // rolls up the direct children and splits them by state, so the row
+              // reads "tasks 9/1/12" — to do, in progress, done — each number in
+              // the colour of its state. Failures add a fourth group, so a hidden
+              // failing tree cannot look green.
               <span
                 className={css.cardSubtask}
                 data-dsh-part="subtask-count"
-                data-tone={subtasksFailed > 0 ? 'failed' : subtasksRunning > 0 ? 'running' : subtasksDone === subtaskCount ? 'done' : undefined}
                 title={t('card.subtasksBreakdown', {
                   total: String(subtaskCount),
+                  todo: String(subtasksTodo),
                   done: String(subtasksDone),
                   running: String(subtasksRunning),
                   failed: String(subtasksFailed),
                 })}
               >
-                {t('card.subtasks', { count: String(subtaskCount) })}
-                {subtasksFailed > 0 ? ' · ' + t('card.subtasksFailed', { count: String(subtasksFailed) }) : ''}
-                {subtasksFailed === 0 && subtasksRunning > 0 ? ' · ' + t('card.subtasksRunning', { count: String(subtasksRunning) }) : ''}
+                {t('card.subtasks')}{' '}
+                <span className={css.cardSubtaskGroup} data-status="todo">{subtasksTodo}</span>
+                {'/'}
+                <span className={css.cardSubtaskGroup} data-status="running">{subtasksRunning}</span>
+                {'/'}
+                <span className={css.cardSubtaskGroup} data-status="done">{subtasksDone}</span>
+                {subtasksFailed > 0 && (
+                  <>
+                    {'/'}
+                    <span className={css.cardSubtaskGroup} data-status="failed">{subtasksFailed}</span>
+                  </>
+                )}
               </span>
             )}
             {timeLabel}
