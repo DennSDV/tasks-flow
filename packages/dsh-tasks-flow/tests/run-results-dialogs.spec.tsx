@@ -329,6 +329,25 @@ describe('the windows of a run result', () => {
     expect(windowByLabel(container, t('detail.runResults.edit.title'))).toBeUndefined()
   })
 
+  it('operator whose save is refused is told and keeps the editor open', async () => {
+    // Given a board that refuses the edit
+    const { controller } = controllerFake(false)
+    const container = render(<TaskDetail controller={controller} task={card([record()])} />)
+    const row = openRecord(container)
+    act(() => { requireButtonWithText(row, t('detail.runResults.edit')).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    const editor = windowByLabel(container, t('detail.runResults.edit.title'))
+    const summary = editor?.querySelector('textarea')
+    if (summary === null || summary === undefined) throw new Error('the editor has no summary field')
+    setFieldValue(summary, 'the corrected summary')
+
+    // When the operator saves
+    await act(async () => { requireButtonWithText(editor as HTMLElement, t('edit.save')).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the editor stays open and says the board refused the change
+    expect(windowByLabel(container, t('detail.runResults.edit.title'))?.textContent)
+      .toContain(t('detail.runResults.edit.refused'))
+  })
+
   it('operator editing a result reorders and removes its steps', async () => {
     // Given a card with one recorded run result that lists two steps
     const edits: RecordedEdit[] = []

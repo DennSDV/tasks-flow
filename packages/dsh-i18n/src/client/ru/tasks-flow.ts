@@ -159,6 +159,7 @@ export const ru: Record<string, string> = {
   'detail.runResults.edit.title': 'Правка результата запуска',
   'detail.runResults.edit.summary': 'Сводка результата',
   'detail.runResults.edit.summaryRequired': 'Сводка не может быть пустой.',
+  'detail.runResults.edit.refused': 'Доска не приняла правку.',
   'detail.runResults.edit.steps': 'Основные шаги',
   'detail.runResults.edit.stepLabel': 'Шаг {index}',
   'detail.runResults.edit.stepPlaceholder': 'Что сделал этот шаг?',

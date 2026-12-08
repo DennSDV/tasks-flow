@@ -73,7 +73,7 @@ export function RunResultEditorModal({ controller, taskId, record, phase = 'open
       return
     }
     setPending(false)
-    setError(controller.getSnapshot().transportError ?? t('detail.runResults.edit.summaryRequired'))
+    setError(controller.getSnapshot().transportError ?? t('detail.runResults.edit.refused'))
   }
 
   return (
