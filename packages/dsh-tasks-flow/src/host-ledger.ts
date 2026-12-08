@@ -28,6 +28,7 @@ import { applyReportResult } from './core/use-cases/task-result.ts'
 import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type ScheduleProgress } from './core/use-cases/task-schedule.ts'
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
+import { applyReorderTask } from './core/use-cases/task-order.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { applyTagInheritance } from './core/tag-inheritance.ts'
 import { TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS, TASKS_FLOW_SCHEMA_VERSION, TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowSchedulerSnapshot } from './protocol.ts'
@@ -1360,6 +1361,16 @@ export class HostTaskLedger {
         if (hasOpenExecution(task)) throw new Error('running task cannot be moved')
         if (!canMoveManually(task.status, action.status)) throw new Error('invalid manual status')
         this.document.tasks = this.document.tasks.map(item => item.id === action.taskId ? withStatus(item, action.status, now) : item)
+        break
+      }
+      case 'reorder': {
+        // The card's place inside its own column: the ledger's order IS the
+        // board's order, so the card moves in the ledger array and nothing
+        // else about it changes. The card and its anchor must share a column —
+        // a card cannot be reordered into another column (that is `move`).
+        const result = applyReorderTask(this.document.tasks, action.taskId, action.anchorTaskId, action.position ?? 'before')
+        if (!result.applied) throw new Error(result.error ?? 'invalid card order')
+        this.document.tasks = [...result.tasks]
         break
       }
       case 'archive': {

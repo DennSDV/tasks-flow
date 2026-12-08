@@ -16,13 +16,15 @@
  * card on the board. The per-card callbacks are built with a stable task
  * reference by the board, so the memo boundary is effective.
  */
-import { memo, useMemo } from 'react'
+import { memo, useMemo, useState } from 'react'
+import type { DragEvent } from 'react'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
 import { taskTypeOf } from '../../core/task-type.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { cardOutcome, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
+import { dropEdgeOf, type DropEdge } from './column-order.ts'
 import { IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
 import { markdownExcerpt, markdownToPlainText } from './task-markdown.tsx'
@@ -113,6 +115,10 @@ function TaskCardInner({
   subtasksDone = 0,
   subtasksRunning = 0,
   subtasksFailed = 0,
+  onDragStartCard,
+  onDragEndCard,
+  onDragOverCard,
+  onDropCard,
 }: {
   task: TaskRecord
   pending: boolean
@@ -134,8 +140,23 @@ function TaskCardInner({
   subtasksRunning?: number
   /** Direct subtasks that failed, for the roll-up badge. */
   subtasksFailed?: number
+  /** The drag started on this card; the board remembers which card is dragged. */
+  onDragStartCard?: (taskId: string) => void
+  /** The drag ended; the board forgets the dragged card. */
+  onDragEndCard?: () => void
+  /**
+   * A drag hovers this card: the board answers whether the drop may land
+   * here (the card it drags may not share this card's list).
+   */
+  onDragOverCard?: (taskId: string) => boolean
+  /** The drag was released on this card: the board performs the drop. */
+  onDropCard?: (taskId: string, edge: DropEdge) => boolean
 }) {
   const { cardDecoration } = useTasksFlowSeats()
+  // Where a dropped card would land relative to this one. The board owns the
+  // decision (it knows which cards share this card's list), so the card only
+  // paints the answer it is given.
+  const [dropEdge, setDropEdge] = useState<DropEdge | undefined>(undefined)
   const runs = task.executions.length
   const summary = useMemo(() => markdownToPlainText(task.title) || task.title, [task.title])
   const title = useMemo(() => splitTitleKind(summary), [summary])
@@ -229,6 +250,48 @@ function TaskCardInner({
     </span>
   )
 
+  /**
+   * The edge a drop on this card lands on: the pointer's half of the card
+   * decides whether the dropped card comes before or after it.
+   */
+  const edgeOf = (event: DragEvent<HTMLElement>): DropEdge =>
+    dropEdgeOf(event.clientY, event.currentTarget.getBoundingClientRect())
+
+  /**
+   * A drag hovers this card. The board answers whether the drop may land here;
+   * only then does the card accept the drop and paint the edge it would take.
+   */
+  const handleDragOver = (event: DragEvent<HTMLElement>): void => {
+    if (onDragOverCard === undefined) return
+    if (!onDragOverCard(task.id)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'move'
+    const edge = edgeOf(event)
+    setDropEdge(current => current === edge ? current : edge)
+  }
+
+  /** The pointer left this card: the edge it offered is gone with it. */
+  const handleDragLeave = (event: DragEvent<HTMLElement>): void => {
+    const next = event.relatedTarget as Node | null
+    if (next !== null && event.currentTarget.contains(next)) return
+    setDropEdge(undefined)
+  }
+
+  /**
+   * The drag was released on this card. A drop the board handled stops here:
+   * the column's own drop handler moves a card into the column, while this one
+   * places the card inside the column. A drop the board refused travels on, so
+   * the column still answers it.
+   */
+  const handleDrop = (event: DragEvent<HTMLElement>): void => {
+    if (onDropCard === undefined) return
+    event.preventDefault()
+    const edge = edgeOf(event)
+    setDropEdge(undefined)
+    if (!onDropCard(task.id, edge)) return
+    event.stopPropagation()
+  }
+
   return (
     <article
       className={css.card}
@@ -237,11 +300,20 @@ function TaskCardInner({
       data-compact={compact || undefined}
       data-dsh-part="card"
       data-pending={pending || undefined}
+      data-drop={dropEdge}
       draggable={isDraggable}
       onDragStart={isDraggable ? (event) => {
         event.dataTransfer.setData('text/plain', task.id)
         event.dataTransfer.effectAllowed = 'move'
+        onDragStartCard?.(task.id)
       } : undefined}
+      onDragEnd={isDraggable ? () => {
+        setDropEdge(undefined)
+        onDragEndCard?.()
+      } : undefined}
+      onDragOver={onDragOverCard === undefined ? undefined : handleDragOver}
+      onDragLeave={onDragOverCard === undefined ? undefined : handleDragLeave}
+      onDrop={onDropCard === undefined ? undefined : handleDrop}
       title={tooltip}
       onClick={(event) => {
         // A quick action (session, provider link) handles its own click.

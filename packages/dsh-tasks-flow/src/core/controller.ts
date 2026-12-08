@@ -21,6 +21,7 @@ import { applyScheduleNextRun as applyScheduleRollForward, applySetSchedule, typ
 import { resolveHostTimeZone } from './schedule.ts'
 import { applySetParent } from './use-cases/task-parent.ts'
 import { applyDeleteTag, applyRenameTag } from './use-cases/task-tag.ts'
+import { applyReorderTask, type CardOrderPosition } from './use-cases/task-order.ts'
 import { applyReportResult, type RunResultTextPatch } from './use-cases/task-result.ts'
 import { applyUpdateTask, type TaskUpdatePatch } from './use-cases/task-update.ts'
 import { DEFAULT_SUBTASK_DEPTH } from './subtask.ts'
@@ -594,6 +595,33 @@ export class BoardController {
       return
     }
     this.tasks = this.tasks.map(task => task.id === id ? withStatus(task, status, this.now()) : task)
+    this.persistAndNotify()
+  }
+
+  /**
+   * Change the place of a card inside its own column.
+   *
+   * The order inside a column is the ledger's order, so this is a ledger write
+   * like any other: the Host decides whether the card may be reordered and
+   * confirms the new order. The anchor is the card the moved one lands next
+   * to; without one the card lands at the end of its own column.
+   * @param id - the card to move.
+   * @param anchorTaskId - the card it lands next to; absent means the end of the column.
+   * @param position - whether the card lands before or after the anchor.
+   */
+  reorderTask(id: string, anchorTaskId: string | undefined, position: CardOrderPosition = 'before'): void {
+    if (this.deps.transport !== undefined) {
+      void this.commitRemote({
+        kind: 'reorder',
+        taskId: id,
+        ...(anchorTaskId === undefined ? {} : { anchorTaskId }),
+        position,
+      }, id)
+      return
+    }
+    const result = applyReorderTask(this.tasks, id, anchorTaskId, position)
+    if (!result.applied) return
+    this.tasks = [...result.tasks]
     this.persistAndNotify()
   }
 

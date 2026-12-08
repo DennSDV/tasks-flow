@@ -110,6 +110,15 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - **缺陷卡片在列里单独成块**：看板的每一列画成两段——常规流程，以及横线以下的缺陷卡片块。分段的唯一事实源是 `src/client/board/bug-band.ts` 的 `splitColumnBands`（卡片类型读 `src/core/task-type.ts` 的 `taskTypeOf`，不看徽章），横线只在确实装着缺陷卡片的列里画出，归档列同样如此；缺陷卡片因此永远不在横线以上与其它类型的卡片混在一列里，横线上标出这一块的名字与卡片数量。这只是浏览器半区的视图决定：不移动、不隐藏、不改写任何卡片，账本与 Host 一行不动。
 - 契约全文见[卡片类型决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-card-kinds.md)、[移除缺陷看板与缺陷工作流](../../.agents/notes/implemented/simplification/2026-12-09-remove-task-board-bug-lane.md)与[缺陷卡片分组决策](../../.agents/notes/implemented/feature/2026-12-09-task-board-bug-band.md)。
 
+## 列内卡片的顺序
+
+- **列内的顺序就是账本卡片数组的顺序**：账本把卡片放在一个数组里，一列就是数组里状态相同的那些卡片，因此「卡片在列里的位置」是一次账本写入（`reorder` 动作），不是浏览器自己的视图状态；重载后顺序照旧，因为加载路径保持数组顺序。
+- 事实源唯一：`src/core/use-cases/task-order.ts` 的 `applyReorderTask`（把卡片移到自己的列里锚点之前或之后；无锚点 = 落到本列末尾）。控制器（`src/core/controller.ts` 的 `reorderTask`）与 Host 账本（`src/host-ledger.ts` 的 `case 'reorder'`）调的是同一个函数，因此浏览器的乐观顺序与 Host 确认过的顺序是同一条规则。
+- **换位不改列**：`reorder` 只改列内的位置，卡片的列由 `move` 动作拥有；线上闸门在 `src/protocol.ts`（接受卡片、非空锚点与 `before` / `after`，其余拒绝），Host 账本 schema 不变（无新字段、无新状态、无新版本）。
+- **只能与同列表的卡片换位**：`src/client/board/column-order.ts` 的 `reorderableTogether` 要求同一列、同一段（缺陷卡片块，见[缺陷卡片分组决策](../../.agents/notes/implemented/feature/2026-12-09-task-board-bug-band.md)）、同一来源分组（`src/client/board/source-group.ts` 的 `sourceGroupIdOf`），且两张卡片都过 `src/core/tasks.ts` 的 `canReorderTask`（归档只读、runner 在执行的不动）。
+- **结算列不归操作者**：`done` 与 `failed` 按时间分组，顺序是运行历史的，因此不参与换位（`GROUPED_COLUMNS`）。
+- 契约全文见[列内卡片顺序决策](../../.agents/notes/implemented/feature/2026-12-09-task-board-card-order.md)。
+
 ## 卡片隔离开发（branchIsolation）
 
 - 配置键 `branchIsolation`（`off` | `worktree`，默认 `off`，volatile）决定卡片运行是否在隔离的 git 分支与检出目录里开发；配套键 `branchIsolationBaseBranch` 指定合并回哪条分支（留空 = 仓库当前分支）。没人配置过的看板照旧让卡片在自己的工作区里运行。

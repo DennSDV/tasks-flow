@@ -62,6 +62,7 @@ function fakeController(tasks: TaskRecord[]): FakeController {
     closeBoard: () => {},
     toggleArchiveView: () => {},
     moveTask: () => {},
+    reorderTask: () => {},
     rerunTask: async () => {},
     archiveTask: () => false,
     restoreTask: () => false,

@@ -61,6 +61,7 @@ function fakeController(tasks: TaskRecord[], snapshot?: Partial<ControllerSnapsh
     retryHostSync: async () => {},
     openTask: () => {},
     moveTask: () => {},
+    reorderTask: () => {},
     updateTask: async () => true,
     closeTask: () => {},
   } as unknown as BoardController

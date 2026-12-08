@@ -224,6 +224,16 @@ export type TasksFlowAction =
   | { kind: 'update'; taskId: string; patch: TaskUpdatePatch }
   | { kind: 'delete'; taskId: string }
   | { kind: 'move'; taskId: string; status: TaskStatus }
+  /**
+   * Change the place of a card INSIDE its own column.
+   *
+   * The board's order inside a column is the ledger's order, so this action
+   * moves the card in the ledger instead of rewriting it. The anchor is the
+   * card it lands next to; without one the card lands at the end of its own
+   * column (a drop on the empty space of a column). The card and the anchor
+   * must share a column — moving between columns is the `move` action.
+   */
+  | { kind: 'reorder'; taskId: string; anchorTaskId?: string; position?: 'before' | 'after' }
   | { kind: 'archive'; taskId: string }
   | { kind: 'restore'; taskId: string }
   | { kind: 'settle'; taskId: string }
@@ -776,6 +786,23 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
       return taskId !== undefined && isTaskStatus(action.status)
         ? { requestId: envelope.requestId, action: action as unknown as Extract<TasksFlowAction, { kind: 'move' }> }
         : undefined
+    case 'reorder': {
+      if (!exactKeys(action, ['kind', 'taskId', 'anchorTaskId', 'position'])) return undefined
+      if (taskId === undefined) return undefined
+      // The anchor names the card the moved one lands next to; an absent
+      // anchor means the end of the moved card's own column.
+      if (action.anchorTaskId !== undefined && (typeof action.anchorTaskId !== 'string' || action.anchorTaskId === '')) return undefined
+      if (action.position !== undefined && action.position !== 'before' && action.position !== 'after') return undefined
+      return {
+        requestId: envelope.requestId,
+        action: {
+          kind: 'reorder',
+          taskId,
+          ...(action.anchorTaskId === undefined ? {} : { anchorTaskId: action.anchorTaskId }),
+          ...(action.position === undefined ? {} : { position: action.position }),
+        },
+      }
+    }
     case 'extension-action': {
       // Structural gate only: whether the id names a registered, enabled
       // extension is decided by the host registry, which owns that state.

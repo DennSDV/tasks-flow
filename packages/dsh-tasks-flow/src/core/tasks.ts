@@ -1083,6 +1083,21 @@ export function canMoveTask(task: TaskRecord, to: TaskStatus): boolean {
 }
 
 /**
+ * Whether the board may change the card's place inside its column: the card is
+ * on-board and holds no open execution.
+ *
+ * Reordering is a reading of the column, not a change of the card's workflow,
+ * so it is not a column change (`canMoveManually`): a card in the column it
+ * already shows can still be moved up or down. The lock is the same one the
+ * column move obeys — the runner owns an executing card — and an archived card
+ * is read-only.
+ */
+export function canReorderTask(task: TaskRecord): boolean {
+  return task.archivedAt === undefined && !hasOpenExecution(task)
+}
+
+
+/**
  * Whether the task still has an execution the runner has not settled. This —
  * not the `running` column — is what "the runner owns this card" means: a card
  * parked in `running` by hand has no session and stays fully movable.

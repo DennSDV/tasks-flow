@@ -27,6 +27,35 @@ function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0
 }
 
+/**
+ * The group a card belongs to, read through the provider selectors.
+ *
+ * The first selector that claims the card wins; a card no provider claims
+ * belongs to the local group. The claim is read exactly as
+ * {@link groupTasksBySource} reads it — a claim needs both an id and a label —
+ * so the group a card is placed in and the group it is reported to belong to
+ * are always the same one. A faulty provider loses its grouping
+ * contribution, not the board.
+ * @param task - the card to place.
+ * @param selectors - the provider selectors, in registration order.
+ * @returns the group id of the card.
+ */
+export function sourceGroupIdOf(task: TaskRecord, selectors: readonly TasksFlowGroupingSelector[]): string {
+  for (const selector of selectors) {
+    try {
+      const candidate = selector(task)
+      if (candidate === undefined) continue
+      const id = candidate.id.trim()
+      if (id === '') continue
+      if (candidate.label.trim() === '') continue
+      return id
+    } catch {
+      // A faulty provider loses its grouping contribution, not the board.
+    }
+  }
+  return LOCAL_SOURCE_GROUP_ID
+}
+
 /** Group cards in their incoming order, then sort provider groups by full label. */
 export function groupTasksBySource(tasks: readonly TaskRecord[], selectors: readonly TasksFlowGroupingSelector[]): SourceGroupBucket[] {
   const groups = new Map<string, SourceGroupBucket>()

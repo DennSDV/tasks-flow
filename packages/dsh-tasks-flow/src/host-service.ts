@@ -237,6 +237,14 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
   update: true,
   delete: true,
   move: true,
+  /**
+   * Change the place of a card inside its own column.
+   *
+   * The board's order inside a column is the ledger's order, so this action
+   * moves the card in the ledger instead of rewriting it. It never changes a
+   * card's column — that is the `move` action.
+   */
+  reorder: true,
   archive: true,
   restore: true,
   settle: true,

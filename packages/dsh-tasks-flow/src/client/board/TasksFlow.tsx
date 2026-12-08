@@ -5,7 +5,7 @@
  */
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { selectedTaskOf, type BoardController } from '../../core/controller.ts'
-import { MANUAL_STATUSES, canMoveTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { MANUAL_STATUSES, canMoveTask, canReorderTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { IconChevronLeft, IconCompactRows, IconExpandRows, IconPlus, IconSliders } from './icons.tsx'
@@ -18,6 +18,7 @@ import { ColumnPickerModal } from './ColumnPickerModal.tsx'
 import type { TasksFlowConfigurationFace } from '../TasksFlowSettingsCard.tsx'
 import { cardTimeline, groupByRecency, readCompactColumns, RECENCY_KEY, writeCompactColumns, type RecencyGroup } from './card-view.ts'
 import { readHiddenColumns, toggleHiddenColumn, visibleColumns, writeHiddenColumns } from './column-visibility.ts'
+import { GROUPED_COLUMNS, reorderableTogether, type DropEdge } from './column-order.ts'
 import { TaskCard } from './TaskCard.tsx'
 import { TaskDetail } from './TaskDetail.tsx'
 import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupView } from './source-group.ts'
@@ -89,7 +90,7 @@ export function matchesTagFilter(task: TaskRecord, selected: readonly string[]):
  * re-renders only when its own task changes — not when a sibling card status,
  * the filter, or the selection moves.
  */
-const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, subtasksFailed }: {
+const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, subtasksFailed, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
   task: TaskRecord
   pending: boolean
   timeZone?: string
@@ -102,6 +103,10 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpe
   subtasksDone: number
   subtasksRunning: number
   subtasksFailed: number
+  onDragStartCard: (taskId: string) => void
+  onDragEndCard: () => void
+  onDragOverCard: (taskId: string) => boolean
+  onDropCard: (taskId: string, edge: DropEdge) => boolean
 }) {
   const onClick = useCallback(() => { onOpen(task.id) }, [task.id, onOpen])
   return (
@@ -118,12 +123,27 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpe
       subtasksDone={subtasksDone}
       subtasksRunning={subtasksRunning}
       subtasksFailed={subtasksFailed}
+      onDragStartCard={onDragStartCard}
+      onDragEndCard={onDragEndCard}
+      onDragOverCard={onDragOverCard}
+      onDropCard={onDropCard}
     />
   )
 })
 
-/** Settled columns whose cards group by recency and fold the oldest group. */
-const GROUPED_COLUMNS: ReadonlySet<TaskStatus> = new Set(['done', 'failed'])
+/**
+ * Whether a drop landed on a card rather than on the column around it.
+ *
+ * The drop event bubbles from the card to the column, so the column can tell
+ * the two cases apart only by the element the drop was released on.
+ * @param event - the drop event the column received.
+ * @returns whether the drop was released on a card.
+ */
+function droppedOnCard(event: { target: EventTarget | null }): boolean {
+  const target = event.target
+  if (target === null || typeof (target as Element).closest !== 'function') return false
+  return (target as Element).closest('[data-dsh-part="card"]') !== null
+}
 
 /** Cards a grouped column renders before the oldest group folds. */
 export const COLUMN_FOLD_THRESHOLD = 30
@@ -288,6 +308,52 @@ export function TasksFlow({ controller, configuration }: {
   }, [])
   const timeZone = snapshot.host?.scheduler.timeZone
   const now = Date.now()
+  // The card being dragged. The board keeps it in memory only: the drag is a
+  // gesture of this session, not a fact of the ledger. A ref (not state) keeps
+  // the drag from re-rendering every card of the board when it starts.
+  const draggedTaskId = useRef<string | undefined>(undefined)
+  // The latest snapshot, read by the stable drag callbacks. The callbacks
+  // keep their identity across renders, so a card re-renders only when its
+  // own record changes — the memo boundary the board relies on.
+  const snapshotRef = useRef(snapshot)
+  useEffect(() => { snapshotRef.current = snapshot }, [snapshot])
+  const onDragStartCard = useCallback((taskId: string): void => { draggedTaskId.current = taskId }, [])
+  const onDragEndCard = useCallback((): void => { draggedTaskId.current = undefined }, [])
+  /**
+   * Whether a card may be dropped on the card under the pointer.
+   *
+   * The dragged card and the hovered card must be readable in the same list
+   * (the same band, the same source group, a column whose order the operator
+   * owns), so a drop that would change nothing visible is refused instead of
+   * silently landing somewhere else.
+   */
+  const onDragOverCard = useCallback((taskId: string): boolean => {
+    const draggedId = draggedTaskId.current
+    if (draggedId === undefined) return false
+    const current = snapshotRef.current
+    const dragged = current.tasks.find(task => task.id === draggedId)
+    const target = current.tasks.find(task => task.id === taskId)
+    if (dragged === undefined || target === undefined) return false
+    return reorderableTogether(dragged, target, current.grouping ?? [])
+  }, [])
+  /**
+   * The drop on a card: the dragged card lands before or after it.
+   *
+   * The board answers whether the drop was handled, so the column's own drop
+   * handler can still take over a drop the board refused.
+   */
+  const onDropCard = useCallback((taskId: string, edge: DropEdge): boolean => {
+    const draggedId = draggedTaskId.current
+    if (draggedId === undefined) return false
+    const current = snapshotRef.current
+    const dragged = current.tasks.find(task => task.id === draggedId)
+    const target = current.tasks.find(task => task.id === taskId)
+    if (dragged === undefined || target === undefined) return false
+    if (!reorderableTogether(dragged, target, current.grouping ?? [])) return false
+    draggedTaskId.current = undefined
+    controller.reorderTask(draggedId, taskId, edge)
+    return true
+  }, [controller])
   // Every card wears the board's own card, whatever its kind: a bug shares the
   // workflow and the columns of every other card and only differs in the kind
   // badge it wears.
@@ -306,6 +372,10 @@ export function TasksFlow({ controller, configuration }: {
       subtasksDone={subtaskRollup.get(task.id)?.done ?? 0}
       subtasksRunning={subtaskRollup.get(task.id)?.running ?? 0}
       subtasksFailed={subtaskRollup.get(task.id)?.failed ?? 0}
+      onDragStartCard={onDragStartCard}
+      onDragEndCard={onDragEndCard}
+      onDragOverCard={onDragOverCard}
+      onDropCard={onDropCard}
     />
   )
   /**
@@ -675,8 +745,25 @@ export function TasksFlow({ controller, configuration }: {
                   const taskId = event.dataTransfer.getData('text/plain')
                   if (!taskId) return
                   const dropped = snapshot.tasks.find(t => t.id === taskId)
-                  if (dropped && canMoveTask(dropped, column.status)) {
-                    controller.moveTask(taskId, column.status)
+                  if (dropped === undefined) return
+                  if (dropped.status !== column.status) {
+                    // The card comes from another column: the drop moves it
+                    // here, exactly as it always did.
+                    if (canMoveTask(dropped, column.status)) {
+                      controller.moveTask(taskId, column.status)
+                    }
+                    return
+                  }
+                  // The card already belongs to this column. A drop ON a card
+                  // is that card's own decision (it places the dragged card
+                  // beside it), so it is already done by the time the event
+                  // reaches the column. A drop on the column's empty space
+                  // says the end of the column. The settled columns are
+                  // grouped by recency, so their order is the run history's,
+                  // not the operator's.
+                  if (droppedOnCard(event)) return
+                  if (!GROUPED_COLUMNS.has(column.status) && canReorderTask(dropped)) {
+                    controller.reorderTask(taskId, undefined)
                   }
                 } : undefined}
               >

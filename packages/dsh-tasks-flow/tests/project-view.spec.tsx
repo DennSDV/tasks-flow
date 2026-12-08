@@ -62,6 +62,7 @@ function fakeController(
     retryHostSync: async () => {},
     openTask: () => {},
     moveTask: () => {},
+    reorderTask: () => {},
     ...overrides,
   } as unknown as BoardController
 }

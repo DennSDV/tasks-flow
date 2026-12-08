@@ -69,6 +69,7 @@ function fakeController(tasks: TaskRecord[], options: { maxSubtaskDepth?: number
     closeBoard: () => {},
     toggleArchiveView: () => {},
     moveTask: () => {},
+    reorderTask: () => {},
     rerunTask: async () => {},
     archiveTask: () => false,
     restoreTask: () => false,

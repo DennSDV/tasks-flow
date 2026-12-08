@@ -323,6 +323,23 @@
   border-color: var(--dsw-alias-state-warn-primary);
 }
 
+/* Drop indicator: the edge the dragged card would land on. The card itself
+   stays where it is — the line is the promise of where the card goes. */
+.card[data-drop]::after {
+  content: '';
+  position: absolute;
+  left: var(--dsh-tb-card-stripe);
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--dsw-alias-state-business-primary);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.card[data-drop='before']::after { top: 0; }
+.card[data-drop='after']::after { bottom: 0; }
+
 .cardOpen {
   position: absolute;
   inset: 0;
