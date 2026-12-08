@@ -766,6 +766,31 @@ describe('tasks_flow_report', () => {
     expect(results[0]?.prompt).toBe('do root')
   })
 
+  it('user rewriting the facts of a run is refused instead of silently dropped', async () => {
+    // Given a card holding one recorded result that carries a prompt snapshot
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+    const recorded = await call(live, 'tasks_flow_report', {
+      taskId, action: 'record', summary: 'the first wording', prompt: 'do root',
+    })
+    const resultId = recorded.resultId as string
+
+    // When the model offers the prompt snapshot as part of a rewrite
+    const edited = await call(live, 'tasks_flow_report', {
+      taskId, action: 'update', resultId, summary: 'the second wording', prompt: 'another prompt',
+    })
+
+    // Then the board refuses by name and the fact of the run is untouched
+    expect(edited.ok).toBe(false)
+    expect(edited.code).toBe('fact-not-editable')
+    expect(edited.message).toContain('prompt')
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const results = (get.task as { runResults?: Array<{ summary: string; prompt?: string }> }).runResults ?? []
+    expect(results[0]?.summary).toBe('the first wording')
+    expect(results[0]?.prompt).toBe('do root')
+  })
+
   it('user deleting a result leaves the other results of the card', async () => {
     // Given a card holding two recorded results
     const live = harness()

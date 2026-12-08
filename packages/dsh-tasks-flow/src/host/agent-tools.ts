@@ -648,6 +648,16 @@ function runResultView(result: RunResultRecord): Record<string, unknown> {
 }
 
 /**
+ * The keys of a result that record the facts of a run rather than its text.
+ *
+ * The tool declares them for `record`, because a run may report which prompt
+ * and which execution produced it. Only `record` may write them: an `update`
+ * that names one is refused, so the facts of a run are never rewritten by
+ * hand.
+ */
+const RUN_FACT_KEYS = ['prompt', 'executionId', 'sessionId'] as const
+
+/**
  * The refusal a report action answers with, named by its cause.
  *
  * The board refuses a report for a handful of reasons, and a model that only
@@ -750,7 +760,15 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
         if (id === '') return refused('result-required', 'update needs the resultId of the result it rewrites')
         // Only the TEXT of a record is rewritten here: the prompt snapshot, the
         // writing time and the execution binding are facts of the run, and the
-        // board refuses an edit that names them.
+        // board refuses an edit that names them. The tool declares those keys
+        // for `record`, so a model may well offer one here: the board refuses
+        // such an edit, and the tool says so instead of dropping the request
+        // silently and letting the model believe the fact was rewritten.
+        const fact = RUN_FACT_KEYS.find(key => args[key] !== undefined)
+        if (fact !== undefined) {
+          return refused('fact-not-editable', 'the facts of a run are never rewritten by hand: '
+            + fact + ' belongs to the run itself, and only record writes it')
+        }
         const patch = {
           ...(args.summary === undefined ? {} : { summary: args.summary }),
           ...(args.steps === undefined ? {} : { steps: args.steps }),
