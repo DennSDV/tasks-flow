@@ -4,7 +4,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## Host 账本、执行与调度
 
-- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 12, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9/v10/v11 文档在 Host 启动时逐字段无损迁移为 v12 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`，v11 加卡片报告要求 `reportResults`，v12 加卡片测试与评审闸门 `needTest` / `needReview`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
+- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 13, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9/v10/v11/v12 文档在 Host 启动时逐字段无损迁移为 v13 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`，v11 加卡片报告要求 `reportResults`，v12 加卡片测试与评审闸门 `needTest` / `needReview`，v13 加卡片类型 `type`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
 - 卡片的**预期结果**（`TaskRecord.expectedResult`，可选文本）是写给人看、跑给模型用的评判标准：建卡的人写下「怎样才算做对」，Host 把它作为一段英文 Prompt 交给运行中的模型（`src/host-runner.ts` 的 `expectedResultPromptSection`），模型据此检查自己的工作并核对任务的全部要求。该字段属于卡片内容（`TASK_FROZEN_FIELDS`），因此与 Prompt 共用归档/运行中的编辑门；更新时空白文本**清除**它、`undefined` 保留原值；卡片没有该字段时 Prompt 与此前逐字节相同。
 - 浏览器文档 `dsh.tasksFlow.v1` 只用于一次性导入且必须保留；导入 marker（`dsh.tasksFlow.v2.hostImported`）只能在 Host 确认后写。别的看板的浏览器键属于那块看板：既不读也不写，一个 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务并互相导入卡片。所有生产变更走 `protocol.ts` 的严格同源 action 协议，UI 不得先写未确认状态。
 - 手动与 cron 统一走 `HostExecutionRunner`。钉住的 workspace、agent preset、permission 任一失效都在任务 Prompt 前 fail closed；未钉 workspace 且部署没有可解析的工作区时同样拒绝（原因写明「在卡片上选择工作区」，由浏览器半区按语言渲染），不把决定交给 `session.create` 的进程工作目录兜底，因此空 registry 的新部署需要先建/选工作区才能跑未钉住的卡片；默认每次 execution 创建独立会话，任务开启 `reuseSession` 后可复用上一次会话——复用条件由 `core/session-reuse.ts` 唯一裁定：上一执行已结算、该 session 仍在名册中且空闲（名册未知一律不复用）、且**该 session 不在工作区注册表的归档集里**（issue #2068：归档会话的回合在 `agent/pre-step` 就被宿主门禁拒掉、一个模型请求都不发，看板只会收到 `blocked`，所以必须改开新会话而不是继续那个会话；注册表面不报告归档集时按「未知」处理、保持既有复用行为，绝不当成空集），复用时重新应用钉住的 permission/model 再入队 Prompt，不重命名、不新建。归档被拒时 Host 日志写明卡片 id 与被跳过的 session id，避免「悄悄换新会话」无从诊断。名册与归档集都由这次启动自己读取（`reuseDecision`，`reuseSessionFor` 与 `reworkSessionFor` 共用），不沿用轮询缓存：空闲看板不轮询后，缓存的名册可能已经过期，归档更是随时可发生的用户动作。这条判定是 probe-then-act：归档集读在模型目录、preset 断言、`/permission`、`selectModel` 之前，若用户恰好在这段窗口里归档，Prompt 仍可能进归档会话，宿主门禁会以 `blocked` 结束该回合——这是残留竞态，不在本规则能消除的范围内。命令派发（`/permission`）在目标会话尚未进入内存 `ctx.agents` 时经 `sessionController.resolveAgent` 按需唤醒持久化冷会话（issue #1861），与紧随其后的 `session/selectModel`、`session/prompt` 激活策略一致。
@@ -99,6 +99,15 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - **打开卡片后两道闸门在右栏**（`src/client/board/TaskDetail.tsx` 的 `ExecutionSettingsSection`，与工作区/预设/权限/模型这些启动参数同处）：每道闸门一个复选框加一个 Auto/Manual 选择器，改动即刻写回卡片，不必再开编辑弹窗。
 - 账本 schema 因此升到 **v12**（v11 只加报告要求，v12 只加这两道闸门），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有它。
 - 契约全文见[卡片测试与评审闸门决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-test-review-gates.md)。
+
+## 卡片类型（feature / task / bug）
+
+- 卡片带**类型**：`TaskRecord.type`（`TaskType` = `feature` | `task` | `bug`）。类型决定树形：**只有 Feature 拥有子卡片清单**，Task 是叶子（终局的、可独立运行的元素，永远不持有子任务清单），Bug 是独立的（不挂在任何东西之下，也不拥有任何东西）。类型随位置而定：不挂任何东西的卡片是 Feature，挂在 Feature 下的卡片是 Task，挂在 Task 或 Bug 下的卡片被拒。
+- 事实源唯一：`src/core/task-type.ts` 的 `taskTypeOf` / `canOwnChildren` / `childTaskType` / `isStandaloneType`（含 `ROOT_TASK_TYPES` 与 `CHILD_TASK_TYPES`）。建卡用例（`src/core/use-cases/task-create.ts`）、关联用例（`src/core/use-cases/task-parent.ts`）、看板、详情页、关联面板与 agent 工具面全部只问这一处，因此没有任何表面能接受别的表面会拒绝的树。**类型随位置走**：建卡时由父卡算出类型（Feature 的子卡是 Task），声明的类型与位置不符即被拒；根卡片只能是 Feature 或 Bug（没有 Feature 撑着的 Task 是无主的叶子），关联与解除关联时同样重算——因此旧 Task 实体的根卡片成了 Feature，它下面的卡片成了 Task。
+- **Task 是叶子**：`maxSubtaskDepth`（1..3，默认 1）从此不再描述树形——树形已固定为 Feature → Task，这个配置只在类型规则早已禁止的情形里还咬得着。深度闸门仍作结构闸门（存在性、环、已归档父卡），且**排在类型规则之前**，于是环仍按环报。
+- **Bug 有自己的工作流**：看板的列仍是共享的七列（runner 把运行结算进这些列），但 Bug 用自己的阶段读它们——`src/core/bug-workflow.ts` 的 `bugStageOf` 把每一列映射到一个 Bug 阶段（reported / triaged / fixing / verifying / resolved / rejected），两道闸门列同属一个阶段（Bug 先验证后解决）。Bug 有自己的卡片（`src/client/board/BugCard.tsx`，报出阶段而不报列，不带血缘徽章）、看板上的缺陷泳道（`src/client/board/bug-columns.ts` 与 `TasksFlow.tsx` 的切换开关，列以 Bug 阶段命名）与自己的徽章。
+- **类型随卡片同行**：它是线上建卡输入的一部分（`src/protocol.ts` 接受 `type`，闭集之外的名字拒绝）、导入投影的一部分、agent 工具建卡的一部分（`tasks_flow_create` 的 `type` 取 `feature` 与 `bug`），也是账本存下的一部分（`createTask` 写入，`src/host-ledger.ts` 的 `stampTaskTypes` 为类型出现之前写入的卡片补类型）。账本 schema 因此升到 **v13**（v12 只加两道闸门，v13 只加卡片类型），旧文档经既有迁移路径无损升级。
+- 契约全文见[卡片类型决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-card-kinds.md)。
 
 ## 卡片附件（issue #1979）
 

@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskType, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -90,6 +90,7 @@ function isTaskRecordShape(value: unknown): value is Omit<TaskRecord, 'status'> 
   if (record.attachments !== undefined && !Array.isArray(record.attachments)) return false
   if (record.reuseSession !== undefined && typeof record.reuseSession !== 'boolean') return false
   if (record.reportResults !== undefined && typeof record.reportResults !== 'boolean') return false
+  if (record.type !== undefined && typeof record.type !== 'string') return false
   if (!Array.isArray(record.executions)) return false
   for (const execution of record.executions) {
     if (typeof execution !== 'object' || execution === null) return false
@@ -311,6 +312,10 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     task.reasoningEffort = normalizeTargetId(row.reasoningEffort)
     task.archivedAt = typeof row.archivedAt === 'number' && Number.isFinite(row.archivedAt) ? row.archivedAt : undefined
     task.permission = isTaskPermission(row.permission) ? row.permission as TaskPermission : undefined
+    // The kind of the card is repaired like the other optional fields: a name
+    // this build does not know clears the field, and the card then keeps the
+    // kind its position implies instead of losing the row.
+    task.type = normalizeTaskType(row.type)
     task.reuseSession = row.reuseSession === true ? true : undefined
     // The expected result is repaired like the other optional text fields: a
     // non-string or blank value from a hand-edited document clears the

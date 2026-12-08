@@ -19,7 +19,8 @@
 import { memo, useMemo } from 'react'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
-import { t } from '../locales.ts'
+import { taskTypeOf } from '../../core/task-type.ts'
+import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { cardOutcome, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
 import { IconClock, IconSession } from './icons.tsx'
@@ -214,6 +215,15 @@ function TaskCardInner({
   const kindBadge = title.kind !== undefined && (
     <span className={css.cardKind} data-dsh-part="card-kind">{title.kind}</span>
   )
+  // The kind of the card, stated on the card itself: a feature owns a list of
+  // tasks, a task is its leaf, a bug stands on its own. A task already says
+  // so with its lineage badge, so only the other two kinds add a badge here.
+  const cardKind = taskTypeOf(task)
+  const typeBadge = !isSubtask && (
+    <span className={css.cardTypeBadge} data-dsh-part="card-type" data-type={cardKind}>
+      {t(`type.${cardKind}` as TasksFlowKey)}
+    </span>
+  )
 
   return (
     <article
@@ -270,6 +280,7 @@ function TaskCardInner({
           {excerpt !== '' && <span className={css.cardExcerpt} data-dsh-part="card-excerpt">{excerpt}</span>}
           <span className={css.cardMeta}>
             {decoration}
+            {typeBadge}
             {isSubtask && (
               <span className={css.cardSubtask} data-dsh-part="subtask-badge">{t('card.subtask')}</span>
             )}

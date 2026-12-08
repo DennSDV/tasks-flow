@@ -52,7 +52,7 @@ describe('subtask depth gate', () => {
     expect(taskDepth(result.tasks, 'child')).toBe(1)
   })
 
-  it('user creating a subtask of a subtask is refused at the default depth of one', () => {
+  it('user creating a subtask of a subtask is refused because a task is a leaf', () => {
     // Given a root with one subtask, at the deployment default of one level
     const first = applyCreateTask([task('root')], { title: 'child', description: '', prompt: 'p', parentId: 'root' }, NOW, 'child')
     expect(DEFAULT_SUBTASK_DEPTH).toBe(1)
@@ -60,27 +60,25 @@ describe('subtask depth gate', () => {
     // When the user tries to create a subtask of that subtask
     const second = applyCreateTask([...first.tasks], { title: 'grand', description: '', prompt: 'p', parentId: 'child' }, NOW, 'grand')
 
-    // Then the ledger is untouched and the refusal names the limit
+    // Then the ledger is untouched and the refusal names the kind rule
     expect(second.task).toBeUndefined()
     expect(second.tasks).toHaveLength(2)
-    expect(second.error).toContain('depth limit (1)')
+    expect(second.error).toContain('cannot own subtasks')
   })
 
-  it('operator raising the limit to three allows a three-level tree and refuses a fourth', () => {
+  it('operator raising the limit to three still refuses a task under a task', () => {
     // Given a deployment configured for the maximum depth
-    let tasks: readonly TaskRecord[] = [task('l0')]
-    for (const [id, parent] of [['l1', 'l0'], ['l2', 'l1'], ['l3', 'l2']] as const) {
-      const created = applyCreateTask(tasks, { title: id, description: '', prompt: 'p', parentId: parent }, NOW, id, SUBTASK_DEPTH_MAX)
-      tasks = created.tasks
-    }
+    const tasks: readonly TaskRecord[] = [task('l0')]
 
-    // When the operator's tree is already three levels deep
-    const overflow = applyCreateTask(tasks, { title: 'l4', description: '', prompt: 'p', parentId: 'l3' }, NOW, 'l4', SUBTASK_DEPTH_MAX)
+    // When the operator creates the first task under the feature
+    const first = applyCreateTask(tasks, { title: 'l1', description: '', prompt: 'p', parentId: 'l0' }, NOW, 'l1', SUBTASK_DEPTH_MAX)
 
-    // Then the third level exists and the fourth is refused
-    expect(taskDepth(tasks, 'l3')).toBe(3)
-    expect(tasks).toHaveLength(4)
-    expect(overflow.error).toContain('depth limit (3)')
+    // Then it is a task of the feature, and a task is a leaf: a card under it
+    // is refused whatever the deployment's depth limit says
+    expect(first.task?.type).toBe('task')
+    const overflow = applyCreateTask(first.tasks, { title: 'l2', description: '', prompt: 'p', parentId: 'l1' }, NOW, 'l2', SUBTASK_DEPTH_MAX)
+    expect(overflow.task).toBeUndefined()
+    expect(overflow.error).toContain('cannot own subtasks')
   })
 
   it('operator clamping an unsupported configured depth keeps the guard tight', () => {

@@ -362,6 +362,99 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+/* The kind of the card, stated on the card itself: a feature owns a list of
+   tasks, a bug stands on its own. The badge is the card's own filled slot, so
+   it never changes the card's height. */
+.cardTypeBadge {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: var(--dsh-tb-card-row);
+  white-space: nowrap;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.cardTypeBadge[data-type='bug'] {
+  color: var(--dsw-alias-state-error-primary);
+  background: var(--dsw-alias-state-error-secondary);
+}
+
+/* The bug card is a card of its own: it names the stage of the bug workflow
+   it is in instead of the task board's column. */
+.bugCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsh-tb-card-radius, 10px);
+  background: var(--dsw-alias-surface-raised, var(--dsw-alias-surface-default));
+  cursor: pointer;
+}
+
+.bugCard[data-pending] {
+  opacity: 0.7;
+}
+
+.bugBadge {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: var(--dsh-tb-card-row);
+  white-space: nowrap;
+  color: var(--dsw-alias-state-error-primary);
+  background: var(--dsw-alias-state-error-secondary);
+}
+
+.bugStage {
+  flex: none;
+  font-size: 12px;
+  line-height: var(--dsh-tb-card-row);
+  white-space: nowrap;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The type picker of the new-card dialog: one choice per card kind, with the
+   chosen one carrying the role colour. */
+.typeChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.typeChoice {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 160px;
+  padding: 8px 10px;
+  text-align: left;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsh-tb-control-radius);
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.typeChoice[aria-pressed='true'] {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.typeChoiceLabel {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.typeChoiceHint {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .cardTitle {
   min-width: 0;
   font-size: 13px;

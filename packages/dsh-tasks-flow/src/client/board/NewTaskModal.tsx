@@ -10,6 +10,8 @@ import { isValidCron, nextRunAtMs } from '../../core/schedule.ts'
 import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
 import { collectKnownTags, TASK_PERMISSIONS, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode } from '../../core/tasks.ts'
+import { taskTypeOf } from '../../core/task-type.ts'
+import type { TaskType } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { defaultZonedInputValue, nextRunLabel, parseZonedInput, runCapOption, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
@@ -64,6 +66,14 @@ function markStaged(
 /** New-task form overlay. */
 export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspaceId, onDuplicateSuccess, parentTask, phase }: NewTaskModalProps) {
   const isDuplicate = initialTask !== undefined
+  // The kind of the card being created. A card created under a feature is a
+  // task, a copy keeps the kind of its source, and a fresh root card is a
+  // feature or a bug — the operator picks which one.
+  const sourceType = initialTask === undefined ? undefined : taskTypeOf(initialTask)
+  const fixedType: TaskType | undefined = parentTask !== undefined
+    ? 'task'
+    : isDuplicate ? sourceType : undefined
+  const [cardType, setCardType] = useState<TaskType>(fixedType ?? 'feature')
   const [title, setTitle] = useState(initialTask?.title ?? '')
   const [description, setDescription] = useState(initialTask?.description ?? '')
   const [prompt, setPrompt] = useState(initialTask?.prompt ?? '')
@@ -340,7 +350,16 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       // does not ask for a report runs exactly as it did before the field
       // existed.
       ...(reportResults ? { reportResults: true } : {}),
-      ...(parentTask === undefined ? {} : { parentId: parentTask.id }),
+      // The parent link: a card created under a feature, or a copy of a task
+      // that stays a task of the same feature.
+      ...(parentTask !== undefined
+        ? { parentId: parentTask.id }
+        : isDuplicate && sourceType === 'task' && initialTask?.parentId !== undefined
+          ? { parentId: initialTask.parentId }
+          : {}),
+      // The kind of the new card: a root card is a feature or a bug, and a
+      // card under a feature is always a task.
+      type: cardType,
       freeze,
       handover,
       // A cleared picker is OMITTED, never sent as an empty value: absence is
@@ -572,6 +591,35 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
             {t('detail.parent')}: {parentTask.title} · {t('new.subtaskInherit')}
           </p>
         </>
+      )}
+
+      {/* The kind of the card. A root card is a feature (it owns a list of
+          tasks) or a bug (a standalone card with a workflow of its own); a
+          card created under a feature is always a task, so the choice is not
+          offered there. */}
+      {fixedType === undefined && (
+        <section className={css.field} data-dsh-part="new-card-type">
+          <span className={css.fieldLabel}>{t('new.type')}</span>
+          <p className={css.fieldHint}>{t('new.typeHint')}</p>
+          <div className={css.typeChoices} role="group" aria-label={t('new.type')}>
+            {(['feature', 'bug'] as const).map(option => (
+              <button
+                key={option}
+                type="button"
+                className={css.typeChoice}
+                data-dsh-part="new-card-type-choice"
+                data-type={option}
+                aria-pressed={cardType === option}
+                onClick={() => { setCardType(option) }}
+              >
+                <span className={css.typeChoiceLabel}>{t(`type.${option}` as TasksFlowKey)}</span>
+                <span className={css.typeChoiceHint}>
+                  {t(option === 'feature' ? 'new.typeFeatureHint' : 'new.typeBugHint')}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       <CollapsibleSection title={t('new.section.content')} defaultOpen>

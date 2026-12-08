@@ -631,6 +631,9 @@ export class TasksFlowExtensionRegistry {
         prompt: draft.prompt,
         ...(draft.status === undefined ? {} : { status: draft.status }),
         ...(draft.parentId === undefined ? {} : { parentId: draft.parentId }),
+        // The kind of the card travels like any other create field: a root
+        // card is a feature or a bug, a card under a parent is a task.
+        ...(draft.type === undefined ? {} : { type: draft.type }),
         ...(draft.workspaceId === undefined ? {} : { workspaceId: draft.workspaceId }),
         // Execution targets travel to the board's own creation path verbatim:
         // what the caller sent wins there, the parent's pins fill the rest, and

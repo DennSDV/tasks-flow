@@ -13,6 +13,7 @@ import { MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTo
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
+import { canOwnChildren, taskTypeOf } from '../../core/task-type.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
@@ -714,12 +715,24 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
   const parent = task.parentId === undefined ? undefined : tasks.find(candidate => candidate.id === task.parentId)
   const children = directSubtasks(tasks, task.id)
   const limit = snapshot.host?.maxSubtaskDepth ?? DEFAULT_SUBTASK_DEPTH
-  // A new subtask is a leaf, so it fits whenever one more level is allowed.
-  const canAddChild = taskDepth(tasks, task.id) + 1 <= limit
+  // Only a feature owns a list of tasks: a task is a leaf of its feature, and
+  // a bug stands on its own with no lineage at all.
+  const kind = taskTypeOf(task)
+  const ownsChildren = canOwnChildren(kind)
+  // A new task is a leaf, so it fits whenever one more level is allowed.
+  const canAddChild = ownsChildren && taskDepth(tasks, task.id) + 1 <= limit
   const editable = !archived && !pending
   return (
     <section className={css.detailSection} data-dsh-part="subtasks">
-      <h4>{t('detail.subtasks')}</h4>
+      <h4>{ownsChildren ? t('detail.subtasks') : t('detail.type')}</h4>
+      {/* The kind of the card, stated on the card: a feature owns a list of
+          tasks, a task is its leaf, a bug stands on its own. */}
+      <p className={css.detailText} data-dsh-part="card-type">
+        {t('detail.type')}: {t(`type.${kind}` as TasksFlowKey)}
+      </p>
+      {!ownsChildren && (
+        <p className={css.detailText}>{t(`new.type${kind === 'bug' ? 'Bug' : 'Task'}Hint` as TasksFlowKey)}</p>
+      )}
       {parent !== undefined && (
         <p className={css.detailText}>
           {t('detail.parent')}:{' '}
@@ -733,9 +746,9 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
           </button>
         </p>
       )}
-      {children.length === 0
+      {children.length === 0 && ownsChildren
         ? <p className={css.detailText}>{t('detail.subtasks.empty')}</p>
-        : (
+        : children.length > 0 ? (
           <ul className={css.subtaskList}>
             {children.map(child => (
               <li key={child.id} className={css.subtaskRow}>
@@ -761,8 +774,8 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
               </li>
             ))}
           </ul>
-        )}
-      {children.length > 0 && (
+        ) : null}
+      {ownsChildren && children.length > 0 && (
         <p className={css.detailText}>{subtaskDispatchNote(task, tasks, limit)}</p>
       )}
       {!archived && (canAddChild

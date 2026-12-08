@@ -306,7 +306,7 @@ describe('tasks_flow_create', () => {
     expect((created.task as { expectedResult?: string }).expectedResult).toBeUndefined()
   })
 
-  it('user creating a subtask of a subtask is refused at the default depth', async () => {
+  it('user creating a subtask of a subtask is refused because a task is a leaf', async () => {
     // Given a root with one subtask on a default-depth board
     const live = harness()
     await call(live, 'tasks_flow_create', { title: 'root' })
@@ -320,7 +320,7 @@ describe('tasks_flow_create', () => {
 
     // Then the Host refuses it and the board keeps two cards
     expect(refused.ok).toBe(false)
-    expect(String(refused.message)).toContain('depth limit (1)')
+    expect(String(refused.message)).toContain('cannot own subtasks')
     expect((await call(live, 'tasks_flow_list')).total).toBe(2)
   })
 
@@ -333,12 +333,13 @@ describe('tasks_flow_create', () => {
     const list = await call(live, 'tasks_flow_list')
     const childId = (list.tasks as Array<{ id: string; title: string }>).find(task => task.title === 'child')?.id as string
 
-    // When the operator creates the deeper card
+    // When the operator creates the deeper card under a task
     const created = await call(live, 'tasks_flow_create', { title: 'grand', parentId: childId })
 
-    // Then the deeper link is accepted
-    expect(created.ok).toBe(true)
-    expect((created.task as { parentId: string }).parentId).toBe(childId)
+    // Then it is refused: a task is a leaf, whatever the depth limit says
+    expect(created.ok).toBe(false)
+    expect(String(created.message)).toContain('cannot own subtasks')
+    expect((await call(live, 'tasks_flow_list')).total).toBe(2)
   })
 })
 

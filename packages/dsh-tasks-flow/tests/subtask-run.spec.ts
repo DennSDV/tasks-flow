@@ -182,7 +182,7 @@ describe('due schedules open one run', () => {
 })
 
 describe('lineage gates at the Host boundary', () => {
-  it('user creating a subtask of a subtask is refused at the configured depth', () => {
+  it('user creating a subtask of a subtask is refused because a task is a leaf', () => {
     // Given a deployment limited to one subtask level
     const ledger = new HostTaskLedger(tempRoot(), () => NOW, { maxSubtaskDepth: DEFAULT_SUBTASK_DEPTH })
     seedTree(ledger)
@@ -191,7 +191,7 @@ describe('lineage gates at the Host boundary', () => {
     // Then the Host refuses it and the ledger keeps three tasks
     expect(() => ledger.applyRequest('create-c', {
       kind: 'create', id: 'c', input: { title: 'c', description: '', prompt: 'c', parentId: 'a' },
-    })).toThrow('depth limit (1)')
+    })).toThrow('cannot own subtasks')
     expect(ledger.state().tasks).toHaveLength(3)
   })
 

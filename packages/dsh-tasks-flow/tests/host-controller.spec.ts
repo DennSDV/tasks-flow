@@ -103,7 +103,7 @@ describe('Host-backed BoardController', () => {
     controller.dispose()
   })
 
-  it('user creating a subtask of a subtask reaches the Host when the deployment allows the depth', async () => {
+  it('user creating a subtask of a subtask is refused before the Host is asked', async () => {
     // Given a Host snapshot whose depth limit is three and a root with one subtask
     const rootTask = createTask({ title: 'root', description: '', prompt: '' }, 1, 'root')
     const childTask: TaskRecord = { ...createTask({ title: 'child', description: '', prompt: '' }, 1, 'child'), parentId: 'root' }
@@ -122,15 +122,13 @@ describe('Host-backed BoardController', () => {
     controller.start()
     await vi.waitFor(() => { expect(controller.getSnapshot().host?.maxSubtaskDepth).toBe(3) })
 
-    // When the user creates a subtask under the depth-one task
+    // When the user creates a subtask under the task
     const created = await controller.createTaskConfirmed({ title: 'grand', description: '', prompt: '', parentId: 'child' })
 
-    // Then the local preview accepts it and the Host receives the create action
-    expect(created?.id).toBe('grand')
-    expect(action).toHaveBeenCalledWith(
-      { kind: 'create', id: 'grand', input: expect.objectContaining({ parentId: 'child' }) },
-      undefined,
-    )
+    // Then the local preview refuses it (a task is a leaf) and the Host is
+    // never asked to create it
+    expect(created).toBeUndefined()
+    expect(action).not.toHaveBeenCalled()
     controller.dispose()
   })
 

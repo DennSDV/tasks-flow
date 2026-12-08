@@ -172,7 +172,7 @@ describe('the run results a card keeps', () => {
 })
 
 describe('the ledger that keeps the run results', () => {
-  it('operator upgrading a v9 ledger keeps every card and writes the document as v12', () => {
+  it('operator upgrading a v9 ledger keeps every card and writes the document as the current generation', () => {
     // Given a v9 document whose cards carry no run results
     const root = tempRoot()
     writeFileSync(join(root, 'ledger-v2.json'), JSON.stringify({
@@ -197,7 +197,7 @@ describe('the ledger that keeps the run results', () => {
     // And the document is written back as the current generation
     const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
     expect(onDisk.schemaVersion).toBe(TASKS_FLOW_SCHEMA_VERSION)
-    expect(onDisk.schemaVersion).toBe(12)
+    expect(onDisk.schemaVersion).toBe(13)
     expect(Object.hasOwn(onDisk.tasks[0], 'runResults')).toBe(false)
     ledger.dispose()
   })

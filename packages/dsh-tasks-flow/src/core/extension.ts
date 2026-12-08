@@ -13,7 +13,7 @@
  */
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { TasksFlowAction, TasksFlowModelCatalog, TasksFlowSnapshot } from '../protocol.ts'
-import type { ExecutionOutcome, TaskRecord, TaskStatus, TagInheritanceMode } from './tasks.ts'
+import type { ExecutionOutcome, TaskRecord, TaskStatus, TaskType, TagInheritanceMode } from './tasks.ts'
 
 /**
  * Cordis service name the host and browser halves each publish.
@@ -180,6 +180,13 @@ export interface TasksFlowTaskDraft {
   status?: TaskStatus
   /** Parent card id, when the provider materializes a subtask. */
   parentId?: string
+  /**
+   * The kind of card to create: a root card is a `feature` (it owns a list of
+   * tasks) or a `bug` (a standalone card with a workflow of its own), and a
+   * card created under a parent is a `task`. Absent leaves the kind to the
+   * position the card is created in.
+   */
+  type?: TaskType
   /**
    * Workspace the execution must run in. Absent leaves the board's own
    * inheritance rules in charge (the creating session's workspace for a root

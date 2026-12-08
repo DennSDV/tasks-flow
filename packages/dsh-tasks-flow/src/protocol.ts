@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskStatus, isTaskTagList, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -13,7 +13,9 @@ import { isTaskAttachmentList } from './core/attachment.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 12 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 13 as const
+/** Ledger documents written before v13 (the card kinds: feature, task, bug). */
+export const TASKS_FLOW_PRE_TASK_TYPE_SCHEMA_VERSION = 12 as const
 /** Ledger documents written before v12 (the card's test and review gates). */
 export const TASKS_FLOW_PRE_GATES_SCHEMA_VERSION = 11 as const
 /** Ledger documents written before v11 (the card's report request). */
@@ -47,11 +49,13 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * budget, v7 only added the card attachment metadata, v8 only added the
  * card's expected result, v9 only added the label inheritance mode, v10
  * only added the card run results, v11 only added the card's report
- * request, and v12 only added the card's test and review gates, so the
- * migration is the normalization pass that re-validates each row; a document
+ * request, v12 only added the card's test and review gates, and v13 only
+ * added the card's kind, so the migration is the normalization pass that
+ * re-validates each row and stamps the kind its position implies; a document
  * from any listed generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_TASK_TYPE_SCHEMA_VERSION,
   TASKS_FLOW_PRE_GATES_SCHEMA_VERSION,
   TASKS_FLOW_LEGACY_SCHEMA_VERSION,
   TASKS_FLOW_PRE_RUN_RESULTS_SCHEMA_VERSION,
@@ -364,6 +368,10 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   if (value.needReview !== undefined && typeof value.needReview !== 'boolean') return false
   if (value.needTestMode !== undefined && !isGateMode(value.needTestMode)) return false
   if (value.needReviewMode !== undefined && !isGateMode(value.needReviewMode)) return false
+  // The kind of the card rides the import: a name this build does not know is
+  // refused here rather than repaired on the way in, because the shape of the
+  // tree is decided by the kind.
+  if (value.type !== undefined && !isTaskType(value.type)) return false
   // The inheritance mode is carried by the import like the other card
   // settings, so a value this build does not know is refused here rather than
   // repaired on the way in.
@@ -470,6 +478,9 @@ function importedTask(value: unknown): TaskRecord | undefined {
     ...(task.needTestMode === undefined ? {} : { needTestMode: task.needTestMode }),
     ...(task.needReview === undefined ? {} : { needReview: task.needReview }),
     ...(task.needReviewMode === undefined ? {} : { needReviewMode: task.needReviewMode }),
+    // The kind of the card rides the import: it says what shape the card
+    // takes in the tree, so it travels like the description and the prompt.
+    ...(task.type === undefined ? {} : { type: task.type }),
     ...(task.integrations === undefined ? {} : { integrations: task.integrations }),
     // 安全门（对抗场景 b）：import 不是人工确认动作，确认戳一律剥除——
     // 高于会话默认权限的绑定经 import 进入后必须重新武装 confirm-permission 门。
@@ -504,7 +515,7 @@ function handoverPayload(value: unknown): TaskHandoverInput | undefined {
 
 function createInput(value: unknown): value is NewTaskInput {
   const input = record(value)
-  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments'])) return false
+  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments'])) return false
   if (input.parentId !== undefined && (typeof input.parentId !== 'string' || input.parentId.trim() === '')) return false
   if (typeof input.title !== 'string' || typeof input.description !== 'string' || typeof input.prompt !== 'string') return false
   // The expected result is free text like the prompt: the gate keeps a
@@ -512,6 +523,9 @@ function createInput(value: unknown): value is NewTaskInput {
   if (!optionalString(input.expectedResult)) return false
   // The report request is a plain boolean: only a real boolean rides the wire.
   if (input.reportResults !== undefined && typeof input.reportResults !== 'boolean') return false
+  // The kind of the new card is a closed set of three names; the create use
+  // case decides which of them fits the position the card is created in.
+  if (input.type !== undefined && !isTaskType(input.type)) return false
   // The reasoning effort is an adapter-owned id the Host resolves against the
   // live model catalog, so this gate only keeps a malformed value (a number, an
   // object, null) off the ledger; blank text means "inherit" like every other

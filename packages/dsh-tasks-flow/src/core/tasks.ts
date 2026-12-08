@@ -20,6 +20,40 @@ import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
  */
 export type TaskStatus = 'backlog' | 'todo' | 'running' | 'test' | 'review' | 'done' | 'failed'
 
+/**
+ * The kind of a card on the board.
+ *
+ * - `feature`: a root card that owns a list of tasks. It is the container the
+ *   old "Task" entity became: the work of a feature is broken down into the
+ *   tasks it owns.
+ * - `task`: a leaf card. It hangs under exactly one feature, runs on its own
+ *   once, and never owns a list of its own.
+ * - `bug`: a standalone card with a workflow of its own. It never hangs under
+ *   anything and never owns anything.
+ *
+ * The kind is chosen when the card is created and rides with it in the ledger,
+ * so the board, the ledger and the agent tools all read the same kind of the
+ * same card.
+ */
+export type TaskType = 'feature' | 'task' | 'bug'
+
+/** Every card kind this build knows. */
+export const ALL_TASK_TYPES: readonly TaskType[] = ['feature', 'task', 'bug']
+
+/** Whether an unknown value names a card kind this build knows. */
+export function isTaskType(value: unknown): value is TaskType {
+  return typeof value === 'string' && (ALL_TASK_TYPES as readonly string[]).includes(value)
+}
+
+/**
+ * Repair a persisted card kind: only a known kind survives, so a hand-edited
+ * ledger degrades to the kind the card's position implies instead of carrying
+ * a value no rule can read.
+ */
+export function normalizeTaskType(value: unknown): TaskType | undefined {
+  return isTaskType(value) ? value : undefined
+}
+
 /** Settled outcome of one execution attempt. */
 export type ExecutionOutcome = 'succeeded' | 'failed' | 'cancelled'
 
@@ -691,6 +725,16 @@ export interface TaskRecord {
    */
   needReviewMode?: GateMode
   /**
+   * The kind of this card: `feature` (a root card that owns a list of
+   * tasks), `task` (a leaf under a feature, run on its own once) or `bug` (a
+   * standalone card with a workflow of its own).
+   *
+   * Absent on a card written before the field existed: such a card keeps the
+   * kind its position implies (a root card is a feature, a card under one is a
+   * task), so the ledger migration can stamp the kind on every row.
+   */
+  type?: TaskType
+  /**
    * Parent task id: present only on a subtask. The Host owns the lineage gate
    * (see `core/subtask.ts`), which refuses a cycle, an archived parent, and
    * any link that would exceed `maxSubtaskDepth` — so every chain the Host
@@ -878,6 +922,13 @@ export interface NewTaskInput {
    * report section, and such a card runs exactly as it did.
    */
   reportResults?: boolean
+  /**
+   * The kind of card to create: `feature` or `bug` for a root card, `task`
+   * for a card created under a feature. Absent means the kind the position
+   * implies (a root card is a feature, a card under a feature is a task); the
+   * create use case refuses a kind its position does not allow.
+   */
+  type?: TaskType
   /**
    * Parent task id, turning this creation into a subtask. Absent keeps a root
    * task; the create use case validates the link (existence, depth) and
@@ -1067,6 +1118,10 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     // The report opt-in is a plain boolean: only an explicit true is stored,
     // so a card without it keeps the prompt it always had.
     ...(input.reportResults === true ? { reportResults: true } : {}),
+    // The kind of the card rides with it: a feature owns a list of tasks, a
+    // task is a leaf under one, a bug stands on its own. A card created
+    // without a stated kind keeps the kind its position implies.
+    ...(input.type === undefined ? {} : { type: input.type }),
     parentId: normalizeTargetId(input.parentId),
     status: input.status ?? 'todo',
     createdAt: now,

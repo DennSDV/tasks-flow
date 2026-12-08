@@ -506,6 +506,20 @@ function parseHostTasks(values: readonly unknown[]): TaskRecord[] {
   })
 }
 
+/**
+ * Stamp the kind of every row: a card that states one keeps it, a card that
+ * does not gets the kind its position implies. The old "Task" entity was the
+ * root card, so a root card of a pre-v13 document became a feature, and the
+ * cards that hung under it became tasks.
+ * @param tasks - the loaded rows, with their parent links already repaired.
+ * @returns the rows with an explicit kind on every card.
+ */
+export function stampTaskTypes(tasks: readonly TaskRecord[]): TaskRecord[] {
+  return tasks.map(task => task.type !== undefined
+    ? task
+    : { ...task, type: task.parentId === undefined ? 'feature' : 'task' })
+}
+
 export class HostTaskLedger {
   private document: LedgerDocument
   private readonly listeners = new Set<() => void>()
@@ -1870,6 +1884,11 @@ export class HostTaskLedger {
    * NOT stamp one: an execution opened before v5 keeps no contract, so it
    * settles on its own historical verdict and no in-flight run is retroactively
    * judged by a gate that was never armed for it.
+   *
+   * v13 adds the card kind. The old "Task" entity was the root card and its
+   * subtasks were the leaves, so the migration stamps the kind the position
+   * implies: a root card becomes a feature and a card under one becomes a
+   * task. Every other field of the row travels unchanged.
    */
   private migrateLegacyDocument(parsed: ParsedLedgerDocument): LedgerDocument {
     if (!Array.isArray(parsed.tasks) || !parsed.tasks.every(row => isTaskRecord(row))) {
@@ -1929,7 +1948,7 @@ export class HostTaskLedger {
     // hold a parent whose labels no longer match what its children carry. The
     // derivation is idempotent, so a consistent ledger loads unchanged.
     const tasks = [...applyTagInheritance(
-      parseHostTasks(parsed.tasks as readonly unknown[]).map(task => {
+      stampTaskTypes(parseHostTasks(parsed.tasks as readonly unknown[]).map(task => {
         // The run results are repaired on their own, like the executions: a
         // hand-edited entry loses itself and the card that carries it survives.
         const runResults = normalizeRunResults(task.runResults)
@@ -1938,7 +1957,7 @@ export class HostTaskLedger {
           executions: retainRecentExecutions(task.executions),
           ...(runResults === undefined ? {} : { runResults }),
         }
-      }),
+      })),
       this.now(),
     )]
     const invalidScheduleIds = (parsed.tasks as unknown[]).flatMap(value => {

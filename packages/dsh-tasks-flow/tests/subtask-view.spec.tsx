@@ -370,6 +370,8 @@ describe('new subtask form', () => {
       // A new card asks for its result to be written down unless the operator
       // says otherwise.
       reportResults: true,
+      // The kind travels with the card: a card under a feature is a task.
+      type: 'task',
     }])
   })
 

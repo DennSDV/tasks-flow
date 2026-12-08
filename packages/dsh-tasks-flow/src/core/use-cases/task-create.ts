@@ -8,7 +8,8 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
-import { createTask, isTaskPermission, withSchedule, type NewTaskInput, type TaskRecord } from '../tasks.ts'
+import { canOwnChildren, childTaskType, taskTypeOf } from '../task-type.ts'
+import { createTask, isTaskPermission, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
 
 /** Result of a create transition: the new task (when accepted) + the next ledger. */
 export interface CreateTaskResult {
@@ -52,12 +53,35 @@ export function applyCreateTask(
   if (input.title.trim() === '') return { task: undefined, tasks, error: 'title is required' }
   const limit = normalizeSubtaskDepth(maxSubtaskDepth)
   let parent: TaskRecord | undefined
+  // The kind of the new card is decided here, in one place: a card under a
+  // feature is a task, a root card is a feature or a bug. The caller may state
+  // the kind, but never a kind its position does not allow.
+  let type: TaskType
   if (input.parentId !== undefined) {
     parent = tasks.find(task => task.id === input.parentId)
     if (parent === undefined) return { task: undefined, tasks, error: 'parent task not found' }
     if (parent.archivedAt !== undefined) return { task: undefined, tasks, error: 'parent task is archived' }
+    // Only a feature owns a list of tasks. A task is a leaf and a bug stands
+    // alone, so neither can be the parent of a new card. The kind rule is
+    // checked before the depth limit: a card that cannot hang under this
+    // parent at all is refused for that reason, not for a depth the operator
+    // never reached.
+    if (!canOwnChildren(taskTypeOf(parent))) {
+      return { task: undefined, tasks, error: 'a task cannot own subtasks; a bug is standalone' }
+    }
     if (taskDepth(tasks, parent.id) + 1 > limit) {
       return { task: undefined, tasks, error: `subtask depth limit (${limit}) exceeded` }
+    }
+    type = childTaskType(taskTypeOf(parent)) ?? 'task'
+    if (input.type !== undefined && input.type !== type) {
+      return { task: undefined, tasks, error: 'a card under a feature must be a task' }
+    }
+  } else {
+    // A root card is a feature or a bug. A task without a feature above it
+    // would be a leaf with no owner, so it is refused here.
+    type = input.type ?? 'feature'
+    if (type !== 'feature' && type !== 'bug') {
+      return { task: undefined, tasks, error: 'a task must hang under a feature' }
     }
   }
   // The execution targets resolve through the one shared rule: the caller's own
@@ -72,6 +96,7 @@ export function applyCreateTask(
   )
   const effective: NewTaskInput = {
     ...input,
+    type,
     workspaceId: input.workspaceId ?? parent?.workspaceId,
     mode: seed.mode,
     permission: isTaskPermission(seed.permission) ? seed.permission : undefined,

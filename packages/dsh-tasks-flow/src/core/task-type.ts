@@ -1,0 +1,73 @@
+/**
+ * Card kinds and the shape of the tree they form.
+ *
+ * Three kinds exist:
+ *
+ * - `feature`: a root card that owns a list of tasks. It is the container the
+ *   old "Task" entity became.
+ * - `task`: a leaf card. It hangs under exactly one feature, runs on its own
+ *   once, and never owns a list of its own.
+ * - `bug`: a standalone card with a workflow of its own. It hangs under
+ *   nothing and owns nothing.
+ *
+ * This module is the single source of the shape rules. The create and the
+ * parent-link use cases, the board UI and the agent tools all ask it, so no
+ * surface can accept a tree the others refuse.
+ */
+import type { TaskRecord, TaskType } from './tasks.ts'
+
+/**
+ * The kind a card really has.
+ *
+ * A card written before the kind existed carries no field; its position
+ * decides: a card without a parent is a feature, a card under one is a task.
+ * @param task - the card to read.
+ * @returns the effective kind of the card.
+ */
+export function taskTypeOf(task: TaskRecord): TaskType {
+  return task.type ?? (task.parentId === undefined ? 'feature' : 'task')
+}
+
+/**
+ * Whether a card of this kind may own children.
+ *
+ * Only a feature owns a list; a task is a leaf and a bug stands alone.
+ * @param type - the kind to ask about.
+ * @returns whether children may hang under such a card.
+ */
+export function canOwnChildren(type: TaskType): boolean {
+  return type === 'feature'
+}
+
+/**
+ * The kind a child of this kind gets.
+ *
+ * A feature owns tasks; nothing else owns anything.
+ * @param type - the kind of the parent.
+ * @returns the kind of its children, or undefined when it owns none.
+ */
+export function childTaskType(type: TaskType): TaskType | undefined {
+  return type === 'feature' ? 'task' : undefined
+}
+
+/**
+ * Whether the kind is standalone: it hangs under nothing and owns nothing.
+ * @param type - the kind to ask about.
+ * @returns whether the card is standalone.
+ */
+export function isStandaloneType(type: TaskType): boolean {
+  return type === 'bug'
+}
+
+/**
+ * The kinds a card may be created as.
+ *
+ * A root card is a feature or a bug; a card under a feature is a task. The
+ * list is what the create dialog offers and what the agent tool accepts.
+ */
+export const ROOT_TASK_TYPES: readonly TaskType[] = ['feature', 'bug']
+
+/**
+ * The kinds a card may be created as when it hangs under a parent.
+ */
+export const CHILD_TASK_TYPES: readonly TaskType[] = ['task']

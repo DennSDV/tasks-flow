@@ -7,6 +7,7 @@
 import { useMemo, useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import { DEFAULT_SUBTASK_DEPTH, buildLineageIndex, checkParentLink } from '../../core/subtask.ts'
+import { canOwnChildren, taskTypeOf } from '../../core/task-type.ts'
 import { hasOpenExecution, type TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
@@ -41,6 +42,9 @@ export function LinkSubtaskModal({ controller, parent, onClose, phase = 'open' }
   const tasks = snapshot.tasks
   const candidates = useMemo(() => {
     const lineage = buildLineageIndex(tasks)
+    // Only a feature owns a list of tasks: the modal is not offered at all
+    // under a card that cannot own children.
+    if (!canOwnChildren(taskTypeOf(parent))) return []
     return tasks.filter(task =>
       task.archivedAt === undefined
       // An executing task may already be a participant of another run group;
@@ -49,9 +53,11 @@ export function LinkSubtaskModal({ controller, parent, onClose, phase = 'open' }
       && !hasOpenExecution(task)
       && task.parentId === undefined
       && task.id !== parent.id
+      // A bug stands on its own: it never becomes a task of a feature.
+      && taskTypeOf(task) !== 'bug'
       && checkParentLink(tasks, task.id, parent.id, limit, lineage).ok,
     )
-  }, [tasks, parent.id, limit])
+  }, [tasks, parent, limit])
   const link = async (taskId: string): Promise<void> => {
     setPending(true)
     setError(undefined)
