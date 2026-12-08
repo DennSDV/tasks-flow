@@ -15,7 +15,7 @@ import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { TasksFlowClientService } from '../src/client/service.ts'
 import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
 import type { TasksFlowClientMirror } from '../src/core/extension.ts'
-import type { TasksFlowAction, TasksFlowSnapshot } from '../src/protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowSnapshot } from '../src/protocol.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -63,7 +63,7 @@ class FakeHostChannel implements TasksFlowTransport {
 
   private snapshot(): TasksFlowSnapshot {
     return {
-      schemaVersion: 11,
+      schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
       revision: 1,
       tasks: [...this.tasks],
       scheduler: { timeZone: 'UTC', ledgerId: 'ledger-fake' },

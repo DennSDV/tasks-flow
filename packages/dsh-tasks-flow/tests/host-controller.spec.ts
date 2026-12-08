@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { BoardController, type SessionsControllerFace, type TasksFlowTransport } from '../src/core/controller.ts'
 import { InMemoryTaskStore } from '../src/core/store.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
-import type { TasksFlowEventPayload, TasksFlowSnapshot } from '../src/protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowEventPayload, type TasksFlowSnapshot } from '../src/protocol.ts'
 
 function snapshot(revision: number, tasks: TaskRecord[] = [], ledgerId = 'ledger-a'): TasksFlowSnapshot {
   return {
-    schemaVersion: 11,
+    schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
     revision,
     tasks,
     scheduler: { timeZone: 'UTC', ledgerId },

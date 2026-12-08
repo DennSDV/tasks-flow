@@ -15,10 +15,10 @@ import {
 } from '../src/host/attachments.ts'
 import type { TaskAttachment } from '../src/core/attachment.ts'
 import { ownedAttachmentId } from '../src/core/attachment.ts'
-import type { TasksFlowSnapshot } from '../src/protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowSnapshot } from '../src/protocol.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 11,
+  schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
   revision: 0,
   tasks: [],
   scheduler: { timeZone: 'UTC' },

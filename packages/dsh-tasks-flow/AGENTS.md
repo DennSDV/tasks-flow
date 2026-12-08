@@ -4,7 +4,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## Host 账本、执行与调度
 
-- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 11, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9/v10 文档在 Host 启动时逐字段无损迁移为 v11 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`，v11 加卡片报告要求 `reportResults`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
+- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 12, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9/v10/v11 文档在 Host 启动时逐字段无损迁移为 v12 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`，v11 加卡片报告要求 `reportResults`，v12 加卡片测试与评审闸门 `needTest` / `needReview`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
 - 卡片的**预期结果**（`TaskRecord.expectedResult`，可选文本）是写给人看、跑给模型用的评判标准：建卡的人写下「怎样才算做对」，Host 把它作为一段英文 Prompt 交给运行中的模型（`src/host-runner.ts` 的 `expectedResultPromptSection`），模型据此检查自己的工作并核对任务的全部要求。该字段属于卡片内容（`TASK_FROZEN_FIELDS`），因此与 Prompt 共用归档/运行中的编辑门；更新时空白文本**清除**它、`undefined` 保留原值；卡片没有该字段时 Prompt 与此前逐字节相同。
 - 浏览器文档 `dsh.tasksFlow.v1` 只用于一次性导入且必须保留；导入 marker（`dsh.tasksFlow.v2.hostImported`）只能在 Host 确认后写。别的看板的浏览器键属于那块看板：既不读也不写，一个 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务并互相导入卡片。所有生产变更走 `protocol.ts` 的严格同源 action 协议，UI 不得先写未确认状态。
 - 手动与 cron 统一走 `HostExecutionRunner`。钉住的 workspace、agent preset、permission 任一失效都在任务 Prompt 前 fail closed；未钉 workspace 且部署没有可解析的工作区时同样拒绝（原因写明「在卡片上选择工作区」，由浏览器半区按语言渲染），不把决定交给 `session.create` 的进程工作目录兜底，因此空 registry 的新部署需要先建/选工作区才能跑未钉住的卡片；默认每次 execution 创建独立会话，任务开启 `reuseSession` 后可复用上一次会话——复用条件由 `core/session-reuse.ts` 唯一裁定：上一执行已结算、该 session 仍在名册中且空闲（名册未知一律不复用）、且**该 session 不在工作区注册表的归档集里**（issue #2068：归档会话的回合在 `agent/pre-step` 就被宿主门禁拒掉、一个模型请求都不发，看板只会收到 `blocked`，所以必须改开新会话而不是继续那个会话；注册表面不报告归档集时按「未知」处理、保持既有复用行为，绝不当成空集），复用时重新应用钉住的 permission/model 再入队 Prompt，不重命名、不新建。归档被拒时 Host 日志写明卡片 id 与被跳过的 session id，避免「悄悄换新会话」无从诊断。名册与归档集都由这次启动自己读取（`reuseDecision`，`reuseSessionFor` 与 `reworkSessionFor` 共用），不沿用轮询缓存：空闲看板不轮询后，缓存的名册可能已经过期，归档更是随时可发生的用户动作。这条判定是 probe-then-act：归档集读在模型目录、preset 断言、`/permission`、`selectModel` 之前，若用户恰好在这段窗口里归档，Prompt 仍可能进归档会话，宿主门禁会以 `blocked` 结束该回合——这是残留竞态，不在本规则能消除的范围内。命令派发（`/permission`）在目标会话尚未进入内存 `ctx.agents` 时经 `sessionController.resolveAgent` 按需唤醒持久化冷会话（issue #1861），与紧随其后的 `session/selectModel`、`session/prompt` 激活策略一致。
@@ -86,6 +86,18 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - **打开卡片后同一个开关在右栏**（`src/client/board/TaskDetail.tsx` 的 `ExecutionSettingsSection`，与工作区/预设/权限/模型这些启动参数同处）：改动即刻写回卡片，不必再开编辑弹窗。它属于卡片内容，因此运行尚未结束时禁用并写明原因，归档卡片没有这个开关；右栏只留一行短说明，完整解释挂在开关的 tooltip 上（这一栏不放长段落）。
 - 账本 schema 因此升到 **v11**（v10 只加运行结果，v11 只加报告要求），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有该字段。
 - 契约全文见[卡片报告要求决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-report-request.md)。
+
+## 卡片测试与评审闸门（needTest / needReview）
+
+- 卡片带**两个互相独立的闸门**：`TaskRecord.needTest`（要不要过一道测试）与 `TaskRecord.needReview`（要不要过一道评审）。每个闸门再带一个**模式**：`needTestMode` / `needReviewMode`，取值 `auto` / `manual`（`GateMode`），缺省为 `manual`。
+- 闸门是**卡片设置**，不是卡片内容：它说的是运行**之后**这张卡等哪一道工序，不是一次运行要做什么。因此它不在 `TASK_FROZEN_FIELDS` 内——运行未结束时照样可改，归档卡片整体不可改（归档卡片根本不渲染右栏的设置块）。
+- **`auto` 由看板自己移列**：`auto` 表示运行成功后看板自己把卡片移进「测试中」/「评审中」列；`manual` 表示这一步由操作者手工完成。事实源唯一：`src/core/tasks.ts` 的 `gateColumn(task)` 给出这张卡该待的列（`undefined` = 没有闸门要它待），`settledStatus(task, outcome)` 在成功时先看闸门再看原来的落点，因此**所有结算路径**（Host 运行结算与外部结果登记）走同一条规则。
+- **两道闸门是一段顺序**：先测后评，**第一道要求的闸门说了算**。测试闸门是 `manual` 时，即使评审闸门是 `auto`，看板也不会跨过操作者要亲手做的那一步。
+- 失败不落闸门列：闸门等的是**成功**的工作，运行失败仍进「已失败」列。
+- 闸门是**增量字段**：字段出现之前写的卡片没有它，行为与从前完全一致；加载修复（`src/core/store.ts` 的 `parseLedger`）把非布尔的闸门值清成「无」、把不认识的模式降级为 `manual`，绝不因此丢掉整行卡片；线上闸门（`src/protocol.ts`）在更新 patch 与导入里拒绝非布尔的闸门值与不认识的模式。
+- **打开卡片后两道闸门在右栏**（`src/client/board/TaskDetail.tsx` 的 `ExecutionSettingsSection`，与工作区/预设/权限/模型这些启动参数同处）：每道闸门一个复选框加一个 Auto/Manual 选择器，改动即刻写回卡片，不必再开编辑弹窗。
+- 账本 schema 因此升到 **v12**（v11 只加报告要求，v12 只加这两道闸门），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有它。
+- 契约全文见[卡片测试与评审闸门决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-test-review-gates.md)。
 
 ## 卡片附件（issue #1979）
 

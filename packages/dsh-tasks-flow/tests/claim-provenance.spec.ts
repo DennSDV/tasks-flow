@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseActionEnvelope } from '../src/protocol.ts'
+import { parseActionEnvelope, TASKS_FLOW_SCHEMA_VERSION } from '../src/protocol.ts'
 import { parseLedger } from '../src/core/store.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
@@ -113,7 +113,7 @@ describe('controller claim initiator (issue #6)', () => {
     const initiators: Array<string | undefined> = []
     const running: TaskRecord = { ...initial, status: 'running', executions: [{ id: 'e1', sessionId: undefined, startedAt: NOW, endedAt: undefined, result: undefined, error: undefined }] }
     const snapshot = (revision: number, tasks: readonly TaskRecord[]): TasksFlowSnapshot => ({
-      schemaVersion: 11, revision, tasks: [...tasks],
+      schemaVersion: TASKS_FLOW_SCHEMA_VERSION, revision, tasks: [...tasks],
       scheduler: { timeZone: 'UTC', ledgerId: 'ledger-a' },
       power: { platform: 'linux', phase: 'unsupported', enabled: false, holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true },
     })

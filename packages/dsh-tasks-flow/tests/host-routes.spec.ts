@@ -2,10 +2,10 @@ import { createServer, request, type Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HEARTBEAT_MS, makeTasksFlowRoutes } from '../src/host-routes.ts'
 import type { TasksFlowHostService } from '../src/host-service.ts'
-import type { TasksFlowSnapshot } from '../src/protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowSnapshot } from '../src/protocol.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 11,
+  schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
   revision: 0,
   tasks: [],
   scheduler: { timeZone: 'UTC' },

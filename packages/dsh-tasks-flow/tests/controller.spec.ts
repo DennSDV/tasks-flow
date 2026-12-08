@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { BoardController, type ControllerDeps, type TasksFlowTransport } from '../src/core/controller.ts'
 import { InMemoryTaskStore } from '../src/core/store.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
-import type { TasksFlowAction, TasksFlowEventPayload, TasksFlowSnapshot } from '../src/protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from '../src/protocol.ts'
 
 const NOW = 1_700_000_000_000
 let nextId = 0
@@ -39,7 +39,7 @@ class FakeSessions {
 /** Host-like snapshot builder for transport fakes. */
 function snapshot(revision: number, tasks: TaskRecord[] = [], ledgerId = 'ledger-a'): TasksFlowSnapshot {
   return {
-    schemaVersion: 11,
+    schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
     revision,
     tasks,
     scheduler: { timeZone: 'UTC', ledgerId },

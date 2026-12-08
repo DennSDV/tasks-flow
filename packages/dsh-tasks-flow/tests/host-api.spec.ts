@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTask } from '../src/core/tasks.ts'
 import { HostApiError, HttpTasksFlowHostTransport, type HostApiFailure } from '../src/client/host-api.ts'
-import type { TasksFlowEventPayload, TasksFlowSnapshot } from '../src/protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowEventPayload, type TasksFlowSnapshot } from '../src/protocol.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 11,
+  schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
   revision: 1,
   tasks: [],
   scheduler: { timeZone: 'UTC', ledgerId: 'ledger-a' },

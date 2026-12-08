@@ -19,11 +19,11 @@ import {
   type TasksFlowRouteAccess,
 } from '../src/host-routes.ts'
 import type { TasksFlowHostService } from '../src/host-service.ts'
-import type { TasksFlowSnapshot } from '../src/protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowSnapshot } from '../src/protocol.ts'
 import { resolveConnectionTrust } from '../src/index.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 11,
+  schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
   revision: 0,
   tasks: [],
   scheduler: { timeZone: 'UTC' },

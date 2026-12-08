@@ -11,7 +11,7 @@ import { BoardController, type TasksFlowTransport } from '../src/core/controller
 import { InMemoryTaskStore } from '../src/core/store.ts'
 import type { TaskRecord } from '../src/core/tasks.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
-import { parseActionEnvelope, TASKS_FLOW_API_PREFIX, type TasksFlowSnapshot } from '../src/protocol.ts'
+import { parseActionEnvelope, TASKS_FLOW_API_PREFIX, TASKS_FLOW_SCHEMA_VERSION, type TasksFlowSnapshot } from '../src/protocol.ts'
 import { matchesFilter } from '../src/client/board/TasksFlow.tsx'
 import { createTask } from '../src/core/tasks.ts'
 import { requiresPermissionConfirmation } from '../src/core/handover.ts'
@@ -87,7 +87,7 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
   function makeController(root: string): { controller: BoardController; ledger: HostTaskLedger } {
     const ledger = new HostTaskLedger(root, () => NOW)
     const toSnapshot = (state: { revision: number; tasks: TaskRecord[]; scheduler: TasksFlowSnapshot['scheduler'] }): TasksFlowSnapshot => ({
-      schemaVersion: 11,
+      schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
       revision: state.revision,
       tasks: state.tasks,
       scheduler: state.scheduler,
