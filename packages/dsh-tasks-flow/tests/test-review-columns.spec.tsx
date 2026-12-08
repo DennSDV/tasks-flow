@@ -112,7 +112,8 @@ function paintedColumns(container: HTMLElement): string[] {
 }
 
 describe('the workflow columns', () => {
-  it('carries the two new stages between the running column and the settled ones', () => {
+  it('operator sees the two new stages between the running column and the settled ones', () => {
+    // Given the board's column list
     // When the board's column list is read
     // Then Test and Review sit between Running and Done, and nothing else moved
     expect(COLUMNS.map(column => column.status)).toEqual([
@@ -120,7 +121,9 @@ describe('the workflow columns', () => {
     ])
   })
 
-  it('keeps the closed status union in step with the columns', () => {
+  it('operator finds the closed status union in step with the columns', () => {
+    // Given the closed status lists the board keeps
+    // When the board asks whether the two new columns are part of the workflow
     // Then the guard list, the manual-move list and the archive list all know
     // the two new columns
     expect(ALL_STATUSES).toContain('test')
@@ -133,7 +136,7 @@ describe('the workflow columns', () => {
     expect(isTaskStatus('review')).toBe(true)
   })
 
-  it('lets the operator move a card into either new column by hand', () => {
+  it('operator moves a card into either new column by hand', () => {
     // Given a card in the to-do column
     const card = task()
     // When the operator picks Test or Review as the target column
@@ -148,7 +151,7 @@ describe('the workflow columns', () => {
 })
 
 describe('the Host ledger', () => {
-  it('writes a card into the Test column without inventing an execution', () => {
+  it('operator moves a card into the Test column without inventing an execution', () => {
     // Given a card that has never been run
     const ledger = new HostTaskLedger(tempRoot(), () => 1)
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
@@ -162,19 +165,20 @@ describe('the Host ledger', () => {
     expect(stored.executions).toHaveLength(0)
   })
 
-  it('keeps a card that waits for a review out of the settled columns', () => {
+  it('operator keeps a card that waits for a review out of the settled columns', () => {
     // Given a card the operator moved to Review
     const ledger = new HostTaskLedger(tempRoot(), () => 1)
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('review', { kind: 'move', taskId: 'task-a', status: 'review' })
 
+    // When the ledger is read back
     // Then the card is in the Review column, not in Done
     expect(ledger.state().tasks[0].status).toBe('review')
   })
 })
 
 describe('the wire gate', () => {
-  it('accepts a move into either new column and refuses an unknown one', () => {
+  it('operator moves a card into either new column and is refused an unknown one', () => {
     // Given a move action naming a new column
     const accepted = parseActionEnvelope({
       requestId: 'to-test',
@@ -189,15 +193,16 @@ describe('the wire gate', () => {
       action: { kind: 'move', taskId: 'task-a', status: 'qa' },
     })
 
+    // When the three move actions pass the wire gate
     // Then the two real columns pass and the unknown one does not
-    expect(accepted).toBeDefined()
-    expect(review).toBeDefined()
+    expect(accepted?.action).toEqual({ kind: 'move', taskId: 'task-a', status: 'test' })
+    expect(review?.action).toEqual({ kind: 'move', taskId: 'task-a', status: 'review' })
     expect(refused).toBeUndefined()
   })
 })
 
 describe('the persisted ledger', () => {
-  it('keeps a card that was stored in either new column', () => {
+  it('operator keeps a card that was stored in either new column', () => {
     // Given a card persisted in the Test column
     const raw = JSON.stringify([task({ status: 'test' })])
 
@@ -211,7 +216,7 @@ describe('the persisted ledger', () => {
 })
 
 describe('the board window', () => {
-  it('paints the two new columns with their own titles and counts', async () => {
+  it('operator sees the two new columns with their own titles and counts', async () => {
     // Given a board with one card waiting for a test and one waiting for a review
     const container = await mountBoard(fakeController({
       tasks: [
@@ -225,15 +230,15 @@ describe('the board window', () => {
     expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'])
 
     // And each new column carries its own title and its own card count
-    const test = container.querySelector('section[data-status="test"]')!
-    expect(test.querySelector('h3')?.textContent).toBe('Test')
-    expect(test.querySelectorAll('article[data-dsh-part="card"]')).toHaveLength(1)
+    const testColumn = container.querySelector('section[data-status="test"]')!
+    expect(testColumn.querySelector('h3')?.textContent).toBe('Test')
+    expect(testColumn.querySelectorAll('article[data-dsh-part="card"]')).toHaveLength(1)
     const review = container.querySelector('section[data-status="review"]')!
     expect(review.querySelector('h3')?.textContent).toBe('Review')
     expect(review.querySelectorAll('article[data-dsh-part="card"]')).toHaveLength(1)
   })
 
-  it('drops a card on either new column like any other column', async () => {
+  it('operator drops a card on either new column like any other column', async () => {
     // Given a board that records every move the board asks for
     const moveCalls: Array<{ id: string; status: string }> = []
     const container = await mountBoard(fakeController(
@@ -256,7 +261,7 @@ describe('the board window', () => {
     expect(moveCalls).toEqual([{ id: 't-todo', status: 'test' }])
   })
 
-  it('lists the two new columns in the column picker with their counts', async () => {
+  it('operator sees the two new columns in the column picker with their counts', async () => {
     // Given a board with one card in the Review column
     const container = await mountBoard(fakeController({
       tasks: [task({ id: 't-review', status: 'review', title: 'Review card' })],
@@ -274,7 +279,8 @@ describe('the board window', () => {
     expect(rows).toContain('Review1 cards')
   })
 
-  it('hides the two new columns like any other column', () => {
+  it('operator hides the two new columns like any other column', () => {
+    // Given the columns the operator hid
     // When the operator hid one of the new columns
     // Then it leaves the board without losing the other columns
     const hidden = readHiddenColumns(undefined)
@@ -283,7 +289,9 @@ describe('the board window', () => {
 })
 
 describe('the copy', () => {
-  it('names both new columns in every language the board ships', () => {
+  it('operator sees both new columns named in every language the board ships', () => {
+    // Given the locale tables the board ships
+    // When the column titles and move labels are read
     // Then the column titles and the move labels exist in zh and en
     expect(zh['board.status.test']).toBe('测试中')
     expect(zh['board.status.review']).toBe('评审中')
@@ -295,7 +303,10 @@ describe('the copy', () => {
     expect(en['status.move.review']).toBe('Move to Review')
   })
 
-  it('maps both new columns to their title key', () => {
+  it('operator sees both new columns mapped to their title key', () => {
+    // Given the status-to-title map the board renders with
+    // When the two new columns are looked up
+    // Then each carries its own title key
     expect(STATUS_KEY.test).toBe('board.status.test')
     expect(STATUS_KEY.review).toBe('board.status.review')
   })
