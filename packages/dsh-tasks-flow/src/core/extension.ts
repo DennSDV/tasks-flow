@@ -182,7 +182,8 @@ export interface TasksFlowTaskDraft {
   parentId?: string
   /**
    * The kind of card to create: a root card is a `feature` (it owns a list of
-   * tasks) or a `bug` (a standalone card with a workflow of its own), and a
+   * tasks) or a `bug` (a standalone card that follows the board's shared
+   * workflow), and a
    * card created under a parent is a `task`. Absent leaves the kind to the
    * position the card is created in.
    */

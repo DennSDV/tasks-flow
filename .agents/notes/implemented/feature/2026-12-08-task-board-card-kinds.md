@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Partially superseded: [Remove the bug board and the bug workflow](../simplification/2026-12-09-remove-task-board-bug-lane.md) removes the Bug's own workflow — the separate board, the separate tab and the bug stages. The three kinds, the tree they form and the Bug's standalone place in it are unchanged.
+
 ## Problem
 
 The board had one entity: a Task. A Task could own a list of subtasks, and the subtasks could own subtasks of their own up to the deployment's depth limit. One word therefore had to mean two things at once — "the thing you work on" and "the container that holds a list of work" — and the container won in practice: every root card on the board was, structurally, a feature, and it said so with a name ("Task") that meant the opposite.
@@ -10,7 +12,7 @@ The operator asked for three things:
 
 1. A new card must ask which kind of card it is before it is created.
 2. The existing Task entity becomes the Feature: a Feature owns a list of Tasks, and a Task is a leaf — a final, independently runnable element that can never hold a list of subtasks of its own.
-3. A Bug is a new, standalone kind with its own card and its own workflow.
+3. A Bug is a new, standalone kind with its own card and its own workflow (that workflow was later removed; see [Remove the bug board and the bug workflow](../simplification/2026-12-09-remove-task-board-bug-lane.md)).
 
 ## Decision
 
@@ -24,7 +26,7 @@ The operator asked for three things:
 
 **The chosen kind travels with the card.** It is part of the create input on the wire (`src/protocol.ts` accepts `type` and refuses a name outside the closed set of three), part of the imported card's projection, part of the card the agent tool creates (`tasks_flow_create` takes `type` with the values `feature` and `bug`), and part of the card the ledger stores: `TaskRecord.type` is written by `createTask`, and `stampTaskTypes` fills in the kind of a card written before the kind existed — a root card becomes a Feature, a card that hung under one becomes a Task. The ledger schema therefore moves to **v13**, and every older generation still migrates losslessly.
 
-**A Bug has a workflow of its own.** The board's columns stay the seven shared ones (the runner settles a run into them), but a Bug reads them through its own stages: `src/core/bug-workflow.ts` maps each column to a Bug stage — reported, triaged, fixing, verifying, resolved, rejected — and the two gate columns are one stage, because a bug is verified before it is resolved. The board gives Bugs their own lane: `BugCard.tsx` is a card of its own that names the stage instead of the column and wears no lineage badge, the board header carries a switch between the task board and the bug board, and the bug lane's columns are titled with the bug stages. A Bug is therefore visible, countable and workable without pretending to be a Task.
+**A Bug has a workflow of its own.** (Superseded by [Remove the bug board and the bug workflow](../simplification/2026-12-09-remove-task-board-bug-lane.md): a Bug now follows the board's shared workflow and lives on the main board, so the bug stages, the bug card and the bug lane are gone.) The board's columns stay the seven shared ones (the runner settles a run into them), but a Bug reads them through its own stages: `src/core/bug-workflow.ts` maps each column to a Bug stage — reported, triaged, fixing, verifying, resolved, rejected — and the two gate columns are one stage, because a bug is verified before it is resolved. The board gives Bugs their own lane: `BugCard.tsx` is a card of its own that names the stage instead of the column and wears no lineage badge, the board header carries a switch between the task board and the bug board, and the bug lane's columns are titled with the bug stages. A Bug is therefore visible, countable and workable without pretending to be a Task.
 
 **The kind is visible wherever the operator looks.** The new-card dialog asks which kind to create (a card created under a Feature is always a Task, so the choice is not offered there), the board card wears a kind badge, the opened card names its kind, and the link picker never offers a Bug.
 
@@ -45,14 +47,14 @@ The operator asked for three things:
 - Creating a card asks for its kind; a root card is a Feature or a Bug, a card under a Feature is a Task.
 - The old Task entity became the Feature: a card that used to own a list now says so, and the cards under it became Tasks.
 - A Task is a leaf: it runs on its own, it owns nothing, and the depth setting no longer describes a tree.
-- A Bug is standalone, has its own card, its own stages, and its own lane on the board.
+- A Bug is standalone; its own card, its own stages and its own lane on the board were later removed, so it follows the shared workflow on the main board.
 - The kind is stored, transmitted, imported, exported and reported; the ledger schema is v13 and v12 documents migrate losslessly.
 - The copy grew by twenty-eight locale keys in each of `zh`, `en` and `ru`.
 - The three depth-related tests and the three "a subtask of a subtask" tests were rewritten to the new contract: the refusal is now about the kind, not about a depth.
 
 ## Required verification
 
-- `packages/dsh-tasks-flow/tests/task-types.spec.ts` pins the kinds themselves: a card without a stated kind takes the kind its position implies; only a Feature owns children; every column stands for exactly one Bug stage; the create path stores the chosen kind, refuses a root Task, refuses a kind a position does not allow, and refuses a card under a Task or a Bug; the link path makes a free card a Task, returns a detached card to the root as a Feature, and refuses a card under a Task or a Bug; the wire gate accepts the three kinds and refuses anything else, the chosen kind rides the create action and the import, and the ledger stamps the kind of a card that does not state one and keeps the kind a card does state.
-- `packages/dsh-tasks-flow/tests/task-kind-view.spec.tsx` pins the operator's surface: the new-card dialog offers the two root kinds and creates the chosen one, offers no choice under a Feature and creates a Task, the board card wears its kind badge, the board switches between the task lane and the bug lane, the bug lane's columns are titled with the bug stages, the opened card names its kind and offers no add control for a leaf, and the link picker never offers a Bug.
+- `packages/dsh-tasks-flow/tests/task-types.spec.ts` pins the kinds themselves: a card without a stated kind takes the kind its position implies; only a Feature owns children; a Bug card sits in one of the shared columns; the create path stores the chosen kind, refuses a root Task, refuses a kind a position does not allow, and refuses a card under a Task or a Bug; the link path makes a free card a Task, returns a detached card to the root as a Feature, and refuses a card under a Task or a Bug; the wire gate accepts the three kinds and refuses anything else, the chosen kind rides the create action and the import, and the ledger stamps the kind of a card that does not state one and keeps the kind a card does state.
+- `packages/dsh-tasks-flow/tests/task-kind-view.spec.tsx` pins the operator's surface: the new-card dialog offers the two root kinds and creates the chosen one, offers no choice under a Feature and creates a Task, the board card wears its kind badge, the board shows a Bug card beside every other card with the shared column titles and offers no board of its own, the opened card names its kind and offers no add control for a leaf, and the link picker never offers a Bug.
 - `packages/dsh-tasks-flow/tests/subtasks.spec.ts`, `tests/subtask-run.spec.ts`, `tests/host-controller.spec.ts` and `tests/agent-tools.spec.ts` pin the new tree contract: a card under a Task is refused whatever the depth limit says, and the depth limit never overrides the kind rule.
 - `packages/dsh-tasks-flow/tests/run-results.spec.ts` and `tests/host-ledger.spec.ts` carry the v13 schema fixture and pin the migration of the older generations into it.

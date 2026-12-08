@@ -7,8 +7,8 @@
  *   old "Task" entity became.
  * - `task`: a leaf card. It hangs under exactly one feature, runs on its own
  *   once, and never owns a list of its own.
- * - `bug`: a standalone card with a workflow of its own. It hangs under
- *   nothing and owns nothing.
+ * - `bug`: a standalone card. It hangs under nothing and owns nothing, and it
+ *   follows the same workflow and the same board columns as every other card.
  *
  * This module is the single source of the shape rules. The create and the
  * parent-link use cases, the board UI and the agent tools all ask it, so no

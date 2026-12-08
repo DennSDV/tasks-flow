@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The card kinds in the Web GUI: the kind picker in the new-card dialog, the
- * kind badge on the board cards, the bug card and its own lane on the board,
- * and the kind rules the detail page and the link picker follow.
+ * kind badge on the board cards, the bug card sharing the board with every
+ * other card, and the kind rules the detail page and the link picker follow.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -157,22 +157,14 @@ describe('the kind on the board card', () => {
     // When the board paints
     const container = render(<TasksFlow controller={controller} />)
 
-    // Then the task card carries its kind, and the bug is not on this board
+    // Then every card wears the board's own card and names its kind
     const badges = [...container.querySelectorAll('[data-dsh-part="card-type"]')]
-    expect(badges.map(badge => badge.getAttribute('data-type'))).toEqual(['feature'])
-
-    // When the operator switches to the bug board
-    const switcher = container.querySelector('[data-dsh-part="bug-view"]') as HTMLButtonElement
-    act(() => { switcher.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-
-    // Then the bug card names the bug kind and the stage it is in
-    expect(container.querySelector('[data-dsh-part="bug-badge"]')?.textContent).toBe(t('type.bug'))
-    expect(container.querySelector('[data-dsh-part="bug-stage"]')?.getAttribute('data-stage')).toBe('triaged')
+    expect(badges.map(badge => badge.getAttribute('data-type'))).toEqual(['feature', 'bug'])
   })
 })
 
-describe('the bug lane on the board', () => {
-  it('operator switches between the task board and the bug board', () => {
+describe('the bug card on the board of every other card', () => {
+  it('operator finds a bug card on the main board and is offered no board of its own', () => {
     // Given a board holding one feature and one bug
     const feature = task('feature-card', { type: 'feature', title: 'Feature card' })
     const bug = task('bug-card', { type: 'bug', title: 'Bug card' })
@@ -181,39 +173,27 @@ describe('the bug lane on the board', () => {
     // When the board paints
     const container = render(<TasksFlow controller={controller} />)
 
-    // Then the bug card is not in the task board
+    // Then the bug card sits on the main board beside the feature card
     expect(container.textContent).toContain('Feature card')
-    expect(container.textContent).not.toContain('Bug card')
-
-    // And the header offers the switch to the bug board
-    const switcher = container.querySelector('[data-dsh-part="bug-view"]') as HTMLButtonElement
-    expect(switcher.getAttribute('aria-pressed')).toBe('false')
-    expect(switcher.textContent).toContain(t('board.bugsCount', { count: '1' }))
-
-    // When the operator switches to the bug board
-    act(() => { switcher.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-
-    // Then the bug card is shown and the feature card is not
     expect(container.textContent).toContain('Bug card')
-    expect(container.textContent).not.toContain('Feature card')
-    expect(container.querySelectorAll('[data-dsh-part="bug-card"]')).toHaveLength(1)
+
+    // And the header offers no switch to a board of its own
+    expect(container.querySelector('[data-dsh-part="bug-view"]')).toBeNull()
   })
 
-  it('operator switching to the bug board sees the columns named with the bug workflow stages', () => {
+  it('operator sees the shared column titles, not stages of a bug workflow', () => {
     // Given a board holding one bug
     const bug = task('bug-card', { type: 'bug', title: 'Bug card' })
     const { controller } = fakeController([bug])
 
-    // When the operator switches to the bug board
+    // When the board paints
     const container = render(<TasksFlow controller={controller} />)
-    const switcher = container.querySelector('[data-dsh-part="bug-view"]') as HTMLButtonElement
-    act(() => { switcher.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
-    // Then the columns carry the bug stage titles and the lane marker
+    // Then the columns carry the shared titles of the board's own workflow
     const columns = [...container.querySelectorAll('section[data-status]')]
     expect(columns.length).toBeGreaterThan(0)
-    expect(columns.every(column => column.getAttribute('data-lane') === 'bug')).toBe(true)
-    expect(container.textContent).toContain(t('bug.column.backlog'))
+    expect(columns.every(column => column.getAttribute('data-lane') === null)).toBe(true)
+    expect(container.textContent).toContain(t('board.status.backlog'))
   })
 })
 

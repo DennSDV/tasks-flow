@@ -1,15 +1,15 @@
 /**
  * Card kinds: the three kinds (feature, task, bug), the tree shape they form,
- * the bug workflow's stages, and the fact that the chosen kind travels with the
- * card through the create path, the wire gate and the ledger.
+ * the fact that a bug follows the same workflow as every other card, and the
+ * fact that the chosen kind travels with the card through the create path, the
+ * wire gate and the ledger.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import { ALL_BUG_STAGES, bugStageOf } from '../src/core/bug-workflow.ts'
+import { describe, expect, it } from 'vitest'
 import { canOwnChildren, childTaskType, isStandaloneType, taskTypeOf } from '../src/core/task-type.ts'
-import { createTask, type TaskRecord } from '../src/core/tasks.ts'
+import { ALL_STATUSES, createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
 import { applySetParent } from '../src/core/use-cases/task-parent.ts'
 import { HostTaskLedger, stampTaskTypes } from '../src/host-ledger.ts'
@@ -50,21 +50,15 @@ describe('the kinds of a card', () => {
     expect(isStandaloneType('feature')).toBe(false)
   })
 
-  it('user sees a bug card read its column as a stage of the bug workflow', () => {
-    // Given the seven columns of the board
-    const columns = ['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'] as const
+  it('user sees a bug card follow the same workflow as every other card', () => {
+    // Given a bug card on the board
+    const bug = task('bug', { type: 'bug', status: 'todo' })
 
-    // When the user asks which bug stage each column stands for
-    // Then every column stands for exactly one stage of the bug workflow
-    expect(columns).toHaveLength(7)
-    expect(bugStageOf('backlog')).toBe('reported')
-    expect(bugStageOf('todo')).toBe('triaged')
-    expect(bugStageOf('running')).toBe('fixing')
-    expect(bugStageOf('test')).toBe('verifying')
-    expect(bugStageOf('review')).toBe('verifying')
-    expect(bugStageOf('done')).toBe('resolved')
-    expect(bugStageOf('failed')).toBe('rejected')
-    expect(ALL_BUG_STAGES).toHaveLength(6)
+    // When the user asks which columns a bug card may sit in
+    // Then it sits in the shared columns like every other card: the kind is
+    // the only thing that tells a bug apart, and it carries no status of its own
+    expect(ALL_STATUSES).toHaveLength(7)
+    expect(ALL_STATUSES).toContain(bug.status)
   })
 })
 

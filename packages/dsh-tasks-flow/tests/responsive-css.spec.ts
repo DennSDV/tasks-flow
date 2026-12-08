@@ -304,6 +304,23 @@ describe('task board columns and cards share the panel visual contract', () => {
     expect(surface).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 
+  it('user reading a bug badge sees the kind label, never a label painted in its own colour', () => {
+    // Given the badge that names the kind of a card
+    const base = block('.cardTypeBadge')
+    const bug = block(".cardTypeBadge[data-type='bug']")
+
+    // When the bug badge paints
+    // Then its label is written in the error colour on a surface mixed down
+    // from that colour, so the label never sits in the very colour it is
+    // printed in; the other kinds keep the plain badge surface
+    expect(bug).toContain('color: var(--dsw-alias-state-error-primary)')
+    expect(bug).toContain('background: color-mix(in srgb, var(--dsw-alias-state-error-secondary)')
+    expect(bug).not.toContain('background: var(--dsw-alias-state-error-secondary)')
+    expect(base).toContain('background: var(--dsw-alias-interactive-bg-hover)')
+    // The badge writes tokens only.
+    expect(bug).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+
   it('user reaching a quick action, the density switch or a label chip gets a 44px pointer target', () => {
     // Given the board's hit-size token
     expect(block('.board')).toContain('--dsh-tb-hit-size: 44px')

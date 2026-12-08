@@ -7,7 +7,7 @@ import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
-import { createGitRunner, headCommitOf, isCleanCheckout } from '../src/host/git-branch.ts'
+import { createGitRunner, isCleanCheckout } from '../src/host/git-branch.ts'
 
 const git = createGitRunner()
 

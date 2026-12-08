@@ -29,8 +29,8 @@ export type TaskStatus = 'backlog' | 'todo' | 'running' | 'test' | 'review' | 'd
  *   tasks it owns.
  * - `task`: a leaf card. It hangs under exactly one feature, runs on its own
  *   once, and never owns a list of its own.
- * - `bug`: a standalone card with a workflow of its own. It never hangs under
- *   anything and never owns anything.
+ * - `bug`: a standalone card that follows the board's shared workflow. It
+ *   never hangs under anything and never owns anything.
  *
  * The kind is chosen when the card is created and rides with it in the ledger,
  * so the board, the ledger and the agent tools all read the same kind of the
@@ -728,7 +728,7 @@ export interface TaskRecord {
   /**
    * The kind of this card: `feature` (a root card that owns a list of
    * tasks), `task` (a leaf under a feature, run on its own once) or `bug` (a
-   * standalone card with a workflow of its own).
+   * standalone card that follows the board's shared workflow).
    *
    * Absent on a card written before the field existed: such a card keeps the
    * kind its position implies (a root card is a feature, a card under one is a

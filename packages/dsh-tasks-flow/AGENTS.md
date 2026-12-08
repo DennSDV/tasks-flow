@@ -105,9 +105,9 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 卡片带**类型**：`TaskRecord.type`（`TaskType` = `feature` | `task` | `bug`）。类型决定树形：**只有 Feature 拥有子卡片清单**，Task 是叶子（终局的、可独立运行的元素，永远不持有子任务清单），Bug 是独立的（不挂在任何东西之下，也不拥有任何东西）。类型随位置而定：不挂任何东西的卡片是 Feature，挂在 Feature 下的卡片是 Task，挂在 Task 或 Bug 下的卡片被拒。
 - 事实源唯一：`src/core/task-type.ts` 的 `taskTypeOf` / `canOwnChildren` / `childTaskType` / `isStandaloneType`（含 `ROOT_TASK_TYPES` 与 `CHILD_TASK_TYPES`）。建卡用例（`src/core/use-cases/task-create.ts`）、关联用例（`src/core/use-cases/task-parent.ts`）、看板、详情页、关联面板与 agent 工具面全部只问这一处，因此没有任何表面能接受别的表面会拒绝的树。**类型随位置走**：建卡时由父卡算出类型（Feature 的子卡是 Task），声明的类型与位置不符即被拒；根卡片只能是 Feature 或 Bug（没有 Feature 撑着的 Task 是无主的叶子），关联与解除关联时同样重算——因此旧 Task 实体的根卡片成了 Feature，它下面的卡片成了 Task。
 - **Task 是叶子**：`maxSubtaskDepth`（1..3，默认 1）从此不再描述树形——树形已固定为 Feature → Task，这个配置只在类型规则早已禁止的情形里还咬得着。深度闸门仍作结构闸门（存在性、环、已归档父卡），且**排在类型规则之前**，于是环仍按环报。
-- **Bug 有自己的工作流**：看板的列仍是共享的七列（runner 把运行结算进这些列），但 Bug 用自己的阶段读它们——`src/core/bug-workflow.ts` 的 `bugStageOf` 把每一列映射到一个 Bug 阶段（reported / triaged / fixing / verifying / resolved / rejected），两道闸门列同属一个阶段（Bug 先验证后解决）。Bug 有自己的卡片（`src/client/board/BugCard.tsx`，报出阶段而不报列，不带血缘徽章）、看板上的缺陷泳道（`src/client/board/bug-columns.ts` 与 `TasksFlow.tsx` 的切换开关，列以 Bug 阶段命名）与自己的徽章。
+- **Bug 走共享的工作流**：Bug 与其他所有卡片走同一套工作流、住在同一块看板上——没有缺陷看板，也没有缺陷入口。它穿看板自己的卡片（`src/client/board/TaskCard.tsx`），靠自己的类型徽章被认出来（`cardTypeBadge[data-type='bug']`），列就是看板共享的那七列（`src/client/board/status-key.ts` 的 `STATUS_KEY`）。缺陷阶段（`bugStageOf`）与缺陷列标题（`BUG_COLUMN_KEY`）已随独立看板一并移除，账本 schema 不变（无状态值变化）。
 - **类型随卡片同行**：它是线上建卡输入的一部分（`src/protocol.ts` 接受 `type`，闭集之外的名字拒绝）、导入投影的一部分、agent 工具建卡的一部分（`tasks_flow_create` 的 `type` 取 `feature` 与 `bug`），也是账本存下的一部分（`createTask` 写入，`src/host-ledger.ts` 的 `stampTaskTypes` 为类型出现之前写入的卡片补类型）。账本 schema 因此升到 **v13**（v12 只加两道闸门，v13 只加卡片类型），旧文档经既有迁移路径无损升级。
-- 契约全文见[卡片类型决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-card-kinds.md)。
+- 契约全文见[卡片类型决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-card-kinds.md)与[移除缺陷看板与缺陷工作流](../../.agents/notes/implemented/simplification/2026-12-09-remove-task-board-bug-lane.md)。
 
 ## 卡片隔离开发（branchIsolation）
 

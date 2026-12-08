@@ -6,7 +6,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { selectedTaskOf, type BoardController } from '../../core/controller.ts'
 import { MANUAL_STATUSES, canMoveTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
-import { taskTypeOf } from '../../core/task-type.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { IconChevronLeft, IconCompactRows, IconExpandRows, IconPlus, IconSliders } from './icons.tsx'
@@ -20,8 +19,6 @@ import type { TasksFlowConfigurationFace } from '../TasksFlowSettingsCard.tsx'
 import { cardTimeline, groupByRecency, readCompactColumns, RECENCY_KEY, writeCompactColumns, type RecencyGroup } from './card-view.ts'
 import { readHiddenColumns, toggleHiddenColumn, visibleColumns, writeHiddenColumns } from './column-visibility.ts'
 import { TaskCard } from './TaskCard.tsx'
-import { BugCard } from './BugCard.tsx'
-import { BUG_COLUMN_KEY } from './bug-columns.ts'
 import { TaskDetail } from './TaskDetail.tsx'
 import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupView } from './source-group.ts'
 
@@ -122,29 +119,6 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpe
   )
 })
 
-/**
- * Memoized per-card adapter for the bug lane: a bug card is a card of its own
- * with a workflow of its own, so it never wears the task card's props.
- */
-const MemoBugCard = memo(function MemoBugCard({ task, pending, timeZone, onOpen, compact }: {
-  task: TaskRecord
-  pending: boolean
-  timeZone?: string
-  onOpen: (id: string) => void
-  compact: boolean
-}) {
-  const onClick = useCallback(() => { onOpen(task.id) }, [task.id, onOpen])
-  return (
-    <BugCard
-      task={task}
-      pending={pending}
-      timeZone={timeZone}
-      onClick={onClick}
-      compact={compact}
-    />
-  )
-})
-
 /** Settled columns whose cards group by recency and fold the oldest group. */
 const GROUPED_COLUMNS: ReadonlySet<TaskStatus> = new Set(['done', 'failed'])
 
@@ -193,10 +167,6 @@ export function TasksFlow({ controller, configuration }: {
   // Grouped columns whose folded "earlier" group the user expanded this visit.
   const [unfolded, setUnfolded] = useState<string[]>([])
   const [showNew, setShowNew] = useState(false)
-  // The bug lane: a bug is a standalone card with a workflow of its own, so
-  // the board shows it in its own columns instead of mixing it with the
-  // features and their tasks.
-  const [bugView, setBugView] = useState(false)
   const [showTagManager, setShowTagManager] = useState(false)
   // The column picker: a modal over the board that says which columns are on
   // screen.
@@ -253,15 +223,10 @@ export function TasksFlow({ controller, configuration }: {
     subtaskRollup.set(task.parentId, rollup)
   }
   const hasSubtasks = subtaskCounts.size > 0
-  // How many bug cards wait in the bug lane: the switch in the header says it.
-  const bugCount = onBoard.filter(task => taskTypeOf(task) === 'bug').length
   const searchActive = filter.trim() !== '' || tagFilter.length > 0
   const hidingSubtasks = hideSubtasks && !searchActive
   const visible = onBoard.filter(task =>
     (projectId === '' || task.workspaceId === projectId)
-    // The bug lane holds the standalone bug cards; the task board holds the
-    // features and the tasks under them.
-    && (bugView ? taskTypeOf(task) === 'bug' : taskTypeOf(task) !== 'bug')
     && (!hidingSubtasks || task.parentId === undefined)
     && matchesFilter(task, filter)
     && matchesTagFilter(task, tagFilter),
@@ -318,16 +283,10 @@ export function TasksFlow({ controller, configuration }: {
   }, [])
   const timeZone = snapshot.host?.scheduler.timeZone
   const now = Date.now()
-  const renderCard = (task: TaskRecord, compact: boolean) => taskTypeOf(task) === 'bug' ? (
-    <MemoBugCard
-      key={task.id}
-      task={task}
-      pending={snapshot.pendingTaskIds.includes(task.id)}
-      timeZone={timeZone}
-      onOpen={openTask}
-      compact={compact}
-    />
-  ) : (
+  // Every card wears the board's own card, whatever its kind: a bug shares the
+  // workflow and the columns of every other card and only differs in the kind
+  // badge it wears.
+  const renderCard = (task: TaskRecord, compact: boolean) => (
     <MemoTaskCard
       key={task.id}
       task={task}
@@ -477,7 +436,7 @@ export function TasksFlow({ controller, configuration }: {
             onChange={event => { setFilter(event.target.value) }}
             aria-label={t('board.search')}
           />
-          {hasSubtasks && !bugView && (
+          {hasSubtasks && (
             <button
               type="button"
               className={css.ghostButton}
@@ -524,23 +483,6 @@ export function TasksFlow({ controller, configuration }: {
               ? t('board.backToBoard')
               : t('board.archiveView', { count: String(snapshot.tasks.filter(task => task.archivedAt !== undefined).length) })}
           </button>
-          {/* The bug lane. A bug is a standalone card with a workflow of its
-              own, so it lives in its own columns; the switch says how many
-              bug cards are waiting on the other side. */}
-          {!archiveView && (
-            <button
-              type="button"
-              className={css.ghostButton}
-              data-dsh-part="bug-view"
-              data-active={bugView ? 'true' : undefined}
-              aria-pressed={bugView}
-              onClick={() => { setBugView(value => !value) }}
-            >
-              {bugView
-                ? t('board.backToTasks')
-                : t('board.bugsCount', { count: String(bugCount) })}
-            </button>
-          )}
           {/* The configuration window. It sits right before the primary
               action, so the board's own settings never read as another
               filter and the create action stays the loudest control in the
@@ -686,7 +628,6 @@ export function TasksFlow({ controller, configuration }: {
                 className={css.column}
                 data-status={column.status}
                 data-dsh-part="column"
-                data-lane={bugView ? 'bug' : 'task'}
                 onDragOver={isManualDropTarget ? (event) => {
                   event.preventDefault()
                   event.dataTransfer.dropEffect = 'move'
@@ -704,7 +645,7 @@ export function TasksFlow({ controller, configuration }: {
                 <header className={css.columnHeader}>
                   <span className={css.statusDot} data-status={column.status} aria-hidden="true" />
                   <h3 className={css.columnTitle}>
-                    {t(bugView ? BUG_COLUMN_KEY[column.status] : STATUS_KEY[column.status])}
+                    {t(STATUS_KEY[column.status])}
                   </h3>
                   <span className={css.columnCount}>{tasks.length}</span>
                   <button
@@ -726,7 +667,7 @@ export function TasksFlow({ controller, configuration }: {
                     <div className={css.columnEmpty}>
                       {tagFilter.length > 0
                         ? t('board.tagEmpty')
-                        : bugView ? t('board.bugsEmpty') : t('board.empty')}
+                        : t('board.empty')}
                     </div>
                   )}
                 </div>

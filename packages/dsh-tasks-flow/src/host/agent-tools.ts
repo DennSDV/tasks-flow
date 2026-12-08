@@ -225,7 +225,7 @@ function taskSummary(
     title: task.title,
     status: task.status,
     // The kind of the card: a feature owns a list of tasks, a task is a leaf
-    // under one, a bug stands on its own with a workflow of its own.
+    // under one, a bug stands on its own and shares the board's workflow.
     type: taskTypeOf(task),
     description: task.description,
     ...(task.parentId === undefined ? {} : { parentId: task.parentId }),
@@ -900,7 +900,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       'A subtask also inherits the labels its parent hands down: the parent tagInheritance mode decides whether all of them, only the ones carrying a promptPrefix, or none are copied onto the new card.',
       'A parentId this board does not know is refused by name: the parent card may live on another board, and a subtask is created on the board that owns that card.',
       'The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper.',
-      'The kind of a card is chosen at creation: a root card is a feature (it owns a list of tasks) or a bug (a standalone card with a workflow of its own), and a card created with a parentId is a task under that feature. A task never owns subtasks and a bug never hangs under anything.',
+      'The kind of a card is chosen at creation: a root card is a feature (it owns a list of tasks) or a bug (a standalone card that follows the same workflow and lives on the same board as every other card), and a card created with a parentId is a task under that feature. A task never owns subtasks and a bug never hangs under anything.',
       'The task lands in the todo column and does NOT run; call tasks_flow_run to execute it.',
       'A card that asks for a report says so with reportResults: the run of that card then writes the result onto the card with the board report tool.',
     ].join(' '),
@@ -911,7 +911,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       expectedResult: { type: 'string', description: 'What a correct outcome of the card looks like. The run reads this text and checks its own work against it, so state it as a verifiable outcome, not as a restatement of the prompt.' },
       reportResults: { type: 'boolean', description: 'Ask the run of this card to write down what it produced: the prompt then requires one report with the board report tool (summary, steps, changed files, commits). Omit it for a card that asks for no report.' },
       parentId: { type: 'string', description: 'Parent task id, making this a subtask. Omit for a root task.' },
-      type: { type: 'string', enum: ['feature', 'bug'], description: 'The kind of a root card: "feature" for a card that owns a list of tasks, "bug" for a standalone card with a workflow of its own. Omit for a feature. A card created with a parentId is always a task, so this parameter does not apply to it.' },
+      type: { type: 'string', enum: ['feature', 'bug'], description: 'The kind of a root card: "feature" for a card that owns a list of tasks, "bug" for a standalone card that follows the same workflow and lives on the same board as every other card. Omit for a feature. A card created with a parentId is always a task, so this parameter does not apply to it.' },
       workspaceId: { type: 'string', description: 'Workspace id the execution must run in; omit to inherit the workspace this session is in (root task) or the parent value (subtask).' },
       mode: { type: 'string', description: 'Agent preset id the execution session is composed from; omit to adopt the board new-card default, and the deployment default when none is configured.' },
       permission: { type: 'string', enum: [...TASK_PERMISSIONS], description: 'Permission preset for the execution session; omit to adopt the board new-card default. An omitted permission is never taken from a parent: the launch resolves the parent binding instead. A value above the session default needs a human confirmation in the board UI before the card can run.' },

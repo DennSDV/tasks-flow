@@ -594,7 +594,8 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       )}
 
       {/* The kind of the card. A root card is a feature (it owns a list of
-          tasks) or a bug (a standalone card with a workflow of its own); a
+          tasks) or a bug (a standalone card that follows the board's shared
+          workflow); a
           card created under a feature is always a task, so the choice is not
           offered there. */}
       {fixedType === undefined && (
