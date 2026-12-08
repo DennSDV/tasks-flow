@@ -5,7 +5,7 @@
  */
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { selectedTaskOf, type BoardController } from '../../core/controller.ts'
-import { COLUMNS, MANUAL_STATUSES, canMoveTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { MANUAL_STATUSES, canMoveTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { IconChevronLeft, IconCompactRows, IconExpandRows, IconPlus, IconSliders } from './icons.tsx'
@@ -14,8 +14,10 @@ import { usePresence } from './overlay.tsx'
 import { STATUS_KEY } from './status-key.ts'
 import { TagManagerModal } from './TagManagerModal.tsx'
 import { ConfigurationModal } from './ConfigurationModal.tsx'
+import { ColumnPickerModal } from './ColumnPickerModal.tsx'
 import type { TasksFlowConfigurationFace } from '../TasksFlowSettingsCard.tsx'
 import { cardTimeline, groupByRecency, readCompactColumns, RECENCY_KEY, writeCompactColumns, type RecencyGroup } from './card-view.ts'
+import { readHiddenColumns, toggleHiddenColumn, visibleColumns, writeHiddenColumns } from './column-visibility.ts'
 import { TaskCard } from './TaskCard.tsx'
 import { TaskDetail } from './TaskDetail.tsx'
 import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupView } from './source-group.ts'
@@ -155,12 +157,20 @@ export function TasksFlow({ controller, configuration }: {
   // Density is a per-column browser preference: the long settled column starts
   // compact, and each column header toggles its own density.
   const [compactColumns, setCompactColumns] = useState<TaskStatus[]>(() => readCompactColumns(globalThis.localStorage))
+  // Which columns the board paints is a per-browser view choice too: a
+  // workflow that never plans in a backlog column should not pay for it on
+  // every screen. The cards of a hidden column stay in the ledger, and the
+  // picker counts them, so a hidden column is never a lost column.
+  const [hiddenColumns, setHiddenColumns] = useState<TaskStatus[]>(() => readHiddenColumns(globalThis.localStorage))
   // Source-group fold overrides persist per browser; done starts folded.
   const [sourceFolds, setSourceFolds] = useState(() => readSourceGroupFolds(globalThis.localStorage))
   // Grouped columns whose folded "earlier" group the user expanded this visit.
   const [unfolded, setUnfolded] = useState<string[]>([])
   const [showNew, setShowNew] = useState(false)
   const [showTagManager, setShowTagManager] = useState(false)
+  // The column picker: a modal over the board that says which columns are on
+  // screen.
+  const [showColumnPicker, setShowColumnPicker] = useState(false)
   // The board's configuration window: a modal over the board that edits the
   // Host's configuration document for this plugin.
   const [showConfiguration, setShowConfiguration] = useState(false)
@@ -184,6 +194,7 @@ export function TasksFlow({ controller, configuration }: {
   const detailTask = selected ?? lastDetail.current
   const newTaskPresence = usePresence(showNew)
   const tagManagerPresence = usePresence(showTagManager)
+  const columnPickerPresence = usePresence(showColumnPicker)
   const configurationPresence = usePresence(showConfiguration)
   // Every label in use across the ledger (board and archive alike), so the
   // filter never loses an option just because its task was archived.
@@ -220,6 +231,10 @@ export function TasksFlow({ controller, configuration }: {
     && matchesFilter(task, filter)
     && matchesTagFilter(task, tagFilter),
   )
+  // How many cards each column holds in this view: the same number the
+  // column header paints, so the picker never disagrees with the board.
+  const columnCounts: Record<TaskStatus, number> = { backlog: 0, todo: 0, running: 0, done: 0, failed: 0 }
+  for (const task of visible) columnCounts[task.status] += 1
   const projects = snapshot.executionOptions.workspaces
   const canCreateProject = snapshot.canCreateWorkspace === true
   const submitNewProject = async (): Promise<void> => {
@@ -250,6 +265,20 @@ export function TasksFlow({ controller, configuration }: {
       const next = current.includes(status) ? current.filter(entry => entry !== status) : [...current, status]
       writeCompactColumns(globalThis.localStorage, next)
       return next
+    })
+  }, [])
+  const toggleColumn = useCallback((status: TaskStatus): void => {
+    setHiddenColumns(current => {
+      const next = toggleHiddenColumn(current, status)
+      writeHiddenColumns(globalThis.localStorage, next)
+      return next
+    })
+  }, [])
+  const showAllColumns = useCallback((): void => {
+    setHiddenColumns(current => {
+      if (current.length === 0) return current
+      writeHiddenColumns(globalThis.localStorage, [])
+      return []
     })
   }, [])
   const timeZone = snapshot.host?.scheduler.timeZone
@@ -417,6 +446,28 @@ export function TasksFlow({ controller, configuration }: {
               {hidingSubtasks ? t('board.showSubtasks') : t('board.hideSubtasks')}
             </button>
           )}
+          {/* The column picker: it says which of the board's columns are on
+              screen. It sits with the other view switches, and it is hidden in
+              the archive view, where the archive column is the only column
+              there is. */}
+          {!archiveView && (
+            <button
+              type="button"
+              className={css.ghostButton}
+              data-dsh-part="column-picker"
+              data-active={hiddenColumns.length > 0 ? 'true' : undefined}
+              aria-pressed={hiddenColumns.length > 0}
+              title={t('board.columnsHint')}
+              aria-label={hiddenColumns.length > 0
+                ? t('board.columnsHidden', { count: String(hiddenColumns.length) })
+                : t('board.columns')}
+              onClick={() => { setShowColumnPicker(true) }}
+            >
+              {hiddenColumns.length > 0
+                ? t('board.columnsHidden', { count: String(hiddenColumns.length) })
+                : t('board.columns')}
+            </button>
+          )}
           <button
             type="button"
             className={css.ghostButton}
@@ -551,8 +602,17 @@ export function TasksFlow({ controller, configuration }: {
               )}
             </div>
           </section>
+        ) : visibleColumns(hiddenColumns).length === 0 ? (
+          // Every column is hidden: the board says so instead of showing an
+          // empty strip, and offers the way back.
+          <div className={css.columnEmpty} data-dsh-part="columns-hidden">
+            <p>{t('board.columnsAllHidden')}</p>
+            <button type="button" className={css.ghostButton} onClick={showAllColumns}>
+              {t('board.columnsShowAll')}
+            </button>
+          </div>
         ) : (
-          COLUMNS.map(column => {
+          visibleColumns(hiddenColumns).map(column => {
             const tasks = visible.filter(task => task.status === column.status)
             // Every manually reachable column accepts a drop; `running`
             // never does, because only the runner opens an execution.
@@ -623,6 +683,16 @@ export function TasksFlow({ controller, configuration }: {
           controller={controller}
           onClose={() => { setShowTagManager(false) }}
           phase={tagManagerPresence.phase}
+        />
+      )}
+      {columnPickerPresence.mounted && (
+        <ColumnPickerModal
+          hidden={hiddenColumns}
+          counts={columnCounts}
+          onToggle={toggleColumn}
+          onShowAll={showAllColumns}
+          onClose={() => { setShowColumnPicker(false) }}
+          phase={columnPickerPresence.phase}
         />
       )}
       {configuration !== undefined && configurationPresence.mounted && (

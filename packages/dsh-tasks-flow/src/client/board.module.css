@@ -996,6 +996,63 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* --- column picker -----------------------------------------------------------
+
+   The picker lists the board's five columns as checkboxes: one row per column,
+   the column's own name on the left and how many cards it holds on the right.
+   The rows answer the operator's question ("what would I lose by hiding this
+   one?") without leaving the board. */
+
+.columnPickerList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.columnPickerRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsh-tb-control-radius);
+}
+
+.columnPickerLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.columnPickerLabel input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.columnPickerName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.columnPickerCount {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 /* --- label cleanup (bulk clear) ----------------------------------------------
  * Clearing acts on the whole ledger, not on the row above it, so the control sits
  * in the card's corner beside the title instead of trailing the list. Only the

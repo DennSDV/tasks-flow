@@ -22,7 +22,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## 配置文档与配置窗口
 
-- 配置的权威位置是 Host 为本插件保存的那份配置文档：`tasks-flow` 设置命名空间（host 半区 `src/index.ts` 的 schemastery schema，设置卡经 `bindSettingsForm(ctx)` 绑定它）。浏览器的 `localStorage`（`dsh.tasksFlow.v1`、`dsh.tasksFlow.v2.*`、来源分组折叠、紧凑列开关）只保存视图状态，**绝不**保存配置值：配置决定 Host 的行为（公告、启动宽度、每日 token 上限、新建卡片默认值），浏览器本地的存储只会回答写下它的那一个浏览器。
+- 配置的权威位置是 Host 为本插件保存的那份配置文档：`tasks-flow` 设置命名空间（host 半区 `src/index.ts` 的 schemastery schema，设置卡经 `bindSettingsForm(ctx)` 绑定它）。浏览器的 `localStorage`（`dsh.tasksFlow.v1`、`dsh.tasksFlow.v2.*`、来源分组折叠、紧凑列开关、隐藏列选择 `dsh.tasksFlow.hiddenColumns.v1`）只保存视图状态，**绝不**保存配置值：配置决定 Host 的行为（公告、启动宽度、每日 token 上限、新建卡片默认值），浏览器本地的存储只会回答写下它的那一个浏览器。
 - 看板头有一个配置按钮，打开看板之上的模态窗口（`src/client/board/ConfigurationModal.tsx`）。看板头与设置卡是**同一份文档的两个视图**：二者渲染同一个主体组件 `src/client/TasksFlowSettingsBody.tsx`，跑在同一份表单上，因此不可能漂移；窗口不保存任何自己的拷贝。
 - 窗口里的提供方席位缺席：扩展席位 `tasks-flow.settings.section` 与它需要的 dispatch 只存在于设置页，所以看板窗口只渲染本插件自己的专题，提供方的配置仍在设置页可达。
 - 窗口关闭时先冲掉待写入的草稿（`configuration.actions.save()` 先于 `onClose()`）：输入的值要等输入停下来才写入，关闭手势（页脚按钮、背景点击、Escape）不得把它丢掉。只读文档与被拒绝的写入都如实写出来。
