@@ -24,6 +24,8 @@ The section that asks for it has to say more than "report what you did": a repor
 
 **The section is added exactly when the board can store a report.** The runner reads one runtime face at launch — `TasksFlowRuntimeFaces.reportTool`, fed by the tool registration state in `src/index.ts` — and a deployment that serves no tool registry keeps the prompt it always had. A prompt never demands a report the board cannot store, and the model is never asked to call a tool its session does not have.
 
+**The wording is the operator's to change: the section is a template the configuration document holds.** The built-in wording above is that template's default, and the board's configuration surface carries a field that shows the instruction in use and lets the operator rewrite it. The surface is the settings page's plugin card and the board's own configuration window — two views of one document — so the instruction is edited where it is read. The template names the card's place with the token `%CARD_ID%` (no braces on purpose: the copy dictionaries interpolate `{name}`, and a token of that shape would be eaten on its way to the reader), and the board fills in the card's id, delimiter-neutralized, when it composes the prompt. A document that carries no instruction runs with the built-in wording, word for word the text it always had; an operator who clears the field returns to it. The instruction is read live at launch, so an edit reaches the runs that start after it and leaves the runs already in flight with the wording they started with.
+
 ## Alternatives considered
 
 **Let the Host write the report when the run settles.** Rejected: the Host knows that a run happened and how it ended, but not what the work produced; a summary synthesized from the transcript would be the excerpt the execution summary already carries, and it would have to be guessed while the run is still open.
@@ -38,10 +40,16 @@ The section that asks for it has to say more than "report what you did": a repor
 
 **Leave the report's shape to the model.** Rejected: an open-ended report answers whatever the model finds worth saying. The four parts are what a reader of the card needs, and stating them in the prompt is the only way the reader gets them.
 
+**Spell the card's id out in the operator's own text.** Rejected: the card changes from run to run, so a spelled-out id would be wrong the next time. The template names the place and the board fills it in, which is why the token exists.
+
+**Give the operator a general prompt editor.** Rejected: the section is one paragraph with one job, and a free-form prompt field would let the report's parts, the tool and the place be dropped by accident — the four parts are what makes the report readable.
+
 ## Consequences
 
 - Every prompt of a card run grows by the report section (a dozen lines of English) whenever the board's tools are registered, which is the default. A deployment without a tool registry keeps its prompts byte-for-byte.
 - The board gains one core module (`src/core/work-report.ts`) and one runtime face (`reportTool`); the ledger, the protocol and the tool surface are unchanged.
 - A card's run-result history now fills on its own: the model writes the report the board asked for, and the history says what the run produced instead of staying empty.
 - The report is still the model's own account: nothing is recorded automatically, and a run that ignores the instruction leaves the history empty.
-- Required verification: `packages/dsh-tasks-flow/tests/work-report-prompt.spec.ts` covers the section at the prompt boundary: that a run whose board can store a report is asked to write one on that card, that the four parts are named in order, that the prompt names where the report lands and asks for that place in the final answer, that a deployment without the report tool keeps the prompt it had, and that the section closes the prompt.
+- The board gains one volatile config key (`workReportInstruction`) and one runtime face of the same name, and its configuration surface gains a topic with a text area: the instruction in use, editable in place. A board nobody configured keeps the built-in wording word for word.
+- The instruction reaches the prompt of the runs that start after the edit; the runs already in flight keep the wording they started with, because the template is read once, at launch.
+- Required verification: `packages/dsh-tasks-flow/tests/work-report-prompt.spec.ts` covers the section at the prompt boundary: that a run whose board can store a report is asked to write one on that card, that the four parts are named in order, that the prompt names where the report lands and asks for that place in the final answer, that a deployment without the report tool keeps the prompt it had, that the section closes the prompt, and that an operator's own instruction reaches the prompt with the card's id filled into the token. `packages/dsh-tasks-flow/tests/work-report-settings.spec.tsx` covers the field itself: that it shows the instruction in use, that an edit is written into the configuration document, and that an emptied field is unset rather than stored blank. `packages/dsh-tasks-flow/tests/work-report-config.spec.ts` covers the config key, and `packages/dsh-tasks-flow/tests/board-configuration-window.spec.tsx` covers the same field in the board's configuration window.

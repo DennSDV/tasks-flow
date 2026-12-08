@@ -65,13 +65,15 @@ describe('tasks-flow settings card disclosure', () => {
     act(() => { header(container, zh['settings.title']).click() })
 
     // Then the topics stand collapsed under it in the order board,
-    // new-card defaults, privacy, provider card, and nothing is expanded yet
+    // new-card defaults, work-report instruction, privacy, provider card, and
+    // nothing is expanded yet
     const topics = headers(container)
-    expect(topics).toHaveLength(5)
+    expect(topics).toHaveLength(6)
     expect(topics[1]?.textContent).toContain(zh['settings.enabledTopic'])
     expect(topics[2]?.textContent).toContain(zh['settings.cardDefaultsTitle'])
-    expect(topics[3]?.textContent).toContain(zh['settings.privacyTopic'])
-    expect(topics[4]?.textContent).toContain(PROVIDER_CARD_LABEL)
+    expect(topics[3]?.textContent).toContain(zh['settings.workReportTopic'])
+    expect(topics[4]?.textContent).toContain(zh['settings.privacyTopic'])
+    expect(topics[5]?.textContent).toContain(PROVIDER_CARD_LABEL)
     expect(topics[0]?.getAttribute('aria-expanded')).toBe('true')
     for (const topic of topics.slice(1)) expect(topic.getAttribute('aria-expanded')).toBe('false')
   })
@@ -148,6 +150,6 @@ describe('tasks-flow settings card disclosure', () => {
     const seats = container.querySelectorAll('[data-testid="provider-seat"]')
     expect(seats).toHaveLength(1)
     expect(seats[0]?.parentElement?.tagName).toBe('UL')
-    expect(seats[0]?.parentElement?.children).toHaveLength(4)
+    expect(seats[0]?.parentElement?.children).toHaveLength(5)
   })
 })

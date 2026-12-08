@@ -21,6 +21,7 @@ import { SUBTASK_DEPTH_CHOICES } from '../core/subtask.ts'
 import { SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from '../core/poll-cadence.ts'
 import { RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from '../core/launch-width.ts'
 import { CardDefaultPresetField } from './CardDefaultPresetField.tsx'
+import { WorkReportInstructionField } from './WorkReportInstructionField.tsx'
 import { PluginSettingsCard, BooleanField, ChoiceField, ValueField } from './PluginSettingsCard.tsx'
 import { TasksFlowTelemetryToggle } from './TelemetryToggle.tsx'
 import {
@@ -311,6 +312,37 @@ export function TasksFlowSettingsBody({
           disabled={disabled || !reasoningPickerEnabled(defaultModels, defaultModel)}
           onEdit={(text) => { actions.edit('cardDefaultReasoningEffort', text) }}
           onReset={() => { actions.resetField('cardDefaultReasoningEffort') }}
+        />
+      </PluginSettingsCard>
+
+      {/* The work-report instruction: the text every card run this board
+          starts ends its prompt with. The field shows the instruction in use
+          — the operator's own wording, or the board's when the configuration
+          document carries none — so it is edited where it is read, not
+          reconstructed from memory. */}
+      <PluginSettingsCard
+        t={t}
+        density="nested"
+        titleKey="settings.workReportTopic"
+        descriptionKey="settings.workReportCardBrief"
+        defaultOpen={false}
+        hideFooter
+        state={nestedShell}
+        onSave={actions.save}
+        onDiscard={actions.discard}
+      >
+        <WorkReportInstructionField
+          id="settings-tasks-flow-work-report-instruction"
+          label={t('settings.workReportInstruction')}
+          hint={t('settings.workReportInstructionHintBrief')}
+          hintTitle={t('settings.workReportInstructionHint')}
+          {...fieldProps}
+          invalidLabel={t('settings.invalidInstruction')}
+          {...state.workReportInstruction}
+          onEdit={(text) => { actions.edit('workReportInstruction', text) }}
+          onReset={() => { actions.resetField('workReportInstruction') }}
+          onCommit={() => { actions.save() }}
+          onRevert={() => { actions.discard() }}
         />
       </PluginSettingsCard>
 

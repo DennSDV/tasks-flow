@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The tasks-flow settings card as one first-level card whose three topics are
+ * The tasks-flow settings card as one first-level card whose four topics are
  * nested cards: every topic root carries the shared shell's nested chrome class
  * and the card hosting them carries the first-level chrome instead, so the two
  * densities stay distinguishable in the rendered tree.
@@ -35,19 +35,20 @@ function topicLabels(): string[] {
   return [
     zh['settings.enabledTopic'],
     zh['settings.cardDefaultsTitle'],
+    zh['settings.workReportTopic'],
     zh['settings.privacyTopic'],
   ]
 }
 
 describe('tasks-flow settings card nested topic density', () => {
-  it('operator expanding the card sees its three topics nested in one hosting card at first level', () => {
+  it('operator expanding the card sees its four topics nested in one hosting card at first level', () => {
     // Given the settings card rendered from its slot
     const container = render(cardProps())
 
     // When the operator expands the card to reach the topic list
     act(() => { header(container, zh['settings.title']).click() })
 
-    // Then each of the three topics carries the nested chrome class of the
+    // Then each of the four topics carries the nested chrome class of the
     // shared shell, and the card hosting them carries none of it, so the
     // topics read as the hosting card's children and not as its siblings
     for (const topic of topicLabels()) {
@@ -56,7 +57,7 @@ describe('tasks-flow settings card nested topic density', () => {
     const hosting = cardRoot(container, zh['settings.title'])
     expect(hosting.classList.contains(cardCss.cardNested)).toBe(false)
 
-    // ...and the three are siblings in one list that the hosting card contains
+    // ...and the four are siblings in one list that the hosting card contains
     const list = cardRoot(container, topicLabels()[0] ?? '').parentElement
     expect(list?.tagName).toBe('UL')
     expect(list?.children).toHaveLength(topicLabels().length)

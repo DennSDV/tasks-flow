@@ -74,6 +74,45 @@
   padding: 0;
 }
 
+/* The work-report instruction row: the label and its badge on one line, the
+   editable instruction under it, and the hint below that. It owns its layout
+   because the shared field grid gives a control a single line beside its
+   text, and this instruction is a paragraph. */
+.instructionField {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 0;
+}
+
+/* The instruction itself: a text area that takes the row's whole width, keeps
+   the line breaks the operator wrote, and grows when they drag its edge. */
+.instructionTextarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 160px;
+  resize: vertical;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-3);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-primary);
+  white-space: pre-wrap;
+}
+
+.instructionTextarea:focus-visible {
+  border-color: var(--dsw-alias-brand-primary);
+  outline: none;
+}
+
+.instructionTextarea:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
 /* This product's telemetry row: the title and what it sends on the left, the
    switch on the right. The row keeps its control on the right while the two
    share a line and hands it the next line only when the text's room would

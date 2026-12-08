@@ -277,7 +277,8 @@ export interface PromptContext {
    * Present exactly when the board can store what the model reports: the
    * report is written with the board's own report tool, so a deployment that
    * serves no tool registry carries no report section and keeps the prompt it
-   * always had.
+   * always had. The target carries the instruction in use, so the operator's
+   * own wording reaches the run.
    */
   workReport?: WorkReportTarget
 }
@@ -542,6 +543,12 @@ export interface TasksFlowRuntimeFaces {
    * prompt never demands a report the board cannot store.
    */
   reportTool?: () => boolean
+  /**
+   * The work-report instruction in use, as the operator wrote it in the
+   * board's configuration. Read at launch, so an edit reaches the runs that
+   * start after it. Absent or blank means the built-in wording.
+   */
+  workReportInstruction?: () => string
 }
 
 export class HostExecutionRunner {
@@ -895,8 +902,12 @@ export class HostExecutionRunner {
     const resolved = await this.resolveAttachments(attachments)
     // The work report is added when the board can store it: the report is
     // written with the board's own report tool, so a run whose session cannot
-    // call that tool is not asked for a report.
-    const report = this.faces.reportTool?.() === true ? { workReport: { cardId: task.id } } : {}
+    // call that tool is not asked for a report. The instruction in use is the
+    // operator's own wording when the configuration carries one.
+    const instruction = this.faces.workReportInstruction?.().trim() ?? ''
+    const report = this.faces.reportTool?.() === true
+      ? { workReport: { cardId: task.id, ...(instruction === '' ? {} : { instruction }) } }
+      : {}
     const promptContext: PromptContext = {
       ...context,
       ...report,

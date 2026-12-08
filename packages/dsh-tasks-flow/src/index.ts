@@ -26,6 +26,7 @@ import { LEGACY_AGENT_TEAMS_TOOL, DEFAULT_SUBTASK_DEPTH, SUBTASK_DEPTH_MAX, SUBT
 import { DEFAULT_SESSION_POLL_SECONDS, SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from './core/poll-cadence.ts'
 import { DEFAULT_RUN_LAUNCH_WIDTH, RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from './core/launch-width.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS } from './core/spend-budget.ts'
+import { DEFAULT_WORK_REPORT_INSTRUCTION } from './core/work-report.ts'
 import { DEFAULT_SESSION_PERMISSION } from './core/handover.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { buildTasksFlowTools, TASKS_FLOW_TOOL_NAMES } from './host/agent-tools.ts'
@@ -164,6 +165,17 @@ export interface Config {
    * model, and a blank `cardDefaultModel` makes it inert.
    */
   cardDefaultReasoningEffort?: Volatile<string>
+  /**
+   * The work-report instruction every card run ends with: the text that asks
+   * the run to write down what it produced, on the card it is running.
+   *
+   * A template, not a fixed sentence: the token {@link WORK_REPORT_CARD_ID_TOKEN}
+   * carries the id of the card being run, so one wording serves every card.
+   * The default is the board's own wording (`DEFAULT_WORK_REPORT_INSTRUCTION`),
+   * which is what a board nobody configured says today. Volatile, so an edit
+   * binds the runs that start after it without remounting the row.
+   */
+  workReportInstruction?: Volatile<string>
 }
 
 /**
@@ -207,6 +219,8 @@ export interface ConfigInput {
   cardDefaultModel?: string
   /** Reasoning level a new card starts from; blank = not set. */
   cardDefaultReasoningEffort?: string
+  /** Work-report instruction every card run ends with; blank = the built-in wording. */
+  workReportInstruction?: string
 }
 
 export const Config: z<ConfigInput, Config> = z.object({
@@ -225,6 +239,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   cardDefaultPermission: z.union([...TASK_PERMISSIONS, '']).default('').volatile(),
   cardDefaultModel: z.string().default('').volatile(),
   cardDefaultReasoningEffort: z.string().default('').volatile(),
+  workReportInstruction: z.string().default(DEFAULT_WORK_REPORT_INSTRUCTION).volatile(),
 })
 
 declare module '@deepseek-ai/cordis' {
@@ -591,6 +606,13 @@ function applyImpl(ctx: Context, config?: Config): void {
    */
   const sessionDefaultPermission = (): TaskPermission =>
     config?.sessionDefaultPermission ?? resolveHostDefaultPermission(ctx) ?? DEFAULT_SESSION_PERMISSION
+  /**
+   * The work-report instruction in use, read live: the settings card and the
+   * board's configuration window edit it in place, and an edit must reach the
+   * runs that start after it without a remount. A blank value means the
+   * built-in wording.
+   */
+  const workReportInstruction = (): string => readConfigField(config?.workReportInstruction, DEFAULT_WORK_REPORT_INSTRUCTION)
 
   // The catalog reader needs the service, and the service needs the reader;
   // the reader only runs after start(), so a late holder is enough.
@@ -677,6 +699,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     modelInfo: () => resolveModelInfoReader(ctx),
     legacyAgentTeams,
     reportTool: () => toolsRegistered,
+    workReportInstruction,
     timers: resolveHostTimers(ctx),
     commandDispatcher: {
       async execute(sessionId, line, signal) {

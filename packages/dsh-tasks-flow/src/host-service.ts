@@ -452,6 +452,12 @@ export class TasksFlowHostService {
      */
     reportTool?: () => boolean
     /**
+     * The work-report instruction in use, as the operator wrote it in the
+     * board's configuration. Read at launch, so an edit reaches the runs that
+     * start after it; blank means the built-in wording.
+     */
+    workReportInstruction?: () => string
+    /**
      * Logging seat the extension registry writes to. Absent keeps the process
      * console, which is what a deployment without an opinion wants; a
      * deployment (or a test) that collects the board's own warnings and errors
@@ -472,6 +478,7 @@ export class TasksFlowHostService {
       llm: options.modelInfo,
       ...(options.legacyAgentTeams === undefined ? {} : { legacyAgentTeams: options.legacyAgentTeams }),
       ...(options.reportTool === undefined ? {} : { reportTool: options.reportTool }),
+      ...(options.workReportInstruction === undefined ? {} : { workReportInstruction: options.workReportInstruction }),
     })
     this.workspaceRegistry = options.workspaceRegistry
     this.timers = options.timers ?? PROCESS_TIMERS

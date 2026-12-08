@@ -13,6 +13,7 @@ import type { TasksFlowExtensionDispatch } from '../core/extension.ts'
 import type { ExecutionPresetOption } from '../core/controller.ts'
 import { TASK_PERMISSIONS } from '../core/tasks.ts'
 import { parseModelRoute } from '../core/model-catalog.ts'
+import { DEFAULT_WORK_REPORT_INSTRUCTION } from '../core/work-report.ts'
 import { isSubtaskDepthChoice } from '../core/subtask.ts'
 import { SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from '../core/poll-cadence.ts'
 import { RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from '../core/launch-width.ts'
@@ -116,6 +117,28 @@ function spendBudgetField(): FieldSpec {
 }
 
 /**
+ * The work-report instruction field: the text every card run ends with, as the
+ * operator wrote it.
+ *
+ * The field is prefilled with the board's own wording when the configuration
+ * document carries none, so the operator edits the instruction that is in use
+ * rather than a blank box: the stored value wins when there is one, and the
+ * built-in wording stands in for a document that has none.
+ * @returns the field spec.
+ */
+function workReportInstructionField(): FieldSpec {
+  return {
+    field: 'workReportInstruction',
+    entry: 'type',
+    format: value => typeof value === 'string' && value.trim() !== '' ? value : DEFAULT_WORK_REPORT_INSTRUCTION,
+    parse: (text) => {
+      const trimmed = text.trim()
+      return trimmed === '' ? { kind: 'clear' } : { kind: 'set', value: trimmed }
+    },
+  }
+}
+
+/**
  * The model-route field: blank inherits the host model catalog default, and a
  * non-blank draft must be a qualified provider/model route. An unparseable
  * draft blocks the save instead of storing a route nothing can resolve.
@@ -177,6 +200,11 @@ export interface TasksFlowSettings {
    * card's final model IS that configured route, and is inert without one.
    */
   cardDefaultReasoningEffort?: string
+  /**
+   * The work-report instruction every card run ends with. Blank means the
+   * board's own wording; a value of the operator's replaces it.
+   */
+  workReportInstruction?: string
 }
 
 /** What the tasks-flow card renders. */
@@ -205,6 +233,8 @@ export interface TasksFlowSettingsCardState extends CardShell {
   cardDefaultModel: CardFieldState
   /** New-card default reasoning level. */
   cardDefaultReasoningEffort: CardFieldState
+  /** The work-report instruction every card run ends with. */
+  workReportInstruction: CardFieldState
   /**
    * The deployment's agent-preset roster, published by the runtime read the
    * plugin wires; undefined until it answers, which leaves the default-preset
@@ -273,6 +303,10 @@ export class TasksFlowSettingsCardController {
       choiceField('cardDefaultPermission', TASK_PERMISSIONS),
       modelRouteField('cardDefaultModel'),
       textField('cardDefaultReasoningEffort', 'pick'),
+      // The work-report instruction: the operator edits the text every card run
+      // ends with. The field shows the instruction in use — the operator's own
+      // wording, or the board's when the document carries none.
+      workReportInstructionField(),
     ])
     this.store = this.form.bind(() => this.projection())
   }
@@ -292,6 +326,7 @@ export class TasksFlowSettingsCardController {
       cardDefaultPermission: this.form.field('cardDefaultPermission'),
       cardDefaultModel: this.form.field('cardDefaultModel'),
       cardDefaultReasoningEffort: this.form.field('cardDefaultReasoningEffort'),
+      workReportInstruction: this.form.field('workReportInstruction'),
       ...(this.presets === undefined ? {} : { presets: this.presets }),
     }
   }

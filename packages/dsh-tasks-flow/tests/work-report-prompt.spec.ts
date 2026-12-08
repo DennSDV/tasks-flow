@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Workspace } from '@deepseek-ai/dsh-workspace/types'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
-import { WORK_REPORT_PARTS, workReportSection } from '../src/core/work-report.ts'
+import { DEFAULT_WORK_REPORT_INSTRUCTION, WORK_REPORT_CARD_ID_TOKEN, WORK_REPORT_PARTS, workReportSection } from '../src/core/work-report.ts'
 import { HostExecutionRunner, promptText } from '../src/host-runner.ts'
 
 const NOW = new Date(2026, 7, 16, 10, 0, 30).getTime()
@@ -135,5 +135,46 @@ describe('the work report of a card run', () => {
     const text = promptText(card())
     // Then the prompt is the card body alone, as it was before the report existed
     expect(text).toBe('do the work')
+  })
+
+  it('operator who wrote an instruction sees it in the prompt, with the card id filled in', async () => {
+    // Given a board whose report tool is registered and whose operator wrote
+    // an instruction of their own
+    const { gateway, prompts } = recordingGateway()
+    const runner = new HostExecutionRunner(gateway, undefined, workspaceRegistry(), undefined, undefined, {
+      reportTool: () => true,
+      workReportInstruction: () => `Report the work on card ${WORK_REPORT_CARD_ID_TOKEN} in two lines.`,
+    })
+    // When the card runs
+    await runner.launch(card(), {})
+    // Then the prompt carries the operator's own text, and the card's id takes
+    // the place of the token the text names
+    const text = String(prompts[0].content[0].text)
+    expect(text).toContain('Report the work on card task-a in two lines.')
+    expect(text).not.toContain(WORK_REPORT_CARD_ID_TOKEN)
+  })
+
+  it('operator who cleared the instruction sees the board wording in the prompt', async () => {
+    // Given a board whose operator cleared the instruction
+    const { gateway, prompts } = recordingGateway()
+    const runner = new HostExecutionRunner(gateway, undefined, workspaceRegistry(), undefined, undefined, {
+      reportTool: () => true,
+      workReportInstruction: () => '   ',
+    })
+    // When the card runs
+    await runner.launch(card(), {})
+    // Then the prompt carries the board's own wording, which is what a board
+    // nobody configured has always said
+    const text = String(prompts[0].content[0].text)
+    expect(text).toContain(DEFAULT_WORK_REPORT_INSTRUCTION.split('\n')[0]!)
+  })
+
+  it('operator reading the report section sees the card id in every place the instruction names it', () => {
+    // Given an instruction that names the card in two places
+    const target = { cardId: 'task-a', instruction: `On ${WORK_REPORT_CARD_ID_TOKEN} and on ${WORK_REPORT_CARD_ID_TOKEN}.` }
+    // When the section is composed
+    const text = workReportSection(target)
+    // Then both places carry the card's id
+    expect(text).toBe('On task-a and on task-a.')
   })
 })

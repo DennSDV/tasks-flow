@@ -18,6 +18,7 @@ import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
 import { ConfigurationModal } from '../src/client/board/ConfigurationModal.tsx'
 import { TasksFlowSettingsCardController } from '../src/client/TasksFlowSettingsCard.tsx'
 import type { TasksFlowConfigurationFace } from '../src/client/TasksFlowSettingsCard.tsx'
+import { DEFAULT_WORK_REPORT_INSTRUCTION } from '../src/core/work-report.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -160,6 +161,35 @@ describe('the board\'s configuration window', () => {
     expect(topics.some(text => text.includes(zh['settings.enabledTopic']))).toBe(true)
     expect(topics.some(text => text.includes(zh['settings.cardDefaultsTitle']))).toBe(true)
     expect(topics.some(text => text.includes(zh['settings.privacyTopic']))).toBe(true)
+  })
+
+  it('operator finds the work-report instruction in the window and edits it there', async () => {
+    // Given a board whose configuration document the Host serves
+    const { controller, writes, user } = configurationDocument()
+    const container = mount(<TasksFlow controller={fakeController()} configuration={controller.configuration()} />)
+    act(() => { configurationButton(container)?.click() })
+
+    // When the operator opens the work-report topic and reads the instruction
+    const dialog = container.querySelector('[role="dialog"][data-dsh-part="configuration"]')!
+    await act(async () => { topicRow(dialog, zh['settings.workReportTopic']).click() })
+    const area = dialog.querySelector('#settings-tasks-flow-work-report-instruction') as HTMLTextAreaElement | null
+    expect(area?.value).toBe(DEFAULT_WORK_REPORT_INSTRUCTION)
+
+    // And edits it
+    await act(async () => {
+      area!.focus()
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+      setter.call(area!, 'Say what you did, in one line.')
+      area!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    // Leaving the field writes the draft at once, as the shared card's typed
+    // fields do.
+    await act(async () => { area!.blur() })
+    await act(async () => { await Promise.resolve() })
+
+    // Then the window's edit goes into the Host's document, not into browser state
+    expect(writes.some(write => write.op === 'set' && write.path[0] === 'workReportInstruction')).toBe(true)
+    expect(user['workReportInstruction']).toBe('Say what you did, in one line.')
   })
 
   it('operator changing a switch in the window writes it into the Host configuration document', async () => {
