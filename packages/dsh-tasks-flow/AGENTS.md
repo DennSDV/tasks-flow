@@ -208,6 +208,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - Host 协议、账本、runner、scheduler 编排和 power 状态机放 `src/`；浏览器 transport 与 UI 放 `src/client/`；纯 cron、任务转换与子任务层级规则（`src/core/subtask.ts`）留 `src/core/`。
 - Host 功能只依赖官方 `@deepseek-ai/*` NPM SDK，不得导入 DSH 源码。`src/dsh-home.ts` 与 `src/loopback.ts` 是 `shared/host/` 经 `scripts/sync-shared.mjs` 生成的副本，禁止手改。
 - 变更账本、协议、runner、cron 或 power 时补对应单测；原生 helper 只在 `DSH_POWER_SMOKE=1` 且平台为 Windows/macOS/Linux 时运行 smoke，Linux 无可用 logind system bus 时显式跳过原生部分。
+- 跨看板的场景层放在 `tests/board-*.spec.ts` 与 `tests/isolation-guard.spec.ts`，共用 `tests/harness/` 的沙箱、假宿主与可控时钟：看板在沙箱里跑真实规则，宿主与时钟被替身挡住，工作环境永不落盘。契约见 [docs/testing.md](docs/testing.md)。
 
 ## 提交前检查
 
