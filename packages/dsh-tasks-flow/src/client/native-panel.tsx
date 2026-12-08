@@ -25,6 +25,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { TASKS_FLOW_PANEL_ID, type BoardController } from '../core/controller.ts'
 import { TasksFlow } from './board/TasksFlow.tsx'
 import { seatsFromRenderSlot, TasksFlowSeatsProvider, type SlotRenderBinding } from './seats.tsx'
+import type { TasksFlowConfigurationFace } from './TasksFlowSettingsCard.tsx'
 import { t } from './locales.ts'
 import css from './board.module.css'
 
@@ -75,16 +76,23 @@ export function TasksFlowPanelIcon({ size }: { size: number; active: boolean }):
  * @param props - the framework main-slot share plus this entry's injected face.
  * @returns the board page.
  */
-export function TasksFlowPanel({ controller, renderSlot }: {
+export function TasksFlowPanel({ controller, renderSlot, configuration }: {
   controller: BoardController
   /** Child-slot renderer the registration declares (detail, card decoration, new-card section). */
   renderSlot?: SlotRenderBinding
+  /**
+   * The board's configuration surface: the Host's own configuration document
+   * for this plugin. The board's configuration window edits exactly this
+   * document, so the window and the settings page's plugin card are two views
+   * of one configuration.
+   */
+  configuration?: TasksFlowConfigurationFace
 }): ReactNode {
   const seats = useMemo(() => seatsFromRenderSlot(renderSlot), [renderSlot])
   return (
     <div className={css.panel} data-dsh-tasks-flow-view="" data-dsh-plugin="tasks-flow">
       <TasksFlowSeatsProvider value={seats}>
-        <TasksFlow controller={controller} />
+        <TasksFlow controller={controller} configuration={configuration} />
       </TasksFlowSeatsProvider>
     </div>
   )
@@ -93,6 +101,8 @@ export function TasksFlowPanel({ controller, renderSlot }: {
 /** The injected face both registrations receive. */
 interface PanelFace {
   controller: BoardController
+  /** The board's configuration surface (the Host's configuration document). */
+  configuration: TasksFlowConfigurationFace
 }
 
 /**
@@ -104,9 +114,16 @@ interface PanelFace {
  * declares it leaves the board simply absent instead of failing boot.
  * @param ctx - client root context (services: slots).
  * @param controller - the board controller the page and the row drive.
+ * @param configuration - the board's configuration surface (the Host's
+ * configuration document for this plugin), handed to the page so its
+ * configuration window edits the very document the settings card edits.
  * @returns disposer releasing both registrations.
  */
-export function registerTasksFlowPanel(ctx: ClientContext, controller: BoardController): () => void {
+export function registerTasksFlowPanel(
+  ctx: ClientContext,
+  controller: BoardController,
+  configuration: TasksFlowConfigurationFace,
+): () => void {
   const slots = ctx.slots as {
     inject(key: string, callback: () => () => void): () => void
     register(options: Record<string, unknown>, component: unknown): () => void
@@ -132,7 +149,7 @@ export function registerTasksFlowPanel(ctx: ClientContext, controller: BoardCont
       'tasks-flow.card.decoration': { kind: 'list', scope: 'root' },
       'tasks-flow.compose.section': { kind: 'list', scope: 'root' },
     },
-    inject: (): PanelFace => ({ controller }),
+    inject: (): PanelFace => ({ controller, configuration }),
   }, TasksFlowPanel as never)))
 
   return () => {

@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { registerTasksFlowPanel } from '../src/client/native-panel.tsx'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
+import type { TasksFlowConfigurationFace } from '../src/client/TasksFlowSettingsCard.tsx'
 
 /** A controller whose open state the registration reads; no panel face needed here. */
 function fakeController(open = false): BoardController {
@@ -21,6 +22,19 @@ function fakeController(open = false): BoardController {
     getSnapshot: (): Partial<ControllerSnapshot> => ({ boardOpen: open }),
     subscribe: () => () => {},
   } as unknown as BoardController
+}
+
+/**
+ * The board's configuration surface: the Host's configuration document for this
+ * plugin. The registration hands it to the board page, so the board's
+ * configuration window edits the very document the settings card edits.
+ */
+function fakeConfiguration(): TasksFlowConfigurationFace {
+  return {
+    getSnapshot: () => ({ available: true, exposed: true, writable: true }),
+    subscribe: () => () => {},
+    actions: { edit: () => {}, resetField: () => {}, save: () => {}, discard: () => {} },
+  } as unknown as TasksFlowConfigurationFace
 }
 
 /**
@@ -74,7 +88,7 @@ describe('tasks-flow registrations against the real slot core', () => {
     declare()
 
     // When the board registers its panel
-    const dispose = registerTasksFlowPanel(ctx, fakeController())
+    const dispose = registerTasksFlowPanel(ctx, fakeController(), fakeConfiguration())
 
     // Then the registry holds one keyed main entry and one list row entry
     const main = core.entries('main')
@@ -95,7 +109,7 @@ describe('tasks-flow registrations against the real slot core', () => {
     // Given a registered board whose row carries a function label
     const { ctx, core, declare } = realCoreContext()
     declare()
-    const dispose = registerTasksFlowPanel(ctx, fakeController())
+    const dispose = registerTasksFlowPanel(ctx, fakeController(), fakeConfiguration())
 
     // When the shell resolves the row label
     const label = core.entries('sidebar.panellist')[0]!.options.label
@@ -115,7 +129,7 @@ describe('tasks-flow registrations against the real slot core', () => {
     // Given the genuine slot registry with the board's panel registration in it
     const { ctx, core, declare } = realCoreContext()
     declare()
-    registerTasksFlowPanel(ctx, fakeController())
+    registerTasksFlowPanel(ctx, fakeController(), fakeConfiguration())
 
     // When a provider registers its own new-card section, which the core only
     // admits while the board's entry declares that child seat
@@ -136,11 +150,11 @@ describe('tasks-flow registrations against the real slot core', () => {
     // Given a registered board
     const { ctx, declare } = realCoreContext()
     declare()
-    registerTasksFlowPanel(ctx, fakeController())
+    registerTasksFlowPanel(ctx, fakeController(), fakeConfiguration())
 
     // When a second registration claims the same panel seats
     // Then the registry refuses it rather than silently shadowing the first,
     // which is why the id/key pair must stay stable across a bundle rebuild
-    expect(() => registerTasksFlowPanel(ctx, fakeController())).toThrow(/already has an entry/)
+    expect(() => registerTasksFlowPanel(ctx, fakeController(), fakeConfiguration())).toThrow(/already has an entry/)
   })
 })

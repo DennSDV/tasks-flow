@@ -19,6 +19,27 @@ export const SUBTASK_DEPTH_MAX = 3
 export const DEFAULT_SUBTASK_DEPTH = 1
 
 /**
+ * The depth choices the configuration surfaces offer, derived from the
+ * supported range so the pickers cannot drift from the gate.
+ */
+export const SUBTASK_DEPTH_CHOICES: readonly string[] = Array.from(
+  { length: SUBTASK_DEPTH_MAX - SUBTASK_DEPTH_MIN + 1 },
+  (_, index) => String(SUBTASK_DEPTH_MIN + index),
+)
+
+/** The same choices as a set, for the membership test a field spec runs. */
+const SUBTASK_DEPTH_CHOICE_SET: ReadonlySet<string> = new Set(SUBTASK_DEPTH_CHOICES)
+
+/**
+ * Whether a typed value names one of the supported depths.
+ * @param value - the raw typed text.
+ * @returns true when the value is a supported depth.
+ */
+export function isSubtaskDepthChoice(value: string): boolean {
+  return SUBTASK_DEPTH_CHOICE_SET.has(value)
+}
+
+/**
  * Clamp a configured depth into the supported range. Anything unusable
  * (absent, non-numeric, not finite) falls back to the default, so a bad
  * configuration narrows the tree instead of lifting the guard.

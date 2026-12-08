@@ -425,7 +425,7 @@ export function apply(ctx: ClientContext): void {
     // panel selection is reconciled back into the controller so the board's own
     // view state follows the user clicking another panel row.
     try {
-      disposers.push(registerTasksFlowPanel(ctx, controller))
+      disposers.push(registerTasksFlowPanel(ctx, controller, settingsCard.configuration()))
       const layoutFace = ctx.get('layout') as { panelInfo?: { subscribe(listener: () => void): () => void; getSnapshot(): { activePanelId: unknown } } } | undefined
       if (layoutFace?.panelInfo !== undefined) {
         const sync = (): void => {

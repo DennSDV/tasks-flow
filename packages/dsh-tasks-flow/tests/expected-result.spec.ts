@@ -38,8 +38,10 @@ describe('the card expected result on the wire', () => {
     // When the wire gate reads the action
     // Then the action is accepted with the field intact
     expect(accepted?.action.kind).toBe('create')
-    expect((accepted?.action as { input: { expectedResult?: string } }).input.expectedResult)
-      .toBe('The page renders the accent color')
+    const createInput = accepted === undefined
+      ? undefined
+      : (accepted.action as { input: { expectedResult?: string } }).input
+    expect(createInput?.expectedResult).toBe('The page renders the accent color')
 
     // And a non-string value is refused rather than repaired on the way in
     expect(parseActionEnvelope({
@@ -58,7 +60,10 @@ describe('the card expected result on the wire', () => {
     // When the wire gate reads the patch
     // Then the patch is accepted with the field intact
     expect(accepted?.action.kind).toBe('update')
-    expect((accepted?.action as { patch: { expectedResult?: string } }).patch.expectedResult).toBe('A green button')
+    const updatePatch = accepted === undefined
+      ? undefined
+      : (accepted.action as { patch: { expectedResult?: string } }).patch
+    expect(updatePatch?.expectedResult).toBe('A green button')
 
     // And a non-string value is refused
     expect(parseActionEnvelope({

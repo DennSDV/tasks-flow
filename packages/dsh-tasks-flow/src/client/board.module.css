@@ -900,6 +900,21 @@
   font-weight: 700;
 }
 
+/* The board's configuration window: the shared modal surface, widened so a
+   settings row's label and its control sit side by side, with one line of
+   copy telling the reader that a change is written to the Host's
+   configuration document as soon as it is made. */
+.configModal {
+  width: min(680px, calc(100vw - 48px));
+}
+
+.configHint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .confirmMessage {
   margin: 0;
   font-size: 13px;

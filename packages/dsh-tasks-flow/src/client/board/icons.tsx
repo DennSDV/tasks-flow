@@ -87,3 +87,20 @@ export function IconClock(props: BoardIconProps): ReactElement {
     </Glyph>
   )
 }
+
+/**
+ * Open the board's configuration window.
+ *
+ * The sliders metaphor, not a gear: the window holds the board's own options
+ * (switches, numbers, a pick), so sliders say "these are adjustable" where a
+ * gear would say "this is the application's settings".
+ */
+export function IconSliders(props: BoardIconProps): ReactElement {
+  return (
+    <Glyph {...props}>
+      <path d="M2.8 5h4.4M9.6 5h3.6M2.8 11h2.6M7.8 11h5.4" />
+      <circle cx="8.4" cy="5" r="1.5" />
+      <circle cx="6.6" cy="11" r="1.5" />
+    </Glyph>
+  )
+}

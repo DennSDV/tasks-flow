@@ -126,6 +126,8 @@ dsh plugin --profile web add link:<absolute path to>/packages/dsh-tasks-flow
 
 This plugin's settings card groups its options into collapsible sections — Basics, New-card defaults, Privacy and telemetry, and the section a provider extension contributes. Every section starts collapsed. A change takes effect as it is made: a pick is written at once, and a typed value once typing pauses, on Enter, or when the field is left; Escape puts the stored value back.
 
+The same options are reachable from the board itself: the board header carries a configuration button that opens a modal over the board with the plugin's own sections. The window and the settings card are two views of ONE document — the Host's `tasks-flow` configuration namespace — so a value changed in one is the value the other shows. The section a provider extension contributes stays in the settings page, because the provider seat exists only there. The browser's local storage keeps view state only (the one-time import document, the import markers, the source-group folds, the compact-column flag); the configuration itself lives in the Host's document, shared by every client of this plugin and surviving a restart.
+
 | Key | Default | Behavior |
 | --- | --- | --- |
 | `enabled` | `true` | Enables the Host service and browser board. |

@@ -8,11 +8,13 @@ import { selectedTaskOf, type BoardController } from '../../core/controller.ts'
 import { COLUMNS, MANUAL_STATUSES, canMoveTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
-import { IconChevronLeft, IconCompactRows, IconExpandRows, IconPlus } from './icons.tsx'
+import { IconChevronLeft, IconCompactRows, IconExpandRows, IconPlus, IconSliders } from './icons.tsx'
 import { NewTaskModal } from './NewTaskModal.tsx'
 import { usePresence } from './overlay.tsx'
 import { STATUS_KEY } from './status-key.ts'
 import { TagManagerModal } from './TagManagerModal.tsx'
+import { ConfigurationModal } from './ConfigurationModal.tsx'
+import type { TasksFlowConfigurationFace } from '../TasksFlowSettingsCard.tsx'
 import { cardTimeline, groupByRecency, readCompactColumns, RECENCY_KEY, writeCompactColumns, type RecencyGroup } from './card-view.ts'
 import { TaskCard } from './TaskCard.tsx'
 import { TaskDetail } from './TaskDetail.tsx'
@@ -124,8 +126,20 @@ export const COLUMN_FOLD_THRESHOLD = 30
 /** Column key of the archive view in the fold-open set. */
 const ARCHIVE_COLUMN = 'archived'
 
-/** Board component; subscribes to the controller snapshot. */
-export function TasksFlow({ controller }: { controller: BoardController }) {
+/**
+ * Board component; subscribes to the controller snapshot.
+ *
+ * The configuration surface is optional: a deployment that serves no
+ * configuration document (no settings surface) mounts the board without the
+ * configuration button, because a button that opens nothing is worse than no
+ * button.
+ * @param props - the board controller and the board's configuration surface.
+ * @returns the board.
+ */
+export function TasksFlow({ controller, configuration }: {
+  controller: BoardController
+  configuration?: TasksFlowConfigurationFace
+}) {
   const [snapshot, setSnapshot] = useState(controller.getSnapshot())
   useEffect(
     () => controller.subscribe(() => setSnapshot(controller.getSnapshot())),
@@ -147,6 +161,9 @@ export function TasksFlow({ controller }: { controller: BoardController }) {
   const [unfolded, setUnfolded] = useState<string[]>([])
   const [showNew, setShowNew] = useState(false)
   const [showTagManager, setShowTagManager] = useState(false)
+  // The board's configuration window: a modal over the board that edits the
+  // Host's configuration document for this plugin.
+  const [showConfiguration, setShowConfiguration] = useState(false)
   // Project partition (#1536): '' means "all projects". A selected project
   // narrows the board and becomes the new-task form's default workspace.
   const [projectId, setProjectId] = useState('')
@@ -167,6 +184,7 @@ export function TasksFlow({ controller }: { controller: BoardController }) {
   const detailTask = selected ?? lastDetail.current
   const newTaskPresence = usePresence(showNew)
   const tagManagerPresence = usePresence(showTagManager)
+  const configurationPresence = usePresence(showConfiguration)
   // Every label in use across the ledger (board and archive alike), so the
   // filter never loses an option just because its task was archived.
   const knownTags = collectKnownTags(snapshot.tasks)
@@ -410,6 +428,23 @@ export function TasksFlow({ controller }: { controller: BoardController }) {
               ? t('board.backToBoard')
               : t('board.archiveView', { count: String(snapshot.tasks.filter(task => task.archivedAt !== undefined).length) })}
           </button>
+          {/* The configuration window. It sits right before the primary
+              action, so the board's own settings never read as another
+              filter and the create action stays the loudest control in the
+              row. */}
+          {configuration !== undefined && (
+            <button
+              type="button"
+              className={css.ghostButton}
+              data-dsh-part="configuration"
+              title={t('board.configurationHint')}
+              aria-label={t('board.configuration')}
+              onClick={() => { setShowConfiguration(true) }}
+            >
+              <IconSliders size={15} />
+              <span>{t('board.configuration')}</span>
+            </button>
+          )}
           <button
             type="button"
             className={css.primaryButton}
@@ -588,6 +623,13 @@ export function TasksFlow({ controller }: { controller: BoardController }) {
           controller={controller}
           onClose={() => { setShowTagManager(false) }}
           phase={tagManagerPresence.phase}
+        />
+      )}
+      {configuration !== undefined && configurationPresence.mounted && (
+        <ConfigurationModal
+          configuration={configuration}
+          onClose={() => { setShowConfiguration(false) }}
+          phase={configurationPresence.phase}
         />
       )}
     </div>

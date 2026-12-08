@@ -11,6 +11,11 @@ export const zh = {
   'board.title': '任务流',
   'board.close': '返回会话',
   'board.new': '新建任务',
+  'board.configuration': '配置',
+  'board.configurationHint': '打开看板配置窗口',
+  'config.title': '看板配置',
+  'config.hint': '这里的每一项都写在宿主为任务流插件保存的配置文档里，保存后立即生效；设置页里的插件卡片与这扇窗口是同一份配置。',
+  'config.close': '关闭',
   'board.search': '筛选任务…',
   'board.empty': '这个状态还没有任务',
   'board.filterAll': '全部',
@@ -428,6 +433,11 @@ export const en: Record<keyof typeof zh, string> = {
   'board.title': 'Tasks Flow',
   'board.close': 'Back to chat',
   'board.new': 'New Task',
+  'board.configuration': 'Configuration',
+  'board.configurationHint': 'Open the board configuration window',
+  'config.title': 'Board configuration',
+  'config.hint': 'Every item here is written to the configuration document the Host keeps for the Tasks Flow plugin and takes effect at once; the plugin card in the settings page and this window are the same configuration.',
+  'config.close': 'Close',
   'board.search': 'Filter tasks…',
   'board.empty': 'No tasks in this column',
   'board.filterAll': 'All',
@@ -861,20 +871,20 @@ export function dictionary(): Record<TasksFlowKey, string> {
  * language switch; the document-language pick above stays only as the
  * unwired fallback (locale service absent, module-scope early callers).
  */
-let runtimeT: ((key: TasksFlowKey, params?: Record<string, string>) => string) | undefined
+let runtimeT: ((key: TasksFlowKey, params?: Record<string, string | number>) => string) | undefined
 
 /** Wire the SDK translate seat; pass undefined to restore the document-language pick. */
-export function setRuntimeTranslate(t: ((key: TasksFlowKey, params?: Record<string, string>) => string) | undefined): void {
+export function setRuntimeTranslate(t: ((key: TasksFlowKey, params?: Record<string, string | number>) => string) | undefined): void {
   runtimeT = t
 }
 
 /** Translate a key with optional {name} template params. */
-export function t(key: TasksFlowKey, params?: Record<string, string>): string {
+export function t(key: TasksFlowKey, params?: Record<string, string | number>): string {
   if (runtimeT !== undefined) return runtimeT(key, params)
   let text: string = dictionary()[key]
   if (params !== undefined) {
     for (const [name, value] of Object.entries(params)) {
-      text = text.replaceAll(`{${name}}`, value)
+      text = text.replaceAll(`{${name}}`, String(value))
     }
   }
   return text

@@ -8,26 +8,17 @@ import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@d
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
 import { useEffect, useState } from 'react'
-import type { TasksFlowModelCatalog, TasksFlowPowerSnapshot } from '../protocol.ts'
-import { TASKS_FLOW_API_PREFIX } from '../protocol.ts'
+import type { TasksFlowPowerSnapshot } from '../protocol.ts'
 import type { TasksFlowExtensionDispatch } from '../core/extension.ts'
 import type { ExecutionPresetOption } from '../core/controller.ts'
 import { TASK_PERMISSIONS } from '../core/tasks.ts'
-import { parseModelRoute, type ModelCatalogView } from '../core/model-catalog.ts'
-import { CardDefaultPresetField } from './CardDefaultPresetField.tsx'
-import { PluginSettingsCard, BooleanField, ChoiceField, ValueField } from './PluginSettingsCard.tsx'
-import { TasksFlowTelemetryToggle } from './TelemetryToggle.tsx'
-import {
-  modelChoiceRows,
-  modelOptionsFromCatalog,
-  reasoningEffortsFor,
-  reasoningHintKey,
-  reasoningPickerEnabled,
-  reconcileReasoningEffort,
-} from './board/model-options.ts'
-import { SUBTASK_DEPTH_MAX, SUBTASK_DEPTH_MIN } from '../core/subtask.ts'
+import { parseModelRoute } from '../core/model-catalog.ts'
+import { isSubtaskDepthChoice } from '../core/subtask.ts'
 import { SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from '../core/poll-cadence.ts'
 import { RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from '../core/launch-width.ts'
+import { PluginSettingsCard } from './PluginSettingsCard.tsx'
+import { TasksFlowSettingsBody } from './TasksFlowSettingsBody.tsx'
+import { CLIENT_API_PREFIX, useTasksFlowModelCatalog } from './settings-model-catalog.ts'
 import {
   CardForm,
   booleanField,
@@ -38,21 +29,7 @@ import {
   type FieldSpec,
   type FieldState as CardFieldState,
 } from './settings-form.ts'
-import type { TasksFlowKey } from './locales.ts'
 import settingsCss from './board-settings.module.css'
-
-/**
- * The board's own routes, DOCUMENT-RELATIVE (the page is served with
- * `<base href="./">`). Derived from the shared prefix so the host half and this
- * card cannot drift onto different paths.
- */
-const CLIENT_API_PREFIX = TASKS_FLOW_API_PREFIX.slice(1)
-
-/** The depth choices the card offers, derived from the supported range. */
-const SUBTASK_DEPTH_CHOICES: readonly string[] = Array.from(
-  { length: SUBTASK_DEPTH_MAX - SUBTASK_DEPTH_MIN + 1 },
-  (_, index) => String(SUBTASK_DEPTH_MIN + index),
-)
 
 /**
  * The roster-poll cadence field: a whole number of seconds inside the
@@ -91,7 +68,7 @@ function subtaskDepthField(): FieldSpec {
     parse: (text) => {
       const trimmed = text.trim()
       if (trimmed === '') return { kind: 'clear' }
-      return SUBTASK_DEPTH_CHOICES.includes(trimmed) ? { kind: 'set', value: Number(trimmed) } : undefined
+      return isSubtaskDepthChoice(trimmed) ? { kind: 'set', value: Number(trimmed) } : undefined
     },
   }
 }
@@ -253,6 +230,24 @@ export interface TasksFlowSettingsCardFace extends CardActions {
   dispatch: TasksFlowExtensionDispatch
 }
 
+/**
+ * The board's configuration surface: the live state of the `tasks-flow`
+ * settings document and the actions that write it.
+ *
+ * The document is the Host's own configuration document for this plugin
+ * (the profile entry's settings namespace), so the configuration window and
+ * the settings page's plugin card read and write ONE document. A value
+ * changed in one surface is the value the other one shows.
+ */
+export interface TasksFlowConfigurationFace {
+  /** Read the live state of the configuration document. */
+  getSnapshot(): TasksFlowSettingsCardState
+  /** Subscribe to state changes. */
+  subscribe(listener: () => void): () => void
+  /** The write actions of the configuration document. */
+  actions: CardActions
+}
+
 /** Bridges the `tasks-flow` settings form onto the card's staged form. */
 export class TasksFlowSettingsCardController {
   private readonly form: CardForm<TasksFlowSettings>
@@ -324,6 +319,23 @@ export class TasksFlowSettingsCardController {
   }
 
   /**
+   * The board's configuration surface, shared by the settings page's plugin
+   * card and the board's own configuration window.
+   *
+   * Both surfaces read THIS document, so they cannot drift apart: the
+   * configuration window is a second view of the board's configuration, not a
+   * second copy of it.
+   * @returns the configuration state and its write actions.
+   */
+  configuration(): TasksFlowConfigurationFace {
+    return {
+      getSnapshot: () => this.store.getSnapshot(),
+      subscribe: (listener: () => void) => this.store.subscribe(listener),
+      actions: this.form.actions(),
+    }
+  }
+
+  /**
    * Release the card's form subscription and bound stores; the slot
    * disposer calls this on teardown.
    */
@@ -358,20 +370,13 @@ function BoardMark() {
 export function TasksFlowSettingsCard(props: TasksFlowSettingsCardProps) {
   const { t, renderSlot, dispatch } = props
   const state = props.useTasksFlowSettingsCard((snapshot: TasksFlowSettingsCardState) => snapshot)
-  const disabled = !state.writable
   const [power, setPower] = useState<TasksFlowPowerSnapshot | undefined>()
-  const [modelCatalog, setModelCatalog] = useState<TasksFlowModelCatalog | undefined>()
+  const modelCatalog = useTasksFlowModelCatalog()
   useEffect(() => {
     // The SSE channel already carries power on every real change and pushes
     // one frame on subscribe; polling the full /state snapshot every 5 s
     // re-cloned and re-serialized the whole ledger server-side for one field.
     let live = true
-    void fetch(`${CLIENT_API_PREFIX}/model-catalog`)
-      .then(r => r.ok ? r.json() : undefined)
-      .then((data: TasksFlowModelCatalog | undefined) => {
-        if (data?.catalog && live) setModelCatalog(data)
-      })
-      .catch(() => {})
     const events = new EventSource(`${CLIENT_API_PREFIX}/events`)
     events.onmessage = (message: MessageEvent<string>): void => {
       try {
@@ -383,43 +388,6 @@ export function TasksFlowSettingsCard(props: TasksFlowSettingsCardProps) {
     }
     return () => { live = false; events.close() }
   }, [])
-  const catalog: ModelCatalogView = modelCatalog?.catalog ?? { groups: [] }
-  const fieldProps = {
-    overriddenLabel: t('settings.overridden'),
-    resetLabel: t('settings.reset'),
-    invalidLabel: t('settings.invalidNumber'),
-    disabled,
-  }
-  // The new-card-defaults topic reads the SAME catalog the create dialog reads (session/modelCatalog, served here through the
-  // model-catalog payload), normalized once into the roster the reasoning
-  // helpers below consume, so the default level can only offer levels the
-  // chosen default model really declares.
-  const defaultModels = modelOptionsFromCatalog(catalog)
-  const defaultModel = state.cardDefaultModel.text
-  const defaultEffortChoices = reasoningEffortsFor(defaultModels, defaultModel)
-    .map(effort => ({ value: effort, label: effort }))
-  /**
-   * Drop a staged default level the newly picked default model cannot honour,
-   * exactly as the create dialog's own model picker does (one shared rule):
-   * the level belongs to the route it was chosen for.
-   */
-  const dropUnhonouredEffort = (nextModel: string): void => {
-    const current = state.cardDefaultReasoningEffort.text
-    const kept = reconcileReasoningEffort(defaultModels, nextModel, current)
-    if (kept !== current) props.edit('cardDefaultReasoningEffort', kept)
-  }
-  // Chrome state of the nested disclosure cards below: they stage into this
-  // card's form and are written by its one save, so they carry no footer and no
-  // unsaved pill of their own (the outer header owns the pill).
-  const nestedShell: CardShell = {
-    available: true,
-    exposed: true,
-    writable: state.writable,
-    dirty: false,
-    invalid: state.invalid,
-    saving: state.saving,
-    failed: false,
-  }
   return (
     <PluginSettingsCard
       t={t}
@@ -433,230 +401,21 @@ export function TasksFlowSettingsCard(props: TasksFlowSettingsCardProps) {
       onSave={props.save}
       onDiscard={props.discard}
     >
-      {/* The board's own settings are nested disclosure cards, so an expanded
+      {/* The board's own options are nested disclosure cards, so an expanded
           card reads as a short topic list: the board and its runtime behavior,
-          and whatever a provider contributes (a provider
-          extension registers into the seat rendered last). Every one
-          of them starts collapsed and shares this card's single save. */}
-      <ul className={settingsCss.nestedCards}>
-        <PluginSettingsCard
-          t={t}
-          density="nested"
-          titleKey="settings.enabledTopic"
-          descriptionKey="settings.enabledCardHint"
-          defaultOpen={false}
-          hideFooter
-          state={nestedShell}
-          onSave={props.save}
-          onDiscard={props.discard}
-        >
-          <BooleanField
-            id="settings-tasks-flow-enabled"
-            label={t('settings.enabled')}
-            hint={t('settings.enabledHintBrief')}
-            hintTitle={t('settings.enabledHint')}
-            inheritLabel={t('settings.inherit')}
-            onLabel={t('settings.on')}
-            offLabel={t('settings.off')}
-            {...fieldProps}
-            {...state.enabled}
-            onEdit={(text) => { props.edit('enabled', text) }}
-            onReset={() => { props.resetField('enabled') }}
-          />
-          <BooleanField
-            id="settings-tasks-flow-announce"
-            label={t('settings.announceToAgent')}
-            hint={t('settings.announceToAgentHintBrief')}
-            hintTitle={t('settings.announceToAgentHint')}
-            inheritLabel={t('settings.inherit')}
-            onLabel={t('settings.on')}
-            offLabel={t('settings.off')}
-            {...fieldProps}
-            {...state.announceToAgent}
-            onEdit={(text) => { props.edit('announceToAgent', text) }}
-            onReset={() => { props.resetField('announceToAgent') }}
-          />
-          <BooleanField
-            id="settings-tasks-flow-prevent-idle-sleep"
-            label={t('settings.preventIdleSleep')}
-            hint={t('settings.preventIdleSleepHintBrief')}
-            hintTitle={t('settings.preventIdleSleepHint')}
-            inheritLabel={t('settings.inherit')}
-            onLabel={t('settings.on')}
-            offLabel={t('settings.off')}
-            {...fieldProps}
-            {...state.preventIdleSleep}
-            onEdit={(text) => { props.edit('preventIdleSleep', text) }}
-            onReset={() => { props.resetField('preventIdleSleep') }}
-          />
-          <BooleanField
-            id="settings-tasks-flow-trust-forwarded-proxy"
-            label={t('settings.trustForwardedProxy')}
-            hint={t('settings.trustForwardedProxyHintBrief')}
-            hintTitle={t('settings.trustForwardedProxyHint')}
-            inheritLabel={t('settings.inherit')}
-            onLabel={t('settings.on')}
-            offLabel={t('settings.off')}
-            {...fieldProps}
-            {...state.trustForwardedProxy}
-            onEdit={(text) => { props.edit('trustForwardedProxy', text) }}
-            onReset={() => { props.resetField('trustForwardedProxy') }}
-          />
-          <ValueField
-            id="settings-tasks-flow-session-poll"
-            label={t('settings.sessionPollSeconds')}
-            hint={t('settings.sessionPollSecondsHintBrief')}
-            hintTitle={t('settings.sessionPollSecondsHint')}
-            numeric
-            range={{ min: SESSION_POLL_MIN_SECONDS, max: SESSION_POLL_MAX_SECONDS, step: 1 }}
-            {...fieldProps}
-            {...state.sessionPollSeconds}
-            onEdit={(text) => { props.edit('sessionPollSeconds', text) }}
-            onReset={() => { props.resetField('sessionPollSeconds') }}
-          />
-          <ChoiceField
-            id="settings-tasks-flow-subtask-depth"
-            label={t('settings.maxSubtaskDepth')}
-            hint={t('settings.maxSubtaskDepthHintBrief')}
-            hintTitle={t('settings.maxSubtaskDepthHint')}
-            inheritLabel={t('settings.inherit')}
-            choices={SUBTASK_DEPTH_CHOICES.map(value => ({
-              value,
-              label: t('settings.maxSubtaskDepthOption', { depth: value }),
-            }))}
-            {...fieldProps}
-            {...state.maxSubtaskDepth}
-            onEdit={(text) => { props.edit('maxSubtaskDepth', text) }}
-            onReset={() => { props.resetField('maxSubtaskDepth') }}
-          />
-          <ValueField
-            id="settings-tasks-flow-run-launch-width"
-            label={t('settings.runLaunchWidth')}
-            hint={t('settings.runLaunchWidthHintBrief')}
-            hintTitle={t('settings.runLaunchWidthHint')}
-            numeric
-            range={{ min: RUN_LAUNCH_WIDTH_MIN, max: RUN_LAUNCH_WIDTH_MAX, step: 1 }}
-            {...fieldProps}
-            {...state.runLaunchWidth}
-            onEdit={(text) => { props.edit('runLaunchWidth', text) }}
-            onReset={() => { props.resetField('runLaunchWidth') }}
-          />
-          <ValueField
-            id="settings-tasks-flow-spend-budget"
-            label={t('settings.spendBudgetTokens')}
-            hint={t('settings.spendBudgetTokensHintBrief')}
-            hintTitle={t('settings.spendBudgetTokensHint')}
-            numeric
-            {...fieldProps}
-            {...state.spendBudgetTokens}
-            onEdit={(text) => { props.edit('spendBudgetTokens', text) }}
-            onReset={() => { props.resetField('spendBudgetTokens') }}
-          />
-        </PluginSettingsCard>
-
-        {/* New-card defaults: what the create dialog opens with, and what the
-            Host create path fills an omitted target from when the caller opts
-            in. Every field's blank choice is a real value — "apply no default"
-            — so a deployment that configures none of them creates cards
-            exactly as it did before this topic existed. */}
-        <PluginSettingsCard
-          t={t}
-          density="nested"
-          titleKey="settings.cardDefaultsTitle"
-          descriptionKey="settings.cardDefaultsCardBrief"
-          descriptionTitleKey="settings.cardDefaultsCardHint"
-          defaultOpen={false}
-          hideFooter
-          state={nestedShell}
-          onSave={props.save}
-          onDiscard={props.discard}
-        >
-          <CardDefaultPresetField
-            id="settings-tasks-flow-card-default-mode"
-            label={t('new.agentPreset')}
-            hint={t('settings.cardDefaultModeHintBrief')}
-            hintTitle={t('settings.cardDefaultModeHint')}
-            presets={state.presets}
-            {...fieldProps}
-            {...state.cardDefaultMode}
-            onEdit={(text) => { props.edit('cardDefaultMode', text) }}
-            onReset={() => { props.resetField('cardDefaultMode') }}
-          />
-          <ChoiceField
-            id="settings-tasks-flow-card-default-permission"
-            label={t('new.permission')}
-            hint={t('settings.cardDefaultPermissionHintBrief')}
-            hintTitle={t('settings.cardDefaultPermissionHint')}
-            inheritLabel={t('exec.permission.default')}
-            choices={TASK_PERMISSIONS.map(id => ({ value: id, label: t(`exec.permission.${id}` as TasksFlowKey) }))}
-            {...fieldProps}
-            {...state.cardDefaultPermission}
-            onEdit={(text) => { props.edit('cardDefaultPermission', text) }}
-            onReset={() => { props.resetField('cardDefaultPermission') }}
-          />
-          <ChoiceField
-            id="settings-tasks-flow-card-default-model"
-            label={t('new.model')}
-            hint={t('settings.cardDefaultModelHintBrief')}
-            hintTitle={t('settings.cardDefaultModelHint')}
-            inheritLabel={t('exec.model.default')}
-            choices={modelChoiceRows(defaultModels)}
-            {...fieldProps}
-            {...state.cardDefaultModel}
-            onEdit={(text) => {
-              props.edit('cardDefaultModel', text)
-              dropUnhonouredEffort(text)
-            }}
-            onReset={() => {
-              props.resetField('cardDefaultModel')
-              // A blank default model carries no route for a level to bind to,
-              // so the staged default level goes with it.
-              dropUnhonouredEffort('')
-            }}
-          />
-          <ChoiceField
-            id="settings-tasks-flow-card-default-effort"
-            label={t('exec.reasoning')}
-            hint={t(reasoningHintKey(defaultModels, defaultModel))}
-            inheritLabel={t('exec.reasoning.inherit')}
-            choices={defaultEffortChoices}
-            {...fieldProps}
-            {...state.cardDefaultReasoningEffort}
-            // The levels on offer are the declared ones of the picked default
-            // model, so without a model that declares any there is nothing to
-            // choose: the selector locks instead of offering a level no model
-            // would accept.
-            disabled={disabled || !reasoningPickerEnabled(defaultModels, defaultModel)}
-            onEdit={(text) => { props.edit('cardDefaultReasoningEffort', text) }}
-            onReset={() => { props.resetField('cardDefaultReasoningEffort') }}
-          />
-        </PluginSettingsCard>
-
-        {/* Privacy: this product's own telemetry channel and the switch that
-            stops it. The switch writes this product's opt-out key alone, so
-            the dsh-web family plugins keep theirs; the family's switch still
-            silences this channel as a global kill switch. */}
-        <PluginSettingsCard
-          t={t}
-          density="nested"
-          titleKey="settings.privacyTopic"
-          descriptionKey="settings.privacyCardHint"
-          defaultOpen={false}
-          hideFooter
-          state={nestedShell}
-          onSave={props.save}
-          onDiscard={props.discard}
-        >
-          <TasksFlowTelemetryToggle t={t} />
-        </PluginSettingsCard>
-
-        {/* Provider sections: a family extension contributes its own nested
-            settings card into this list through the seat this card declares —
-            the family provider extension is the one that does. Each
-            contributed card keeps its own chrome and save row, and an empty
-            seat draws nothing. */}
-        {renderSlot('tasks-flow.settings.section', { dispatch })}
-      </ul>
+          the new-card defaults, the privacy switch, and whatever a provider
+          contributes (a provider extension registers into the seat rendered
+          last). Every one of them starts collapsed and shares this card's
+          single save. The configuration window renders the SAME body, so the
+          two surfaces can never disagree about the board's configuration. */}
+      <TasksFlowSettingsBody
+        t={t}
+        state={state}
+        actions={{ edit: props.edit, resetField: props.resetField, save: props.save, discard: props.discard }}
+        modelCatalog={modelCatalog}
+        renderSlot={renderSlot}
+        dispatch={dispatch}
+      />
       {/* Live power facts as label/value rows, then the battery caveat: quiet
           small print that closes the card instead of a run-on sentence. */}
       <div className={settingsCss.power}>
