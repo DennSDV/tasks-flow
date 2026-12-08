@@ -1864,6 +1864,36 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* The counters are the way into the changed files and the commits, so they
+   read as a control: the same quiet face as the text they replace, with the
+   hover that says "this opens something". */
+.runResultCountsButton {
+  align-self: flex-start;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--dsw-alias-label-tertiary);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--dsw-alias-separator-primary);
+  text-underline-offset: 2px;
+}
+
+.runResultCountsButton:hover {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.runResultActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .runResultPrompt {
   display: flex;
   flex-direction: column;
@@ -1871,10 +1901,24 @@
   min-width: 0;
 }
 
+/* The heading opens the prompt window too, so it is a control: it keeps the
+   quiet face of a label and adds the affordance of a button. */
 .runResultPromptLabel {
+  align-self: flex-start;
+  padding: 0;
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
+  text-align: left;
   color: var(--dsw-alias-label-secondary);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.runResultPromptLabel:hover {
+  color: var(--dsw-alias-label-primary);
 }
 
 /* The preview is the prompt's first lines; the hover shows a longer fragment
@@ -1933,17 +1977,110 @@
   width: min(760px, calc(100vw - 48px));
 }
 
+/* The prompt is a document, so it is shown in a monospaced face: the reader
+   compares it with the report line by line, and the whole text is there -
+   the block scrolls instead of cutting the snapshot short. */
 .promptWindowBody {
   margin: 0;
   max-height: min(60vh, 520px);
   overflow: auto;
   padding: 10px 12px;
-  font-family: inherit;
+  font-family: var(--dsw-font-markdown-code-block-small, monospace);
   font-size: 12px;
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-mask-1);
+  border: 1px solid var(--dsw-alias-separator-primary);
+  border-radius: 8px;
+}
+
+/* --- the files and commits of one run ------------------------------------- */
+
+.runResultFilesWindow {
+  width: min(720px, calc(100vw - 48px));
+}
+
+.runResultFilesColumns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+
+.runResultFilesColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.runResultFilesTitle {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.runResultFilesList {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px;
+  max-height: min(50vh, 420px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--dsw-alias-bg-mask-1);
+  border: 1px solid var(--dsw-alias-separator-primary);
+  border-radius: 8px;
+}
+
+/* Paths and commit ids are read as they are written, so they keep a
+   monospaced face and never wrap mid-token. */
+.runResultFileEntry {
+  font-family: var(--dsw-font-markdown-code-block-small, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+/* --- the editor of one run result ----------------------------------------- */
+
+.runResultEditorSteps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.runResultEditorStep {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.runResultEditorStep > .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The prompt in the editor is a fact of the run: it is shown, never edited. */
+.runResultEditorPrompt {
+  margin: 0;
+  max-height: min(30vh, 240px);
+  overflow: auto;
+  padding: 8px 10px;
+  font-family: var(--dsw-font-markdown-code-block-small, monospace);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary);
   background: var(--dsw-alias-bg-mask-1);
   border: 1px solid var(--dsw-alias-separator-primary);
   border-radius: 8px;

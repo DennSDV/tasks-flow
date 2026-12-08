@@ -62,6 +62,9 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - **写入口只有工具**：`tasks_flow_report`（`src/host/agent-tools.ts`）是模型写下结果的唯一途径，走 `report-result` action（`src/protocol.ts`）经同一个 `TasksFlowHostService` 落到账本。动作集合为 `record` / `update` / `delete` / `clear`；`record` 追加一条（`summary` 必填，`steps`/`files`/`commits`/`prompt`/`executionId`/`sessionId` 可选），`update` 只改文字，`delete` 删一条，`clear` 清空整段。**记录不会自动产生**：模型不调用工具就没有结果。
 - 规则事实源唯一：`src/core/use-cases/task-result.ts` 的 `applyReportResult` 决定一切（归一化、限长、拒绝归档卡片、拒绝改写运行事实），工具面、线上闸门与账本都只调用它，不得在别处再写一份同义推导。**运行事实不可手改**：`prompt`、`createdAt`、`executionId`、`sessionId` 只有 `record` 能写入，`update` 触碰它们即被拒绝。
 - 账本 schema 因此升到 **v10**（v9 只加标签继承模式，v10 只加运行结果），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有该字段。
+- **浏览器半区的三扇窗**（`src/client/board/`）：详情页「结果」区（`RunResults.tsx`）只放摘要、步骤与计数器，其余各走自己的窗口——全量 prompt（`PromptWindow.tsx`，等宽块 + 滚动，不截断）、改动文件与提交（`RunResultFilesWindow.tsx`，两列等宽清单）、记录编辑（`RunResultEditorModal.tsx`）。窗口复用看板既有模态机制（`overlay.tsx` 的 `useDialog`/`usePresence`），不另造骨架。
+- **改结果走同一条协议**：编辑保存走 `report-result` 的 `update` 操作（浏览器经 `BoardController.updateRunResult`，与模型自己的 `tasks_flow_report` 同一动作），因此 Host 仍是规则的唯一裁定者，保存后列表由确认过的快照刷新，无需重载页面。
+- **只有文字可改**：`summary` 与 `steps` 可编辑（步骤可增删与上下移）；`prompt` 是这次运行的事实，只读呈现，不可编辑。**归档卡片不显示任何编辑按钮**（归档卡片整体不可变）。
 - 契约全文见[卡片运行结果决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-run-results.md)；写入口的决策见[运行结果工具决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-report-tool.md)；每次运行被要求写下这份报告的决策见[工作报告 Prompt 决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-work-report-prompt.md)。
 
 ## 工作报告 Prompt 段

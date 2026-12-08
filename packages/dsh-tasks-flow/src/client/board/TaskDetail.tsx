@@ -857,7 +857,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
               {/* What the card's runs produced, right under the description it
                   answers: the results read as part of the card's own text, not
                   as another panel of the board. */}
-              <RunResultsSection task={current} timeZone={timeZone} />
+              <RunResultsSection task={current} timeZone={timeZone} controller={controller} />
 
               <section className={css.detailSection}>
                 <h4>{t('detail.prompt')}</h4>

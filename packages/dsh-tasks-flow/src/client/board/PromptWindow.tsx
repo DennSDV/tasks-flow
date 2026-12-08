@@ -5,10 +5,10 @@
  * panel only ever shows its first lines: the snapshot can be tens of
  * kilobytes, so the panel shows a preview and the window shows the text.
  *
- * This surface is the seam between the run-results section and the separate
- * card that owns the prompt window: the call site only asks for a prompt and
- * a close, so that card can replace this component with its own window
- * without touching the run-result block.
+ * The window is the board's own modal surface (the same backdrop, the same
+ * keyboard and focus contract), so it stacks above the detail panel instead
+ * of competing with it: an Escape press closes the window first and the
+ * detail panel second.
  */
 import { t } from '../locales.ts'
 import css from '../board.module.css'
@@ -20,11 +20,15 @@ export interface PromptWindowProps {
   prompt: string
   /** Which leg of the enter/exit motion pair the surface is on. */
   phase?: OverlayPhase
+  /** The session the run happened in; when it is known the window offers a way into it. */
+  sessionId?: string
+  /** Called when the operator asks for the session the run happened in. */
+  onOpenSession?: (sessionId: string) => void
   onClose: () => void
 }
 
 /** Modal window with the full text of one run's prompt. */
-export function PromptWindow({ prompt, phase = 'open', onClose }: PromptWindowProps) {
+export function PromptWindow({ prompt, phase = 'open', sessionId, onOpenSession, onClose }: PromptWindowProps) {
   const dialog = useDialog<HTMLDivElement>(onClose, phase)
   return (
     <div className={css.modalBackdrop} data-state={phase} onMouseDown={dialog.onMouseDown}>
@@ -39,6 +43,15 @@ export function PromptWindow({ prompt, phase = 'open', onClose }: PromptWindowPr
         <h2 className={css.modalTitle}>{t('detail.runResults.prompt')}</h2>
         <pre className={css.promptWindowBody}>{prompt}</pre>
         <footer className={css.modalFooter}>
+          {sessionId !== undefined && onOpenSession !== undefined && (
+            <button
+              type="button"
+              className={css.ghostButton}
+              onClick={() => { onOpenSession(sessionId) }}
+            >
+              {t('detail.runResults.prompt.openSession')}
+            </button>
+          )}
           <button type="button" className={css.ghostButton} onClick={onClose}>
             {t('config.close')}
           </button>

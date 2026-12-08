@@ -21,6 +21,7 @@ import { applyScheduleNextRun as applyScheduleRollForward, applySetSchedule, typ
 import { resolveHostTimeZone } from './schedule.ts'
 import { applySetParent } from './use-cases/task-parent.ts'
 import { applyDeleteTag, applyRenameTag } from './use-cases/task-tag.ts'
+import { applyReportResult, type RunResultTextPatch } from './use-cases/task-result.ts'
 import { applyUpdateTask, type TaskUpdatePatch } from './use-cases/task-update.ts'
 import { DEFAULT_SUBTASK_DEPTH } from './subtask.ts'
 import type {
@@ -498,6 +499,34 @@ export class BoardController {
       return await this.commitRemote({ kind: 'update', taskId: id, patch }, id)
     }
     this.tasks = [...applyUpdateTask(this.tasks, id, patch, this.now())]
+    this.persistAndNotify()
+    return true
+  }
+
+  /**
+   * Rewrite the TEXT of one recorded run result.
+   *
+   * The edit travels the same road the model's own report travels: a
+   * `report-result` update action. The Host therefore keeps owning the rules
+   * (an edit never rewrites the facts of a run, an archived card refuses the
+   * write) and the browser learns the outcome from the confirmed snapshot, so
+   * the list of results refreshes without a page reload.
+   * @param taskId - the card that holds the record.
+   * @param resultId - the record to rewrite.
+   * @param patch - the new summary and the new steps.
+   * @returns true when the authority accepted the edit.
+   */
+  async updateRunResult(taskId: string, resultId: string, patch: RunResultTextPatch): Promise<boolean> {
+    if (this.deps.transport !== undefined) {
+      return await this.commitRemote({ kind: 'report-result', taskId, operation: 'update', resultId, patch }, taskId)
+    }
+    const outcome = applyReportResult(this.tasks, { kind: 'report-result', taskId, operation: 'update', resultId, patch }, this.now())
+    if (!outcome.applied) {
+      this.transportError = outcome.error
+      this.notify()
+      return false
+    }
+    this.tasks = [...outcome.tasks]
     this.persistAndNotify()
     return true
   }

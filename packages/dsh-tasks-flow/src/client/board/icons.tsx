@@ -53,6 +53,16 @@ export function IconPlus(props: BoardIconProps): ReactElement {
   return <Glyph {...props}><path d="M8 3.5v9M3.5 8h9" /></Glyph>
 }
 
+/** Move a line up in an ordered list. */
+export function IconArrowUp(props: BoardIconProps): ReactElement {
+  return <Glyph {...props}><path d="M8 12.5v-9M4.5 7L8 3.5 11.5 7" /></Glyph>
+}
+
+/** Move a line down in an ordered list. */
+export function IconArrowDown(props: BoardIconProps): ReactElement {
+  return <Glyph {...props}><path d="M8 3.5v9M4.5 9L8 12.5 11.5 9" /></Glyph>
+}
+
 /** Open the execution's session transcript. */
 export function IconSession(props: BoardIconProps): ReactElement {
   return (

@@ -18,20 +18,24 @@
  *   hover shows a longer fragment, and a click opens the full text in the
  *   prompt window.
  *
- * The file and commit LISTS belong to the prompt window's sibling card, so
- * this section shows their counters only.
+ * The details that do not fit in a card live in their own windows: the whole
+ * prompt, the changed files and the commits. What a human may rewrite lives
+ * in the editor, which touches the summary and the steps only.
  *
  * Deliberately adds no new `data-dsh-part` value: the part enum belongs to the
  * cross-repository semantic-attribute contract, which has no value for this
  * block yet.
  */
 import { useId, useMemo, useState } from 'react'
+import type { BoardController } from '../../core/controller.ts'
 import type { RunResultRecord, TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { FoldSection } from './FoldSection.tsx'
 import { usePresence } from './overlay.tsx'
 import { PromptWindow } from './PromptWindow.tsx'
+import { RunResultEditorModal } from './RunResultEditorModal.tsx'
+import { RunResultFilesWindow } from './RunResultFilesWindow.tsx'
 import { formatHostTimestamp } from './TaskCard.tsx'
 
 /** Order the records are listed in. */
@@ -71,14 +75,23 @@ function promptHint(prompt: string): string {
  * The folded preview of one run's prompt.
  *
  * The preview shows the first lines, the hover shows a longer fragment, and
- * the click opens the prompt in the prompt window.
+ * the click opens the prompt in the prompt window. The heading opens it too:
+ * a reader who wants the whole prompt should not have to hit the preview
+ * text itself.
  */
 function RunResultPrompt({ prompt, onOpen }: { prompt: string; onOpen: () => void }) {
   const preview = useMemo(() => headLines(prompt, PROMPT_PREVIEW_LINES), [prompt])
   const hint = useMemo(() => promptHint(prompt), [prompt])
   return (
     <div className={css.runResultPrompt}>
-      <span className={css.runResultPromptLabel}>{t('detail.runResults.prompt')}</span>
+      <button
+        type="button"
+        className={css.runResultPromptLabel}
+        aria-label={t('detail.runResults.prompt.openHeading')}
+        onClick={onOpen}
+      >
+        {t('detail.runResults.prompt')}
+      </button>
       <button
         type="button"
         className={css.runResultPromptPreview}
@@ -96,14 +109,35 @@ function RunResultPrompt({ prompt, onOpen }: { prompt: string; onOpen: () => voi
  * One recorded run result: a folded head with the time and a summary preview,
  * and a body with the whole summary, the steps and the counters.
  */
-function RunResultRow({ record, timeZone }: { record: RunResultRecord; timeZone?: string }) {
+function RunResultRow({
+  record,
+  taskId,
+  timeZone,
+  controller,
+  editable,
+}: {
+  record: RunResultRecord
+  /** The card that holds the record; the editor writes back to it. */
+  taskId: string
+  timeZone?: string
+  controller: BoardController
+  /** Whether the card still accepts an edit (an archived card does not). */
+  editable: boolean
+}) {
   const [open, setOpen] = useState(false)
   const [promptOpen, setPromptOpen] = useState(false)
+  const [filesOpen, setFilesOpen] = useState(false)
+  const [editorOpen, setEditorOpen] = useState(false)
   const presence = usePresence(open)
   const promptPresence = usePresence(promptOpen)
+  const filesPresence = usePresence(filesOpen)
+  const editorPresence = usePresence(editorOpen)
   const bodyId = useId()
   const preview = useMemo(() => headLines(record.summary, SUMMARY_PREVIEW_LINES), [record.summary])
   const prompt = record.prompt?.trim() ?? ''
+  // The counters are the way into the files and the commits. A run that
+  // touched neither has nothing to open, so it shows no counters at all.
+  const hasDetails = record.files.length > 0 || record.commits.length > 0
   return (
     <li className={css.runResultRow} data-run-result={record.id}>
       <button
@@ -125,14 +159,32 @@ function RunResultRow({ record, timeZone }: { record: RunResultRecord; timeZone?
               {record.steps.map((step, index) => <li key={`${record.id}-step-${index}`}>{step}</li>)}
             </ol>
           )}
-          <p className={css.runResultCounts}>
-            {t('detail.runResults.counts', {
-              files: String(record.files.length),
-              commits: String(record.commits.length),
-            })}
-          </p>
+          {hasDetails && (
+            <button
+              type="button"
+              className={css.runResultCountsButton}
+              aria-label={t('detail.runResults.files.open')}
+              onClick={() => { setFilesOpen(true) }}
+            >
+              {t('detail.runResults.counts', {
+                files: String(record.files.length),
+                commits: String(record.commits.length),
+              })}
+            </button>
+          )}
           {prompt !== '' && (
             <RunResultPrompt prompt={prompt} onOpen={() => { setPromptOpen(true) }} />
+          )}
+          {editable && (
+            <div className={css.runResultActions}>
+              <button
+                type="button"
+                className={css.ghostButton}
+                onClick={() => { setEditorOpen(true) }}
+              >
+                {t('detail.runResults.edit')}
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -140,7 +192,26 @@ function RunResultRow({ record, timeZone }: { record: RunResultRecord; timeZone?
         <PromptWindow
           prompt={prompt}
           phase={promptPresence.phase}
+          sessionId={record.sessionId}
+          onOpenSession={sessionId => { controller.openSession(sessionId) }}
           onClose={() => { setPromptOpen(false) }}
+        />
+      )}
+      {filesOpen && filesPresence.mounted && (
+        <RunResultFilesWindow
+          files={record.files}
+          commits={record.commits}
+          phase={filesPresence.phase}
+          onClose={() => { setFilesOpen(false) }}
+        />
+      )}
+      {editorOpen && editorPresence.mounted && (
+        <RunResultEditorModal
+          controller={controller}
+          taskId={taskId}
+          record={record}
+          phase={editorPresence.phase}
+          onClose={() => { setEditorOpen(false) }}
         />
       )}
     </li>
@@ -152,7 +223,16 @@ function RunResultRow({ record, timeZone }: { record: RunResultRecord; timeZone?
  * @param props - the card and the time zone its timestamps are read in.
  * @returns the section with the card's recorded results.
  */
-export function RunResultsSection({ task, timeZone }: { task: TaskRecord; timeZone?: string }) {
+export function RunResultsSection({
+  task,
+  timeZone,
+  controller,
+}: {
+  task: TaskRecord
+  timeZone?: string
+  /** The board controller; the editor writes through it. */
+  controller: BoardController
+}) {
   const [order, setOrder] = useState<RunResultOrder>('newest')
   const records = task.runResults
   // Newest first by default: the run that just happened is the one a reader
@@ -168,6 +248,8 @@ export function RunResultsSection({ task, timeZone }: { task: TaskRecord; timeZo
     return copy
   }, [records, order])
   const count = records?.length ?? 0
+  // An archived card is immutable as a whole, so it offers no edit control.
+  const editable = task.archivedAt === undefined
   return (
     <FoldSection
       title={t('detail.runResults')}
@@ -198,7 +280,16 @@ export function RunResultsSection({ task, timeZone }: { task: TaskRecord; timeZo
               </div>
             )}
             <ul className={css.runResultList}>
-              {sorted.map(record => <RunResultRow key={record.id} record={record} timeZone={timeZone} />)}
+              {sorted.map(record => (
+                <RunResultRow
+                  key={record.id}
+                  record={record}
+                  taskId={task.id}
+                  timeZone={timeZone}
+                  controller={controller}
+                  editable={editable}
+                />
+              ))}
             </ul>
           </>
         )}
