@@ -244,6 +244,15 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
   rework: true,
   'confirm-permission': true,
   'set-parent': true,
+  /**
+   * Write what a run produced into the card's own run-result history.
+   *
+   * The action travels the same road as every other one: the ledger applies
+   * it through the use-case module that owns the rules, and the service
+   * answers with the resulting snapshot. It is NOT frozen card content, so it
+   * is legal while the execution is still open.
+   */
+  'report-result': true,
   'rename-tag': true,
   'delete-tag': true,
   'extension-action': true,

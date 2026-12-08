@@ -50,8 +50,10 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 事实源唯一：`src/core/tasks.ts` 的 `normalizeRunResults` 逐条修复存储值，与执行摘要/返工的修复同一套口径。**没有非空 `summary` 的记录只丢自己**，绝不因此丢掉卡片；列表裁掉空白、去重（保留原顺序）并按上限收敛（摘要 4000 字符、步骤 50 条 × 1000 字符、文件 200 条 × 500 字符、提交 100 条 × 200 字符、prompt 64 KiB 并按行边界截断）；**记录条数不设上限**，历史有多长就存多长。
 - 加载时逐条修复：`src/core/store.ts` 的 `parseLedger`（浏览器文档与 Host 账本共用）与 `src/host-ledger.ts` 的加载器都按上面的口径修复该字段，因此手改过的账本只会丢掉坏的那条记录。
 - 该字段**不是**冻结内容：结果是在执行尚未结算时写下的，因此它不在 `TASK_FROZEN_FIELDS` 内，也不受 `canEditTaskContent` 的内容门限制（归档卡片仍然整体不可改）。
+- **写入口只有工具**：`tasks_flow_report`（`src/host/agent-tools.ts`）是模型写下结果的唯一途径，走 `report-result` action（`src/protocol.ts`）经同一个 `TasksFlowHostService` 落到账本。动作集合为 `record` / `update` / `delete` / `clear`；`record` 追加一条（`summary` 必填，`steps`/`files`/`commits`/`prompt`/`executionId`/`sessionId` 可选），`update` 只改文字，`delete` 删一条，`clear` 清空整段。**记录不会自动产生**：模型不调用工具就没有结果。
+- 规则事实源唯一：`src/core/use-cases/task-result.ts` 的 `applyReportResult` 决定一切（归一化、限长、拒绝归档卡片、拒绝改写运行事实），工具面、线上闸门与账本都只调用它，不得在别处再写一份同义推导。**运行事实不可手改**：`prompt`、`createdAt`、`executionId`、`sessionId` 只有 `record` 能写入，`update` 触碰它们即被拒绝。
 - 账本 schema 因此升到 **v10**（v9 只加标签继承模式，v10 只加运行结果），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有该字段。
-- 契约全文见[卡片运行结果决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-run-results.md)。
+- 契约全文见[卡片运行结果决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-run-results.md)；写入口的决策见[运行结果工具决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-report-tool.md)。
 
 ## 卡片附件（issue #1979）
 
@@ -99,12 +101,12 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## Agent 工具面
 
-- 八个模型可见工具 `tasks_flow_list` / `tasks_flow_get` / `tasks_flow_create` / `tasks_flow_update` / `tasks_flow_set_parent` / `tasks_flow_run` / `tasks_flow_manage` / `tasks_flow_schedule` 定义在 `src/host/agent-tools.ts`，经 `ctx.tools.register` 注册。它们只调用同一个 `TasksFlowHostService`（账本 action + 快照），不复制业务规则：fail closed 钉子、权限确认门、子任务深度门禁、运行中任务锁在工具面全部照旧生效。`tasks_flow_manage` 的动作集合为 `move-backlog` / `move-todo` / `move-running` / `move-done` / `move-failed` / `archive` / `restore` / `delete` / `settle` / `record-external-outcome`（原 `reset-verification` 动作已随任务验收子系统移除）；其中 `settle` 把看板已无法观察的运行中卡片（含它辖下的成员 execution）强制结算为 cancelled，原因里记录调用者，卡片回到待办列，供人工/agent 解卡——移动、归档、删除都拒绝运行中的卡片，这是运行中卡片此前唯一的出口。
+- 九个模型可见工具 `tasks_flow_list` / `tasks_flow_get` / `tasks_flow_create` / `tasks_flow_update` / `tasks_flow_set_parent` / `tasks_flow_run` / `tasks_flow_manage` / `tasks_flow_schedule` / `tasks_flow_report` 定义在 `src/host/agent-tools.ts`，经 `ctx.tools.register` 注册。它们只调用同一个 `TasksFlowHostService`（账本 action + 快照），不复制业务规则：fail closed 钉子、权限确认门、子任务深度门禁、运行中任务锁在工具面全部照旧生效。`tasks_flow_manage` 的动作集合为 `move-backlog` / `move-todo` / `move-running` / `move-done` / `move-failed` / `archive` / `restore` / `delete` / `settle` / `record-external-outcome`（原 `reset-verification` 动作已随任务验收子系统移除）；其中 `settle` 把看板已无法观察的运行中卡片（含它辖下的成员 execution）强制结算为 cancelled，原因里记录调用者，卡片回到待办列，供人工/agent 解卡——移动、归档、删除都拒绝运行中的卡片，这是运行中卡片此前唯一的出口。`tasks_flow_report` 只写卡片的运行结果历史（`record` / `update` / `delete` / `clear`），不移动卡片、不改状态，也不碰权限确认门。
 - 注册跟随 `enabled` 主开关（关闭时不注册）；工具注册表按可选服务解析而不写入 `inject`，因此运行时不提供注册表的部署仍会挂载看板，只失去工具面（与可选 `llm` 的容忍度一致）。
 - 析构只释放、不重注册：cordis 在 fiber 运行 disposer 前先标记 UNLOADING，届时 `Fiber.effect` 拒绝任何新注册，所以 `setToolsEnabled(false)` 不碰扩展工具注册表（只有启用路径重绑），`syncTools` 也把 `INACTIVE_EFFECT` 视为「宿主正在退场」而不上报——其他拒绝仍按 error 记录。提供方的 `active` 是「看板 x 扩展」这道闸，不是宿主生命周期，两者不可互相推断。
 - 刻意不提供 `confirm-permission`：高于权限基线的绑定只能由人工在界面确认。工具面同样不接受命令、可执行路径或 shell 文本。
 - 工具描述是面向模型的英文文案（含中文触发词），不进 locales 字典；领域拒绝以 `ok:false` 值返回，便于模型自行纠正。
-- **工具面必须自报家门**（`src/core/board-identity.ts` 是唯一事实源）：同一个 DSH profile 里可能同时装着两块看板，各有各的模型可见工具族，所以八个工具的描述都以 `TASKS_FLOW_BOARD_SCOPE` 开头——看板名、npm 包名、ledger 路径各说一遍。空结果同样自报家门：`tasks_flow_list` 的看板汇总带 `board` / `boardPackage` / `boardLedger`，`tasks_flow_get` 的应答也带。意义在于：找不到自己卡片的那个 agent 必须明白自己查错了看板，而不是断定「卡片不存在」。
+- **工具面必须自报家门**（`src/core/board-identity.ts` 是唯一事实源）：同一个 DSH profile 里可能同时装着两块看板，各有各的模型可见工具族，所以九个工具的描述都以 `TASKS_FLOW_BOARD_SCOPE` 开头——看板名、npm 包名、ledger 路径各说一遍。空结果同样自报家门：`tasks_flow_list` 的看板汇总带 `board` / `boardPackage` / `boardLedger`，`tasks_flow_get` 的应答也带。意义在于：找不到自己卡片的那个 agent 必须明白自己查错了看板，而不是断定「卡片不存在」。
 - **异板 id 的拒绝必须点名看板**（`unknownCard` / `unknownParent`）：文案是「no card with id X on the Tasks Flow board (plugin …, ledger …)」加「do not create a copy of it here」。笼统的「no task with id X」读起来就是「卡片不存在」，模型接着就会建一份副本——卡片跨看板泄漏正是这条机制造成的。账本层的错误文案（`task not found`、`parent task not found`）保持原样：浏览器与扩展提供方读的是自己的那一层。
 - **`tasks_flow_create` 明文禁止复制别板卡片**（`TASKS_FLOW_FOREIGN_CARD_RULE`），未知的 `parentId` 在建卡之前就被拒绝：子任务建在父卡所属的那块看板上。宿主层没有、也不可能有机械闸门：dsh-session 的 `SessionOrigin` 只允许 `'subagent' | 'side'`，会话头里没有插件标记，`session/list` 也不带看板身份——所以可执行的一层只剩「模型看得见的看板身份」。两块看板的隔离契约与这道闸见[身份决策 Agent Note](../../.agents/notes/implemented/architecture/2026-12-07-tasks-flow-identity.md)。
 

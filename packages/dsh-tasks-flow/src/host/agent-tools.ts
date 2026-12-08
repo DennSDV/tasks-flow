@@ -31,6 +31,7 @@ import {
   TASK_PERMISSIONS,
   type ExecutionRecord,
   type NewTaskInput,
+  type RunResultRecord,
   type ScheduleMode,
   type ScheduleRule,
   type TaskPermission,
@@ -85,6 +86,7 @@ export const TASKS_FLOW_TOOL_NAMES = [
   'tasks_flow_run',
   'tasks_flow_manage',
   'tasks_flow_schedule',
+  'tasks_flow_report',
 ] as const
 
 /** Unconstrained JSON value the tools return (their output schema is the JSON node). */
@@ -295,6 +297,8 @@ function taskDetail(
       }),
     subtasks: directSubtasks(tasks, task.id).map(child => taskSummary(child, tasks, sessionDefault, host)),
     executions: task.executions.slice(-10).map(executionView),
+    // What the card's runs produced: the history the report tool writes.
+    ...(task.runResults === undefined ? {} : { runResults: task.runResults.map(runResultView) }),
   }
 }
 
@@ -351,6 +355,7 @@ export function buildTasksFlowTools(host: TasksFlowToolHost): ToolDefinition[] {
     buildRunTool(host),
     buildManageTool(host),
     buildScheduleTool(host),
+    buildReportTool(host),
   ]
 }
 
@@ -622,6 +627,167 @@ function buildScheduleTool(host: TasksFlowToolHost): ToolDefinition {
   })
 }
 
+
+/**
+ * One recorded run result, as the model reads it back: what the run produced
+ * and the facts of the run it belongs to.
+ */
+function runResultView(result: RunResultRecord): Record<string, unknown> {
+  return {
+    id: result.id,
+    createdAt: result.createdAt,
+    summary: result.summary,
+    steps: result.steps,
+    files: result.files,
+    commits: result.commits,
+    ...(result.prompt === undefined ? {} : { prompt: result.prompt }),
+    ...(result.executionId === undefined ? {} : { executionId: result.executionId }),
+    ...(result.sessionId === undefined ? {} : { sessionId: result.sessionId }),
+    ...(result.editedAt === undefined ? {} : { editedAt: result.editedAt }),
+  }
+}
+
+/**
+ * The refusal a report action answers with, named by its cause.
+ *
+ * The board refuses a report for a handful of reasons, and a model that only
+ * sees "refused" cannot correct itself: the code says whether the card is
+ * gone, archived, or whether the record it named does not exist.
+ * @param message - the refusal the board raised.
+ * @returns the refusal value.
+ */
+function reportRefusal(message: string): Json {
+  const code = message.startsWith('archived task')
+    ? 'archived'
+    : message.startsWith('task not found')
+      ? 'task-not-found'
+      : message.startsWith('this card holds no run result')
+        ? 'result-not-found'
+        : message.startsWith('this card already holds')
+          ? 'duplicate-result'
+          : message.startsWith('the facts of a run')
+            ? 'fact-not-editable'
+            : message.startsWith('a run result needs')
+              ? 'summary-required'
+              : 'refused'
+  return refused(code, message)
+}
+
+/**
+ * The tool that writes what a run produced into the card's own history.
+ *
+ * It is the only way a result reaches a card: the tool never writes a field
+ * of its own, it submits one report action to the same Host service every
+ * other tool talks to, so the board's rules (the bounds of a record, the
+ * facts of a run, the archived card) are decided once, in one place.
+ */
+function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
+  return defineTool({
+    name: 'tasks_flow_report',
+    description: [
+      TASKS_FLOW_BOARD_SCOPE,
+      'Record what your work on a board card produced: a summary of what was done, the steps you took, the files you changed and the commits you made. The result is stored on the card itself, so the next reader of that card sees what came out of the run.',
+      'Actions: record appends one result to the card history; update rewrites the TEXT of one result (summary, steps, files and commits only - the prompt snapshot, the writing time and the execution binding are facts of the run and never change); delete removes one result; clear empties the whole history.',
+      'The summary is required; steps, files, commits, prompt, executionId and sessionId are optional. The tool reports the id of every result it records, and that id is what update and delete address.',
+      'A card id this board does not know is refused by name. Report a foreign card through the board that owns it, never as a copy here.',
+      'The result field is NOT frozen: a result may be written while the run is still open, which is exactly when you should write it. An archived card refuses every report action, because a card is immutable once it is archived.',
+      'Nothing is recorded automatically: a run that never calls this tool leaves no result on the card.',
+    ].join(' '),
+    parameters: {
+      taskId: { type: 'string', required: true, description: 'The card the result belongs to.' },
+      action: {
+        type: 'string',
+        required: true,
+        enum: ['record', 'update', 'delete', 'clear'],
+        description: 'What to do with the run results of the card.',
+      },
+      resultId: {
+        type: 'string',
+        description: 'Which recorded result to rewrite or remove (required for update and delete; the tool reports the id of every result it records).',
+      },
+      summary: {
+        type: 'string',
+        description: 'What the run produced (required for record; the rewritten text for update).',
+      },
+      steps: { type: 'array', items: { type: 'string' }, description: 'The main steps of the work.' },
+      files: { type: 'array', items: { type: 'string' }, description: 'The files the work changed.' },
+      commits: { type: 'array', items: { type: 'string' }, description: 'The commits the work produced.' },
+      prompt: { type: 'string', description: 'A snapshot of the prompt the run was given (record only).' },
+      executionId: { type: 'string', description: 'The execution this result belongs to (record only).' },
+      sessionId: { type: 'string', description: 'The session this result belongs to (record only).' },
+    },
+    output: { schema: { type: 'json' }, render: renderJson },
+    async execute(args, exec) {
+      // The card must live on THIS board: a foreign id is refused by name, so
+      // the model learns which board answered instead of copying the card.
+      if (!host.snapshot().tasks.some(task => task.id === args.taskId)) return unknownCard(args.taskId)
+      const operation = args.action
+      let action: TasksFlowAction
+      let resultId: string | undefined
+      if (operation === 'record') {
+        const summary = typeof args.summary === 'string' ? args.summary.trim() : ''
+        if (summary === '') return refused('summary-required', 'record needs a summary saying what the run produced')
+        // The id is minted here, so the tool can hand it back to the model:
+        // update and delete address a record by this id.
+        resultId = crypto.randomUUID()
+        action = {
+          kind: 'report-result',
+          taskId: args.taskId,
+          operation: 'record',
+          record: {
+            resultId,
+            summary,
+            ...(args.steps === undefined ? {} : { steps: args.steps }),
+            ...(args.files === undefined ? {} : { files: args.files }),
+            ...(args.commits === undefined ? {} : { commits: args.commits }),
+            ...(args.prompt === undefined ? {} : { prompt: args.prompt }),
+            ...(args.executionId === undefined ? {} : { executionId: args.executionId }),
+            ...(args.sessionId === undefined ? {} : { sessionId: args.sessionId }),
+          },
+        }
+      } else if (operation === 'update') {
+        const id = typeof args.resultId === 'string' ? args.resultId.trim() : ''
+        if (id === '') return refused('result-required', 'update needs the resultId of the result it rewrites')
+        // Only the TEXT of a record is rewritten here: the prompt snapshot, the
+        // writing time and the execution binding are facts of the run, and the
+        // board refuses an edit that names them.
+        const patch = {
+          ...(args.summary === undefined ? {} : { summary: args.summary }),
+          ...(args.steps === undefined ? {} : { steps: args.steps }),
+          ...(args.files === undefined ? {} : { files: args.files }),
+          ...(args.commits === undefined ? {} : { commits: args.commits }),
+        }
+        if (Object.keys(patch).length === 0) {
+          return refused('nothing-to-change', 'update needs a summary, steps, files or commits to rewrite')
+        }
+        resultId = id
+        action = { kind: 'report-result', taskId: args.taskId, operation: 'update', resultId: id, patch }
+      } else if (operation === 'delete') {
+        const id = typeof args.resultId === 'string' ? args.resultId.trim() : ''
+        if (id === '') return refused('result-required', 'delete needs the resultId of the result it removes')
+        resultId = id
+        action = { kind: 'report-result', taskId: args.taskId, operation: 'delete', resultId: id }
+      } else {
+        action = { kind: 'report-result', taskId: args.taskId, operation: 'clear' }
+      }
+      try {
+        const snapshot = await host.apply(crypto.randomUUID(), action, callingSessionId(exec))
+        const task = snapshot.tasks.find(item => item.id === args.taskId)
+        if (task === undefined) return unknownCard(args.taskId)
+        return json({
+          ok: true,
+          action: operation,
+          ...(resultId === undefined ? {} : { resultId }),
+          // The whole history, so the model reads back what the card holds.
+          results: (task.runResults ?? []).map(runResultView),
+          task: taskSummary(task, snapshot.tasks, snapshot.sessionDefaultPermission, host),
+        })
+      } catch (error) {
+        return reportRefusal(messageOf(error))
+      }
+    },
+  })
+}
 
 function buildListTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({

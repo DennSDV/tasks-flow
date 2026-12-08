@@ -709,6 +709,146 @@ describe('tasks_flow_schedule', () => {
 })
 
 
+describe('tasks_flow_report', () => {
+  it('user recording a result finds it on the card it wrote to', async () => {
+    // Given a plain card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the model records what its work produced
+    const recorded = await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      summary: 'shipped the report tool',
+      steps: ['read the card', 'wrote the tool'],
+      files: ['src/host/agent-tools.ts'],
+      commits: ['abc1234'],
+      prompt: 'do root',
+    })
+
+    // Then the result is on the card and the card reads it back
+    expect(recorded.ok).toBe(true)
+    const resultId = recorded.resultId as string
+    expect(typeof resultId).toBe('string')
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const results = (get.task as { runResults?: Array<{ id: string; summary: string; steps: string[]; files: string[]; commits: string[]; prompt?: string }> }).runResults ?? []
+    expect(results).toHaveLength(1)
+    expect(results[0]?.id).toBe(resultId)
+    expect(results[0]?.summary).toBe('shipped the report tool')
+    expect(results[0]?.steps).toEqual(['read the card', 'wrote the tool'])
+    expect(results[0]?.files).toEqual(['src/host/agent-tools.ts'])
+    expect(results[0]?.commits).toEqual(['abc1234'])
+    expect(results[0]?.prompt).toBe('do root')
+  })
+
+  it('user editing a result rewrites its text and keeps the facts of the run', async () => {
+    // Given a card holding one recorded result
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+    const recorded = await call(live, 'tasks_flow_report', {
+      taskId, action: 'record', summary: 'the first wording', prompt: 'do root',
+    })
+    const resultId = recorded.resultId as string
+
+    // When the model rewrites the text of that result
+    const edited = await call(live, 'tasks_flow_report', {
+      taskId, action: 'update', resultId, summary: 'the second wording', steps: ['one step'],
+    })
+
+    // Then the text changed and the prompt snapshot of the run stayed
+    expect(edited.ok).toBe(true)
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const results = (get.task as { runResults?: Array<{ summary: string; steps: string[]; prompt?: string }> }).runResults ?? []
+    expect(results[0]?.summary).toBe('the second wording')
+    expect(results[0]?.steps).toEqual(['one step'])
+    expect(results[0]?.prompt).toBe('do root')
+  })
+
+  it('user deleting a result leaves the other results of the card', async () => {
+    // Given a card holding two recorded results
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root' })
+    const taskId = await onlyTaskId(live)
+    const first = await call(live, 'tasks_flow_report', { taskId, action: 'record', summary: 'the first run' })
+    await call(live, 'tasks_flow_report', { taskId, action: 'record', summary: 'the second run' })
+
+    // When the model deletes the first one
+    const deleted = await call(live, 'tasks_flow_report', { taskId, action: 'delete', resultId: first.resultId })
+
+    // Then only the second result is left on the card
+    expect(deleted.ok).toBe(true)
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const results = (get.task as { runResults?: Array<{ summary: string }> }).runResults ?? []
+    expect(results.map(entry => entry.summary)).toEqual(['the second run'])
+  })
+
+  it('user clearing the results empties the history of the card', async () => {
+    // Given a card holding one recorded result
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root' })
+    const taskId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_report', { taskId, action: 'record', summary: 'the only run' })
+
+    // When the model clears the history
+    const cleared = await call(live, 'tasks_flow_report', { taskId, action: 'clear' })
+
+    // Then the card holds no result at all
+    expect(cleared.ok).toBe(true)
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    expect((get.task as { runResults?: unknown }).runResults).toBeUndefined()
+  })
+
+  it('user reporting on a card this board does not know is told the card is missing', async () => {
+    // Given an empty board
+    const live = harness()
+
+    // When the model records a result for a card that does not exist
+    const refused = await call(live, 'tasks_flow_report', {
+      taskId: 'no-such-task', action: 'record', summary: 'nothing',
+    })
+
+    // Then the refusal names the missing card
+    expect(refused.ok).toBe(false)
+    expect(refused.code).toBe('task-not-found')
+  })
+
+  it('user recording a result without a summary is refused', async () => {
+    // Given a plain card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the model records a result that says nothing
+    const refused = await call(live, 'tasks_flow_report', { taskId, action: 'record', summary: '   ' })
+
+    // Then the refusal asks for a summary and the card holds no result
+    expect(refused.ok).toBe(false)
+    expect(refused.code).toBe('summary-required')
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    expect((get.task as { runResults?: unknown }).runResults).toBeUndefined()
+  })
+
+  it('user reporting on an archived card is refused', async () => {
+    // Given an archived card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root' })
+    const taskId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_manage', { taskId, action: 'archive' })
+
+    // When the model records a result on it
+    const refused = await call(live, 'tasks_flow_report', { taskId, action: 'record', summary: 'too late' })
+
+    // Then the refusal names the archived card and nothing was written
+    expect(refused.ok).toBe(false)
+    expect(refused.code).toBe('archived')
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    expect((get.task as { runResults?: unknown }).runResults).toBeUndefined()
+  })
+})
+
+
 describe('inherited permission bindings', () => {
   it('user running a subtask under a confirmed parent is allowed through', async () => {
     // Given a parent the human confirmed at danger-full-access and a subtask under it
@@ -1130,6 +1270,7 @@ describe('board identity against a second board in the same profile', () => {
       await call(live, 'tasks_flow_run', { taskId: 'foreign-card-id' }),
       await call(live, 'tasks_flow_manage', { taskId: 'foreign-card-id', action: 'move-done' }),
       await call(live, 'tasks_flow_schedule', { taskId: 'foreign-card-id', enabled: true, cron: '0 9 * * *' }),
+      await call(live, 'tasks_flow_report', { taskId: 'foreign-card-id', action: 'record', summary: 'not mine' }),
     ]
 
     // Then every refusal names this board and refuses the copy instead of

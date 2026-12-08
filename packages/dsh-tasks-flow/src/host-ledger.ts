@@ -24,6 +24,7 @@ import { applyArchiveTask, applyRestoreTask } from './core/use-cases/task-archiv
 import { applyCreateTask } from './core/use-cases/task-create.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { applyDeleteTask } from './core/use-cases/task-delete.ts'
+import { applyReportResult } from './core/use-cases/task-result.ts'
 import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type ScheduleProgress } from './core/use-cases/task-schedule.ts'
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
@@ -1283,6 +1284,16 @@ export class HostTaskLedger {
           ? action.patch
           : { ...action.patch, freeze: { ...action.patch.freeze, frozenBy: initiator } }
         this.document.tasks = [...applyUpdateTask(this.document.tasks, action.taskId, patch, now)]
+        break
+      }
+      case 'report-result': {
+        // What a run produced is the card's own history, not its content: the
+        // write is legal while the execution is still open, and the rules
+        // (the bounds of a record, the facts of a run, the archived card)
+        // live in one use-case module, so no surface decides them twice.
+        const result = applyReportResult(this.document.tasks, action, now)
+        if (!result.applied) throw new Error(result.error ?? 'run result refused')
+        this.document.tasks = [...result.tasks]
         break
       }
       case 'delete': {

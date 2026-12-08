@@ -24,6 +24,8 @@ The field has to live on the card itself: a separate execution-scoped record wou
 
 **The ledger versions the field.** `TASKS_FLOW_SCHEMA_VERSION` moves from v9 to v10 and v9 joins `TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS`, so every older generation (v2 through v9) migrates through the existing normalization pass. A card that never had the field simply does not get it during the migration.
 
+**The write entry is a separate decision.** How a record reaches the field — the `tasks_flow_report` tool, the `report-result` action and the rules that decide what an edit may touch — is owned by [The model writes down what its run produced](2026-12-08-task-board-report-tool.md).
+
 ## Alternatives considered
 
 **Put the results on the execution record instead of the card.** Rejected: the board keeps a bounded execution history (the most recent 20 attempts), so a result recorded there would be trimmed away exactly when a card has run many times — and the history of a card is the card's own, not the run's. The card is the durable place for it.

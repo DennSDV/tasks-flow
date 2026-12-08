@@ -1,5 +1,6 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
+import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
 import { SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isTaskPermission, isTaskStatus, isTaskTagList, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
@@ -246,6 +247,18 @@ export type TasksFlowAction =
   | { kind: 'rework'; taskId: string; instructions: string }
   | { kind: 'confirm-permission'; taskId: string }
   | { kind: 'set-parent'; taskId: string; parentId: string | null }
+  /**
+   * Write what a run produced into the card's own run-result history.
+   *
+   * A result is written while the run is still OPEN, so this action is not
+   * frozen card content: the rules that bound a record, that keep the facts
+   * of a run unrewritable and that refuse an archived card live in
+   * `core/use-cases/task-result.ts`.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'record'; record: RunResultRecordInput }
+  | { kind: 'report-result'; taskId: string; operation: 'update'; resultId: string; patch: RunResultTextPatch }
+  | { kind: 'report-result'; taskId: string; operation: 'delete'; resultId: string }
+  | { kind: 'report-result'; taskId: string; operation: 'clear' }
   /** Ledger-wide label management; see core/use-cases/task-tag.ts. */
   | { kind: 'rename-tag'; from: string; to: string }
   | { kind: 'delete-tag'; name: string }
@@ -555,6 +568,79 @@ function schedulePatch(value: unknown): boolean {
       || (typeof patch.maxRuns === 'number' && Number.isInteger(patch.maxRuns) && patch.maxRuns >= 1))
 }
 
+/**
+ * A list of short strings on the wire: the steps, the files and the commits of
+ * one run result. The bounds of a list (its length, its entries) belong to
+ * the repair pass in `core/tasks.ts`; this gate only keeps a value that is
+ * not a list of strings off the action.
+ */
+function isStringList(value: unknown): boolean {
+  return Array.isArray(value) && value.every(entry => typeof entry === 'string')
+}
+
+/**
+ * Gate a run-result action from the wire.
+ *
+ * The action is a closed set of four operations, and each operation carries
+ * exactly its own keys: an unknown key is refused rather than dropped, so a
+ * caller that meant something else is told instead of believing it landed.
+ * The facts of a run (the writing time, the prompt snapshot, the execution
+ * and the session binding) belong to the record itself and are never part of
+ * an edit.
+ */
+function reportResultAction(action: Record<string, unknown>, taskId: string | undefined): TasksFlowAction | undefined {
+  if (taskId === undefined) return undefined
+  if (action.operation === 'record') {
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'record'])) return undefined
+    const entry = record(action.record)
+    if (entry === undefined) return undefined
+    if (!exactKeys(entry, ['resultId', 'summary', 'steps', 'files', 'commits', 'prompt', 'executionId', 'sessionId'])) return undefined
+    if (typeof entry.resultId !== 'string' || entry.resultId.trim() === '' || entry.resultId.length > 128) return undefined
+    if (typeof entry.summary !== 'string') return undefined
+    for (const key of ['steps', 'files', 'commits'] as const) {
+      if (entry[key] !== undefined && !isStringList(entry[key])) return undefined
+    }
+    for (const key of ['prompt', 'executionId', 'sessionId'] as const) {
+      if (!optionalString(entry[key])) return undefined
+    }
+    return {
+      kind: 'report-result',
+      taskId,
+      operation: 'record',
+      record: entry as unknown as RunResultRecordInput,
+    }
+  }
+  if (action.operation === 'update') {
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'resultId', 'patch'])) return undefined
+    if (typeof action.resultId !== 'string' || action.resultId.trim() === '' || action.resultId.length > 128) return undefined
+    const patch = record(action.patch)
+    if (patch === undefined) return undefined
+    // The facts of the run are not part of an edit: an edit rewrites the text.
+    if (!exactKeys(patch, ['summary', 'steps', 'files', 'commits'])) return undefined
+    if (!optionalString(patch.summary)) return undefined
+    for (const key of ['steps', 'files', 'commits'] as const) {
+      if (patch[key] !== undefined && !isStringList(patch[key])) return undefined
+    }
+    return {
+      kind: 'report-result',
+      taskId,
+      operation: 'update',
+      resultId: action.resultId,
+      patch: patch as unknown as RunResultTextPatch,
+    }
+  }
+  if (action.operation === 'delete') {
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'resultId'])) return undefined
+    if (typeof action.resultId !== 'string' || action.resultId.trim() === '' || action.resultId.length > 128) return undefined
+    return { kind: 'report-result', taskId, operation: 'delete', resultId: action.resultId }
+  }
+  if (action.operation === 'clear') {
+    if (!exactKeys(action, ['kind', 'taskId', 'operation'])) return undefined
+    return { kind: 'report-result', taskId, operation: 'clear' }
+  }
+  return undefined
+}
+
 export function parseActionEnvelope(value: unknown): TasksFlowActionEnvelope | undefined {
   const parsed = parseEnvelopeAction(value)
   if (parsed === undefined) return undefined
@@ -687,6 +773,10 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
           ...(retryHint === '' ? {} : { retryHint }),
         },
       }
+    }
+    case 'report-result': {
+      const report = reportResultAction(action, taskId)
+      return report === undefined ? undefined : { requestId: envelope.requestId, action: report }
     }
     case 'rework': {
       if (!exactKeys(action, ['kind', 'taskId', 'instructions'])) return undefined
