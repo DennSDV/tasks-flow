@@ -62,7 +62,13 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - **写入口只有工具**：`tasks_flow_report`（`src/host/agent-tools.ts`）是模型写下结果的唯一途径，走 `report-result` action（`src/protocol.ts`）经同一个 `TasksFlowHostService` 落到账本。动作集合为 `record` / `update` / `delete` / `clear`；`record` 追加一条（`summary` 必填，`steps`/`files`/`commits`/`prompt`/`executionId`/`sessionId` 可选），`update` 只改文字，`delete` 删一条，`clear` 清空整段。**记录不会自动产生**：模型不调用工具就没有结果。
 - 规则事实源唯一：`src/core/use-cases/task-result.ts` 的 `applyReportResult` 决定一切（归一化、限长、拒绝归档卡片、拒绝改写运行事实），工具面、线上闸门与账本都只调用它，不得在别处再写一份同义推导。**运行事实不可手改**：`prompt`、`createdAt`、`executionId`、`sessionId` 只有 `record` 能写入，`update` 触碰它们即被拒绝。
 - 账本 schema 因此升到 **v10**（v9 只加标签继承模式，v10 只加运行结果），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有该字段。
-- 契约全文见[卡片运行结果决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-run-results.md)；写入口的决策见[运行结果工具决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-report-tool.md)。
+- 契约全文见[卡片运行结果决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-run-results.md)；写入口的决策见[运行结果工具决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-report-tool.md)；每次运行被要求写下这份报告的决策见[工作报告 Prompt 决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-work-report-prompt.md)。
+
+## 工作报告 Prompt 段
+
+- 看板发起的每次卡片运行，其 Prompt 末尾都带一段工作报告要求（`src/core/work-report.ts` 的 `workReportSection`，措辞的唯一事实源）：报告按顺序说清四件事——完成了哪些任务、做了哪些改动、得到了哪些结果、遇到了哪些重要偏差或问题；没有内容的部分直说没有，做不完的运行说明是什么挡住了它。
+- 报告用 `tasks_flow_report` 写在**这次运行正在跑的那张卡片**上（卡片 id 进 Prompt），落在该卡片的运行结果里；运行在最终答复里点名这个位置——卡片 id 与工具回报的结果 id。一份运行只写一份报告，要改就用 `update` 改写同一条结果，不追加第二条。
+- 该段只在看板**存得住报告**时加入：runner 在启动时读运行期面 `TasksFlowRuntimeFaces.reportTool`（其值来自 `src/index.ts` 里的工具注册状态），因此不提供工具注册表的部署保持 Prompt 逐字节不变，也绝不要求一份存不下的报告。
 
 ## 卡片附件（issue #1979）
 
@@ -103,7 +109,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## 模型可见文本的语言
 
-- host 半区写给模型的 Prompt 段落一律用英文：卡片启动上下文、派发指令、定时前言、返工包裹、交接前言、标签提示、预期结果段、附件段、来源声明包裹与面向模型的公告（`TASKS_FLOW_GUIDANCE`）。同一段不得存在第二种措辞。
+- host 半区写给模型的 Prompt 段落一律用英文：卡片启动上下文、派发指令、定时前言、返工包裹、交接前言、标签提示、预期结果段、附件段、来源声明包裹、工作报告段与面向模型的公告（`TASKS_FLOW_GUIDANCE`）。同一段不得存在第二种措辞。
 - 浏览器半区面向操作者的文案照旧走 `zh` / `en` locale 字典；host 面向用户的错误文案也照旧保留自己的措辞——两者都不是 Prompt。
 - 中文只作为触发词出现（公告里的「任务流 / 任务看板 / 定时任务」），让中文操作者仍能指到本插件。
 - 冻结块的段落标题与解析错误不在此列：前者是与存量用户内容之间的输入格式契约，后者是面向用户的文本。决策全文见[英文 Prompt 决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-english-model-prompts.md)。

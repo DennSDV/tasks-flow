@@ -445,6 +445,13 @@ export class TasksFlowHostService {
      */
     legacyAgentTeams?: () => boolean
     /**
+     * Whether the board's model-facing tools are registered right now. Read
+     * at launch: a card run asks for a work report only when the board's
+     * report tool can be called, so a deployment without a tool registry keeps
+     * the prompts it had.
+     */
+    reportTool?: () => boolean
+    /**
      * Logging seat the extension registry writes to. Absent keeps the process
      * console, which is what a deployment without an opinion wants; a
      * deployment (or a test) that collects the board's own warnings and errors
@@ -464,6 +471,7 @@ export class TasksFlowHostService {
       attachments: this.attachmentStore,
       llm: options.modelInfo,
       ...(options.legacyAgentTeams === undefined ? {} : { legacyAgentTeams: options.legacyAgentTeams }),
+      ...(options.reportTool === undefined ? {} : { reportTool: options.reportTool }),
     })
     this.workspaceRegistry = options.workspaceRegistry
     this.timers = options.timers ?? PROCESS_TIMERS

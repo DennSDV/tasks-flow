@@ -639,6 +639,13 @@ function applyImpl(ctx: Context, config?: Config): void {
       return false
     }
   }
+  /**
+   * Whether the board's model-facing tools are registered in the host right
+   * now. Read live: the master switch and the tool registry itself decide it,
+   * and a card run asks for a work report only when the board's report tool
+   * can actually be called.
+   */
+  let toolsRegistered = false
   // The board's own spend ledger: the tokens the board's own sessions spent
   // today. The fold reads the session event stream, and only the sessions the
   // board owns count — the operator's own conversation is not board work and
@@ -669,6 +676,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     attachments: () => attachmentStore,
     modelInfo: () => resolveModelInfoReader(ctx),
     legacyAgentTeams,
+    reportTool: () => toolsRegistered,
     timers: resolveHostTimers(ctx),
     commandDispatcher: {
       async execute(sessionId, line, signal) {
@@ -721,13 +729,18 @@ function applyImpl(ctx: Context, config?: Config): void {
       // re-registrations is a request the host can only refuse.
       disposeTools?.()
       disposeTools = undefined
+      toolsRegistered = false
       return
     }
     host.extensions.setToolRegistry(() => resolveToolRegistry(ctx))
     if (disposeTools !== undefined) return
     const registry = resolveToolRegistry(ctx)
-    if (registry === undefined) return
+    if (registry === undefined) {
+      toolsRegistered = false
+      return
+    }
     const disposers = buildTasksFlowTools(host).map(tool => registry.register(tool))
+    toolsRegistered = true
     disposeTools = () => {
       for (const dispose of disposers.splice(0)) dispose()
     }
@@ -750,6 +763,7 @@ function applyImpl(ctx: Context, config?: Config): void {
       return () => {
         disposeTools?.()
         disposeTools = undefined
+        toolsRegistered = false
       }
     })
   }
