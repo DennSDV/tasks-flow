@@ -14,6 +14,7 @@ import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
 import { canOwnChildren, taskTypeOf } from '../../core/task-type.ts'
+import type { FeatureSpendReport } from '../../core/feature-spend.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
@@ -804,7 +805,41 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
 }
 
 
-/** Task detail overlay. */
+/**
+ * What one feature cost: the tokens the feature and the cards inside it
+ * spent, and the models those tokens came from.
+ *
+ * Only a feature has an inside to add up, so only a feature shows this; a
+ * task and a bug keep the panel they always had.
+ */
+function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
+  return (
+    <FoldSection
+      title={t('detail.spend.title')}
+      summary={t('detail.spend.total', { tokens: String(report.tokens) })}
+    >
+      <p className={css.detailText}><strong>{t('detail.spend.totalLabel')}</strong>: {report.tokens}</p>
+      <p className={css.detailText}><strong>{t('detail.spend.models')}</strong></p>
+      {report.models.length === 0 ? (
+        <p className={css.detailMeta}>{t('detail.spend.modelsNone')}</p>
+      ) : (
+        <ul className={css.referenceList}>
+          {report.models.map(model => <li key={model} className={css.referenceRow}>{model}</li>)}
+        </ul>
+      )}
+      <p className={css.detailText}><strong>{t('detail.spend.cards')}</strong></p>
+      <ul className={css.referenceList}>
+        {report.cards.map(card => (
+          <li key={card.id} className={css.referenceRow}>
+            {card.title} · {t('detail.spend.tokens', { tokens: String(card.tokens) })}
+            {card.models.length === 0 ? '' : ` · ${card.models.join(', ')}`}
+          </li>
+        ))}
+      </ul>
+    </FoldSection>
+  )
+}
+
 export function TaskDetail({ controller, task, phase = 'open' }: { controller: BoardController; task: TaskRecord; phase?: OverlayPhase }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
@@ -837,6 +872,11 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
   const permissionPending = requiresPermissionConfirmation(current, snapshot.host?.sessionDefaultPermission)
   const subtaskChildren = directSubtasks(snapshot.tasks, current.id)
   const subtaskDepthLimit = snapshot.host?.maxSubtaskDepth ?? DEFAULT_SUBTASK_DEPTH
+  // What the feature cost. Only a feature counts: a task is a leaf and a bug
+  // stands alone, so neither has an inside to add up.
+  const featureSpend = taskTypeOf(current) === 'feature'
+    ? snapshot.host?.featureSpend?.[current.id]
+    : undefined
   const dialog = useDialog<HTMLDivElement>(() => { controller.closeTask() }, phase)
   // One presence per nested overlay: the detail view sits under up to four of
   // them, and each has to run its own exit leg instead of the surface being
@@ -1048,6 +1088,10 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
             </div>
 
             <div className={css.detailColumn} data-detail-column="execution">
+              {/* What the feature cost sits at the very top of the right
+                  column: it answers the question the card is opened for, and
+                  only a feature has an inside to add up. */}
+              {featureSpend !== undefined && <FeatureSpendSection report={featureSpend} />}
               {permissionPending && (
                 <section className={css.detailSection} data-dsh-part="permission-gate">
                   <p className={css.formError}>{t('detail.permissionPending', { permission: t(`exec.permission.${current.handover?.permission ?? current.permission}` as TasksFlowKey) })}</p>

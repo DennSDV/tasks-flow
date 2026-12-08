@@ -831,6 +831,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     spendBudgetTokens,
     spendUsedToday: (now) => spendLedger.usedTokensToday(now),
     onBoardSession: (sessionId) => { spendLedger.adoptSession(sessionId) },
+    sessionSpend: () => spendLedger.sessionSpend(),
     cardDefaults,
     modelCatalog,
     attachments: () => attachmentStore,

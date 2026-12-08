@@ -36,6 +36,16 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 两道闸：动作路径（`run`/`rerun`）以 `spend cap reached: N tokens of M today; raise the cap in the task board settings` 拒绝，定时路径（`openScheduled`）把同一句写进 `scheduler.error`、跳过本次触发且不消耗计划次数。文件读不出来时那一天报为无法计量（`usedTokensToday` 返回 `undefined`），闸门因此不拒绝任何运行，而不是靠猜测拒绝。
 - 契约全文见[每日 token 上限决策](../../.agents/notes/implemented/feature/2026-10-18-task-board-spend-cap.md)。
 
+## Feature 卡片的 token 计数与模型显示
+
+- **只有 Feature 计数**：Task 是叶子、Bug 是独立的，两者都没有「里面」可以加总，因此它们的面板与从前逐字节相同（不渲染折叠、不多一行、不读只有 Feature 才用的 locale 键）。判定只问 `src/core/task-type.ts` 的 `taskTypeOf`。
+- **口径是 Feature 自己的运行加上它内部所有卡片的运行**（`src/core/feature-spend.ts` 的 `aggregateFeatureSpend` 顺着父链接走），两个卡片共用的会话只被计一次，落在第一个认领它的卡片上，因此合计是各张卡片合计的和，绝不重复计数。
+- **计量落在看板自己的花费账本**：`src/host-spend.ts` 的 `HostSpendLedger` 除了当日桶，还记住每个会话花了多少与它的调用来自哪些模型（读 `assistant/message` 的 `message.source.model`，不是卡片钉住的路由）。被派发的子代理子会话记在派发它的那个会话头上——子会话的 token 是那个看板会话往下做的工作。文件形状版本从 1 升到 2；此前写的文档没有每会话合计，加载器补空，当日桶原样留着。
+- **Host 发布，浏览器镜像**：快照的 `featureSpend` 字段按 Feature 卡片 id 给出合计、模型名与每张卡片一行；控制器像镜像其它 Host 拥有的常量那样镜像它（不带过期的旧值——Host 不发布即表示不计量）。
+- **界面**：折叠区（`FoldSection`）坐在 `src/client/board/TaskDetail.tsx` 执行列的**最上面**，默认合上，摘要带着合计 token。
+- 任务账本的 schema 不变（无新卡片字段、无新状态、无迁移）。Host 之外完成的运行（`record-external-outcome`）没有会话，因此读作零。
+- 契约全文见[Feature 卡片花费计数决策](../../.agents/notes/implemented/feature/2026-12-09-task-board-feature-spend.md)。
+
 ## 浏览器镜像与推送
 
 - SSE 只提示 `revision` / `scheduler` / `power`，不携带任务。镜像的重读入口只有五个：变更帧（revision 前进）、连接建立或重建（`EventSource.onopen`）、页面恢复可见、流报错（`EventSource.onerror`，按 `STREAM_ERROR_NOTIFY_MS` 节流）、以及镜像里仍有未结算执行时的一次有界校验读取（`src/client/pending-verify.ts`，`PENDING_VERIFICATION_MS` 15 秒）。无未结算执行的空闲看板一次都不读，符合「空闲看板不轮询」。

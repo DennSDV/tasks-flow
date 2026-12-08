@@ -9,6 +9,7 @@ import { sanitizeHandover, type TaskHandoverInput } from './core/handover.ts'
 import { TASKS_FLOW_MESSAGE_MAX_LENGTH, isTasksFlowExtensionPayload, normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './core/extension.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
+import type { FeatureSpendReport } from './core/feature-spend.ts'
 
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
@@ -164,6 +165,14 @@ export interface TasksFlowSnapshot {
     /** Maximum byte length of all images of one card together (the per-message budget). */
     maxMessageImageBytes: number
   }
+  /**
+   * What every feature card cost: the tokens the feature and the cards inside
+   * it spent, and the models those tokens came from.
+   *
+   * Only features are counted — a task is a leaf and a bug stands alone, so
+   * neither has an inside to add up. The key is the feature's card id.
+   */
+  featureSpend?: Record<string, FeatureSpendReport>
 }
 
 /**

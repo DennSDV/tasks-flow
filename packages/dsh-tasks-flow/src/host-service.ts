@@ -22,6 +22,7 @@ import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
 import type { TasksFlowTextLimits } from './core/text-limits.ts'
+import { aggregateFeatureSpends, type FeatureSpendReport, type SessionSpend } from './core/feature-spend.ts'
 import {
   publishedAttachmentLimits,
   verifyAttachments,
@@ -364,6 +365,12 @@ export class TasksFlowHostService {
    * board's budget.
    */
   private readonly onBoardSession: ((sessionId: string) => void) | undefined
+  /**
+   * What each board session spent, keyed by session id. The board's own spend
+   * ledger counts it while the sessions run; the feature cards add it up.
+   * Absent means the board measures nothing, and every feature reads zero.
+   */
+  private readonly sessionSpend: (() => ReadonlyMap<string, SessionSpend>) | undefined
   private lastPowerJson = ''
   private readonly now: () => number
   /** The deployment's workspaces, consulted to resolve a card that pins none. */
@@ -456,6 +463,13 @@ export class TasksFlowHostService {
      */
     onBoardSession?: (sessionId: string) => void
     /**
+     * What each board session spent, keyed by session id. Read when the
+     * snapshot is built, so a feature card can show what its own runs cost
+     * and which model spent it. Absent means the board measures nothing, and
+     * every feature reads zero.
+     */
+    sessionSpend?: () => ReadonlyMap<string, SessionSpend>
+    /**
      * The board's own attachment storage, read at request time. Absent means
      * the board stores no attachments: every attachment action is then refused
      * and the board publishes no attachment limits.
@@ -543,6 +557,7 @@ export class TasksFlowHostService {
     this.spendBudgetTokens = options.spendBudgetTokens ?? (() => DEFAULT_SPEND_BUDGET_TOKENS)
     this.spendUsedToday = options.spendUsedToday ?? (() => undefined)
     this.onBoardSession = options.onBoardSession
+    this.sessionSpend = options.sessionSpend
     this.branchIsolation = options.branchIsolation
     this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
@@ -665,6 +680,7 @@ export class TasksFlowHostService {
     const state = this.ledger.state()
     const published = this.extensions.published()
     const cardDefaults = cardDefaultsOf(this.cardDefaults())
+    const featureSpend = this.featureSpendOf(state.tasks)
     return projectSnapshotForWire({
       schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
       revision: state.revision,
@@ -681,8 +697,25 @@ export class TasksFlowHostService {
       // refuse an oversized selection before it uploads anything.
       ...(this.attachmentStore() === undefined ? {} : { attachmentLimits: publishedAttachmentLimits(this.attachmentStore()) }),
       ...(Object.keys(published).length === 0 ? {} : { extensions: published }),
+      // What every feature cost: the tokens of the feature and of the cards
+      // inside it, and the models those tokens came from.
+      ...(Object.keys(featureSpend).length === 0 ? {} : { featureSpend }),
       extensionsRevision: this.extensions.publishedRevision,
     })
+  }
+
+  /**
+   * What every feature card cost.
+   *
+   * Only features are counted: a task is a leaf and a bug stands alone, so
+   * neither has an inside to add up. A board that measures no spend at all
+   * publishes no report, and a feature without runs reads zero.
+   * @param tasks - the ledger's cards.
+   * @returns one report per feature card, keyed by card id.
+   */
+  private featureSpendOf(tasks: readonly TaskRecord[]): Record<string, FeatureSpendReport> {
+    if (this.sessionSpend === undefined) return {}
+    return aggregateFeatureSpends(tasks, this.sessionSpend())
   }
 
   /**

@@ -34,7 +34,7 @@ import { dirname, join } from 'node:path'
 import { dshHome } from './dsh-home.ts'
 
 /** Current shape version of the persisted spend ledger. */
-const SPEND_LEDGER_VERSION = 1
+const SPEND_LEDGER_VERSION = 2
 
 /** How long a fold waits before the day's totals reach the disk. */
 const SPEND_FLUSH_DEBOUNCE_MS = 3_000
@@ -65,8 +65,28 @@ export interface SpendLedgerDocument {
   days: Record<string, SpendDay>
   /** Board-owned session ids, so a Host restart keeps owning them. */
   sessions: string[]
+  /**
+   * What each board session spent, keyed by session id.
+   *
+   * The day buckets answer "how much did the board spend today"; these
+   * answer "how much did this card's own run spend, and which model spent
+   * it". A document written before this field carries no session totals: the
+   * counter starts counting again from the upgrade, and the day buckets it
+   * already holds stay untouched.
+   */
+  sessionTotals?: Record<string, SpendSessionTotals>
   /** The day whose totals were lost, when the file could not be read. */
   degraded?: { day: string; reason: string }
+}
+
+/**
+ * What one board session spent.
+ */
+export interface SpendSessionTotals {
+  /** Tokens the session spent. */
+  tokens: number
+  /** Model names the session's calls came from. */
+  models: string[]
 }
 
 /**
@@ -149,6 +169,8 @@ export class HostSpendLedger {
   private document: SpendLedgerDocument
   /** Board-owned session ids: the board's own, and the subagent children of those. */
   private readonly owned = new Set<string>()
+  /** The session each adopted subagent child belongs to. */
+  private readonly parents = new Map<string, string>()
   /** Pending debounce timer of the next write. */
   private flushTimer: ReturnType<typeof setTimeout> | undefined
   /** Whether the document changed since the last write. */
@@ -203,11 +225,33 @@ export class HostSpendLedger {
       day.tokens += tokens
       day.calls += 1
       this.document.days[key] = day
+      // The same call is also charged to the session it belongs to: the
+      // delegated child's tokens are the board session's tokens, so the card
+      // that opened the session is charged for the work it delegated.
+      const owner = this.ownerSessionId(session)
+      if (owner !== undefined) {
+        const totals = this.document.sessionTotals?.[owner] ?? { tokens: 0, models: [] }
+        totals.tokens += tokens
+        const model = modelOf(event.data)
+        if (model !== undefined && !totals.models.includes(model)) totals.models.push(model)
+        this.document.sessionTotals = { ...(this.document.sessionTotals ?? {}), [owner]: totals }
+      }
       this.dirty = true
       this.scheduleFlush()
     } catch {
       // A malformed event must never break the session loop.
     }
+  }
+
+  /**
+   * What each board session spent, keyed by session id.
+   *
+   * The reader the board's feature cards count their own runs with: the
+   * tokens of a session and the models they came from.
+   * @returns the per-session totals the ledger knows.
+   */
+  sessionSpend(): ReadonlyMap<string, SpendSessionTotals> {
+    return new Map(Object.entries(this.document.sessionTotals ?? {}))
   }
 
   /**
@@ -225,10 +269,35 @@ export class HostSpendLedger {
     const parent = header.parentSession
     if (parent === undefined || !this.owned.has(parent)) return false
     this.owned.add(session.id)
+    this.parents.set(session.id, parent)
     this.rememberSession(session.id)
     this.dirty = true
     this.scheduleFlush()
     return true
+  }
+
+  /**
+   * The session a spent call belongs to: the board session itself, or the
+   * board session a delegated child descends from.
+   *
+   * A child's tokens are the board's work one level down, so they are charged
+   * to the session that delegated them — the card that opened that session is
+   * the card that paid for them.
+   * @param session - the session the call happened in.
+   * @returns the owning session id, or undefined when the session is not the
+   * board's work.
+   */
+  private ownerSessionId(session: SpendSessionLike): string | undefined {
+    if (!this.owns(session)) return undefined
+    let current = session.id
+    const seen = new Set<string>()
+    while (true) {
+      if (seen.has(current)) return undefined
+      seen.add(current)
+      const parent = this.parents.get(current)
+      if (parent === undefined) return current
+      current = parent
+    }
   }
 
   /**
@@ -313,6 +382,7 @@ export class HostSpendLedger {
         sessions: Array.isArray(parsed.sessions)
           ? parsed.sessions.filter((id): id is string => typeof id === 'string' && id !== '').slice(-SPEND_MAX_SESSIONS)
           : [],
+        sessionTotals: normalizeSessionTotals(parsed.sessionTotals),
         ...(typeof parsed.degraded?.day === 'string' && parsed.degraded.day !== ''
           ? { degraded: { day: parsed.degraded.day, reason: typeof parsed.degraded.reason === 'string' ? parsed.degraded.reason : 'the ledger could not be read' } }
           : {}),
@@ -371,12 +441,60 @@ export class HostSpendLedger {
     if (this.document.sessions.length > SPEND_MAX_SESSIONS) {
       this.document.sessions = this.document.sessions.slice(-SPEND_MAX_SESSIONS)
     }
+    // A session the file no longer remembers is a session the board no longer
+    // owns, so its totals go with it: the file keeps one bounded history.
+    const remembered = new Set(this.document.sessions)
+    for (const key of Object.keys(this.document.sessionTotals ?? {})) {
+      if (!remembered.has(key)) delete this.document.sessionTotals?.[key]
+    }
   }
 }
 
 /** An empty document, for a ledger that does not exist yet. */
 function emptyDocument(): SpendLedgerDocument {
-  return { version: SPEND_LEDGER_VERSION, days: {}, sessions: [] }
+  return { version: SPEND_LEDGER_VERSION, days: {}, sessions: [], sessionTotals: {} }
+}
+
+/**
+ * The model one model call came from.
+ *
+ * The assistant message carries the route that produced it, so the model name
+ * is read from the message itself rather than guessed from the card's pinned
+ * route: a card may run on a different model than the one it names.
+ * @param data - the payload of one `assistant/message` event.
+ * @returns the model name, or undefined when the payload carries none.
+ */
+function modelOf(data: unknown): string | undefined {
+  if (typeof data !== 'object' || data === null) return undefined
+  const message = (data as { message?: unknown }).message
+  if (typeof message !== 'object' || message === null) return undefined
+  const source = (message as { source?: unknown }).source
+  if (typeof source !== 'object' || source === null) return undefined
+  const model = (source as { model?: unknown }).model
+  return typeof model === 'string' && model !== '' ? model : undefined
+}
+
+/**
+ * Read the persisted per-session totals, keeping only the well-formed ones.
+ * @param totals - the raw totals of a loaded document.
+ * @returns the totals that carry a finite token count.
+ */
+function normalizeSessionTotals(totals: unknown): Record<string, SpendSessionTotals> {
+  if (typeof totals !== 'object' || totals === null) return {}
+  const result: Record<string, SpendSessionTotals> = {}
+  for (const [key, value] of Object.entries(totals as Record<string, unknown>)) {
+    if (typeof value !== 'object' || value === null) continue
+    const tokens = (value as { tokens?: unknown }).tokens
+    if (typeof tokens !== 'number' || !Number.isFinite(tokens)) continue
+    const models = (value as { models?: unknown }).models
+    result[key] = {
+      tokens,
+      models: Array.isArray(models)
+        ? models.filter((model): model is string => typeof model === 'string' && model !== '')
+        : [],
+    }
+  }
+  return result
 }
 
 /**

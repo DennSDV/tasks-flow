@@ -167,7 +167,7 @@ export interface ExecutionOptionsSnapshot {
  * (revision/scheduler/power); a full snapshot also carries the deployment
  * constants the UI reads (session default permission, subtask depth).
  */
-export type HostMirror = Pick<TasksFlowSnapshot, 'revision' | 'extensionsRevision' | 'scheduler' | 'power' | 'sessionDefaultPermission' | 'maxSubtaskDepth' | 'cardDefaults' | 'extensions' | 'attachmentLimits'>
+export type HostMirror = Pick<TasksFlowSnapshot, 'revision' | 'extensionsRevision' | 'scheduler' | 'power' | 'sessionDefaultPermission' | 'maxSubtaskDepth' | 'cardDefaults' | 'extensions' | 'attachmentLimits' | 'featureSpend'>
 
 /** Immutable controller snapshot for UI subscriptions. */
 export interface ControllerSnapshot {
@@ -961,6 +961,11 @@ export class BoardController {
     // The attachment limits are carried over: a deployment that lowers them
     // must keep the browser's refusal in step until the next snapshot.
     const attachmentLimits = snapshot.attachmentLimits ?? this.hostState?.attachmentLimits
+    // The feature spend is NOT carried over: the Host publishes what every
+    // feature cost with each snapshot, and a snapshot that omits the key says
+    // the board measures nothing. Carrying the last value over would keep a
+    // stale counter alive on a board that stopped measuring.
+    const featureSpend = snapshot.featureSpend
     return {
       revision: snapshot.revision,
       scheduler: snapshot.scheduler,
@@ -971,6 +976,7 @@ export class BoardController {
       ...(cardDefaults === undefined ? {} : { cardDefaults }),
       ...(extensions === undefined ? {} : { extensions }),
       ...(attachmentLimits === undefined ? {} : { attachmentLimits }),
+      ...(featureSpend === undefined ? {} : { featureSpend }),
     }
   }
 
