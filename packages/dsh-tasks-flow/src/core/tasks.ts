@@ -9,8 +9,16 @@ import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
 
-/** Task lifecycle status, one per kanban column. */
-export type TaskStatus = 'backlog' | 'todo' | 'running' | 'done' | 'failed'
+/**
+ * Task lifecycle status, one per kanban column.
+ *
+ * `test` and `review` are the two workflow stages between the running column
+ * and the settled ones: work that was implemented and now waits to be tested
+ * or reviewed. They are ordinary hand-movable columns like Backlog and To Do —
+ * the runner still settles a finished run into `done` (or `failed`), so the
+ * existing workflow logic is unchanged by their presence.
+ */
+export type TaskStatus = 'backlog' | 'todo' | 'running' | 'test' | 'review' | 'done' | 'failed'
 
 /** Settled outcome of one execution attempt. */
 export type ExecutionOutcome = 'succeeded' | 'failed' | 'cancelled'
@@ -783,7 +791,7 @@ export interface TaskRecord {
  * the duplicate-and-archive flow a silent no-op for scheduled tasks, which
  * return to `todo` after every successful run (issue #1447).
  */
-export const ARCHIVABLE_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'done', 'failed']
+export const ARCHIVABLE_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'test', 'review', 'done', 'failed']
 
 
 /** Permission presets a task may pin on its execution session (the `/permission <id>` ids). */
@@ -892,11 +900,13 @@ export interface NewTaskInput {
   attachments?: TaskAttachment[]
 }
 
-/** The five kanban columns, in display order. */
+/** The seven kanban columns, in display order. */
 export const COLUMNS: readonly { status: TaskStatus; label: string }[] = [
   { status: 'backlog', label: '待规划' },
   { status: 'todo', label: '待办' },
   { status: 'running', label: '进行中' },
+  { status: 'test', label: '测试中' },
+  { status: 'review', label: '评审中' },
   { status: 'done', label: '已完成' },
   { status: 'failed', label: '已失败' },
 ]
@@ -914,14 +924,14 @@ export const COLUMNS: readonly { status: TaskStatus; label: string }[] = [
  * distinguishable from a recorded outcome in the card's execution history; the
  * next settled run overwrites the column with the real one.
  */
-export const MANUAL_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'running', 'done', 'failed']
+export const MANUAL_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed']
 
 /** Statuses the runner may move a card to from 'running'. */
 export const RUNNER_SETTLE_STATUSES: readonly TaskStatus[] = ['done', 'failed']
 
 /** All valid statuses (closed union guard). */
 export const ALL_STATUSES: readonly TaskStatus[] = [
-  'backlog', 'todo', 'running', 'done', 'failed',
+  'backlog', 'todo', 'running', 'test', 'review', 'done', 'failed',
 ]
 
 /** Brand an unknown string as a status; undefined when it is not one. */

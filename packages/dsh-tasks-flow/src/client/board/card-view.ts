@@ -8,7 +8,7 @@
  *
  * @module @local/dsh-tasks-flow/client/board/card-view
  */
-import { hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
 /** A title split into its bracketed type prefix and the remaining text. */
@@ -186,8 +186,6 @@ export const DEFAULT_COMPACT_COLUMNS: readonly TaskStatus[] = ['done']
 /** Browser storage key of the per-column density choice. */
 export const COMPACT_COLUMNS_KEY = 'dsh.tasksFlow.compactColumns.v1'
 
-const STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'running', 'done', 'failed']
-
 /**
  * Read the columns the user set to compact. A missing, unreadable or malformed
  * value falls back to the default rather than failing the board.
@@ -199,7 +197,7 @@ export function readCompactColumns(storage: Pick<Storage, 'getItem'> | undefined
     if (raw === null || raw === undefined) return [...DEFAULT_COMPACT_COLUMNS]
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return [...DEFAULT_COMPACT_COLUMNS]
-    return STATUSES.filter(status => parsed.includes(status))
+    return ALL_STATUSES.filter(status => parsed.includes(status))
   } catch {
     return [...DEFAULT_COMPACT_COLUMNS]
   }
@@ -213,7 +211,7 @@ export function readCompactColumns(storage: Pick<Storage, 'getItem'> | undefined
  */
 export function writeCompactColumns(storage: Pick<Storage, 'setItem'> | undefined, columns: readonly TaskStatus[]): void {
   try {
-    storage?.setItem(COMPACT_COLUMNS_KEY, JSON.stringify(STATUSES.filter(status => columns.includes(status))))
+    storage?.setItem(COMPACT_COLUMNS_KEY, JSON.stringify(ALL_STATUSES.filter(status => columns.includes(status))))
   } catch {
     // Preference only: the board keeps working with the in-memory choice.
   }

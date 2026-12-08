@@ -1,7 +1,7 @@
 /**
  * Column visibility: which kanban columns the board paints.
  *
- * The board always has five columns, but a workflow rarely uses all of them: a
+ * The board always has seven columns, but a workflow rarely uses all of them: a
  * team that never plans in a backlog column, or one that never archives
  * failures, pays for the empty column on every screen and every scroll. Which
  * columns are shown is therefore a *view* choice, not a workflow rule — it

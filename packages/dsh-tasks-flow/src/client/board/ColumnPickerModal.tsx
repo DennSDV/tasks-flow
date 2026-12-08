@@ -1,7 +1,7 @@
 /**
  * Column picker: the board's way to choose which kanban columns it paints.
  *
- * The board always owns five columns, but a workflow does not always use them
+ * The board always owns seven columns, but a workflow does not always use them
  * all. The picker is the single place that says which of them are on screen:
  * every column is listed with the number of cards it currently holds, and a
  * checkbox takes it off the board or puts it back. A hidden column is a view

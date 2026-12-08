@@ -3,7 +3,7 @@
  * Hiding unused board columns: the browser-side view choice and the picker
  * that makes it.
  *
- * The board always owns five kanban columns, but a workflow does not always
+ * The board always owns seven kanban columns, but a workflow does not always
  * use them all. Which columns are painted is a per-browser view choice (the
  * same kind of state as the per-column density and the source-group folds),
  * and hiding a column never moves, deletes or hides a card: the picker counts
@@ -112,7 +112,7 @@ describe('the stored column choice', () => {
 
     // Then no column is hidden and every column is on the board
     expect(hidden).toEqual([])
-    expect(visibleColumns(hidden).map(column => column.status)).toEqual(['backlog', 'todo', 'running', 'done', 'failed'])
+    expect(visibleColumns(hidden).map(column => column.status)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'])
   })
 
   it('operator keeps every column when the stored choice is broken', () => {
@@ -135,7 +135,7 @@ describe('the stored column choice', () => {
 
     // Then only the board's own column survives
     expect(hidden).toEqual(['failed'])
-    expect(visibleColumns(hidden).map(column => column.status)).toEqual(['backlog', 'todo', 'running', 'done'])
+    expect(visibleColumns(hidden).map(column => column.status)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done'])
   })
 
   it('operator finds the same choice again after a reload', () => {
@@ -165,15 +165,15 @@ describe('the stored column choice', () => {
 })
 
 describe('the board column picker', () => {
-  it('operator sees all five columns on a board that never chose otherwise', async () => {
+  it('operator sees all seven columns on a board that never chose otherwise', async () => {
     // Given a board with a card in two of its columns
     const container = await mountBoard(fakeController({
       tasks: [task({ id: 't-todo', status: 'todo' }), task({ id: 't-done', status: 'done' })],
     }))
 
     // When the board is on screen
-    // Then all five columns are painted
-    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'done', 'failed'])
+    // Then all seven columns are painted
+    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'])
   })
 
   it('operator sees every column with its card count in the picker', async () => {
@@ -189,11 +189,13 @@ describe('the board column picker', () => {
 
     // Then every column has a row, and the failed column counts its one card
     const rows = pickerRows(container)
-    expect(rows).toHaveLength(5)
+    expect(rows).toHaveLength(7)
     expect(rows.map(row => row.textContent)).toEqual([
       'Backlog0 cards',
       'To Do1 cards',
       'In Progress0 cards',
+      'Test0 cards',
+      'Review0 cards',
       'Done0 cards',
       'Failed1 cards',
     ])
@@ -215,7 +217,7 @@ describe('the board column picker', () => {
     await act(async () => { toggle.click() })
 
     // Then that column leaves the board, the other columns stay, and the choice is stored
-    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'done'])
+    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done'])
     expect(readHiddenColumns(globalThis.localStorage)).toEqual(['failed'])
 
     // And the hidden column's card is still counted by the picker, never lost
@@ -226,7 +228,7 @@ describe('the board column picker', () => {
     // Given a board with two hidden columns
     globalThis.localStorage?.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify(['done', 'failed']))
     const container = await mountBoard(fakeController())
-    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running'])
+    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'test', 'review'])
 
     // When the operator opens the picker and asks for every column
     await act(async () => {
@@ -238,7 +240,7 @@ describe('the board column picker', () => {
     await act(async () => { showAll?.click() })
 
     // Then every column is back and the stored choice is empty
-    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'done', 'failed'])
+    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'])
     expect(readHiddenColumns(globalThis.localStorage)).toEqual([])
   })
 
@@ -252,7 +254,7 @@ describe('the board column picker', () => {
     ))
 
     // Then the backlog column is not painted, while the others are
-    expect(paintedColumns(container)).toEqual(['todo', 'running', 'done', 'failed'])
+    expect(paintedColumns(container)).toEqual(['todo', 'running', 'test', 'review', 'done', 'failed'])
 
     // When a card is dropped on a visible column
     const todoColumn = container.querySelector('section[data-status="todo"]')!
@@ -270,8 +272,8 @@ describe('the board column picker', () => {
   })
 
   it('operator finds the way back when every column is hidden', async () => {
-    // Given a board with all five columns hidden
-    const hidden: TaskStatus[] = ['backlog', 'todo', 'running', 'done', 'failed']
+    // Given a board with all seven columns hidden
+    const hidden: TaskStatus[] = ['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed']
     globalThis.localStorage?.setItem(HIDDEN_COLUMNS_KEY, JSON.stringify(hidden))
     const container = await mountBoard(fakeController())
 
@@ -285,6 +287,6 @@ describe('the board column picker', () => {
     })
 
     // Then every column is painted again
-    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'done', 'failed'])
+    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'])
   })
 })

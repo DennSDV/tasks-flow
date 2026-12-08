@@ -216,9 +216,14 @@
   flex: none;
 }
 
+/* Each column owns one accent. The two workflow stages between Running and
+   Done (Test, Review) take the neutral idle tone and the plain label tone, so
+   they never read as one of the four state colours the board already uses. */
 .statusDot[data-status='backlog'] { background: var(--dsw-alias-label-tertiary); }
 .statusDot[data-status='todo'] { background: var(--dsw-alias-state-business-primary); }
 .statusDot[data-status='running'] { background: var(--dsw-alias-state-warn-primary); }
+.statusDot[data-status='test'] { background: var(--dsw-alias-state-idle-primary); }
+.statusDot[data-status='review'] { background: var(--dsw-alias-label-primary); }
 .statusDot[data-status='done'] { background: var(--dsw-alias-state-success-primary); }
 .statusDot[data-status='failed'] { background: var(--dsw-alias-state-error-primary); }
 
@@ -998,7 +1003,7 @@
 
 /* --- column picker -----------------------------------------------------------
 
-   The picker lists the board's five columns as checkboxes: one row per column,
+   The picker lists the board's seven columns as checkboxes: one row per column,
    the column's own name on the left and how many cards it holds on the right.
    The rows answer the operator's question ("what would I lose by hiding this
    one?") without leaving the board. */

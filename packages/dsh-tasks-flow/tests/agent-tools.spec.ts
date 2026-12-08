@@ -518,6 +518,24 @@ describe('tasks_flow_manage', () => {
     expect((moved.task as { executionCount: number }).executionCount).toBe(0)
   })
 
+  it('user moving a card into the test or review column declares the stage without a run', async () => {
+    // Given a card in the todo column
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the user moves it to the test column and then to the review column
+    const tested = await call(live, 'tasks_flow_manage', { taskId, action: 'move-test' })
+    const reviewed = await call(live, 'tasks_flow_manage', { taskId, action: 'move-review' })
+
+    // Then the card reports the new column and holds no execution record
+    expect(tested.ok).toBe(true)
+    expect((tested.task as { status: string }).status).toBe('test')
+    expect((tested.task as { executionCount: number }).executionCount).toBe(0)
+    expect(reviewed.ok).toBe(true)
+    expect((reviewed.task as { status: string }).status).toBe('review')
+    expect((reviewed.task as { executionCount: number }).executionCount).toBe(0)
+  })
   it('user reporting work finished outside this Host gets a recorded outcome in the run history', async () => {
     // Given a card that was never run here
     const live = harness()

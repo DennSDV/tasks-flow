@@ -233,7 +233,7 @@ export function TasksFlow({ controller, configuration }: {
   )
   // How many cards each column holds in this view: the same number the
   // column header paints, so the picker never disagrees with the board.
-  const columnCounts: Record<TaskStatus, number> = { backlog: 0, todo: 0, running: 0, done: 0, failed: 0 }
+  const columnCounts: Record<TaskStatus, number> = { backlog: 0, todo: 0, running: 0, test: 0, review: 0, done: 0, failed: 0 }
   for (const task of visible) columnCounts[task.status] += 1
   const projects = snapshot.executionOptions.workspaces
   const canCreateProject = snapshot.canCreateWorkspace === true

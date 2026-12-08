@@ -174,7 +174,7 @@ describe('detail panel hierarchy', () => {
 })
 
 describe('status moves behind one menu', () => {
-  it('user moving a card opens one menu instead of five same-weight buttons and picks a column', () => {
+  it('user moving a card opens one menu instead of seven same-weight buttons and picks a column', () => {
     // Given a card in the to-do column
     const task = card()
     const { container, controller: board } = renderDetail(task)
@@ -182,7 +182,7 @@ describe('status moves behind one menu', () => {
     // When the panel renders
     const trigger = buttonOf(container, '移动到…')
 
-    // Then the five moves are no longer five buttons on the panel
+    // Then the seven moves are no longer seven buttons on the panel
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(container.querySelector('[role="menu"]')).toBeNull()
@@ -192,7 +192,7 @@ describe('status moves behind one menu', () => {
 
     // Then it lists exactly the manual columns
     const items = [...container.querySelectorAll('[role="menuitem"]')]
-    expect(items.map(item => item.textContent)).toEqual(['移到待规划', '移到待办', '移到进行中', '移到已完成', '移到已失败'])
+    expect(items.map(item => item.textContent)).toEqual(['移到待规划', '移到待办', '移到进行中', '移到测试中', '移到评审中', '移到已完成', '移到已失败'])
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
 
     // And picking one moves the card through the controller and closes the menu
