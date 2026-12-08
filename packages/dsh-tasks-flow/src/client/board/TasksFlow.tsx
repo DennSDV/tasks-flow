@@ -21,6 +21,7 @@ import { readHiddenColumns, toggleHiddenColumn, visibleColumns, writeHiddenColum
 import { TaskCard } from './TaskCard.tsx'
 import { TaskDetail } from './TaskDetail.tsx'
 import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupView } from './source-group.ts'
+import { splitColumnBands } from './bug-band.ts'
 
 /** Sentinel option value of the project row's "register a new project" entry. */
 export const NEW_PROJECT_VALUE = '__dsh_new_project__'
@@ -374,6 +375,38 @@ export function TasksFlow({ controller, configuration }: {
     })
   }
 
+  /**
+   * A column drawn in two bands: the regular flow, and the block of bug cards
+   * under a horizontal divider. The divider is drawn only where the column
+   * really holds bug cards, and it sits above them, so a reader never sees a
+   * defect card mixed into the cards of the other kinds.
+   */
+  const renderColumnBands = (view: SourceGroupView, tasks: TaskRecord[], compact: boolean, archived: boolean) => {
+    const bands = splitColumnBands(tasks)
+    return (
+      <>
+        {renderSourceGroups(view, bands.regular, compact, archived)}
+        {bands.bugs.length > 0 && (
+          <>
+            <div
+              className={css.typeDivider}
+              data-dsh-part="type-divider"
+              data-type="bug"
+              role="separator"
+              aria-label={t('board.bugBandLabel', { count: String(bands.bugs.length) })}
+            >
+              <span className={css.typeDividerLabel}>{t('board.bugBand')}</span>
+              <span className={css.typeDividerCount}>{bands.bugs.length}</span>
+            </div>
+            <div className={css.typeBand} data-dsh-part="type-band" data-type="bug">
+              {bands.bugs.map(task => renderCard(task, compact))}
+            </div>
+          </>
+        )}
+      </>
+    )
+  }
+
   return (
     <div className={css.board} data-dsh-tasks-flow-board="" data-dsh-plugin="tasks-flow">
       <header className={css.boardHeader}>
@@ -600,7 +633,7 @@ export function TasksFlow({ controller, configuration }: {
               <span className={css.columnCount}>{visible.length}</span>
             </header>
             <div className={css.cards}>
-              {renderSourceGroups(ARCHIVE_COLUMN, visible, false, true)}
+              {renderColumnBands(ARCHIVE_COLUMN, visible, false, true)}
               {visible.length === 0 && (
                 <div className={css.columnEmpty}>{tagFilter.length > 0 ? t('board.tagEmpty') : t('archive.empty')}</div>
               )}
@@ -662,7 +695,7 @@ export function TasksFlow({ controller, configuration }: {
                   </button>
                 </header>
                 <div className={css.cards}>
-                  {renderSourceGroups(column.status, tasks, compact, false)}
+                  {renderColumnBands(column.status, tasks, compact, false)}
                   {tasks.length === 0 && (
                     <div className={css.columnEmpty}>
                       {tagFilter.length > 0

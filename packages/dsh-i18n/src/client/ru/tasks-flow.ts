@@ -10,6 +10,8 @@ export const ru: Record<string, string> = {
   'board.archive': 'Архив',
   'board.archiveView': 'Архив ({count})',
   'board.backToBoard': 'Вернуться к доске',
+  'board.bugBand': 'Дефекты',
+  'board.bugBandLabel': 'Группа карточек-дефектов, всего {count}',
   'board.close': 'Вернуться к сессии',
   'board.created': 'Создана',
   'board.empty': 'В этой колонке нет задач',

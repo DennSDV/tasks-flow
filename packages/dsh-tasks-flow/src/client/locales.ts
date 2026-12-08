@@ -503,6 +503,9 @@ export const zh = {
   'board.columnsAllHidden': '所有列都已隐藏。卡片仍然保留在账本里，随时可以重新显示。',
   'board.columnsDone': '完成',
   'board.source.local': '本地任务',
+  // 缺陷卡片在列里单独成块：横线以下只放缺陷卡片。
+  'board.bugBand': '缺陷',
+  'board.bugBandLabel': '缺陷卡片分组，共 {count} 张',
   'board.group.today': '今天',
   'board.group.week': '近 7 天',
   'board.group.earlier': '更早',
@@ -1020,6 +1023,9 @@ export const en: Record<keyof typeof zh, string> = {
   'board.columnsAllHidden': 'Every column is hidden. The cards are still in the ledger and can be shown again at any time.',
   'board.columnsDone': 'Done',
   'board.source.local': 'Local tasks',
+  // The bug cards of a column sit in their own block under a divider.
+  'board.bugBand': 'Bugs',
+  'board.bugBandLabel': 'Bug card group, {count} in total',
   'board.group.today': 'Today',
   'board.group.week': 'Last 7 days',
   'board.group.earlier': 'Earlier',

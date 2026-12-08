@@ -107,7 +107,8 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - **Task 是叶子**：`maxSubtaskDepth`（1..3，默认 1）从此不再描述树形——树形已固定为 Feature → Task，这个配置只在类型规则早已禁止的情形里还咬得着。深度闸门仍作结构闸门（存在性、环、已归档父卡），且**排在类型规则之前**，于是环仍按环报。
 - **Bug 走共享的工作流**：Bug 与其他所有卡片走同一套工作流、住在同一块看板上——没有缺陷看板，也没有缺陷入口。它穿看板自己的卡片（`src/client/board/TaskCard.tsx`），靠自己的类型徽章被认出来（`cardTypeBadge[data-type='bug']`），列就是看板共享的那七列（`src/client/board/status-key.ts` 的 `STATUS_KEY`）。缺陷阶段（`bugStageOf`）与缺陷列标题（`BUG_COLUMN_KEY`）已随独立看板一并移除，账本 schema 不变（无状态值变化）。
 - **类型随卡片同行**：它是线上建卡输入的一部分（`src/protocol.ts` 接受 `type`，闭集之外的名字拒绝）、导入投影的一部分、agent 工具建卡的一部分（`tasks_flow_create` 的 `type` 取 `feature` 与 `bug`），也是账本存下的一部分（`createTask` 写入，`src/host-ledger.ts` 的 `stampTaskTypes` 为类型出现之前写入的卡片补类型）。账本 schema 因此升到 **v13**（v12 只加两道闸门，v13 只加卡片类型），旧文档经既有迁移路径无损升级。
-- 契约全文见[卡片类型决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-card-kinds.md)与[移除缺陷看板与缺陷工作流](../../.agents/notes/implemented/simplification/2026-12-09-remove-task-board-bug-lane.md)。
+- **缺陷卡片在列里单独成块**：看板的每一列画成两段——常规流程，以及横线以下的缺陷卡片块。分段的唯一事实源是 `src/client/board/bug-band.ts` 的 `splitColumnBands`（卡片类型读 `src/core/task-type.ts` 的 `taskTypeOf`，不看徽章），横线只在确实装着缺陷卡片的列里画出，归档列同样如此；缺陷卡片因此永远不在横线以上与其它类型的卡片混在一列里，横线上标出这一块的名字与卡片数量。这只是浏览器半区的视图决定：不移动、不隐藏、不改写任何卡片，账本与 Host 一行不动。
+- 契约全文见[卡片类型决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-card-kinds.md)、[移除缺陷看板与缺陷工作流](../../.agents/notes/implemented/simplification/2026-12-09-remove-task-board-bug-lane.md)与[缺陷卡片分组决策](../../.agents/notes/implemented/feature/2026-12-09-task-board-bug-band.md)。
 
 ## 卡片隔离开发（branchIsolation）
 

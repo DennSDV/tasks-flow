@@ -647,6 +647,48 @@
   overflow-wrap: anywhere;
 }
 
+/* --- the bug band ------------------------------------------------------------- */
+
+/* The horizontal divider between a column's regular flow and its block of bug
+   cards. The rule is the row's own top border, so it spans the column in
+   every theme, and the band's name sits under it. */
+.typeDivider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+/* The band is named in the tone the bug badge wears, so the block below the
+   divider reads as the defect group at a glance. */
+.typeDividerLabel {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.typeDividerCount {
+  flex: none;
+  min-width: 0;
+  padding: 0 6px;
+  font-size: 12px;
+  line-height: var(--dsh-tb-card-row);
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  border-radius: 999px;
+}
+
+/* The block itself: the bug cards of the column, in the column's own order. */
+.typeBand {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 /* Per-column density switch in the column header: one row slot, 44px pointer
    target from the same expansion the card's quick action uses. */
 .densityToggle {
