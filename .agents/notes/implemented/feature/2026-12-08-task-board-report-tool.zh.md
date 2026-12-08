@@ -49,4 +49,4 @@ Status: implemented
 - 这段历史的规则只裁定一次。未来的界面——浏览器面板、扩展提供方——必须调用 `applyReportResult`，而不是重新推导那些上限。
 - 记录 id 就是把手：工具把它报回来，`update` 与 `delete` 按它指向记录。
 - 这件工具是被要求的，不只是可用的：看板发起的每次卡片运行都带一段工作报告段，要求写下这份报告并点名这件工具。见[卡片运行写下它产出了什么](2026-12-08-task-board-work-report-prompt.zh.md)。
-- 必需验证：`packages/dsh-tasks-flow/tests/report-result.spec.ts` 覆盖追加顺序、缺摘要、事实被保留、裁剪与上限、重复 id、执行未结算时的写入、只改文字的编辑、被拒的事实编辑、删除与清空、归档卡片与未知卡片，以及线上闸门（被接受的记录动作、被拒的未知键、被拒的类型写错的动作、被接受的清空）。`packages/dsh-tasks-flow/tests/agent-tools.spec.ts` 覆盖工具本身：写下后经 `tasks_flow_get` 读回、保留 Prompt 快照的编辑、留下其它记录的删除、清空、缺摘要的拒绝、未知卡片的拒绝与归档卡片的拒绝。
+- 必需验证：`packages/dsh-tasks-flow/tests/report-result.spec.ts` 覆盖追加顺序、缺摘要、事实被保留、裁剪与上限、重复 id、执行未结算时的写入、只改文字的编辑、被拒的事实编辑、删除与清空、归档卡片与未知卡片，以及线上闸门（被接受的记录动作、被拒的未知键、被拒的类型写错的动作、被接受的清空）。`packages/dsh-tasks-flow/tests/agent-tools.spec.ts` 覆盖工具本身：写下后经 `tasks_flow_get` 读回、保留 Prompt 快照的编辑、留下其它记录的删除、清空、缺摘要的拒绝、未知卡片的拒绝与归档卡片的拒绝。`packages/dsh-tasks-flow/tests/second-result.spec.ts` 覆盖跑过两次的卡片：第二份报告落在第一份旁边、卡片经工具读回两份报告、重启后从账本读回两份报告。
