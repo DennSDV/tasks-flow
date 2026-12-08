@@ -85,6 +85,7 @@ export function cardState(runLaunchWidth = ''): TasksFlowSettingsCardState {
     cardDefaultModel: field,
     cardDefaultReasoningEffort: field,
     workReportInstruction: field,
+    cardLaunchInstruction: field,
   }
 }
 

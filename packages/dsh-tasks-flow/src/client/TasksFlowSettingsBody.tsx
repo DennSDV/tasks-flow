@@ -21,7 +21,7 @@ import { SUBTASK_DEPTH_CHOICES } from '../core/subtask.ts'
 import { SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from '../core/poll-cadence.ts'
 import { RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from '../core/launch-width.ts'
 import { CardDefaultPresetField } from './CardDefaultPresetField.tsx'
-import { WorkReportInstructionField } from './WorkReportInstructionField.tsx'
+import { InstructionTextField } from './InstructionTextField.tsx'
 import { PluginSettingsCard, BooleanField, ChoiceField, ValueField } from './PluginSettingsCard.tsx'
 import { TasksFlowTelemetryToggle } from './TelemetryToggle.tsx'
 import {
@@ -331,7 +331,7 @@ export function TasksFlowSettingsBody({
         onSave={actions.save}
         onDiscard={actions.discard}
       >
-        <WorkReportInstructionField
+        <InstructionTextField
           id="settings-tasks-flow-work-report-instruction"
           label={t('settings.workReportInstruction')}
           hint={t('settings.workReportInstructionHintBrief')}
@@ -341,6 +341,37 @@ export function TasksFlowSettingsBody({
           {...state.workReportInstruction}
           onEdit={(text) => { actions.edit('workReportInstruction', text) }}
           onReset={() => { actions.resetField('workReportInstruction') }}
+          onCommit={() => { actions.save() }}
+          onRevert={() => { actions.discard() }}
+        />
+      </PluginSettingsCard>
+
+      {/* The launch-context instruction: the text every run a person started
+          from a card ends its prompt with. The field shows the instruction in
+          use — the operator's own wording, or the board's when the
+          configuration document carries none — so it is edited where it is
+          read, not reconstructed from memory. */}
+      <PluginSettingsCard
+        t={t}
+        density="nested"
+        titleKey="settings.cardLaunchTopic"
+        descriptionKey="settings.cardLaunchCardBrief"
+        defaultOpen={false}
+        hideFooter
+        state={nestedShell}
+        onSave={actions.save}
+        onDiscard={actions.discard}
+      >
+        <InstructionTextField
+          id="settings-tasks-flow-card-launch-instruction"
+          label={t('settings.cardLaunchInstruction')}
+          hint={t('settings.cardLaunchInstructionHintBrief')}
+          hintTitle={t('settings.cardLaunchInstructionHint')}
+          {...fieldProps}
+          invalidLabel={t('settings.invalidInstruction')}
+          {...state.cardLaunchInstruction}
+          onEdit={(text) => { actions.edit('cardLaunchInstruction', text) }}
+          onReset={() => { actions.resetField('cardLaunchInstruction') }}
           onCommit={() => { actions.save() }}
           onRevert={() => { actions.discard() }}
         />

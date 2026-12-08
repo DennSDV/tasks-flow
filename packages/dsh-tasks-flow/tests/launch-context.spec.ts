@@ -141,7 +141,7 @@ async function flushLaunchChain(): Promise<void> {
 }
 
 /** A board with one card, ready to run. */
-function boardWithCard(options: { timers?: HostTimerFace } = {}): { ledger: HostTaskLedger; service: TasksFlowHostService; prompts: Array<{ sessionId: string; text: string }> } {
+function boardWithCard(options: { timers?: HostTimerFace; cardLaunchInstruction?: () => string } = {}): { ledger: HostTaskLedger; service: TasksFlowHostService; prompts: Array<{ sessionId: string; text: string }> } {
   const { gateway, prompts } = scriptedGateway()
   const ledger = new HostTaskLedger(tempRoot(), () => NOW)
   ledger.applyRequest('seed-root', {
@@ -160,6 +160,7 @@ function boardWithCard(options: { timers?: HostTimerFace } = {}): { ledger: Host
     now: () => NOW,
     workspaceRegistry: fixtureWorkspaces(),
     ...(options.timers === undefined ? {} : { timers: options.timers }),
+    ...(options.cardLaunchInstruction === undefined ? {} : { cardLaunchInstruction: options.cardLaunchInstruction }),
   })
   return { ledger, service, prompts }
 }
@@ -191,7 +192,9 @@ describe('collecting the launch context of a card', () => {
     // cards linked to it — the parent row and the child's own subtask
     expect(context).toEqual({
       cardId: 'child',
+      title: 'Child card',
       parentId: 'root',
+      parentTitle: 'Root card',
       linked: [
         { id: 'root', title: 'Root card', status: 'todo' },
         { id: 'grandchild', title: 'Grandchild card', status: 'done' },
@@ -209,6 +212,7 @@ describe('collecting the launch context of a card', () => {
     // Then it names the root and links the one card below it
     expect(context).toEqual({
       cardId: 'root',
+      title: 'Root card',
       linked: [{ id: 'child', title: 'Child card', status: 'todo' }],
     })
   })
@@ -233,7 +237,7 @@ describe('collecting the launch context of a card', () => {
 
     // Then the id the card points at is kept, and only rows the board holds
     // are listed
-    expect(context).toEqual({ cardId: 'orphan', parentId: 'root', linked: [] })
+    expect(context).toEqual({ cardId: 'orphan', title: 'Orphan card', parentId: 'root', linked: [] })
   })
 })
 
@@ -359,6 +363,25 @@ describe('the run the board launches from a card', () => {
     expect(ledger.getTask('root')?.status).toBe('running')
   })
 
+  it('operator configuring the launch instruction sees their own wording in the run prompt', async () => {
+    // Given a board whose configuration carries an instruction of the
+    // operator's own
+    const { service, prompts } = boardWithCard({
+      cardLaunchInstruction: () => 'This run is card %CARD_ID% ("%CARD_TITLE%"). Read it with tasks_flow_get first.',
+    })
+
+    // When the person presses run on the card
+    service.apply('run-root', { kind: 'run', taskId: 'root' })
+    await flushLaunchChain()
+
+    // Then the queued prompt carries the operator's wording with the card's own
+    // facts in it, and not the board's own wording
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0].text).toContain('This run is card root ("Root card"). Read it with tasks_flow_get first.')
+    expect(prompts[0].text).not.toContain('This run was started from a task card of the tasks-flow plugin')
+    service.dispose()
+  })
+
   it('operator pressing run on a subtask gets a session told the parent card it belongs to', async () => {
     // Given the same board
     const { service, prompts } = boardWithCard()
@@ -389,6 +412,42 @@ describe('the run the board launches from a card', () => {
     // Then the prompt is the card's own text, with no launch context added
     expect(prompts).toHaveLength(1)
     expect(prompts[0].text).not.toContain('This run was started from a task card of the tasks-flow plugin')
+    service.dispose()
+  })
+
+  it('operator whose configuration carries no instruction keeps the board wording', async () => {
+    // Given a board whose configuration carries a blank instruction
+    const { service, prompts } = boardWithCard({ cardLaunchInstruction: () => '   ' })
+
+    // When the person presses run on the card
+    service.apply('run-root', { kind: 'run', taskId: 'root' })
+    await flushLaunchChain()
+
+    // Then the prompt carries the board's own wording, which is what a board
+    // nobody configured has always said
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0].text).toContain('This run was started from a task card of the tasks-flow plugin')
+    expect(prompts[0].text).toContain('Task card id: root')
+    service.dispose()
+  })
+
+  it('operator watching a run the model asked for sees no card context even with an instruction configured', async () => {
+    // Given a board whose configuration carries an instruction of the
+    // operator's own
+    const { service, prompts } = boardWithCard({
+      cardLaunchInstruction: () => 'This run is card %CARD_ID%.',
+    })
+
+    // When an agent session runs the card through the run tool
+    const tool = buildTasksFlowTools(service).find(candidate => candidate.name === 'tasks_flow_run')
+    if (tool === undefined) throw new Error('tasks_flow_run is not registered')
+    await tool.execute({ taskId: 'root' }, { agent: { session: { id: 'session-agent' } } } as never)
+    await flushLaunchChain()
+
+    // Then the prompt is the card's own text: nobody pressed a card, so the
+    // instruction has nothing to say
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0].text).not.toContain('This run is card root.')
     service.dispose()
   })
 

@@ -77,6 +77,7 @@ function cardState(trustForwardedProxy = ''): TasksFlowSettingsCardState {
     cardDefaultModel: field,
     cardDefaultReasoningEffort: field,
     workReportInstruction: field,
+    cardLaunchInstruction: field,
   }
 }
 

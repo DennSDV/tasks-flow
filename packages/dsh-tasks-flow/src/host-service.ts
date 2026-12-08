@@ -458,6 +458,12 @@ export class TasksFlowHostService {
      */
     workReportInstruction?: () => string
     /**
+     * The launch-context instruction in use, as the operator wrote it in the
+     * board's configuration. Read at launch, so an edit reaches the runs that
+     * start after it; blank means the built-in wording.
+     */
+    cardLaunchInstruction?: () => string
+    /**
      * Logging seat the extension registry writes to. Absent keeps the process
      * console, which is what a deployment without an opinion wants; a
      * deployment (or a test) that collects the board's own warnings and errors
@@ -479,6 +485,7 @@ export class TasksFlowHostService {
       ...(options.legacyAgentTeams === undefined ? {} : { legacyAgentTeams: options.legacyAgentTeams }),
       ...(options.reportTool === undefined ? {} : { reportTool: options.reportTool }),
       ...(options.workReportInstruction === undefined ? {} : { workReportInstruction: options.workReportInstruction }),
+      ...(options.cardLaunchInstruction === undefined ? {} : { cardLaunchInstruction: options.cardLaunchInstruction }),
     })
     this.workspaceRegistry = options.workspaceRegistry
     this.timers = options.timers ?? PROCESS_TIMERS

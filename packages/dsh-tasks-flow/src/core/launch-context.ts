@@ -9,6 +9,11 @@
  * button, a run started from the parent's element, a re-run) hands the model
  * the same facts in the same words.
  *
+ * The wording itself is the operator's to change: the section is a TEMPLATE
+ * whose card places carry the tokens below, and the board's configuration
+ * document holds the template in use. The built-in wording is that template's
+ * default, so a board nobody configured says exactly what it always said.
+ *
  * Pure logic: no cordis, no runtime imports, so the Host and the tests share
  * exactly one collector.
  */
@@ -36,8 +41,15 @@ export interface LinkedCard {
 export interface CardLaunchContext {
   /** Id of the card the run was launched from. */
   cardId: string
+  /** The launched card's title, as the board shows it. */
+  title?: string
   /** Id of that card's parent card, when it has one. */
   parentId?: string
+  /**
+   * The parent card's title, when the board still holds that row. A parent
+   * whose row is gone keeps its id and loses its title.
+   */
+  parentTitle?: string
   /**
    * The cards linked to the launched card: its parent (when the board still
    * holds that row) and its direct subtasks. A card with neither lists
@@ -78,9 +90,13 @@ export function collectCardLaunchContext(tasks: readonly TaskRecord[], cardId: s
   const card = tasks.find(task => task.id === cardId)
   if (card === undefined) return undefined
   const linked: LinkedCard[] = []
+  let parentTitle: string | undefined
   if (card.parentId !== undefined) {
     const parent = tasks.find(task => task.id === card.parentId)
-    if (parent !== undefined) linked.push({ id: parent.id, title: parent.title, status: parent.status })
+    if (parent !== undefined) {
+      parentTitle = parent.title
+      linked.push({ id: parent.id, title: parent.title, status: parent.status })
+    }
   }
   for (const child of tasks) {
     if (child.parentId !== card.id) continue
@@ -88,9 +104,91 @@ export function collectCardLaunchContext(tasks: readonly TaskRecord[], cardId: s
   }
   return {
     cardId: card.id,
+    title: card.title,
     ...(card.parentId === undefined ? {} : { parentId: card.parentId }),
+    ...(parentTitle === undefined ? {} : { parentTitle }),
     linked,
   }
+}
+
+/**
+ * The tokens the launch-context template carries where a card fact belongs.
+ *
+ * The operator edits the template in the board's configuration window, and the
+ * card changes from run to run, so the facts cannot be written into the text:
+ * the template names the place and the board fills it in when it composes the
+ * prompt. The tokens carry no braces on purpose — the copy dictionaries
+ * interpolate `{name}` placeholders, and a token of that shape would be eaten
+ * by the locale machinery on its way to the reader.
+ */
+export const CARD_LAUNCH_CARD_ID_TOKEN = '%CARD_ID%'
+/** The launched card's title. */
+export const CARD_LAUNCH_CARD_TITLE_TOKEN = '%CARD_TITLE%'
+/** The id of the launched card's parent card. */
+export const CARD_LAUNCH_PARENT_ID_TOKEN = '%PARENT_CARD_ID%'
+/** The title of the launched card's parent card, when the board holds it. */
+export const CARD_LAUNCH_PARENT_TITLE_TOKEN = '%PARENT_CARD_TITLE%'
+/** The list of the cards linked to the launched card. */
+export const CARD_LAUNCH_LINKED_CARDS_TOKEN = '%LINKED_CARDS%'
+
+/**
+ * The launch-context instruction a board runs with until the operator writes
+ * one of its own: the built-in wording, as a template.
+ *
+ * The wording states what the run IS — which card a person pressed, which
+ * parent card that card belongs to, which cards are linked to it — and ends
+ * with the order to read the card's own description first, because the run
+ * prompt is only one part of the card.
+ */
+export const DEFAULT_CARD_LAUNCH_INSTRUCTION = [
+  'This run was started from a task card of the tasks-flow plugin:',
+  `- Task card id: ${CARD_LAUNCH_CARD_ID_TOKEN}`,
+  `- Parent card id: ${CARD_LAUNCH_PARENT_ID_TOKEN}`,
+  '- Linked cards:',
+  CARD_LAUNCH_LINKED_CARDS_TOKEN,
+  `Before you start, read the task card ${CARD_LAUNCH_CARD_ID_TOKEN} with tasks_flow_get (its description, labels and execution target) so that you see the whole card; the task body above is only one part of it.`,
+].join('\n')
+
+/**
+ * The token shape the launch-context template is rendered with.
+ *
+ * One pass over the line, so a card-controlled title that happens to spell a
+ * token is never filled in as one: the title is data, not a template.
+ */
+const LAUNCH_TOKEN_PATTERN = /%(?:CARD_ID|CARD_TITLE|PARENT_CARD_ID|PARENT_CARD_TITLE|LINKED_CARDS)%/g
+
+/**
+ * The linked-card block of the section: one line per card, or the marker that
+ * says there is none.
+ * @param linked - the cards linked to the launched card.
+ * @returns the block text.
+ */
+function linkedCardsBlock(linked: readonly LinkedCard[]): string {
+  if (linked.length === 0) return '  (none)'
+  return linked
+    .map(card => `  - ${card.id} ${escapeProvenanceDelimiter(card.title)} (status: ${card.status})`)
+    .join('\n')
+}
+
+/**
+ * Render one template line by filling its tokens in.
+ *
+ * A token whose fact the run does not have (a card without a parent) leaves
+ * the line empty of that fact, and such a line is dropped: the template says
+ * what the run knows, and a line naming a card the run does not have is noise
+ * the model would have to guess about.
+ * @param line - the template line.
+ * @param values - the fact each token stands for.
+ * @returns the rendered line, or undefined when a fact was missing.
+ */
+function renderTemplateLine(line: string, values: ReadonlyMap<string, string>): string | undefined {
+  let missing = false
+  const rendered = line.replace(LAUNCH_TOKEN_PATTERN, (token: string) => {
+    const value = values.get(token) ?? ''
+    if (value === '') missing = true
+    return value
+  })
+  return missing ? undefined : rendered
 }
 
 /**
@@ -102,26 +200,31 @@ export function collectCardLaunchContext(tasks: readonly TaskRecord[], cardId: s
  * prompt is only one part of the card — the model must see the whole card
  * before it acts on it.
  *
- * Card titles are card-controlled text, so they are delimiter-escaped like
- * every other card-controlled text in the prompt.
+ * The instruction in use is a template: the operator's own text when there is
+ * one, the built-in wording otherwise. Either way the card's own facts take
+ * the place of the template's tokens, and card-controlled text is
+ * delimiter-escaped like every other card-controlled text in the prompt, so a
+ * title can never counterfeit the wrapper of another section.
  *
  * @param launch - the context of the run.
+ * @param instruction - the instruction template in use, as the operator wrote
+ * it. Absent or blank means the built-in wording.
  * @returns the section text.
  */
-export function cardLaunchContextSection(launch: CardLaunchContext): string {
-  const lines = [
-    'This run was started from a task card of the tasks-flow plugin:',
-    `- Task card id: ${launch.cardId}`,
-  ]
-  if (launch.parentId !== undefined) lines.push(`- Parent card id: ${launch.parentId}`)
-  lines.push('- Linked cards:')
-  if (launch.linked.length === 0) {
-    lines.push('  (none)')
-  } else {
-    for (const card of launch.linked) {
-      lines.push(`  - ${card.id} ${escapeProvenanceDelimiter(card.title)} (status: ${card.status})`)
-    }
+export function cardLaunchContextSection(launch: CardLaunchContext, instruction?: string): string {
+  const written = instruction?.trim() ?? ''
+  const template = written === '' ? DEFAULT_CARD_LAUNCH_INSTRUCTION : written
+  const values = new Map<string, string>([
+    [CARD_LAUNCH_CARD_ID_TOKEN, escapeProvenanceDelimiter(launch.cardId)],
+    [CARD_LAUNCH_CARD_TITLE_TOKEN, launch.title === undefined ? '' : escapeProvenanceDelimiter(launch.title)],
+    [CARD_LAUNCH_PARENT_ID_TOKEN, launch.parentId === undefined ? '' : escapeProvenanceDelimiter(launch.parentId)],
+    [CARD_LAUNCH_PARENT_TITLE_TOKEN, launch.parentTitle === undefined ? '' : escapeProvenanceDelimiter(launch.parentTitle)],
+    [CARD_LAUNCH_LINKED_CARDS_TOKEN, linkedCardsBlock(launch.linked)],
+  ])
+  const rendered: string[] = []
+  for (const line of template.split('\n')) {
+    const text = renderTemplateLine(line, values)
+    if (text !== undefined) rendered.push(text)
   }
-  lines.push(`Before you start, read the task card ${launch.cardId} with tasks_flow_get (its description, labels and execution target) so that you see the whole card; the task body above is only one part of it.`)
-  return lines.join('\n')
+  return rendered.join('\n')
 }

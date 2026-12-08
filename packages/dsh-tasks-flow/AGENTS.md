@@ -122,6 +122,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 收集时机在账本开执行那一刻（`host-ledger.ts` 的 `apply` → `startRun`），因此只有卡片真的存在时才有上下文：卡片已被移除时不带任何东西。`OpenedRun.cardContext` 随执行记录一起传到 `host-service.ts` 的 `launch()`，再进 runner 的 `PromptContext`。
 - 卡片标题等受卡片控制的文本进这段说明前必须过 `escapeProvenanceDelimiter`（`src/core/provenance.ts`），免得一张卡的标题伪造出来源声明的包裹标记。
 - 该段必须显式要求模型先读卡片描述：任务正文只是卡片的一部分，描述、标签与执行目标都在卡片上。
+- **措辞归操作者所有**：这一段是配置文档里的一份模板，默认值是看板自带的措辞（`DEFAULT_CARD_LAUNCH_INSTRUCTION`，逐字与本节设立以来一致）。设置卡的插件卡与看板配置窗口（同一份文档的两个视图）里有一个「卡片启动上下文指令」专题，其中的文本框**预填当前在用的指令**并允许就地编辑；写空 = 用回看板自带的措辞（unset，而不是存一条空字符串）。模板用 `%CARD_ID%` / `%CARD_TITLE%` / `%PARENT_CARD_ID%` / `%PARENT_CARD_TITLE%` / `%LINKED_CARDS%` 指名事实的位置（故意不带花括号：文案字典会插值 `{name}`，那种形状会在走向读者的路上被吃掉），看板在拼装 Prompt 时填入本次运行的真实信息并做分隔符中和。**某个事实缺失时整行略去**（没有父卡就没有提到父卡的那一行），而不是留一行空话；卡片自己的标题即数据，永远不会被当成模板填进去。配置键 `cardLaunchInstruction` 是 volatile 且实时读取：改动到达此后开始的运行，已经在跑的那些仍带着它们开工时的措辞。该指令只作用于**有人从卡片上按下**的运行（`undefined` / `manual` / `rerun`）；定时执行、模型自己请求的执行与返工照旧不带这段说明。
 
 ## 模型可见文本的语言
 

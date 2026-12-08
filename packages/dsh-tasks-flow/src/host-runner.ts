@@ -278,6 +278,11 @@ export interface PromptContext {
    */
   cardContext?: CardLaunchContext
   /**
+   * The launch-context instruction in use, as the operator wrote it in the
+   * board's configuration. Absent or blank means the board's own wording.
+   */
+  cardLaunchInstruction?: string
+  /**
    * The card this run must write a work report on.
    *
    * Present exactly when the board can store what the model reports: the
@@ -358,7 +363,7 @@ function reworkPromptPreamble(context: PromptContext): string | undefined {
 function cardLaunchContextPreamble(context: PromptContext): string | undefined {
   const launch = context.cardContext
   if (launch === undefined) return undefined
-  return cardLaunchContextSection(launch)
+  return cardLaunchContextSection(launch, context.cardLaunchInstruction)
 }
 
 /**
@@ -595,6 +600,12 @@ export interface TasksFlowRuntimeFaces {
    * start after it. Absent or blank means the built-in wording.
    */
   workReportInstruction?: () => string
+  /**
+   * The launch-context instruction in use, as the operator wrote it in the
+   * board's configuration. Read at launch, so an edit reaches the runs that
+   * start after it. Absent or blank means the built-in wording.
+   */
+  cardLaunchInstruction?: () => string
 }
 
 export class HostExecutionRunner {
@@ -954,9 +965,14 @@ export class HostExecutionRunner {
     const report = this.faces.reportTool?.() === true
       ? { workReport: { cardId: task.id, ...(instruction === '' ? {} : { instruction }) } }
       : {}
+    // The launch-context instruction in use: the operator's own wording when
+    // the configuration carries one, the board's own otherwise. It is read at
+    // launch, so an edit reaches the runs that start after it.
+    const launchInstruction = this.faces.cardLaunchInstruction?.().trim() ?? ''
     const promptContext: PromptContext = {
       ...context,
       ...report,
+      ...(launchInstruction === '' ? {} : { cardLaunchInstruction: launchInstruction }),
       ...(resolved.files.length === 0 ? {} : { files: resolved.files }),
     }
     await this.invoke('session', 'prompt', {

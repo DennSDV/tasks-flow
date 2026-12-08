@@ -1,12 +1,13 @@
 /**
- * The work-report instruction field of the settings card.
+ * An editable instruction paragraph of the settings card.
  *
- * The instruction every card run ends with is a paragraph, not a value: it
- * says what the report must state, which tool writes it and where it lands.
- * The shared ValueField cannot carry that — a single-line input folds the
- * text into one unreadable row — so this control is a text area over the same
- * field contract, with the shared card's own label and badge classes so it
- * reads as a sibling of the fields beside it.
+ * The board's own instructions — the work report every card run ends with, the
+ * launch context every card-pressed run ends with — are paragraphs, not values:
+ * they say what the model is to do, in several lines of their own. The shared
+ * ValueField cannot carry that — a single-line input folds the text into one
+ * unreadable row — so this control is a text area over the same field contract,
+ * with the shared card's own label and badge classes so it reads as a sibling
+ * of the fields beside it.
  *
  * Writing follows the shared card's rule for typed text: the draft is staged
  * as the reader types and written once typing pauses, leaving the field writes
@@ -17,8 +18,8 @@ import type { FieldProps } from './PluginSettingsCard.tsx'
 import css from './settings-card.module.css'
 import settingsCss from './board-settings.module.css'
 
-/** Props of the work-report instruction field: the shared field contract plus the flush. */
-export interface WorkReportInstructionFieldProps extends FieldProps {
+/** Props of an instruction field: the shared field contract plus the flush. */
+export interface InstructionTextFieldProps extends FieldProps {
   /** Write every pending draft now: the field is left. */
   onCommit: () => void
   /** Drop every pending draft: the field is left with Escape. */
@@ -26,11 +27,11 @@ export interface WorkReportInstructionFieldProps extends FieldProps {
 }
 
 /**
- * Render the work-report instruction as an editable text area.
+ * Render an instruction as an editable text area.
  * @param props - the field contract and the flush actions.
  * @returns the field.
  */
-export function WorkReportInstructionField(props: WorkReportInstructionFieldProps) {
+export function InstructionTextField(props: InstructionTextFieldProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
     // Enter belongs to the text, not to the form: the instruction is a
     // paragraph, so a newline is part of it. Escape is the way back to the

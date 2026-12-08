@@ -412,6 +412,11 @@ export const zh = {
   'settings.workReportInstruction': '指令文本',
   'settings.workReportInstructionHint': '看板发起的每次卡片运行，Prompt 末尾都会带上这段要求，让模型用 tasks_flow_report 把本次工作写进正在跑的那张卡片（%CARD_ID% 会被替换成本次的卡片 id）。这里留空则使用看板自带的措辞，改动只影响之后的运行。',
   'settings.workReportInstructionHintBrief': '直接改这段文字；留空则用看板自带的措辞。',
+  'settings.cardLaunchTopic': '卡片启动上下文指令',
+  'settings.cardLaunchCardBrief': '从卡片上发起的运行时，Prompt 末尾附带的那段说明。',
+  'settings.cardLaunchInstruction': '指令文本',
+  'settings.cardLaunchInstructionHint': '有人从卡片上按下「执行」或「重新执行」时，运行 Prompt 末尾会带上这段说明，写明这次是从哪张卡片启动的、它挂在哪张父卡下以及与它关联的卡片（%CARD_ID%、%CARD_TITLE%、%PARENT_CARD_ID%、%PARENT_CARD_TITLE%、%LINKED_CARDS% 会被替换成本次运行的真实信息；没有父卡时提到父卡的那一行会被略去）。这里留空则使用看板自带的措辞，改动只影响之后的运行。',
+  'settings.cardLaunchInstructionHintBrief': '直接改这段文字；留空则用看板自带的措辞。',
   // 子任务（父子关系、执行时由父卡派发、关联/解除关联）。
   'detail.parent': '父任务',
   'detail.parent.open': '打开父任务',
@@ -885,6 +890,11 @@ export const en: Record<keyof typeof zh, string> = {
   'settings.workReportInstruction': 'Instruction text',
   'settings.workReportInstructionHint': 'Every card run this board starts ends its prompt with this text, so the model writes the work into the card being run with tasks_flow_report (%CARD_ID% becomes that card\'s id). Leaving it empty uses the board\'s own wording; a change applies to the runs that follow.',
   'settings.workReportInstructionHintBrief': 'Edit this text; empty keeps the board\'s own wording.',
+  'settings.cardLaunchTopic': 'Card launch context instruction',
+  'settings.cardLaunchCardBrief': 'The block a run started from a card ends its prompt with.',
+  'settings.cardLaunchInstruction': 'Instruction text',
+  'settings.cardLaunchInstructionHint': 'When a person presses Run or Re-run on a card, the run\'s prompt ends with this block: it names the card the run was started from, the parent card it hangs under and the cards linked to it (%CARD_ID%, %CARD_TITLE%, %PARENT_CARD_ID%, %PARENT_CARD_TITLE% and %LINKED_CARDS% become the facts of this run; a line naming the parent card is left out when the card has none). Leaving it empty uses the board\'s own wording; a change applies to the runs that follow.',
+  'settings.cardLaunchInstructionHintBrief': 'Edit this text; empty keeps the board\'s own wording.',
   // Subtasks (parent/child links, dispatched by the parent card at run time, link/detach).
   'detail.parent': 'Parent task',
   'detail.parent.open': 'Open parent task',

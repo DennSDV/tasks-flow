@@ -36,19 +36,20 @@ function topicLabels(): string[] {
     zh['settings.enabledTopic'],
     zh['settings.cardDefaultsTitle'],
     zh['settings.workReportTopic'],
+    zh['settings.cardLaunchTopic'],
     zh['settings.privacyTopic'],
   ]
 }
 
 describe('tasks-flow settings card nested topic density', () => {
-  it('operator expanding the card sees its four topics nested in one hosting card at first level', () => {
+ it('operator expanding the card sees its four topics nested in one hosting card at first level', () => {
     // Given the settings card rendered from its slot
     const container = render(cardProps())
 
     // When the operator expands the card to reach the topic list
     act(() => { header(container, zh['settings.title']).click() })
 
-    // Then each of the four topics carries the nested chrome class of the
+    // Then each of the topics carries the nested chrome class of the
     // shared shell, and the card hosting them carries none of it, so the
     // topics read as the hosting card's children and not as its siblings
     for (const topic of topicLabels()) {
