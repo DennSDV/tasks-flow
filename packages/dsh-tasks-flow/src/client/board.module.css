@@ -1603,6 +1603,30 @@
   overflow-wrap: anywhere;
 }
 
+/* --- the card's test and review gates --------------------------------------- */
+
+/* The two gates read as one small group inside the run settings: the title
+   names the group, and every row carries a switch plus the mode picker that
+   says who takes the stage. */
+.gateBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.gateTitle {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.gateRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .promptBlock {
   margin: 0;
   padding: 10px 12px;

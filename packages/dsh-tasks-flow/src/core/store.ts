@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -322,6 +322,14 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     // non-boolean value from a hand-edited document clears the request
     // instead of dropping the task row.
     task.reportResults = typeof row.reportResults === 'boolean' ? row.reportResults : undefined
+    // The two workflow gates are repaired like the other boolean flags: a
+    // non-boolean value from a hand-edited document clears the gate instead
+    // of dropping the task row, and a mode this build does not know falls
+    // back to the operator moving the card by hand.
+    task.needTest = typeof row.needTest === 'boolean' ? row.needTest : undefined
+    task.needTestMode = normalizeGateMode(row.needTestMode)
+    task.needReview = typeof row.needReview === 'boolean' ? row.needReview : undefined
+    task.needReviewMode = normalizeGateMode(row.needReviewMode)
     task.freeze = normalizeFreeze(row.freeze)
     task.handover = normalizeHandover(row.handover)
     // Tags are repaired field by field like the schedule: a malformed entry is

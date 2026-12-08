@@ -477,6 +477,37 @@ export interface TaskFreeze extends FreezeSnapshot {
 }
 
 /**
+ * Who takes a card's test or review stage: the board or the operator.
+ *
+ * - `auto`: the board moves the card into the stage itself when a run succeeds.
+ * - `manual`: the operator moves it into the stage by hand.
+ */
+export type GateMode = 'auto' | 'manual'
+
+/** Every gate mode this build understands. */
+export const GATE_MODES: readonly GateMode[] = ['auto', 'manual']
+
+/**
+ * The mode a card that declares none falls back to: the operator moves the
+ * card into the stage by hand.
+ */
+export const DEFAULT_GATE_MODE: GateMode = 'manual'
+
+/** Whether an unknown value names a gate mode this build knows. */
+export function isGateMode(value: unknown): value is GateMode {
+  return typeof value === 'string' && (GATE_MODES as readonly string[]).includes(value)
+}
+
+/**
+ * Repair a persisted gate mode: only a known mode survives, so a hand-edited
+ * ledger degrades to "the operator moves it" instead of carrying a value no
+ * rule can read.
+ */
+export function normalizeGateMode(value: unknown): GateMode | undefined {
+  return isGateMode(value) ? value : undefined
+}
+
+/**
  * One task label (issue #1521). The name is the badge and the tag-filter key;
  * the optional prompt line rides the execution prompt, so a label may be
  * display-only (no prefix) or carry an instruction (business-line routing,
@@ -634,6 +665,31 @@ export interface TaskRecord {
    * written) keeps the prompt exactly as it was.
    */
   reportResults?: boolean
+  /**
+   * Whether this card's work has to be tested before it counts as finished.
+   * `true` says the card needs the Test stage, `false` says explicitly that it
+   * does not, and an absent field (a card written before the gate existed)
+   * says nothing about it.
+   */
+  needTest?: boolean
+  /**
+   * Who takes the Test stage of this card: `auto` (the board moves the card
+   * into the Test column itself when a run succeeds) or `manual` (the operator
+   * moves it by hand). Absent means `manual`.
+   */
+  needTestMode?: GateMode
+  /**
+   * Whether this card's work has to be reviewed before it counts as finished.
+   * `true` says the card needs the Review stage, `false` says explicitly that
+   * it does not, and an absent field says nothing about it.
+   */
+  needReview?: boolean
+  /**
+   * Who takes the Review stage of this card: `auto` (the board moves the card
+   * into the Review column itself when a run succeeds) or `manual` (the
+   * operator moves it by hand). Absent means `manual`.
+   */
+  needReviewMode?: GateMode
   /**
    * Parent task id: present only on a subtask. The Host owns the lineage gate
    * (see `core/subtask.ts`), which refuses a cycle, an archived parent, and
@@ -1121,16 +1177,44 @@ export function startExecution(
 }
 
 /**
+ * The column a card with gates belongs in after a successful run.
+ *
+ * The two gates are a sequence — the work is tested first and reviewed after
+ * it — so the FIRST required gate decides: when that gate is automatic the
+ * board moves the card into its column itself, and when it is manual the card
+ * stays where the run left it, because the operator takes the first step by
+ * hand. A manual Test gate therefore also keeps an automatic Review gate from
+ * stepping over it.
+ *
+ * A card without a required gate has no column of its own: undefined.
+ * @param task - the card that was run.
+ * @returns the column the card belongs in, or undefined when it has none.
+ */
+export function gateColumn(task: TaskRecord): TaskStatus | undefined {
+  if (task.needTest === true) return task.needTestMode === 'auto' ? 'test' : undefined
+  if (task.needReview === true) return task.needReviewMode === 'auto' ? 'review' : undefined
+  return undefined
+}
+
+/**
  * The column a settled outcome puts a card in. The ONE derivation shared by
  * every settlement path (issue #1826): a Host-run execution and an outcome an
  * outside agent reported both land in the same column from the same rule, so
  * the column never becomes a second, independent piece of state.
+ *
+ * A card whose first required gate is automatic lands in that gate's column
+ * instead of the settled one: the work is done, but it still waits for the
+ * stage the card asked for.
  @param task - the card being settled.
  @param outcome - the settled outcome.
  @returns the status the card shows afterwards.
  */
 export function settledStatus(task: TaskRecord, outcome: ExecutionOutcome): TaskStatus {
-  if (outcome === 'succeeded') return task.schedule?.enabled === true ? 'todo' : 'done'
+  if (outcome === 'succeeded') {
+    const gate = gateColumn(task)
+    if (gate !== undefined) return gate
+    return task.schedule?.enabled === true ? 'todo' : 'done'
+  }
   if (outcome === 'failed') return 'failed'
   return task.status === 'running' ? 'todo' : task.status
 }

@@ -9,7 +9,7 @@ import type { BoardController, ControllerSnapshot } from '../../core/controller.
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
-import { MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, type ScheduleMode, type TaskPermission, type TaskRecord } from '../../core/tasks.ts'
+import { MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord } from '../../core/tasks.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
@@ -265,6 +265,57 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
       </label>
       <p className={css.detailMeta}>{t('new.reportResultsHintShort')}</p>
       {contentLocked && <p className={css.detailMeta}>{t('detail.reportResultsLocked')}</p>}
+      {/* The two workflow gates. The card says which stage its work waits for
+          after the run, and who takes that stage: the board itself (auto) or
+          the operator by hand (manual). They are card settings rather than
+          card content — they say what happens AFTER a run, not what the run
+          is asked to do — so they stay editable while a run is open. */}
+      <div className={css.gateBlock} data-dsh-part="card-gates">
+        <span className={css.gateTitle}>{t('detail.gates.title')}</span>
+        <div className={css.gateRow}>
+          <label className={css.scheduleToggle} title={t('detail.gates.needTestHint')}>
+            <input
+              type="checkbox"
+              checked={task.needTest === true}
+              disabled={pending}
+              onChange={event => { controller.updateTask(task.id, { needTest: event.target.checked }) }}
+            />
+            <span>{t('detail.gates.needTest')}</span>
+          </label>
+          <select
+            className={css.schedulePreset}
+            value={task.needTestMode ?? DEFAULT_GATE_MODE}
+            disabled={pending}
+            aria-label={t('detail.gates.needTestMode')}
+            onChange={event => { controller.updateTask(task.id, { needTestMode: event.target.value as GateMode }) }}
+          >
+            <option value="auto">{t('detail.gates.mode.auto')}</option>
+            <option value="manual">{t('detail.gates.mode.manual')}</option>
+          </select>
+        </div>
+        <div className={css.gateRow}>
+          <label className={css.scheduleToggle} title={t('detail.gates.needReviewHint')}>
+            <input
+              type="checkbox"
+              checked={task.needReview === true}
+              disabled={pending}
+              onChange={event => { controller.updateTask(task.id, { needReview: event.target.checked }) }}
+            />
+            <span>{t('detail.gates.needReview')}</span>
+          </label>
+          <select
+            className={css.schedulePreset}
+            value={task.needReviewMode ?? DEFAULT_GATE_MODE}
+            disabled={pending}
+            aria-label={t('detail.gates.needReviewMode')}
+            onChange={event => { controller.updateTask(task.id, { needReviewMode: event.target.value as GateMode }) }}
+          >
+            <option value="auto">{t('detail.gates.mode.auto')}</option>
+            <option value="manual">{t('detail.gates.mode.manual')}</option>
+          </select>
+        </div>
+        <p className={css.detailMeta}>{t('detail.gates.hintShort')}</p>
+      </div>
       <FoldSection title={t('detail.settings.run')} summary={advancedSummary}>
         <label className={css.scheduleToggle} title={t('exec.reuseSessionHint')}>
           <input

@@ -8,7 +8,7 @@
  * back to the runtime default); an unknown permission string is ignored so
  * stale UI can never persist a value the execution service rejects.
  */
-import { freezeOf, hasOpenExecution, isTaskPermission, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
+import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import type { FreezeSnapshot } from '../freeze-snapshot.ts'
@@ -18,7 +18,7 @@ import type { TaskHandoverInput } from '../handover.ts'
  * Editable fields on a task (the update patch surface). `freeze` replaces the
  * continuation-card snapshot (restamping frozenAt); an explicit null clears it.
  */
-export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'reportResults' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
+export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'reportResults' | 'needTest' | 'needTestMode' | 'needReview' | 'needReviewMode' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
   freeze?: FreezeSnapshot & { redacted?: boolean } | null
   /** Replaces the handover bundle (restamping bundledAt); an explicit null clears it. */
   handover?: TaskHandoverInput | null
@@ -162,6 +162,27 @@ export function applyUpdateTask(
     if ('reportResults' in patch) {
       const value = patch.reportResults
       next.reportResults = value === undefined ? task.reportResults : value === true
+    }
+    // The two workflow gates follow the flag convention: an absent key leaves
+    // the current value alone, an explicit undefined keeps it as well, and a
+    // real boolean turns the gate on or off. The mode beside it is a closed
+    // pair: a name this build does not know leaves the current mode alone, so
+    // a stale caller can never clear a mode the operator picked.
+    if ('needTest' in patch) {
+      const value = patch.needTest
+      next.needTest = value === undefined ? task.needTest : value === true
+    }
+    if ('needTestMode' in patch) {
+      const value = patch.needTestMode
+      next.needTestMode = value === undefined ? task.needTestMode : isGateMode(value) ? value : task.needTestMode
+    }
+    if ('needReview' in patch) {
+      const value = patch.needReview
+      next.needReview = value === undefined ? task.needReview : value === true
+    }
+    if ('needReviewMode' in patch) {
+      const value = patch.needReviewMode
+      next.needReviewMode = value === undefined ? task.needReviewMode : isGateMode(value) ? value : task.needReviewMode
     }
     // null (or a vanished key value) clears the snapshot; a present object
     // replaces it with a fresh frozenAt stamp.

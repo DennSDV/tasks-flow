@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TypertGateway } from '@deepseek-ai/dsh-api-gateway'
 import { Config, apply } from '../src/index.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
-import type { TasksFlowSnapshot, TasksFlowAction, TasksFlowModelCatalog } from '../src/protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowSnapshot, type TasksFlowAction, type TasksFlowModelCatalog } from '../src/protocol.ts'
 import { TASKS_FLOW_SERVICE_NAME, type TasksFlowExtension } from '../src/core/extension.ts'
 
 /** The face a consumer inside the Host process drives the board through. */
@@ -123,7 +123,7 @@ describe('the published tasksFlow service', () => {
     // When a consumer reads the board
     const snapshot = board.face.snapshot()
     // Then it sees the ledger's own shape, revision included
-    expect(snapshot.schemaVersion).toBe(11)
+    expect(snapshot.schemaVersion).toBe(TASKS_FLOW_SCHEMA_VERSION)
     expect(snapshot.revision).toBeGreaterThan(0)
     expect(snapshot.tasks.map(task => task.id)).toEqual(['card'])
   })

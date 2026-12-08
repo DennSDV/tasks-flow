@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isTaskPermission, isTaskStatus, isTaskTagList, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskStatus, isTaskTagList, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -13,7 +13,9 @@ import { isTaskAttachmentList } from './core/attachment.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 11 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 12 as const
+/** Ledger documents written before v12 (the card's test and review gates). */
+export const TASKS_FLOW_PRE_GATES_SCHEMA_VERSION = 11 as const
 /** Ledger documents written before v11 (the card's report request). */
 export const TASKS_FLOW_LEGACY_SCHEMA_VERSION = 10 as const
 /** Ledger documents written before v10 (the card run results). */
@@ -44,11 +46,13 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * per-execution acceptance block, v6 only added the scheduling mode and run
  * budget, v7 only added the card attachment metadata, v8 only added the
  * card's expected result, v9 only added the label inheritance mode, v10
- * only added the card run results, and v11 only added the card's report
- * request, so the migration is the normalization pass that re-validates each
- * row; a document from any listed generation upgrades losslessly.
+ * only added the card run results, v11 only added the card's report
+ * request, and v12 only added the card's test and review gates, so the
+ * migration is the normalization pass that re-validates each row; a document
+ * from any listed generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_GATES_SCHEMA_VERSION,
   TASKS_FLOW_LEGACY_SCHEMA_VERSION,
   TASKS_FLOW_PRE_RUN_RESULTS_SCHEMA_VERSION,
   TASKS_FLOW_PRE_TAG_INHERITANCE_SCHEMA_VERSION,
@@ -354,6 +358,12 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   // The report request rides the import like the other card settings, so a
   // non-boolean value is refused here rather than repaired on the way in.
   if (value.reportResults !== undefined && typeof value.reportResults !== 'boolean') return false
+  // The two workflow gates ride the import the same way: a plain boolean says
+  // whether the stage applies, and the mode beside it is a closed pair.
+  if (value.needTest !== undefined && typeof value.needTest !== 'boolean') return false
+  if (value.needReview !== undefined && typeof value.needReview !== 'boolean') return false
+  if (value.needTestMode !== undefined && !isGateMode(value.needTestMode)) return false
+  if (value.needReviewMode !== undefined && !isGateMode(value.needReviewMode)) return false
   // The inheritance mode is carried by the import like the other card
   // settings, so a value this build does not know is refused here rather than
   // repaired on the way in.
@@ -453,6 +463,13 @@ function importedTask(value: unknown): TaskRecord | undefined {
     // is asked to write down, so it rides the import like the description and
     // the prompt do.
     ...(task.reportResults === undefined ? {} : { reportResults: task.reportResults }),
+    // The two workflow gates are card settings: they say which stage the card
+    // waits for after its run, so they ride the import like the description
+    // and the prompt do.
+    ...(task.needTest === undefined ? {} : { needTest: task.needTest }),
+    ...(task.needTestMode === undefined ? {} : { needTestMode: task.needTestMode }),
+    ...(task.needReview === undefined ? {} : { needReview: task.needReview }),
+    ...(task.needReviewMode === undefined ? {} : { needReviewMode: task.needReviewMode }),
     ...(task.integrations === undefined ? {} : { integrations: task.integrations }),
     // 安全门（对抗场景 b）：import 不是人工确认动作，确认戳一律剥除——
     // 高于会话默认权限的绑定经 import 进入后必须重新武装 confirm-permission 门。
@@ -531,9 +548,16 @@ function createInput(value: unknown): value is NewTaskInput {
 
 function updatePatch(value: unknown): boolean {
   const patch = record(value)
-  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments'])) return false
+  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'needReview', 'needReviewMode', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments'])) return false
   // The report request is a plain boolean: only a real boolean is accepted.
   if (patch.reportResults !== undefined && typeof patch.reportResults !== 'boolean') return false
+  // The two workflow gates ride the wire like the other card settings: a
+  // plain boolean says whether the stage applies, and the mode beside it is a
+  // closed pair of names this build knows.
+  if (patch.needTest !== undefined && typeof patch.needTest !== 'boolean') return false
+  if (patch.needReview !== undefined && typeof patch.needReview !== 'boolean') return false
+  if (patch.needTestMode !== undefined && !isGateMode(patch.needTestMode)) return false
+  if (patch.needReviewMode !== undefined && !isGateMode(patch.needReviewMode)) return false
   // null (or false) clears the reuse opt-in; only a real boolean is accepted.
   if (patch.reuseSession !== undefined && patch.reuseSession !== null && typeof patch.reuseSession !== 'boolean') return false
   for (const key of ['title', 'description', 'prompt', 'expectedResult', 'workspaceId', 'mode', 'model', 'reasoningEffort'] as const) {

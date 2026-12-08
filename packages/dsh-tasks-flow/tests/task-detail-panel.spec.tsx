@@ -328,11 +328,15 @@ describe('folded execution column', () => {
     // Then the execution targets stay visible, the run-mode switches stay
     // folded, and none of the long explanations is on the surface
     expect(right.querySelectorAll('select').length).toBeGreaterThanOrEqual(4)
-    // The one switch on the surface is the report request: it says what the
-    // run is asked to write down, so it rides with the launch parameters.
+    // The switches on the surface are the report request (it says what the run
+    // is asked to write down, so it rides with the launch parameters) and the
+    // two workflow gates (they say which stage the card waits for after the
+    // run), so the run-mode switch stays folded.
     const boxes = [...right.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    expect(boxes).toHaveLength(1)
+    expect(boxes).toHaveLength(3)
     expect(boxes[0]!.closest('label')?.textContent).toContain(t('new.reportResults'))
+    expect(right.textContent).toContain(t('detail.gates.needTest'))
+    expect(right.textContent).toContain(t('detail.gates.needReview'))
     expect(right.textContent).not.toContain(t('exec.hint'))
     expect(right.textContent).not.toContain(t('exec.reuseSessionHint'))
     expect(right.textContent).not.toContain(t('new.reportResultsHint'))
@@ -369,11 +373,11 @@ describe('folded execution column', () => {
     // retired team-run option is not one of them
     expect(header.getAttribute('aria-expanded')).toBe('true')
     expect(document.getElementById(header.getAttribute('aria-controls') ?? '')?.id).toBe(header.getAttribute('aria-controls'))
-    // The column carries the report request on the surface and the
-    // session-reuse switch inside this fold; the retired team-run option is
-    // not one of them.
+    // The column carries the report request and the two workflow gates on the
+    // surface and the session-reuse switch inside this fold; the retired
+    // team-run option is not one of them.
     const boxes = [...rightColumn(container).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    expect(boxes).toHaveLength(2)
+    expect(boxes).toHaveLength(4)
     const foldBody = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
     const reuse = foldBody.querySelector<HTMLInputElement>('input[type="checkbox"]')
     expect(reuse?.closest('label')?.textContent).toContain(t('exec.reuseSession'))
