@@ -8,6 +8,7 @@ import type { FreezeSnapshot } from './freeze-snapshot.ts'
 import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
+import type { CardIsolation } from './branch-isolation.ts'
 
 /**
  * Task lifecycle status, one per kanban column.
@@ -883,6 +884,19 @@ export interface TaskRecord {
    * under the content gate (`canEditTaskContent`) that guards the prompt.
    */
   runResults?: RunResultRecord[]
+  /**
+   * The isolated checkout this card's work happened in, when the board ran it
+   * on its own branch (the branch-isolation setting).
+   *
+   * The record names the branch, the checkout, the repository and the base
+   * branch the work was merged back into, and carries the outcome of that
+   * merge. It is written by the Host, not by the operator: the branch belongs
+   * to the card, and the merge outcome belongs to the run that produced it.
+   *
+   * Additive and absent on every card written before the field existed, so a
+   * card that never ran in isolation behaves exactly as it did.
+   */
+  isolation?: CardIsolation
 }
 
 /**

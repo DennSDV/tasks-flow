@@ -4,7 +4,7 @@ import type { SessionAddress, SessionHistoryRecord, SessionListValue, SessionPag
 import type { CommandResult } from '@deepseek-ai/dsh-commands/types'
 import type { Workspace } from '@deepseek-ai/dsh-workspace/types'
 import { LEGACY_AGENT_TEAMS_REASON, TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
-import { MISSING_WORKSPACE_REASON, mostRecentWorkspaceId } from './core/workspace-target.ts'
+import { MISSING_WORKSPACE_REASON, mostRecentWorkspaceId, resolveExecutionWorkspaceId } from './core/workspace-target.ts'
 import { declaredRoute, normalizeReasoningEffort, resolveReasoningEffort, type ReasoningRoute } from './core/reasoning-effort.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { ExecutionSummary, TaskPermission, TaskRecord } from './core/tasks.ts'
@@ -22,6 +22,7 @@ import { executionSummaryOf } from './core/execution-summary.ts'
 import { cardLaunchContextSection, type CardLaunchContext } from './core/launch-context.ts'
 import { escapeProvenanceDelimiter } from './core/provenance.ts'
 import { workReportSection, type WorkReportTarget } from './core/work-report.ts'
+import { isolationPromptSection, type CardIsolation } from './core/branch-isolation.ts'
 
 /**
  * Host services needed to validate a task's workspace before creating a
@@ -292,6 +293,12 @@ export interface PromptContext {
    * own wording reaches the run.
    */
   workReport?: WorkReportTarget
+  /**
+   * The isolated checkout this run works in. Present exactly when the board
+   * ran the card on its own branch: the section then names the checkout, the
+   * branch and the base branch, and tells the model what it may not do.
+   */
+  isolation?: CardIsolation
 }
 
 /**
@@ -434,6 +441,11 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
   // states why this run exists, and the task body is the instruction.
   // The launch gate's section opens the prompt: it states what this run IS
   // before the board says anything about it.
+  //
+  // The isolation section opens it before that when the run works in its own
+  // checkout: where the run works is the fact every other instruction depends
+  // on, so it comes first.
+  const isolationSection = context.isolation === undefined ? undefined : isolationPromptSection(context.isolation)
   const launchPreamble = launchPromptPreamble(context)
   const tagPreamble = tagPromptPreamble(task)
   // The attachment section names the readable paths of the card's files. It
@@ -446,7 +458,7 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
   // instruction of this run and therefore the one read immediately before the
   // card body.
   const reworkSection = reworkPromptPreamble(context)
-  const preambles = [launchPreamble, tagPreamble, attachmentSection, handoverSection, schedulePreamble, runPreamble, reworkSection]
+  const preambles = [isolationSection, launchPreamble, tagPreamble, attachmentSection, handoverSection, schedulePreamble, runPreamble, reworkSection]
     .filter((part): part is string => part !== undefined)
   const preamble = preambles.length === 0 ? undefined : preambles.join('\n\n')
   // The expected result states what a correct outcome looks like, so it sits
@@ -661,6 +673,13 @@ export class HostExecutionRunner {
      * does not register fails the launch before any session exists.
      */
     agentPreset?: string
+    /**
+     * The isolated checkout this run works in. Present exactly when the board
+     * prepared one: the session is then created in that checkout (the SDK's
+     * `cwd`) instead of in the card's workspace, and the prompt tells the
+     * model where it works.
+     */
+    isolation?: CardIsolation
     onSession?: (sessionId: string) => void
     /**
      * The host model catalog, read ONCE per execution by the caller. The card's
@@ -677,7 +696,7 @@ export class HostExecutionRunner {
     // the Host process working directory (the desktop app's profile directory) —
     // never the project the user was in when the card was written. A deployment
     // with no workspace to offer gets a refusal below, not that fallback.
-    const workspaceId = task.handover?.workspaceId ?? task.workspaceId ?? this.recentWorkspaceId()
+    const workspaceId = resolveExecutionWorkspaceId(task, this.recentWorkspaceId())
     const mode = options.agentPreset ?? task.handover?.mode ?? task.mode
     const permission = task.handover?.permission ?? task.permission
 
@@ -718,6 +737,12 @@ export class HostExecutionRunner {
     // The ledger only ever stores ids minted by this runner (or the roster),
     // so the brand is reasserted at this boundary instead of re-deriving it.
     const reused = options.reuseSessionId as ExecutionSessionId | undefined
+    // The isolation section belongs to the prompt of a run that works in an
+    // isolated checkout: it is added here, where the checkout is known, so
+    // every path that prompts a session carries it.
+    const promptContext = options.isolation === undefined
+      ? options.promptContext
+      : { ...options.promptContext, isolation: options.isolation }
     if (reused !== undefined) {
       try {
         // Assert the pinned preset against the one the session records before
@@ -733,7 +758,7 @@ export class HostExecutionRunner {
         // at the gate without its binding.
         options.onSession?.(reused)
         await this.assertReusedPreset(reused, mode)
-        await this.pinAndPrompt(reused, task, permission, options.promptContext, options.catalog)
+        await this.pinAndPrompt(reused, task, permission, promptContext, options.catalog)
       } catch (error) {
         throw new SessionLaunchError(reused, error)
       }
@@ -745,16 +770,21 @@ export class HostExecutionRunner {
     // profile directory). Refuse before the session exists, with the reason the
     // board settles the card with and the browser renders in the user's
     // language, so the fix (pick a workspace on the card) is what the user reads.
-    if (workspaceId === undefined) throw new Error(MISSING_WORKSPACE_REASON)
+    //
+    // An isolated run starts in its own checkout instead, which IS a place:
+    // the session owns that directory (the SDK's `cwd`), and the SDK's
+    // `workspaceId` and `cwd` are exclusive, so the workspace is left out.
+    const isolation = options.isolation
+    if (workspaceId === undefined && isolation === undefined) throw new Error(MISSING_WORKSPACE_REASON)
     const created = await this.invoke('session', 'create', {
-      workspaceId,
+      ...(isolation === undefined ? { workspaceId } : { cwd: isolation.worktreePath }),
       ...(mode === undefined ? {} : { agentPreset: mode }),
     }) as { sessionId: ExecutionSessionId }
     const sessionId = created.sessionId
     options.onSession?.(sessionId)
     try {
       await this.invoke('session', 'rename', { sessionId, title: task.title })
-      await this.pinAndPrompt(sessionId, task, permission, options.promptContext, options.catalog)
+      await this.pinAndPrompt(sessionId, task, permission, promptContext, options.catalog)
     } catch (error) {
       throw new SessionLaunchError(sessionId, error)
     }

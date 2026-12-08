@@ -78,6 +78,8 @@ function cardState(trustForwardedProxy = ''): TasksFlowSettingsCardState {
     cardDefaultReasoningEffort: field,
     workReportInstruction: field,
     cardLaunchInstruction: field,
+    branchIsolation: { ...field, text: 'off' },
+    branchIsolationBaseBranch: field,
   }
 }
 

@@ -315,6 +315,50 @@ export function TasksFlowSettingsBody({
         />
       </PluginSettingsCard>
 
+      {/* Git branch isolation: where a card run does its work. With the mode
+          off a card runs in the card's own workspace, exactly as before; with
+          it on every card run gets its own git branch in an isolated
+          checkout, and the run's result is merged back into the base branch
+          when the run ends. */}
+      <PluginSettingsCard
+        t={t}
+        density="nested"
+        titleKey="settings.branchIsolationTopic"
+        descriptionKey="settings.branchIsolationCardBrief"
+        descriptionTitleKey="settings.branchIsolationCardHint"
+        defaultOpen={false}
+        hideFooter
+        state={nestedShell}
+        onSave={actions.save}
+        onDiscard={actions.discard}
+      >
+        <ChoiceField
+          id="settings-tasks-flow-branch-isolation"
+          label={t('settings.branchIsolation')}
+          hint={t('settings.branchIsolationHintBrief')}
+          hintTitle={t('settings.branchIsolationHint')}
+          inheritLabel={t('settings.inherit')}
+          choices={[
+            { value: 'off', label: t('settings.branchIsolationModeOff') },
+            { value: 'worktree', label: t('settings.branchIsolationModeWorktree') },
+          ]}
+          {...fieldProps}
+          {...state.branchIsolation}
+          onEdit={(text) => { actions.edit('branchIsolation', text) }}
+          onReset={() => { actions.resetField('branchIsolation') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-branch-isolation-base-branch"
+          label={t('settings.branchIsolationBaseBranch')}
+          hint={t('settings.branchIsolationBaseBranchHintBrief')}
+          hintTitle={t('settings.branchIsolationBaseBranchHint')}
+          {...fieldProps}
+          {...state.branchIsolationBaseBranch}
+          onEdit={(text) => { actions.edit('branchIsolationBaseBranch', text) }}
+          onReset={() => { actions.resetField('branchIsolationBaseBranch') }}
+        />
+      </PluginSettingsCard>
+
       {/* The work-report instruction: the text every card run this board
           starts ends its prompt with. The field shows the instruction in use
           — the operator's own wording, or the board's when the configuration

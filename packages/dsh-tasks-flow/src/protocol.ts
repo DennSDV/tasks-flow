@@ -13,7 +13,9 @@ import { isTaskAttachmentList } from './core/attachment.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 13 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 14 as const
+/** Ledger documents written before v14 (the card's branch isolation record). */
+export const TASKS_FLOW_PRE_BRANCH_ISOLATION_SCHEMA_VERSION = 13 as const
 /** Ledger documents written before v13 (the card kinds: feature, task, bug). */
 export const TASKS_FLOW_PRE_TASK_TYPE_SCHEMA_VERSION = 12 as const
 /** Ledger documents written before v12 (the card's test and review gates). */
@@ -49,12 +51,14 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * budget, v7 only added the card attachment metadata, v8 only added the
  * card's expected result, v9 only added the label inheritance mode, v10
  * only added the card run results, v11 only added the card's report
- * request, v12 only added the card's test and review gates, and v13 only
- * added the card's kind, so the migration is the normalization pass that
- * re-validates each row and stamps the kind its position implies; a document
- * from any listed generation upgrades losslessly.
+ * request, v12 only added the card's test and review gates, v13 only added
+ * the card's kind, and v14 only added the card's branch isolation record, so
+ * the migration is the normalization pass that re-validates each row and
+ * stamps the kind its position implies; a document from any listed generation
+ * upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_BRANCH_ISOLATION_SCHEMA_VERSION,
   TASKS_FLOW_PRE_TASK_TYPE_SCHEMA_VERSION,
   TASKS_FLOW_PRE_GATES_SCHEMA_VERSION,
   TASKS_FLOW_LEGACY_SCHEMA_VERSION,

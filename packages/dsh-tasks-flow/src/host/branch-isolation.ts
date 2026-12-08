@@ -1,0 +1,304 @@
+/**
+ * The branch-isolation lifecycle of a card run: the isolated checkout a run
+ * works in, and the merge that brings its branch back.
+ *
+ * The lifecycle has exactly two moments:
+ *
+ * - **prepare** — before the session is created. The card's branch and its
+ *   worktree are made, and the run starts inside that checkout instead of the
+ *   operator's own one.
+ * - **settle** — after the run ended. Whatever the run left behind is
+ *   committed, the checkout is removed, and the branch is merged back into the
+ *   base branch.
+ *
+ * The checkout lives INSIDE the repository (`.dsh-tasks-flow/worktrees/<card>`)
+ * on purpose: a checkout outside the project tree cannot see the project's
+ * `node_modules`, so the run could not build or test there, and an isolated
+ * checkout that cannot run the project's own tests isolates nothing that
+ * matters. The directory is therefore hidden from the operator's checkout with
+ * the repository's own local exclude file (`.git/info/exclude`), which is
+ * local-only, is never committed, and leaves `git status` of the operator's
+ * checkout exactly as it was.
+ *
+ * Everything here reports instead of throwing: a git command that fails is a
+ * result the board writes on the card, never an exception that takes the run
+ * down with it.
+ */
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import {
+  attachWorktree,
+  addWorktree,
+  branchExists,
+  branchIsMergedInto,
+  commitAll,
+  commitOfRef,
+  currentBranchOf,
+  headCommitOf,
+  mergeBranchInto,
+  pruneWorktrees,
+  repositoryRootOf,
+  resetBranchTo,
+  removeWorktreeForce,
+  worktreeExists,
+  type GitRunner,
+} from './git-branch.ts'
+import {
+  branchNameFor,
+  resolveBaseBranch,
+  type BranchMergeOutcome,
+  type CardIsolation,
+} from '../core/branch-isolation.ts'
+
+/**
+ * The directory the board keeps its isolated checkouts in, relative to the
+ * repository root. It is a dot directory so it reads as the board's own
+ * bookkeeping, and it is excluded from the operator's checkout locally.
+ */
+export const WORKTREE_DIRECTORY = '.dsh-tasks-flow/worktrees'
+
+/** What the board prepared for a card run. */
+export interface IsolationPreparation {
+  /** The isolation the run works under, when one could be prepared. */
+  isolation?: CardIsolation
+  /**
+   * Why no isolation was prepared, in one line. Present exactly when
+   * `isolation` is absent: the run then happens in the card's workspace as
+   * it did before the setting existed.
+   */
+  reason?: string
+}
+
+/**
+ * The path of the isolated checkout of one card.
+ *
+ * @param repositoryRoot - the repository the checkout is made from.
+ * @param cardId - the card the checkout belongs to.
+ * @returns the absolute path of the checkout.
+ */
+export function worktreePathFor(repositoryRoot: string, cardId: string): string {
+  return join(repositoryRoot, ...WORKTREE_DIRECTORY.split('/'), cardId)
+}
+
+/**
+ * The `.git` directory of a checkout, whether it is a plain clone (a
+ * directory) or itself a worktree (a file that names the real directory).
+ *
+ * @param repositoryRoot - the checkout to inspect.
+ * @returns the git directory, or undefined when the checkout has none.
+ */
+function gitDirOf(repositoryRoot: string): string | undefined {
+  const dotGit = join(repositoryRoot, '.git')
+  if (!existsSync(dotGit)) return undefined
+  if (statSync(dotGit).isDirectory()) return dotGit
+  // A checkout that is itself a worktree keeps a `.git` FILE that names the
+  // administrative directory it borrows.
+  const content = readFileSync(dotGit, 'utf8')
+  const match = /^gitdir:\s*(.+)$/m.exec(content)
+  if (match === null) return undefined
+  const target = match[1].trim()
+  return resolve(repositoryRoot, target)
+}
+
+/**
+ * Hide the board's checkout directory from the operator's checkout.
+ *
+ * The exclude file is the repository's own LOCAL exclude list: it is never
+ * committed and never leaves the machine, so the board's bookkeeping cannot
+ * show up as an untracked directory in the operator's `git status`.
+ *
+ * @param repositoryRoot - the repository to hide the directory in.
+ * @returns whether the directory is hidden (or already was).
+ */
+function excludeWorktreeDirectory(repositoryRoot: string): boolean {
+  const gitDir = gitDirOf(repositoryRoot)
+  if (gitDir === undefined) return false
+  const excludeFile = join(gitDir, 'info', 'exclude')
+  const pattern = `/${WORKTREE_DIRECTORY}/`
+  try {
+    mkdirSync(dirname(excludeFile), { recursive: true })
+    const content = existsSync(excludeFile) ? readFileSync(excludeFile, 'utf8') : ''
+    if (content.split(/\r?\n/).some(line => line.trim() === pattern)) return true
+    const separator = content.length === 0 || content.endsWith('\n') ? '' : '\n'
+    appendFileSync(excludeFile, `${separator}${pattern}\n`, 'utf8')
+    return true
+  } catch {
+    // A repository whose exclude file cannot be written still works: the
+    // checkout simply shows up as untracked in the operator's status.
+    return false
+  }
+}
+
+/**
+ * Make sure no stale checkout of this card is in the way.
+ *
+ * A card that runs again finds the checkout its previous run left behind:
+ * either registered as a worktree (the run was interrupted) or as a plain
+ * directory (the run was interrupted before git registered it). Both are
+ * removed, so the new checkout starts from a clean slate.
+ *
+ * @param git - the git runner.
+ * @param repositoryRoot - the repository the checkout belongs to.
+ * @param path - the checkout path.
+ */
+function clearStaleCheckout(git: GitRunner, repositoryRoot: string, path: string): void {
+  if (worktreeExists(git, repositoryRoot, path)) removeWorktreeForce(git, repositoryRoot, path)
+  pruneWorktrees(git, repositoryRoot)
+  if (existsSync(path)) {
+    try {
+      rmSync(path, { recursive: true, force: true })
+    } catch {
+      // A directory that cannot be removed is reported by the checkout itself:
+      // git refuses to add a worktree onto an existing directory.
+    }
+  }
+}
+
+/**
+ * Prepare the isolated checkout a card run works in.
+ *
+ * The card gets a branch of its own and a checkout of its own. The branch is
+ * created from the base branch when it does not exist yet; a branch that
+ * exists and is already merged into the base starts over from the base (the
+ * card's earlier work is in), and a branch that exists and is NOT merged
+ * continues where it stands (the card's earlier work is not in yet, and
+ * throwing it away would lose it).
+ *
+ * @param git - the git runner.
+ * @param options - the card, the workspace it runs in, and the configured base branch.
+ * @returns the prepared isolation, or the reason there is none.
+ */
+export function prepareCardIsolation(
+  git: GitRunner,
+  options: { cardId: string; title: string; workspacePath: string; baseBranch?: string },
+): IsolationPreparation {
+  const repositoryRoot = repositoryRootOf(git, options.workspacePath)
+  if (repositoryRoot === undefined) {
+    return { reason: 'the workspace is not a git repository, so no isolated branch could be prepared' }
+  }
+  const currentBranch = currentBranchOf(git, repositoryRoot)
+  const baseBranch = resolveBaseBranch(options.baseBranch, currentBranch)
+  const baseCommit = commitOfRef(git, repositoryRoot, baseBranch) ?? headCommitOf(git, repositoryRoot)
+  if (baseCommit === undefined) {
+    return { reason: `the repository has no commit on branch ${baseBranch}, so no isolated branch could be prepared` }
+  }
+  const branch = branchNameFor(options.cardId, options.title)
+  const worktreePath = worktreePathFor(repositoryRoot, options.cardId)
+  excludeWorktreeDirectory(repositoryRoot)
+  clearStaleCheckout(git, repositoryRoot, worktreePath)
+
+  const exists = branchExists(git, repositoryRoot, branch)
+  if (exists && branchIsMergedInto(git, repositoryRoot, branch, baseBranch)) {
+    // The card's earlier work is already in the base branch: this run starts
+    // over from the base, on the card's own branch.
+    const reset = resetBranchTo(git, repositoryRoot, branch, baseCommit)
+    if (reset.code !== 0) {
+      return { reason: `the card's branch ${branch} could not be reset onto ${baseBranch}: ${reset.stderr.trim()}` }
+    }
+  }
+  const added = exists
+    ? attachWorktree(git, { repositoryRoot, path: worktreePath, branch })
+    : addWorktree(git, { repositoryRoot, path: worktreePath, branch, baseCommit })
+  if (added.code !== 0) {
+    return { reason: `the isolated checkout of branch ${branch} could not be created: ${added.stderr.trim() || added.stdout.trim()}` }
+  }
+  const startedAt = headCommitOf(git, worktreePath)
+  if (startedAt === undefined) {
+    return { reason: `the isolated checkout of branch ${branch} was created but holds no commit` }
+  }
+  return {
+    isolation: {
+      branch,
+      worktreePath,
+      repositoryRoot,
+      baseBranch,
+      baseCommit: startedAt,
+      merge: { status: 'pending' },
+    },
+  }
+}
+
+/**
+ * The merge message a card's branch is merged back with.
+ *
+ * @param cardId - the card the work belongs to.
+ * @param title - the card's title.
+ * @param branch - the branch that is merged.
+ * @param baseBranch - the branch it is merged into.
+ * @returns the commit message.
+ */
+export function mergeMessageFor(cardId: string, title: string, branch: string, baseBranch: string): string {
+  return `Merge branch '${branch}' into ${baseBranch}\n\nTask card: ${cardId} ${title}`
+}
+
+/**
+ * The commit message the run's leftovers are committed with.
+ *
+ * @param cardId - the card the work belongs to.
+ * @param title - the card's title.
+ * @returns the commit message.
+ */
+export function leftoverCommitMessageFor(cardId: string, title: string): string {
+  return `tasks-flow: unfinished work of card ${cardId} (${title})`
+}
+
+/**
+ * Finish an isolated card run: keep the work, close the checkout, merge the
+ * branch back.
+ *
+ * The order matters. What the run left behind is committed FIRST (so nothing
+ * it produced is lost), the checkout is removed SECOND (so the operator's
+ * repository holds no leftover directory), and the merge happens THIRD (so the
+ * branch that is merged is the branch with all the work on it).
+ *
+ * A merge that collides is aborted, which leaves the base branch exactly as
+ * it was and the branch's commits intact: the conflict is reported on the
+ * card with the paths that collided, and resolving it is the operator's move.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation the run worked under.
+ * @param options - the card, the messages to use, and whether the run ever started.
+ * @returns the isolation with the outcome of the merge.
+ */
+export function settleCardIsolation(
+  git: GitRunner,
+  isolation: CardIsolation,
+  options: { cardId: string; title: string; abandoned?: boolean },
+): CardIsolation {
+  const { cardId, title } = options
+  if (options.abandoned === true) {
+    // The run never reached the checkout: there is nothing to merge, and the
+    // checkout is only cleaned up.
+    removeWorktreeForce(git, isolation.repositoryRoot, isolation.worktreePath)
+    pruneWorktrees(git, isolation.repositoryRoot)
+    return {
+      ...isolation,
+      merge: { status: 'skipped', message: 'the run never started in the isolated checkout, so there was nothing to merge' },
+    }
+  }
+  const committed = commitAll(git, isolation.worktreePath, leftoverCommitMessageFor(cardId, title))
+  if (committed.committed !== true && committed.message !== 'nothing to commit') {
+    return {
+      ...isolation,
+      merge: {
+        status: 'failed',
+        message: `the work left in the isolated checkout could not be committed: ${committed.message ?? 'unknown error'}`,
+      },
+    }
+  }
+  removeWorktreeForce(git, isolation.repositoryRoot, isolation.worktreePath)
+  pruneWorktrees(git, isolation.repositoryRoot)
+  const attempt = mergeBranchInto(git, {
+    repositoryRoot: isolation.repositoryRoot,
+    branch: isolation.branch,
+    baseBranch: isolation.baseBranch,
+    message: mergeMessageFor(cardId, title, isolation.branch, isolation.baseBranch),
+  })
+  const outcome: BranchMergeOutcome = {
+    status: attempt.status,
+    ...(attempt.commit === undefined ? {} : { commit: attempt.commit }),
+    ...(attempt.conflicts === undefined ? {} : { conflicts: attempt.conflicts }),
+    ...(attempt.message === undefined ? {} : { message: attempt.message }),
+  }
+  return { ...isolation, merge: outcome }
+}

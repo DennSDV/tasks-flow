@@ -34,6 +34,7 @@ import { TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS, TASKS_FLOW_SCHEMA_VERSION, TASKS
 import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation, type TaskPermission } from './core/handover.ts'
 import { collectCardLaunchContext, isCardLaunchTrigger, type CardLaunchContext } from './core/launch-context.ts'
 import type { TasksFlowLaunchDecision, TasksFlowLaunchHandler, TasksFlowLaunchTrigger } from './core/extension.ts'
+import type { CardIsolation } from './core/branch-isolation.ts'
 
 interface PersistedScheduler extends TasksFlowSchedulerSnapshot {
   importedSources?: string[]
@@ -1204,6 +1205,27 @@ export class HostTaskLedger {
       ...item,
       updatedAt: now,
       executions: item.executions.map(entry => entry.id === executionId ? { ...entry, sessionId } : entry),
+    })
+    this.commit()
+  }
+
+  /**
+   * Write the isolated checkout a card's run works in onto the card.
+   *
+   * The record is the board's own bookkeeping: it names the branch, the
+   * checkout and the base branch, and it carries the outcome of the merge
+   * that closed the run. Only this field is written, so a settlement that
+   * happens at the same moment cannot be overwritten by it.
+   * @param taskId - the card that ran in the isolated checkout.
+   * @param isolation - the record to store.
+   */
+  setIsolation(taskId: string, isolation: CardIsolation): void {
+    const now = this.now()
+    if (!this.document.tasks.some(item => item.id === taskId)) return
+    this.document.tasks = this.document.tasks.map(item => item.id !== taskId ? item : {
+      ...item,
+      updatedAt: now,
+      isolation,
     })
     this.commit()
   }

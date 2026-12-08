@@ -4,7 +4,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## Host 账本、执行与调度
 
-- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 13, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9/v10/v11/v12 文档在 Host 启动时逐字段无损迁移为 v13 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`，v11 加卡片报告要求 `reportResults`，v12 加卡片测试与评审闸门 `needTest` / `needReview`，v13 加卡片类型 `type`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
+- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 14, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9/v10/v11/v12/v13 文档在 Host 启动时逐字段无损迁移为 v14 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`，v11 加卡片报告要求 `reportResults`，v12 加卡片测试与评审闸门 `needTest` / `needReview`，v13 加卡片类型 `type`，v14 加卡片隔离记录 `isolation`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
 - 卡片的**预期结果**（`TaskRecord.expectedResult`，可选文本）是写给人看、跑给模型用的评判标准：建卡的人写下「怎样才算做对」，Host 把它作为一段英文 Prompt 交给运行中的模型（`src/host-runner.ts` 的 `expectedResultPromptSection`），模型据此检查自己的工作并核对任务的全部要求。该字段属于卡片内容（`TASK_FROZEN_FIELDS`），因此与 Prompt 共用归档/运行中的编辑门；更新时空白文本**清除**它、`undefined` 保留原值；卡片没有该字段时 Prompt 与此前逐字节相同。
 - 浏览器文档 `dsh.tasksFlow.v1` 只用于一次性导入且必须保留；导入 marker（`dsh.tasksFlow.v2.hostImported`）只能在 Host 确认后写。别的看板的浏览器键属于那块看板：既不读也不写，一个 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务并互相导入卡片。所有生产变更走 `protocol.ts` 的严格同源 action 协议，UI 不得先写未确认状态。
 - 手动与 cron 统一走 `HostExecutionRunner`。钉住的 workspace、agent preset、permission 任一失效都在任务 Prompt 前 fail closed；未钉 workspace 且部署没有可解析的工作区时同样拒绝（原因写明「在卡片上选择工作区」，由浏览器半区按语言渲染），不把决定交给 `session.create` 的进程工作目录兜底，因此空 registry 的新部署需要先建/选工作区才能跑未钉住的卡片；默认每次 execution 创建独立会话，任务开启 `reuseSession` 后可复用上一次会话——复用条件由 `core/session-reuse.ts` 唯一裁定：上一执行已结算、该 session 仍在名册中且空闲（名册未知一律不复用）、且**该 session 不在工作区注册表的归档集里**（issue #2068：归档会话的回合在 `agent/pre-step` 就被宿主门禁拒掉、一个模型请求都不发，看板只会收到 `blocked`，所以必须改开新会话而不是继续那个会话；注册表面不报告归档集时按「未知」处理、保持既有复用行为，绝不当成空集），复用时重新应用钉住的 permission/model 再入队 Prompt，不重命名、不新建。归档被拒时 Host 日志写明卡片 id 与被跳过的 session id，避免「悄悄换新会话」无从诊断。名册与归档集都由这次启动自己读取（`reuseDecision`，`reuseSessionFor` 与 `reworkSessionFor` 共用），不沿用轮询缓存：空闲看板不轮询后，缓存的名册可能已经过期，归档更是随时可发生的用户动作。这条判定是 probe-then-act：归档集读在模型目录、preset 断言、`/permission`、`selectModel` 之前，若用户恰好在这段窗口里归档，Prompt 仍可能进归档会话，宿主门禁会以 `blocked` 结束该回合——这是残留竞态，不在本规则能消除的范围内。命令派发（`/permission`）在目标会话尚未进入内存 `ctx.agents` 时经 `sessionController.resolveAgent` 按需唤醒持久化冷会话（issue #1861），与紧随其后的 `session/selectModel`、`session/prompt` 激活策略一致。
@@ -108,6 +108,17 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - **Bug 有自己的工作流**：看板的列仍是共享的七列（runner 把运行结算进这些列），但 Bug 用自己的阶段读它们——`src/core/bug-workflow.ts` 的 `bugStageOf` 把每一列映射到一个 Bug 阶段（reported / triaged / fixing / verifying / resolved / rejected），两道闸门列同属一个阶段（Bug 先验证后解决）。Bug 有自己的卡片（`src/client/board/BugCard.tsx`，报出阶段而不报列，不带血缘徽章）、看板上的缺陷泳道（`src/client/board/bug-columns.ts` 与 `TasksFlow.tsx` 的切换开关，列以 Bug 阶段命名）与自己的徽章。
 - **类型随卡片同行**：它是线上建卡输入的一部分（`src/protocol.ts` 接受 `type`，闭集之外的名字拒绝）、导入投影的一部分、agent 工具建卡的一部分（`tasks_flow_create` 的 `type` 取 `feature` 与 `bug`），也是账本存下的一部分（`createTask` 写入，`src/host-ledger.ts` 的 `stampTaskTypes` 为类型出现之前写入的卡片补类型）。账本 schema 因此升到 **v13**（v12 只加两道闸门，v13 只加卡片类型），旧文档经既有迁移路径无损升级。
 - 契约全文见[卡片类型决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-card-kinds.md)。
+
+## 卡片隔离开发（branchIsolation）
+
+- 配置键 `branchIsolation`（`off` | `worktree`，默认 `off`，volatile）决定卡片运行是否在隔离的 git 分支与检出目录里开发；配套键 `branchIsolationBaseBranch` 指定合并回哪条分支（留空 = 仓库当前分支）。没人配置过的看板照旧让卡片在自己的工作区里运行。
+- 事实源唯一：`src/core/branch-isolation.ts`（共享模型：模式、分支名、基准分支、记录归一化、Prompt 段落）与 `src/host/git-branch.ts` + `src/host/branch-isolation.ts`（host 半区的 git 管道与生命周期）。两侧禁止各写一份同义推导。
+- **检出目录在项目之内**：`<仓库>/.dsh-tasks-flow/worktrees/<cardId>`，因此运行看得见项目的 `node_modules`，能构建也能测试；该目录通过仓库本地的 `.git/info/exclude` 对操作者的检出隐藏，永不提交。
+- **会话以 `cwd` 指向检出目录创建，不带 `workspaceId`**（SDK 里两者互斥）；复用的会话保留它已有的目录，不被搬进检出目录。Prompt 多一段英文说明（`isolationPromptSection`），点名目录与分支，并要求模型不提交、不推送、不合并。
+- **合并发生在运行结算时**（`settleAndNotify`）：检出目录里剩下的未提交工作先提交到卡片分支，目录被移除并清理，分支随后合并回基准分支。结果落在 `TaskRecord.isolation.merge`（`pending` / `merged` / `no-changes` / `conflict` / `skipped` / `failed`），冲突时附冲突路径清单。**冲突绝不强推**：合并被中止，基准分支保持原样，卡片分支保留。
+- 隔离是可选且尽力而为的：工作区不是 git 仓库、注册表不知道它的路径、看板没配置隔离——三种情形下卡片照旧在自己的工作区里运行，原因写进 Host 日志。
+- 账本 schema 因此升到 **v14**（v13 只加卡片类型，v14 只加卡片隔离记录 `isolation`），旧文档经既有迁移路径无损升级。
+- 契约全文见[卡片隔离开发决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-branch-isolation.md)。
 
 ## 卡片附件（issue #1979）
 

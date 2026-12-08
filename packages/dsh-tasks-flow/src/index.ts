@@ -41,6 +41,7 @@ import { TASKS_FLOW_PACKAGE } from './core/package-name.ts'
 import type { TasksFlowAction } from './protocol.ts'
 import { mountOnce } from './mount-once.ts'
 import { normalizeCatalog, type ModelCatalogView } from './core/model-catalog.ts'
+import { BRANCH_ISOLATION_MODES, type BranchIsolationMode, type BranchIsolationSetting } from './core/branch-isolation.ts'
 
 /** Order of the announcement section within the shared tool-guidance band. */
 const SECTION_ORDER = PLUGIN_TOOL_SECTION_ORDERS['tasks-flow']
@@ -190,6 +191,21 @@ export interface Config {
    * after it without remounting the row.
    */
   cardLaunchInstruction?: Volatile<string>
+  /**
+   * How card runs are isolated (volatile, default `off`).
+   *
+   * `off` keeps every card in the workspace it names. `worktree` gives every
+   * card run its own git branch in its own checkout inside the project, and
+   * the board merges that branch back into the base branch when the run ends.
+   * Volatile, so an edit binds the runs that start after it without remounting
+   * the row.
+   */
+  branchIsolation?: Volatile<BranchIsolationMode>
+  /**
+   * The branch an isolated card's branch is merged back into (volatile, default
+   * blank = the repository's current branch when the run starts).
+   */
+  branchIsolationBaseBranch?: Volatile<string>
 }
 
 /**
@@ -237,6 +253,10 @@ export interface ConfigInput {
   workReportInstruction?: string
   /** Launch-context instruction every card-pressed run ends with; blank = the built-in wording. */
   cardLaunchInstruction?: string
+  /** How card runs are isolated: `off` or `worktree`. */
+  branchIsolation?: BranchIsolationMode
+  /** Branch an isolated card's branch is merged back into; blank = the repository's current branch. */
+  branchIsolationBaseBranch?: string
 }
 
 export const Config: z<ConfigInput, Config> = z.object({
@@ -257,6 +277,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   cardDefaultReasoningEffort: z.string().default('').volatile(),
   workReportInstruction: z.string().default(DEFAULT_WORK_REPORT_INSTRUCTION).volatile(),
   cardLaunchInstruction: z.string().default(DEFAULT_CARD_LAUNCH_INSTRUCTION).volatile(),
+  branchIsolation: z.union([...BRANCH_ISOLATION_MODES]).default('off').volatile(),
+  branchIsolationBaseBranch: z.string().default('').volatile(),
 })
 
 declare module '@deepseek-ai/cordis' {
@@ -637,6 +659,16 @@ function applyImpl(ctx: Context, config?: Config): void {
    * board's own wording.
    */
   const cardLaunchInstruction = (): string => readConfigField(config?.cardLaunchInstruction, DEFAULT_CARD_LAUNCH_INSTRUCTION)
+  /**
+   * The branch-isolation setting in use, read live: the settings card edits it
+   * in place, and an edit must reach the runs that start after it without a
+   * remount. `off` is the default, so a board nobody configured keeps running
+   * every card in the workspace it names.
+   */
+  const branchIsolation = (): BranchIsolationSetting => ({
+    mode: readConfigField<BranchIsolationMode>(config?.branchIsolation, 'off'),
+    baseBranch: readConfigField(config?.branchIsolationBaseBranch, '').trim() || undefined,
+  })
 
   // The catalog reader needs the service, and the service needs the reader;
   // the reader only runs after start(), so a late holder is enough.
@@ -725,6 +757,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     reportTool: () => toolsRegistered,
     workReportInstruction,
     cardLaunchInstruction,
+    branchIsolation,
     timers: resolveHostTimers(ctx),
     commandDispatcher: {
       async execute(sessionId, line, signal) {

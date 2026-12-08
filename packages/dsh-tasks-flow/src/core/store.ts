@@ -25,6 +25,7 @@ import { sanitizeFreezeSnapshot } from './freeze-snapshot.ts'
 import { sanitizeHandover } from './handover.ts'
 import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
+import { normalizeCardIsolation } from './branch-isolation.ts'
 
 /** Persistence seam for the task ledger. */
 export interface TaskStore {
@@ -359,6 +360,10 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     // broken entry loses itself, and a list that repairs to nothing clears the
     // field instead of dropping the task row.
     task.runResults = normalizeRunResults(row.runResults)
+    // The isolation record is repaired like every other optional field: a
+    // malformed one from a hand-edited document clears the record instead of
+    // dropping the task row, and the card then runs without isolation.
+    task.isolation = normalizeCardIsolation(row.isolation)
     task.hidden = row.hidden === true ? true : undefined
     tasks.push(task)
   }

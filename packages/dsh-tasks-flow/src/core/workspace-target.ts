@@ -73,6 +73,37 @@ export function mostRecentWorkspaceId(items: readonly WorkspaceCandidate[]): str
 export const MISSING_WORKSPACE_REASON = 'this card pins no workspace; choose a workspace on the card before running'
 
 /**
+ * The workspace facts a card pins, structurally typed so both halves can read
+ * them without importing the whole record.
+ */
+export interface WorkspacePins {
+  /** The handover bundle's pin, when the card carries one. */
+  readonly handover?: { readonly workspaceId?: string } | undefined
+  /** The card's own pin. */
+  readonly workspaceId?: string | undefined
+}
+
+/**
+ * The workspace a card's run lands in.
+ *
+ * The handover bundle's pin wins over the card's own pin (the bundle is the
+ * authoritative execution triplet of a continuation card), and a card that
+ * pins neither lands in the deployment's most recently used workspace. This
+ * is the one rule both the runner (which creates the session) and the board's
+ * isolation lifecycle (which needs the workspace's path) read.
+ *
+ * @param task - the card being run.
+ * @param recentWorkspaceId - the deployment's most recently used workspace.
+ * @returns the workspace id, or undefined when none is known.
+ */
+export function resolveExecutionWorkspaceId(
+  task: WorkspacePins,
+  recentWorkspaceId: string | undefined,
+): string | undefined {
+  return task.handover?.workspaceId ?? task.workspaceId ?? recentWorkspaceId
+}
+
+/**
  * Whether a recorded failure text is the missing-workspace refusal, which the
  * browser half renders in the reader's own language.
  * @param reason - the execution's recorded failure text.

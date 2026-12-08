@@ -35,6 +35,7 @@ function topicLabels(): string[] {
   return [
     zh['settings.enabledTopic'],
     zh['settings.cardDefaultsTitle'],
+    zh['settings.branchIsolationTopic'],
     zh['settings.workReportTopic'],
     zh['settings.cardLaunchTopic'],
     zh['settings.privacyTopic'],

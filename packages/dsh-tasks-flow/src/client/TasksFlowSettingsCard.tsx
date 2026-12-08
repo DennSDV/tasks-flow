@@ -181,6 +181,44 @@ function modelRouteField(field: string): FieldSpec {
   }
 }
 
+/**
+ * The branch-isolation mode field: the closed choice between running a card
+ * in the card's own workspace and running every card in its own git branch
+ * in an isolated checkout, because the Host schema (`branchIsolation`) is a
+ * string enum. A draft outside that closed set blocks the save instead of
+ * staging a mode the Host refuses.
+ */
+function branchIsolationField(): FieldSpec {
+  return {
+    field: 'branchIsolation',
+    entry: 'pick',
+    format: value => value === 'off' || value === 'worktree' ? value : 'off',
+    parse: (text) => {
+      const trimmed = text.trim()
+      if (trimmed === '') return { kind: 'clear' }
+      if (trimmed === 'off' || trimmed === 'worktree') return { kind: 'set', value: trimmed }
+      return undefined
+    },
+  }
+}
+
+/**
+ * The merge-back branch field: the branch an isolated card run merges back
+ * into when it ends, as free text. A blank draft clears the entry, which
+ * leaves the merge back on the repository's current branch.
+ */
+function branchIsolationBaseBranchField(): FieldSpec {
+  return {
+    field: 'branchIsolationBaseBranch',
+    entry: 'type',
+    format: value => typeof value === 'string' ? value : '',
+    parse: (text) => {
+      const trimmed = text.trim()
+      return trimmed === '' ? { kind: 'clear' } : { kind: 'set', value: trimmed }
+    },
+  }
+}
+
 /** The tasks-flow fields this card edits (the namespace's full schema). */
 export interface TasksFlowSettings {
   /** Master switch for the plugin. */
@@ -233,6 +271,17 @@ export interface TasksFlowSettings {
    * means the board's own wording; a value of the operator's replaces it.
    */
   cardLaunchInstruction?: string
+  /**
+   * How a card run is isolated: `off` runs the card in its own workspace as
+   * before, `worktree` gives every card run its own git branch in an
+   * isolated checkout, merged back into the base branch when the run ends.
+   */
+  branchIsolation?: string
+  /**
+   * The branch every isolated card run merges back into. Blank merges back
+   * into the repository's current branch.
+   */
+  branchIsolationBaseBranch?: string
 }
 
 /** What the tasks-flow card renders. */
@@ -265,6 +314,10 @@ export interface TasksFlowSettingsCardState extends CardShell {
   workReportInstruction: CardFieldState
   /** The launch-context instruction every card-pressed run ends with. */
   cardLaunchInstruction: CardFieldState
+  /** The branch-isolation mode field. */
+  branchIsolation: CardFieldState
+  /** The merge-back branch field. */
+  branchIsolationBaseBranch: CardFieldState
   /**
    * The deployment's agent-preset roster, published by the runtime read the
    * plugin wires; undefined until it answers, which leaves the default-preset
@@ -342,6 +395,10 @@ export class TasksFlowSettingsCardController {
       // the operator's own wording, or the board's when the document carries
       // none.
       cardLaunchInstructionField(),
+      // The branch isolation: the mode every card run is isolated in, and
+      // the branch its result merges back into.
+      branchIsolationField(),
+      branchIsolationBaseBranchField(),
     ])
     this.store = this.form.bind(() => this.projection())
   }
@@ -363,6 +420,8 @@ export class TasksFlowSettingsCardController {
       cardDefaultReasoningEffort: this.form.field('cardDefaultReasoningEffort'),
       workReportInstruction: this.form.field('workReportInstruction'),
       cardLaunchInstruction: this.form.field('cardLaunchInstruction'),
+      branchIsolation: this.form.field('branchIsolation'),
+      branchIsolationBaseBranch: this.form.field('branchIsolationBaseBranch'),
       ...(this.presets === undefined ? {} : { presets: this.presets }),
     }
   }

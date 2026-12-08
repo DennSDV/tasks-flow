@@ -6,8 +6,11 @@ import { newestSettledSessionId, reusableSessionId } from './core/session-reuse.
 import { LaunchAdmissionQueue, type QueuedLaunch } from './host/launch-admission.ts'
 import { HostTaskLedger, type LedgerRuntimeView, type OpenedRun, type OpenExecutionReference } from './host-ledger.ts'
 import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
+import { prepareCardIsolation, settleCardIsolation } from './host/branch-isolation.ts'
+import { createGitRunner, type GitRunner } from './host/git-branch.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
-import { workspaceOwningSession } from './core/workspace-target.ts'
+import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
+import type { BranchIsolationSetting, CardIsolation } from './core/branch-isolation.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
 import { projectSnapshotForWire } from './core/wire-projection.ts'
@@ -363,6 +366,25 @@ export class TasksFlowHostService {
    */
   readonly extensions: TasksFlowExtensionRegistry
 
+  /**
+   * Live reader of the branch-isolation setting: the mode and the branch an
+   * isolated card's branch is merged back into. Absent means the deployment
+   * configures no isolation, and every card runs in its workspace as before.
+   */
+  private readonly branchIsolation: (() => BranchIsolationSetting) | undefined
+
+  /**
+   * The git runner the isolation lifecycle uses. It is created once and lives
+   * as long as the board does.
+   */
+  private readonly git: GitRunner
+
+  /**
+   * Cards whose isolated branch is being settled right now. The guard keeps a
+   * second settlement of the same card from merging the same branch twice.
+   */
+  private readonly settlingIsolations = new Set<string>()
+
   constructor(gateway: TypertGateway, options: {
     ledger?: HostTaskLedger
     power?: PowerInhibitor
@@ -470,6 +492,12 @@ export class TasksFlowHostService {
      * injects its own.
      */
     extensionLogger?: TasksFlowExtensionLogger
+    /**
+     * Live reader of the branch-isolation setting (a volatile config read).
+     * Absent means no isolation at all: every card then runs in the workspace
+     * it names, exactly as it did before the setting existed.
+     */
+    branchIsolation?: () => BranchIsolationSetting
   } = {}) {
     this.ledger = options.ledger ?? new HostTaskLedger(undefined, undefined, {
       sessionDefaultPermission: options.sessionDefaultPermission,
@@ -496,6 +524,8 @@ export class TasksFlowHostService {
     this.spendBudgetTokens = options.spendBudgetTokens ?? (() => DEFAULT_SPEND_BUDGET_TOKENS)
     this.spendUsedToday = options.spendUsedToday ?? (() => undefined)
     this.onBoardSession = options.onBoardSession
+    this.branchIsolation = options.branchIsolation
+    this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
     this.modelCatalog = options.modelCatalog ?? (async () => undefined)
     this.extensions = new TasksFlowExtensionRegistry({
@@ -949,9 +979,15 @@ export class TasksFlowHostService {
       // others. One group, one catalog — and still frozen before the group's
       // first session is prompted.
       const { catalog } = await (freezeCatalog ?? (() => this.readRunCatalog()))()
+      // The isolated checkout this run works in, when the board isolates card
+      // runs and this run opens a fresh session. A reused session keeps the
+      // directory it already has, so it is never moved into a checkout.
+      const isolation = reuseSessionId === undefined ? this.prepareIsolation(opened.task) : undefined
+      if (isolation !== undefined) this.ledger.setIsolation(opened.task.id, isolation)
       const sessionId = await this.runner.launch(opened.task, {
         ...(reuseSessionId === undefined ? {} : { reuseSessionId }),
         ...(forcedPreset === undefined ? {} : { agentPreset: forcedPreset }),
+        ...(isolation === undefined ? {} : { isolation }),
         ...(promptContext === undefined ? {} : { promptContext }),
         // The same catalog snapshot the reasoning decision is resolved from.
         catalog,
@@ -978,7 +1014,101 @@ export class TasksFlowHostService {
       if (schedule !== undefined && attached === undefined && launchedSession === undefined) {
         this.refundUnstartedSchedule(opened.task.id)
       }
+      // A run that failed before its session existed leaves an isolated
+      // checkout behind: it is closed here, with nothing to merge.
+      if (attached === undefined && launchedSession === undefined) {
+        this.settleIsolation(opened.task.id, true)
+      }
       this.settleAndNotify(opened.task.id, opened.execution.id, 'failed', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  /**
+   * The workspace a card's run lands in: the handover bundle's pin, the card's
+   * own pin, or the deployment's most recently used workspace.
+   * @param task - the card being launched.
+   * @returns the workspace id, when one is known.
+   */
+  private executionWorkspaceId(task: TaskRecord): string | undefined {
+    const recent = this.workspaceRegistry === undefined ? undefined : mostRecentWorkspaceId(this.workspaceRegistry.list())
+    return resolveExecutionWorkspaceId(task, recent)
+  }
+
+  /**
+   * The path of a workspace on disk, when the deployment's registry knows it.
+   * @param workspaceId - the workspace to look up.
+   * @returns the workspace path, or undefined when the registry does not know it.
+   */
+  private workspacePathFor(workspaceId: string): string | undefined {
+    const workspaces = this.workspaceRegistry?.list() ?? []
+    return workspaces.find(workspace => workspace.id === workspaceId)?.path
+  }
+
+  /**
+   * Prepare the isolated checkout a card run works in.
+   *
+   * The isolation is opt-in and best effort: a deployment that does not
+   * configure it, a card whose workspace is not a git repository, and a card
+   * whose workspace the registry does not know all run exactly as they ran
+   * before — in the card's own workspace.
+   * @param task - the card being launched.
+   * @returns the prepared isolation, or undefined when the run is not isolated.
+   */
+  private prepareIsolation(task: TaskRecord): CardIsolation | undefined {
+    const setting = this.branchIsolation?.()
+    if (setting === undefined || setting.mode !== 'worktree') return undefined
+    const workspaceId = this.executionWorkspaceId(task)
+    if (workspaceId === undefined) return undefined
+    const workspacePath = this.workspacePathFor(workspaceId)
+    if (workspacePath === undefined) return undefined
+    const baseBranch = setting.baseBranch?.trim()
+    const prepared = prepareCardIsolation(this.git, {
+      cardId: task.id,
+      title: task.title,
+      workspacePath,
+      ...(baseBranch === undefined || baseBranch === '' ? {} : { baseBranch }),
+    })
+    if (prepared.isolation === undefined) {
+      safeConsoleError('[dsh-tasks-flow] card ' + task.id + ' runs without branch isolation: '
+        + (prepared.reason ?? 'the isolated checkout could not be prepared'))
+      return undefined
+    }
+    return prepared.isolation
+  }
+
+  /**
+   * Close an isolated card run: keep the work, close the checkout, merge the
+   * branch back into the base branch.
+   *
+   * The merge happens after the run ended, so the card's own branch is what
+   * carries the work. The outcome is written back onto the card, and a merge
+   * that collides is reported with the paths that collided instead of being
+   * forced through.
+   * @param taskId - the card whose run ended.
+   * @param abandoned - whether the run never reached its checkout.
+   */
+  private settleIsolation(taskId: string, abandoned = false): void {
+    if (this.settlingIsolations.has(taskId)) return
+    const task = this.ledger.getTask(taskId)
+    const isolation = task?.isolation
+    if (isolation === undefined || isolation.merge.status !== 'pending') return
+    this.settlingIsolations.add(taskId)
+    try {
+      const settled = settleCardIsolation(this.git, isolation, {
+        cardId: taskId,
+        title: task?.title ?? '',
+        ...(abandoned ? { abandoned: true } : {}),
+      })
+      this.ledger.setIsolation(taskId, settled)
+      if (settled.merge.status === 'conflict') {
+        safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' could not be merged back: '
+          + (settled.merge.message ?? 'the merge conflicted') + '; the branch is kept for a manual resolution')
+      }
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] the isolated branch of card ' + taskId + ' could not be settled: '
+        + (error instanceof Error ? error.message : String(error)))
+    } finally {
+      this.settlingIsolations.delete(taskId)
     }
   }
 
@@ -1268,6 +1398,9 @@ export class TasksFlowHostService {
     // dispatched. Compare the whole board so the provider events cover those too.
     const statuses = this.statusMap()
     this.ledger.settle(taskId, executionId, outcome, error, summary)
+    // The run ended: the isolated branch is merged back into the base branch
+    // now, and the checkout is closed. The outcome lands on the card.
+    this.settleIsolation(taskId)
     this.emitStatusChanges(statuses)
     this.extensions.emitExecutionSettled({
       taskId,
