@@ -60,6 +60,11 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
   }
 }
 
+/** How many times the given text occurs in the given text. */
+function countOf(haystack: string, needle: string): number {
+  return haystack.split(needle).length - 1
+}
+
 describe('the work report of a card run', () => {
   it('operator running a card is asked to write a report of the work on that card', async () => {
     // Given a board whose report tool is registered
@@ -117,6 +122,34 @@ describe('the work report of a card run', () => {
     // Then the prompt asks for no report: the board could not store one
     const text = String(prompts[0].content[0].text)
     expect(text).toBe('do the work')
+  })
+
+  it('operator running a card that asks for a report gets one report instruction, not two', async () => {
+    // Given a card that asks for a report and a board whose report tool is registered
+    const { gateway, prompts } = recordingGateway()
+    const runner = new HostExecutionRunner(gateway, undefined, workspaceRegistry(), undefined, undefined, {
+      reportTool: () => true,
+    })
+    // When the card runs
+    await runner.launch(card({ reportResults: true }), {})
+    // Then the prompt carries the board's one report instruction and no second one
+    const text = String(prompts[0].content[0].text)
+    expect(countOf(text, "tasks_flow_report({ action: 'record', taskId: 'task-a'")).toBe(1)
+    expect(text).not.toContain('Result report (this card asks for one)')
+  })
+
+  it('operator running a card that refuses a report gets no report instruction', async () => {
+    // Given a card that refuses a report and a board whose report tool is registered
+    const { gateway, prompts } = recordingGateway()
+    const runner = new HostExecutionRunner(gateway, undefined, workspaceRegistry(), undefined, undefined, {
+      reportTool: () => true,
+    })
+    // When the card runs
+    await runner.launch(card({ reportResults: false }), {})
+    // Then the prompt asks for no report: the card's own answer wins
+    const text = String(prompts[0].content[0].text)
+    expect(text).toBe('do the work')
+    expect(text).not.toContain('tasks_flow_report')
   })
 
   it('operator running a card reads the work report as the last instruction of the prompt', () => {

@@ -72,15 +72,16 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 看板发起的每次卡片运行，其 Prompt 末尾都带一段工作报告要求（`src/core/work-report.ts` 的 `workReportSection`，措辞的唯一事实源）：报告按顺序说清四件事——完成了哪些任务、做了哪些改动、得到了哪些结果、遇到了哪些重要偏差或问题；没有内容的部分直说没有，做不完的运行说明是什么挡住了它。
 - 报告用 `tasks_flow_report` 写在**这次运行正在跑的那张卡片**上（卡片 id 进 Prompt），落在该卡片的运行结果里；运行在最终答复里点名这个位置——卡片 id 与工具回报的结果 id。一份运行只写一份报告，要改就用 `update` 改写同一条结果，不追加第二条。
 - 该段只在看板**存得住报告**时加入：runner 在启动时读运行期面 `TasksFlowRuntimeFaces.reportTool`（其值来自 `src/index.ts` 里的工具注册状态），因此不提供工具注册表的部署保持 Prompt 逐字节不变，也绝不要求一份存不下的报告。
+- **这一段是运行 Prompt 里唯一的报告说明**：同一张卡片不会再收到第二段报告要求（卡片级的报告要求段落已删除），因此模型只读到一次「写下报告」的指示，措辞也只有这一份（来自设置）。拒绝报告的卡片（`reportResults === false`）则不带这一段——见下节。
 - **措辞归操作者所有**：这一段是配置文档里的一份模板，默认值是看板自带的措辞（`DEFAULT_WORK_REPORT_INSTRUCTION`）。设置卡的插件卡与看板配置窗口（同一份文档的两个视图）里有一个「工作报告指令」专题，其中的文本框**预填当前在用的指令**并允许就地编辑；写空 = 用回看板自带的措辞（unset，而不是存一条空字符串）。模板用 `%CARD_ID%` 指名卡片的位置（故意不带花括号：文案字典会插值 `{name}`，那种形状会在走向读者的路上被吃掉），看板在拼装 Prompt 时填入卡片 id 并做分隔符中和。配置键 `workReportInstruction` 是 volatile 且实时读取：改动到达此后开始的运行，已经在跑的那些仍带着它们开工时的措辞。
 
 ## 卡片报告要求（reportResults）
 
 - 卡片的**报告要求**（`TaskRecord.reportResults`，可选布尔）是这张卡对**自己的这次运行**说的话：它要不要写下这次运行的结果。三态：`true` 要求报告，`false` 明确不要，字段缺席什么都不要求。
 - 这段要求是**卡片内容**：它在 `TASK_FROZEN_FIELDS` 内，与标题/描述/Prompt 共用归档/运行中的编辑门；patch 里 `undefined` 保留原值，显式 `false` 撤回要求。
-- Prompt 里的落点是 `src/host-runner.ts` 的 `reportResultsPromptSection`：只在 `reportResults === true` 时出现，位置在**预期结果段之后、启动上下文之前**（卡片正文 → 预期结果 → 报告要求 → 运行上下文）。段落点名 `tasks_flow_report`、报告落在哪张卡片（卡片 id）、以及报告带的四件事（summary / steps / files / commits）。
-- **要求只是要求，不是闸门**：卡片自己的 Prompt 里写了「不要报告」时以卡片为准，段落明说这一点。因此 Host 绝不因为这张卡没写报告就判它失败。
-- 卡片没有该字段时，Prompt 与此前**逐字节相同**；`reportResults === false` 时同样不出现任何段落。
+- Prompt 里的落点是 `src/host-runner.ts` 的 `workReportPromptSection`：卡片级**没有**自己的报告要求段落，运行 Prompt 里只有工作报告段那一份措辞（来自设置）。`reportResults === false` 的卡片**不带**工作报告段（卡片自己说了不要，就不问）；`true` 与字段缺席的卡片都带这一段，且只有这一段。因此模型只读到一次「写下报告」的指示，措辞也只有一份。
+- **要求只是要求，不是闸门**：卡片自己的 Prompt 里写了「不要报告」时以卡片为准。因此 Host 绝不因为这张卡没写报告就判它失败。
+- 卡片没有该字段时，Prompt 与「该字段出现之前、且看板存得住报告」的 Prompt **逐字节相同**；`reportResults === false` 时同样不出现任何报告段落。
 - 派发段（列出未完成子卡的那一段）在**有**开了报告要求的子卡时，额外点名该子卡要用 `tasks_flow_report` 写下结果；一个都没有时该段与此前逐字节相同。
 - 表单（`src/client/board/TaskForm.tsx` 与新建/编辑弹窗）在描述与 Prompt 旁边给出这个开关：新建默认「是」，编辑只在操作者改动过时才把这个值放进 patch。
 - **打开卡片后同一个开关在右栏**（`src/client/board/TaskDetail.tsx` 的 `ExecutionSettingsSection`，与工作区/预设/权限/模型这些启动参数同处）：改动即刻写回卡片，不必再开编辑弹窗。它属于卡片内容，因此运行尚未结束时禁用并写明原因，归档卡片没有这个开关；右栏只留一行短说明，完整解释挂在开关的 tooltip 上（这一栏不放长段落）。

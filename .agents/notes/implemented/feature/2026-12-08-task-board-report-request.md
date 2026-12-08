@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> Note: The prompt placement recorded here is superseded by [a run reads one report instruction](2026-12-08-task-board-one-report-section.md): the card-level prompt section is gone, and the card's request now decides whether the board's one work-report section is included. This note still owns the field itself — its tri-state shape, its content gate, the dispatch naming and the operator's surfaces.
+
 ## Problem
 
 The board already asks every run it launches to write a work report (see [the work-report prompt decision](2026-12-08-task-board-work-report-prompt.md)), and the model can write that report down with `tasks_flow_report` (see [the report tool decision](2026-12-08-task-board-report-tool.md)). But that request is board-wide and global: it comes from the board's own work-report instruction, which the operator edits in one settings field, and it applies to every card the board runs. A card that wants a written result, a card that wants none, and a card whose own prompt forbids one were all treated the same.
@@ -10,15 +12,13 @@ Cards differ. Some work is worth a written outcome — "what did the last attemp
 
 ## Decision
 
-**A card carries an optional report request, and the Host asks the run for a result only when the card asks.** `TaskRecord.reportResults` is a tri-state boolean: `true` means this card wants a result written down, `false` means this card explicitly does not, and an absent field means the card says nothing about it. The Host composes one English section for it (`reportResultsPromptSection` in `src/host-runner.ts`), placed after the expected-result section and before the launch-context section: the card body, then the expected result, then the report request, then the run context.
+**A card carries an optional report request, and the card's request decides whether the run is asked for a result.** `TaskRecord.reportResults` is a tri-state boolean: `true` means this card wants a result written down, `false` means this card explicitly does not, and an absent field means the card says nothing about it. The request no longer has a paragraph of its own in the prompt: the run carries the board's one work-report section (see [a run reads one report instruction](2026-12-08-task-board-one-report-section.md)), and a card that says `false` carries no report instruction at all.
 
-**The request names the tool, the card and the four things a report carries.** The section states that the run must call `tasks_flow_report({ action: 'record', taskId: '<the card id>', summary, steps, files, commits })` when it finishes, and it names the card the report lands on — the card being run, not the board.
-
-**The request is a request, not a gate.** The section says so: if the card's own instruction above forbids writing a report, that instruction wins. The Host never fails a card because it wrote no report, and the tool stays the only way a result reaches a card. A soft request that the card may refuse is what makes the field safe to set on every card by default.
+**The request is a request, not a gate.** The card's own instruction wins over the board's request: if the card's own prompt forbids writing a report, that instruction wins. The Host never fails a card because it wrote no report, and the tool stays the only way a result reaches a card. A soft request that the card may refuse is what makes the field safe to set on every card by default.
 
 **The field is card content, so it inherits the content gate.** It is part of `TASK_FROZEN_FIELDS`: never editable while a run is open, never editable on an archived card, editable between runs like the prompt. A patch that touches it counts as a content patch. On update, `undefined` keeps the current value and an explicit `false` withdraws the request — the field's absence and its `false` are different states, and the card keeps whichever it was given.
 
-**A card without the field keeps a byte-for-byte identical prompt.** The section appears only when `reportResults === true`; a card without the field and a card that says `false` both get no section at all, so their prompts are exactly what they were before this field existed.
+**A card that refuses the report carries no report instruction; a card without the field carries the board's one.** A card without the field runs with the board's work-report section and nothing else, so its prompt is exactly what it was before this field existed; a card that says `false` runs with no report instruction at all.
 
 **The dispatch section names the report tool for the subcards that asked for it.** When a run dispatches unfinished subcards, a subcard whose own card turned the request on is named as one whose result has to be written with `tasks_flow_report`. A dispatch with no such subcard keeps its paragraph byte-for-byte what it was.
 
@@ -44,17 +44,17 @@ Cards differ. Some work is worth a written outcome — "what did the last attemp
 
 ## Consequences
 
-- A card can ask for its result to be written down, and the running model is told which tool to call, on which card, and with what.
-- A card can also say no: a card with `reportResults === false` gets no report section, and a card whose own prompt forbids reporting keeps that instruction.
-- Cards without the field are unaffected: no prompt section, byte-identical prompt, same behaviour as before the field existed.
+- A card can ask for its result to be written down, and the running model is told which tool to call, on which card, and with what — in the board's one report instruction.
+- A card can also say no: a card with `reportResults === false` gets no report instruction at all, and a card whose own prompt forbids reporting keeps that instruction.
+- Cards without the field are unaffected: the board's one report section and nothing else, byte-identical prompt, same behaviour as before the field existed.
 - The ledger schema is v11; a v10 document migrates losslessly on the next Host start, and a card's request survives the migration.
 - The request is content: it is locked while a run is open and on archived cards, and it is editable between runs like the prompt.
 - The operator's surface grows by one switch in the create and edit forms, one switch in the card's right column, and the locale keys that carry them in each of `zh`, `en` and `ru`.
 - The dispatch section gains one sentence when a dispatched subcard asked for a report, and stays byte-identical when none did.
-- The host half changed, so a running DSH service must be restarted by its owner before the new section reaches a model.
+- The host half changed, so a running DSH service must be restarted by its owner before the new behaviour reaches a model.
 
 ## Testing
 
-- `packages/dsh-tasks-flow/tests/report-results.spec.ts` pins the field end to end: the wire gate accepts the key in create input and in an update patch and refuses a non-boolean value; a card created with the request keeps it and a card created without it carries none; an update turns the request on, takes it back, and keeps it when the patch says nothing; a patch on it counts as a content patch; the run prompt of a card that asked for a report carries the section, names the tool, the card and the four report parts, and says that the card's own instruction wins; the run prompt of a card without the field and of a card that refused it are byte-for-byte the bare instruction; the sections follow the card body, the expected result, the report request and the launch context in that order; the dispatch section names the report tool only for a subcard that asked for one.
+- `packages/dsh-tasks-flow/tests/report-results.spec.ts` pins the field end to end: the wire gate accepts the key in create input and in an update patch and refuses a non-boolean value; a card created with the request keeps it and a card created without it carries none; an update turns the request on, takes it back, and keeps it when the patch says nothing; a patch on it counts as a content patch; the run prompt of a card that asked for a report carries exactly one report instruction, naming the tool, the card and the four report parts; the run prompt of a card that refused it carries none; the run prompt of a card without the field carries the board's one report instruction and is otherwise byte-for-byte the bare instruction; the sections follow the card body, the expected result, the launch context and then the work-report section in that order; the dispatch section names the report tool only for a subcard that asked for one.
 - `packages/dsh-tasks-flow/tests/report-results-ui.spec.tsx` pins the operator's surfaces: a new card asks for a report by default, a card created with the switch off carries no request at all, the edit form sends nothing when the switch was untouched, and it sends the value when the operator turned it on or took it back. The opened card carries the switch in the right column: it shows the card's own state, turning it writes the value through right away, a card with an open run cannot change it (the switch is locked and says why), and an archived card has no switch at all.
 - `packages/dsh-tasks-flow/tests/host-ledger.spec.ts` and `tests/run-results.spec.ts` carry the v11 schema fixtures and assert that older generations migrate into it.

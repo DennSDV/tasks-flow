@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> Note: This decision is extended by [a run reads one report instruction](2026-12-08-task-board-one-report-section.zh.md): this section is the run prompt's only report instruction, and a card that refuses a report carries no report instruction at all. The wording, the template and the four parts stay owned here.
+
 ## Problem
 
 一张卡片保留它跑过的那些运行产出了什么，模型也有一件工具可以把结果写进去（见[模型写下它这次运行产出了什么](2026-12-08-task-board-report-tool.zh.md)），可是从来没有人要求模型去用这件工具。工具在、字段在，而这段历史始终是空的：一次运行结束，卡片保住自己的列与执行记录，下一个读卡片的人只看出「有过一次运行」，看不出这次运行产出了什么。board 想要的那份报告是一种能力，不是一种行为。
@@ -12,7 +14,7 @@ Status: implemented
 
 ## Decision
 
-**看板发起的每一次卡片运行都带一段工作报告段，它收尾整段 Prompt。** 该段由 `src/core/work-report.ts` 渲染——措辞的唯一事实源——并追加在最后（启动上下文之后）：它是这次运行在开工前读到的最后一条指令，也是说清「收工时这次运行欠这张卡片什么」的那一条。
+**看板发起的每一次卡片运行都带一段工作报告段，它收尾整段 Prompt。** 该段由 `src/core/work-report.ts` 渲染——措辞的唯一事实源——并追加在最后（启动上下文之后）：它是这次运行在开工前读到的最后一条指令，也是说清「收工时这次运行欠这张卡片什么」的那一条。它同时是运行 Prompt 里唯一的报告指示：没有别的段落要求写报告，因此一次运行只读到一次这个要求（见[一次运行只读一条报告指示](2026-12-08-task-board-one-report-section.zh.md)）。拒绝报告的卡片则完全不带这一段——看板的全局要求让位给卡片自己的回答。
 
 **报告按顺序说四件事。** `WORK_REPORT_PARTS` 是唯一那份清单：完成了哪些任务、做了哪些改动、得到了哪些结果、遇到了哪些重要偏差或问题。某一项没有内容就直说没有（「none」），做不完的运行则说明是什么挡住了它——报告照写，因为一份说「什么都没发生」的报告，也是下一个读者需要的真相。
 
@@ -46,10 +48,10 @@ Status: implemented
 
 ## Consequences
 
-- 看板注册了工具时，每次卡片运行的 Prompt 都长出报告段（十几行英文），这是默认情况；不提供工具注册表的部署保持 Prompt 逐字节不变。
+- 看板注册了工具时，每次卡片运行的 Prompt 都长出报告段（十几行英文），这是默认情况；不提供工具注册表的部署保持 Prompt 逐字节不变，拒绝报告的卡片则完全不带这一段。
 - 看板多出一个核心模块（`src/core/work-report.ts`）与一个运行期面（`reportTool`）；账本、协议与工具面均不改变。
 - 卡片的运行结果历史现在会自己填起来：模型写下看板要求的报告，这段历史说的是这次运行产出了什么，而不是一直空着。
 - 报告仍然是模型自己的说法：不会自动记录任何东西，无视这条指令的运行留下一篇空白历史。
 - 看板多出一个易失配置键（`workReportInstruction`）与同名运行期面，配置表面多出一个带文本框的专题：显示当前在用的指令，就地编辑。没人配置过的看板逐字保持内置措辞。
 - 该指令会到达改动之后开始的那些运行；已经在跑的运行仍带着它们开工时的措辞，因为模板只在启动时读一次。
-- 必需验证：`packages/dsh-tasks-flow/tests/work-report-prompt.spec.ts` 覆盖 Prompt 边界上的该段：存得住报告的看板要求就这张卡片写一份、四个部分按顺序点名、Prompt 点名报告落在哪里并要求在最终答复里说出那个位置、没有报告工具的部署保持原来的 Prompt、该段收尾整段 Prompt，以及操作者自己写的指令带着填好的卡片 id 到达 Prompt。`packages/dsh-tasks-flow/tests/work-report-settings.spec.tsx` 覆盖这个字段本身：它显示当前在用的指令、改动被写进配置文档、被清空的字段是被 unset 而不是存成空串。`packages/dsh-tasks-flow/tests/work-report-config.spec.ts` 覆盖配置键，`packages/dsh-tasks-flow/tests/board-configuration-window.spec.tsx` 覆盖看板配置窗口里的同一个字段。
+- 必需验证：`packages/dsh-tasks-flow/tests/work-report-prompt.spec.ts` 覆盖 Prompt 边界上的该段：存得住报告的看板要求就这张卡片写一份、四个部分按顺序点名、Prompt 点名报告落在哪里并要求在最终答复里说出那个位置、没有报告工具的部署保持原来的 Prompt、该段收尾整段 Prompt、操作者自己写的指令带着填好的卡片 id 到达 Prompt、要求过报告的卡片只拿到一条报告指示而不是两条，以及拒绝报告的卡片拿到零条报告指示。`packages/dsh-tasks-flow/tests/work-report-settings.spec.tsx` 覆盖这个字段本身：它显示当前在用的指令、改动被写进配置文档、被清空的字段是被 unset 而不是存成空串。`packages/dsh-tasks-flow/tests/work-report-config.spec.ts` 覆盖配置键，`packages/dsh-tasks-flow/tests/board-configuration-window.spec.tsx` 覆盖看板配置窗口里的同一个字段。

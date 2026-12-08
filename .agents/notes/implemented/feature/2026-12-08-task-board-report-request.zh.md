@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> Note: The prompt placement recorded here is superseded by [a run reads one report instruction](2026-12-08-task-board-one-report-section.zh.md): the card-level prompt section is gone, and the card's request now decides whether the board's one work-report section is included. This note still owns the field itself — its tri-state shape, its content gate, the dispatch naming and the operator's surfaces.
+
 ## 问题
 
 看板已经要求它发起的每次运行写一份工作报告（见[工作报告 Prompt 决策](2026-12-08-task-board-work-report-prompt.md)），模型也可以用 `tasks_flow_report` 把那份报告写下来（见[运行结果工具决策](2026-12-08-task-board-report-tool.md)）。但那个要求是看板范围、全局性质的：它来自看板自己的工作报告指令，操作者在设置里改一处，它对看板跑的每一张卡片都生效。想要一份写下来的结果的卡片、不想要任何结果的卡片、以及自身 Prompt 明说「不要报告」的卡片，此前被一视同仁。
@@ -10,15 +12,13 @@ Status: implemented
 
 ## 决策
 
-**卡片带一个可选的报告要求，Host 只在卡片要求时才向这次运行要结果。** `TaskRecord.reportResults` 是三态布尔：`true` 表示这张卡片希望把结果写下来，`false` 表示这张卡片明确不要，字段缺席表示这张卡片对此不说任何话。Host 为它组装一段英文 Prompt（`src/host-runner.ts` 的 `reportResultsPromptSection`），位置在预期结果段之后、启动上下文段之前：卡片正文、预期结果、报告要求、运行上下文。
+**卡片带一个可选的报告要求，卡片的这个回答决定这次运行是否被要求写结果。** `TaskRecord.reportResults` 是三态布尔：`true` 表示这张卡片希望把结果写下来，`false` 表示这张卡片明确不要，字段缺席表示这张卡片对此不说任何话。这个要求在 Prompt 里不再有自己的段落：运行带着看板的那一条报告指示（见[一次运行只读一条报告指示](2026-12-08-task-board-one-report-section.zh.md)），而说 `false` 的卡片完全不带报告指示。
 
-**这段要求点名工具、卡片与报告带的四件事。** 段落说明运行结束前必须调用 `tasks_flow_report({ action: 'record', taskId: '<卡片 id>', summary, steps, files, commits })`，并点名报告落在哪张卡片上——正在跑的这张卡片，而不是整块看板。
-
-**这个要求只是要求，不是闸门。** 段落明说这一点：如果卡片自己的指令禁止写报告，以卡片自己的指令为准。Host 绝不会因为一张卡片没写报告就判它失败，工具仍然是结果进入卡片的唯一途径。正因为它是可以被拒绝的软要求，这个字段才可以默认在每一张新卡片上打开。
+**这个要求只是要求，不是闸门。** 卡片自己的指令优先于看板的要求：如果卡片自己的 Prompt 禁止写报告，以它为准。Host 绝不会因为一张卡片没写报告就判它失败，工具仍然是结果进入卡片的唯一途径。正因为它是可以被拒绝的软要求，这个字段才可以默认在每一张新卡片上打开。
 
 **该字段属于卡片内容，因此继承内容门。** 它是 `TASK_FROZEN_FIELDS` 的一员：运行期间不可改、归档卡片不可改，两次运行之间与 Prompt 一样可改。触碰它的 patch 算内容 patch。更新时 `undefined` 保留当前值，显式的 `false` 撤回这个要求——「卡片没说」与「卡片说不要」是两种不同的状态，卡片保持它被给的那一种。
 
-**没有该字段的卡片保持逐字节相同的 Prompt。** 这段只在 `reportResults === true` 时出现；没有该字段的卡片与说 `false` 的卡片都拿不到任何段落，因此它们的 Prompt 与该字段存在之前完全一样。
+**拒绝报告的卡片不带报告指示；没有该字段的卡片带着看板的那一条。** 没有该字段的卡片跑在看板的工作报告段上，此外什么都没有，因此它的 Prompt 与该字段存在之前完全一样；说 `false` 的卡片则完全不带任何报告指示。
 
 **派发段为要求过报告的子卡点名报告工具。** 一次运行派发未完成的子卡时，某张自身开了这个要求的子卡会被点名：它的结果要用 `tasks_flow_report` 写下来。没有这样的子卡时，派发段与此前逐字节相同。
 
@@ -44,17 +44,17 @@ Status: implemented
 
 ## 后果
 
-- 卡片可以要求把结果写下来，运行中的模型被告知用哪个工具、写在哪张卡片上、带些什么。
-- 卡片也可以说不要：`reportResults === false` 的卡片拿不到报告段，自身 Prompt 禁止报告的卡片保留那条指令。
-- 没有该字段的卡片不受影响：没有 Prompt 段落，Prompt 逐字节相同，行为与该字段存在之前完全一致。
+- 卡片可以要求把结果写下来，运行中的模型被告知用哪个工具、写在哪张卡片上、带些什么——就在看板的那一条报告指示里。
+- 卡片也可以说不要：`reportResults === false` 的卡片完全拿不到报告指示，自身 Prompt 禁止报告的卡片保留那条指令。
+- 没有该字段的卡片不受影响：只有看板的那一条报告段落，此外没有别的，Prompt 逐字节相同，行为与该字段存在之前完全一致。
 - 账本 schema 为 v11；v10 文档在下一次 Host 启动时无损迁移，卡片的报告要求在迁移中存活。
 - 这个要求是内容：运行期间与归档卡片上被锁，两次运行之间与 Prompt 一样可改。
 - 操作者的表面多了新建与编辑表单各一个开关、卡片右栏一个开关，以及 `zh`、`en`、`ru` 各带它们的 locale 键。
 - 派发段在被派发的子卡要求过报告时多一句话，没有这样的子卡时逐字节相同。
-- host 半区改了，因此运行中的 DSH 服务需要它的所有者重启后，新段落才会到达模型。
+- host 半区改了，因此运行中的 DSH 服务需要它的所有者重启后，新行为才会到达模型。
 
 ## 验证
 
-- `packages/dsh-tasks-flow/tests/report-results.spec.ts` 端到端钉住该字段：线上闸门在创建输入与更新 patch 中接受该键、拒绝非布尔值；带要求的卡片创建后保留它，不带的卡片没有它；更新会打开要求、撤回要求、patch 不说话时保留它；触碰它的 patch 算内容 patch；要求过报告的卡片，其运行 Prompt 带着那段英文，点名工具、卡片与四件报告内容，并说明卡片自己的指令优先；没有该字段的卡片与拒绝它的卡片，其运行 Prompt 逐字节就是那条裸指令；各段落按卡片正文、预期结果、报告要求、启动上下文的顺序排列；派发段只为要求过报告的子卡点名报告工具。
+- `packages/dsh-tasks-flow/tests/report-results.spec.ts` 端到端钉住该字段：线上闸门在创建输入与更新 patch 中接受该键、拒绝非布尔值；带要求的卡片创建后保留它，不带的卡片没有它；更新会打开要求、撤回要求、patch 不说话时保留它；触碰它的 patch 算内容 patch；要求过报告的卡片，其运行 Prompt 恰好带着一条报告指示，点名工具、卡片与四件报告内容；拒绝它的卡片不带任何报告指示；没有该字段的卡片带着看板的那一条报告指示，此外逐字节就是那条裸指令；各段落按卡片正文、预期结果、启动上下文、工作报告段的顺序排列；派发段只为要求过报告的子卡点名报告工具。
 - `packages/dsh-tasks-flow/tests/report-results-ui.spec.tsx` 钉住操作者的表面：新卡片默认要求报告，关掉开关创建的卡片根本不带这个要求，编辑表单在开关没动过时什么都不发，操作者打开或撤回它时才把值发出去。打开的卡片把这个开关放在右栏：它显示卡片自己的状态，改动即刻把值写回去，运行未结束的卡片改不了它（开关被锁并说明原因），归档卡片根本没有这个开关。
 - `packages/dsh-tasks-flow/tests/host-ledger.spec.ts` 与 `tests/run-results.spec.ts` 带着 v11 的 schema 夹具，并断言更早各代迁入它的过程。
