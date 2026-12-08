@@ -12,9 +12,11 @@ import { isTaskAttachmentList } from './core/attachment.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 9 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 10 as const
+/** Ledger documents written before v10 (the card run results). */
+export const TASKS_FLOW_LEGACY_SCHEMA_VERSION = 9 as const
 /** Ledger documents written before v9 (the label inheritance mode). */
-export const TASKS_FLOW_LEGACY_SCHEMA_VERSION = 8 as const
+export const TASKS_FLOW_PRE_TAG_INHERITANCE_SCHEMA_VERSION = 8 as const
 /** Ledger documents written before v8 (the card's expected result). */
 export const TASKS_FLOW_PRE_EXPECTED_RESULT_SCHEMA_VERSION = 7 as const
 /** Ledger documents written before v7 (the card attachment metadata). */
@@ -38,12 +40,14 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * Every older generation the loader migrates in place. v5 only added the
  * per-execution acceptance block, v6 only added the scheduling mode and run
  * budget, v7 only added the card attachment metadata, v8 only added the
- * card's expected result, and v9 only added the label inheritance mode, so the
- * migration is the normalization pass that re-validates each row; a document
- * from any listed generation upgrades losslessly.
+ * card's expected result, v9 only added the label inheritance mode, and v10
+ * only added the card run results, so the migration is the normalization pass
+ * that re-validates each row; a document from any listed generation upgrades
+ * losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
   TASKS_FLOW_LEGACY_SCHEMA_VERSION,
+  TASKS_FLOW_PRE_TAG_INHERITANCE_SCHEMA_VERSION,
   TASKS_FLOW_PRE_EXPECTED_RESULT_SCHEMA_VERSION,
   TASKS_FLOW_PRE_ATTACHMENT_SCHEMA_VERSION,
   TASKS_FLOW_PRE_RUN_BUDGET_SCHEMA_VERSION,

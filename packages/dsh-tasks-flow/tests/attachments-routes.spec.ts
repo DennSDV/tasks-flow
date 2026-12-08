@@ -18,7 +18,7 @@ import { ownedAttachmentId } from '../src/core/attachment.ts'
 import type { TasksFlowSnapshot } from '../src/protocol.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 9,
+  schemaVersion: 10,
   revision: 0,
   tasks: [],
   scheduler: { timeZone: 'UTC' },

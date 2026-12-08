@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -337,6 +337,10 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     // is dropped, and a list that repairs to nothing clears the field instead
     // of dropping the task row.
     task.attachments = normalizeAttachments(row.attachments)
+    // The run results are repaired entry by entry, like the executions: a
+    // broken entry loses itself, and a list that repairs to nothing clears the
+    // field instead of dropping the task row.
+    task.runResults = normalizeRunResults(row.runResults)
     task.hidden = row.hidden === true ? true : undefined
     tasks.push(task)
   }

@@ -6,7 +6,7 @@ import { dshHome } from './dsh-home.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from './core/schedule.ts'
 import { isTaskRecord, parseLedger } from './core/store.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { canMoveManually, hasOpenExecution, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
+import { canMoveManually, hasOpenExecution, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
   ancestorChain,
@@ -1918,7 +1918,16 @@ export class HostTaskLedger {
     // hold a parent whose labels no longer match what its children carry. The
     // derivation is idempotent, so a consistent ledger loads unchanged.
     const tasks = [...applyTagInheritance(
-      parseHostTasks(parsed.tasks as readonly unknown[]).map(task => ({ ...task, executions: retainRecentExecutions(task.executions) })),
+      parseHostTasks(parsed.tasks as readonly unknown[]).map(task => {
+        // The run results are repaired on their own, like the executions: a
+        // hand-edited entry loses itself and the card that carries it survives.
+        const runResults = normalizeRunResults(task.runResults)
+        return {
+          ...task,
+          executions: retainRecentExecutions(task.executions),
+          ...(runResults === undefined ? {} : { runResults }),
+        }
+      }),
       this.now(),
     )]
     const invalidScheduleIds = (parsed.tasks as unknown[]).flatMap(value => {

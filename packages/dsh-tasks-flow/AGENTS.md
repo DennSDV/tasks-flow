@@ -4,7 +4,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## Host 账本、执行与调度
 
-- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 9, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8 文档在 Host 启动时逐字段无损迁移为 v9 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
+- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 10, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9 文档在 Host 启动时逐字段无损迁移为 v10 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
 - 卡片的**预期结果**（`TaskRecord.expectedResult`，可选文本）是写给人看、跑给模型用的评判标准：建卡的人写下「怎样才算做对」，Host 把它作为一段英文 Prompt 交给运行中的模型（`src/host-runner.ts` 的 `expectedResultPromptSection`），模型据此检查自己的工作并核对任务的全部要求。该字段属于卡片内容（`TASK_FROZEN_FIELDS`），因此与 Prompt 共用归档/运行中的编辑门；更新时空白文本**清除**它、`undefined` 保留原值；卡片没有该字段时 Prompt 与此前逐字节相同。
 - 浏览器文档 `dsh.tasksFlow.v1` 只用于一次性导入且必须保留；导入 marker（`dsh.tasksFlow.v2.hostImported`）只能在 Host 确认后写。别的看板的浏览器键属于那块看板：既不读也不写，一个 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务并互相导入卡片。所有生产变更走 `protocol.ts` 的严格同源 action 协议，UI 不得先写未确认状态。
 - 手动与 cron 统一走 `HostExecutionRunner`。钉住的 workspace、agent preset、permission 任一失效都在任务 Prompt 前 fail closed；未钉 workspace 且部署没有可解析的工作区时同样拒绝（原因写明「在卡片上选择工作区」，由浏览器半区按语言渲染），不把决定交给 `session.create` 的进程工作目录兜底，因此空 registry 的新部署需要先建/选工作区才能跑未钉住的卡片；默认每次 execution 创建独立会话，任务开启 `reuseSession` 后可复用上一次会话——复用条件由 `core/session-reuse.ts` 唯一裁定：上一执行已结算、该 session 仍在名册中且空闲（名册未知一律不复用）、且**该 session 不在工作区注册表的归档集里**（issue #2068：归档会话的回合在 `agent/pre-step` 就被宿主门禁拒掉、一个模型请求都不发，看板只会收到 `blocked`，所以必须改开新会话而不是继续那个会话；注册表面不报告归档集时按「未知」处理、保持既有复用行为，绝不当成空集），复用时重新应用钉住的 permission/model 再入队 Prompt，不重命名、不新建。归档被拒时 Host 日志写明卡片 id 与被跳过的 session id，避免「悄悄换新会话」无从诊断。名册与归档集都由这次启动自己读取（`reuseDecision`，`reuseSessionFor` 与 `reworkSessionFor` 共用），不沿用轮询缓存：空闲看板不轮询后，缓存的名册可能已经过期，归档更是随时可发生的用户动作。这条判定是 probe-then-act：归档集读在模型目录、preset 断言、`/permission`、`selectModel` 之前，若用户恰好在这段窗口里归档，Prompt 仍可能进归档会话，宿主门禁会以 `blocked` 结束该回合——这是残留竞态，不在本规则能消除的范围内。命令派发（`/permission`）在目标会话尚未进入内存 `ctx.agents` 时经 `sessionController.resolveAgent` 按需唤醒持久化冷会话（issue #1861），与紧随其后的 `session/selectModel`、`session/prompt` 激活策略一致。
@@ -43,6 +43,15 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 字段语义与门禁：`tagInheritance` 是闭集三值，线上闸门（`protocol.ts`）拒绝未知值，`store.ts` 的加载修复把未知值降级为「不继承」；账本 schema 因此升到 **v9**（v8 只加卡片的预期结果，v9 只加标签继承模式），旧文档经既有迁移路径无损升级。
 - 表单写入的是用户**选中**的模式：尚未声明模式的卡片（字段出现之前写的卡片）也能从表单声明一个，因此表单发送选中的值而不是「清除」的 null；用户没动过的表单一个模式都不发，未声明模式的卡片依旧不声明模式。
 - 该模式不是**冻结内容**：它不描述一次运行做了什么，只描述子任务拿到什么，因此与标签一样在首次执行后仍可编辑。
+
+## 卡片运行结果（runResults）
+
+- 卡片的**运行结果**（`TaskRecord.runResults`，可选列表）是这张卡跑过什么的历史：每条 `RunResultRecord` 带 id、写入时刻、摘要、步骤、文件、提交、prompt 快照，以及它所属的 execution 与 session。字段是增量式的：字段出现之前写入的卡片没有它，行为与从前逐字节相同。
+- 事实源唯一：`src/core/tasks.ts` 的 `normalizeRunResults` 逐条修复存储值，与执行摘要/返工的修复同一套口径。**没有非空 `summary` 的记录只丢自己**，绝不因此丢掉卡片；列表裁掉空白、去重（保留原顺序）并按上限收敛（摘要 4000 字符、步骤 50 条 × 1000 字符、文件 200 条 × 500 字符、提交 100 条 × 200 字符、prompt 64 KiB 并按行边界截断）；**记录条数不设上限**，历史有多长就存多长。
+- 加载时逐条修复：`src/core/store.ts` 的 `parseLedger`（浏览器文档与 Host 账本共用）与 `src/host-ledger.ts` 的加载器都按上面的口径修复该字段，因此手改过的账本只会丢掉坏的那条记录。
+- 该字段**不是**冻结内容：结果是在执行尚未结算时写下的，因此它不在 `TASK_FROZEN_FIELDS` 内，也不受 `canEditTaskContent` 的内容门限制（归档卡片仍然整体不可改）。
+- 账本 schema 因此升到 **v10**（v9 只加标签继承模式，v10 只加运行结果），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有该字段。
+- 契约全文见[卡片运行结果决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-run-results.md)。
 
 ## 卡片附件（issue #1979）
 

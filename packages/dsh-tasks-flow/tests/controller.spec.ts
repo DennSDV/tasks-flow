@@ -39,7 +39,7 @@ class FakeSessions {
 /** Host-like snapshot builder for transport fakes. */
 function snapshot(revision: number, tasks: TaskRecord[] = [], ledgerId = 'ledger-a'): TasksFlowSnapshot {
   return {
-    schemaVersion: 9,
+    schemaVersion: 10,
     revision,
     tasks,
     scheduler: { timeZone: 'UTC', ledgerId },

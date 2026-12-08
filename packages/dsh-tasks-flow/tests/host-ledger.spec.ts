@@ -182,7 +182,7 @@ describe('HostTaskLedger', () => {
     const recoveredId = ledger.state().scheduler.ledgerId
     expect(ledger.state().tasks).toEqual([])
     expect(ledger.state().scheduler.error).toContain('quarantined')
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ schemaVersion: 9, tasks: [] })
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toMatchObject({ schemaVersion: 10, tasks: [] })
     const quarantined = readdirSync(root).find(name => name.startsWith('ledger-v2.json.corrupt-'))
     expect(quarantined).toBeDefined()
     expect(readFileSync(join(root, quarantined!), 'utf8')).toBe('{not json')
@@ -1047,7 +1047,7 @@ describe('ledger schema v4 migration', () => {
     expect(state.scheduler.lastTickAt).toBe(NOW - 1_000)
     // The migration is written back immediately as the current generation, keeping every field.
     const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
-    expect(onDisk.schemaVersion).toBe(9)
+    expect(onDisk.schemaVersion).toBe(10)
     expect(onDisk.revision).toBe(41)
     expect(onDisk.tasks).toEqual(state.tasks)
     expect(onDisk.scheduler.ledgerId).toBe('ledger-legacy')
@@ -1135,7 +1135,7 @@ describe('ledger schema v4 migration', () => {
 
     // And the migration is written back as the current generation
     const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
-    expect(onDisk.schemaVersion).toBe(9)
+    expect(onDisk.schemaVersion).toBe(10)
     expect(onDisk.tasks[1].expectedResult).toBe('The report exists')
     ledger.dispose()
   })
@@ -1163,7 +1163,7 @@ describe('ledger schema v4 migration', () => {
     const ledger = new HostTaskLedger(fresh, () => NOW)
     expect(ledger.state().tasks).toEqual([])
     expect(ledger.state().revision).toBe(0)
-    expect(JSON.parse(readFileSync(join(fresh, 'ledger-v2.json'), 'utf8')).schemaVersion).toBe(9)
+    expect(JSON.parse(readFileSync(join(fresh, 'ledger-v2.json'), 'utf8')).schemaVersion).toBe(10)
     ledger.dispose()
 
     const existing = tempRoot()
@@ -1194,7 +1194,7 @@ describe('ledger schema v4 migration', () => {
   it('quarantines a document with an unsupported future schema version', () => {
     const root = tempRoot()
     writeFileSync(join(root, 'ledger-v2.json'), JSON.stringify({
-      schemaVersion: 99, revision: 1, tasks: [], scheduler: {}, recentRequests: [],
+      schemaVersion: 109, revision: 1, tasks: [], scheduler: {}, recentRequests: [],
     }), 'utf8')
     const ledger = new HostTaskLedger(root, () => NOW)
     expect(ledger.state().tasks).toEqual([])
@@ -1219,7 +1219,7 @@ describe('ledger schema v4 migration', () => {
     expect(after.revision).toBe(before.revision)
     expect(after.tasks).toEqual(before.tasks)
     expect(after.scheduler.ledgerId).toBe(before.scheduler.ledgerId)
-    expect(JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8')).schemaVersion).toBe(9)
+    expect(JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8')).schemaVersion).toBe(10)
     reloaded.dispose()
   })
 })

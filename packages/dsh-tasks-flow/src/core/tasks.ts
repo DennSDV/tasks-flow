@@ -63,6 +63,145 @@ export function normalizeExecutionRework(value: unknown): ExecutionRework | unde
 }
 
 /**
+ * One recorded run result: what one run of a card produced, in the shape a
+ * reader needs — a short summary, the steps that were taken, the files and
+ * commits the run touched, and the prompt it was given.
+ *
+ * A result is written while the run is still OPEN (the work is recorded before
+ * the execution settles), so the field is not frozen card content: it says
+ * what a past run did, not what the card hands to the next one.
+ */
+export interface RunResultRecord {
+  /** Record id (uuid). */
+  id: string
+  /** When the record was written (ms epoch). */
+  createdAt: number
+  /** Short summary of what the run did. */
+  summary: string
+  /** The main steps the run took. */
+  steps: string[]
+  /** The files the run changed (paths). */
+  files: string[]
+  /** The commits the run produced (hashes or short identifiers). */
+  commits: string[]
+  /** Snapshot of the prompt the run was given. */
+  prompt?: string
+  /** The execution this result belongs to. */
+  executionId?: string
+  /** The dsh session the run used. */
+  sessionId?: string
+  /** When the record was edited by hand (ms epoch). */
+  editedAt?: number
+}
+
+/** Longest accepted summary of one run result. */
+export const RUN_RESULT_SUMMARY_MAX_LENGTH = 4000
+/** Longest accepted step of one run result. */
+export const RUN_RESULT_STEP_MAX_LENGTH = 1000
+/** How many steps one run result may carry. */
+export const RUN_RESULT_STEPS_LIMIT = 50
+/** Longest accepted file path of one run result. */
+export const RUN_RESULT_FILE_MAX_LENGTH = 500
+/** How many files one run result may carry. */
+export const RUN_RESULT_FILES_LIMIT = 200
+/** Longest accepted commit reference of one run result. */
+export const RUN_RESULT_COMMIT_MAX_LENGTH = 200
+/** How many commits one run result may carry. */
+export const RUN_RESULT_COMMITS_LIMIT = 100
+/** Longest accepted prompt snapshot of one run result (64 KiB). */
+export const RUN_RESULT_PROMPT_MAX_LENGTH = 64 * 1024
+
+/**
+ * Bound a prompt snapshot at a line boundary: the cut never leaves half a
+ * line behind, so the stored snapshot stays a readable prefix of the prompt.
+ * A prompt with no line break in reach is cut where the limit falls.
+ */
+export function truncateRunResultPrompt(text: string, limit: number = RUN_RESULT_PROMPT_MAX_LENGTH): string {
+  if (text.length <= limit) return text
+  const head = text.slice(0, limit)
+  const lastBreak = head.lastIndexOf('\n')
+  return lastBreak <= 0 ? head : head.slice(0, lastBreak)
+}
+
+/**
+ * Repair one list of short strings of a run result: entries are trimmed, blank
+ * entries are dropped, repeats are dropped (the first one wins), every entry
+ * is bounded, and the list itself is capped.
+ */
+function normalizeRunResultList(value: unknown, limit: number, maxLength: number): string[] {
+  if (!Array.isArray(value)) return []
+  const items: string[] = []
+  const seen = new Set<string>()
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue
+    const trimmed = entry.trim()
+    if (trimmed === '' || seen.has(trimmed)) continue
+    seen.add(trimmed)
+    items.push(trimmed.slice(0, maxLength))
+    if (items.length >= limit) break
+  }
+  return items
+}
+
+/**
+ * Repair a persisted run-results list, entry by entry.
+ *
+ * The history of a card's runs is worth keeping, so a hand-edited or
+ * half-written entry loses ITSELF rather than the card that carries it: an
+ * entry without a usable summary is dropped, and every other entry of the same
+ * card survives untouched. A value that is not a list — and a list that
+ * repairs to nothing — leaves the card without the field, exactly like a card
+ * written before the field existed.
+ *
+ * The number of records is unbounded (the history of a card is the card's
+ * own); the LENGTHS and the per-record list sizes are bounded, so one entry
+ * cannot grow the ledger without limit.
+ */
+export function normalizeRunResults(value: unknown): RunResultRecord[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const results: RunResultRecord[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+    const row = entry as Record<string, unknown>
+    // The summary is the one thing a record cannot do without: without it the
+    // entry says nothing, so it is dropped on its own.
+    if (typeof row.summary !== 'string') continue
+    const summary = row.summary.trim()
+    if (summary === '') continue
+    const createdAt = typeof row.createdAt === 'number' && Number.isFinite(row.createdAt) ? row.createdAt : 0
+    // A record without a usable id keeps a derived one instead of losing the
+    // summary it does carry; the derivation is stable, so the id does not
+    // change between two loads of the same document.
+    const id = typeof row.id === 'string' && row.id.trim() !== ''
+      ? row.id.trim()
+      : `run-result-${String(createdAt)}-${String(results.length + 1)}`
+    const prompt = typeof row.prompt === 'string' && row.prompt.trim() !== ''
+      ? truncateRunResultPrompt(row.prompt)
+      : undefined
+    const executionId = typeof row.executionId === 'string' && row.executionId.trim() !== ''
+      ? row.executionId.trim()
+      : undefined
+    const sessionId = typeof row.sessionId === 'string' && row.sessionId.trim() !== ''
+      ? row.sessionId.trim()
+      : undefined
+    const editedAt = typeof row.editedAt === 'number' && Number.isFinite(row.editedAt) ? row.editedAt : undefined
+    results.push({
+      id,
+      createdAt,
+      summary: summary.slice(0, RUN_RESULT_SUMMARY_MAX_LENGTH),
+      steps: normalizeRunResultList(row.steps, RUN_RESULT_STEPS_LIMIT, RUN_RESULT_STEP_MAX_LENGTH),
+      files: normalizeRunResultList(row.files, RUN_RESULT_FILES_LIMIT, RUN_RESULT_FILE_MAX_LENGTH),
+      commits: normalizeRunResultList(row.commits, RUN_RESULT_COMMITS_LIMIT, RUN_RESULT_COMMIT_MAX_LENGTH),
+      ...(prompt === undefined ? {} : { prompt }),
+      ...(executionId === undefined ? {} : { executionId }),
+      ...(sessionId === undefined ? {} : { sessionId }),
+      ...(editedAt === undefined ? {} : { editedAt }),
+    })
+  }
+  return results.length === 0 ? undefined : results
+}
+
+/**
  * One real execution attempt: the run's own id, the dsh session that ran it
  * (filled once the session is created), and the settled outcome once the
  * session's turn ended.
@@ -618,6 +757,17 @@ export interface TaskRecord {
    * existed, so an old card keeps running exactly as it did.
    */
   attachments?: TaskAttachment[]
+  /**
+   * What the card's runs produced (the run history): one record per run,
+   * carrying the summary, the steps, the files and commits it touched, the
+   * prompt it was given and the execution it belongs to.
+   *
+   * Additive and absent on every card written before the field existed, so an
+   * old card behaves exactly as it did. The field is NOT frozen card content:
+   * a result is recorded while the run is still open, therefore it never falls
+   * under the content gate (`canEditTaskContent`) that guards the prompt.
+   */
+  runResults?: RunResultRecord[]
 }
 
 /**
