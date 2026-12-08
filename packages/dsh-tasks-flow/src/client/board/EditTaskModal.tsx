@@ -86,9 +86,13 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
       ...(tagList.length > 0 ? { tags: tagList } : (task.tags === undefined ? {} : { tags: null })),
       // The mode rides the patch only when it changed: a card that never
       // declared one sends nothing, so its patch stays what it always was.
+      // The value is the CHOSEN mode, never a clearing null: a card that
+      // declares no mode yet still has to be able to declare one, and a
+      // null here would clear the mode instead of setting it - which left
+      // the switch showing "inherit nothing" no matter what was picked.
       ...(tagInheritance === (task.tagInheritance ?? 'none')
         ? {}
-        : { tagInheritance: task.tagInheritance === undefined ? null : tagInheritance }),
+        : { tagInheritance }),
       // An array REPLACES the stored set; an explicit null clears it. A card
       // whose set did not change sends nothing at all.
       ...(unchanged
@@ -176,9 +180,12 @@ export function EditTagsModal({ controller, task, onClose, phase }: { controller
     const tagList = cleanTags(tags)
     const patch = {
       tags: tagList.length > 0 ? tagList : null,
+      // The chosen mode travels as itself: a card that declares no mode yet
+      // still has to be able to declare one, so the value is never a
+      // clearing null (which would erase the mode the user just picked).
       ...(tagInheritance === (task.tagInheritance ?? 'none')
         ? {}
-        : { tagInheritance: task.tagInheritance === undefined ? null : tagInheritance }),
+        : { tagInheritance }),
     }
     if (await controller.updateTask(task.id, patch)) {
       onClose()

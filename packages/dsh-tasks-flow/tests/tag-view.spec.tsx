@@ -402,4 +402,69 @@ describe('the label inheritance switch', () => {
     // Then no mode control is rendered
     expect(container.querySelectorAll('select')).toHaveLength(0)
   })
+
+  /**
+   * Open a modal of the board and hand back its inheritance control.
+   * The control is a React-controlled select, so the native setter is used
+   * before the change event, exactly as the browser does it.
+   */
+  async function openModalWithSwitch(taskRecord: TaskRecord, controller: BoardController): Promise<HTMLSelectElement> {
+    await mountDetailView(taskRecord, controller)
+    const edit = [...document.querySelectorAll('footer button')].find(button => button.textContent === t('detail.edit'))
+    if (edit === undefined) throw new Error('no edit button')
+    click(edit)
+    // The detail view is a dialog itself, so the modal is the one carrying
+    // the edit dialog's own label.
+    const dialog = document.querySelector(`[role="dialog"][aria-label="${t('edit.title')}"]`)
+    // The card form carries other selects too (workspace, model), so the
+    // inheritance switch is the one offering the three modes.
+    const selects = [...(dialog?.querySelectorAll('select') ?? [])]
+    const select = selects.find(candidate => [...candidate.options].some(option => option.value === 'all'))
+    if (select === undefined) throw new Error('no inheritance switch')
+    return select
+  }
+
+  /** Pick a mode in the switch the way the browser does. */
+  function pickMode(select: HTMLSelectElement, mode: TagInheritanceMode): void {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!
+    act(() => {
+      setter.call(select, mode)
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+  }
+
+  it('user picking a mode on a card that declares none sees the mode saved', async () => {
+    // Given a card written before the mode existed: it declares no mode
+    const fresh = task({ id: 'f1', tags: [{ name: 'work' }], executions: [] })
+    const updateTaskMock = vi.fn(async (_id: string, _patch: Record<string, unknown>) => true)
+    const ctrl = { ...fakeController([fresh]), updateTask: updateTaskMock } as unknown as BoardController
+    const select = await openModalWithSwitch(fresh, ctrl)
+
+    // When the user picks the "inherit everything" mode and saves
+    pickMode(select, 'all')
+    const save = [...document.querySelectorAll('button')].find(button => button.textContent === t('edit.save'))!
+    click(save)
+    await act(async () => {})
+
+    // Then the chosen mode travels to the board, not a clearing null
+    expect(updateTaskMock).toHaveBeenCalledWith('f1', expect.objectContaining({ tagInheritance: 'all' }))
+  })
+
+  it('user leaving the mode as it is sees no mode in the patch', async () => {
+    // Given a card that declares no mode and a form left untouched
+    const fresh = task({ id: 'f2', tags: [{ name: 'work' }], executions: [] })
+    const updateTaskMock = vi.fn(async (_id: string, _patch: Record<string, unknown>) => true)
+    const ctrl = { ...fakeController([fresh]), updateTask: updateTaskMock } as unknown as BoardController
+    await openModalWithSwitch(fresh, ctrl)
+
+    // When the user saves without touching the switch
+    const save = [...document.querySelectorAll('button')].find(button => button.textContent === t('edit.save'))!
+    click(save)
+    await act(async () => {})
+
+    // Then the patch carries no mode at all: a card that declares none keeps
+    // declaring none
+    const patch = updateTaskMock.mock.calls[0]?.[1] ?? {}
+    expect('tagInheritance' in patch).toBe(false)
+  })
 })
