@@ -13,16 +13,18 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  RUN_RESULT_COMMIT_MAX_LENGTH,
   RUN_RESULT_COMMITS_LIMIT,
-  RUN_RESULT_FILE_MAX_LENGTH,
   RUN_RESULT_FILES_LIMIT,
-  RUN_RESULT_PROMPT_MAX_LENGTH,
-  RUN_RESULT_STEP_MAX_LENGTH,
   RUN_RESULT_STEPS_LIMIT,
-  RUN_RESULT_SUMMARY_MAX_LENGTH,
   normalizeRunResults,
 } from '../src/core/tasks.ts'
+import {
+  DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_FILE_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_STEP_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH,
+} from '../src/core/text-limits.ts'
 import { parseLedger } from '../src/core/store.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TASKS_FLOW_SCHEMA_VERSION } from '../src/protocol.ts'
@@ -97,34 +99,34 @@ describe('the run results a card keeps', () => {
     // Given a run result that exceeds every limit
     const overlong = {
       ...result(),
-      summary: 's'.repeat(RUN_RESULT_SUMMARY_MAX_LENGTH + 100),
-      steps: Array.from({ length: RUN_RESULT_STEPS_LIMIT + 10 }, (_, index) => `step ${String(index)} ${'x'.repeat(RUN_RESULT_STEP_MAX_LENGTH)}`),
-      files: Array.from({ length: RUN_RESULT_FILES_LIMIT + 10 }, (_, index) => `file ${String(index)} ${'y'.repeat(RUN_RESULT_FILE_MAX_LENGTH)}`),
-      commits: Array.from({ length: RUN_RESULT_COMMITS_LIMIT + 10 }, (_, index) => `commit ${String(index)} ${'z'.repeat(RUN_RESULT_COMMIT_MAX_LENGTH)}`),
+      summary: 's'.repeat(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH + 100),
+      steps: Array.from({ length: RUN_RESULT_STEPS_LIMIT + 10 }, (_, index) => `step ${String(index)} ${'x'.repeat(DEFAULT_RUN_RESULT_STEP_MAX_LENGTH)}`),
+      files: Array.from({ length: RUN_RESULT_FILES_LIMIT + 10 }, (_, index) => `file ${String(index)} ${'y'.repeat(DEFAULT_RUN_RESULT_FILE_MAX_LENGTH)}`),
+      commits: Array.from({ length: RUN_RESULT_COMMITS_LIMIT + 10 }, (_, index) => `commit ${String(index)} ${'z'.repeat(DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH)}`),
     }
 
     // When it is repaired
     const [repaired] = normalizeRunResults([overlong]) ?? []
 
     // Then the summary and every list are bounded in length and in count
-    expect(repaired?.summary.length).toBe(RUN_RESULT_SUMMARY_MAX_LENGTH)
+    expect(repaired?.summary.length).toBe(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH)
     expect(repaired?.steps).toHaveLength(RUN_RESULT_STEPS_LIMIT)
-    expect(repaired?.steps[0].length).toBe(RUN_RESULT_STEP_MAX_LENGTH)
+    expect(repaired?.steps[0].length).toBe(DEFAULT_RUN_RESULT_STEP_MAX_LENGTH)
     expect(repaired?.files).toHaveLength(RUN_RESULT_FILES_LIMIT)
-    expect(repaired?.files[0].length).toBe(RUN_RESULT_FILE_MAX_LENGTH)
+    expect(repaired?.files[0].length).toBe(DEFAULT_RUN_RESULT_FILE_MAX_LENGTH)
     expect(repaired?.commits).toHaveLength(RUN_RESULT_COMMITS_LIMIT)
-    expect(repaired?.commits[0].length).toBe(RUN_RESULT_COMMIT_MAX_LENGTH)
+    expect(repaired?.commits[0].length).toBe(DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH)
   })
 
   it('operator sees the prompt snapshot cut at a line boundary', () => {
     // Given a prompt snapshot longer than the limit, with a line break inside it
-    const prompt = `${'a'.repeat(RUN_RESULT_PROMPT_MAX_LENGTH - 10)}\n${'b'.repeat(100)}`
+    const prompt = `${'a'.repeat(DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH - 10)}\n${'b'.repeat(100)}`
 
     // When the run result is repaired
     const [repaired] = normalizeRunResults([result({ prompt })]) ?? []
 
     // Then the snapshot stops at the last line break inside the limit
-    expect(repaired?.prompt).toBe('a'.repeat(RUN_RESULT_PROMPT_MAX_LENGTH - 10))
+    expect(repaired?.prompt).toBe('a'.repeat(DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH - 10))
   })
 
   it('operator sees the lists of a run result deduplicated in their original order', () => {

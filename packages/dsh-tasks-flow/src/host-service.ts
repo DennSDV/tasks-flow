@@ -21,6 +21,7 @@ import { isTaskPermission, normalizeTargetId, type ExecutionOutcome, type Execut
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
+import type { TasksFlowTextLimits } from './core/text-limits.ts'
 import {
   publishedAttachmentLimits,
   verifyAttachments,
@@ -494,6 +495,14 @@ export class TasksFlowHostService {
      */
     cardLaunchInstruction?: () => string
     /**
+     * Live reader of the board's configured text-length limits (a volatile
+     * config read). The ledger bounds every run result it stores by them, and
+     * the runner bounds the closing summary of a run by them, so a settings
+     * edit reaches the next write without a remount. Absent means the board's
+     * own defaults.
+     */
+    textLimits?: () => TasksFlowTextLimits
+    /**
      * Logging seat the extension registry writes to. Absent keeps the process
      * console, which is what a deployment without an opinion wants; a
      * deployment (or a test) that collects the board's own warnings and errors
@@ -513,6 +522,7 @@ export class TasksFlowHostService {
       cardDefaults: options.cardDefaults,
       spendBudgetTokens: options.spendBudgetTokens,
       spendUsedToday: options.spendUsedToday,
+      textLimits: options.textLimits,
     })
     this.attachmentStore = options.attachments ?? (() => undefined)
     this.runner = new HostExecutionRunner(gateway, options.commandDispatcher, options.workspaceRegistry, undefined, options.ownerPeer, {
@@ -522,6 +532,7 @@ export class TasksFlowHostService {
       ...(options.reportTool === undefined ? {} : { reportTool: options.reportTool }),
       ...(options.workReportInstruction === undefined ? {} : { workReportInstruction: options.workReportInstruction }),
       ...(options.cardLaunchInstruction === undefined ? {} : { cardLaunchInstruction: options.cardLaunchInstruction }),
+      ...(options.textLimits === undefined ? {} : { textLimits: options.textLimits }),
     })
     this.workspaceRegistry = options.workspaceRegistry
     this.timers = options.timers ?? PROCESS_TIMERS

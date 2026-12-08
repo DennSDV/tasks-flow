@@ -57,6 +57,8 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 - 卡片的**运行结果**（`TaskRecord.runResults`，可选列表）是这张卡跑过什么的历史：每条 `RunResultRecord` 带 id、写入时刻、摘要、步骤、文件、提交、prompt 快照，以及它所属的 execution 与 session。字段是增量式的：字段出现之前写入的卡片没有它，行为与从前逐字节相同。
 - 事实源唯一：`src/core/tasks.ts` 的 `normalizeRunResults` 逐条修复存储值，与执行摘要/返工的修复同一套口径。**没有非空 `summary` 的记录只丢自己**，绝不因此丢掉卡片；列表裁掉空白、去重（保留原顺序）并按上限收敛（摘要 4000 字符、步骤 50 条 × 1000 字符、文件 200 条 × 500 字符、提交 100 条 × 200 字符、prompt 64 KiB 并按行边界截断）；**记录条数不设上限**，历史有多长就存多长。
+- **文本长度上限是配置项，不是常量**：这些长度由配置文档里的六个 volatile 键给出（`runResultSummaryMaxLength` / `runResultStepMaxLength` / `runResultFileMaxLength` / `runResultCommitMaxLength` / `runResultPromptMaxLength` / `executionSummaryMaxLength`），默认即上表的值，因此没人配置的看板行为与从前逐字节相同。含义的事实源唯一：`src/core/text-limits.ts`（负数 = 不限长，整段照存；0 = 这段文本**不写入**；正数 = 裁到这么多字符）。逐字段的落法：摘要上限 0 ⇒ 该记录没有可用摘要，因而整条丢弃（既有规则）；步骤/文件/提交上限 0 ⇒ 该清单为空；prompt 上限 0 ⇒ 不存快照；收尾摘要上限 0 ⇒ 该执行不记收尾摘要。**条目数上限（步骤 50 / 文件 200 / 提交 100）仍是硬编码的计数上限**，它们不是文本长度，因此不随配置变化。
+- 配置值由 Host 唯一裁定：账本（写入、加载修复）与 runner（结算时的收尾摘要）都通过 `textLimits` 这条实时读取的配置面接住它，改动即时到达下一次写入；浏览器半区不认识配置，解析镜像文档时用默认值。
 - 加载时逐条修复：`src/core/store.ts` 的 `parseLedger`（浏览器文档与 Host 账本共用）与 `src/host-ledger.ts` 的加载器都按上面的口径修复该字段，因此手改过的账本只会丢掉坏的那条记录。
 - 该字段**不是**冻结内容：结果是在执行尚未结算时写下的，因此它不在 `TASK_FROZEN_FIELDS` 内，也不受 `canEditTaskContent` 的内容门限制（归档卡片仍然整体不可改）。
 - **写入口只有工具**：`tasks_flow_report`（`src/host/agent-tools.ts`）是模型写下结果的唯一途径，走 `report-result` action（`src/protocol.ts`）经同一个 `TasksFlowHostService` 落到账本。动作集合为 `record` / `update` / `delete` / `clear`；`record` 追加一条（`summary` 必填，`steps`/`files`/`commits`/`prompt`/`executionId`/`sessionId` 可选），`update` 只改文字，`delete` 删一条，`clear` 清空整段。**记录不会自动产生**：模型不调用工具就没有结果。

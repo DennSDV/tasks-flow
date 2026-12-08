@@ -13,7 +13,8 @@
  * without a session, and so a text-less run degrades to "no field" rather than
  * to an empty string.
  */
-import { EXECUTION_SUMMARY_LIMIT, type ExecutionSummary } from './tasks.ts'
+import { DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH, isUnlimitedTextLength, keepWholeText } from './text-limits.ts'
+import type { ExecutionSummary } from './tasks.ts'
 
 /** Structural view of one session event, as both readers expose it. */
 export interface SummaryEvent {
@@ -42,11 +43,21 @@ function messageProse(content: unknown): string {
  * Bound one summary, keeping its tail: the closing paragraphs carry the
  * conclusion a reader is after, and the omitted opening is announced instead of
  * silently dropped. Mirrors the evidence reader's tail bound.
+ *
+ * The configured limit decides the reading: a negative limit keeps the text
+ * whole, a limit of zero says the text is not stored at all (an empty string
+ * comes back, which the callers read as "no summary"), and a positive limit
+ * cuts the tail.
+ * @param text - the summary text to bound.
+ * @param limit - the configured length limit.
+ * @returns the bounded text; empty when the text is not stored at all.
  */
-export function truncateExecutionSummary(text: string, limit = EXECUTION_SUMMARY_LIMIT): string {
-  if (text.length <= limit) return text
-  const notice = '[truncated ' + String(text.length - limit) + ' chars] '
-  return notice.length >= limit ? text.slice(-limit) : notice + text.slice(-(limit - notice.length))
+export function truncateExecutionSummary(text: string, limit = DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH): string {
+  const whole = keepWholeText(text, limit)
+  if (whole === undefined) return ''
+  if (isUnlimitedTextLength(limit) || whole.length <= limit) return whole
+  const notice = '[truncated ' + String(whole.length - limit) + ' chars] '
+  return notice.length >= limit ? whole.slice(-limit) : notice + whole.slice(-(limit - notice.length))
 }
 
 /**
@@ -59,10 +70,11 @@ export function truncateExecutionSummary(text: string, limit = EXECUTION_SUMMARY
  * walks back to the last one that speaks.
  * @param events - the session events the inspection already read.
  * @param startedAt - the execution's start instant (ms epoch); 0 means "all".
+ * @param limit - the configured length limit of the closing summary.
  * @returns the bounded summary with the seq it came from, or undefined when the
  * run left no usable text.
  */
-export function executionSummaryOf(events: readonly SummaryEvent[], startedAt: number): ExecutionSummary | undefined {
+export function executionSummaryOf(events: readonly SummaryEvent[], startedAt: number, limit = DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH): ExecutionSummary | undefined {
   const own = events
     .filter(event => typeof event.time !== 'number' || startedAt <= 0 || event.time >= startedAt)
     .filter(event => event.type === 'assistant/message' && typeof event.seq === 'number')
@@ -73,7 +85,11 @@ export function executionSummaryOf(events: readonly SummaryEvent[], startedAt: n
     const message = typeof data.message === 'object' && data.message !== null ? data.message as Record<string, unknown> : {}
     const text = messageProse(message.content)
     if (text === '') continue
-    return { text: truncateExecutionSummary(text), seq: event.seq as number }
+    const bounded = truncateExecutionSummary(text, limit)
+    // A limit of zero says the closing text is not stored at all: the run
+    // keeps no summary, exactly as a run that left no prose does.
+    if (bounded === '') continue
+    return { text: bounded, seq: event.seq as number }
   }
   return undefined
 }
@@ -84,14 +100,20 @@ export function executionSummaryOf(events: readonly SummaryEvent[], startedAt: n
  * A summary is informational, so an unreadable one is dropped on its own rather
  * than costing the execution (or the task row) it hangs on. A hand-edited
  * overlong text is bounded on the way in, so no reader ever holds more than the
- * limit.
+ * limit; a limit of zero says the text is not stored at all, and the summary
+ * is then dropped like an unreadable one.
+ * @param value - the stored summary value.
+ * @param limit - the configured length limit of the closing summary.
+ * @returns the repaired summary, or undefined when it is dropped.
  */
-export function normalizeExecutionSummary(value: unknown): ExecutionSummary | undefined {
+export function normalizeExecutionSummary(value: unknown, limit = DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH): ExecutionSummary | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const row = value as Record<string, unknown>
   if (typeof row.text !== 'string') return undefined
   if (row.seq !== undefined && (typeof row.seq !== 'number' || !Number.isFinite(row.seq))) return undefined
   const text = row.text.trim()
   if (text === '') return undefined
-  return { text: truncateExecutionSummary(text), ...(row.seq === undefined ? {} : { seq: row.seq }) }
+  const bounded = truncateExecutionSummary(text, limit)
+  if (bounded === '') return undefined
+  return { text: bounded, ...(row.seq === undefined ? {} : { seq: row.seq }) }
 }

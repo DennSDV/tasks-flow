@@ -9,6 +9,7 @@ import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
 import type { CardIsolation } from './branch-isolation.ts'
+import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
  * Task lifecycle status, one per kanban column.
@@ -68,7 +69,10 @@ export type ExecutionOutcome = 'succeeded' | 'failed' | 'cancelled'
  * execution), so the closing text rides the execution record instead.
  */
 export interface ExecutionSummary {
-  /** Last assistant message text of the run, bounded by {@link EXECUTION_SUMMARY_LIMIT}. */
+  /**
+   * Last assistant message text of the run, bounded by the board's
+   * `executionSummaryMaxLength` setting (see `core/text-limits.ts`).
+   */
   text: string
   /**
    * Seq of the session event that text came from. Absent on an external run's
@@ -76,13 +80,6 @@ export interface ExecutionSummary {
    */
   seq?: number
 }
-
-/**
- * Upper bound of one recorded summary, in characters. The ledger stores a
- * conclusion, not a transcript: a reader that needs the whole message follows
- * {@link ExecutionSummary.seq} into the session history.
- */
-export const EXECUTION_SUMMARY_LIMIT = 4000
 
 /**
  * Rework input recorded on the execution it opened: the reviewer's instructions
@@ -137,31 +134,30 @@ export interface RunResultRecord {
   editedAt?: number
 }
 
-/** Longest accepted summary of one run result. */
-export const RUN_RESULT_SUMMARY_MAX_LENGTH = 4000
-/** Longest accepted step of one run result. */
-export const RUN_RESULT_STEP_MAX_LENGTH = 1000
 /** How many steps one run result may carry. */
 export const RUN_RESULT_STEPS_LIMIT = 50
-/** Longest accepted file path of one run result. */
-export const RUN_RESULT_FILE_MAX_LENGTH = 500
 /** How many files one run result may carry. */
 export const RUN_RESULT_FILES_LIMIT = 200
-/** Longest accepted commit reference of one run result. */
-export const RUN_RESULT_COMMIT_MAX_LENGTH = 200
 /** How many commits one run result may carry. */
 export const RUN_RESULT_COMMITS_LIMIT = 100
-/** Longest accepted prompt snapshot of one run result (64 KiB). */
-export const RUN_RESULT_PROMPT_MAX_LENGTH = 64 * 1024
 
 /**
  * Bound a prompt snapshot at a line boundary: the cut never leaves half a
  * line behind, so the stored snapshot stays a readable prefix of the prompt.
  * A prompt with no line break in reach is cut where the limit falls.
+ *
+ * The configured limit decides the reading: a negative limit keeps the
+ * snapshot whole, a limit of zero says the snapshot is not stored at all
+ * (undefined comes back), and a positive limit cuts at the line boundary.
+ * @param text - the prompt snapshot to bound.
+ * @param limit - the configured length limit.
+ * @returns the bounded snapshot, or undefined when it is not stored at all.
  */
-export function truncateRunResultPrompt(text: string, limit: number = RUN_RESULT_PROMPT_MAX_LENGTH): string {
-  if (text.length <= limit) return text
-  const head = text.slice(0, limit)
+export function truncateRunResultPrompt(text: string, limit: number = DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH): string | undefined {
+  const whole = keepWholeText(text, limit)
+  if (whole === undefined) return undefined
+  if (isUnlimitedTextLength(limit) || whole.length <= limit) return whole
+  const head = whole.slice(0, limit)
   const lastBreak = head.lastIndexOf('\n')
   return lastBreak <= 0 ? head : head.slice(0, lastBreak)
 }
@@ -170,9 +166,15 @@ export function truncateRunResultPrompt(text: string, limit: number = RUN_RESULT
  * Repair one list of short strings of a run result: entries are trimmed, blank
  * entries are dropped, repeats are dropped (the first one wins), every entry
  * is bounded, and the list itself is capped.
+ *
+ * The configured length decides how an entry is bounded: a negative limit
+ * keeps the entry whole, a limit of zero says the list is not stored at all
+ * (nothing survives), and a positive limit cuts every entry to that many
+ * characters. The count cap is the board's own and does not depend on it.
  */
 function normalizeRunResultList(value: unknown, limit: number, maxLength: number): string[] {
   if (!Array.isArray(value)) return []
+  if (isDroppedTextLength(maxLength)) return []
   const items: string[] = []
   const seen = new Set<string>()
   for (const entry of value) {
@@ -180,7 +182,9 @@ function normalizeRunResultList(value: unknown, limit: number, maxLength: number
     const trimmed = entry.trim()
     if (trimmed === '' || seen.has(trimmed)) continue
     seen.add(trimmed)
-    items.push(trimmed.slice(0, maxLength))
+    const bounded = boundTextLength(trimmed, maxLength)
+    if (bounded === undefined) continue
+    items.push(bounded)
     if (items.length >= limit) break
   }
   return items
@@ -198,9 +202,12 @@ function normalizeRunResultList(value: unknown, limit: number, maxLength: number
  *
  * The number of records is unbounded (the history of a card is the card's
  * own); the LENGTHS and the per-record list sizes are bounded, so one entry
- * cannot grow the ledger without limit.
+ * cannot grow the ledger without limit. The lengths are the board's
+ * configured ones (`core/text-limits.ts`): a length of zero says the text is
+ * not stored at all, and a record whose summary is not stored therefore loses
+ * itself, exactly as a record without a summary does.
  */
-export function normalizeRunResults(value: unknown): RunResultRecord[] | undefined {
+export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits = DEFAULT_TEXT_LIMITS): RunResultRecord[] | undefined {
   if (!Array.isArray(value)) return undefined
   const results: RunResultRecord[] = []
   for (const entry of value) {
@@ -209,8 +216,8 @@ export function normalizeRunResults(value: unknown): RunResultRecord[] | undefin
     // The summary is the one thing a record cannot do without: without it the
     // entry says nothing, so it is dropped on its own.
     if (typeof row.summary !== 'string') continue
-    const summary = row.summary.trim()
-    if (summary === '') continue
+    const summary = boundTextLength(row.summary.trim(), limits.runResultSummaryMaxLength)
+    if (summary === undefined || summary === '') continue
     const createdAt = typeof row.createdAt === 'number' && Number.isFinite(row.createdAt) ? row.createdAt : 0
     // A record without a usable id keeps a derived one instead of losing the
     // summary it does carry; the derivation is stable, so the id does not
@@ -219,7 +226,7 @@ export function normalizeRunResults(value: unknown): RunResultRecord[] | undefin
       ? row.id.trim()
       : `run-result-${String(createdAt)}-${String(results.length + 1)}`
     const prompt = typeof row.prompt === 'string' && row.prompt.trim() !== ''
-      ? truncateRunResultPrompt(row.prompt)
+      ? truncateRunResultPrompt(row.prompt, limits.runResultPromptMaxLength)
       : undefined
     const executionId = typeof row.executionId === 'string' && row.executionId.trim() !== ''
       ? row.executionId.trim()
@@ -231,10 +238,10 @@ export function normalizeRunResults(value: unknown): RunResultRecord[] | undefin
     results.push({
       id,
       createdAt,
-      summary: summary.slice(0, RUN_RESULT_SUMMARY_MAX_LENGTH),
-      steps: normalizeRunResultList(row.steps, RUN_RESULT_STEPS_LIMIT, RUN_RESULT_STEP_MAX_LENGTH),
-      files: normalizeRunResultList(row.files, RUN_RESULT_FILES_LIMIT, RUN_RESULT_FILE_MAX_LENGTH),
-      commits: normalizeRunResultList(row.commits, RUN_RESULT_COMMITS_LIMIT, RUN_RESULT_COMMIT_MAX_LENGTH),
+      summary,
+      steps: normalizeRunResultList(row.steps, RUN_RESULT_STEPS_LIMIT, limits.runResultStepMaxLength),
+      files: normalizeRunResultList(row.files, RUN_RESULT_FILES_LIMIT, limits.runResultFileMaxLength),
+      commits: normalizeRunResultList(row.commits, RUN_RESULT_COMMITS_LIMIT, limits.runResultCommitMaxLength),
       ...(prompt === undefined ? {} : { prompt }),
       ...(executionId === undefined ? {} : { executionId }),
       ...(sessionId === undefined ? {} : { sessionId }),
@@ -1095,7 +1102,6 @@ export function canMoveTask(task: TaskRecord, to: TaskStatus): boolean {
 export function canReorderTask(task: TaskRecord): boolean {
   return task.archivedAt === undefined && !hasOpenExecution(task)
 }
-
 
 /**
  * Whether the task still has an execution the runner has not settled. This —

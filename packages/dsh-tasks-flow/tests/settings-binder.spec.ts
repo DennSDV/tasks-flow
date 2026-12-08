@@ -136,6 +136,71 @@ describe('tasks-flow settings card fields', () => {
   })
 })
 
+describe('tasks-flow settings card text-length fields', () => {
+  it('user typing the "no limit" reading stages the number the Host schema expects', async () => {
+    // Given a card bound to a form
+    const { form, ops } = depthForm({ runResultSummaryMaxLength: 4000 })
+    const controller = new TasksFlowSettingsCardController(form as never, async () => false)
+    const face = controller.inject()
+
+    // When the user types the reading that means "no limit" and saves
+    face.edit('runResultSummaryMaxLength', '-1')
+    await (controller as unknown as { form: { save(): Promise<void> } }).form.save()
+
+    // Then the Host receives the number, and the field settles as overridden
+    expect(ops).toEqual([{ op: 'set', path: ['runResultSummaryMaxLength'], value: -1 }])
+    expect(face.hooks.tasksFlowSettingsCard.getSnapshot().runResultSummaryMaxLength).toEqual({ text: '-1', overridden: true, invalid: false })
+    controller.dispose()
+  })
+
+  it('user typing the "not stored" reading stages a zero', async () => {
+    // Given a card bound to a form
+    const { form, ops } = depthForm({ executionSummaryMaxLength: 4000 })
+    const controller = new TasksFlowSettingsCardController(form as never, async () => false)
+    const face = controller.inject()
+
+    // When the user types the reading that means "not stored" and saves
+    face.edit('executionSummaryMaxLength', '0')
+    await (controller as unknown as { form: { save(): Promise<void> } }).form.save()
+
+    // Then the Host receives the zero
+    expect(ops).toEqual([{ op: 'set', path: ['executionSummaryMaxLength'], value: 0 }])
+    controller.dispose()
+  })
+
+  it('user typing a length below the floor sees the draft refused', async () => {
+    // Given a card bound to a form
+    const { form, ops } = depthForm({ runResultSummaryMaxLength: 4000 })
+    const controller = new TasksFlowSettingsCardController(form as never, async () => false)
+    const face = controller.inject()
+
+    // When the user types a length the Host could never store
+    face.edit('runResultSummaryMaxLength', '-2')
+
+    // Then the draft is marked invalid and nothing is written
+    expect(face.hooks.tasksFlowSettingsCard.getSnapshot().runResultSummaryMaxLength.invalid).toBe(true)
+    await (controller as unknown as { form: { save(): Promise<void> } }).form.save()
+    expect(ops).toEqual([])
+    controller.dispose()
+  })
+
+  it('user typing a fractional length sees the draft refused', async () => {
+    // Given a card bound to a form
+    const { form, ops } = depthForm({ runResultStepMaxLength: 1000 })
+    const controller = new TasksFlowSettingsCardController(form as never, async () => false)
+    const face = controller.inject()
+
+    // When the user types a fraction of a character
+    face.edit('runResultStepMaxLength', '12.5')
+
+    // Then the draft is marked invalid and nothing is written
+    expect(face.hooks.tasksFlowSettingsCard.getSnapshot().runResultStepMaxLength.invalid).toBe(true)
+    await (controller as unknown as { form: { save(): Promise<void> } }).form.save()
+    expect(ops).toEqual([])
+    controller.dispose()
+  })
+})
+
 describe('tasks-flow settings binding', () => {
   it('user with the family group loaded sees the card bound through the family namespace', () => {
     // Given a page that serves the family binder and this package's aggregate row

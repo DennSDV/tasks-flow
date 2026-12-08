@@ -23,6 +23,7 @@
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
 import { normalizeRunResults, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
 export interface RunResultTextPatch {
@@ -145,12 +146,14 @@ function withFields(task: TaskRecord, fields: Partial<TaskRecord>): TaskRecord {
  * @param tasks - the current cards.
  * @param action - the report action to apply.
  * @param now - the clock instant (ms epoch) the record is stamped with.
+ * @param limits - the board's configured text-length limits.
  * @returns the rewritten cards, or the refusal.
  */
 export function applyReportResult(
   tasks: readonly TaskRecord[],
   action: ReportResultAction,
   now: number,
+  limits: TasksFlowTextLimits = DEFAULT_TEXT_LIMITS,
 ): ReportResultOutcome {
   const task = tasks.find(item => item.id === action.taskId)
   if (task === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
@@ -158,9 +161,9 @@ export function applyReportResult(
   if (task.archivedAt !== undefined) return { tasks, applied: false, error: REFUSED_ARCHIVED }
   switch (action.operation) {
     case 'record':
-      return recordResult(tasks, task, action.record, now)
+      return recordResult(tasks, task, action.record, now, limits)
     case 'update':
-      return updateResult(tasks, task, action.resultId, action.patch, now)
+      return updateResult(tasks, task, action.resultId, action.patch, now, limits)
     case 'delete':
       return deleteResult(tasks, task, action.resultId, now)
     case 'clear':
@@ -183,6 +186,7 @@ function recordResult(
   task: TaskRecord,
   input: RunResultRecordInput,
   now: number,
+  limits: TasksFlowTextLimits,
 ): ReportResultOutcome {
   const fact = factKeyOf(input, RECORD_FACT_KEYS)
   if (fact !== undefined) return { tasks, applied: false, error: REFUSED_FACT }
@@ -205,7 +209,7 @@ function recordResult(
     ...(text(input.executionId) === '' ? {} : { executionId: text(input.executionId) }),
     ...(text(input.sessionId) === '' ? {} : { sessionId: text(input.sessionId) }),
   }
-  const [record] = normalizeRunResults([candidate]) ?? []
+  const [record] = normalizeRunResults([candidate], limits) ?? []
   if (record === undefined) return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
   return {
     tasks: tasks.map(item => (item.id === task.id
@@ -229,6 +233,7 @@ function updateResult(
   resultId: string,
   patch: RunResultTextPatch,
   now: number,
+  limits: TasksFlowTextLimits,
 ): ReportResultOutcome {
   const fact = factKeyOf(patch, PATCH_FACT_KEYS)
   if (fact !== undefined) return { tasks, applied: false, error: REFUSED_FACT }
@@ -247,7 +252,7 @@ function updateResult(
     // The edit itself is stamped; the writing time of the record is not moved.
     editedAt: now,
   }
-  const [record] = normalizeRunResults([candidate]) ?? []
+  const [record] = normalizeRunResults([candidate], limits) ?? []
   if (record === undefined) return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
   const next = [...history]
   next[index] = record

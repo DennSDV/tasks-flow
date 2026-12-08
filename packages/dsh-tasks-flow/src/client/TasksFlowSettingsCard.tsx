@@ -16,6 +16,7 @@ import { parseModelRoute } from '../core/model-catalog.ts'
 import { DEFAULT_WORK_REPORT_INSTRUCTION } from '../core/work-report.ts'
 import { DEFAULT_CARD_LAUNCH_INSTRUCTION } from '../core/launch-context.ts'
 import { isSubtaskDepthChoice } from '../core/subtask.ts'
+import { TEXT_LENGTH_MIN } from '../core/text-limits.ts'
 import { SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from '../core/poll-cadence.ts'
 import { RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from '../core/launch-width.ts'
 import { PluginSettingsCard } from './PluginSettingsCard.tsx'
@@ -25,6 +26,7 @@ import {
   CardForm,
   booleanField,
   choiceField,
+  numberField,
   textField,
   type CardActions,
   type CardShell,
@@ -115,6 +117,23 @@ function spendBudgetField(): FieldSpec {
       return { kind: 'set', value: Number(trimmed) }
     },
   }
+}
+
+/**
+ * One text-length limit field: how long a text the board stores may be.
+ *
+ * The meaning of the value belongs to `core/text-limits.ts` (the one home both
+ * halves of the board read it from): a negative value means no length limit, 0
+ * means the text is not stored at all, and a positive value is the number of
+ * characters the text is cut to. This field therefore accepts every whole
+ * number from the "no limit" reading upwards, and refuses anything else —
+ * a draft below the floor or a fraction would be a length the Host cannot
+ * store, so it blocks the save instead of staging a value the Host refuses.
+ * @param field - the configuration key this field edits.
+ * @returns the field spec.
+ */
+function textLengthField(field: string): FieldSpec {
+  return numberField(field, { integer: true, min: TEXT_LENGTH_MIN })
 }
 
 /**
@@ -282,6 +301,37 @@ export interface TasksFlowSettings {
    * into the repository's current branch.
    */
   branchIsolationBaseBranch?: string
+  /**
+   * Longest summary one run result may carry. -1 means no length limit, 0
+   * means the summary is not stored at all, and a positive value is the
+   * number of characters the summary is cut to.
+   */
+  runResultSummaryMaxLength?: number
+  /**
+   * Longest step one run result may carry; -1 means no limit, 0 means the
+   * steps are not stored at all.
+   */
+  runResultStepMaxLength?: number
+  /**
+   * Longest file path one run result may carry; -1 means no limit, 0 means
+   * the files are not stored at all.
+   */
+  runResultFileMaxLength?: number
+  /**
+   * Longest commit reference one run result may carry; -1 means no limit, 0
+   * means the commits are not stored at all.
+   */
+  runResultCommitMaxLength?: number
+  /**
+   * Longest prompt snapshot one run result may carry; -1 means no limit, 0
+   * means the prompt snapshot is not stored at all.
+   */
+  runResultPromptMaxLength?: number
+  /**
+   * Longest closing summary one execution may carry; -1 means no limit, 0
+   * means no closing summary is recorded at all.
+   */
+  executionSummaryMaxLength?: number
 }
 
 /** What the tasks-flow card renders. */
@@ -318,6 +368,18 @@ export interface TasksFlowSettingsCardState extends CardShell {
   branchIsolation: CardFieldState
   /** The merge-back branch field. */
   branchIsolationBaseBranch: CardFieldState
+  /** The run-result summary length limit field. */
+  runResultSummaryMaxLength: CardFieldState
+  /** The run-result step length limit field. */
+  runResultStepMaxLength: CardFieldState
+  /** The run-result file path length limit field. */
+  runResultFileMaxLength: CardFieldState
+  /** The run-result commit reference length limit field. */
+  runResultCommitMaxLength: CardFieldState
+  /** The run-result prompt snapshot length limit field. */
+  runResultPromptMaxLength: CardFieldState
+  /** The closing execution summary length limit field. */
+  executionSummaryMaxLength: CardFieldState
   /**
    * The deployment's agent-preset roster, published by the runtime read the
    * plugin wires; undefined until it answers, which leaves the default-preset
@@ -399,6 +461,16 @@ export class TasksFlowSettingsCardController {
       // the branch its result merges back into.
       branchIsolationField(),
       branchIsolationBaseBranchField(),
+      // The text-length limits: how long each text the board stores may be.
+      // The values themselves carry the two special readings (a negative
+      // value is no limit, 0 is not stored at all), so the fields accept every
+      // whole number from the floor upwards.
+      textLengthField('runResultSummaryMaxLength'),
+      textLengthField('runResultStepMaxLength'),
+      textLengthField('runResultFileMaxLength'),
+      textLengthField('runResultCommitMaxLength'),
+      textLengthField('runResultPromptMaxLength'),
+      textLengthField('executionSummaryMaxLength'),
     ])
     this.store = this.form.bind(() => this.projection())
   }
@@ -422,6 +494,12 @@ export class TasksFlowSettingsCardController {
       cardLaunchInstruction: this.form.field('cardLaunchInstruction'),
       branchIsolation: this.form.field('branchIsolation'),
       branchIsolationBaseBranch: this.form.field('branchIsolationBaseBranch'),
+      runResultSummaryMaxLength: this.form.field('runResultSummaryMaxLength'),
+      runResultStepMaxLength: this.form.field('runResultStepMaxLength'),
+      runResultFileMaxLength: this.form.field('runResultFileMaxLength'),
+      runResultCommitMaxLength: this.form.field('runResultCommitMaxLength'),
+      runResultPromptMaxLength: this.form.field('runResultPromptMaxLength'),
+      executionSummaryMaxLength: this.form.field('executionSummaryMaxLength'),
       ...(this.presets === undefined ? {} : { presets: this.presets }),
     }
   }

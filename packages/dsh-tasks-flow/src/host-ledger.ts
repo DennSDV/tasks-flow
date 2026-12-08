@@ -25,6 +25,8 @@ import { applyCreateTask } from './core/use-cases/task-create.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { applyDeleteTask } from './core/use-cases/task-delete.ts'
 import { applyReportResult } from './core/use-cases/task-result.ts'
+import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './core/text-limits.ts'
+import { normalizeExecutionSummary } from './core/execution-summary.ts'
 import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type ScheduleProgress } from './core/use-cases/task-schedule.ts'
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
@@ -474,14 +476,14 @@ export function repairParentLinks(tasks: readonly TaskRecord[]): TaskRecord[] {
   })
 }
 
-function parseHostTasks(values: readonly unknown[]): TaskRecord[] {
+function parseHostTasks(values: readonly unknown[], limits: TasksFlowTextLimits = DEFAULT_TEXT_LIMITS): TaskRecord[] {
   const rawById = new Map<string, Record<string, unknown>>()
   for (const value of values) {
     if (typeof value !== 'object' || value === null) continue
     const raw = value as Record<string, unknown>
     if (typeof raw.id === 'string') rawById.set(raw.id, raw)
   }
-  return repairParentLinks(parseLedger(JSON.stringify(values))).map(task => {
+  return repairParentLinks(parseLedger(JSON.stringify(values), limits)).map(task => {
     const rawSchedule = rawById.get(task.id)?.schedule
     if (typeof rawSchedule !== 'object' || rawSchedule === null) return task
     const schedule = rawSchedule as Record<string, unknown>
@@ -574,6 +576,15 @@ export class HostTaskLedger {
   private readonly spendUsed: (now: number) => number | undefined
 
   /**
+   * Live reader of the board's configured text-length limits (a volatile
+   * config read). Every text the ledger stores — a run result's summary,
+   * steps, files, commits and prompt snapshot, and an execution's closing
+   * summary — is bounded by them, so a settings edit reaches the next write
+   * without a remount.
+   */
+  private readonly textLimits: () => TasksFlowTextLimits
+
+  /**
    * The board's launch gate, or undefined when no consumer is attached.
    *
    * The ledger is where every run is opened — the run actions, a due schedule,
@@ -589,7 +600,7 @@ export class HostTaskLedger {
    * that only one Host process may hold, so this package keeps a directory of
    * its own. Two boards in one profile therefore hold two independent ledgers.
    */
-  constructor(dir: string = join(dshHome(), 'tasks-flow'), private readonly now: () => number = Date.now, options: { sessionDefaultPermission?: TaskPermission | (() => TaskPermission); maxSubtaskDepth?: number; cardDefaults?: () => CardDefaults; spendBudgetTokens?: () => number; spendUsedToday?: (now: number) => number | undefined; processProbe?: LockProcessProbe; warn?: (message: string) => void; launchGate?: TasksFlowLaunchHandler } = {}) {
+  constructor(dir: string = join(dshHome(), 'tasks-flow'), private readonly now: () => number = Date.now, options: { sessionDefaultPermission?: TaskPermission | (() => TaskPermission); maxSubtaskDepth?: number; cardDefaults?: () => CardDefaults; spendBudgetTokens?: () => number; spendUsedToday?: (now: number) => number | undefined; textLimits?: () => TasksFlowTextLimits; processProbe?: LockProcessProbe; warn?: (message: string) => void; launchGate?: TasksFlowLaunchHandler } = {}) {
     // Resolved before the load/repair passes below: they can evaluate the gate.
     const baseline = options.sessionDefaultPermission
     this.sessionDefault = typeof baseline === 'function' ? baseline : () => baseline ?? DEFAULT_SESSION_PERMISSION
@@ -597,6 +608,7 @@ export class HostTaskLedger {
     this.cardDefaults = options.cardDefaults ?? (() => ({}))
     this.spendBudget = options.spendBudgetTokens ?? (() => DEFAULT_SPEND_BUDGET_TOKENS)
     this.spendUsed = options.spendUsedToday ?? (() => undefined)
+    this.textLimits = options.textLimits ?? (() => DEFAULT_TEXT_LIMITS)
     this.launchGate = options.launchGate
     this.processProbe = options.processProbe ?? defaultLockProcessProbe
     this.warn = options.warn ?? ((message) => { console.warn(message) })
@@ -1088,13 +1100,18 @@ export class HostTaskLedger {
    */
   settle(taskId: string, executionId: string, outcome: ExecutionOutcome, error?: string, summary?: ExecutionSummary): void {
     const now = this.now()
+    // The ledger is the arbiter of the closing summary's length: the reader
+    // that observed the session hands its text over, and the board's configured
+    // limit decides how much of it is kept (a limit of 0 keeps none, a
+    // negative limit keeps all of it).
+    const bounded = summary === undefined ? undefined : normalizeExecutionSummary(summary, this.textLimits().executionSummaryMaxLength)
     const task = this.document.tasks.find(item => item.id === taskId)
     const execution = task?.executions.find(entry => entry.id === executionId)
     if (task === undefined || execution === undefined || execution.endedAt !== undefined) return
     const groupId = execution.runGroupId
     if (groupId === undefined) {
       this.document.tasks = this.document.tasks.map(item => item.id === taskId
-        ? settleExecution(item, executionId, outcome, now, error, summary)
+        ? settleExecution(item, executionId, outcome, now, error, bounded)
         : item)
       this.commit()
       return
@@ -1108,7 +1125,7 @@ export class HostTaskLedger {
         ...item,
         updatedAt: now,
         executions: item.executions.map(entry => entry.id === executionId
-          ? { ...entry, ownResult: outcome, ownError: error, ...(summary === undefined ? {} : { summary }) }
+          ? { ...entry, ownResult: outcome, ownError: error, ...(bounded === undefined ? {} : { summary: bounded }) }
           : entry),
       })
       changed = true
@@ -1263,7 +1280,7 @@ export class HostTaskLedger {
             && task.schedule.mode !== 'once'
             && !isValidCron(task.schedule.cron ?? ''))
           .map(task => task.id)
-        const incoming = parseHostTasks(action.tasks)
+        const incoming = parseHostTasks(action.tasks, this.textLimits())
         const merged = new Map(this.document.tasks.map(task => [task.id, task]))
         for (const task of incoming) merged.set(task.id, merged.has(task.id) ? mergeTask(merged.get(task.id)!, task) : task)
         // An imported child can name a parent this ledger has never seen (a
@@ -1328,7 +1345,7 @@ export class HostTaskLedger {
         // write is legal while the execution is still open, and the rules
         // (the bounds of a record, the facts of a run, the archived card)
         // live in one use-case module, so no surface decides them twice.
-        const result = applyReportResult(this.document.tasks, action, now)
+        const result = applyReportResult(this.document.tasks, action, now, this.textLimits())
         if (!result.applied) throw new Error(result.error ?? 'run result refused')
         this.document.tasks = [...result.tasks]
         break
@@ -1395,6 +1412,12 @@ export class HostTaskLedger {
           throw new Error('execution id already recorded')
         }
         const succeeded = action.result === 'succeeded'
+        // The closing summary of an outside verdict is the same kind of text as
+        // the one a session leaves behind, so the board's configured limit
+        // bounds it too (a limit of 0 keeps none, a negative limit keeps all).
+        const closing = succeeded && action.summary !== undefined
+          ? normalizeExecutionSummary({ text: action.summary }, this.textLimits().executionSummaryMaxLength)
+          : undefined
         const execution: ExecutionRecord = {
           // A fresh id unless the provider handed one out at launch: the external
           // work is a new attempt in the history, never an overwrite.
@@ -1408,7 +1431,7 @@ export class HostTaskLedger {
           error: succeeded ? undefined : action.summary,
           ...(succeeded || action.errorCode === undefined ? {} : { errorCode: action.errorCode }),
           ...(succeeded || action.retryHint === undefined ? {} : { retryHint: action.retryHint }),
-          ...(succeeded && action.summary !== undefined ? { summary: { text: action.summary } } : {}),
+          ...(closing === undefined ? {} : { summary: closing }),
           initiatedBy: action.initiatedBy,
           external: true,
         }
@@ -1981,10 +2004,10 @@ export class HostTaskLedger {
     // hold a parent whose labels no longer match what its children carry. The
     // derivation is idempotent, so a consistent ledger loads unchanged.
     const tasks = [...applyTagInheritance(
-      stampTaskTypes(parseHostTasks(parsed.tasks as readonly unknown[]).map(task => {
+      stampTaskTypes(parseHostTasks(parsed.tasks as readonly unknown[], this.textLimits()).map(task => {
         // The run results are repaired on their own, like the executions: a
         // hand-edited entry loses itself and the card that carries it survives.
-        const runResults = normalizeRunResults(task.runResults)
+        const runResults = normalizeRunResults(task.runResults, this.textLimits())
         return {
           ...task,
           executions: retainRecentExecutions(task.executions),

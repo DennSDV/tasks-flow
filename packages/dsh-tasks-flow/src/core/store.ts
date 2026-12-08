@@ -26,6 +26,7 @@ import { sanitizeHandover } from './handover.ts'
 import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
 import { normalizeCardIsolation } from './branch-isolation.ts'
+import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
 
 /** Persistence seam for the task ledger. */
 export interface TaskStore {
@@ -253,8 +254,18 @@ function normalizeHandover(value: unknown): TaskHandover | undefined {
   return { ...bundle, bundledAt }
 }
 
-/** Parse + validate a persisted ledger document; invalid rows are dropped. */
-export function parseLedger(raw: string | null): TaskRecord[] {
+/**
+ * Parse + validate a persisted ledger document; invalid rows are dropped.
+ *
+ * The text the document carries is bounded by the board's configured limits
+ * (`core/text-limits.ts`), the same limits the write path applies: a browser
+ * that knows no configuration keeps the defaults, and the Host passes the
+ * limits its configuration document states.
+ * @param raw - the persisted document.
+ * @param limits - the board's configured text-length limits.
+ * @returns the repaired cards.
+ */
+export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DEFAULT_TEXT_LIMITS): TaskRecord[] {
   if (raw === null) return []
   let parsed: unknown
   try {
@@ -294,7 +305,7 @@ export function parseLedger(raw: string | null): TaskRecord[] {
       ownError: typeof execution.ownError === 'string' ? execution.ownError : undefined,
       // A summary a reader does not recognize (an older document has none) is
       // simply absent; a malformed one is dropped without costing the run.
-      summary: normalizeExecutionSummary(execution.summary),
+      summary: normalizeExecutionSummary(execution.summary, limits.executionSummaryMaxLength),
       // A malformed rework block is dropped on the same terms: the run itself
       // is what the history is for, and only its instructions are unrecoverable.
       rework: normalizeExecutionRework(execution.rework),
@@ -359,7 +370,7 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     // The run results are repaired entry by entry, like the executions: a
     // broken entry loses itself, and a list that repairs to nothing clears the
     // field instead of dropping the task row.
-    task.runResults = normalizeRunResults(row.runResults)
+    task.runResults = normalizeRunResults(row.runResults, limits)
     // The isolation record is repaired like every other optional field: a
     // malformed one from a hand-edited document clears the record instead of
     // dropping the task row, and the card then runs without isolation.

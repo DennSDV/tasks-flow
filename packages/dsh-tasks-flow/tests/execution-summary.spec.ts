@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { TypertGateway } from '@deepseek-ai/dsh-api-gateway'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EXECUTION_SUMMARY_LIMIT, createTask, startExecution, type ExecutionSummary, type TaskRecord } from '../src/core/tasks.ts'
+import { createTask, startExecution, type ExecutionSummary, type TaskRecord } from '../src/core/tasks.ts'
+import { DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH } from '../src/core/text-limits.ts'
 import { executionSummaryOf, normalizeExecutionSummary, truncateExecutionSummary } from '../src/core/execution-summary.ts'
 import { parseLedger } from '../src/core/store.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
@@ -97,13 +98,13 @@ describe('reading what a run left behind', () => {
 
   it('operator sees an overlong closing message bounded with its omitted head announced', () => {
     // Given a closing message longer than the recorded limit
-    const text = 'x'.repeat(EXECUTION_SUMMARY_LIMIT + 500)
+    const text = 'x'.repeat(DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH + 500)
 
     // When the board bounds it
     const bounded = truncateExecutionSummary(text)
 
     // Then the ledger holds no more than the limit, keeps the conclusion, and says what it dropped
-    expect(bounded.length).toBe(EXECUTION_SUMMARY_LIMIT)
+    expect(bounded.length).toBe(DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH)
     expect(bounded.startsWith('[truncated 500 chars] ')).toBe(true)
     expect(bounded.endsWith('x'.repeat(200))).toBe(true)
   })
@@ -118,7 +119,7 @@ describe('reading what a run left behind', () => {
     expect(normalizeExecutionSummary({ text: 'shipped' })).toEqual({ text: 'shipped' })
     expect(normalizeExecutionSummary({ text: 'shipped', seq: 'x' })).toBeUndefined()
     expect(normalizeExecutionSummary('shipped')).toBeUndefined()
-    expect(normalizeExecutionSummary({ text: 'x'.repeat(EXECUTION_SUMMARY_LIMIT + 1), seq: 3 })?.text.length).toBe(EXECUTION_SUMMARY_LIMIT)
+    expect(normalizeExecutionSummary({ text: 'x'.repeat(DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH + 1), seq: 3 })?.text.length).toBe(DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH)
   })
 })
 

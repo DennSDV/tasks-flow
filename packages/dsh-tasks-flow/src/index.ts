@@ -42,6 +42,17 @@ import type { TasksFlowAction } from './protocol.ts'
 import { mountOnce } from './mount-once.ts'
 import { normalizeCatalog, type ModelCatalogView } from './core/model-catalog.ts'
 import { BRANCH_ISOLATION_MODES, type BranchIsolationMode, type BranchIsolationSetting } from './core/branch-isolation.ts'
+import {
+  DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_FILE_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_STEP_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH,
+  TEXT_LENGTH_MIN,
+  resolveTextLimits,
+  type TasksFlowTextLimits,
+} from './core/text-limits.ts'
 
 /** Order of the announcement section within the shared tool-guidance band. */
 const SECTION_ORDER = PLUGIN_TOOL_SECTION_ORDERS['tasks-flow']
@@ -192,6 +203,46 @@ export interface Config {
    */
   cardLaunchInstruction?: Volatile<string>
   /**
+   * Longest summary one run result may carry (volatile, default 4000).
+   *
+   * The meaning of every one of these lengths is the same and lives in
+   * `core/text-limits.ts`: a negative value means NO length limit, a value of
+   * 0 means the text is not stored at all, and a positive value is the number
+   * of characters the text is cut to. Volatile, so an edit binds the next write
+   * without remounting the row.
+   */
+  runResultSummaryMaxLength?: Volatile<number>
+  /**
+   * Longest step one run result may carry (volatile, default 1000).
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  runResultStepMaxLength?: Volatile<number>
+  /**
+   * Longest file path one run result may carry (volatile, default 500).
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  runResultFileMaxLength?: Volatile<number>
+  /**
+   * Longest commit reference one run result may carry (volatile, default 200).
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  runResultCommitMaxLength?: Volatile<number>
+  /**
+   * Longest prompt snapshot one run result may carry (volatile, default 64 KiB).
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  runResultPromptMaxLength?: Volatile<number>
+  /**
+   * Longest closing summary one execution may carry (volatile, default 4000).
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  executionSummaryMaxLength?: Volatile<number>
+  /**
    * How card runs are isolated (volatile, default `off`).
    *
    * `off` keeps every card in the workspace it names. `worktree` gives every
@@ -253,6 +304,18 @@ export interface ConfigInput {
   workReportInstruction?: string
   /** Launch-context instruction every card-pressed run ends with; blank = the built-in wording. */
   cardLaunchInstruction?: string
+  /** Longest summary one run result may carry; -1 = no limit, 0 = not stored. */
+  runResultSummaryMaxLength?: number
+  /** Longest step one run result may carry; -1 = no limit, 0 = not stored. */
+  runResultStepMaxLength?: number
+  /** Longest file path one run result may carry; -1 = no limit, 0 = not stored. */
+  runResultFileMaxLength?: number
+  /** Longest commit reference one run result may carry; -1 = no limit, 0 = not stored. */
+  runResultCommitMaxLength?: number
+  /** Longest prompt snapshot one run result may carry; -1 = no limit, 0 = not stored. */
+  runResultPromptMaxLength?: number
+  /** Longest closing summary one execution may carry; -1 = no limit, 0 = not stored. */
+  executionSummaryMaxLength?: number
   /** How card runs are isolated: `off` or `worktree`. */
   branchIsolation?: BranchIsolationMode
   /** Branch an isolated card's branch is merged back into; blank = the repository's current branch. */
@@ -277,6 +340,12 @@ export const Config: z<ConfigInput, Config> = z.object({
   cardDefaultReasoningEffort: z.string().default('').volatile(),
   workReportInstruction: z.string().default(DEFAULT_WORK_REPORT_INSTRUCTION).volatile(),
   cardLaunchInstruction: z.string().default(DEFAULT_CARD_LAUNCH_INSTRUCTION).volatile(),
+  runResultSummaryMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH).volatile(),
+  runResultStepMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_STEP_MAX_LENGTH).volatile(),
+  runResultFileMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_FILE_MAX_LENGTH).volatile(),
+  runResultCommitMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH).volatile(),
+  runResultPromptMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH).volatile(),
+  executionSummaryMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH).volatile(),
   branchIsolation: z.union([...BRANCH_ISOLATION_MODES]).default('off').volatile(),
   branchIsolationBaseBranch: z.string().default('').volatile(),
 })
@@ -660,6 +729,19 @@ function applyImpl(ctx: Context, config?: Config): void {
    */
   const cardLaunchInstruction = (): string => readConfigField(config?.cardLaunchInstruction, DEFAULT_CARD_LAUNCH_INSTRUCTION)
   /**
+   * The text-length limits in use, read live: the settings card and the board's
+   * configuration window edit them in place, and an edit must reach the next
+   * write without a remount. Every text the board stores is bounded by them.
+   */
+  const textLimits = (): TasksFlowTextLimits => resolveTextLimits({
+    runResultSummaryMaxLength: readConfigField(config?.runResultSummaryMaxLength, DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH),
+    runResultStepMaxLength: readConfigField(config?.runResultStepMaxLength, DEFAULT_RUN_RESULT_STEP_MAX_LENGTH),
+    runResultFileMaxLength: readConfigField(config?.runResultFileMaxLength, DEFAULT_RUN_RESULT_FILE_MAX_LENGTH),
+    runResultCommitMaxLength: readConfigField(config?.runResultCommitMaxLength, DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH),
+    runResultPromptMaxLength: readConfigField(config?.runResultPromptMaxLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH),
+    executionSummaryMaxLength: readConfigField(config?.executionSummaryMaxLength, DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH),
+  })
+  /**
    * The branch-isolation setting in use, read live: the settings card edits it
    * in place, and an edit must reach the runs that start after it without a
    * remount. `off` is the default, so a board nobody configured keeps running
@@ -757,6 +839,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     reportTool: () => toolsRegistered,
     workReportInstruction,
     cardLaunchInstruction,
+    textLimits,
     branchIsolation,
     timers: resolveHostTimers(ctx),
     commandDispatcher: {

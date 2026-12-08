@@ -19,6 +19,7 @@ import {
   type TasksFlowAttachmentStore,
 } from './host/attachments.ts'
 import { executionSummaryOf } from './core/execution-summary.ts'
+import type { TasksFlowTextLimits } from './core/text-limits.ts'
 import { cardLaunchContextSection, type CardLaunchContext } from './core/launch-context.ts'
 import { escapeProvenanceDelimiter } from './core/provenance.ts'
 import { workReportSection, type WorkReportTarget } from './core/work-report.ts'
@@ -599,6 +600,12 @@ export interface TasksFlowRuntimeFaces {
    * start after it. Absent or blank means the built-in wording.
    */
   cardLaunchInstruction?: () => string
+  /**
+   * The board's configured text-length limits (a volatile config read). Read
+   * when a run settles, so the closing summary of the run is bounded by the
+   * limit in force when it ends. Absent means the board's own defaults.
+   */
+  textLimits?: () => TasksFlowTextLimits
 }
 
 export class HostExecutionRunner {
@@ -1174,7 +1181,7 @@ export class HostExecutionRunner {
     // reader can recover them once the session is gone. A run with no assistant
     // prose carries no field at all, so settling stays a decision about the
     // verdict alone.
-    const closing = executionSummaryOf(events.map(entry => entry.event), startedAt)
+    const closing = executionSummaryOf(events.map(entry => entry.event), startedAt, this.faces.textLimits?.().executionSummaryMaxLength)
     const carried = closing === undefined ? {} : { summary: closing }
     const reason = nonCompletedTurnEnd(turnEnd.event.data)
     // The turn is the ONLY verdict: an execution is a single plain turn, so a

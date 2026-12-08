@@ -421,6 +421,90 @@ export function TasksFlowSettingsBody({
         />
       </PluginSettingsCard>
 
+      {/* The text-length limits: how long each text the board stores may be.
+          The values carry two special readings — a negative value is no limit
+          at all, 0 means the text is not stored — so the six fields below
+          decide how much of a run's own words the ledger keeps. */}
+      <PluginSettingsCard
+        t={t}
+        density="nested"
+        titleKey="settings.textLimitsTopic"
+        descriptionKey="settings.textLimitsCardBrief"
+        descriptionTitleKey="settings.textLimitsCardHint"
+        defaultOpen={false}
+        hideFooter
+        state={nestedShell}
+        onSave={actions.save}
+        onDiscard={actions.discard}
+      >
+        <ValueField
+          id="settings-tasks-flow-run-result-summary-max-length"
+          label={t('settings.runResultSummaryMaxLength')}
+          hint={t('settings.runResultSummaryMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultSummaryMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultSummaryMaxLength}
+          onEdit={(text) => { actions.edit('runResultSummaryMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultSummaryMaxLength') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-run-result-step-max-length"
+          label={t('settings.runResultStepMaxLength')}
+          hint={t('settings.runResultStepMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultStepMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultStepMaxLength}
+          onEdit={(text) => { actions.edit('runResultStepMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultStepMaxLength') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-run-result-file-max-length"
+          label={t('settings.runResultFileMaxLength')}
+          hint={t('settings.runResultFileMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultFileMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultFileMaxLength}
+          onEdit={(text) => { actions.edit('runResultFileMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultFileMaxLength') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-run-result-commit-max-length"
+          label={t('settings.runResultCommitMaxLength')}
+          hint={t('settings.runResultCommitMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultCommitMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultCommitMaxLength}
+          onEdit={(text) => { actions.edit('runResultCommitMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultCommitMaxLength') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-run-result-prompt-max-length"
+          label={t('settings.runResultPromptMaxLength')}
+          hint={t('settings.runResultPromptMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultPromptMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultPromptMaxLength}
+          onEdit={(text) => { actions.edit('runResultPromptMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultPromptMaxLength') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-execution-summary-max-length"
+          label={t('settings.executionSummaryMaxLength')}
+          hint={t('settings.executionSummaryMaxLengthHintBrief')}
+          hintTitle={t('settings.executionSummaryMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.executionSummaryMaxLength}
+          onEdit={(text) => { actions.edit('executionSummaryMaxLength', text) }}
+          onReset={() => { actions.resetField('executionSummaryMaxLength') }}
+        />
+      </PluginSettingsCard>
+
       {/* Privacy: this product's own telemetry channel and the switch that
           stops it. The switch writes this product's opt-out key alone, so
           the dsh-web family plugins keep theirs; the family's switch still
