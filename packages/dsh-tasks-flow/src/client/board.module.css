@@ -1744,6 +1744,211 @@
   transform: rotate(225deg);
 }
 
+/* --- the card's run results ---------------------------------------------------
+ * One fold for the section, one fold per record, and a folded preview for the
+ * run's prompt. The rows are read like the execution history: a head line that
+ * identifies the run, and a body that carries the evidence.
+ * --------------------------------------------------------------------------- */
+
+.runResultList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.runResultRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  min-width: 0;
+}
+
+/* The head is one button: the time, the summary preview and the chevron are
+   its content, so the whole line is the disclosure target. */
+.runResultHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  color: var(--dsw-alias-label-primary);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.runResultHead:hover .runResultPreview {
+  color: var(--dsw-alias-label-primary);
+}
+
+.runResultTime {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+/* The preview keeps the summary to two lines; the whole summary is in the
+   open body. */
+.runResultPreview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.runResultChevron {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  margin-top: 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 120ms var(--dsh-tb-ease);
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.runResultChevron[data-open='true'] {
+  transform: rotate(225deg);
+}
+
+.runResultBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.runResultSummary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.runResultSteps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.runResultCounts {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.runResultPrompt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.runResultPromptLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The preview is the prompt's first lines; the hover shows a longer fragment
+   and the click opens the prompt in its own window. */
+.runResultPromptPreview {
+  width: 100%;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-mask-1);
+  border: 1px solid var(--dsw-alias-separator-primary);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.runResultPromptPreview:hover {
+  border-color: var(--dsw-alias-border-l2);
+}
+
+.runResultSort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.runResultSortButton {
+  padding: 2px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  background: none;
+  border: 1px solid var(--dsw-alias-separator-primary);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.runResultSortButton[aria-pressed='true'] {
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* The prompt window shows the whole snapshot, so it is wider than the board's
+   small modals and scrolls its body instead of growing past the viewport. */
+.promptWindow {
+  width: min(760px, calc(100vw - 48px));
+}
+
+.promptWindowBody {
+  margin: 0;
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-mask-1);
+  border: 1px solid var(--dsw-alias-separator-primary);
+  border-radius: 8px;
+}
+
 /* --- free-text references (handover bundle) --------------------------------- */
 
 .referenceList {

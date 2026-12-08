@@ -194,6 +194,7 @@ describe('provider seat in the detail panel', () => {
     expect(seated).toEqual(bare)
     expect(bare).toEqual([
       t('detail.description'),
+      t('detail.runResults'),
       t('detail.prompt'),
       t('detail.subtasks'),
       t('detail.executionSettings'),
