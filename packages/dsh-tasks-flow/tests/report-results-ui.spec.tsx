@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 /**
  * The card's report request in the operator's own surfaces: the create and
- * edit forms offer it as a switch beside the card's own content, a new card
- * asks for a report by default, and the edit form sends the value only when
- * the operator changed it.
+ * edit forms offer it as a switch beside the card's own content, the opened
+ * card offers it in the run settings of the right column, a new card asks for
+ * a report by default, and the edit form sends the value only when the
+ * operator changed it.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { EditTaskModal } from '../src/client/board/EditTaskModal.tsx'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
+import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { createTask, type NewTaskInput, type TaskRecord } from '../src/core/tasks.ts'
@@ -55,7 +57,10 @@ function render(element: JSX.Element): HTMLElement {
 }
 
 /** A controller that records the create payload and the update patch. */
-function controllerFake(createTaskConfirmed = vi.fn(async (_input: NewTaskInput) => ({ id: 'created' } as TaskRecord))): BoardController {
+function controllerFake(
+  createTaskConfirmed = vi.fn(async (_input: NewTaskInput) => ({ id: 'created' } as TaskRecord)),
+  updateTask = vi.fn(async () => true),
+): BoardController {
   const snapshot: ControllerSnapshot = {
     tasks: [],
     boardOpen: true,
@@ -76,8 +81,18 @@ function controllerFake(createTaskConfirmed = vi.fn(async (_input: NewTaskInput)
     createTaskConfirmed,
     runTask: vi.fn(async () => true),
     openTask: vi.fn(),
+    closeTask: vi.fn(),
+    openSession: vi.fn(),
+    confirmPermission: vi.fn(async () => true),
     archiveTask: vi.fn(async () => true),
-    updateTask: vi.fn(async () => true),
+    restoreTask: vi.fn(),
+    moveTask: vi.fn(),
+    deleteTask: vi.fn(),
+    rerunTask: vi.fn(async () => {}),
+    setSchedule: vi.fn(() => true),
+    setParent: vi.fn(async () => true),
+    dispatchExtension: vi.fn(async () => true),
+    updateTask,
     isHostBacked: () => false,
   } as unknown as BoardController
 }
@@ -172,5 +187,65 @@ describe('the report request in the edit dialog', () => {
 
     // Then the patch takes the request back explicitly
     expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ reportResults: false }))
+  })
+})
+
+describe('the report request in the opened card', () => {
+  it('user opening a card finds the request in the run settings of the right column', () => {
+    // Given a card that asks for a report
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ reportResults: true })} />)
+
+    // When the user opens the card
+    // Then the switch sits with the launch parameters, in the right column
+    const column = container.querySelector('[data-detail-column="execution"]') as HTMLElement
+    const switchInput = reportRequestSwitch(container)
+    expect(column.contains(switchInput)).toBe(true)
+    expect(switchInput.checked).toBe(true)
+    expect(column.textContent).toContain(t('new.reportResults'))
+  })
+
+  it('user turning the request off from the card saves it right away', async () => {
+    // Given a card that asks for a report
+    const updateTask = vi.fn(async () => true)
+    const container = render(<TaskDetail controller={controllerFake(undefined, updateTask)} task={card({ reportResults: true })} />)
+
+    // When the user switches the request off
+    await act(async () => { reportRequestSwitch(container).click() })
+
+    // Then the patch takes the request back explicitly
+    expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ reportResults: false }))
+  })
+
+  it('user asking a card that had no report saves the request on it', async () => {
+    // Given a card that asks for no report
+    const updateTask = vi.fn(async () => true)
+    const container = render(<TaskDetail controller={controllerFake(undefined, updateTask)} task={card()} />)
+
+    // When the user switches the request on
+    await act(async () => { reportRequestSwitch(container).click() })
+
+    // Then the patch asks for a report
+    expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ reportResults: true }))
+  })
+
+  it('user opening a card whose run is still open cannot change the request', () => {
+    // Given a card with a run that has not settled
+    const running = card({ executions: [{ id: 'e1', sessionId: 's1', startedAt: 1_000, endedAt: undefined, result: undefined, error: undefined }] })
+    const container = render(<TaskDetail controller={controllerFake()} task={running} />)
+
+    // When the user opens the card
+    // Then the switch is locked, and says why
+    const switchInput = reportRequestSwitch(container)
+    expect(switchInput.disabled).toBe(true)
+    expect(container.textContent).toContain(t('detail.reportResultsLocked'))
+  })
+
+  it('user opening an archived card sees no request switch at all', () => {
+    // Given an archived card
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ reportResults: true, archivedAt: 5_000 })} />)
+
+    // When the user opens the card
+    // Then there is no switch to press: the archived card is read-only
+    expect([...container.querySelectorAll('label')].some(label => label.textContent?.includes(t('new.reportResults')))).toBe(false)
   })
 })

@@ -325,12 +325,17 @@ describe('folded execution column', () => {
     // When the panel renders in its default state
     const right = rightColumn(container)
 
-    // Then the execution targets stay visible, the switches stay folded, and
-    // none of the long explanations is on the surface
+    // Then the execution targets stay visible, the run-mode switches stay
+    // folded, and none of the long explanations is on the surface
     expect(right.querySelectorAll('select').length).toBeGreaterThanOrEqual(4)
-    expect(right.querySelectorAll('input[type="checkbox"]')).toHaveLength(0)
+    // The one switch on the surface is the report request: it says what the
+    // run is asked to write down, so it rides with the launch parameters.
+    const boxes = [...right.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    expect(boxes).toHaveLength(1)
+    expect(boxes[0]!.closest('label')?.textContent).toContain(t('new.reportResults'))
     expect(right.textContent).not.toContain(t('exec.hint'))
     expect(right.textContent).not.toContain(t('exec.reuseSessionHint'))
+    expect(right.textContent).not.toContain(t('new.reportResultsHint'))
   })
 
   it('user reading a closed fold sees which switches are on, in the short form the view allows', () => {
@@ -364,12 +369,18 @@ describe('folded execution column', () => {
     // retired team-run option is not one of them
     expect(header.getAttribute('aria-expanded')).toBe('true')
     expect(document.getElementById(header.getAttribute('aria-controls') ?? '')?.id).toBe(header.getAttribute('aria-controls'))
+    // The column carries the report request on the surface and the
+    // session-reuse switch inside this fold; the retired team-run option is
+    // not one of them.
     const boxes = [...rightColumn(container).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    expect(boxes).toHaveLength(1)
+    expect(boxes).toHaveLength(2)
+    const foldBody = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
+    const reuse = foldBody.querySelector<HTMLInputElement>('input[type="checkbox"]')
+    expect(reuse?.closest('label')?.textContent).toContain(t('exec.reuseSession'))
     expect(container.textContent).toContain(t('exec.reuseSessionHint.short'))
 
     // And toggling one writes through the controller exactly as before
-    act(() => { boxes[0]!.click() })
+    act(() => { reuse?.click() })
     expect(board.updateTask).toHaveBeenCalledWith('card-1', { reuseSession: true })
   })
 
@@ -452,7 +463,8 @@ describe('folded execution column', () => {
     // Given an open advanced region with one of its switches focused
     const { container } = renderDetail(card())
     const header = openFormSection(container, t('detail.settings.run'))
-    const box = rightColumn(container).querySelector('input[type="checkbox"]') as HTMLInputElement
+    const body = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
+    const box = body.querySelector('input[type="checkbox"]') as HTMLInputElement
     act(() => { box.focus() })
     expect(document.activeElement).toBe(box)
 

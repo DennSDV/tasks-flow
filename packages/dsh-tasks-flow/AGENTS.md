@@ -83,6 +83,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 卡片没有该字段时，Prompt 与此前**逐字节相同**；`reportResults === false` 时同样不出现任何段落。
 - 派发段（列出未完成子卡的那一段）在**有**开了报告要求的子卡时，额外点名该子卡要用 `tasks_flow_report` 写下结果；一个都没有时该段与此前逐字节相同。
 - 表单（`src/client/board/TaskForm.tsx` 与新建/编辑弹窗）在描述与 Prompt 旁边给出这个开关：新建默认「是」，编辑只在操作者改动过时才把这个值放进 patch。
+- **打开卡片后同一个开关在右栏**（`src/client/board/TaskDetail.tsx` 的 `ExecutionSettingsSection`，与工作区/预设/权限/模型这些启动参数同处）：改动即刻写回卡片，不必再开编辑弹窗。它属于卡片内容，因此运行尚未结束时禁用并写明原因，归档卡片没有这个开关；右栏只留一行短说明，完整解释挂在开关的 tooltip 上（这一栏不放长段落）。
 - 账本 schema 因此升到 **v11**（v10 只加运行结果，v11 只加报告要求），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有该字段。
 - 契约全文见[卡片报告要求决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-report-request.md)。
 

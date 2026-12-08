@@ -158,6 +158,10 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
   const advancedOn: string[] = []
   if (task.reuseSession === true) advancedOn.push(t('detail.settings.summary.reuseSession'))
   const advancedSummary = advancedOn.length === 0 ? t('detail.settings.summary.none') : advancedOn.join(' · ')
+  // The report request is card content (it says what the run is asked to write
+  // down), so it follows the content gate: a card with an open run cannot
+  // change it, and an archived card has no settings block at all.
+  const contentLocked = !canEditTaskContent(task)
   return (
     <section className={css.detailSection}>
       <h4>{t('detail.executionSettings')}</h4>
@@ -245,6 +249,22 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
         pending={pending}
         onChange={effort => { controller.updateTask(task.id, { reasoningEffort: effort }) }}
       />
+      {/* The report request rides with the launch parameters: it says what the
+          run of this card is asked to write down, so it belongs to the same
+          block as the workspace, preset and model the run uses. The full
+          explanation rides the tooltip, the way the other long hints of this
+          column do; only one line is on the surface. */}
+      <label className={css.scheduleToggle} title={t('new.reportResultsHint')}>
+        <input
+          type="checkbox"
+          checked={task.reportResults === true}
+          disabled={pending || contentLocked}
+          onChange={event => { controller.updateTask(task.id, { reportResults: event.target.checked }) }}
+        />
+        <span>{t('new.reportResults')}</span>
+      </label>
+      <p className={css.detailMeta}>{t('new.reportResultsHintShort')}</p>
+      {contentLocked && <p className={css.detailMeta}>{t('detail.reportResultsLocked')}</p>}
       <FoldSection title={t('detail.settings.run')} summary={advancedSummary}>
         <label className={css.scheduleToggle} title={t('exec.reuseSessionHint')}>
           <input
