@@ -36,8 +36,7 @@ const PRESETS: ExecutionPresetOption[] = [
   { id: 'dispatch', name: 'Dispatch', isDefault: false },
 ]
 
-function renderModal(initialTask?: TaskRecord): HTMLElement {
-  const snapshot: ControllerSnapshot = {
+function renderModal(initialTask?: TaskRecord): HTMLElement {  const snapshot: ControllerSnapshot = {
     tasks: [],
     boardOpen: true,
     archiveView: false,
@@ -91,6 +90,18 @@ function agentPresetSelect(container: HTMLElement): HTMLSelectElement {
     .find(candidate => [...candidate.querySelectorAll('optgroup')].some(group => group.label === t('exec.mode.builtinGroup')))
   if (select === undefined) throw new Error('no agent-preset picker')
   return select
+}
+
+/**
+ * The switch that arms the schedule. It is found by its own label: the
+ * content region carries a switch of its own (the report request), so the
+ * first checkbox in the dialog is not the schedule one any more.
+ */
+function scheduleEnableSwitch(container: HTMLElement): HTMLInputElement {
+  const field = [...container.querySelectorAll('label')]
+    .find(label => label.textContent?.includes(t('detail.schedule.enable')))
+  if (field === undefined) throw new Error('no schedule enable switch')
+  return field.querySelector('input') as HTMLInputElement
 }
 
 describe('create-task dialog regions', () => {
@@ -175,7 +186,7 @@ describe('create-task dialog regions', () => {
     openFormSection(container, t('new.section.schedule'))
 
     // When the user enables the schedule and selects the Shanghai zone
-    const enable = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    const enable = scheduleEnableSwitch(container)
     act(() => { enable.click() })
     const zoneSelect = [...container.querySelectorAll<HTMLSelectElement>('select')]
       .find(candidate => candidate.getAttribute('aria-label') === t('detail.schedule.timeZone'))
@@ -198,7 +209,7 @@ describe('create-task dialog regions', () => {
     openFormSection(container, t('new.section.schedule'))
 
     // When the user enables the schedule without touching the zone picker
-    const enable = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+    const enable = scheduleEnableSwitch(container)
     act(() => { enable.click() })
     const zoneSelect = [...container.querySelectorAll<HTMLSelectElement>('select')]
       .find(candidate => candidate.getAttribute('aria-label') === t('detail.schedule.timeZone'))!

@@ -923,6 +923,9 @@ export class TasksFlowHostService {
             id: descendant.id,
             title: descendant.title,
             status: descendant.status,
+            // A subtask that asks for a report is marked in the dispatch
+            // section, so the session that dispatches it writes that result.
+            ...(descendant.reportResults === undefined ? {} : { reportResults: descendant.reportResults }),
           })),
         }),
         ...(schedule === undefined ? {} : { schedule }),

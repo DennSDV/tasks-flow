@@ -89,6 +89,7 @@ function isTaskRecordShape(value: unknown): value is Omit<TaskRecord, 'status'> 
   if (record.hidden !== undefined && typeof record.hidden !== 'boolean') return false
   if (record.attachments !== undefined && !Array.isArray(record.attachments)) return false
   if (record.reuseSession !== undefined && typeof record.reuseSession !== 'boolean') return false
+  if (record.reportResults !== undefined && typeof record.reportResults !== 'boolean') return false
   if (!Array.isArray(record.executions)) return false
   for (const execution of record.executions) {
     if (typeof execution !== 'object' || execution === null) return false
@@ -317,6 +318,10 @@ export function parseLedger(raw: string | null): TaskRecord[] {
     task.expectedResult = typeof row.expectedResult === 'string' && row.expectedResult.trim() !== ''
       ? row.expectedResult.trim()
       : undefined
+    // The report opt-in is repaired like the other boolean flags: a
+    // non-boolean value from a hand-edited document clears the request
+    // instead of dropping the task row.
+    task.reportResults = typeof row.reportResults === 'boolean' ? row.reportResults : undefined
     task.freeze = normalizeFreeze(row.freeze)
     task.handover = normalizeHandover(row.handover)
     // Tags are repaired field by field like the schedule: a malformed entry is

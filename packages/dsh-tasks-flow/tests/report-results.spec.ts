@@ -1,0 +1,209 @@
+/**
+ * The card's report request: whether the run of this card is asked to write
+ * down what it produced.
+ *
+ * The field is additive and optional. A card written before it existed keeps
+ * running exactly as it did, so the prompt of such a run stays byte-for-byte
+ * the prompt it always had; a card that states the request gets one more
+ * section, and the request is a request: an instruction in the card's own
+ * prompt that forbids writing a report wins over it.
+ */
+import { describe, expect, it } from 'vitest'
+import { createTask } from '../src/core/tasks.ts'
+import { applyUpdateTask, hasContentPatch } from '../src/core/use-cases/task-update.ts'
+import { promptText } from '../src/host-runner.ts'
+import { parseActionEnvelope } from '../src/protocol.ts'
+
+const NOW = 1_700_000_000_000
+
+function card(overrides: { expectedResult?: string; reportResults?: boolean } = {}) {
+  return createTask(
+    {
+      title: 'Fix the login page',
+      description: 'The button color is wrong',
+      prompt: 'Fix the login button styles',
+      ...(overrides.expectedResult === undefined ? {} : { expectedResult: overrides.expectedResult }),
+      ...(overrides.reportResults === undefined ? {} : { reportResults: overrides.reportResults }),
+    },
+    NOW,
+    'task-expected',
+  )
+}
+
+describe('the card report request on the wire', () => {
+  it('operator creating a card that asks for a report gets it carried, an unusable value refused', () => {
+    // Given a create action carrying the report request
+    const accepted = parseActionEnvelope({
+      requestId: 'create-report',
+      action: {
+        kind: 'create',
+        id: 'task-expected',
+        input: { title: 'T', description: '', prompt: 'p', reportResults: true },
+      },
+    })
+
+    // When the wire gate reads the action
+    // Then the action is accepted with the request intact
+    expect(accepted?.action.kind).toBe('create')
+    const createInput = accepted === undefined
+      ? undefined
+      : (accepted.action as { input: { reportResults?: boolean } }).input
+    expect(createInput?.reportResults).toBe(true)
+
+    // And a non-boolean value is refused rather than repaired on the way in
+    expect(parseActionEnvelope({
+      requestId: 'create-report-bad',
+      action: { kind: 'create', id: 'task-expected', input: { title: 'T', description: '', prompt: 'p', reportResults: 'yes' } },
+    })).toBeUndefined()
+  })
+
+  it('operator editing the report request gets it carried, a malformed value refused', () => {
+    // Given an update patch carrying the report request
+    const accepted = parseActionEnvelope({
+      requestId: 'update-report',
+      action: { kind: 'update', taskId: 'task-expected', patch: { reportResults: false } },
+    })
+
+    // When the wire gate reads the patch
+    // Then the patch is accepted with the request intact
+    expect(accepted?.action.kind).toBe('update')
+    const updatePatch = accepted === undefined
+      ? undefined
+      : (accepted.action as { patch: { reportResults?: boolean } }).patch
+    expect(updatePatch?.reportResults).toBe(false)
+
+    // And a non-boolean value is refused
+    expect(parseActionEnvelope({
+      requestId: 'update-report-bad',
+      action: { kind: 'update', taskId: 'task-expected', patch: { reportResults: { text: 'nope' } } },
+    })).toBeUndefined()
+  })
+})
+
+describe('the card report request in the ledger', () => {
+  it('operator creating a card that asks for a report keeps the request, a card that asks for none carries none', () => {
+    // Given a card created with the request and one created without it
+    const stored = card({ reportResults: true })
+    const silent = card()
+
+    // When the card is created
+    // Then the request is stored on the first card and absent on the second
+    expect(stored.reportResults).toBe(true)
+    expect(silent.reportResults).toBeUndefined()
+  })
+
+  it('operator editing the report request turns it on and off and keeps an untouched one', () => {
+    // Given a card that asks for a report
+    const before = [card({ reportResults: true })]
+
+    // When the request is taken back, left alone and asked for again
+    const taken = applyUpdateTask(before, 'task-expected', { reportResults: false }, NOW + 1)
+    const untouched = applyUpdateTask(before, 'task-expected', { title: 'Another title' }, NOW + 1)
+    const undefinedValue = applyUpdateTask(before, 'task-expected', { reportResults: undefined }, NOW + 1)
+    const asked = applyUpdateTask([card()], 'task-expected', { reportResults: true }, NOW + 1)
+
+    // Then the request is off, kept, kept and on respectively
+    expect(taken[0].reportResults).toBe(false)
+    expect(untouched[0].reportResults).toBe(true)
+    expect(undefinedValue[0].reportResults).toBe(true)
+    expect(asked[0].reportResults).toBe(true)
+  })
+
+  it('operator editing a running card cannot change the report request', () => {
+    // Given a card whose report request is card content
+    // When the patch is inspected
+    // Then it counts as a content patch and inherits the content gate
+    expect(hasContentPatch({ reportResults: true })).toBe(true)
+  })
+})
+
+describe('the report request in the execution prompt', () => {
+  it('operator running a card that asks for a report gives the model the report instruction', () => {
+    // Given a card asking for a report
+    const composed = promptText(card({ reportResults: true }))
+
+    // When the run prompt is composed
+    // Then the prompt names the report tool, the card it lands on and the four
+    // things the report carries
+    expect(composed).toContain('Result report')
+    expect(composed).toContain('tasks_flow_report')
+    expect(composed).toContain("taskId: 'task-expected'")
+    expect(composed).toContain('summary')
+    expect(composed).toContain('steps')
+    expect(composed).toContain('files')
+    expect(composed).toContain('commits')
+  })
+
+  it('operator running a card that forbids reporting gets a request it may refuse', () => {
+    // Given a card whose own prompt forbids writing a report
+    const composed = promptText(card({ reportResults: true }))
+
+    // When the run prompt is composed
+    // Then the section says the card's own instruction wins: the request is
+    // not a gate
+    expect(composed).toContain("if the card's own instruction above forbids writing a report, that instruction wins")
+  })
+
+  it('operator running a card without the request gets the prompt it always had', () => {
+    // Given a card written before the field existed
+    const composed = promptText(card())
+
+    // When the run prompt is composed
+    // Then no section appears and the prompt is the bare instruction
+    expect(composed).toBe('Fix the login button styles')
+    expect(composed).not.toContain('Result report')
+  })
+
+  it('operator running a card that refuses the request gets the prompt it always had', () => {
+    // Given a card that states it asks for no report
+    const composed = promptText(card({ reportResults: false }))
+
+    // When the run prompt is composed
+    // Then no section appears and the prompt is the bare instruction
+    expect(composed).toBe('Fix the login button styles')
+    expect(composed).not.toContain('tasks_flow_report')
+  })
+
+  it('operator running a card reads the report request after the expectation and before the launch context', () => {
+    // Given a card with an expectation, a report request and a launch context
+    const composed = promptText(card({ expectedResult: 'The button turns green', reportResults: true }), {
+      cardContext: { cardId: 'task-expected', linked: [] },
+    })
+
+    // When the run prompt is composed
+    // Then the three sections follow each other in that order
+    const body = composed.indexOf('Fix the login button styles')
+    const expectation = composed.indexOf('Expected result')
+    const request = composed.indexOf('Result report')
+    const launch = composed.indexOf('This run was started from a task card')
+    expect(body).toBeLessThan(expectation)
+    expect(expectation).toBeLessThan(request)
+    expect(request).toBeLessThan(launch)
+  })
+})
+
+describe('the report request in the dispatch section', () => {
+  it('operator dispatching a subtask that asks for a report is told to write it', () => {
+    // Given a card whose unfinished subtask asks for a report
+    const composed = promptText(card(), {
+      descendants: [{ id: 'sub-1', title: 'Fix the button', status: 'todo', reportResults: true }],
+    })
+
+    // When the run prompt is composed
+    // Then the dispatch section names the report tool for that subtask
+    expect(composed).toContain('tasks_flow_report')
+    expect(composed).toContain('reports its result')
+  })
+
+  it('operator dispatching a subtask that asks for no report gets the dispatch section it always had', () => {
+    // Given a card whose unfinished subtask asks for no report
+    const composed = promptText(card(), {
+      descendants: [{ id: 'sub-1', title: 'Fix the button', status: 'todo' }],
+    })
+
+    // When the run prompt is composed
+    // Then the dispatch section names no report tool
+    expect(composed).not.toContain('tasks_flow_report')
+    expect(composed).not.toContain('reports its result')
+  })
+})

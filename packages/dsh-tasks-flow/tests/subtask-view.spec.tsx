@@ -367,6 +367,9 @@ describe('new subtask form', () => {
       model: 'p/m',
       schedule: undefined,
       tagInheritance: 'all',
+      // A new card asks for its result to be written down unless the operator
+      // says otherwise.
+      reportResults: true,
     }])
   })
 

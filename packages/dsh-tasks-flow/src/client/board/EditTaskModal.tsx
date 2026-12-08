@@ -22,6 +22,9 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
   const [prompt, setPrompt] = useState(task.prompt)
   // What a correct outcome looks like; the Host hands it to the running model.
   const [expectedResult, setExpectedResult] = useState(task.expectedResult ?? '')
+  // Whether the run of this card is asked to write down what it produced. A
+  // card that never carried the request asked for nothing, so it opens off.
+  const [reportResults, setReportResults] = useState(task.reportResults === true)
   const [tags, setTags] = useState<TaskTag[]>(task.tags ?? [])
   // Which of this card's labels its subtasks inherit. A card that declared no
   // mode hands nothing down, and the form says so.
@@ -83,6 +86,13 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
       ...(expectedResult.trim() === (task.expectedResult ?? '').trim()
         ? {}
         : { expectedResult }),
+      // The report request rides the patch only when it changed: a card whose
+      // switch was not touched sends nothing, so its patch stays what it
+      // always was, and a card that asked for a report can have that request
+      // taken back explicitly.
+      ...(reportResults === (task.reportResults === true)
+        ? {}
+        : { reportResults }),
       ...(tagList.length > 0 ? { tags: tagList } : (task.tags === undefined ? {} : { tags: null })),
       // The mode rides the patch only when it changed: a card that never
       // declared one sends nothing, so its patch stays what it always was.
@@ -123,10 +133,12 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
         description={description}
         prompt={prompt}
         expectedResult={expectedResult}
+        reportResults={reportResults}
         onTitleChange={value => { setTitle(value); setError(undefined) }}
         onDescriptionChange={setDescription}
         onPromptChange={setPrompt}
         onExpectedResultChange={setExpectedResult}
+        onReportResultsChange={setReportResults}
       />
 
       <TaskTagFields

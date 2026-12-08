@@ -6,7 +6,7 @@ import type { TasksFlowEventPayload, TasksFlowSnapshot } from '../src/protocol.t
 
 function snapshot(revision: number, tasks: TaskRecord[] = [], ledgerId = 'ledger-a'): TasksFlowSnapshot {
   return {
-    schemaVersion: 10,
+    schemaVersion: 11,
     revision,
     tasks,
     scheduler: { timeZone: 'UTC', ledgerId },

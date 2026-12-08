@@ -17,7 +17,7 @@ import { isForwardedLoopbackRequest, isLoopbackRequest } from '../src/loopback.t
 import { Config, DEFAULT_TRUST_FORWARDED_PROXY, readConfigField, resolveProxyAccess } from '../src/index.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 10,
+  schemaVersion: 11,
   revision: 0,
   tasks: [],
   scheduler: { timeZone: 'UTC' },

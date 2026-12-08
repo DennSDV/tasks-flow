@@ -113,7 +113,7 @@ describe('controller claim initiator (issue #6)', () => {
     const initiators: Array<string | undefined> = []
     const running: TaskRecord = { ...initial, status: 'running', executions: [{ id: 'e1', sessionId: undefined, startedAt: NOW, endedAt: undefined, result: undefined, error: undefined }] }
     const snapshot = (revision: number, tasks: readonly TaskRecord[]): TasksFlowSnapshot => ({
-      schemaVersion: 10, revision, tasks: [...tasks],
+      schemaVersion: 11, revision, tasks: [...tasks],
       scheduler: { timeZone: 'UTC', ledgerId: 'ledger-a' },
       power: { platform: 'linux', phase: 'unsupported', enabled: false, holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true },
     })

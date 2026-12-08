@@ -5,7 +5,7 @@ import type { TasksFlowHostService } from '../src/host-service.ts'
 import type { TasksFlowSnapshot } from '../src/protocol.ts'
 
 const snapshot: TasksFlowSnapshot = {
-  schemaVersion: 10,
+  schemaVersion: 11,
   revision: 0,
   tasks: [],
   scheduler: { timeZone: 'UTC' },

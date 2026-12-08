@@ -158,21 +158,30 @@ export function TaskContentFields({
   description,
   prompt,
   expectedResult,
+  reportResults,
   onTitleChange,
   onDescriptionChange,
   onPromptChange,
   onExpectedResultChange,
+  onReportResultsChange,
 }: {
   title: string
   description: string
   prompt: string
   /** What a correct outcome looks like; empty means the card states none. */
   expectedResult: string
+  /**
+   * Whether the run of this card is asked to write down what it produced. The
+   * switch sits with the card's own content because the request is one of the
+   * things the card hands to its execution.
+   */
+  reportResults: boolean
   /** Receives the new title; the owner also clears its error state. */
   onTitleChange: (value: string) => void
   onDescriptionChange: (value: string) => void
   onPromptChange: (value: string) => void
   onExpectedResultChange: (value: string) => void
+  onReportResultsChange: (value: boolean) => void
 }) {
   return (
     <>
@@ -219,6 +228,16 @@ export function TaskContentFields({
           onChange={event => onExpectedResultChange(event.target.value)}
         />
       </label>
+
+      <label className={css.scheduleToggle}>
+        <input
+          type="checkbox"
+          checked={reportResults}
+          onChange={event => { onReportResultsChange(event.target.checked) }}
+        />
+        <span>{t('new.reportResults')}</span>
+      </label>
+      <p className={css.fieldHint}>{t('new.reportResultsHint')}</p>
     </>
   )
 }

@@ -270,6 +270,8 @@ function taskDetail(
     // What a correct outcome of this card looks like. The run reads it as its
     // own yardstick, so an agent that works the card reads it here too.
     ...(task.expectedResult === undefined ? {} : { expectedResult: task.expectedResult }),
+    // Whether the run of this card is asked to write down what it produced.
+    ...(task.reportResults === undefined ? {} : { reportResults: task.reportResults }),
     depth: taskDepth(tasks, task.id),
     ...(parent === undefined ? {} : { parent: { id: parent.id, title: parent.title, status: parent.status } }),
     ...(task.freeze === undefined
@@ -892,12 +894,14 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       'A parentId this board does not know is refused by name: the parent card may live on another board, and a subtask is created on the board that owns that card.',
       'The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper.',
       'The task lands in the todo column and does NOT run; call tasks_flow_run to execute it.',
+      'A card that asks for a report says so with reportResults: the run of that card then writes the result onto the card with the board report tool.',
     ].join(' '),
     parameters: {
       title: { type: 'string', required: true, description: 'Short display title (one line).' },
       description: { type: 'string', description: 'Longer human description shown in the detail view.' },
       prompt: { type: 'string', description: 'The instruction sent to the execution agent; the title is used when blank.' },
       expectedResult: { type: 'string', description: 'What a correct outcome of the card looks like. The run reads this text and checks its own work against it, so state it as a verifiable outcome, not as a restatement of the prompt.' },
+      reportResults: { type: 'boolean', description: 'Ask the run of this card to write down what it produced: the prompt then requires one report with the board report tool (summary, steps, changed files, commits). Omit it for a card that asks for no report.' },
       parentId: { type: 'string', description: 'Parent task id, making this a subtask. Omit for a root task.' },
       workspaceId: { type: 'string', description: 'Workspace id the execution must run in; omit to inherit the workspace this session is in (root task) or the parent value (subtask).' },
       mode: { type: 'string', description: 'Agent preset id the execution session is composed from; omit to adopt the board new-card default, and the deployment default when none is configured.' },
@@ -959,6 +963,9 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
         ...(args.expectedResult === undefined || args.expectedResult.trim() === ''
           ? {}
           : { expectedResult: args.expectedResult }),
+        // The report request is a plain boolean: only a card that asks for a
+        // report carries it.
+        ...(args.reportResults === true ? { reportResults: true } : {}),
         ...(args.parentId === undefined || args.parentId === '' ? {} : { parentId: args.parentId }),
         ...(args.workspaceId === undefined || args.workspaceId === '' ? {} : { workspaceId: args.workspaceId }),
         ...(args.mode === undefined || args.mode === '' ? {} : { mode: args.mode }),
@@ -1003,7 +1010,7 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       'Edit a task board card: title, description, prompt, expected result, labels, the label inheritance mode, and the execution targets (workspace, agent preset, permission, model, reasoning effort, session reuse).',
       'Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels.',
       'A card id this board does not know is refused by name. Edit a card that lives on another board with that board\'s own tools, not here.',
-      'Title, description, prompt and expected result freeze once the task has started executing; the execution targets stay editable because they only affect future runs.',
+      'Title, description, prompt, expected result and the report request freeze once the task has started executing; the execution targets stay editable because they only affect future runs.',
       'Changing the pinned permission re-arms the permission confirmation gate.',
     ].join(' '),
     parameters: {
@@ -1012,6 +1019,7 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       description: { type: 'string', description: 'New description.' },
       prompt: { type: 'string', description: 'New execution prompt.' },
       expectedResult: { type: 'string', description: 'New expected result: what a correct outcome of the card looks like. The run reads it as its own yardstick; an empty string clears it.' },
+      reportResults: { type: 'boolean', description: 'Whether the run of this card is asked to write down what it produced. False takes the request back.' },
       workspaceId: { type: 'string', description: 'New workspace id; an empty string clears it.' },
       mode: { type: 'string', description: 'New agent preset id; an empty string clears it.' },
       // `enum` with a clearing value would advertise the empty string as a
@@ -1061,6 +1069,7 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       // An empty expectation clears the field: the card then hands the run no
       // yardstick at all.
       if (has(args, 'expectedResult') && typeof args.expectedResult === 'string') patch.expectedResult = args.expectedResult
+      if (has(args, 'reportResults') && typeof args.reportResults === 'boolean') patch.reportResults = args.reportResults
       if (has(args, 'workspaceId') && typeof args.workspaceId === 'string') patch.workspaceId = args.workspaceId
       if (has(args, 'mode') && typeof args.mode === 'string') patch.mode = args.mode
       if (has(args, 'model') && typeof args.model === 'string') patch.model = args.model

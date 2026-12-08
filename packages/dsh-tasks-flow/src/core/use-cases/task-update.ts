@@ -18,7 +18,7 @@ import type { TaskHandoverInput } from '../handover.ts'
  * Editable fields on a task (the update patch surface). `freeze` replaces the
  * continuation-card snapshot (restamping frozenAt); an explicit null clears it.
  */
-export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
+export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'reportResults' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
   freeze?: FreezeSnapshot & { redacted?: boolean } | null
   /** Replaces the handover bundle (restamping bundledAt); an explicit null clears it. */
   handover?: TaskHandoverInput | null
@@ -69,7 +69,13 @@ export const TASK_CONTENT_FIELDS = ['title', 'description', 'prompt'] as const
  * (never under an open execution, never on an archived card).
  */
 export const TASK_EXPECTED_RESULT_FIELD = 'expectedResult' as const
-export const TASK_FROZEN_FIELDS = [...TASK_CONTENT_FIELDS, TASK_EXPECTED_RESULT_FIELD, 'attachments'] as const
+/**
+ * The report opt-in is card content as well: it says what the card asks its
+ * execution to write down, so it is edited under the same gate as the prompt
+ * (never under an open execution, never on an archived card).
+ */
+export const TASK_REPORT_RESULTS_FIELD = 'reportResults' as const
+export const TASK_FROZEN_FIELDS = [...TASK_CONTENT_FIELDS, TASK_EXPECTED_RESULT_FIELD, TASK_REPORT_RESULTS_FIELD, 'attachments'] as const
 
 /** Whether an update patch touches any task-content field. */
 export function hasContentPatch(patch: TaskUpdatePatch): boolean {
@@ -149,6 +155,13 @@ export function applyUpdateTask(
       const value = patch.expectedResult
       const trimmed = value === undefined ? undefined : value.trim()
       next.expectedResult = value === undefined ? task.expectedResult : trimmed === '' ? undefined : trimmed
+    }
+    // The report opt-in follows the boolean convention of the other flags:
+    // an absent key leaves the current value alone, an explicit undefined
+    // keeps it as well, and a real boolean turns the report request on or off.
+    if ('reportResults' in patch) {
+      const value = patch.reportResults
+      next.reportResults = value === undefined ? task.reportResults : value === true
     }
     // null (or a vanished key value) clears the snapshot; a present object
     // replaces it with a fresh frozenAt stamp.

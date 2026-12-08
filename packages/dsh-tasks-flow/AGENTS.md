@@ -4,7 +4,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## Host 账本、执行与调度
 
-- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 10, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9 文档在 Host 启动时逐字段无损迁移为 v10 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
+- 权威账本固定为 `$DSH_HOME/tasks-flow/ledger-v2.json`（文件名为历史沿用），当前 schema 为 `{ schemaVersion: 11, revision, tasks, scheduler }`；旧 v2/v3/v4/v5/v6/v7/v8/v9/v10 文档在 Host 启动时逐字段无损迁移为 v11 写回（v4 为 `ScheduleRule.timeZone` 盖章 Host 时区，v5 曾引入现已移除的执行验收块，v6 加调度计划类型与次数预算，v7 加卡片附件元数据，v8 加卡片预期结果 `expectedResult`，v9 加标签继承模式 `tagInheritance`，v10 加卡片运行结果 `runResults`，v11 加卡片报告要求 `reportResults`），迁移失败必须明确报错且保留原文件（不静默清零）；旧行残留的 `goalRun`、`skipVerification`、`verification` 字段在加载时直接忽略并丢弃，绝不拒行、不写新值、也不升级 schema；写入必须保持临时文件加原子 rename、损坏文件隔离和 revision 单调递增。
 - 卡片的**预期结果**（`TaskRecord.expectedResult`，可选文本）是写给人看、跑给模型用的评判标准：建卡的人写下「怎样才算做对」，Host 把它作为一段英文 Prompt 交给运行中的模型（`src/host-runner.ts` 的 `expectedResultPromptSection`），模型据此检查自己的工作并核对任务的全部要求。该字段属于卡片内容（`TASK_FROZEN_FIELDS`），因此与 Prompt 共用归档/运行中的编辑门；更新时空白文本**清除**它、`undefined` 保留原值；卡片没有该字段时 Prompt 与此前逐字节相同。
 - 浏览器文档 `dsh.tasksFlow.v1` 只用于一次性导入且必须保留；导入 marker（`dsh.tasksFlow.v2.hostImported`）只能在 Host 确认后写。别的看板的浏览器键属于那块看板：既不读也不写，一个 origin 只有一个 localStorage 命名空间，共用键会让两块看板互相覆盖任务并互相导入卡片。所有生产变更走 `protocol.ts` 的严格同源 action 协议，UI 不得先写未确认状态。
 - 手动与 cron 统一走 `HostExecutionRunner`。钉住的 workspace、agent preset、permission 任一失效都在任务 Prompt 前 fail closed；未钉 workspace 且部署没有可解析的工作区时同样拒绝（原因写明「在卡片上选择工作区」，由浏览器半区按语言渲染），不把决定交给 `session.create` 的进程工作目录兜底，因此空 registry 的新部署需要先建/选工作区才能跑未钉住的卡片；默认每次 execution 创建独立会话，任务开启 `reuseSession` 后可复用上一次会话——复用条件由 `core/session-reuse.ts` 唯一裁定：上一执行已结算、该 session 仍在名册中且空闲（名册未知一律不复用）、且**该 session 不在工作区注册表的归档集里**（issue #2068：归档会话的回合在 `agent/pre-step` 就被宿主门禁拒掉、一个模型请求都不发，看板只会收到 `blocked`，所以必须改开新会话而不是继续那个会话；注册表面不报告归档集时按「未知」处理、保持既有复用行为，绝不当成空集），复用时重新应用钉住的 permission/model 再入队 Prompt，不重命名、不新建。归档被拒时 Host 日志写明卡片 id 与被跳过的 session id，避免「悄悄换新会话」无从诊断。名册与归档集都由这次启动自己读取（`reuseDecision`，`reuseSessionFor` 与 `reworkSessionFor` 共用），不沿用轮询缓存：空闲看板不轮询后，缓存的名册可能已经过期，归档更是随时可发生的用户动作。这条判定是 probe-then-act：归档集读在模型目录、preset 断言、`/permission`、`selectModel` 之前，若用户恰好在这段窗口里归档，Prompt 仍可能进归档会话，宿主门禁会以 `blocked` 结束该回合——这是残留竞态，不在本规则能消除的范围内。命令派发（`/permission`）在目标会话尚未进入内存 `ctx.agents` 时经 `sessionController.resolveAgent` 按需唤醒持久化冷会话（issue #1861），与紧随其后的 `session/selectModel`、`session/prompt` 激活策略一致。
@@ -74,6 +74,18 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 该段只在看板**存得住报告**时加入：runner 在启动时读运行期面 `TasksFlowRuntimeFaces.reportTool`（其值来自 `src/index.ts` 里的工具注册状态），因此不提供工具注册表的部署保持 Prompt 逐字节不变，也绝不要求一份存不下的报告。
 - **措辞归操作者所有**：这一段是配置文档里的一份模板，默认值是看板自带的措辞（`DEFAULT_WORK_REPORT_INSTRUCTION`）。设置卡的插件卡与看板配置窗口（同一份文档的两个视图）里有一个「工作报告指令」专题，其中的文本框**预填当前在用的指令**并允许就地编辑；写空 = 用回看板自带的措辞（unset，而不是存一条空字符串）。模板用 `%CARD_ID%` 指名卡片的位置（故意不带花括号：文案字典会插值 `{name}`，那种形状会在走向读者的路上被吃掉），看板在拼装 Prompt 时填入卡片 id 并做分隔符中和。配置键 `workReportInstruction` 是 volatile 且实时读取：改动到达此后开始的运行，已经在跑的那些仍带着它们开工时的措辞。
 
+## 卡片报告要求（reportResults）
+
+- 卡片的**报告要求**（`TaskRecord.reportResults`，可选布尔）是这张卡对**自己的这次运行**说的话：它要不要写下这次运行的结果。三态：`true` 要求报告，`false` 明确不要，字段缺席什么都不要求。
+- 这段要求是**卡片内容**：它在 `TASK_FROZEN_FIELDS` 内，与标题/描述/Prompt 共用归档/运行中的编辑门；patch 里 `undefined` 保留原值，显式 `false` 撤回要求。
+- Prompt 里的落点是 `src/host-runner.ts` 的 `reportResultsPromptSection`：只在 `reportResults === true` 时出现，位置在**预期结果段之后、启动上下文之前**（卡片正文 → 预期结果 → 报告要求 → 运行上下文）。段落点名 `tasks_flow_report`、报告落在哪张卡片（卡片 id）、以及报告带的四件事（summary / steps / files / commits）。
+- **要求只是要求，不是闸门**：卡片自己的 Prompt 里写了「不要报告」时以卡片为准，段落明说这一点。因此 Host 绝不因为这张卡没写报告就判它失败。
+- 卡片没有该字段时，Prompt 与此前**逐字节相同**；`reportResults === false` 时同样不出现任何段落。
+- 派发段（列出未完成子卡的那一段）在**有**开了报告要求的子卡时，额外点名该子卡要用 `tasks_flow_report` 写下结果；一个都没有时该段与此前逐字节相同。
+- 表单（`src/client/board/TaskForm.tsx` 与新建/编辑弹窗）在描述与 Prompt 旁边给出这个开关：新建默认「是」，编辑只在操作者改动过时才把这个值放进 patch。
+- 账本 schema 因此升到 **v11**（v10 只加运行结果，v11 只加报告要求），旧文档经既有迁移路径无损升级：没有该字段的卡片迁移后依旧没有该字段。
+- 契约全文见[卡片报告要求决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-report-request.md)。
+
 ## 卡片附件（issue #1979）
 
 - 字节存放在**看板自己的存储**里（`src/host/attachment-store.ts`）：根目录 `$DSH_HOME/tasks-flow/attachments`，图片在 `images/<sha[0:2]>/<sha>`，文件在 `files/<sha[0:2]>/<sha>/<leaf>`。部署的官方附件存储（`ctx.get('attachments')`）**只被读取它的图片策略**，绝不接收看板的字节——两块看板的文件不得共用一个桶，一块看板的卡片不得指向另一块看板的对象。
@@ -98,7 +110,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 - 执行一张卡片只开它自己一个会话：父卡执行不为任何子任务创建 execution，子卡也不进入运行列，这次运行开出的 run group 恒为单成员。直接点某张子卡执行时它自己就是这次的 root，照旧单独开一个会话——即使它有父卡、自己也有子任务，也不展开。
 - root 存在未完成后代时（任一后代不在「完成」列且未归档，口径唯一来源是 `src/core/subtask.ts` 的 `hasOutstandingDescendants` / `outstandingDescendants`），这次执行在启动时强制改用 `TASKS_FLOW_PRESET_ID`（`tasks-flow-dispatcher`，**本看板自己的派发预设**，id、提示词与组合行全部由本包的 `src/dispatcher-preset.ts` 声明，host 半区经 `ctx.agentPresets.register` 向宿主注册表提交）：这是执行时的覆盖，绝不写进卡片的 `mode`。强制生效时跳过 session 复用、新开会话。部署没有注册该预设时 fail closed：卡片进失败列，原因写明缺少 `tasks-flow-dispatcher` 预设，**绝不回落到别的看板的同名/同用预设**；声明了但挂载失败时同样 fail closed（原因写明预设不可用及挂载诊断）。部署运行 legacy Agent Teams 那一代时同样 fail closed（指纹是 `LEGACY_AGENT_TEAMS_TOOL`，即 `spawn_teammate` 这个工具）：那一代的会话不可编排，而定时 / 无人值守执行没有人可回复，因此启动在任何会话存在之前就被拒绝，卡片上写明 `LEGACY_AGENT_TEAMS_REASON`。探测读不到工具注册表时一律按「不是 legacy」处理，强制行为与从前一致。没有未完成后代的卡不受影响，执行形态与平常一致。
 - 自己的派发预设由本包声明，不由别的包代劳：`src/dispatcher-preset.ts` 持有 preset id（`TASKS_FLOW_PRESET_ID`）、persona 前缀（看板自己的派发提示词）与组合行（persona / agent-instructions / time-context / 文件与 shell 工具 / todo / web / compaction 组 / delegation 组），`declareDispatcherPreset` 在注册表服务可用时注册、卸载时注销，注册失败只记日志不拖垮看板。组合行只写官方 `@deepseek-ai/*` 包名，注册表在宿主安装的解析基准下挂载它们，因此行解析到宿主自己的那一份。本看板的预设刻意不带 `ask_user_question`：派发可能由定时触发，没人可答，停下来提问会把卡片永远留在运行列。
-- 启动 Prompt 多一段派发指令：列出各未完成子卡的标题、任务 id 与状态，说明本次不为它们额外开会话，要求先用 `tasks_flow_get` 读子卡，再用 `subagent` 按依赖顺序派发（互不依赖的可以并发），完工前用 `tasks_flow_manage({action:'record-external-outcome'})` 一次性回填结论。
+- 启动 Prompt 多一段派发指令：列出各未完成子卡的标题、任务 id 与状态，说明本次不为它们额外开会话，要求先用 `tasks_flow_get` 读子卡，再用 `subagent` 按依赖顺序派发（互不依赖的可以并发），完工前用 `tasks_flow_manage({action:'record-external-outcome'})` 一次性回填结论。开了报告要求的子卡（`reportResults === true`）另被点名：派发它的那次运行要用 `tasks_flow_report` 写下它的结果；一个这样的子卡都没有时，该段与此前逐字节相同。
 - 结论兜底：root 自身执行终结时，对本次运行仍未回填、且属于 root 未完成后代的卡片，Host 写一条 external 记录（`initiatedBy` 前缀 `parent-run:`，说明该卡未单独开会话执行、结论继承自父卡运行）。同一张卡已有本 run group 的 execution、仍有未结算执行、或已有更晚的终态记录时跳过，因此幂等；`cancelled` 的父判定不写。
 - 为什么这样定：子任务之间有串行依赖，Host 侧并发开会话只能把依赖顺序变成运气；Agent Team 的 teammate 同样是一次性全派生，解决不了串行，还在看板上多压一层语义。因此该模式整体退役：协议的 create/patch 团队字段、快照里的团队可用性标志、agent 工具的团队运行参数、团队 provider 配置项与 Host 侧 `spawnTeammate` 调度面全部移除；`TaskRecord.teamRun` 只为读历史保留，不迁移、不写新值。
 - 历史账本里已有的 team run group 仍要能收口：启动恢复与每次会话轮询先折叠已可裁决的运行——Lead 已记录自身结果时，Team 仍挂着的成员一并按 Lead 判定结算；成员全部结算的父子链一并终结。折叠幂等，已折叠的运行不再写入，因此旧运行不会挂死。
@@ -113,7 +125,7 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 
 ## 模型可见文本的语言
 
-- host 半区写给模型的 Prompt 段落一律用英文：卡片启动上下文、派发指令、定时前言、返工包裹、交接前言、标签提示、预期结果段、附件段、来源声明包裹、工作报告段与面向模型的公告（`TASKS_FLOW_GUIDANCE`）。同一段不得存在第二种措辞。
+- host 半区写给模型的 Prompt 段落一律用英文：卡片启动上下文、派发指令、定时前言、返工包裹、交接前言、标签提示、预期结果段、报告要求段、附件段、来源声明包裹、工作报告段与面向模型的公告（`TASKS_FLOW_GUIDANCE`）。同一段不得存在第二种措辞。
 - 浏览器半区面向操作者的文案照旧走 `zh` / `en` locale 字典；host 面向用户的错误文案也照旧保留自己的措辞——两者都不是 Prompt。
 - 中文只作为触发词出现（公告里的「任务流 / 任务看板 / 定时任务」），让中文操作者仍能指到本插件。
 - 冻结块的段落标题与解析错误不在此列：前者是与存量用户内容之间的输入格式契约，后者是面向用户的文本。决策全文见[英文 Prompt 决策](../../.agents/notes/implemented/feature/2026-12-08-task-board-english-model-prompts.md)。

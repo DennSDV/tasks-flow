@@ -70,6 +70,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // What a correct outcome looks like. The Host hands this text to the running
   // model, so the run can judge its own work and check every requirement.
   const [expectedResult, setExpectedResult] = useState(initialTask?.expectedResult ?? '')
+  // Whether the run of this card is asked to write down what it produced. A
+  // new card asks for it by default; a duplicate keeps what its source card
+  // asked for.
+  const [reportResults, setReportResults] = useState(initialTask?.reportResults ?? true)
   // The four execution targets this dialog opens on, resolved by the one rule
   // the Host create path also uses (core/card-defaults.ts): what the card is
   // created from (a duplicate's source, a subtask's parent) first, the board's
@@ -332,6 +336,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       // A blank expectation is OMITTED, never sent as an empty value: a card
       // without one runs exactly as it did before the field existed.
       ...(expectedResult.trim() === '' ? {} : { expectedResult }),
+      // The report request is stored only when it is asked for: a card that
+      // does not ask for a report runs exactly as it did before the field
+      // existed.
+      ...(reportResults ? { reportResults: true } : {}),
       ...(parentTask === undefined ? {} : { parentId: parentTask.id }),
       freeze,
       handover,
@@ -572,10 +580,12 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           description={description}
           prompt={prompt}
           expectedResult={expectedResult}
+          reportResults={reportResults}
           onTitleChange={value => { setTitle(value); setError(undefined) }}
           onDescriptionChange={setDescription}
           onPromptChange={setPrompt}
           onExpectedResultChange={setExpectedResult}
+          onReportResultsChange={setReportResults}
         />
         {isDuplicate && (
           <label className={css.scheduleToggle}>

@@ -620,6 +620,13 @@ export interface TaskRecord {
    */
   expectedResult?: string
   /**
+   * Whether the run of this card is asked to write down what it produced.
+   * `true` adds a report section to the prompt; `false` states explicitly that
+   * no report is wanted; absent (the field did not exist when the card was
+   * written) keeps the prompt exactly as it was.
+   */
+  reportResults?: boolean
+  /**
    * Parent task id: present only on a subtask. The Host owns the lineage gate
    * (see `core/subtask.ts`), which refuses a cycle, an archived parent, and
    * any link that would exceed `maxSubtaskDepth` — so every chain the Host
@@ -801,6 +808,12 @@ export interface NewTaskInput {
    * "no expectation" rather than as an empty section.
    */
   expectedResult?: string
+  /**
+   * Whether the run of this card is asked to write down what it produced.
+   * Only `true` is stored: an absent or false value means the card asks for no
+   * report section, and such a card runs exactly as it did.
+   */
+  reportResults?: boolean
   /**
    * Parent task id, turning this creation into a subtask. Absent keeps a root
    * task; the create use case validates the link (existence, depth) and
@@ -985,6 +998,9 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     ...(input.expectedResult === undefined || input.expectedResult.trim() === ''
       ? {}
       : { expectedResult: input.expectedResult.trim() }),
+    // The report opt-in is a plain boolean: only an explicit true is stored,
+    // so a card without it keeps the prompt it always had.
+    ...(input.reportResults === true ? { reportResults: true } : {}),
     parentId: normalizeTargetId(input.parentId),
     status: input.status ?? 'todo',
     createdAt: now,
