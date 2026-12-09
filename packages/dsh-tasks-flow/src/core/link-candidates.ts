@@ -9,10 +9,14 @@
  * Two layers live here, and they answer different questions:
  *
  * - the POOL is the set of cards that may be linked at all: every card of the
- *   board except the card itself, the archived ones and the ones already
- *   linked. The relation is informational, so the pool is wide on purpose: two
- *   cards that implement the same functionality may sit on opposite ends of
- *   the board;
+ *   board except the card itself and the ones already linked. The relation is
+ *   informational, so the pool is wide on purpose: two cards that implement
+ *   the same functionality may sit on opposite ends of the board, and they may
+ *   sit on opposite sides of the archive too. An ARCHIVED CARD STAYS IN THE
+ *   POOL: the Host records a link that points at it (the target only lends
+ *   context), and it refuses only a link HELD by an archived card (an archived
+ *   card is read-only). The picker marks the archived candidates so that the
+ *   operator sees what it is picking;
  * - the FILTER is the operator's own narrowing of that pool: a text needle, a
  *   set of statuses and a set of card kinds. It is a *view* choice, not a
  *   rule: it hides cards from the list and it never decides whether a link may
@@ -57,9 +61,11 @@ export interface LinkCandidateFilter {
 /**
  * The cards that may be linked to the given card.
  *
- * The card itself, the archived cards and the cards the card already names
- * are left out: the first one cannot be its own neighbour, the second one is
- * gone from the board, and the third one is already linked.
+ * The card itself and the cards the card already names are left out: the
+ * first one cannot be its own neighbour, the second are already linked. The
+ * archived cards stay: a link to an archived card is still only context, the
+ * Host accepts it, and the archived twin of a card is exactly the kind of
+ * neighbour an operator looks for when the same work was recorded twice.
  *
  * @param tasks - every card the board holds.
  * @param card - the card the picked card becomes related to.
@@ -67,8 +73,7 @@ export interface LinkCandidateFilter {
  */
 export function linkCandidatePool(tasks: readonly TaskRecord[], card: TaskRecord): TaskRecord[] {
   return tasks.filter(candidate =>
-    candidate.archivedAt === undefined
-    && candidate.id !== card.id
+    candidate.id !== card.id
     && !isRelated(card, candidate.id)
   )
 }

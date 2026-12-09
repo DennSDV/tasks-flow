@@ -158,6 +158,12 @@ export function LinkRelatedModal({ controller, card, onClose, phase = 'open' }: 
                     <span className={css.pickTitle} data-related-title>{task.title}</span>
                     <span className={css.pickType}>{t(`type.${taskTypeOf(task)}` as TasksFlowKey)}</span>
                     <span className={css.statusBadge} data-status={task.status}>{t(STATUS_KEY[task.status])}</span>
+                    {/* The archived marker: an archived card stays linkable —
+                        the Host records a link that points at it — but the
+                        operator must see that the card is out of the columns. */}
+                    {task.archivedAt !== undefined && (
+                      <span className={css.pickArchived} data-related-archived>{t('link.related.archived')}</span>
+                    )}
                     <button
                       type="button"
                       className={css.ghostButton}

@@ -156,6 +156,31 @@ describe('the related-link transition', () => {
     expect(result.applied).toBe(true)
     expect(result.tasks.find(entry => entry.id === 'subject')?.relatedTaskIds).toEqual(['other'])
   })
+
+  it('operator linking to an archived card sees the link stored', () => {
+    // Given a live card and an archived twin, the same work recorded twice
+    const tasks = [card('subject'), card('other', { archivedAt: NOW })]
+
+    // When the live card is linked to the archived twin
+    const result = applySetRelated(tasks, 'subject', 'other', true, NOW)
+
+    // Then the link is stored: the archived card lends context and loses nothing
+    expect(result.applied).toBe(true)
+    expect(result.tasks.find(entry => entry.id === 'subject')?.relatedTaskIds).toEqual(['other'])
+    expect(result.tasks.find(entry => entry.id === 'other')?.relatedTaskIds).toBeUndefined()
+  })
+
+  it('operator holding a link on an archived card is refused', () => {
+    // Given an archived card and a live one
+    const tasks = [card('subject', { archivedAt: NOW }), card('other')]
+
+    // When the archived card is asked to hold a link
+    const result = applySetRelated(tasks, 'subject', 'other', true, NOW)
+
+    // Then the write is refused: an archived card is read-only
+    expect(result.applied).toBe(false)
+    expect(result.tasks).toBe(tasks)
+  })
 })
 
 describe('the related-link action on the wire', () => {

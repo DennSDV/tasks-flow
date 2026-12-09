@@ -34,9 +34,10 @@ describe('the pool of linkable cards', () => {
     // When the pool is read
     const pool = linkCandidatePool(tasks, subject)
 
-    // Then only the card that may be linked is in it: not the card itself, not
-    // the archived one and not the one already linked
-    expect(pool.map(entry => entry.id)).toEqual(['free'])
+    // Then the card itself and the one already named are out, and the archived
+    // card stays in: a link that points at an archived card is still only
+    // context, and the Host records it
+    expect(pool.map(entry => entry.id)).toEqual(['archived', 'free'])
   })
 
   it('operator opening the picker sees a feature among the cards that may be linked', () => {

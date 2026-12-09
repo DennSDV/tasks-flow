@@ -353,6 +353,7 @@ export const ru: Record<string, string> = {
   'link.related.empty': 'Нет карточек для связи',
   'link.related.hint': 'Связь информационная: связанная карточка даёт только контекст — её не запускают, её состояние не меняют и ею не управляют.',
   'link.related.title': 'Связать существующую карточку',
+  'link.related.archived': 'В архиве',
   'new.agentPreset': 'Пресет агента',
   'new.aiParse': 'Разобрать с ИИ',
   'new.aiParseCancel': 'Отменить разбор',

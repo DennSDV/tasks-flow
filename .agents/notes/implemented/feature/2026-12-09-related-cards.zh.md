@@ -16,11 +16,11 @@ Status: implemented
 
 **规则住在一个不依赖框架的模块里。** `src/core/related.ts` 拥有它们：`normalizeRelatedTaskIds` 修好一个已存的列表（坏的一条自己丢掉，修好之后什么都不剩的列表清空该字段），`relatedIdsOf` 与 `relatedCardsOf` 读它，`canLinkRelated` 拒绝指向自己的关联，`isRelated` 回答「是不是已经关联」。这个模块除了记录类型什么都不引入，于是每一条规则都能单独被单元测试，浏览器与 Host 问的是同一批判定。
 
-**Host 拥有这次迁移。** 动作 `set-related`（`src/protocol.ts`：`taskId`、`relatedTaskId`、`linked`）与其它动作走同一道线路闸门（`src/host-service.ts` 里的 `ACTION_KINDS`），而账本（`src/host-ledger.ts`）是唯一的写入方：它拒绝不存在的卡片、归档的卡片、指向自己的关联，以及指向不在看板上的卡片，其余情况才记录这条关联。浏览器（`BoardController.setRelated`）只发送动作、点亮控件，它从不裁决。加载时，`repairRelatedLinks` 丢掉目标行已消失的关联，以及卡片指向自己的关联：一条悬空的关联是噪声而不是损坏，于是卡片丢掉的是关联，不是这一行。
+**Host 拥有这次迁移。** 动作 `set-related`（`src/protocol.ts`：`taskId`、`relatedTaskId`、`linked`）与其它动作走同一道线路闸门（`src/host-service.ts` 里的 `ACTION_KINDS`），而账本（`src/host-ledger.ts`）是唯一的写入方：它拒绝由不存在或已归档的卡片持有的关联、指向自己的关联，以及指向不在看板上的卡片的关联，其余情况才记录这条关联。指向一张已归档卡片的关联会被照常记录：归档卡片仍然承载上下文，只读规则约束的是持有清单的那张卡片，而不是清单指向的那张。浏览器（`BoardController.setRelated`）只发送动作、点亮控件，它从不裁决。加载时，`repairRelatedLinks` 丢掉目标行已消失的关联，以及卡片指向自己的关联：一条悬空的关联是噪声而不是损坏，于是卡片丢掉的是关联，不是这一行。
 
 **模型被告知这条关联是什么意思。** 启动上下文（`src/core/launch-context.ts`）把关联卡片收进一个属于它们自己的列表（`related`），这一节在新令牌 `%RELATED_CARDS%` 下把它们列出来，行文是「关联卡片（仅作上下文：能帮上忙就读，但永远不要运行它们，永远不要改变它们的状态，永远不要管理它们）」。操作者可以改写这份措辞——令牌是模板的一部分——但默认措辞直白地说清这条关系承载上下文而不承载权力。浏览器文案里是同一句话（`zh`、`en`、`ru` 中的 `detail.related.note`、`link.related.hint`），于是操作者读到的规则与模型读到的是同一条。
 
-**选择器故意开得很宽。** `LinkRelatedModal` 提供看板上其它任何一张卡片：这条关系既不按类型收窄，也不按树里的位置收窄，因为实现同样功能的两张卡片可能散落在看板的两端。它排除卡片自己、归档的卡片，以及已经关联上的卡片。
+**选择器故意开得很宽。** `LinkRelatedModal` 提供看板上其它任何一张卡片：这条关系既不按类型收窄，也不按树里的位置收窄，因为实现同样功能的两张卡片可能散落在看板的两端，也可能分处归档的两侧。它排除卡片自己以及已经关联上的卡片。归档的卡片留在清单里，并在这一行上标出「已归档」：同一份工作被记录了两次、其中一份又被归档时，操作者要找的正是那个归档的孪生。
 
 **选择器按操作者要的来收窄清单，而 Feature 默认不勾选。** 选择器带一行按包含关系搜索的字符串、一个状态筛选和一个类型筛选（`src/core/link-candidates.ts`：`linkCandidatePool` 持有「什么可以被关联」的规则，`matchesLinkQuery` 与 `filterLinkCandidates` 负责收窄）。这些筛选是清单的视图，而不是关于这条关系的规则：被筛掉的卡片依然可以被关联，Host 仍然会重新检查这个动作。类型筛选打开时勾着任务与缺陷，不勾 Feature，于是清单先打开在叶子会被关联的那两种类型上；当链接指向的正是 Feature 时，操作者自己去勾上 Feature 类型。没有自己类型的卡片按它所在位置隐含的类型算：有父卡片的卡片是任务，没有父卡片的根卡片是 Feature。
 
@@ -44,14 +44,14 @@ Status: implemented
 - 卡片的运行会在那行「仅作上下文」之下看到关联卡片；操作者可以改写措辞，而令牌 `%RELATED_CARDS%` 承载这个列表。
 - 账本 schema 升到 v15（v14 只加了分支隔离记录，v15 只加了关联卡片列表）；更老的文档无损迁移。
 - 文案在 `zh`、`en`、`ru` 三种语言里各多了十一个 locale 键，启动指令的提示里也提到了新令牌。
-- 选择器带上一行按包含关系搜索的字符串、一个状态筛选和一个类型筛选；类型筛选打开时勾着任务与缺陷，不勾 Feature，于是文案在 `zh`、`en`、`ru` 三种语言里各多了四个键。
+选择器带上一行按包含关系搜索的字符串、一个状态筛选和一个类型筛选；类型筛选打开时勾着任务与缺陷，不勾 Feature，归档的候选留在清单里并带着标记，于是文案在 `zh`、`en`、`ru` 三种语言里各多了五个键。
 
 ## 验证
 
-- `packages/dsh-tasks-flow/tests/related-cards.spec.ts` 钉住规则：坏掉的列表逐条修复，卡片不能与自己关联，关联不改变被关联卡片上的任何东西，不存在的卡片与指向看板外卡片的关联都被拒绝，而线路闸门只在有方向与目标时才接受这个动作。
+- `packages/dsh-tasks-flow/tests/related-cards.spec.ts` 钉住规则：坏掉的列表逐条修复，卡片不能与自己关联，关联不改变被关联卡片上的任何东西，不存在的卡片与指向看板外卡片的关联都被拒绝，指向归档卡片的关联被记录、而由归档卡片持有的关联被拒绝，而线路闸门只在有方向与目标时才接受这个动作。
 - `packages/dsh-tasks-flow/tests/related-cards-view.spec.tsx` 钉住表面：Task 卡片与 Bug 卡片带着关联区块而没有子任务区块，区块声明这条关联只承载信息，关联卡片带列名列出来，解除关联请求的正是那一对，而选择器提供其它任何一张已勾选类型的卡片、跳过已经关联上的那张，并通过 controller 记录这次关联。
-- `packages/dsh-tasks-flow/tests/link-candidates.spec.ts` 钉住选择器自己那批筛选的规则：候选池排除卡片自己、归档的卡片与已经关联上的卡片，字符串在标题、描述与标签名里按包含关系命中，状态与类型筛选各自收窄清单，而类型筛选的默认不勾 Feature。
-- `packages/dsh-tasks-flow/tests/related-card-filters-view.spec.tsx` 钉住操作者看到的筛选：搜索行与两行筛选都在，Feature 在它的类型被勾上之前不进清单，搜索藏起不携带该词的卡片，关掉一个状态藏起那一列的卡片，而空结果说的是「没有符合筛选条件的卡片」。
+- `packages/dsh-tasks-flow/tests/link-candidates.spec.ts` 钉住选择器自己那批筛选的规则：候选池排除卡片自己与已经关联上的卡片、而归档的卡片留在池中，字符串在标题、描述与标签名里按包含关系命中，状态与类型筛选各自收窄清单，而类型筛选的默认不勾 Feature。
+- `packages/dsh-tasks-flow/tests/related-card-filters-view.spec.tsx` 钉住操作者看到的筛选：搜索行与两行筛选都在，Feature 在它的类型被勾上之前不进清单，搜索藏起不携带该词的卡片，关掉一个状态藏起那一列的卡片，空结果说的是「没有符合筛选条件的卡片」，而搜索能找到归档的孪生、并把那一行标成已归档。
 - `packages/dsh-tasks-flow/tests/host-ledger.spec.ts` 钉住权威方：关联存在持有它的那张卡片上，被关联的卡片保留自己的状态与自己在看板上的位置，指向不在场的卡片的关联被拒绝，而一份关联指向已消失卡片的文档保留卡片、丢掉关联。
 - `packages/dsh-tasks-flow/tests/launch-context.spec.ts` 钉住模型的表面：关联卡片被收进属于它们自己的列表，看板已不再持有的关联卡片不被提及，这一节说明这条关系只是上下文。
 - `packages/dsh-tasks-flow/tests/subtask-view.spec.tsx` 与 `tests/task-kind-view.spec.tsx` 钉住已经消失的那块表面：叶子卡片完全没有子任务区块。

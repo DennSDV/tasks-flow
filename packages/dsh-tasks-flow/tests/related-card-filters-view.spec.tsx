@@ -191,4 +191,19 @@ describe('the filters of the related-card picker', () => {
     expect(listedTitles(container)).toEqual([])
     expect(container.textContent).toContain(t('link.related.noMatch'))
   })
+
+  it('operator searching for an archived twin finds it, marked as archived', () => {
+    // Given a live task and its archived twin, the same work recorded twice
+    const leaf = task('leaf', { type: 'task' })
+    const twin = task('twin card', { type: 'task', title: 'Skill choice', archivedAt: NOW })
+    const { controller } = fakeController([leaf, twin])
+
+    // When the operator opens the picker and searches for the word only the twin carries
+    const container = render(<LinkRelatedModal controller={controller} card={leaf} onClose={() => {}} />)
+    search(container, 'skill')
+
+    // Then the archived twin is listed and the row says it is archived
+    expect(listedTitles(container)).toEqual(['Skill choice'])
+    expect(container.querySelector('[data-related-archived]')?.textContent).toBe(t('link.related.archived'))
+  })
 })
