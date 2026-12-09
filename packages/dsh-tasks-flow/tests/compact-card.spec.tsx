@@ -86,31 +86,49 @@ describe('Given a card description', () => {
   it('user hovering a card with a short description sees it in the hint', () => {
     // Given a card with a Markdown description.
     const task: TaskRecord = { ...baseTask, id: 'short', description: 'Fix the `login` form' }
-    // When the card renders.
+    // When the card renders and the pointer enters it.
     const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
-    // Then the hint carries the description as plain text.
-    expect(card.title).toContain('Fix the login form')
+    act(() => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    // Then the hint bubble carries the description as plain text.
+    const hint = document.querySelector('[role="tooltip"]')
+    expect(hint?.textContent).toBe('Fix the login form')
   })
   it('user hovering a card with a long description sees the hint cut with an ellipsis', () => {
     // Given a card whose description is far longer than the hint budget.
     const long = Array.from({ length: 100 }, (_, i) => `word ${i + 1}`).join(' ')
     const task: TaskRecord = { ...baseTask, id: 'long', description: long }
-    // When the card renders.
+    // When the card renders and the pointer enters it.
     const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
+    act(() => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
     // Then the hint previews the description, cuts it with an ellipsis, and hides the tail.
-    expect(card.title).toContain(`${long.slice(0, 300)}…`)
-    expect(card.title).not.toContain(long.slice(300, 400))
+    const hint = document.querySelector('[role="tooltip"]')?.textContent ?? ''
+    expect(hint).toBe(`${long.slice(0, 300)}…`)
+    expect(hint).not.toContain(long.slice(300, 400))
   })
-  it('user hovering a card without a description sees the previous hint', () => {
+  it('user hovering a card without a description sees no hint bubble', () => {
     // Given a card with an empty description.
     const task: TaskRecord = { ...baseTask, id: 'empty' }
-    // When the card renders.
+    // When the card renders and the pointer enters it.
     const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
-    // Then the hint keeps its old lines and no empty line appears.
+    act(() => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    // Then no bubble opens, and the native tooltip keeps no empty line.
     expect(card.title).not.toContain('\n\n')
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  })
+  it('user moving the pointer away from a card sees the hint close', () => {
+    // Given a card with a description.
+    const task: TaskRecord = { ...baseTask, id: 'leave', description: 'Fix the login form' }
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
+    const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
+    // When the pointer enters and then leaves the card.
+    act(() => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the login form')
+    act(() => { card.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, clientX: 40, clientY: 60 })) })
+    // Then the bubble is gone.
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
   })
 })
 

@@ -16,7 +16,7 @@
  * card on the board. The per-card callbacks are built with a stable task
  * reference by the board, so the memo boundary is effective.
  */
-import { memo, useMemo, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
@@ -24,6 +24,7 @@ import { taskTypeOf } from '../../core/task-type.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { cardOutcome, cardNumberTitle, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
+import { CardHint, cardAnchorOf, descriptionHintText, type CardHintState } from './card-hint.tsx'
 import { CardNumber } from './CardNumber.tsx'
 import { dropEdgeOf, type DropEdge } from './column-order.ts'
 import { IconClock, IconSession } from './icons.tsx'
@@ -71,21 +72,6 @@ export function formatTime(ms: number, timeZone?: string): string {
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)}h`
   if (timeZone !== undefined) return formatHostTimestamp(ms, timeZone)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
-/** The longest description the card's hover hint shows. */
-const DESCRIPTION_HINT_MAX_CHARS = 300
-
-/**
- * The description for the card's hover hint: plain text, so Markdown markup
- * never reaches the tooltip, and cut with an ellipsis when it would run past
- * the hint's length — the full description stays in the detail view.
- * @param description - the task description (Markdown).
- * @returns the text the hint shows, or an empty string when there is none.
- */
-function descriptionHint(description: string): string {
-  const text = markdownToPlainText(description)
-  return text.length > DESCRIPTION_HINT_MAX_CHARS ? `${text.slice(0, DESCRIPTION_HINT_MAX_CHARS)}…` : text
 }
 
 /** Cached YYYY-MM-DD formatters, keyed by time zone ('' = the browser's own). */
@@ -173,10 +159,17 @@ function TaskCardInner({
   // decision (it knows which cards share this card's list), so the card only
   // paints the answer it is given.
   const [dropEdge, setDropEdge] = useState<DropEdge | undefined>(undefined)
+  // The hover hint: the card's own bubble, opened while the pointer is on the
+  // card.
+  const [hint, setHint] = useState<CardHintState | undefined>(undefined)
+  const articleRef = useRef<HTMLElement | null>(null)
   const runs = task.executions.length
   const summary = useMemo(() => markdownToPlainText(task.title) || task.title, [task.title])
   const title = useMemo(() => splitTitleKind(summary), [summary])
   const excerpt = useMemo(() => (compact ? '' : markdownExcerpt(task.description)), [task.description, compact])
+  // The hint previews the description as plain text, cut with an ellipsis;
+  // the detail view holds the whole text.
+  const hintText = useMemo(() => descriptionHintText(task.description), [task.description])
   const archived = task.archivedAt !== undefined
   // The lock is an open execution, not the column: a card parked in 'running'
   // by hand stays draggable, and an executing card never is.
@@ -202,13 +195,13 @@ function TaskCardInner({
     tagNames.length > 0 ? t('card.tagsLabel', { tags: tagNames.join(', ') }) : '',
   ].filter(Boolean).join(' · ')
   // The tooltip names what the clamped surface cannot show — the full title and
-  // the absolute instant — and previews the description: the card line clamps
-  // it, and the detail view holds the whole text.
+  // the absolute instant. The description travels in the hover bubble instead
+  // (see `hintText`): a native title paints one block of text, so a long
+  // description would swallow the lines above it.
   const tooltip = [
     cardNumberTitle(task, summary),
     t(timeline.key, { time: formatHostTimestamp(timeline.at, timeZone) }),
     outcome.declared ? t('card.declaredHint') : '',
-    descriptionHint(task.description),
   ].filter(Boolean).join('\n')
 
   // The status rail is one reserved row in every state: a label while a run is
@@ -312,8 +305,23 @@ function TaskCardInner({
     event.stopPropagation()
   }
 
+  /**
+   * The pointer entered the card: the hint opens under it. A card without a
+   * description has nothing to preview, so it keeps the native tooltip alone.
+   */
+  const openHint = (): void => {
+    if (hintText === '') return
+    const node = articleRef.current
+    if (node === null) return
+    setHint({ anchor: cardAnchorOf(node), text: hintText })
+  }
+
+  /** The pointer left the card, or the card lost the focus: the hint closes. */
+  const closeHint = (): void => { setHint(undefined) }
+
   return (
     <article
+      ref={articleRef}
       className={css.card}
       data-status={archived ? 'archived' : task.status}
       data-tone={outcome.tone}
@@ -334,6 +342,10 @@ function TaskCardInner({
       onDragOver={onDragOverCard === undefined ? undefined : handleDragOver}
       onDragLeave={onDragOverCard === undefined ? undefined : handleDragLeave}
       onDrop={onDropCard === undefined ? undefined : handleDrop}
+      onMouseEnter={openHint}
+      onMouseLeave={closeHint}
+      onFocus={openHint}
+      onBlur={closeHint}
       title={tooltip}
       onClick={(event) => {
         // A quick action (session, provider link) handles its own click.
@@ -342,6 +354,7 @@ function TaskCardInner({
         onClick()
       }}
     >
+      <CardHint hint={hint} />
       <button type="button" className={css.cardOpen} data-dsh-part="card-open" aria-label={ariaLabel} />
       <span className={css.cardTitleRow}>
         {kindBadge}

@@ -494,6 +494,35 @@
   -webkit-box-orient: vertical;
 }
 
+/* The card's hover hint: the task description in a bubble that rides on the
+   document body, because the board's columns scroll and clip their own
+   content. It is a real element rather than the native `title`: the desktop
+   client does not paint native titles, so a title-only hint stays invisible
+   there. The bubble takes no pointer events, so it never steals the click
+   that opens the card. */
+.cardHint {
+  position: fixed;
+  z-index: 1400;
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  max-height: 240px;
+  overflow: hidden;
+  padding: 10px 12px;
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  box-shadow: var(--dsw-shadow-lv3);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  pointer-events: none;
+}
+
 /* The meta line holds values that all have to stay readable — the stamp, the
    label/schedule/roll-up chips — so it wraps instead of squeezing the stamp
    down to an unreadable stub on a narrow column, and the stamp keeps its full
