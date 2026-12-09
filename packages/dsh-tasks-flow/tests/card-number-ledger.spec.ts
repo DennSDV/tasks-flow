@@ -185,6 +185,107 @@ describe('the number of an imported card', () => {
   })
 })
 
+describe('the uniqueness constraint of the stored document', () => {
+  it('operator loading a document that states one number twice gets the clash repaired', () => {
+    // Given a document whose two cards of one project carry the same number
+    const root = tempRoot()
+    writeLedger(root, TASKS_FLOW_SCHEMA_VERSION, [
+      row({ id: 'a', title: 'First', workspaceId: 'ws-1', number: 13 }),
+      row({ id: 'b', title: 'Second', workspaceId: 'ws-1', number: 13 }),
+    ])
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the first card keeps the number and the second one is numbered again
+    const cards = ledger.state().tasks
+    expect(cards.find(task => task.id === 'a')?.number).toBe(13)
+    expect(cards.find(task => task.id === 'b')?.number).toBe(14)
+    expect(cards.map(task => task.number)).toEqual([13, 14])
+    // And the stored document obeys the constraint from now on
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8')) as { tasks: { id: string; number: number }[] }
+    expect(onDisk.tasks.map(task => [task.id, task.number])).toEqual([['a', 13], ['b', 14]])
+    ledger.dispose()
+  })
+
+  it('operator loading a clashing document keeps the links between the cards', () => {
+    // Given a document whose second card hangs under the first and both carry
+    // the same number
+    const root = tempRoot()
+    writeLedger(root, TASKS_FLOW_SCHEMA_VERSION, [
+      row({ id: 'a', title: 'Feature', workspaceId: 'ws-1', number: 13 }),
+      row({ id: 'b', title: 'Task', workspaceId: 'ws-1', number: 13, parentId: 'a', relatedTaskIds: ['a'] }),
+    ])
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the child still hangs under its parent and the link still names it
+    const child = ledger.state().tasks.find(task => task.id === 'b')
+    expect(child?.parentId).toBe('a')
+    expect(child?.relatedTaskIds).toEqual(['a'])
+    // And only the number moved
+    expect(child?.number).toBe(14)
+    expect(ledger.state().tasks.find(task => task.id === 'a')?.number).toBe(13)
+    ledger.dispose()
+  })
+
+  it('operator moving a card into a project that uses its number never stores two cards under one number', () => {
+    // Given two projects that each hold a card numbered one
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
+    ledger.applyRequest('create-b', { kind: 'create', id: 'b', input: { title: 'B', description: '', prompt: '', type: 'feature', workspaceId: 'ws-2' } })
+
+    // When the first card is moved into the second project
+    ledger.applyRequest('move-a', { kind: 'update', taskId: 'a', patch: { workspaceId: 'ws-2' } })
+
+    // Then the moved card is numbered again in its new project and the card that
+    // already lived there keeps the number it shows
+    const cards = ledger.state().tasks
+    expect(cards.find(task => task.id === 'a')?.number).toBe(2)
+    expect(cards.find(task => task.id === 'b')?.number).toBe(1)
+    // And the stored document carries no clash
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8')) as { tasks: { id: string; number: number }[] }
+    expect(onDisk.tasks.map(task => [task.id, task.number])).toEqual([['a', 2], ['b', 1]])
+    ledger.dispose()
+  })
+
+  it('operator creating two cards gets two different numbers', () => {
+    // Given an empty ledger
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // When two cards of one project are created back to back
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
+    ledger.applyRequest('create-b', { kind: 'create', id: 'b', input: { title: 'B', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
+
+    // Then each of them carries its own number
+    const numbers = ledger.state().tasks.map(task => task.number)
+    expect(numbers).toEqual([1, 2])
+    expect(new Set(numbers).size).toBe(numbers.length)
+    ledger.dispose()
+  })
+
+  it('operator creating a card after a move gets the number the moved card left behind', () => {
+    // Given a ledger holding one card in each of two projects
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
+    ledger.applyRequest('create-b', { kind: 'create', id: 'b', input: { title: 'B', description: '', prompt: '', type: 'feature', workspaceId: 'ws-2' } })
+
+    // When the first card moves into the second project and a third card is
+    // created in the project it left
+    ledger.applyRequest('move-a', { kind: 'update', taskId: 'a', patch: { workspaceId: 'ws-2' } })
+    ledger.applyRequest('create-c', { kind: 'create', id: 'c', input: { title: 'C', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
+
+    // Then the new card takes the free number of the project it lands in
+    expect(ledger.state().tasks.find(task => task.id === 'c')?.number).toBe(1)
+    expect(ledger.state().tasks.find(task => task.id === 'a')?.number).toBe(2)
+    ledger.dispose()
+  })
+})
+
 describe('the number on the model-facing card surface', () => {
   it('model reading one card sees the number it carries', () => {
     // Given a card with a number

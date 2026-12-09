@@ -1,5 +1,5 @@
 # Bilingual-pair consistency record (docs/i18n.md): the git blob hash of each
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with git hash-object.
-2026-12-09-card-numbering.md: bb1d733307339eadfd67757ecade7beef73eec40
-2026-12-09-card-numbering.zh.md: e72ed2e237487ce3a55e0ab28e0bb22a95cd01d3
+2026-12-09-card-numbering.md: 926d10a90a1847e71f052a7bbe22555fd0965f69
+2026-12-09-card-numbering.zh.md: 083b6184a886e3a059e64c9c020ecb20cf012e4c

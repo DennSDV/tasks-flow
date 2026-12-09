@@ -8,7 +8,7 @@
  * paints, and the back-fill a document written before numbers existed gets.
  */
 import { describe, expect, it } from 'vitest'
-import { assignMissingNumbers, cardNumberLabel, nextCardNumber, numberScopeOf } from '../src/core/card-number.ts'
+import { assignMissingNumbers, cardNumberConflicts, cardNumberLabel, freeCardNumber, hasUniqueCardNumbers, nextCardNumber, numberScopeOf } from '../src/core/card-number.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
 import { applyUpdateTask } from '../src/core/use-cases/task-update.ts'
@@ -72,6 +72,85 @@ describe('the number a new card gets', () => {
     // When the board asks for the next number of the unpinned bucket
     // Then it starts at one, because no unpinned card carries a number yet
     expect(nextCardNumber(tasks, undefined)).toBe(1)
+  })
+})
+
+describe('the number inside one project', () => {
+  it('operator sees the clash of two cards of one project that share a number', () => {
+    // Given two cards of one project carrying the same number
+    const tasks = [card('a', 'ws-1', 13), card('b', 'ws-1', 13)]
+
+    // When the board reads the document
+    const conflicts = cardNumberConflicts(tasks)
+
+    // Then the clash is named with both cards of the project
+    expect(hasUniqueCardNumbers(tasks)).toBe(false)
+    expect(conflicts).toEqual([{ scope: 'ws-1', number: 13, ids: ['a', 'b'] }])
+  })
+
+  it('operator sees the same number in two different projects', () => {
+    // Given one card of each of two projects carrying the same number
+    const tasks = [card('a', 'ws-1', 13), card('b', 'ws-2', 13)]
+
+    // When the board reads the document
+    const conflicts = cardNumberConflicts(tasks)
+
+    // Then the number is unique inside a project, not across the board
+    expect(hasUniqueCardNumbers(tasks)).toBe(true)
+    expect(conflicts).toEqual([])
+  })
+
+  it('operator moving a card into a project that uses its number gets the card numbered again', () => {
+    // Given two projects that both hold number one
+    const tasks = [card('a', 'ws-1', 1), card('b', 'ws-2', 1)]
+
+    // When the card of the first project moves into the second one
+    const edited = applyUpdateTask(tasks, 'a', { workspaceId: 'ws-2' }, NOW + 10)
+
+    // Then it carries a free number of its new project
+    expect(edited.find(task => task.id === 'a')?.number).toBe(2)
+    // And the card that already lived there keeps the number it shows
+    expect(edited.find(task => task.id === 'b')?.number).toBe(1)
+    expect(hasUniqueCardNumbers(edited)).toBe(true)
+  })
+
+  it('operator moving a card into a project that does not use its number keeps that number', () => {
+    // Given two projects whose numbers do not overlap
+    const tasks = [card('a', 'ws-1', 1), card('b', 'ws-2', 5)]
+
+    // When the card of the first project moves into the second one
+    const edited = applyUpdateTask(tasks, 'a', { workspaceId: 'ws-2' }, NOW + 10)
+
+    // Then the number it shows stays, because it is free in the new project
+    expect(edited.find(task => task.id === 'a')?.number).toBe(1)
+  })
+
+  it('operator clearing the project of a card gets it numbered in the bucket of the loose cards', () => {
+    // Given a project holding number one and a loose card holding number one
+    const tasks = [card('a', 'ws-1', 1), card('b', undefined, 1)]
+
+    // When the card of the project is cleared of its project
+    const edited = applyUpdateTask(tasks, 'a', { workspaceId: '' }, NOW + 10)
+
+    // Then it is numbered again in the bucket of the loose cards
+    expect(edited.find(task => task.id === 'a')?.number).toBe(2)
+    expect(edited.find(task => task.id === 'b')?.number).toBe(1)
+  })
+
+  it('operator reads the free number of a project', () => {
+    // Given a project holding numbers one and two
+    const tasks = [card('a', 'ws-1', 1), card('b', 'ws-1', 2)]
+
+    // When the board asks for the number a card may carry there
+    const free = freeCardNumber(tasks, 'ws-1', undefined)
+    const kept = freeCardNumber(tasks, 'ws-1', 2, 'b')
+    const taken = freeCardNumber(tasks, 'ws-1', 2)
+
+    // Then the free number is the one after the highest, a free number the
+    // card carries is kept, and a number another card holds is not handed out
+    expect(free).toBe(3)
+    expect(kept).toBe(2)
+    expect(taken).toBe(3)
   })
 })
 
@@ -164,6 +243,18 @@ describe('the number of a card that is being created', () => {
     // Then the subtask is numbered in the project of its parent
     expect(subtask.task?.number).toBe(2)
     expect(subtask.task?.workspaceId).toBe('ws-1')
+  })
+
+  it('operator creating a card with a padded project id gets it numbered in the project it lands in', () => {
+    // Given a project that already holds a numbered card
+    const first = applyCreateTask([], { title: 'a', description: '', prompt: 'p', type: 'feature', workspaceId: 'ws-1' }, NOW, 'a')
+
+    // When the operator creates a card in the same project, spelled with spaces
+    const created = applyCreateTask([...first.tasks], { title: 'b', description: '', prompt: 'p', type: 'feature', workspaceId: ' ws-1 ' }, NOW + 1, 'b')
+
+    // Then the card lands in that project and is numbered inside it
+    expect(created.task?.workspaceId).toBe('ws-1')
+    expect(created.task?.number).toBe(2)
   })
 })
 

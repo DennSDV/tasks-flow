@@ -31,7 +31,7 @@ import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type Sche
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applySetRelated } from './core/use-cases/task-related.ts'
 import { relatedCardsOf } from './core/related.ts'
-import { assignMissingNumbers } from './core/card-number.ts'
+import { assignMissingNumbers, cardNumberConflicts, hasUniqueCardNumbers } from './core/card-number.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
@@ -1316,9 +1316,20 @@ export class HostTaskLedger {
         // The imported cards carry their own inheritance mode, so the imported
         // tree is re-derived the same way a live one is: a child reads the
         // labels of the parent it was imported under.
-        this.document.tasks = assignMissingNumbers([...withoutFeatureRunPrompts(
+        const mergedTasks = [...withoutFeatureRunPrompts(
           applyTagInheritance(repairParentLinks([...merged.values()]), now),
-        )])
+        )]
+        // An imported card may claim a number another card of the same project
+        // already shows. The card the ledger numbered keeps its number; the
+        // imported one is numbered again inside its project.
+        const conflicts = cardNumberConflicts(mergedTasks)
+        if (conflicts.length > 0) {
+          const described = conflicts
+            .map(conflict => `${conflict.scope === '' ? 'the cards without a project' : `project ${conflict.scope}`} number ${conflict.number}`)
+            .join(', ')
+          this.warn(`[tasks-flow] repaired ${String(conflicts.length)} duplicated card number(s) while importing a document: ${described}`)
+        }
+        this.document.tasks = assignMissingNumbers(mergedTasks)
         this.document.scheduler.importedSources = [...sources, action.sourceId]
         this.document.scheduler.error = invalidScheduleIds.length === 0
           ? undefined
@@ -2045,7 +2056,7 @@ export class HostTaskLedger {
     // The number is back-filled last, when every other repair has settled: a
     // card written before the field existed is numbered in its project, and a
     // card that already shows a number keeps exactly that one.
-    const tasks = assignMissingNumbers([...withoutFeatureRunPrompts(applyTagInheritance(
+    const numbered = [...withoutFeatureRunPrompts(applyTagInheritance(
       stampTaskTypes(parseHostTasks(parsed.tasks as readonly unknown[], this.textLimits()).map(task => {
         // The run results are repaired on their own, like the executions: a
         // hand-edited entry loses itself and the card that carries it survives.
@@ -2057,7 +2068,19 @@ export class HostTaskLedger {
         }
       })),
       this.now(),
-    ))])
+    ))]
+    // A document that carries the same number twice inside one project is
+    // repaired here, and the operator is told which numbers were touched: the
+    // repair is silent in the data (only the `number` field moves) but not in
+    // the log, because a card that changes its number is something to look at.
+    const conflicts = cardNumberConflicts(numbered)
+    if (conflicts.length > 0) {
+      const described = conflicts
+        .map(conflict => `${conflict.scope === '' ? 'the cards without a project' : `project ${conflict.scope}`} number ${conflict.number} (${conflict.ids.join(', ')})`)
+        .join(', ')
+      this.warn(`[tasks-flow] repaired ${String(conflicts.length)} duplicated card number(s) while loading the ledger: ${described}`)
+    }
+    const tasks = assignMissingNumbers(numbered)
     const invalidScheduleIds = (parsed.tasks as unknown[]).flatMap(value => {
       if (typeof value !== 'object' || value === null) return []
       const row = value as { id?: unknown; schedule?: unknown }
@@ -2161,7 +2184,37 @@ export class HostTaskLedger {
     this.notify()
   }
 
+  /**
+   * The ledger's uniqueness constraint on the card number: inside one project
+   * no two cards may carry the same number, while two projects may both hold
+   * number 13.
+   *
+   * The constraint lives at the storage boundary rather than at the mint, so
+   * every write path obeys it: a create, an import of a browser backup, a card
+   * that changes its project, an extension that saves a record, a hand-edited
+   * document loaded at start-up. A document that breaks the rule is repaired
+   * here - the card that comes first in ledger order keeps the number, the
+   * other one is numbered again inside its project - and the repair touches
+   * nothing but the `number` field, so links between cards (which name ids,
+   * not numbers) keep pointing at the same cards.
+   */
+  private enforceNumberUniqueness(): void {
+    const conflicts = cardNumberConflicts(this.document.tasks)
+    if (conflicts.length === 0) return
+    const described = conflicts
+      .map(conflict => `${conflict.scope === '' ? 'the cards without a project' : `project ${conflict.scope}`} number ${conflict.number}`)
+      .join(', ')
+    this.warn(`[tasks-flow] repaired ${String(conflicts.length)} duplicated card number(s) in the ledger: ${described}`)
+    this.document.tasks = assignMissingNumbers(this.document.tasks)
+    if (!hasUniqueCardNumbers(this.document.tasks)) {
+      throw new Error('the ledger could not repair a duplicated card number')
+    }
+  }
+
   private commit(bumpRevision = true): void {
+    // The uniqueness constraint on the card number is enforced where the
+    // document is written, so every write path stores a document that obeys it.
+    this.enforceNumberUniqueness()
     if (bumpRevision) this.document.revision += 1
     mkdirSync(dirname(this.file), { recursive: true })
     const tmp = `${this.file}.tmp-${process.pid}`

@@ -9,6 +9,7 @@
  * stale UI can never persist a value the execution service rejects.
  */
 import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTaskPriority, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskPriority, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
+import { freeCardNumber, numberScopeOf } from '../card-number.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { carriesRunPrompt, taskTypeOf } from '../task-type.ts'
@@ -150,7 +151,7 @@ export function applyUpdateTask(
   patch: TaskUpdatePatch,
   now: number,
 ): readonly TaskRecord[] {
-  const patched = tasks.map(task => {
+  let patched = tasks.map(task => {
     if (task.id !== id) return task
     const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, priority: priorityPatch, prompt: promptPatch, ...rest } = patch
     const workspaceId = 'workspaceId' in patch ? normalizeTargetId(patch.workspaceId) : undefined
@@ -264,6 +265,19 @@ export function applyUpdateTask(
     if (reasoningEffort !== undefined || 'reasoningEffort' in patch) next.reasoningEffort = reasoningEffort
     return next
   })
+  // A card that changes its project keeps its number only while that number is
+  // still free in the project it moves into: the number identifies a card
+  // inside its project, so two cards of one project must never carry one
+  // number. The card that already lived in that project keeps the number it
+  // has always shown; the one that moves in is numbered again there.
+  const before = tasks.find(task => task.id === id)
+  const moved = patched.find(task => task.id === id)
+  if (before !== undefined && moved !== undefined && numberScopeOf(before) !== numberScopeOf(moved)) {
+    const number = freeCardNumber(patched, moved.workspaceId, moved.number, moved.id)
+    if (number !== moved.number) {
+      patched = patched.map(task => task.id === id ? { ...task, number } : task)
+    }
+  }
   // The labels of a card are the labels its children read: changing them (or
   // the mode that says how they are passed down) re-derives the children's
   // labels in the same transition, so the board never shows a child that

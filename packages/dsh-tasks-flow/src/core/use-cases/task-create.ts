@@ -4,13 +4,13 @@
  * (no persistence or notify - the controller orchestrates those), so it is
  * unit-testable without any runtime face.
  */
-import { nextCardNumber } from '../card-number.ts'
+import { freeCardNumber } from '../card-number.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '../schedule.ts'
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { canOwnChildren, carriesRunPrompt, childTaskType, taskTypeOf } from '../task-type.ts'
-import { createTask, isTaskPermission, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
+import { createTask, isTaskPermission, normalizeTargetId, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
 
 /** Result of a create transition: the new task (when accepted) + the next ledger. */
 export interface CreateTaskResult {
@@ -95,7 +95,12 @@ export function applyCreateTask(
     parent === undefined ? undefined : { kind: 'parent', task: parent },
     { mode: input.mode, permission: input.permission, model: input.model, reasoningEffort: input.reasoningEffort },
   )
-  const workspaceId = input.workspaceId ?? parent?.workspaceId
+  // The project the card lands in is normalized BEFORE the number is minted:
+  // the stored card keeps the trimmed id, so the counter has to count the very
+  // same project - otherwise a padded id (' ws-1 ') would mint the number in a
+  // project of its own and land the card in another one, where the number it
+  // carries may already be taken.
+  const workspaceId = normalizeTargetId(input.workspaceId) ?? parent?.workspaceId
   const effective: NewTaskInput = {
     ...input,
     type,
@@ -111,8 +116,9 @@ export function applyCreateTask(
     // The number is minted here, from the project the card actually lands in
     // (its own workspace, or the one it inherits from its parent), so a caller
     // never states one and a card of another project never advances this
-    // project's counter.
-    number: nextCardNumber(tasks, workspaceId),
+    // project's counter. The number is the next FREE one of that project, so
+    // two cards of one project never carry the same number.
+    number: freeCardNumber(tasks, workspaceId, undefined),
   }
   let task = createTask(effective, now, id)
   // Arm the requested schedule (new-task dialog). The Host wire gate already

@@ -6,6 +6,12 @@
  * board counts in), so two projects both hold a card number 1 and every project
  * numbers its own cards continuously from 1.
  *
+ * The number is unique INSIDE its project: a project never shows two cards
+ * under one number, and two different projects may both hold number 13. The
+ * rule is a property of the stored document, so the ledger enforces it on every
+ * write (see `assignMissingNumbers` and `cardNumberConflicts`), and a card that
+ * moves into a project that already uses its number is re-numbered there.
+ *
  * The rules are pure and live apart from the ledger and the board so both
  * halves agree on them: the Host mints the number and back-fills the documents
  * written before the field existed, and the browser only paints the label.
@@ -53,6 +59,125 @@ export function nextCardNumber(tasks: readonly Pick<TaskRecord, 'workspaceId' | 
 }
 
 /**
+ * The numbers a project already hands out: the set every card of that project
+ * occupies.
+ * @param tasks - every card of the board.
+ * @param workspaceId - the project to read.
+ * @returns the numbers taken inside that project.
+ */
+export function scopeNumbers(
+  tasks: readonly Pick<TaskRecord, 'workspaceId' | 'number'>[],
+  workspaceId: string | undefined,
+): Set<number> {
+  const scope = workspaceId ?? ''
+  const taken = new Set<number>()
+  for (const task of tasks) {
+    if (numberScopeOf(task) !== scope) continue
+    if (!isCardNumber(task.number)) continue
+    taken.add(task.number)
+  }
+  return taken
+}
+
+/**
+ * The number a card may carry in a project: the one it already has while that
+ * number is still free in the project it moves into, or a fresh free number of
+ * that project.
+ *
+ * This is the rule that keeps the number unique inside a project without
+ * renumbering the cards that already live there: a card that changes its
+ * project keeps its number when the new project does not use it yet, and is
+ * re-numbered inside the new project when it does.
+ * @param tasks - every card of the board.
+ * @param workspaceId - the project the card counts in from now on.
+ * @param preferred - the number the card carries today, if any.
+ * @param exceptId - the card being moved; its own number does not block it.
+ * @returns the number the card carries in that project.
+ */
+export function freeCardNumber(
+  tasks: readonly Pick<TaskRecord, 'id' | 'workspaceId' | 'number'>[],
+  workspaceId: string | undefined,
+  preferred: number | undefined,
+  exceptId?: string,
+): number {
+  const taken = scopeNumbers(
+    tasks.filter(task => task.id !== exceptId),
+    workspaceId,
+  )
+  if (preferred !== undefined && isCardNumber(preferred) && !taken.has(preferred)) return preferred
+  // The next number is one past the highest one the project carries, so a
+  // number that was handed out is never handed out again; the loop only
+  // matters for a document that carries a gap the maximum does not describe.
+  let number = nextCardNumber(tasks, workspaceId)
+  while (taken.has(number)) number += 1
+  return number
+}
+
+/**
+ * A project and a number that more than one card carries.
+ */
+export interface CardNumberConflict {
+  /** The project the clash happens in (the empty string is the loose bucket). */
+  scope: string
+  /** The number both cards claim. */
+  number: number
+  /** The ids of the cards that claim it, in ledger order. */
+  ids: string[]
+}
+
+/**
+ * The number clashes inside the document: every (project, number) pair that
+ * more than one card carries.
+ *
+ * The ledger calls this on the document it is about to store, so a document
+ * that breaks the uniqueness rule is repaired (or refused) instead of reaching
+ * the board with two cards under one number.
+ * @param tasks - every card of the board.
+ * @returns the clashes, empty when the document numbers every project well.
+ */
+export function cardNumberConflicts(
+  tasks: readonly Pick<TaskRecord, 'id' | 'workspaceId' | 'number'>[],
+): CardNumberConflict[] {
+  const seen = new Map<string, Map<number, string[]>>()
+  for (const task of tasks) {
+    if (!isCardNumber(task.number)) continue
+    const scope = numberScopeOf(task)
+    const byNumber = seen.get(scope) ?? new Map<number, string[]>()
+    seen.set(scope, byNumber)
+    const ids = byNumber.get(task.number) ?? []
+    ids.push(task.id)
+    byNumber.set(task.number, ids)
+  }
+  const conflicts: CardNumberConflict[] = []
+  for (const [scope, byNumber] of seen) {
+    for (const [number, ids] of byNumber) {
+      if (ids.length > 1) conflicts.push({ scope, number, ids })
+    }
+  }
+  return conflicts
+}
+
+/**
+ * Whether every project of the document numbers its cards distinctly.
+ * @param tasks - every card of the board.
+ * @returns true when no two cards of one project share a number.
+ */
+export function hasUniqueCardNumbers(
+  tasks: readonly Pick<TaskRecord, 'workspaceId' | 'number'>[],
+): boolean {
+  const seen = new Map<string, Set<number>>()
+  for (const task of tasks) {
+    if (!isCardNumber(task.number)) continue
+    const scope = numberScopeOf(task)
+    const taken = seen.get(scope) ?? new Set<number>()
+    seen.set(scope, taken)
+    if (taken.has(task.number)) return false
+    taken.add(task.number)
+  }
+  return true
+}
+
+/**
  * The short marker the board paints in front of a title. The hash keeps the
  * number readable as a number rather than as part of the title text.
  * @param number - the card number.
@@ -71,6 +196,11 @@ export function cardNumberLabel(number: number): string {
  * the same project, is numbered after the highest number the project carries at
  * that point. Cards are visited in ledger order, so the same document always
  * back-fills to the same numbers.
+ *
+ * The result is the document the ledger stores: every card carries a number and
+ * no two cards of one project share one. The repair touches nothing but the
+ * `number` field, so links between cards (which name ids, not numbers) keep
+ * pointing at the same cards.
  *
  * The board only ever back-fills, it never renumbers: a card that already shows
  * a number keeps it, which is what makes the number immutable in practice.
