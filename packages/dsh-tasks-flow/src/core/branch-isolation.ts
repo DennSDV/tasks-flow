@@ -17,6 +17,7 @@
  * The prompt section is model-visible text and therefore English only.
  */
 import { normalizeReviewVerdict, type ReviewVerdict } from './review-verdict.ts'
+import { normalizeVerificationVerdict, type VerificationVerdict } from './verification-verdict.ts'
 
 /** How a card's run is isolated. */
 export type BranchIsolationMode = 'off' | 'worktree'
@@ -111,6 +112,16 @@ export interface CardIsolation {
    * what that reviewer decided, so the card can say why it is still waiting.
    */
   review?: ReviewVerdict
+  /**
+   * The verdict of the project test that follows the merge, when the card was
+   * tested at all.
+   *
+   * The test happens AFTER the merge: the work is already in the base branch,
+   * and the question is whether the PROJECT still works with it there. The
+   * verdict is the board's own record of that answer, and of what the board
+   * did about it — a rollback is a revert commit the person reads about.
+   */
+  verification?: VerificationVerdict
 }
 
 /** The closed set of merge outcomes a stored record may carry. */
@@ -330,6 +341,7 @@ export function normalizeCardIsolation(value: unknown): CardIsolation | undefine
     return undefined
   }
   const review = normalizeReviewVerdict(source.review)
+  const verification = normalizeVerificationVerdict(source.verification)
   return {
     branch,
     worktreePath,
@@ -338,6 +350,7 @@ export function normalizeCardIsolation(value: unknown): CardIsolation | undefine
     baseCommit,
     merge: normalizeMerge(source),
     ...(review === undefined ? {} : { review }),
+    ...(verification === undefined ? {} : { verification }),
   }
 }
 

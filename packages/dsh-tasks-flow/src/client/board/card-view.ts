@@ -141,6 +141,21 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
       labels.push({ key: 'card.label.reviewApproved', hint: 'card.label.reviewApprovedHint' })
     }
   }
+  // The verdict of the project test is the card's own history as well: the
+  // card says whether the project still works after the merge, and a test that
+  // failed says so plainly — the merge was rolled back and a person decides.
+  const verification = task.isolation?.verification
+  if (verification !== undefined) {
+    if (verification.status === 'pending') {
+      labels.push({ key: 'card.label.testRunning', hint: 'card.label.testRunningHint' })
+    } else if (verification.status === 'failed') {
+      labels.push({ key: 'card.label.testFailed', hint: 'card.label.testFailedHint' })
+    } else if (verification.status === 'silent') {
+      labels.push({ key: 'card.label.testSilent', hint: 'card.label.testSilentHint' })
+    } else if (verification.status === 'passed') {
+      labels.push({ key: 'card.label.testPassed', hint: 'card.label.testPassedHint' })
+    }
+  }
   return labels
 }
 

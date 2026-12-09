@@ -46,6 +46,7 @@ import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
 import type { TasksFlowAction, TasksFlowSnapshot } from '../protocol.ts'
 import type { TasksFlowLaunchTrigger } from '../core/extension.ts'
 import type { ReviewVerdictAnswer } from '../core/review-verdict.ts'
+import type { VerificationVerdictAnswer } from '../core/verification-verdict.ts'
 
 /**
  * The narrow Host face the tools need. TasksFlowHostService satisfies it
@@ -72,6 +73,14 @@ export interface TasksFlowToolHost {
    * by the Host service and not by the tool.
    */
   recordReviewVerdict?(taskId: string, verdict: { approved: boolean; reason: string }): Promise<ReviewVerdictAnswer> | ReviewVerdictAnswer
+  /**
+   * Deliver the verdict of the project test (optional).
+   *
+   * The test tool exists only because the Host owns the test: the verdict
+   * decides whether the card is done or whether the merge is rolled back, so
+   * it is decided by the Host service and not by the tool.
+   */
+  recordVerificationVerdict?(taskId: string, verdict: { passed: boolean; reason: string; failedChecks: string[] }): Promise<VerificationVerdictAnswer> | VerificationVerdictAnswer
 }
 
 /**
@@ -99,6 +108,7 @@ export const TASKS_FLOW_TOOL_NAMES = [
   'tasks_flow_schedule',
   'tasks_flow_report',
   'tasks_flow_review',
+  'tasks_flow_verify',
 ] as const
 
 /** Unconstrained JSON value the tools return (their output schema is the JSON node). */
@@ -382,6 +392,7 @@ export function buildTasksFlowTools(host: TasksFlowToolHost): ToolDefinition[] {
     buildScheduleTool(host),
     buildReportTool(host),
     buildReviewTool(host),
+    buildVerifyTool(host),
   ]
 }
 
@@ -423,6 +434,62 @@ function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
       if (reason === '') return refused('reason-required', 'a review verdict needs a reason saying what the reviewer found')
       const answer = await host.recordReviewVerdict(args.taskId, { approved: args.approved === true, reason })
       if (!answer.ok) return refused('review-refused', answer.message ?? 'the verdict was refused')
+      return json({
+        ok: true,
+        verdict: answer.verdict,
+        outcome: answer.outcome,
+      })
+    },
+  })
+}
+
+/**
+ * The tool that carries the verdict of the project test.
+ *
+ * The verdict is STRUCTURAL: it is this call and nothing else. A tester that
+ * only writes what it thinks in the conversation has not delivered a verdict,
+ * and the board reads such a test as a failure — silence is never a pass.
+ *
+ * The tool itself decides nothing: the Host owns the test, so it applies the
+ * verdict (complete the card, or roll the merge back and hand the card to a
+ * person) and reports what the verdict led to.
+ */
+function buildVerifyTool(host: TasksFlowToolHost): ToolDefinition {
+  return defineTool({
+    name: 'tasks_flow_verify',
+    description: [
+      TASKS_FLOW_BOARD_SCOPE,
+      'Deliver the verdict of the project test that follows a merge: passed (true when every gate of the project passed, false when at least one failed), reason (what failed, in one or two sentences) and failedChecks (the names of the gates that failed).',
+      'Call this tool ONCE, when your test is done. The tool call IS the verdict: a test that ends without it is not a pass, and the merge is rolled back instead.',
+      'You are testing the project, not fixing it: do not edit the source files of the project, do not commit, do not merge, do not switch branches and do not push anything to a remote.',
+      'A failed test makes the board roll the merge back with a revert commit and hands the card to a person; there is no automatic repair of a red test.',
+      'A card id this board does not know is refused by name. Test a foreign card through the board that owns it.',
+    ].join(' '),
+    parameters: {
+      taskId: { type: 'string', required: true, description: 'The card whose merge was tested.' },
+      passed: { type: 'boolean', required: true, description: 'True when every gate of the project passed, false when at least one failed.' },
+      reason: { type: 'string', required: true, description: 'What the test found (one or two sentences).' },
+      failedChecks: { type: 'array', items: { type: 'string' }, description: 'The names of the gates that failed (typecheck, test, build, docs:check, test:standards, i18n:check, emoji:check).' },
+    },
+    output: { schema: { type: 'json' }, render: renderJson },
+    async execute(args) {
+      if (!host.snapshot().tasks.some(task => task.id === args.taskId)) return unknownCard(args.taskId)
+      if (host.recordVerificationVerdict === undefined) {
+        return refused('verification-unavailable', 'this board does not run project tests')
+      }
+      const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
+      if (reason === '') return refused('reason-required', 'a test verdict needs a reason saying what failed')
+      const failedChecks: string[] = []
+      if (Array.isArray(args.failedChecks)) {
+        for (const entry of args.failedChecks) {
+          if (typeof entry !== 'string') continue
+          const trimmed = entry.trim()
+          if (trimmed === '' || failedChecks.includes(trimmed)) continue
+          failedChecks.push(trimmed)
+        }
+      }
+      const answer = await host.recordVerificationVerdict(args.taskId, { passed: args.passed === true, reason, failedChecks })
+      if (!answer.ok) return refused('verification-refused', answer.message ?? 'the verdict was refused')
       return json({
         ok: true,
         verdict: answer.verdict,

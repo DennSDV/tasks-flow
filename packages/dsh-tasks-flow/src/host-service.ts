@@ -12,6 +12,7 @@ import {
   finishConflictResolution,
   prepareCardIsolation,
   prepareConflictResolution,
+  revertCardMerge,
   settleCardIsolation,
 } from './host/branch-isolation.ts'
 import { createGitRunner, headCommitOf, type GitRunner } from './host/git-branch.ts'
@@ -29,6 +30,15 @@ import {
   type ReviewVerdictAnswer,
   type ReviewVerdictStatus,
 } from './core/review-verdict.ts'
+import {
+  verificationPromptSection,
+  type RevertOutcome,
+  type VerificationBrief,
+  type VerificationOutcome,
+  type VerificationVerdict,
+  type VerificationVerdictAnswer,
+  type VerificationVerdictStatus,
+} from './core/verification-verdict.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
 import { projectSnapshotForWire } from './core/wire-projection.ts'
@@ -161,6 +171,21 @@ interface ReviewState {
   /** The session the reviewer runs in; absent while the session is opened. */
   sessionId?: string
   /** When the reviewer session was opened. */
+  startedAt?: number
+}
+
+/**
+ * One project test of one card.
+ *
+ * A test is a session of the board's own: it runs in the project itself and it
+ * delivers its verdict through the board's test tool. The state carries the
+ * session the tester runs in, so the board can learn that the session ended
+ * without a verdict.
+ */
+interface VerificationState {
+  /** The session the tester runs in; absent while the session is opened. */
+  sessionId?: string
+  /** When the tester session was opened. */
   startedAt?: number
 }
 
@@ -488,6 +513,16 @@ export class TasksFlowHostService {
    * round.
    */
   private readonly reviews = new Map<string, ReviewState>()
+
+  /**
+   * Project tests in flight, keyed by card id.
+   *
+   * A project test is a session of the board's OWN: it is not an execution of
+   * the card, so the board tracks it here and reads its verdict from the tool
+   * the tester calls — or, when the tester says nothing at all, from the
+   * roster poll.
+   */
+  private readonly verifications = new Map<string, VerificationState>()
 
   /**
    * Settlements that waited for a merge conflict to be resolved.
@@ -1727,6 +1762,9 @@ export class TasksFlowHostService {
     }
     this.closeIsolationOfDoneCard(taskId)
     this.emitStatusChanges(before)
+    // The merge the review approved is what the project test judges: the test
+    // starts once the work is in the base branch.
+    await this.maybeStartVerification(taskId)
   }
 
   /**
@@ -1864,6 +1902,363 @@ export class TasksFlowHostService {
   }
 
   /**
+   * Whether this card owes an automatic project test.
+   *
+   * The gate says the card wants a test and that the BOARD takes it. The test
+   * judges the PROJECT after the merge, so it needs the card's isolation: it
+   * is there that the project checkout and the merge commit live.
+   *
+   * @param task - the card in question.
+   * @returns whether the card owes an automatic project test.
+   */
+  private testOwed(task: TaskRecord | undefined): boolean {
+    if (task === undefined) return false
+    if (task.needTest !== true) return false
+    if (task.needTestMode !== 'auto') return false
+    return task.isolation !== undefined
+  }
+
+  /**
+   * Start the project test of a card whose work just landed in the base
+   * branch, when the card owes one.
+   *
+   * The test runs AFTER the merge: the question it answers is whether the
+   * project still works with the card's work in it, and that question only
+   * exists once the work is in the base branch.
+   *
+   * A card whose test already concluded is not tested again: a failed test is
+   * handed to a person, and there is no automatic second round.
+   *
+   * @param taskId - the card whose work was merged back.
+   */
+  private async maybeStartVerification(taskId: string): Promise<void> {
+    const task = this.ledger.getTask(taskId)
+    if (!this.testOwed(task) || task === undefined) return
+    const isolation = task.isolation
+    if (isolation === undefined) return
+    // Without a merge there is nothing to test: the work is not in the project.
+    if (isolation.merge.status !== 'merged') return
+    // A test that already concluded is not started again: a failed test is
+    // handed to a person, and there is no automatic second round. A card that
+    // is worked on again starts from a fresh isolation, so it has no verdict
+    // at all and is tested again.
+    const recorded = isolation.verification
+    if (recorded !== undefined && recorded.status !== 'pending') return
+    // A test that is already open is not opened twice.
+    const state = this.verifications.get(taskId)
+    if (state?.sessionId !== undefined) return
+    await this.startVerification(taskId, task, isolation)
+  }
+
+  /**
+   * Start the project test of a card.
+   *
+   * The tester is a SEPARATE session in the PROJECT itself: not in the card's
+   * own checkout, and not in a copy of the project. It never saw the work
+   * being written, it may not change a source file, and it is told what to
+   * run: the project's own gates, one after another.
+   *
+   * A tester that cannot be opened is a tester that says nothing, and silence
+   * is never a pass: the card then waits in the test column for a person.
+   *
+   * @param taskId - the card under test.
+   * @param task - the card.
+   * @param isolation - the isolation whose merge is being tested.
+   */
+  private async startVerification(taskId: string, task: TaskRecord, isolation: CardIsolation): Promise<void> {
+    const brief = this.verificationBrief(task, isolation)
+    // The tester reads the project; it does not continue the card's work. The
+    // card's own prompt, its expected result and its report request belong to
+    // the work, not to the test, and the handover bundle belongs to the run
+    // that came before.
+    const tester: TaskRecord = {
+      ...task,
+      prompt: verificationPromptSection(brief),
+      expectedResult: undefined,
+      reportResults: false,
+      // The gates of this project write their own artifacts (a build output,
+      // a coverage report), so the tester needs to write inside the project —
+      // but nothing else: the brief forbids changing a source file.
+      permission: 'workspace-write',
+      handover: undefined,
+      freeze: undefined,
+      reuseSession: false,
+      // The attachments belong to the work, not to the test, and the tag
+      // prompts are the run's standing context: the tester gets neither.
+      attachments: undefined,
+      tags: [],
+    }
+    const title = task.number === undefined ? task.title : '#' + task.number + ' ' + task.title
+    try {
+      const sessionId = await this.runner.launch(tester, {
+        sessionTitle: 'Test of ' + title,
+        cwd: isolation.repositoryRoot,
+      })
+      this.verifications.set(taskId, { sessionId, startedAt: this.now() })
+      this.writeVerificationVerdict(taskId, {
+        status: 'pending',
+        reason: '',
+        failedChecks: [],
+        checkedAt: this.now(),
+        sessionId,
+      })
+    } catch (error) {
+      const reason = 'the tester session could not be started: ' + (error instanceof Error ? error.message : String(error))
+      safeConsoleError('[dsh-tasks-flow] ' + reason)
+      await this.applyVerificationVerdict(taskId, {
+        status: 'silent',
+        reason,
+        failedChecks: [],
+        checkedAt: this.now(),
+      })
+    }
+  }
+
+  /**
+   * What a tester is told about the project it has to check.
+   *
+   * @param task - the card under test.
+   * @param isolation - the isolation whose merge is being tested.
+   * @returns the brief.
+   */
+  private verificationBrief(task: TaskRecord, isolation: CardIsolation): VerificationBrief {
+    return {
+      taskId: task.id,
+      title: task.title,
+      projectRoot: isolation.repositoryRoot,
+      baseBranch: isolation.baseBranch,
+      ...(isolation.merge.commit === undefined ? {} : { mergeCommit: isolation.merge.commit }),
+    }
+  }
+
+  /**
+   * Write the verdict of the project test onto the card's own isolation
+   * record.
+   *
+   * The verdict is the board's history of the test: what the tester decided,
+   * in its own words, which gates failed, and what the board did about it.
+   *
+   * @param taskId - the card under test.
+   * @param verdict - the verdict to write.
+   */
+  private writeVerificationVerdict(taskId: string, verdict: VerificationVerdict): void {
+    const task = this.ledger.getTask(taskId)
+    const isolation = task?.isolation
+    if (task === undefined || isolation === undefined) return
+    this.ledger.setIsolation(taskId, { ...isolation, verification: verdict })
+  }
+
+  /**
+   * Apply the verdict of the project test.
+   *
+   * A PASS completes the card: the project works with the card's work in it,
+   * so the card is done. A FAIL means the merge broke the project: the merge
+   * is rolled back with a revert commit (the merge stays in the history, the
+   * card's branch stays where it is), the card waits in the test column for a
+   * person, and the reason is written into the card's own report history.
+   * A SILENCE is not a pass: the card waits for a person as well.
+   *
+   * @param taskId - the card under test.
+   * @param verdict - the verdict to apply.
+   * @returns what the verdict led to.
+   */
+  private async applyVerificationVerdict(taskId: string, verdict: VerificationVerdict): Promise<VerificationOutcome> {
+    this.verifications.delete(taskId)
+    if (verdict.status === 'passed') {
+      this.writeVerificationVerdict(taskId, verdict)
+      this.completeVerifiedCard(taskId)
+      return 'passed'
+    }
+    if (verdict.status === 'failed') {
+      const task = this.ledger.getTask(taskId)
+      const isolation = task?.isolation
+      const revert: RevertOutcome = isolation === undefined || task === undefined
+        ? { status: 'not-needed', message: 'the card carries no merge to roll back' }
+        : revertCardMerge(this.git, isolation, { cardId: taskId, title: task.title })
+      this.writeVerificationVerdict(taskId, { ...verdict, revert })
+      this.reportVerificationFailure(taskId, verdict, revert)
+      this.keepCardInTest(taskId)
+      return 'failed'
+    }
+    // Silence: the tester said nothing, so the project was not tested. The
+    // card waits for a person — it is not completed and nothing is rolled back.
+    this.writeVerificationVerdict(taskId, verdict)
+    this.keepCardInTest(taskId)
+    return 'needs-human'
+  }
+
+  /**
+   * Complete a card whose project test passed.
+   *
+   * The card is done: its work is in the base branch and the project still
+   * works with it there. The card's branch goes with it, like the branch of
+   * every card that reaches `done`.
+   *
+   * @param taskId - the card that passed the project test.
+   */
+  private completeVerifiedCard(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    const statuses = this.statusMap()
+    this.ledger.saveTaskRecord({ ...task, status: 'done', updatedAt: this.now() })
+    this.closeIsolationOfDoneCard(taskId)
+    this.emitStatusChanges(statuses)
+  }
+
+  /**
+   * Keep a card whose project test did not pass in the test column.
+   *
+   * The card is not finished: the project may be broken by the merge (and the
+   * board rolled that back), or nobody has decided yet. Either way a person
+   * decides what happens next — there is no automatic rework for a red test.
+   *
+   * @param taskId - the card that waits for a person.
+   */
+  private keepCardInTest(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    if (task.status === 'test') return
+    this.ledger.saveTaskRecord({ ...task, status: 'test', updatedAt: this.now() })
+  }
+
+  /**
+   * Write what the failed project test found into the card's report history.
+   *
+   * The card's own report history is where a person reads what happened: the
+   * gates that failed, and what the board did about the merge.
+   *
+   * @param taskId - the card whose test failed.
+   * @param verdict - what the tester decided.
+   * @param revert - what the board did about the merge.
+   */
+  private reportVerificationFailure(taskId: string, verdict: VerificationVerdict, revert: RevertOutcome): void {
+    const gates = verdict.failedChecks.length === 0 ? 'no gate was named' : verdict.failedChecks.join(', ')
+    const rollback = revert.status === 'reverted'
+      ? 'the merge was rolled back with a revert commit (' + (revert.commit ?? 'commit unknown') + ')'
+      : revert.status === 'refused'
+        ? 'the merge was NOT rolled back: ' + (revert.message ?? 'the project had moved on since the merge')
+        : 'there was nothing to roll back: ' + (revert.message ?? 'the card was merged without a merge commit')
+    const summary = 'The project test failed after the merge (' + gates + '). ' + rollback + '.'
+    try {
+      this.applyBoardAction(crypto.randomUUID(), {
+        kind: 'report-result',
+        taskId,
+        operation: 'record',
+        record: {
+          resultId: 'verification-' + crypto.randomUUID(),
+          summary,
+          steps: [
+            'the project gates were run in the project checkout: ' + gates,
+            'the tester reported: ' + verdict.reason,
+            rollback,
+          ],
+          files: [],
+          commits: revert.commit === undefined ? [] : [revert.commit],
+        },
+      })
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] the failed project test of card ' + taskId + ' could not be written into its report history: '
+        + (error instanceof Error ? error.message : String(error)))
+    }
+  }
+
+  /**
+   * Deliver the verdict of the project test.
+   *
+   * This is the board's own face for the test tool: the verdict is a phase of
+   * the card's life, not a card edit, so it is decided here and not through
+   * the generic action path.
+   *
+   * @param taskId - the card under test.
+   * @param verdict - what the tester decided.
+   * @returns the answer the tester session reads.
+   */
+  async recordVerificationVerdict(taskId: string, verdict: { passed: boolean; reason: string; failedChecks: string[] }): Promise<VerificationVerdictAnswer> {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return { ok: false, message: 'task not found: ' + taskId }
+    const state = this.verifications.get(taskId)
+    if (state === undefined) return { ok: false, message: 'this card is not waiting for a test verdict' }
+    const reason = verdict.reason.trim()
+    if (reason === '') return { ok: false, message: 'a test verdict needs a reason saying what failed' }
+    const failedChecks = verdict.failedChecks.map(name => name.trim()).filter(name => name !== '')
+    const outcome = await this.applyVerificationVerdict(taskId, {
+      status: verdict.passed ? 'passed' : 'failed',
+      reason,
+      failedChecks,
+      checkedAt: this.now(),
+      ...(state.sessionId === undefined ? {} : { sessionId: state.sessionId }),
+    })
+    const written = this.ledger.getTask(taskId)?.isolation?.verification
+    return {
+      ok: true,
+      outcome,
+      verdict: {
+        status: (written?.status ?? (verdict.passed ? 'passed' : 'failed')) as VerificationVerdictStatus,
+        reason,
+        failedChecks,
+      },
+    }
+  }
+
+  /**
+   * Whether a tester session is looking at the project right now.
+   *
+   * Such a card has no open execution, so the board would stand down and never
+   * learn that the tester ended. A board that reads the roster while a tester
+   * is running hears its verdict, and hears its silence.
+   *
+   * @returns whether a tester session is open.
+   */
+  private verificationInFlight(): boolean {
+    for (const verification of this.verifications.values()) {
+      if (verification.sessionId !== undefined) return true
+    }
+    return false
+  }
+
+  /**
+   * Read the project tests that are in flight.
+   *
+   * A test that delivered its verdict through the board's tool was already
+   * applied: the tool call does the work. What is left here is a tester
+   * session that ENDED without a verdict — and that is silence, which is never
+   * a pass.
+   *
+   * @param sessions - the roster the board just read.
+   */
+  private async pollVerifications(sessions: readonly SessionSummary[]): Promise<void> {
+    for (const [taskId, verification] of [...this.verifications.entries()]) {
+      if (verification.sessionId === undefined || verification.startedAt === undefined) continue
+      let outcome: ExecutionOutcome
+      try {
+        // The roster this poll carries was read BEFORE the tester may have
+        // been opened, so a session it does not know yet is not a session that
+        // is gone: the runner reads the roster again for it.
+        const known = sessions.some(item => item.sessionId === verification.sessionId)
+        const inspected = known
+          ? await this.runner.inspect(verification.sessionId, verification.startedAt, sessions)
+          : await this.runner.inspect(verification.sessionId, verification.startedAt)
+        if (inspected.outcome === 'pending') continue
+        outcome = inspected.outcome
+      } catch {
+        // A transient inspection failure never decides a test.
+        continue
+      }
+      const recorded = this.ledger.getTask(taskId)?.isolation?.verification
+      if (recorded !== undefined && recorded.status !== 'pending') continue
+      await this.applyVerificationVerdict(taskId, {
+        status: 'silent',
+        reason: outcome === 'succeeded'
+          ? 'the tester session ended without a verdict, so the project was not tested'
+          : 'the tester session did not finish, so the project was not tested',
+        failedChecks: [],
+        checkedAt: this.now(),
+        sessionId: verification.sessionId,
+      })
+    }
+  }
+
+  /**
    * Apply the settlement that waited for a merge conflict to be resolved.
    *
    * @param taskId - the card whose settlement was deferred.
@@ -1875,6 +2270,10 @@ export class TasksFlowHostService {
     const statuses = this.statusMap()
     this.ledger.settle(taskId, deferred.executionId, deferred.outcome, deferred.error, deferred.summary)
     this.closeIsolationOfDoneCard(taskId)
+    // The merge that the conflict resolution produced may have brought the
+    // project test with it: the test starts once the work is in the base
+    // branch.
+    await this.maybeStartVerification(taskId)
     this.emitStatusChanges(statuses)
     this.extensions.emitExecutionSettled({
       taskId,
@@ -1971,13 +2370,13 @@ export class TasksFlowHostService {
       // switched off, and re-reads the roster while a card sits in the running
       // column. With neither, the poll is a no-op.
       if (runtime.openExecutions.length === 0 && runtime.armedSchedules === 0) return true
-    } else if (!runtime.needsSessionState && !this.awaitingRoster && !this.reviewInFlight()) {
-      // Idle board: nothing to reconcile, nothing to count, and its own state
-      // is already confirmed. Keep the last power reading (a stale count only
-      // delays the release of the idle-sleep assertion, never starts one) and
-      // stand down.
-      return true
-    }
+    } else if (!runtime.needsSessionState && !this.awaitingRoster && !this.reviewInFlight() && !this.verificationInFlight()) {
+     // Idle board: nothing to reconcile, nothing to count, and its own state
+     // is already confirmed. Keep the last power reading (a stale count only
+     // delays the release of the idle-sleep assertion, never starts one) and
+     // stand down.
+     return true
+   }
     const running = await this.runner.listRunning()
     const previous = this.power.snapshot()
     if (!running.known) {
@@ -2018,6 +2417,7 @@ export class TasksFlowHostService {
     await this.reconcileExecutions(running.items, current.openExecutions)
     await this.pollConflictResolutions(running.items)
     await this.pollReviews(running.items)
+    await this.pollVerifications(running.items)
     return true
   }
 
@@ -2225,6 +2625,9 @@ export class TasksFlowHostService {
     // the card's life, and the rework it may lead to needs a card whose
     // execution is closed.
     if (outcome === 'succeeded') await this.maybeStartReview(taskId)
+    // The project test starts after the merge: it judges the project with the
+    // card's work in it, and the merge is what put the work there.
+    await this.maybeStartVerification(taskId)
     this.emitStatusChanges(statuses)
     this.extensions.emitExecutionSettled({
       taskId,

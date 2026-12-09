@@ -22,7 +22,7 @@ import type { TaskRecord, TaskStatus } from './tasks.ts'
  * - **The merge is through** (`merged`, or nothing to merge): the card's work
  *   is in the base branch, so the review it owed is behind it and only the
  *   test stage can still hold the card — `test`, or `done` when no test is
- *   owed.
+ *   owed or when the project test that was owed PASSED.
  * - **A review is owed and the merge has not happened**: the review comes
  *   before the merge, so the card waits in the review column — whether the
  *   board takes that review or the operator does.
@@ -51,7 +51,14 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
   // The merge is through: the review the card owed is behind it, and only the
   // test stage can still hold the card.
   if (mergeStatus === 'merged' || mergeStatus === 'no-changes') {
-    return task.needTest === true ? 'test' : 'done'
+    if (task.needTest !== true) return 'done'
+    // The test stage is over only when the project test PASSED and the card
+    // was closed by that verdict: a failed test (and a test that never gave a
+    // verdict) leaves the card in the test column, because a person still has
+    // to decide what happens next. A card that is worked on again leaves the
+    // test stage behind it — its isolation is fresh, so it has no verdict.
+    const verification = task.isolation?.verification
+    return verification?.status === 'passed' && task.status === 'done' ? 'done' : 'test'
   }
   // The review comes before the merge, so it holds the card whoever takes it.
   if (task.needReview === true) return 'review'

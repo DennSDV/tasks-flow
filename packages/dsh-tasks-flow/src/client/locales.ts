@@ -570,6 +570,16 @@ export const zh = {
   'card.label.reviewSilentHint': '评审会话结束时没有给出结论——沉默不算通过：卡片按未通过处理。',
   'card.label.reviewApproved': '评审通过',
   'card.label.reviewApprovedHint': '评审会话判定这份改动可以合并，卡片分支已并回基础分支。',
+  // 合并之后的项目验证：卡片自己说明合并之后项目是否还好用；验证变红时说明
+  // 合并已被回滚，等人来决定下一步。
+  'card.label.testRunning': '验证中',
+  'card.label.testRunningHint': '独立会话正在项目本身里跑项目的门禁，还没有给出结论。',
+  'card.label.testFailed': '测试失败',
+  'card.label.testFailedHint': '合并之后项目的门禁没过：合并已用一次回滚提交撤销，卡片留在测试列等人决定，不会自动返工。',
+  'card.label.testSilent': '验证未表态',
+  'card.label.testSilentHint': '验证会话结束时没有给出结论——沉默不算通过：卡片按未通过处理。',
+  'card.label.testPassed': '验证通过',
+  'card.label.testPassedHint': '合并之后项目的门禁全过：项目带着这份改动仍然正常，卡片已完成。',
   'card.time.started': '已运行 {time}',
   'card.time.settled': '结算于 {time}',
   'card.time.archived': '归档于 {time}',
@@ -1199,6 +1209,17 @@ export const en: Record<keyof typeof zh, string> = {
   'card.label.reviewSilentHint': 'The review session ended without a verdict — silence is not an approval, so the card is treated as rejected.',
   'card.label.reviewApproved': 'review approved',
   'card.label.reviewApprovedHint': 'The review session judged this change fit to merge, and the card branch was merged back into the base branch.',
+  // The project test that follows the merge: the card says whether the
+  // project still works with the merged work in it. A red test says the merge
+  // was rolled back and a person decides.
+  'card.label.testRunning': 'under test',
+  'card.label.testRunningHint': 'A separate session is running the gates of the project itself and has not given its verdict yet.',
+  'card.label.testFailed': 'test failed',
+  'card.label.testFailedHint': 'The gates of the project failed after the merge: the merge was rolled back with a revert commit, the card stays in the test column for a human to decide, and nothing is reworked automatically.',
+  'card.label.testSilent': 'test silent',
+  'card.label.testSilentHint': 'The test session ended without a verdict — silence is never a pass, so the card is treated as failed.',
+  'card.label.testPassed': 'test passed',
+  'card.label.testPassedHint': 'Every gate of the project passed after the merge: the project still works with the merged work in it, and the card is done.',
   'card.time.started': 'Running {time}',
   'card.time.settled': 'Settled {time}',
   'card.time.archived': 'Archived {time}',

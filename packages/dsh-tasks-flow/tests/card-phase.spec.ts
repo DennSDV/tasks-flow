@@ -135,6 +135,43 @@ describe('the column a card waits in', () => {
     expect(column).toBe('test')
   })
 
+  it('operator with a card whose project test failed finds the card in the test column', () => {
+    // Given a card whose project test failed and whose branch was merged back
+    const task = isolated('merged', { needTest: true, status: 'test' })
+    task.isolation = { ...task.isolation!, verification: { status: 'failed', reason: 'the build is broken', failedChecks: ['build'], checkedAt: NOW } }
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the card waits for a person: a red test is not the end of the card
+    expect(column).toBe('test')
+  })
+
+  it('operator with a card whose project test passed finds the card done', () => {
+    // Given a card whose project test passed and whose branch was merged back
+    const task = isolated('merged', { needTest: true, status: 'done' })
+    task.isolation = { ...task.isolation!, verification: { status: 'passed', reason: 'every gate passed', failedChecks: [], checkedAt: NOW } }
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the test stage is over and the card waits nowhere
+    expect(column).toBe('done')
+  })
+
+  it('operator with a card that is worked on again finds the card in the test column', () => {
+    // Given a card whose project test passed before and that is worked on again
+    const task = isolated('merged', { needTest: true, status: 'running' })
+    task.isolation = { ...task.isolation!, verification: { status: 'passed', reason: 'every gate passed', failedChecks: [], checkedAt: NOW } }
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the card waits for the test of the new work: the old verdict closed
+    // the old card, not this one
+    expect(column).toBe('test')
+  })
+
   it('operator with a card whose review the operator takes finds the card in the review column', () => {
     // Given a card whose review is taken by hand and whose branch is not merged yet
     const task = isolated('pending', { needReview: true, needReviewMode: 'manual' })

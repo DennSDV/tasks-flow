@@ -49,6 +49,7 @@ import {
   repositoryRootOf,
   resetBranchTo,
   removeWorktreeForce,
+  revertMergeCommit,
   worktreeExists,
   type GitRunner,
 } from './git-branch.ts'
@@ -58,6 +59,7 @@ import {
   type BranchMergeOutcome,
   type CardIsolation,
 } from '../core/branch-isolation.ts'
+import type { RevertOutcome } from '../core/verification-verdict.ts'
 
 /**
  * The directory the board keeps its isolated checkouts in, relative to the
@@ -484,4 +486,65 @@ export function deleteCardBranch(git: GitRunner, isolation: CardIsolation): bool
   removeCardCheckout(git, isolation)
   const deleted = deleteBranch(git, isolation.repositoryRoot, isolation.branch)
   return deleted.code === 0
+}
+
+/**
+ * The message the rollback commit of a failed project test carries.
+ *
+ * @param cardId - the card whose merge is rolled back.
+ * @param title - the card's title.
+ * @param mergeCommit - the commit the merge produced.
+ * @returns the commit message.
+ */
+export function revertCommitMessageFor(cardId: string, title: string, mergeCommit: string): string {
+  return `tasks-flow: roll back the merge of card ${cardId} (${title})\n\nThe project test failed after commit ${mergeCommit} was merged in, so the tree is brought back to the state it had before that merge. The merge stays in the history; the card's branch is untouched.`
+}
+
+/**
+ * Roll the merge of a card back after the project test failed.
+ *
+ * The rollback is the board's own work and it happens in the operator's
+ * checkout, because that is where the merge landed. It is a REVERT COMMIT and
+ * not a reset: the merge stays in the history, the card's branch stays where it
+ * is, and the base branch is one commit further along with the tree it had
+ * before the merge.
+ *
+ * The rollback is refused when the project moved on since the merge: the board
+ * only touches a project that still stands exactly where the merge left it,
+ * because a rollback over somebody else's later commit would throw their work
+ * away as well.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation whose merge is rolled back.
+ * @param options - the card and the title the message names.
+ * @returns what the board did.
+ */
+export function revertCardMerge(
+  git: GitRunner,
+  isolation: CardIsolation,
+  options: { cardId: string; title: string },
+): RevertOutcome {
+  const mergeCommit = isolation.merge.commit
+  if (mergeCommit === undefined || mergeCommit.trim() === '') {
+    return {
+      status: 'not-needed',
+      message: 'the card was merged without a merge commit, so there is nothing to roll back',
+    }
+  }
+  const attempt = revertMergeCommit(git, {
+    repositoryRoot: isolation.repositoryRoot,
+    mergeCommit,
+    message: revertCommitMessageFor(options.cardId, options.title, mergeCommit),
+  })
+  if (attempt.status === 'reverted') {
+    return {
+      status: 'reverted',
+      ...(attempt.commit === undefined ? {} : { commit: attempt.commit }),
+      ...(attempt.message === undefined ? {} : { message: attempt.message }),
+    }
+  }
+  return {
+    status: 'refused',
+    ...(attempt.message === undefined ? {} : { message: attempt.message }),
+  }
 }
