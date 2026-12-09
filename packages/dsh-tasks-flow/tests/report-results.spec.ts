@@ -201,7 +201,7 @@ describe('the report request in the execution prompt', () => {
   it('operator running a card reads the report last, after the expectation and the launch context', () => {
     // Given a card with an expectation, a report request and a launch context
     const composed = promptText(card({ expectedResult: 'The button turns green', reportResults: true }), {
-      cardContext: { cardId: 'task-expected', linked: [], related: [] },
+      cardContext: { cardId: 'task-expected', linked: [] },
       workReport: { cardId: 'task-expected' },
     })
 

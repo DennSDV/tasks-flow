@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Partly superseded by [the launch context note on the feature card](2026-12-09-task-board-launch-context-feature-id.md): the launch context has no related section any more — the cards a card names as linked to it are listed among its linked cards.
+
 ## Problem
 
 The board's kinds are a first-class fact of the ledger (`TaskRecord.type`, decided by the position of the card): a feature owns a list of tasks, a task is a leaf, a bug stands alone. The leaf kinds still carried the whole subtask apparatus in their detail page: the parent link, the note about the depth limit, the list of subtasks and the add / link / detach controls — controls that could not do anything, because a leaf owns nothing. The block was a lie to the operator: it offered to grow a tree that the kind rules forbid.

@@ -478,7 +478,7 @@ export const zh = {
   'settings.cardLaunchTopic': '卡片启动上下文指令',
   'settings.cardLaunchCardBrief': '从卡片上发起的运行时，Prompt 末尾附带的那段说明。',
   'settings.cardLaunchInstruction': '指令文本',
-  'settings.cardLaunchInstructionHint': '有人从卡片上按下「执行」或「重新执行」时，运行 Prompt 末尾会带上这段说明，写明这次是从哪张卡片启动的、它挂在哪张父卡下、与它关联的卡片以及与它逻辑相关的卡片（%CARD_ID%、%CARD_TITLE%、%PARENT_CARD_ID%、%PARENT_CARD_TITLE%、%LINKED_CARDS%、%RELATED_CARDS% 会被替换成本次运行的真实信息；没有父卡时提到父卡的那一行会被略去）。这里留空则使用看板自带的措辞，改动只影响之后的运行。',
+  'settings.cardLaunchInstructionHint': '有人从卡片上按下「执行」或「重新执行」时，运行 Prompt 末尾会带上这段说明，写明这次是从哪张卡片启动的、它属于哪张功能卡（Feature）、与它关联的卡片（%CARD_ID%、%CARD_TITLE%、%FEATURE_CARD_ID%、%FEATURE_CARD_TITLE%、%LINKED_CARDS% 会被替换成本次运行的真实信息；本次运行没有的事实对应的那一行会被略去）。这里留空则使用看板自带的措辞，改动只影响之后的运行。',
   'settings.cardLaunchInstructionHintBrief': '直接改这段文字；留空则用看板自带的措辞。',
   // Git 分支隔离（每张卡片在独立分支与独立工作副本中运行，运行结束合并回基础分支）。
   'settings.branchIsolationTopic': 'Git 分支隔离',
@@ -1054,7 +1054,7 @@ export const en: Record<keyof typeof zh, string> = {
   'settings.cardLaunchTopic': 'Card launch context instruction',
   'settings.cardLaunchCardBrief': 'The block a run started from a card ends its prompt with.',
   'settings.cardLaunchInstruction': 'Instruction text',
-  'settings.cardLaunchInstructionHint': 'When a person presses Run or Re-run on a card, the run\'s prompt ends with this block: it names the card the run was started from, the parent card it hangs under, the cards linked to it and the cards logically related to it (%CARD_ID%, %CARD_TITLE%, %PARENT_CARD_ID%, %PARENT_CARD_TITLE%, %LINKED_CARDS% and %RELATED_CARDS% become the facts of this run; a line naming the parent card is left out when the card has none). Leaving it empty uses the board\'s own wording; a change applies to the runs that follow.',
+  'settings.cardLaunchInstructionHint': 'When a person presses Run or Re-run on a card, the run\'s prompt ends with this block: it names the card the run was started from, the feature card it belongs to and the cards linked to it (%CARD_ID%, %CARD_TITLE%, %FEATURE_CARD_ID%, %FEATURE_CARD_TITLE% and %LINKED_CARDS% become the facts of this run; a line naming a fact the run does not have is left out). Leaving it empty uses the board\'s own wording; a change applies to the runs that follow.',
   'settings.cardLaunchInstructionHintBrief': 'Edit this text; empty keeps the board\'s own wording.',
   // Git branch isolation (every card runs in its own branch and isolated checkout, merged back when the run ends).
   'settings.branchIsolationTopic': 'Git branch isolation',

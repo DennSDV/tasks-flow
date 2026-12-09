@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Partly superseded by [the launch context note on the feature card](2026-12-09-task-board-launch-context-feature-id.md): the section names the feature card the launched card belongs to instead of its parent card, and it has no related section any more.
+
 ## Problem
 
 A card on the Tasks Flow board carries more than its task body. It has a description, labels, an execution target (workspace, agent preset, permission, model), a parent card it hangs under, and subtasks linked to it. The prompt a run receives, however, was the task body alone — the description, the labels' hints, the execution target and the card's own place in the board's tree were never handed to the session that was about to act.
