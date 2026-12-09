@@ -10,7 +10,7 @@ import { isValidCron, nextRunAtMs } from '../../core/schedule.ts'
 import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
 import { collectKnownTags, TASK_PERMISSIONS, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode } from '../../core/tasks.ts'
-import { taskTypeOf } from '../../core/task-type.ts'
+import { carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
 import type { TaskType } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
@@ -74,6 +74,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     ? 'task'
     : isDuplicate ? sourceType : undefined
   const [cardType, setCardType] = useState<TaskType>(fixedType ?? 'feature')
+  // Whether the card being created carries a run prompt. A feature is a
+  // container: it is not run on its own, it only runs the tasks inside it, so
+  // it has no run prompt and the field is not offered for it.
+  const hasRunPrompt = carriesRunPrompt(cardType)
   const [title, setTitle] = useState(initialTask?.title ?? '')
   const [description, setDescription] = useState(initialTask?.description ?? '')
   const [prompt, setPrompt] = useState(initialTask?.prompt ?? '')
@@ -342,7 +346,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     const task = await controller.createTaskConfirmed({
       title,
       description,
-      prompt,
+      // A feature carries no run prompt, so the card is created without one:
+      // the field is not offered for it and the payload never carries a value
+      // the card cannot use.
+      prompt: hasRunPrompt ? prompt : '',
       // A blank expectation is OMITTED, never sent as an empty value: a card
       // without one runs exactly as it did before the field existed.
       ...(expectedResult.trim() === '' ? {} : { expectedResult }),
@@ -628,6 +635,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           title={title}
           description={description}
           prompt={prompt}
+          showPrompt={hasRunPrompt}
           expectedResult={expectedResult}
           reportResults={reportResults}
           onTitleChange={value => { setTitle(value); setError(undefined) }}

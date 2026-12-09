@@ -13,7 +13,7 @@ import { MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTo
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
-import { canOwnChildren, taskTypeOf } from '../../core/task-type.ts'
+import { canOwnChildren, carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
 import { formatTokenCount } from '../../core/token-format.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
@@ -967,6 +967,9 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
   const featureSpend = taskTypeOf(current) === 'feature'
     ? snapshot.host?.featureSpend?.[current.id]
     : undefined
+  // The kind of the card, read once: a feature is a container, it is not run
+  // on its own, so it has no run prompt and the panel shows no such section.
+  const hasRunPrompt = carriesRunPrompt(taskTypeOf(current))
   const dialog = useDialog<HTMLDivElement>(() => { controller.closeTask() }, phase)
   // One presence per nested overlay: the detail view sits under up to four of
   // them, and each has to run its own exit leg instead of the surface being
@@ -1073,10 +1076,15 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                   as another panel of the board. */}
               <RunResultsSection task={current} timeZone={timeZone} controller={controller} />
 
-              <section className={css.detailSection}>
-                <h4>{t('detail.prompt')}</h4>
-                <ClampedMarkdown source={current.prompt !== '' ? current.prompt : current.title} />
-              </section>
+              {/* The run prompt belongs to the kinds that are run on their own.
+                  A feature is a container: it is not run itself, it only runs
+                  the tasks inside it, so it has no run prompt to show. */}
+              {hasRunPrompt && (
+                <section className={css.detailSection}>
+                  <h4>{t('detail.prompt')}</h4>
+                  <ClampedMarkdown source={current.prompt !== '' ? current.prompt : current.title} />
+                </section>
+              )}
 
               {current.expectedResult !== undefined && current.expectedResult.trim() !== '' && (
                 <section className={css.detailSection} data-dsh-part="expected-result">

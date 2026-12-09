@@ -200,7 +200,10 @@ describe('single-session runs', () => {
     // dispatch paragraph at all — only the card's own text and the launch
     // context every card-pressed run carries
     expect(creates[0].agentPreset).toBeUndefined()
-    expect(prompts[0].text.startsWith('do it')).toBe(true)
+    // The parent is a feature, and a feature carries no run prompt: the body
+    // of the run is the card's own title.
+    expect(prompts[0].text.startsWith('root')).toBe(true)
+    expect(prompts[0].text).not.toContain('do it')
     expect(prompts[0].text).not.toContain('opens no session of its own for them')
     expect(prompts[0].text).toContain('This run was started from a task card of the tasks-flow plugin')
     expect(prompts[0].text).toContain('Task card id: root')

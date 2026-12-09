@@ -100,6 +100,10 @@ export function applySetParent(
         ...candidate,
         parentId: nextParentId,
         type: nextParentId === undefined ? 'feature' as const : 'task' as const,
+        // The run prompt belongs to the kind: a card that becomes a feature is
+        // a container, it is not run on its own, so it loses the prompt it
+        // carried as a task.
+        ...(nextParentId === undefined ? { prompt: '' } : {}),
         updatedAt: now,
       }
     : candidate)

@@ -89,6 +89,13 @@ function parseButton(container: HTMLElement): HTMLButtonElement {
   return button as HTMLButtonElement
 }
 
+/** Pick the kind of the card the dialog is about to create. */
+function chooseCardType(container: HTMLElement, type: 'feature' | 'bug'): void {
+  const choice = container.querySelector(`[data-dsh-part="new-card-type-choice"][data-type="${type}"]`)
+  if (choice === null) throw new Error(`no card type choice for ${type}`)
+  act(() => { choice.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+}
+
 describe('new-task AI parse section (#1540)', () => {
   it('stays hidden when the deployment cannot parse', () => {
     const { container } = renderModal({ canParseTask: false })
@@ -99,6 +106,9 @@ describe('new-task AI parse section (#1540)', () => {
     const { container, parseTaskDraft } = renderModal()
     const section = container.querySelector('[data-dsh-part="ai-parse"]')
     expect(section).not.toBeNull()
+    // A bug is the kind that carries a run prompt, so the parse has a prompt
+    // field to fill; a feature has none (see the card-kind rule).
+    chooseCardType(container, 'bug')
     // Issue #1621: with nothing remembered the picker starts on the Host
     // default, not on the roster's first entry.
     expect(section!.querySelector('select')!.value).toBe('')

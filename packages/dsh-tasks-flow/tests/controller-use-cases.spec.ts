@@ -39,6 +39,28 @@ describe('use-case: create', () => {
     expect(result.tasks).toBe(before) // identical reference: no transition
   })
 
+  it('drops the run prompt of a feature, because a feature is never run on its own', () => {
+    // Given a board with no cards
+    const before = seed()
+
+    // When the operator creates a feature and sends a run prompt
+    const result = applyCreateTask(before, { title: 'f', description: '', prompt: '  p ', type: 'feature' }, NOW, 'id-f')
+
+    // Then the card is created without a run prompt
+    expect(result.task?.prompt).toBe('')
+  })
+
+  it('keeps the run prompt of a bug, because a bug is run on its own', () => {
+    // Given a board with no cards
+    const before = seed()
+
+    // When the operator creates a bug and sends a run prompt
+    const result = applyCreateTask(before, { title: 'b', description: '', prompt: '  p ', type: 'bug' }, NOW, 'id-b')
+
+    // Then the card keeps the prompt, trimmed
+    expect(result.task?.prompt).toBe('p')
+  })
+
   it('arms the requested schedule when enabled with a valid cron', () => {
     const result = applyCreateTask(seed(), { title: 's', description: '', prompt: '', schedule: { enabled: true, cron: ' 0 23 * * * ' } }, NOW, 'id-s')
     expect(result.task?.schedule?.enabled).toBe(true)
@@ -96,10 +118,23 @@ describe('use-case: update', () => {
   })
 
   it('trims content fields like creation does', () => {
-    const updated = applyUpdateTask(seed(2), 'id-0', { title: '  B  ', description: ' d ', prompt: '  p ' }, NOW + 8)
-    expect(updated[0].title).toBe('B')
-    expect(updated[0].description).toBe('d')
-    expect(updated[0].prompt).toBe('p')
+    // A bug is a root card that runs on its own, so it carries a run prompt;
+    // a feature never does (see core/task-type.ts).
+    const bug = applyUpdateTask(seed(2).map(task => ({ ...task, type: 'bug' as const })), 'id-0', { title: '  B  ', description: ' d ', prompt: '  p ' }, NOW + 8)
+    expect(bug[0].title).toBe('B')
+    expect(bug[0].description).toBe('d')
+    expect(bug[0].prompt).toBe('p')
+  })
+
+  it('drops the run prompt of a feature, because a feature is never run on its own', () => {
+    // Given a feature (a root card with no parent)
+    const before = seed(1)
+
+    // When the operator edits it and sends a run prompt
+    const updated = applyUpdateTask(before, 'id-0', { title: 'B', prompt: '  p ' }, NOW + 8)
+
+    // Then the card keeps no run prompt at all
+    expect(updated[0].prompt).toBe('')
   })
 })
 
@@ -127,6 +162,9 @@ describe('use-case: update content editability', () => {
     expect(hasContentPatch({ title: 'x' })).toBe(true)
     expect(hasContentPatch({ description: 'd' })).toBe(true)
     expect(hasContentPatch({ prompt: 'p' })).toBe(true)
+    // A prompt sent for a feature is not a content patch: the card carries no
+    // run prompt, so there is nothing to freeze.
+    expect(hasContentPatch({ prompt: 'p' }, seed(1)[0])).toBe(false)
     expect(hasContentPatch({ workspaceId: 'ws', mode: 'anchored', permission: 'read-only' })).toBe(false)
     expect(hasContentPatch({})).toBe(false)
   })

@@ -11,6 +11,7 @@
 import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
+import { carriesRunPrompt, taskTypeOf } from '../task-type.ts'
 import type { FreezeSnapshot } from '../freeze-snapshot.ts'
 import type { TaskHandoverInput } from '../handover.ts'
 
@@ -77,8 +78,20 @@ export const TASK_EXPECTED_RESULT_FIELD = 'expectedResult' as const
 export const TASK_REPORT_RESULTS_FIELD = 'reportResults' as const
 export const TASK_FROZEN_FIELDS = [...TASK_CONTENT_FIELDS, TASK_EXPECTED_RESULT_FIELD, TASK_REPORT_RESULTS_FIELD, 'attachments'] as const
 
-/** Whether an update patch touches any task-content field. */
-export function hasContentPatch(patch: TaskUpdatePatch): boolean {
+/**
+ * Whether an update patch touches any task-content field.
+ *
+ * The run prompt counts only for the kinds that carry one: a feature is a
+ * container, it is not run on its own, so a patch that names a prompt for a
+ * feature touches nothing that is frozen and changes nothing at all.
+ * @param patch - the patch to inspect.
+ * @param task - the card the patch addresses; without it the prompt counts.
+ * @returns whether the patch touches frozen content.
+ */
+export function hasContentPatch(patch: TaskUpdatePatch, task?: TaskRecord): boolean {
+  if (task !== undefined && !carriesRunPrompt(taskTypeOf(task))) {
+    return (TASK_FROZEN_FIELDS as readonly string[]).some(field => field !== 'prompt' && field in patch)
+  }
   return (TASK_FROZEN_FIELDS as readonly string[]).some(field => field in patch)
 }
 
@@ -132,7 +145,7 @@ export function applyUpdateTask(
 ): readonly TaskRecord[] {
   const patched = tasks.map(task => {
     if (task.id !== id) return task
-    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, ...rest } = patch
+    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, prompt: promptPatch, ...rest } = patch
     const workspaceId = 'workspaceId' in patch ? normalizeTargetId(patch.workspaceId) : undefined
     const mode = 'mode' in patch ? normalizeTargetId(patch.mode) : undefined
     const permission = 'permission' in patch ? normalizePermission(task.permission, patch.permission) : undefined
@@ -142,6 +155,19 @@ export function applyUpdateTask(
     // Content fields normalize like creation does (trimmed); an explicit
     // undefined keeps the current value — content cannot be cleared.
     for (const field of TASK_CONTENT_FIELDS) {
+      if (field === 'prompt') {
+        // The run prompt belongs to the kinds that are run on their own: a
+        // feature is a container, it is not run itself, so it carries no run
+        // prompt. A patch that names one changes nothing, and a prompt left
+        // over from before the card became a feature is cleared.
+        if (!carriesRunPrompt(taskTypeOf(task))) {
+          next.prompt = ''
+          continue
+        }
+        if (!('prompt' in patch)) continue
+        next.prompt = promptPatch === undefined ? task.prompt : promptPatch.trim()
+        continue
+      }
       if (!(field in patch)) continue
       const value = patch[field]
       next[field] = value === undefined ? task[field] : value.trim()

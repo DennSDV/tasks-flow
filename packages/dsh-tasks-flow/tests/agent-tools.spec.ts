@@ -219,9 +219,10 @@ describe('tasks_flow_list and tasks_flow_get', () => {
   })
 
   it('user reads one card in full and gets a refusal for an unknown id', async () => {
-    // Given a board holding one task with a prompt
+    // Given a board holding one bug with a prompt (a bug is a root card that
+    // runs on its own, so it is the kind that carries a run prompt)
     const live = harness()
-    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root', type: 'bug' })
     const rootId = await onlyTaskId(live)
 
     // When the user reads that card and then an unknown id
@@ -232,6 +233,34 @@ describe('tasks_flow_list and tasks_flow_get', () => {
     expect((detail.task as { prompt: string }).prompt).toBe('do root')
     expect(missing.ok).toBe(false)
     expect(missing.code).toBe('task-not-found')
+  })
+
+  it('user reading a feature finds no run prompt, because a feature is not run on its own', async () => {
+    // Given a board holding one feature (a root card) created with a prompt
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const rootId = await onlyTaskId(live)
+
+    // When the user reads that card
+    const detail = await call(live, 'tasks_flow_get', { taskId: rootId })
+
+    // Then the detail carries no run prompt at all
+    const task = detail.task as Record<string, unknown>
+    expect(task.type).toBe('feature')
+    expect(task).not.toHaveProperty('prompt')
+  })
+
+  it('user reading a bug finds the run prompt it carries', async () => {
+    // Given a board holding one bug created with a prompt
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root', type: 'bug' })
+    const rootId = await onlyTaskId(live)
+
+    // When the user reads that card
+    const detail = await call(live, 'tasks_flow_get', { taskId: rootId })
+
+    // Then the detail carries the prompt
+    expect((detail.task as { prompt: string }).prompt).toBe('do root')
   })
 })
 
@@ -1009,7 +1038,7 @@ describe('tasks_flow_update', () => {
   it('user editing one field leaves the other fields untouched', async () => {
     // Given a card with content and a pinned model
     const live = harness()
-    await call(live, 'tasks_flow_create', { title: 'root', description: 'keep me', prompt: 'do root', model: 'p/m' })
+    await call(live, 'tasks_flow_create', { title: 'root', description: 'keep me', prompt: 'do root', model: 'p/m', type: 'bug' })
     const taskId = await onlyTaskId(live)
 
     // When the user changes only the title
@@ -1034,6 +1063,21 @@ describe('tasks_flow_update', () => {
 
     // Then no permission pin remains
     expect((updated.task as { permission?: string }).permission).toBeUndefined()
+  })
+
+  it('user sending a run prompt for a feature changes nothing of the card kind', async () => {
+    // Given a feature (a root card)
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the user sends a run prompt for it
+    const updated = await call(live, 'tasks_flow_update', { taskId, prompt: 'do root' })
+
+    // Then the card carries no run prompt at all
+    const task = updated.task as Record<string, unknown>
+    expect(task.type).toBe('feature')
+    expect(task).not.toHaveProperty('prompt')
   })
 
   it('user submitting an edit with no fields at all gets a refusal', async () => {

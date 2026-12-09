@@ -34,7 +34,9 @@ afterEach(() => {
 /** One card with the fields the detail view reads. */
 function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
   return {
-    ...createTask({ title: 'Panel card', description: 'body', prompt: 'do the thing' }, 0, 'card-1'),
+    // A bug is a root card that runs on its own, so it is the kind that
+    // carries a run prompt (a feature never does).
+    ...createTask({ title: 'Panel card', description: 'body', prompt: 'do the thing', type: 'bug' }, 0, 'card-1'),
     ...overrides,
   }
 }

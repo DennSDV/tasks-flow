@@ -8,7 +8,7 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
-import { canOwnChildren, childTaskType, taskTypeOf } from '../task-type.ts'
+import { canOwnChildren, carriesRunPrompt, childTaskType, taskTypeOf } from '../task-type.ts'
 import { createTask, isTaskPermission, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
 
 /** Result of a create transition: the new task (when accepted) + the next ledger. */
@@ -97,6 +97,10 @@ export function applyCreateTask(
   const effective: NewTaskInput = {
     ...input,
     type,
+    // A feature carries no run prompt: it is not run on its own, it only runs
+    // the tasks inside it. The prompt a caller sent is dropped here, so no
+    // surface (the board's dialog, an agent tool, a provider) can store one.
+    prompt: carriesRunPrompt(type) ? input.prompt : '',
     workspaceId: input.workspaceId ?? parent?.workspaceId,
     mode: seed.mode,
     permission: isTaskPermission(seed.permission) ? seed.permission : undefined,

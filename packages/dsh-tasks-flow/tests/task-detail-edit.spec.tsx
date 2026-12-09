@@ -28,7 +28,9 @@ afterEach(() => {
 
 function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
   return {
-    ...createTask({ title: 'Task A', description: 'desc', prompt: 'do it' }, 0, 't1'),
+    // A bug is a root card that runs on its own, so it is the kind that
+    // carries a run prompt (a feature never does).
+    ...createTask({ title: 'Task A', description: 'desc', prompt: 'do it', type: 'bug' }, 0, 't1'),
     ...overrides,
   }
 }

@@ -30,6 +30,8 @@ The operator asked for three things:
 
 **The kind is visible wherever the operator looks.** The new-card dialog asks which kind to create (a card created under a Feature is always a Task, so the choice is not offered there), the board card wears a kind badge, the opened card names its kind, and the link picker never offers a Bug.
 
+**A Feature carries no run prompt.** A Feature is a container: it is not run on its own, it only runs the tasks inside it, so it has no instruction of its own to be run with. The rule lives beside the other shape rules in `src/core/task-type.ts` (`carriesRunPrompt(type)`) and every surface asks it: the create and the edit form do not offer the field for a Feature, the detail view paints no run-prompt block for one, the create and the update path drop a prompt a caller sent for one, and `tasks_flow_get` omits `prompt` for one. A Task and a Bug are run on their own and keep the field everywhere. The field stays in the record shape — a Feature stores an empty prompt — so the ledger schema does not move. See [A feature card carries no run prompt](2026-12-09-feature-card-run-prompt.md).
+
 ## Alternatives considered
 
 **Keep one kind and add a "container" flag.** Rejected: the operator asked for kinds, and a flag would have to be read alongside the parent link at every rule, with the same two meanings the single word had. The kind replaces the parent link as the thing that says what a card is.
@@ -49,6 +51,7 @@ The operator asked for three things:
 - A Task is a leaf: it runs on its own, it owns nothing, and the depth setting no longer describes a tree.
 - A Bug is standalone; its own card, its own stages and its own lane on the board were later removed, so it follows the shared workflow on the main board.
 - The kind is stored, transmitted, imported, exported and reported; the ledger schema is v13 and v12 documents migrate losslessly.
+- A Feature carries no run prompt: the field is gone from its forms and its detail view, and the Host drops a prompt sent for one.
 - The copy grew by twenty-eight locale keys in each of `zh`, `en` and `ru`.
 - The three depth-related tests and the three "a subtask of a subtask" tests were rewritten to the new contract: the refusal is now about the kind, not about a depth.
 

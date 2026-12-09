@@ -24,6 +24,9 @@ describe('tasks-flow duplicate and edit copy feature (Issue #1413)', () => {
     title: '每周 AI 资讯周报',
     description: '自动收集并整理 AI 资讯',
     prompt: '请抓取过去一周的热门 AI 项目并总结',
+    // A bug is a root card that runs on its own, so it is the kind that
+    // carries a run prompt (a feature never does).
+    type: 'bug',
     status: 'todo',
     createdAt: 1000,
     updatedAt: 1000,

@@ -40,7 +40,7 @@ import {
   type TaskType,
   type TagInheritanceMode,
 } from '../core/tasks.ts'
-import { taskTypeOf } from '../core/task-type.ts'
+import { carriesRunPrompt, taskTypeOf } from '../core/task-type.ts'
 import type { SetSchedulePatch } from '../core/use-cases/task-schedule.ts'
 import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
 import type { TasksFlowAction, TasksFlowSnapshot } from '../protocol.ts'
@@ -269,9 +269,13 @@ function taskDetail(
   host?: TasksFlowToolHost,
 ): Record<string, unknown> {
   const parent = task.parentId === undefined ? undefined : tasks.find(item => item.id === task.parentId)
+  // The run prompt belongs to the kinds that are run on their own. A feature
+  // is a container: it is not run on its own, it only runs the tasks inside
+  // it, so its detail carries no run prompt at all.
+  const hasRunPrompt = carriesRunPrompt(taskTypeOf(task))
   return {
     ...taskSummary(task, tasks, sessionDefault, host),
-    prompt: task.prompt,
+    ...(hasRunPrompt ? { prompt: task.prompt } : {}),
     // What a correct outcome of this card looks like. The run reads it as its
     // own yardstick, so an agent that works the card reads it here too.
     ...(task.expectedResult === undefined ? {} : { expectedResult: task.expectedResult }),
@@ -901,13 +905,14 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       'A parentId this board does not know is refused by name: the parent card may live on another board, and a subtask is created on the board that owns that card.',
       'The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper.',
       'The kind of a card is chosen at creation: a root card is a feature (it owns a list of tasks) or a bug (a standalone card that follows the same workflow and lives on the same board as every other card), and a card created with a parentId is a task under that feature. A task never owns subtasks and a bug never hangs under anything.',
+      'A feature carries no run prompt: it is not run on its own, it only runs the tasks inside it, so a prompt sent for a feature is dropped and the card is created without one.',
       'The task lands in the todo column and does NOT run; call tasks_flow_run to execute it.',
       'A card that asks for a report says so with reportResults: the run of that card then writes the result onto the card with the board report tool.',
     ].join(' '),
     parameters: {
       title: { type: 'string', required: true, description: 'Short display title (one line).' },
       description: { type: 'string', description: 'Longer human description shown in the detail view.' },
-      prompt: { type: 'string', description: 'The instruction sent to the execution agent; the title is used when blank.' },
+      prompt: { type: 'string', description: 'The instruction sent to the execution agent; the title is used when blank. A feature carries no run prompt: it is not run on its own, it only runs the tasks inside it, so a prompt sent for a feature is dropped.' },
       expectedResult: { type: 'string', description: 'What a correct outcome of the card looks like. The run reads this text and checks its own work against it, so state it as a verifiable outcome, not as a restatement of the prompt.' },
       reportResults: { type: 'boolean', description: 'Ask the run of this card to write down what it produced: the prompt then requires one report with the board report tool (summary, steps, changed files, commits). Omit it for a card that asks for no report.' },
       parentId: { type: 'string', description: 'Parent task id, making this a subtask. Omit for a root task.' },
@@ -1031,7 +1036,7 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       taskId: { type: 'string', required: true, description: 'Task id to edit.' },
       title: { type: 'string', description: 'New title (a blank title is refused by the Host).' },
       description: { type: 'string', description: 'New description.' },
-      prompt: { type: 'string', description: 'New execution prompt.' },
+      prompt: { type: 'string', description: 'New execution prompt. A feature carries no run prompt: it is not run on its own, it only runs the tasks inside it, so a prompt sent for a feature changes nothing.' },
       expectedResult: { type: 'string', description: 'New expected result: what a correct outcome of the card looks like. The run reads it as its own yardstick; an empty string clears it.' },
       reportResults: { type: 'boolean', description: 'Whether the run of this card is asked to write down what it produced. False takes the request back.' },
       workspaceId: { type: 'string', description: 'New workspace id; an empty string clears it.' },

@@ -126,7 +126,9 @@ describe('fake external provider against the task board contract', () => {
     // Given a card that has never executed
     const host = new TasksFlowHostService(fakeGateway())
     const provider = admitFakeProvider(host)
-    const task = provider.face.tasks.create({ title: 'Before', description: 'd', prompt: 'old' })
+    // A bug is a root card that runs on its own, so it is the kind that
+    // carries a run prompt (a feature never does).
+    const task = provider.face.tasks.create({ title: 'Before', description: 'd', prompt: 'old', type: 'bug' })
 
     // When the provider patches its content and then moves it to done
     provider.face.tasks.patchContent(task.id, { title: 'After', prompt: 'new' })

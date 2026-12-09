@@ -195,7 +195,8 @@ describe('provider seat in the detail panel', () => {
     expect(bare).toEqual([
       t('detail.description'),
       t('detail.runResults'),
-      t('detail.prompt'),
+      // A feature carries no run prompt, so it has no run-prompt block: the
+      // skeleton of a feature skips that section entirely.
       t('detail.subtasks'),
       t('detail.executionSettings'),
       t('detail.settings.run'),

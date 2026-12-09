@@ -8,6 +8,7 @@
 import { useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import { collectKnownTags, type TaskRecord, type TaskTag, type TagInheritanceMode } from '../../core/tasks.ts'
+import { carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
 import { t } from '../locales.ts'
 import { ModalShell, TaskContentFields, TaskTagFields, cleanTags } from './TaskForm.tsx'
 import { AttachmentField, type AttachmentSelection } from './AttachmentField.tsx'
@@ -20,6 +21,10 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description)
   const [prompt, setPrompt] = useState(task.prompt)
+  // Whether the card carries a run prompt. A feature is a container: it is not
+  // run on its own, it only runs the tasks inside it, so it has no run prompt
+  // and the field is neither shown nor saved for it.
+  const hasRunPrompt = carriesRunPrompt(taskTypeOf(task))
   // What a correct outcome looks like; the Host hands it to the running model.
   const [expectedResult, setExpectedResult] = useState(task.expectedResult ?? '')
   // Whether the run of this card is asked to write down what it produced. A
@@ -79,7 +84,9 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
     const patch = {
       title,
       description,
-      prompt,
+      // The run prompt rides the patch only for the kinds that carry one: a
+      // feature is not run on its own, so its patch never names the field.
+      ...(hasRunPrompt ? { prompt } : {}),
       // The expectation rides the patch only when it changed: a blank text
       // clears the field (the card then states no expectation at all), and an
       // untouched card sends nothing, so its patch stays what it always was.
@@ -132,6 +139,7 @@ export function EditTaskModal({ controller, task, onClose, phase }: { controller
         title={title}
         description={description}
         prompt={prompt}
+        showPrompt={hasRunPrompt}
         expectedResult={expectedResult}
         reportResults={reportResults}
         onTitleChange={value => { setTitle(value); setError(undefined) }}

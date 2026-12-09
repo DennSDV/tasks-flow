@@ -159,6 +159,7 @@ export function TaskContentFields({
   prompt,
   expectedResult,
   reportResults,
+  showPrompt = true,
   onTitleChange,
   onDescriptionChange,
   onPromptChange,
@@ -176,6 +177,12 @@ export function TaskContentFields({
    * things the card hands to its execution.
    */
   reportResults: boolean
+  /**
+   * Whether the card carries a run prompt. A feature does not: it is not run
+   * on its own, it only runs the tasks inside it, so the field is not offered
+   * for that kind of card.
+   */
+  showPrompt?: boolean
   /** Receives the new title; the owner also clears its error state. */
   onTitleChange: (value: string) => void
   onDescriptionChange: (value: string) => void
@@ -207,16 +214,18 @@ export function TaskContentFields({
         />
       </label>
 
-      <label className={css.field}>
-        <span className={css.fieldLabel}>{t('new.prompt')}</span>
-        <textarea
-          className={css.input}
-          rows={4}
-          value={prompt}
-          placeholder={t('new.promptPlaceholder')}
-          onChange={event => onPromptChange(event.target.value)}
-        />
-      </label>
+      {showPrompt && (
+        <label className={css.field}>
+          <span className={css.fieldLabel}>{t('new.prompt')}</span>
+          <textarea
+            className={css.input}
+            rows={4}
+            value={prompt}
+            placeholder={t('new.promptPlaceholder')}
+            onChange={event => onPromptChange(event.target.value)}
+          />
+        </label>
+      )}
 
       <label className={css.field}>
         <span className={css.fieldLabel}>{t('new.expectedResult')}</span>

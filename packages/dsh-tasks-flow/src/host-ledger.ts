@@ -33,6 +33,7 @@ import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { applyTagInheritance } from './core/tag-inheritance.ts'
+import { withoutFeatureRunPrompts } from './core/task-type.ts'
 import { TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS, TASKS_FLOW_SCHEMA_VERSION, TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowSchedulerSnapshot } from './protocol.ts'
 import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation, type TaskPermission } from './core/handover.ts'
 import { collectCardLaunchContext, isCardLaunchTrigger, type CardLaunchContext } from './core/launch-context.ts'
@@ -1288,7 +1289,9 @@ export class HostTaskLedger {
         // The imported cards carry their own inheritance mode, so the imported
         // tree is re-derived the same way a live one is: a child reads the
         // labels of the parent it was imported under.
-        this.document.tasks = [...applyTagInheritance(repairParentLinks([...merged.values()]), now)]
+        this.document.tasks = [...withoutFeatureRunPrompts(
+          applyTagInheritance(repairParentLinks([...merged.values()]), now),
+        )]
         this.document.scheduler.importedSources = [...sources, action.sourceId]
         this.document.scheduler.error = invalidScheduleIds.length === 0
           ? undefined
@@ -1328,7 +1331,7 @@ export class HostTaskLedger {
         // runs — each execution record carries the snapshot it was opened
         // with — but never under an open execution. Execution targets stay
         // editable throughout (they only affect future runs).
-        if (hasContentPatch(action.patch) && !canEditTaskContent(task)) {
+        if (hasContentPatch(action.patch, task) && !canEditTaskContent(task)) {
           throw new Error('task has already been executed')
         }
         if ('title' in action.patch && action.patch.title?.trim() === '') throw new Error('title is required')
@@ -2003,7 +2006,7 @@ export class HostTaskLedger {
     // truth, but a document written by an older build (or edited by hand) may
     // hold a parent whose labels no longer match what its children carry. The
     // derivation is idempotent, so a consistent ledger loads unchanged.
-    const tasks = [...applyTagInheritance(
+    const tasks = [...withoutFeatureRunPrompts(applyTagInheritance(
       stampTaskTypes(parseHostTasks(parsed.tasks as readonly unknown[], this.textLimits()).map(task => {
         // The run results are repaired on their own, like the executions: a
         // hand-edited entry loses itself and the card that carries it survives.
@@ -2015,7 +2018,7 @@ export class HostTaskLedger {
         }
       })),
       this.now(),
-    )]
+    ))]
     const invalidScheduleIds = (parsed.tasks as unknown[]).flatMap(value => {
       if (typeof value !== 'object' || value === null) return []
       const row = value as { id?: unknown; schedule?: unknown }

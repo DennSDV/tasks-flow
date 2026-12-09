@@ -147,6 +147,9 @@ function seedCard(host: TasksFlowHostService, input: { permission?: TaskPermissi
       title: 'Card',
       description: 'desc',
       prompt: 'do the work',
+      // A bug is a root card that runs on its own, so it is the kind that
+      // carries a run prompt (a feature never does).
+      type: 'bug',
       ...(input.permission === undefined ? {} : { permission: input.permission }),
     },
   })

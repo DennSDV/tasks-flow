@@ -193,7 +193,9 @@ function seedCard(host: TasksFlowHostService, id = 'card'): TaskRecord {
   host.apply('seed-create-' + id, {
     kind: 'create',
     id,
-    input: { title: 'Card', description: 'desc', prompt: 'do the work', tags: [TAG] },
+    // A bug is a root card that runs on its own, so it is the kind that
+    // carries a run prompt (a feature never does).
+    input: { title: 'Card', description: 'desc', prompt: 'do the work', tags: [TAG], type: 'bug' },
   })
   return host.ledger.getTask(id) as TaskRecord
 }

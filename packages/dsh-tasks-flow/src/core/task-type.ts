@@ -60,6 +60,44 @@ export function isStandaloneType(type: TaskType): boolean {
 }
 
 /**
+ * Whether a card of this kind carries a run prompt.
+ *
+ * A feature is a container: it is not run on its own, it only runs the tasks
+ * inside it, so it has no run prompt of its own. A task and a bug are run on
+ * their own and carry one.
+ *
+ * This is the one rule every surface asks: the create form, the edit form and
+ * the detail view do not offer the field for a feature, and the create and
+ * update paths drop a prompt a caller sent for one.
+ * @param type - the kind to ask about.
+ * @returns whether the kind has a run prompt.
+ */
+export function carriesRunPrompt(type: TaskType): boolean {
+  return type !== 'feature'
+}
+
+/**
+ * Clear the run prompt of every card that does not carry one.
+ *
+ * The create and the update paths drop a prompt a caller sent for a feature,
+ * but a row that was written before that rule (or that arrived through the
+ * import) can still hold one. The ledger re-derives this fact on every load,
+ * the way it re-derives the kind of a card and the inherited labels: the rule
+ * is a property of the kind, so a feature carries no run prompt whatever the
+ * row says.
+ *
+ * Only the cards that change are rewritten, so a card that is unaffected keeps
+ * its identity and its `updatedAt`.
+ * @param tasks - current ledger.
+ * @returns the ledger with the run prompt of a feature cleared.
+ */
+export function withoutFeatureRunPrompts(tasks: readonly TaskRecord[]): readonly TaskRecord[] {
+  return tasks.map(task => task.prompt === '' || carriesRunPrompt(taskTypeOf(task))
+    ? task
+    : { ...task, prompt: '' })
+}
+
+/**
  * The kinds a card may be created as.
  *
  * A root card is a feature or a bug; a card under a feature is a task. The

@@ -68,6 +68,9 @@ describe('a card on the board', () => {
     const card = instance.createCard({
       title: 'Write the release notes',
       prompt: 'Write the release notes of the current version',
+      // A bug is a root card that runs on its own, so it is the kind that
+      // carries a run prompt (a feature never does).
+      type: 'bug',
     })
 
     // When the operator runs the card
