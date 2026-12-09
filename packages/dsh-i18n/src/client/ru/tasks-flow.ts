@@ -100,7 +100,7 @@ export const ru: Record<string, string> = {
   'card.time.settled': 'Завершена {time}',
   'card.time.archived': 'В архиве {time}',
   'card.time.updated': 'Обновлена {time}',
-  'bug.create.button': '+ Дефект',
+  'bug.create.button': 'ReFix',
   'bug.create.title': 'Создать дефект',
   'bug.create.hint': 'Опишите суть дефекта. После подтверждения будет создана карточка типа «Дефект», этот текст станет её описанием, а карточка будет связана с исходной карточкой.',
   'bug.create.label': 'В чём дефект?',

@@ -551,7 +551,7 @@ export const zh = {
   'card.time.updated': '更新于 {time}',
   // 结算完成的卡片上的“创建缺陷”按钮：写下缺陷的实质，就生成一张缺陷卡片，
   // 并与原卡片建立关联。
-  'bug.create.button': '+ 缺陷',
+  'bug.create.button': 'ReFix',
   'bug.create.title': '创建缺陷',
   'bug.create.hint': '描述缺陷的实质。确认后会新建一张“缺陷”类型的卡片，并把这段描述保存为它的描述，同时与原卡片建立关联。',
   'bug.create.label': '缺陷描述',
@@ -1140,7 +1140,7 @@ export const en: Record<keyof typeof zh, string> = {
   'card.time.updated': 'Updated {time}',
   // The bug button of a settled card: the operator states the defect, and a
   // card of the Bug kind is created out of that answer.
-  'bug.create.button': '+ Bug',
+  'bug.create.button': 'ReFix',
   'bug.create.title': 'Create bug',
   'bug.create.hint': 'Describe the defect. Confirming creates a card of the Bug kind, stores this text as its description and links it to the card it was reported from.',
   'bug.create.label': 'What is the defect?',
