@@ -121,6 +121,103 @@ pnpm --filter @local/dsh-tasks-flow exec vitest run tests/board-scenarios.spec.t
 TASKS_FLOW_TEST_CONTOUR=live-test pnpm --filter @local/dsh-tasks-flow test
 ```
 
+### Окружение Windows: `pnpm` под PowerShell
+
+Под PowerShell команда `pnpm` резолвится в шим `pnpm.ps1`, который зовёт `node_modules/pnpm/pnpm` — шелл-скрипт без расширения, который Windows не исполняет. На практике это выглядит так: **команда не печатает ничего и всегда возвращает код 0**, даже когда прогон упал. Прогон, который молча «прошёл», опаснее упавшего.
+
+Поэтому на Windows вызывайте пакетный менеджер либо через `cmd`, либо через `.cmd`-шим:
+
+```sh
+pnpm.cmd --filter @local/dsh-tasks-flow test
+cmd /c "pnpm --filter @local/dsh-tasks-flow test"
+```
+
+`npx vitest` не работает: бинарника vitest нет в `node_modules` пакета. Видеть вывод прогона можно через `pnpm.cmd exec vitest run …` или `pnpm.cmd --filter @local/dsh-tasks-flow exec vitest run …`.
+
+## Как написать свой сценарий
+
+Сценарий — обычный vitest-файл в `tests/`. Каркас собирает настоящую доску в песочнице, поэтому файл содержит только сам сценарий: ни песочницы, ни заглушек, ни реестра в нём нет.
+
+### Шаблон файла
+
+```ts
+import { afterEach, describe, expect, it } from 'vitest'
+import { BoardHarness } from './harness/board.ts'
+import { cleanupAllSandboxes } from './harness/sandbox.ts'
+
+const boards: BoardHarness[] = []
+
+/**
+ * A board under test, registered for cleanup.
+ * @param options - how the board is set up.
+ * @returns the board.
+ */
+function board(options: ConstructorParameters<typeof BoardHarness>[0] = {}): BoardHarness {
+  const instance = new BoardHarness(options)
+  boards.push(instance)
+  return instance
+}
+
+afterEach(() => {
+  for (const instance of boards.splice(0)) instance.dispose()
+  cleanupAllSandboxes()
+})
+
+describe('the board under test', () => {
+  it('operator runs a card and sees the run succeed', async () => {
+    // Given a card waiting in the todo column
+    const instance = board()
+    const card = instance.createCard({ title: 'Write the release notes', prompt: 'Write the notes' })
+
+    // When the operator runs the card
+    instance.apply({ kind: 'run', taskId: card.id })
+    await instance.settle()
+
+    // Then the host completes the turn
+    await instance.answer(card.id, 'completed', { text: 'The notes are written.' })
+
+    // Then the card is done and its execution carries the verdict
+    expect(instance.status(card.id)).toBe('done')
+    expect(instance.card(card.id)?.executions.at(-1)?.result).toBe('succeeded')
+  })
+})
+```
+
+### API каркаса
+
+| Вызов | Что делает |
+|---|---|
+| `board(options)` | Поднимает доску в новой песочнице. Опции: `label`, `clock`, `presets`, `workspaces`, `sessionDefaultPermission`, `maxSubtaskDepth`, `cardDefaults`, `reportTool`, `branchIsolation`. |
+| `instance.createCard(input)` | Создаёт карточку (id минтится сам) и возвращает её как доска её сохранила. |
+| `instance.apply(action)` | Выполняет одно действие доски (`run`, `move`, `archive`, `report-result`, …) и возвращает снимок. |
+| `instance.settle()` | Даёт цепочке запуска завершиться (микротаски; таймер не нужен). |
+| `instance.poll()` | Один тик опроса сессий: читает реестр сессий и подводит итоги тому, что уже можно подвести. |
+| `instance.answer(cardId, outcome, { text })` | Хост отвечает на ход (`completed` / `error` / `aborted`), после чего доска читает вердикт. |
+| `instance.status(cardId)` | Текущая колонка карточки. |
+| `instance.card(cardId)` | Вся карточка: `executions`, `runResults`, `archivedAt`, `type`. |
+| `instance.clock.advance(ms)` / `.set(at)` | Двигает время доски — для расписаний и сроков. |
+| `instance.timers.fireInterval()` / `.fireTimeout()` | Отрабатывает тик опроса и наступивший срок. |
+| `instance.host.prompts` / `.creates` / `.renames` / `.modelSelections` | Что доска реально просила у хоста. |
+| `instance.commands.commands` | Какие команды доска отдала в сессии (например `/permission …`). |
+| `instance.dispose()` | Освобождает доску и удаляет песочницу. |
+
+### Правила оформления сценария
+
+Их проверяет `pnpm test:standards` в корне репозитория:
+
+- заголовок теста начинается с роли: `operator`, `user`, `admin`, `customer`, `guest`, `visitor`, `tenant`, `member`;
+- тело теста содержит `// Given`, `// When`, `// Then`;
+- никаких `vi.mock` и `vi.spyOn` — внешний мир подменяется только своими классами-заглушками;
+- никаких пауз: время двигается через `clock.advance()`, тики — через `timers.fireInterval()` и `fireTimeout()`;
+- проверяется значение, а не «определённость»: `expect(card.status).toBe('todo')`, а не `expect(card).toBeDefined()`.
+
+### Когда сценарий не проходит
+
+- `no such fake session` — доска не дошла до создания сессии; причина в `card.executions.at(-1)?.error`;
+- карточка осталась в `running` после `answer` — не отработал тик опроса: нужен `await instance.poll()`;
+- `the action unexpectedly answered asynchronously` — действие оказалось асинхронным; среди доступных действий таких нет, проверка оставлена намеренно;
+- `unexpected gateway call: session/…` — доска начала звать хост о новом; вызов обязан появиться в `FakeHost`, иначе сценарий увидит «неизвестный метод» вместо ответа.
+
 ## Допущения и границы
 
 - Сценарии проверяют **доску**, а не браузерную половину: рендеринг карточек и зеркалирование снимков покрыты собственными тестами клиентского слоя.

@@ -239,5 +239,6 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 pnpm --filter @local/dsh-tasks-flow typecheck
 pnpm --filter @local/dsh-tasks-flow test
 pnpm --filter @local/dsh-tasks-flow build
+pnpm test:standards
 pnpm docs:check
 ```
