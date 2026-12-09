@@ -92,6 +92,7 @@ describe('the board hide-tasks switch and the running task', () => {
     })
     await act(async () => { root.render(<TasksFlow controller={controller} />) })
 
+    // When the board paints its columns with the switch on
     // Then the running task stands in the In Progress column
     const running = columnTitles(container, 'running').join(' ')
     expect(running).toContain('Running task')
@@ -117,11 +118,12 @@ describe('the board hide-tasks switch and the running task', () => {
 
     // When the operator presses the hide-tasks switch
     const toggle = container.querySelector('button[data-dsh-part="subtask-filter"]') as HTMLButtonElement
-    expect(toggle).not.toBeNull()
+    const pressedBefore = toggle.getAttribute('aria-pressed')
     await act(async () => { toggle.click() })
 
-    // Then the waiting task joins the To Do column
+    // Then the waiting task joins the To Do column, and the switch says it is off
     expect(columnTitles(container, 'todo').join(' ')).toContain('Waiting task')
+    expect(toggle.getAttribute('aria-pressed')).not.toBe(pressedBefore)
   })
 
   it('operator sees the running task counted in the In Progress column header', async () => {
@@ -139,6 +141,7 @@ describe('the board hide-tasks switch and the running task', () => {
     })
     await act(async () => { root.render(<TasksFlow controller={controller} />) })
 
+    // When the column headers paint their counts
     // Then the In Progress column counts the running task, and the To Do
     // column counts only the feature card
     const countOf = (status: string): string => {

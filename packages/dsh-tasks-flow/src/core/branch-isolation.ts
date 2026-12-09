@@ -16,6 +16,7 @@
  *
  * The prompt section is model-visible text and therefore English only.
  */
+import { normalizeReviewVerdict, type ReviewVerdict } from './review-verdict.ts'
 
 /** How a card's run is isolated. */
 export type BranchIsolationMode = 'off' | 'worktree'
@@ -101,6 +102,15 @@ export interface CardIsolation {
   baseCommit: string
   /** Outcome of the last merge attempt. */
   merge: BranchMergeOutcome
+  /**
+   * The verdict of the automatic review of this card's work, when the card
+   * was reviewed at all.
+   *
+   * The review happens BEFORE the merge: the branch is not merged back until
+   * a reviewer approved the work. The verdict is the board's own record of
+   * what that reviewer decided, so the card can say why it is still waiting.
+   */
+  review?: ReviewVerdict
 }
 
 /** The closed set of merge outcomes a stored record may carry. */
@@ -319,6 +329,7 @@ export function normalizeCardIsolation(value: unknown): CardIsolation | undefine
   ) {
     return undefined
   }
+  const review = normalizeReviewVerdict(source.review)
   return {
     branch,
     worktreePath,
@@ -326,6 +337,7 @@ export function normalizeCardIsolation(value: unknown): CardIsolation | undefine
     baseBranch,
     baseCommit,
     merge: normalizeMerge(source),
+    ...(review === undefined ? {} : { review }),
   }
 }
 

@@ -14,17 +14,28 @@ import {
   prepareConflictResolution,
   settleCardIsolation,
 } from './host/branch-isolation.ts'
-import { createGitRunner, type GitRunner } from './host/git-branch.ts'
+import { createGitRunner, headCommitOf, type GitRunner } from './host/git-branch.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
+import {
+  MAX_REVIEW_DIFF_CHARS,
+  MAX_REVIEW_ROUNDS,
+  reviewPromptSection,
+  reworkInstructionsFor,
+  type ReviewBrief,
+  type ReviewOutcome,
+  type ReviewVerdict,
+  type ReviewVerdictAnswer,
+  type ReviewVerdictStatus,
+} from './core/review-verdict.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
 import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
-import { isTaskPermission, normalizeTargetId, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { isTaskPermission, normalizeTargetId, phaseColumnOfTask, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
@@ -136,6 +147,31 @@ interface ReuseDecision {
   /** The newest settled session is in the archive set, so reuse refused it. */
   archivedSessionId?: string
 }
+
+/**
+ * One automatic review of one card.
+ *
+ * A review is a session of the board's own: it looks at the card's branch and
+ * it delivers a verdict through the board's review tool. The state carries the
+ * round it belongs to and the session the reviewer runs in.
+ */
+interface ReviewState {
+  /** Which round of the review this is (1 or 2). */
+  round: number
+  /** The session the reviewer runs in; absent while the session is opened. */
+  sessionId?: string
+  /** When the reviewer session was opened. */
+  startedAt?: number
+}
+
+/**
+ * What a review verdict led to.
+ *
+ * - `approved` — the work may be merged and was.
+ * - `rework` — the work was sent back once, and is reviewed again.
+ * - `needs-human` — the board does not send the work back again; a person
+ *   decides what happens to the card.
+ */
 
 /**
  * The host model catalog one run group freezes, read once for the whole group.
@@ -439,6 +475,19 @@ export class TasksFlowHostService {
    * so the board tracks it here and reads its verdict in the roster poll.
    */
   private readonly conflictResolutions = new Map<string, { sessionId: string; startedAt: number; isolation: CardIsolation }>()
+
+  /**
+   * Automatic reviews in flight, keyed by card id.
+   *
+   * A review is a session of its OWN: it is not an execution of the card, so
+   * the board tracks it here and reads its verdict from the tool the reviewer
+   * calls — or, when the reviewer says nothing at all, from the roster poll.
+   *
+   * The round is kept even between the rounds: the first rejection sends the
+   * work back once, and the review that follows it is the second and last
+   * round.
+   */
+  private readonly reviews = new Map<string, ReviewState>()
 
   /**
    * Settlements that waited for a merge conflict to be resolved.
@@ -1277,6 +1326,11 @@ export class TasksFlowHostService {
     if (isolation === undefined || isolation.merge.status !== 'pending') return 'none'
     this.settlingIsolations.add(taskId)
     try {
+      // A card that owes an automatic review does NOT get its branch merged
+      // back yet: the review judges the branch before the work may reach the
+      // base branch. The work is committed on the card's branch and the merge
+      // stays pending until a reviewer approves it.
+      const reviewHolds = outcome === 'succeeded' && !abandoned && this.reviewOwed(task)
       const settled = settleCardIsolation(this.git, isolation, {
         cardId: taskId,
         title: task?.title ?? '',
@@ -1284,6 +1338,7 @@ export class TasksFlowHostService {
         // Only a successful run is merged back. A failed or cancelled run
         // leaves its work on the card's branch and the base branch untouched.
         merge: outcome === 'succeeded',
+        ...(reviewHolds ? { defer: true } : {}),
       })
       this.ledger.setIsolation(taskId, settled)
       if (settled.merge.status === 'conflict') {
@@ -1440,6 +1495,375 @@ export class TasksFlowHostService {
   }
 
   /**
+   * Whether this card owes an automatic review of its own work.
+   *
+   * The gate says the card wants a review and that the BOARD takes it. A card
+   * whose work happened in its own checkout is the one that can be reviewed:
+   * the review judges a branch, and a card that ran in the operator's own
+   * checkout has no branch of its own to judge.
+   *
+   * @param task - the card in question.
+   * @returns whether the card owes an automatic review.
+   */
+  private reviewOwed(task: TaskRecord | undefined): boolean {
+    if (task === undefined) return false
+    if (task.needReview !== true) return false
+    if (task.needReviewMode !== 'auto') return false
+    return task.isolation !== undefined
+  }
+
+  /**
+   * Start the automatic review of a card whose work just landed, when the card
+   * owes one.
+   *
+   * The review is opened once per settled run: a card whose review is already
+   * running is left alone, and a card that owes no review is left alone.
+   *
+   * @param taskId - the card whose run just settled.
+   */
+  private async maybeStartReview(taskId: string): Promise<void> {
+    const task = this.ledger.getTask(taskId)
+    if (!this.reviewOwed(task) || task === undefined) return
+    const isolation = task.isolation
+    if (isolation === undefined) return
+    // The branch is not merged yet: that is what a review waits for.
+    if (isolation.merge.status !== 'pending') return
+    // A review that is already open is not opened twice.
+    const state = this.reviews.get(taskId)
+    if (state?.sessionId !== undefined) return
+    await this.startReview(taskId, task, isolation)
+  }
+
+  /**
+   * Start the automatic review of a card's work.
+   *
+   * The reviewer is a SEPARATE session: it never saw the code being written,
+   * and it may not change anything. It opens in the card's own checkout — that
+   * is where the changed files are — and it is told what to judge: the base
+   * branch, the card's branch, the diff between them and what the run said it
+   * produced.
+   *
+   * A reviewer that cannot be opened is a reviewer that says nothing, and
+   * silence is not an approval: the round is recorded as silent and the card
+   * follows the same path a rejection follows.
+   *
+   * @param taskId - the card under review.
+   * @param task - the card.
+   * @param isolation - the isolation the work lives in.
+   */
+  private async startReview(taskId: string, task: TaskRecord, isolation: CardIsolation): Promise<void> {
+    const round = (this.reviews.get(taskId)?.round ?? 0) + 1
+    const brief = this.reviewBrief(task, isolation, round)
+    // The reviewer reads the card's work; it does not continue it. The card's
+    // own prompt, its expected result and its report request belong to the
+    // work, not to the review, and the handover bundle belongs to the run that
+    // came before.
+    const reviewer: TaskRecord = {
+      ...task,
+      prompt: reviewPromptSection(brief),
+      expectedResult: undefined,
+      reportResults: false,
+      permission: 'read-only',
+      handover: undefined,
+      freeze: undefined,
+      reuseSession: false,
+      // The attachments belong to the work, not to the review, and the tag
+      // prompts are the run's standing context: the reviewer gets neither.
+      attachments: undefined,
+      tags: [],
+    }
+    const title = task.number === undefined ? task.title : '#' + task.number + ' ' + task.title
+    try {
+      const sessionId = await this.runner.launch(reviewer, {
+        sessionTitle: 'Review of ' + title,
+        cwd: isolation.worktreePath,
+      })
+      this.reviews.set(taskId, { round, sessionId, startedAt: this.now() })
+      this.writeReviewVerdict(taskId, {
+        status: 'pending',
+        reason: '',
+        round,
+        reviewedAt: this.now(),
+        sessionId,
+      })
+    } catch (error) {
+      const reason = 'the reviewer session could not be started: ' + (error instanceof Error ? error.message : String(error))
+      safeConsoleError('[dsh-tasks-flow] ' + reason)
+      await this.applyReviewVerdict(taskId, {
+        status: 'silent',
+        reason,
+        round,
+        reviewedAt: this.now(),
+      })
+    }
+  }
+
+  /**
+   * What a reviewer is told about the work it has to judge.
+   *
+   * The diff and the changed files are read by the Host, out of the card's own
+   * checkout: the reviewer therefore needs no write access at all to see the
+   * change, and a diff too long for a prompt is cut short with a note that
+   * says so.
+   *
+   * @param task - the card under review.
+   * @param isolation - the isolation the work lives in.
+   * @param round - which round of the review this is.
+   * @returns the brief.
+   */
+  private reviewBrief(task: TaskRecord, isolation: CardIsolation, round: number): ReviewBrief {
+    const brief: ReviewBrief = {
+      taskId: task.id,
+      title: task.title,
+      round,
+      baseBranch: isolation.baseBranch,
+      cardBranch: isolation.branch,
+      baseCommit: isolation.baseCommit,
+    }
+    const head = headCommitOf(this.git, isolation.worktreePath)
+    if (head !== undefined) {
+      const files = this.git(isolation.worktreePath, ['diff', '--name-only', isolation.baseCommit, head])
+      if (files.code === 0) {
+        const changed = files.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
+        if (changed.length > 0) brief.changedFiles = changed
+      }
+      const diff = this.git(isolation.worktreePath, ['diff', isolation.baseCommit, head])
+      if (diff.code === 0 && diff.stdout.trim() !== '') {
+        const truncated = diff.stdout.length > MAX_REVIEW_DIFF_CHARS
+        brief.diff = truncated ? diff.stdout.slice(0, MAX_REVIEW_DIFF_CHARS) : diff.stdout
+        if (truncated) brief.diffTruncated = true
+      }
+    }
+    const results = task.runResults ?? []
+    if (results.length > 0) {
+      brief.runResults = results.map(result => ({
+        summary: result.summary,
+        ...(result.steps === undefined ? {} : { steps: result.steps }),
+        ...(result.files === undefined ? {} : { files: result.files }),
+        ...(result.commits === undefined ? {} : { commits: result.commits }),
+      }))
+    }
+    return brief
+  }
+
+  /**
+   * Write the verdict of a review onto the card's own isolation record.
+   *
+   * The verdict is the board's history of the review: what the reviewer
+   * decided, in its own words, and when. The board's own card view reads it
+   * to say why a card is still waiting.
+   *
+   * @param taskId - the card under review.
+   * @param verdict - the verdict to write.
+   */
+  private writeReviewVerdict(taskId: string, verdict: ReviewVerdict): void {
+    const task = this.ledger.getTask(taskId)
+    const isolation = task?.isolation
+    if (task === undefined || isolation === undefined) return
+    this.ledger.setIsolation(taskId, { ...isolation, review: verdict })
+  }
+
+  /**
+   * Apply the verdict of an automatic review.
+   *
+   * An approval merges the card's branch back into the base branch and the
+   * card moves on to whatever it owes next. A rejection sends the work back
+   * ONCE, in the very session the work happened in, and the card is reviewed
+   * again. A second rejection is final: the card waits in the review column
+   * and a human decides. There is never a third round.
+   *
+   * @param taskId - the card under review.
+   * @param verdict - the verdict to apply.
+   * @returns what the verdict led to.
+   */
+  private async applyReviewVerdict(taskId: string, verdict: ReviewVerdict): Promise<ReviewOutcome> {
+    const state = this.reviews.get(taskId)
+    const round = state?.round ?? verdict.round
+    this.writeReviewVerdict(taskId, { ...verdict, round })
+    if (verdict.status === 'approved') {
+      this.reviews.delete(taskId)
+      await this.mergeApprovedCard(taskId)
+      return 'approved'
+    }
+    if (round < MAX_REVIEW_ROUNDS) {
+      // The round counter survives the rejection: the review that follows the
+      // rework is the next round, and it is the last one.
+      this.reviews.set(taskId, { round })
+      const sent = this.sendRework(taskId, verdict.reason, verdict.sessionId)
+      if (sent) return 'rework'
+      this.reviews.delete(taskId)
+      this.markCardForReview(taskId)
+      return 'needs-human'
+    }
+    this.reviews.delete(taskId)
+    this.markCardForReview(taskId)
+    return 'needs-human'
+  }
+
+  /**
+   * Merge the branch of a card whose review approved the work.
+   *
+   * The merge is the board's own work and happens only here: the branch was
+   * held back exactly as long as the review needed it to be.
+   *
+   * @param taskId - the card whose work was approved.
+   */
+  private async mergeApprovedCard(taskId: string): Promise<void> {
+    const task = this.ledger.getTask(taskId)
+    const isolation = task?.isolation
+    if (task === undefined || isolation === undefined) return
+    const before = this.statusMap()
+    const merged = settleCardIsolation(this.git, isolation, { cardId: taskId, title: task.title, merge: true })
+    this.ledger.setIsolation(taskId, merged)
+    if (merged.merge.status === 'merged' || merged.merge.status === 'no-changes') {
+      safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the review and merged back into ' + isolation.baseBranch)
+    } else {
+      safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the review, but the merge back did not go through: '
+        + (merged.merge.message ?? 'the merge did not conclude') + '; the branch is kept for a manual merge')
+    }
+    const updated = this.ledger.getTask(taskId)
+    if (updated !== undefined) {
+      this.ledger.saveTaskRecord({ ...updated, status: phaseColumnOfTask(updated), updatedAt: this.now() })
+    }
+    this.closeIsolationOfDoneCard(taskId)
+    this.emitStatusChanges(before)
+  }
+
+  /**
+   * Send the work of a rejected card back, exactly once.
+   *
+   * The rework goes through the board's own rework action, so it continues in
+   * the session the work happened in: the agent still has everything it wrote,
+   * and only the reviewer's finding has to be added to it.
+   *
+   * @param taskId - the card whose work was sent back.
+   * @param reason - what the reviewer found.
+   * @param initiator - the session that delivered the verdict.
+   * @returns whether the rework was started.
+   */
+  private sendRework(taskId: string, reason: string, initiator: string | undefined): boolean {
+    try {
+      this.applyBoardAction(crypto.randomUUID(), { kind: 'rework', taskId, instructions: reworkInstructionsFor(reason) }, initiator)
+      return true
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] the rework of card ' + taskId + ' could not be started: '
+        + (error instanceof Error ? error.message : String(error)))
+      return false
+    }
+  }
+
+  /**
+   * Park a card whose work the review did not approve in the review column.
+   *
+   * The work is not in the base branch and nobody is going to send it back
+   * again, so the card waits for a human.
+   *
+   * @param taskId - the card that waits for a human.
+   */
+  private markCardForReview(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    if (task.status === 'review') return
+    this.ledger.saveTaskRecord({ ...task, status: 'review', updatedAt: this.now() })
+  }
+
+  /**
+   * Whether a reviewer session is looking at a card's work right now.
+   *
+   * Such a card has no open execution, so the board would stand down and never
+   * learn that the reviewer ended. A board that reads the roster while a
+   * reviewer is running hears its verdict, and hears its silence.
+   *
+   * @returns whether a reviewer session is open.
+   */
+  private reviewInFlight(): boolean {
+    for (const review of this.reviews.values()) {
+      if (review.sessionId !== undefined) return true
+    }
+    return false
+  }
+
+  /**
+   * Read the automatic reviews that are in flight.
+   *
+   * A review that delivered its verdict through the board's tool was already
+   * applied: the tool call does the work. What is left here is a reviewer
+   * session that ENDED without a verdict — and that is silence, which is never
+   * an approval.
+   *
+   * @param sessions - the roster the board just read.
+   */
+  private async pollReviews(sessions: readonly SessionSummary[]): Promise<void> {
+    for (const [taskId, review] of [...this.reviews.entries()]) {
+      if (review.sessionId === undefined || review.startedAt === undefined) continue
+      let outcome: ExecutionOutcome
+      try {
+        // The roster this poll carries was read BEFORE the reviewer may have
+        // been opened, so a session it does not know yet is not a session that
+        // is gone: the runner reads the roster again for it.
+        const known = sessions.some(item => item.sessionId === review.sessionId)
+        const inspected = known
+          ? await this.runner.inspect(review.sessionId, review.startedAt, sessions)
+          : await this.runner.inspect(review.sessionId, review.startedAt)
+        if (inspected.outcome === 'pending') continue
+        outcome = inspected.outcome
+      } catch {
+        // A transient inspection failure never decides a review.
+        continue
+      }
+      const task = this.ledger.getTask(taskId)
+      const recorded = task?.isolation?.review
+      if (recorded !== undefined && recorded.round === review.round && recorded.status !== 'pending') continue
+      await this.applyReviewVerdict(taskId, {
+        status: 'silent',
+        reason: outcome === 'succeeded'
+          ? 'the reviewer session ended without a verdict, so the work was not approved'
+          : 'the reviewer session did not finish, so the work was not approved',
+        round: review.round,
+        reviewedAt: this.now(),
+        sessionId: review.sessionId,
+      })
+    }
+  }
+
+  /**
+   * Deliver the verdict of an automatic review.
+   *
+   * This is the board's own face for the review tool: the verdict is a phase
+   * of the card's life, not a card edit, so it is decided here and not through
+   * the generic action path.
+   *
+   * @param taskId - the card under review.
+   * @param verdict - what the reviewer decided.
+   * @returns the answer the reviewer session reads.
+   */
+  async recordReviewVerdict(taskId: string, verdict: { approved: boolean; reason: string }): Promise<ReviewVerdictAnswer> {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return { ok: false, message: 'task not found: ' + taskId }
+    const state = this.reviews.get(taskId)
+    if (state === undefined) return { ok: false, message: 'this card is not waiting for a review verdict' }
+    const reason = verdict.reason.trim()
+    if (reason === '') return { ok: false, message: 'a review verdict needs a reason saying what the reviewer found' }
+    const outcome = await this.applyReviewVerdict(taskId, {
+      status: verdict.approved ? 'approved' : 'rejected',
+      reason,
+      round: state.round,
+      reviewedAt: this.now(),
+      ...(state.sessionId === undefined ? {} : { sessionId: state.sessionId }),
+    })
+    const written = this.ledger.getTask(taskId)?.isolation?.review
+    return {
+      ok: true,
+      outcome,
+      verdict: {
+        status: (written?.status ?? (verdict.approved ? 'approved' : 'rejected')) as ReviewVerdictStatus,
+        reason,
+        round: state.round,
+      },
+    }
+  }
+
+  /**
    * Apply the settlement that waited for a merge conflict to be resolved.
    *
    * @param taskId - the card whose settlement was deferred.
@@ -1532,6 +1956,11 @@ export class TasksFlowHostService {
    * rebuilds every persisted session row (string conversion, object allocation,
    * a stat per record), and an idle board with no tasks was paying it every few
    * seconds forever.
+   *
+   * A reviewer session is one more thing the roster can decide: a card that
+   * waits for a verdict has no open execution, so an idle board that stood
+   * down would never learn that the reviewer ended without a verdict — and
+   * silence is never an approval.
    * @returns whether the roster was readable (an idle pass counts as readable).
    */
   private async pollSessions(): Promise<boolean> {
@@ -1542,7 +1971,7 @@ export class TasksFlowHostService {
       // switched off, and re-reads the roster while a card sits in the running
       // column. With neither, the poll is a no-op.
       if (runtime.openExecutions.length === 0 && runtime.armedSchedules === 0) return true
-    } else if (!runtime.needsSessionState && !this.awaitingRoster) {
+    } else if (!runtime.needsSessionState && !this.awaitingRoster && !this.reviewInFlight()) {
       // Idle board: nothing to reconcile, nothing to count, and its own state
       // is already confirmed. Keep the last power reading (a stale count only
       // delays the release of the idle-sleep assertion, never starts one) and
@@ -1588,6 +2017,7 @@ export class TasksFlowHostService {
     // ledger subscription (settles) and the gated power listener above.
     await this.reconcileExecutions(running.items, current.openExecutions)
     await this.pollConflictResolutions(running.items)
+    await this.pollReviews(running.items)
     return true
   }
 
@@ -1791,6 +2221,10 @@ export class TasksFlowHostService {
     }
     this.ledger.settle(taskId, executionId, outcome, error, summary)
     this.closeIsolationOfDoneCard(taskId)
+    // The review starts AFTER the run was settled: the review is a phase of
+    // the card's life, and the rework it may lead to needs a card whose
+    // execution is closed.
+    if (outcome === 'succeeded') await this.maybeStartReview(taskId)
     this.emitStatusChanges(statuses)
     this.extensions.emitExecutionSettled({
       taskId,

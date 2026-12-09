@@ -705,6 +705,15 @@ export class HostExecutionRunner {
      * merge-conflict resolution) names itself after that instead.
      */
     sessionTitle?: string
+    /**
+     * The directory the session is created in, for a run that is NOT the
+     * card's own work in the card's own checkout.
+     *
+     * A reviewer session reads the card's changed files, so it opens in the
+     * card's checkout. It is not a run that works there: it gets no isolation
+     * section, and it may not change anything.
+     */
+    cwd?: string
     onSession?: (sessionId: string) => void
     /**
      * The host model catalog, read ONCE per execution by the caller. The card's
@@ -800,9 +809,10 @@ export class HostExecutionRunner {
     // the session owns that directory (the SDK's `cwd`), and the SDK's
     // `workspaceId` and `cwd` are exclusive, so the workspace is left out.
     const isolation = options.isolation
-    if (workspaceId === undefined && isolation === undefined) throw new Error(MISSING_WORKSPACE_REASON)
+    const cwd = options.cwd ?? isolation?.worktreePath
+    if (workspaceId === undefined && cwd === undefined) throw new Error(MISSING_WORKSPACE_REASON)
     const created = await this.invoke('session', 'create', {
-      ...(isolation === undefined ? { workspaceId } : { cwd: isolation.worktreePath }),
+      ...(cwd === undefined ? { workspaceId } : { cwd }),
       ...(mode === undefined ? {} : { agentPreset: mode }),
     }) as { sessionId: ExecutionSessionId }
     const sessionId = created.sessionId

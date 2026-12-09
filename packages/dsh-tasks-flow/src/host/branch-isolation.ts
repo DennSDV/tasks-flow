@@ -272,6 +272,11 @@ export function leftoverCommitMessageFor(cardId: string, title: string): string 
  * card with the paths that collided, and resolving it is the board's next step
  * (see {@link prepareConflictResolution}).
  *
+ * A DEFERRED merge is the one a card owes a review: the work is committed on
+ * the card's branch, but the branch is NOT merged back yet and the merge stays
+ * pending, because the review has to approve the work first. The checkout
+ * stays where it is: it is where the work lives until the verdict is known.
+ *
  * @param git - the git runner.
  * @param isolation - the isolation the run worked under.
  * @param options - the card, the messages to use, whether the run ever started,
@@ -281,7 +286,7 @@ export function leftoverCommitMessageFor(cardId: string, title: string): string 
 export function settleCardIsolation(
   git: GitRunner,
   isolation: CardIsolation,
-  options: { cardId: string; title: string; abandoned?: boolean; merge?: boolean },
+  options: { cardId: string; title: string; abandoned?: boolean; merge?: boolean; defer?: boolean },
 ): CardIsolation {
   const { cardId, title } = options
   if (options.abandoned === true) {
@@ -312,6 +317,17 @@ export function settleCardIsolation(
       merge: {
         status: 'skipped',
         message: `the run did not succeed, so the branch ${isolation.branch} was not merged back into ${isolation.baseBranch}`,
+      },
+    }
+  }
+  if (options.defer === true) {
+    // The work is on the card's branch and the merge waits: the review has to
+    // approve the work before it may reach the base branch.
+    return {
+      ...isolation,
+      merge: {
+        status: 'pending',
+        message: `the merge of ${isolation.branch} into ${isolation.baseBranch} waits for the review verdict`,
       },
     }
   }

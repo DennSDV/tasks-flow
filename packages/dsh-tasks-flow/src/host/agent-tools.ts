@@ -45,6 +45,7 @@ import type { SetSchedulePatch } from '../core/use-cases/task-schedule.ts'
 import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
 import type { TasksFlowAction, TasksFlowSnapshot } from '../protocol.ts'
 import type { TasksFlowLaunchTrigger } from '../core/extension.ts'
+import type { ReviewVerdictAnswer } from '../core/review-verdict.ts'
 
 /**
  * The narrow Host face the tools need. TasksFlowHostService satisfies it
@@ -63,6 +64,14 @@ export interface TasksFlowToolHost {
   describeTask?(task: TaskRecord): Record<string, Record<string, unknown>> | undefined
   /** The run handle a provider holds for one card, keyed by extension id (optional). */
   describeRun?(taskId: string): Record<string, Record<string, unknown>> | undefined
+  /**
+   * Deliver the verdict of an automatic review (optional).
+   *
+   * The review tool exists only because the Host owns the review: the verdict
+   * decides whether the work is merged, sent back or parked, so it is decided
+   * by the Host service and not by the tool.
+   */
+  recordReviewVerdict?(taskId: string, verdict: { approved: boolean; reason: string }): Promise<ReviewVerdictAnswer> | ReviewVerdictAnswer
 }
 
 /**
@@ -89,6 +98,7 @@ export const TASKS_FLOW_TOOL_NAMES = [
   'tasks_flow_manage',
   'tasks_flow_schedule',
   'tasks_flow_report',
+  'tasks_flow_review',
 ] as const
 
 /** Unconstrained JSON value the tools return (their output schema is the JSON node). */
@@ -371,7 +381,55 @@ export function buildTasksFlowTools(host: TasksFlowToolHost): ToolDefinition[] {
     buildManageTool(host),
     buildScheduleTool(host),
     buildReportTool(host),
+    buildReviewTool(host),
   ]
+}
+
+/**
+ * The tool that carries the verdict of an automatic review.
+ *
+ * The verdict is STRUCTURAL: it is this call and nothing else. A reviewer
+ * that only writes what it thinks in the conversation has not delivered a
+ * verdict, and the board reads such a review as a rejection — silence is never
+ * an approval.
+ *
+ * The tool itself decides nothing: the Host owns the review, so it applies the
+ * verdict (merge the work, send it back once, or park the card for a human)
+ * and reports what the verdict led to.
+ */
+function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
+  return defineTool({
+    name: 'tasks_flow_review',
+    description: [
+      TASKS_FLOW_BOARD_SCOPE,
+      'Deliver the verdict of an automatic review of a card\'s work: approved (true when the work may be merged into the base branch, false when it must not) and reason (what you found, in one or two sentences).',
+      'Call this tool ONCE, when your review is done. The tool call IS the verdict: a review that ends without it is not an approval, and the card is sent back for rework instead.',
+      'The card\'s branch is NOT merged before you approve it, and your review does not change any file: you are reading the work, not writing it.',
+      'A rejected card is sent back for rework exactly once and is reviewed again; a second rejection parks the card in the review column for a human to decide.',
+      'A card id this board does not know is refused by name. Review a foreign card through the board that owns it.',
+    ].join(' '),
+    parameters: {
+      taskId: { type: 'string', required: true, description: 'The card under review.' },
+      approved: { type: 'boolean', required: true, description: 'True when the work may be merged into the base branch, false when it must not.' },
+      reason: { type: 'string', required: true, description: 'What the review found (one or two sentences).' },
+    },
+    output: { schema: { type: 'json' }, render: renderJson },
+    async execute(args) {
+      if (!host.snapshot().tasks.some(task => task.id === args.taskId)) return unknownCard(args.taskId)
+      if (host.recordReviewVerdict === undefined) {
+        return refused('review-unavailable', 'this board does not run automatic reviews')
+      }
+      const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
+      if (reason === '') return refused('reason-required', 'a review verdict needs a reason saying what the reviewer found')
+      const answer = await host.recordReviewVerdict(args.taskId, { approved: args.approved === true, reason })
+      if (!answer.ok) return refused('review-refused', answer.message ?? 'the verdict was refused')
+      return json({
+        ok: true,
+        verdict: answer.verdict,
+        outcome: answer.outcome,
+      })
+    },
+  })
 }
 
 function buildSetParentTool(host: TasksFlowToolHost): ToolDefinition {

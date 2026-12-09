@@ -41,7 +41,7 @@ describe('tasks-flow announcement visibility', () => {
     // Given the registered surface
     // When the gate is asked about each name in turn
     // Then each one renders the guidance, so none is silently ungated
-    expect(TASKS_FLOW_TOOL_NAMES.length).toBe(9)
+    expect(TASKS_FLOW_TOOL_NAMES.length).toBe(10)
     for (const name of TASKS_FLOW_TOOL_NAMES) {
       expect(visibleToolText(registryWith([name]), TASKS_FLOW_TOOL_NAMES, 'G')({})).toBe('G')
     }

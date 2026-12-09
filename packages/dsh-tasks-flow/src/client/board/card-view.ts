@@ -125,6 +125,22 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   if (task.status === 'review' && task.isolation?.merge.status === 'conflict') {
     labels.push({ key: 'card.label.mergeConflict', hint: 'card.label.mergeConflictHint' })
   }
+  // The verdict of the automatic review is the card's own history, so the
+  // card says what the reviewer decided: a review that is still running, a
+  // work that was sent back, a reviewer that said nothing, and a work that
+  // was approved.
+  const review = task.isolation?.review
+  if (review !== undefined) {
+    if (review.status === 'pending') {
+      labels.push({ key: 'card.label.reviewRunning', hint: 'card.label.reviewRunningHint' })
+    } else if (review.status === 'rejected') {
+      labels.push({ key: 'card.label.reviewRejected', hint: 'card.label.reviewRejectedHint' })
+    } else if (review.status === 'silent') {
+      labels.push({ key: 'card.label.reviewSilent', hint: 'card.label.reviewSilentHint' })
+    } else if (review.status === 'approved') {
+      labels.push({ key: 'card.label.reviewApproved', hint: 'card.label.reviewApprovedHint' })
+    }
+  }
   return labels
 }
 
