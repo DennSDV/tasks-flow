@@ -1125,6 +1125,14 @@ export interface NewTaskInput {
   tagInheritance?: TagInheritanceMode
   /** Opaque external-provider metadata keyed by extension id. */
   integrations?: Record<string, TasksFlowExtensionPayload>
+  /**
+   * The triage rank the card is born with (see {@link TaskPriority}).
+   *
+   * Absent means "not ranked": the card is created exactly as it was before
+   * the field existed, and the operator may rank it later from the card's own
+   * detail view (the pill in the caption, the mark in a feature's task list).
+   */
+  priority?: TaskPriority
   /** Column the created card opens in; absent means the board default (todo). */
   status?: TaskStatus
   /** Create the card off-board (held in the ledger, never rendered). */
@@ -1289,6 +1297,10 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
   const tagInheritance = normalizeTagInheritanceMode(input.tagInheritance)
   const integrations = normalizeTaskIntegrations(input.integrations)
   const attachments = normalizeAttachments(input.attachments)
+  // The triage rank rides with the card from the moment it is created, so the
+  // operator never has to open the card to rank it. A name this build does not
+  // know loses itself: the card is then simply "not ranked", never broken.
+  const priority = normalizeTaskPriority(input.priority)
   return {
     id,
     title: input.title.trim(),
@@ -1309,6 +1321,7 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     ...(input.number === undefined ? {} : { number: input.number }),
     parentId: normalizeTargetId(input.parentId),
     status: input.status ?? 'todo',
+    ...(priority === undefined ? {} : { priority }),
     createdAt: now,
     updatedAt: now,
     executions: [],

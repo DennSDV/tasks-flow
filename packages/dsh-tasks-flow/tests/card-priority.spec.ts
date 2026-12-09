@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseLedger } from '../src/core/store.ts'
 import { ALL_TASK_PRIORITIES, createTask, isTaskPriority, normalizeTaskPriority, type TaskRecord } from '../src/core/tasks.ts'
+import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
 import { TASK_FROZEN_FIELDS, applyUpdateTask, hasContentPatch } from '../src/core/use-cases/task-update.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TASKS_FLOW_PRE_PRIORITY_SCHEMA_VERSION, TASKS_FLOW_SCHEMA_VERSION, parseActionEnvelope } from '../src/protocol.ts'
@@ -138,6 +139,73 @@ describe('the priority in the ledger repair', () => {
 
     // Then the rank survives the load and the Host rewrites the same document
     expect(loaded?.priority).toBe('medium')
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
+    expect(onDisk.tasks[0].priority).toBe('medium')
+    ledger.dispose()
+  })
+})
+
+describe('the priority at creation', () => {
+  it('operator creating a ranked card gets the rank carried; an unknown name is refused', () => {
+    // Given a create request naming a known rank and one naming an unknown one
+    const ranked = parseActionEnvelope({
+      requestId: 'create-priority',
+      action: { kind: 'create', id: 'new-card', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'critical' } },
+    })
+    const stranger = parseActionEnvelope({
+      requestId: 'create-priority-bad',
+      action: { kind: 'create', id: 'new-card', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'urgent' } },
+    })
+
+    // When the wire gate reads them
+    // Then the known rank rides the create request unchanged
+    expect((ranked?.action as { input: { priority?: unknown } }).input.priority).toBe('critical')
+    // And a name this build does not know is refused rather than repaired
+    expect(stranger).toBeUndefined()
+    // And a value of the wrong shape is refused too
+    expect(parseActionEnvelope({
+      requestId: 'create-priority-typed',
+      action: { kind: 'create', id: 'new-card', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 3 } },
+    })).toBeUndefined()
+  })
+
+  it('operator creating a card gets the rank stored with it', () => {
+    // Given a create input naming a rank
+    // When the card is created
+    const result = applyCreateTask([], { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'high' }, NOW, 'task-created')
+
+    // Then the new card carries that rank from the start
+    expect(result.task?.priority).toBe('high')
+  })
+
+  it('operator creating a card without a rank gets the card it always got', () => {
+    // Given a create input that states no rank
+    // When the card is created
+    const result = applyCreateTask([], { title: 'A', description: 'd', prompt: 'p', type: 'bug' }, NOW, 'task-created')
+
+    // Then the card has no rank at all
+    expect(result.task?.priority).toBeUndefined()
+  })
+
+  it('operator naming a rank this build does not know gets an unranked card, not a broken one', () => {
+    // Given a create input naming an unknown rank
+    // When the card is created
+    const result = applyCreateTask([], { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'whenever' as TaskRecord['priority'] }, NOW, 'task-created')
+
+    // Then the card is created and simply carries no rank
+    expect(result.task?.title).toBe('A')
+    expect(result.task?.priority).toBeUndefined()
+  })
+
+  it('operator creating a ranked card through the Host finds the rank in the stored document', () => {
+    // Given a Host that creates a ranked card
+    // When the create request is applied
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'ranked', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'medium' } })
+
+    // Then the rank is in the ledger and in the document on disk
+    expect(ledger.state().tasks[0]?.priority).toBe('medium')
     const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
     expect(onDisk.tasks[0].priority).toBe('medium')
     ledger.dispose()

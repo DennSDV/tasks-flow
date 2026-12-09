@@ -600,7 +600,7 @@ function handoverPayload(value: unknown): TaskHandoverInput | undefined {
 
 function createInput(value: unknown): value is NewTaskInput {
   const input = record(value)
-  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode'])) return false
+  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode', 'priority'])) return false
   if (input.parentId !== undefined && (typeof input.parentId !== 'string' || input.parentId.trim() === '')) return false
   if (typeof input.title !== 'string' || typeof input.description !== 'string' || typeof input.prompt !== 'string') return false
   // The expected result is free text like the prompt: the gate keeps a
@@ -622,6 +622,11 @@ function createInput(value: unknown): value is NewTaskInput {
   // from a future version is refused here rather than stored and guessed at.
   if (input.isolationMode !== undefined && !isCardIsolationMode(input.isolationMode)) return false
   if (input.permission !== undefined && !isTaskPermission(input.permission)) return false
+  // The triage rank the card is born with: a closed name this build knows, so
+  // a rank of a future version is refused here rather than stored and guessed
+  // at. Absent means "not ranked" - the card is created exactly as it was
+  // before the creation surface offered the choice.
+  if (input.priority !== undefined && !isTaskPriority(input.priority)) return false
   if (input.tags !== undefined && !isTaskTagList(input.tags)) return false
   // The inheritance mode is a closed set of three; an unknown name is refused
   // here rather than repaired into "inherit nothing".

@@ -10,7 +10,7 @@ import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subt
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { canOwnChildren, carriesRunPrompt, childTaskType, taskTypeOf } from '../task-type.ts'
-import { createTask, isTaskPermission, normalizeTargetId, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
+import { createTask, isTaskPermission, normalizeTargetId, normalizeTaskPriority, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
 
 /** Result of a create transition: the new task (when accepted) + the next ledger. */
 export interface CreateTaskResult {
@@ -113,6 +113,10 @@ export function applyCreateTask(
     permission: isTaskPermission(seed.permission) ? seed.permission : undefined,
     model: seed.model,
     reasoningEffort: seed.reasoningEffort,
+    // The triage rank the card is born with. A known name rides along, so the
+    // operator never has to open the card to rank it; an unknown name loses
+    // itself, so the card is simply "not ranked" rather than broken.
+    priority: normalizeTaskPriority(input.priority),
     // The number is minted here, from the project the card actually lands in
     // (its own workspace, or the one it inherits from its parent), so a caller
     // never states one and a card of another project never advances this

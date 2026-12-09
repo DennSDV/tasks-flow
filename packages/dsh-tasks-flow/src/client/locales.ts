@@ -81,6 +81,9 @@ export const zh = {
   'new.typeFeatureHint': '一个特性，由若干任务组成。',
   'new.typeBugHint': '独立缺陷卡片：与其他卡片走同一套工作流，住在同一块看板上。',
   'new.typeTaskHint': '任务是特性的叶子：一次性运行，不能再包含任务。',
+  // 新建卡片时的优先级：创建表单直接带上所选等级，无需创建后再到板上补。
+  'new.priority': '优先级',
+  'new.priorityHint': '优先级只是给运营者的排序提示，不改变卡片的执行、移动或任何规则；留空则不排序，创建后仍可在卡片详情里调整。',
   'new.summary.none': '未设置',
   'new.summary.labelCount': '{count} 个标签',
   'new.summary.attachmentCount': '{count} 个附件',
@@ -698,6 +701,10 @@ export const en: Record<keyof typeof zh, string> = {
   'new.typeFeatureHint': 'One feature, made of a list of tasks.',
   'new.typeBugHint': 'A standalone bug card: it follows the same workflow and lives on the same board as every other card.',
   'new.typeTaskHint': 'A task is a leaf of a feature: it runs once and never owns tasks.',
+  // The priority in the create form: the chosen rank rides with the new card,
+  // so the operator does not have to rank it on the board afterwards.
+  'new.priority': 'Priority',
+  'new.priorityHint': 'Priority is a triage hint for the operator; it never changes how the card runs, moves, or is gated. Leave it unset to rank the card later from its detail view.',
   'new.summary.none': 'Not set',
   'new.summary.labelCount': '{count} tags',
   'new.summary.attachmentCount': '{count} attachments',

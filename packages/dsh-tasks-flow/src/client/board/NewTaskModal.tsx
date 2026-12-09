@@ -9,7 +9,7 @@ import { resolveCardTargets, type CardTargetSource } from '../../core/card-defau
 import { isValidCron, nextRunAtMs } from '../../core/schedule.ts'
 import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
-import { collectKnownTags, TASK_PERMISSIONS, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode } from '../../core/tasks.ts'
+import { collectKnownTags, TASK_PERMISSIONS, ALL_TASK_PRIORITIES, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode, type TaskPriority } from '../../core/tasks.ts'
 import { carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
 import type { TaskType } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
@@ -24,6 +24,7 @@ import { formatHostTimestamp } from './TaskCard.tsx'
 import { readParseModelPreference, writeParseModelPreference } from './parse-model-pref.ts'
 import { inheritPresetLabel, presetChoiceRows, presetLabel } from './preset-label.ts'
 import { ReasoningEffortField } from './ReasoningEffortField.tsx'
+import { PRIORITY_KEY } from './priority-key.ts'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import { TasksFlowSeatBoundary, useTasksFlowSeats } from '../seats.tsx'
 import css from '../board.module.css'
@@ -176,6 +177,12 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // parent. A card that never declared a mode (one written before the field
   // existed) hands nothing down, and the form says so.
   const [tagInheritance, setTagInheritance] = useState<TagInheritanceMode>(initialTask?.tagInheritance ?? 'all')
+  // The triage rank the card is born with. The operator picks it right here,
+  // so ranking a card never takes the detour of finding it on the board
+  // afterwards and opening it; a copy keeps the rank of its source, and a
+  // blank pick means "not ranked" - the card is created exactly as it was
+  // before the creation surface offered the choice.
+  const [priority, setPriority] = useState<TaskPriority | ''>(initialTask?.priority ?? '')
   // The card's attachments: what a duplicated card already carries, plus the
   // files staged locally. A staged file is a local preview until the card is
   // SAVED: the upload happens on save, never on selection.
@@ -358,6 +365,12 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       // does not ask for a report runs exactly as it did before the field
       // existed.
       ...(reportResults ? { reportResults: true } : {}),
+      // The triage rank the card is born with. It rides with the card into the
+      // ledger, so the operator does not have to find the new card on the
+      // board and rank it in a second step; a blank pick keeps the card
+      // unranked, and the card's own detail view still offers the choice
+      // afterwards (that path is unchanged).
+      ...(priority === '' ? {} : { priority }),
       // The parent link: a card created under a feature, or a copy of a task
       // that stays a task of the same feature.
       ...(parentTask !== undefined
@@ -630,6 +643,26 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           </div>
         </section>
       )}
+
+      {/* The triage rank the card is born with. The picker sits outside the
+          collapsible regions, so it is visible for every kind of card (a
+          feature, a task under a feature, a bug) and a copy: ranking a card is
+          a single step, not a second trip to the board afterwards. */}
+      <label className={css.field} data-dsh-part="new-card-priority">
+        <span className={css.fieldLabel}>{t('new.priority')}</span>
+        <select
+          className={css.select}
+          value={priority}
+          data-priority={priority === '' ? 'none' : priority}
+          onChange={event => { setPriority(event.target.value as TaskPriority | '') }}
+        >
+          <option value="">{t('priority.none')}</option>
+          {ALL_TASK_PRIORITIES.map(value => (
+            <option key={value} value={value}>{t(PRIORITY_KEY[value])}</option>
+          ))}
+        </select>
+        <span className={css.fieldHint}>{t('new.priorityHint')}</span>
+      </label>
 
       <CollapsibleSection title={t('new.section.content')} defaultOpen>
         <TaskContentFields
