@@ -807,7 +807,11 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
 
 /**
  * What one feature cost: the tokens the feature and the cards inside it
- * spent, and the models those tokens came from.
+ * spent together, and the models those tokens came from.
+ *
+ * One total for the whole feature, split by the model that spent it: the
+ * feature is the unit the operator asks about, so there is no breakdown per
+ * card inside it.
  *
  * Only a feature has an inside to add up, so only a feature shows this; a
  * task and a bug keep the panel they always had.
@@ -824,18 +828,18 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
         <p className={css.detailMeta}>{t('detail.spend.modelsNone')}</p>
       ) : (
         <ul className={css.referenceList}>
-          {report.models.map(model => <li key={model} className={css.referenceRow}>{model}</li>)}
+          {report.models.map(entry => (
+            <li key={entry.model} className={css.referenceRow}>
+              {entry.model} · {t('detail.spend.tokens', { tokens: String(entry.tokens) })}
+            </li>
+          ))}
         </ul>
       )}
-      <p className={css.detailText}><strong>{t('detail.spend.cards')}</strong></p>
-      <ul className={css.referenceList}>
-        {report.cards.map(card => (
-          <li key={card.id} className={css.referenceRow}>
-            {card.title} · {t('detail.spend.tokens', { tokens: String(card.tokens) })}
-            {card.models.length === 0 ? '' : ` · ${card.models.join(', ')}`}
-          </li>
-        ))}
-      </ul>
+      {report.unattributedTokens > 0 && (
+        <p className={css.detailMeta}>
+          {t('detail.spend.unattributed', { tokens: String(report.unattributedTokens) })}
+        </p>
+      )}
     </FoldSection>
   )
 }

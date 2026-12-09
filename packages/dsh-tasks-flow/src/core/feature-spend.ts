@@ -7,6 +7,11 @@
  * those tokens came from — the two questions an operator asks after a feature
  * is done ("what did this cost?" and "which model solved it?").
  *
+ * The report is ONE total for the whole feature, split by the model that
+ * spent it. There is no per-card breakdown: the feature is the unit the
+ * operator asks about, and a breakdown per card would answer a question the
+ * feature card does not ask.
+ *
  * Only features are counted. A task is a leaf and a bug stands alone: neither
  * owns a list of work, so neither has an inside to add up, and both keep the
  * behaviour they always had.
@@ -21,30 +26,32 @@ import { taskTypeOf } from './task-type.ts'
 export interface SessionSpend {
   /** Tokens the session spent. */
   tokens: number
-  /** Model names the session's calls came from. */
-  models: readonly string[]
+  /** Tokens per model the session's calls came from. */
+  models: Readonly<Record<string, number>>
 }
 
-/** One card's own share of a feature's spend. */
-export interface FeatureSpendCard {
-  /** Card id. */
-  id: string
-  /** Card title, as the board shows it. */
-  title: string
-  /** Tokens this card's own runs spent. */
+/** One model's share of a feature's spend. */
+export interface FeatureSpendModel {
+  /** Model name, as the assistant message named it. */
+  model: string
+  /** Tokens that model spent inside the feature. */
   tokens: number
-  /** Model names this card's own runs came from. */
-  models: string[]
 }
 
 /** The spend of one feature and of every card inside it. */
 export interface FeatureSpendReport {
   /** Tokens the feature and the cards inside it spent together. */
   tokens: number
-  /** Model names those tokens came from. */
-  models: string[]
-  /** One row per card: the feature first, then the cards inside it. */
-  cards: FeatureSpendCard[]
+  /** The models those tokens came from, the biggest share first. */
+  models: FeatureSpendModel[]
+  /**
+   * Tokens no model could be named for.
+   *
+   * A call that reported its usage without naming its route lands here: the
+   * tokens are real, but the model that spent them is unknown, so they are
+   * never folded into a model's row.
+   */
+  unattributedTokens: number
 }
 
 /**
@@ -89,7 +96,7 @@ export function featureCards(tasks: readonly TaskRecord[], featureId: string): T
 
 /**
  * The spend of one feature: its own runs together with the runs of every card
- * inside it.
+ * inside it, as one total split by the model that spent it.
  *
  * A session belongs to the card that ran it. A session two cards share (a
  * reused session) is counted once, on the first card that claims it, so the
@@ -107,12 +114,9 @@ export function aggregateFeatureSpend(
   const feature = tasks.find(task => task.id === featureId)
   if (feature === undefined || taskTypeOf(feature) !== 'feature') return undefined
   const claimed = new Set<string>()
-  const cards: FeatureSpendCard[] = []
-  const allModels = new Set<string>()
+  const perModel = new Map<string, number>()
   let tokens = 0
   for (const card of featureCards(tasks, featureId)) {
-    let cardTokens = 0
-    const cardModels = new Set<string>()
     const sessions = new Set<string>()
     for (const execution of card.executions) {
       const sessionId = execution.sessionId
@@ -124,22 +128,22 @@ export function aggregateFeatureSpend(
       claimed.add(sessionId)
       const spend = sessionSpend.get(sessionId)
       if (spend === undefined) continue
-      cardTokens += spend.tokens
-      for (const model of spend.models) cardModels.add(model)
+      tokens += spend.tokens
+      for (const [model, modelTokens] of Object.entries(spend.models)) {
+        perModel.set(model, (perModel.get(model) ?? 0) + modelTokens)
+      }
     }
-    for (const model of cardModels) allModels.add(model)
-    tokens += cardTokens
-    cards.push({
-      id: card.id,
-      title: card.title,
-      tokens: cardTokens,
-      models: [...cardModels].sort(),
-    })
   }
+  const models: FeatureSpendModel[] = [...perModel.entries()]
+    .map(([model, modelTokens]) => ({ model, tokens: modelTokens }))
+    // The biggest share first, so the model that carried the feature reads
+    // first; the name breaks a tie, so the order never wobbles.
+    .sort((left, right) => right.tokens - left.tokens || left.model.localeCompare(right.model))
+  const attributed = models.reduce((sum, entry) => sum + entry.tokens, 0)
   return {
     tokens,
-    models: [...allModels].sort(),
-    cards,
+    models,
+    unattributedTokens: Math.max(0, tokens - attributed),
   }
 }
 

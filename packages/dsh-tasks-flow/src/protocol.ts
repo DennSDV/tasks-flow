@@ -173,6 +173,16 @@ export interface TasksFlowSnapshot {
    * neither has an inside to add up. The key is the feature's card id.
    */
   featureSpend?: Record<string, FeatureSpendReport>
+  /**
+   * The spend's revision: a counter that moves whenever the measured spend
+   * moves.
+   *
+   * A card that runs spends tokens without writing a card, so the task
+   * revision does not move while the numbers do. This counter is what tells
+   * the browser that the spend it mirrors has gone stale. Absent means the
+   * board measures no spend at all.
+   */
+  spendRevision?: number
 }
 
 /**
@@ -189,6 +199,8 @@ export interface TasksFlowModelCatalog {
 export interface TasksFlowEventPayload {
   revision: number
   extensionsRevision?: number
+  /** The spend's revision, so a browser that mirrors an older one reads again. */
+  spendRevision?: number
   scheduler: TasksFlowSchedulerSnapshot
   power: TasksFlowPowerSnapshot
 }

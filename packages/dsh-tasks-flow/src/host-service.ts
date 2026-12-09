@@ -23,6 +23,7 @@ import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
 import type { TasksFlowTextLimits } from './core/text-limits.ts'
 import { aggregateFeatureSpends, type FeatureSpendReport, type SessionSpend } from './core/feature-spend.ts'
+import { cardSessionIds } from './host-spend-recovery.ts'
 import {
   publishedAttachmentLimits,
   verifyAttachments,
@@ -371,6 +372,18 @@ export class TasksFlowHostService {
    * Absent means the board measures nothing, and every feature reads zero.
    */
   private readonly sessionSpend: (() => ReadonlyMap<string, SessionSpend>) | undefined
+  /**
+   * The spend's revision: a counter that moves whenever the measured spend
+   * moves. The browser compares it with the one it mirrors, so a card that
+   * spends tokens without writing a card still reaches the panel.
+   */
+  private readonly spendRevision: (() => number) | undefined
+  /**
+   * Recovery of the spend of sessions that ran before this Host saw them,
+   * read from the sessions' own durable history. Called once when the board
+   * starts; absent means the board measures only what it sees live.
+   */
+  private readonly recoverSpend: ((sessionIds: readonly string[]) => void | Promise<void>) | undefined
   private lastPowerJson = ''
   private readonly now: () => number
   /** The deployment's workspaces, consulted to resolve a card that pins none. */
@@ -470,6 +483,20 @@ export class TasksFlowHostService {
      */
     sessionSpend?: () => ReadonlyMap<string, SessionSpend>
     /**
+     * The spend's revision counter. Read when the snapshot and the event
+     * frame are built, so the browser can tell that the tokens moved even
+     * though the task ledger did not. Absent means the board publishes no
+     * spend revision, and the browser keeps the last snapshot it read.
+     */
+    spendRevision?: () => number
+    /**
+     * Recovery of the spend of the sessions the board's cards ran in, read
+     * from the sessions' own durable history. Called once at start with the
+     * sessions the cards name; absent means the board counts only what it
+     * sees live, and a session that ran before this Host reads as free.
+     */
+    recoverSpend?: (sessionIds: readonly string[]) => void | Promise<void>
+    /**
      * The board's own attachment storage, read at request time. Absent means
      * the board stores no attachments: every attachment action is then refused
      * and the board publishes no attachment limits.
@@ -558,6 +585,8 @@ export class TasksFlowHostService {
     this.spendUsedToday = options.spendUsedToday ?? (() => undefined)
     this.onBoardSession = options.onBoardSession
     this.sessionSpend = options.sessionSpend
+    this.spendRevision = options.spendRevision
+    this.recoverSpend = options.recoverSpend
     this.branchIsolation = options.branchIsolation
     this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
@@ -611,6 +640,35 @@ export class TasksFlowHostService {
     // schedule the Board should have served while running is then armed
     // normally by the timer below.
     this.recoverSchedule()
+    this.recoverSpendOfCards()
+  }
+
+  /**
+   * Recover what the board's cards spent from the sessions' own history.
+   *
+   * The spend ledger counts the events this Host saw, so a card that ran
+   * before this Host started has no reading and its feature reads as free.
+   * The recovery reads those sessions' own logs once and keeps the reading,
+   * and it publishes afterwards so a browser that already holds a snapshot
+   * reads the numbers again.
+   */
+  private recoverSpendOfCards(): void {
+    if (this.recoverSpend === undefined) return
+    const sessionIds = cardSessionIds(this.ledger.state().tasks)
+    if (sessionIds.length === 0) return
+    try {
+      // The recovery reads the sessions' own logs, so it answers a promise:
+      // the board publishes once it settled, so a browser that already holds a
+      // snapshot reads the recovered numbers.
+      void Promise.resolve(this.recoverSpend(sessionIds)).then(
+        () => { this.emit() },
+        (error: unknown) => {
+          console.warn(`[dsh-tasks-flow] the spend of past card runs could not be recovered: ${String(error)}`)
+        },
+      )
+    } catch (error) {
+      console.warn(`[dsh-tasks-flow] the spend of past card runs could not be recovered: ${String(error)}`)
+    }
   }
 
   /**
@@ -700,6 +758,10 @@ export class TasksFlowHostService {
       // What every feature cost: the tokens of the feature and of the cards
       // inside it, and the models those tokens came from.
       ...(Object.keys(featureSpend).length === 0 ? {} : { featureSpend }),
+      // The spend's revision: a card that spends tokens without writing a
+      // card still moves this counter, so the browser can tell that the
+      // numbers it mirrors have gone stale.
+      ...(this.spendRevision === undefined ? {} : { spendRevision: this.spendRevision() }),
       extensionsRevision: this.extensions.publishedRevision,
     })
   }
@@ -752,9 +814,24 @@ export class TasksFlowHostService {
     return {
       revision,
       extensionsRevision: this.extensions.publishedRevision,
+      // The spend moves without the ledger moving, so the frame carries the
+      // spend's own revision: a browser that mirrors an older one reads the
+      // state again and gets the new numbers.
+      ...(this.spendRevision === undefined ? {} : { spendRevision: this.spendRevision() }),
       scheduler,
       power: this.power.snapshot(),
     }
+  }
+
+  /**
+   * Publish that the measured spend moved.
+   *
+   * A card that runs spends tokens without writing a card, so the ledger's
+   * revision does not move and the stream would stay quiet. The board calls
+   * this after it counted such tokens, and the browser reads the state again.
+   */
+  publishSpendChange(): void {
+    this.emit()
   }
 
   subscribe(listener: () => void): () => void {

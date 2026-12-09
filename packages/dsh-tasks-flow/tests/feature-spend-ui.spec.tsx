@@ -35,11 +35,11 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
 /** What the Host published for the feature card. */
 const report: FeatureSpendReport = {
   tokens: 350,
-  models: ['deepseek-chat'],
-  cards: [
-    { id: 't1', title: 'Feature', tokens: 100, models: ['deepseek-chat'] },
-    { id: 't2', title: 'Task inside', tokens: 250, models: ['deepseek-chat'] },
+  models: [
+    { model: 'deepseek-chat', tokens: 250 },
+    { model: 'deepseek-reasoner', tokens: 100 },
   ],
+  unattributedTokens: 0,
 }
 
 /** A controller whose mirror carries the published feature spend. */
@@ -112,10 +112,11 @@ describe('the token counter of a feature card', () => {
     const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
     await act(async () => { header.click() })
 
-    // Then the model and the cards inside the feature are named
+    // Then every model that spent the tokens is named with its share
     const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
     expect(fold.textContent).toContain('deepseek-chat')
-    expect(fold.textContent).toContain('Task inside')
+    expect(fold.textContent).toContain('deepseek-reasoner')
+    expect(fold.textContent).toContain('250')
   })
 
   it('operator opening a task or a bug finds no counter at all', () => {

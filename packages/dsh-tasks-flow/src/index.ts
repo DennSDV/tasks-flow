@@ -19,6 +19,7 @@ import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
 import type { LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { TasksFlowHostService, type HostTimerFace } from './host-service.ts'
 import { HostSpendLedger } from './host-spend.ts'
+import { recoverBoardSpend } from './host-spend-recovery.ts'
 import { createOwnerPeer } from './host-runner.ts'
 import { parseTaskDraft, TaskParseError } from './host-ai.ts'
 import { TASK_PERMISSIONS, isTaskPermission, type TaskPermission } from './core/tasks.ts'
@@ -56,6 +57,15 @@ import {
 
 /** Order of the announcement section within the shared tool-guidance band. */
 const SECTION_ORDER = PLUGIN_TOOL_SECTION_ORDERS['tasks-flow']
+
+/**
+ * How long the board waits before it publishes a moved spend.
+ *
+ * The spend moves on every model call, and every publish makes every open tab
+ * read the state again. A few seconds of delay keeps a running card's numbers
+ * fresh without a read per call.
+ */
+const SPEND_PUBLISH_DEBOUNCE_MS = 5_000
 
 /** Default environment variable holding the authenticated proxy token. */
 export const DEFAULT_PROXY_TOKEN_ENV = 'DSH_TASKS_FLOW_PROXY_TOKEN'
@@ -806,16 +816,33 @@ function applyImpl(ctx: Context, config?: Config): void {
    * can actually be called.
    */
   let toolsRegistered = false
+  // The board's spend moves without the task ledger moving, so the board
+  // publishes it on its own schedule: a throttled push keeps a running card's
+  // numbers fresh without turning every model call into a state read per tab.
+  let spendPublishTimer: ReturnType<typeof setTimeout> | undefined
+  const publishSpendChange = (): void => {
+    if (spendPublishTimer !== undefined) return
+    spendPublishTimer = setTimeout(() => {
+      spendPublishTimer = undefined
+      host.publishSpendChange()
+    }, SPEND_PUBLISH_DEBOUNCE_MS)
+    spendPublishTimer.unref?.()
+  }
   // The board's own spend ledger: the tokens the board's own sessions spent
   // today. The fold reads the session event stream, and only the sessions the
   // board owns count — the operator's own conversation is not board work and
   // never spends the board's budget.
   const spendLedger = new HostSpendLedger()
   ctx.on('session/event', (session, event) => {
-    spendLedger.observe(
+    const counted = spendLedger.observe(
       { id: session.id, header: session.header },
-      { type: event.type, data: event.data },
+      { type: event.type, seq: event.seq, data: event.data },
     )
+    // A card that runs spends tokens without writing a card, so the ledger's
+    // revision does not move and the stream would stay quiet. The publish is
+    // throttled: a model call every few seconds must not turn into a state
+    // read per tab.
+    if (counted) publishSpendChange()
   })
   // The board's own attachment storage. It is the board's service, not the
   // deployment's: the bytes of a card's attachments live under the board's
@@ -832,6 +859,16 @@ function applyImpl(ctx: Context, config?: Config): void {
     spendUsedToday: (now) => spendLedger.usedTokensToday(now),
     onBoardSession: (sessionId) => { spendLedger.adoptSession(sessionId) },
     sessionSpend: () => spendLedger.sessionSpend(),
+    spendRevision: () => spendLedger.revision(),
+    // The sessions the board's cards ran in are read once from their own
+    // history, so a card that ran before this Host started is no longer read
+    // as free.
+    recoverSpend: async (sessionIds) => {
+      const outcome = await recoverBoardSpend(spendLedger, sessionIds)
+      if (outcome.recovered > 0 || outcome.unreadable > 0) {
+        console.info(`[dsh-tasks-flow] the spend of ${outcome.recovered} past card session(s) was recovered from their own history; ${outcome.unreadable} could not be read`)
+      }
+    },
     cardDefaults,
     modelCatalog,
     attachments: () => attachmentStore,
@@ -986,6 +1023,11 @@ function applyImpl(ctx: Context, config?: Config): void {
       setToolsEnabled(false)
       for (const dispose of disposers) dispose()
       host.dispose()
+      // The pending publish must not fire into a board that is going away.
+      if (spendPublishTimer !== undefined) {
+        clearTimeout(spendPublishTimer)
+        spendPublishTimer = undefined
+      }
       // The day's totals are written once more on the way out, so a Host that
       // stops between two runs does not lose what the board spent today.
       spendLedger.dispose()

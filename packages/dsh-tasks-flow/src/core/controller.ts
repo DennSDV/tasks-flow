@@ -167,7 +167,7 @@ export interface ExecutionOptionsSnapshot {
  * (revision/scheduler/power); a full snapshot also carries the deployment
  * constants the UI reads (session default permission, subtask depth).
  */
-export type HostMirror = Pick<TasksFlowSnapshot, 'revision' | 'extensionsRevision' | 'scheduler' | 'power' | 'sessionDefaultPermission' | 'maxSubtaskDepth' | 'cardDefaults' | 'extensions' | 'attachmentLimits' | 'featureSpend'>
+export type HostMirror = Pick<TasksFlowSnapshot, 'revision' | 'extensionsRevision' | 'scheduler' | 'power' | 'sessionDefaultPermission' | 'maxSubtaskDepth' | 'cardDefaults' | 'extensions' | 'attachmentLimits' | 'featureSpend' | 'spendRevision'>
 
 /** Immutable controller snapshot for UI subscriptions. */
 export interface ControllerSnapshot {
@@ -916,7 +916,12 @@ export class BoardController {
    */
   private onRemoteEvent(event: TasksFlowEventPayload | undefined): void {
     const sameExtensions = event?.extensionsRevision === this.hostState?.extensionsRevision
-    if (event !== undefined && this.hostState !== undefined && event.revision === this.hostState.revision && sameExtensions
+    // The spend moves without the task ledger moving: a card that runs spends
+    // tokens without writing a card. The frame therefore carries the spend's
+    // own revision, and a browser that mirrors an older one reads the state
+    // again instead of keeping numbers that have gone stale.
+    const sameSpend = event?.spendRevision === this.hostState?.spendRevision
+    if (event !== undefined && this.hostState !== undefined && event.revision === this.hostState.revision && sameExtensions && sameSpend
       && typeof event.scheduler === 'object' && event.scheduler !== null
       && typeof event.power === 'object' && event.power !== null) {
       this.hostState = { ...this.hostState, revision: event.revision, scheduler: event.scheduler, power: event.power }
@@ -966,6 +971,10 @@ export class BoardController {
     // the board measures nothing. Carrying the last value over would keep a
     // stale counter alive on a board that stopped measuring.
     const featureSpend = snapshot.featureSpend
+    // The spend's revision is carried over: a snapshot that omits it says the
+    // board measured nothing new, and the mirrored counter must stay the one
+    // the frames are compared against.
+    const spendRevision = snapshot.spendRevision ?? this.hostState?.spendRevision
     return {
       revision: snapshot.revision,
       scheduler: snapshot.scheduler,
@@ -977,6 +986,7 @@ export class BoardController {
       ...(extensions === undefined ? {} : { extensions }),
       ...(attachmentLimits === undefined ? {} : { attachmentLimits }),
       ...(featureSpend === undefined ? {} : { featureSpend }),
+      ...(spendRevision === undefined ? {} : { spendRevision }),
     }
   }
 
