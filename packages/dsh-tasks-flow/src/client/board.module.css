@@ -3526,14 +3526,27 @@ button.priorityValue:hover:not(:disabled) {
   padding: 6px 10px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 8px;
-  flex-wrap: wrap;
+  /* One row, always. The title gives way, the controls do not: a long task
+     name is cut inside its own line, so the run button and the row menu stay
+     on the same line as the name they belong to. */
+  flex-wrap: nowrap;
 }
 
 .subtaskRow .linkButton:first-child {
   flex: 1 1 auto;
   min-width: 0;
   text-align: left;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The controls of a row keep their own size: only the title shrinks, so a
+   long name never squeezes the run button or the row menu out of the row. */
+.subtaskRow > .linkButton,
+.subtaskRow > .statusBadge,
+.subtaskRow > .bugButton {
+  flex: none;
 }
 
 /* The title of a task in the feature's own list and the hint trigger that
@@ -3546,15 +3559,20 @@ button.priorityValue:hover:not(:disabled) {
   gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
 }
 
 /* The title takes the room its text needs and no more, so the trigger follows
-   the text instead of drifting to the far end of the row. */
+   the text instead of drifting to the far end of the row. When the room runs
+   out, the text is cut with an ellipsis inside its own line: the name stays a
+   single line and the row keeps its shape. */
 .subtaskRow span.subtaskTitle .subtaskTitleButton {
   flex: 0 1 auto;
   min-width: 0;
   text-align: left;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* The question mark in a circle: the trigger of the description bubble. */

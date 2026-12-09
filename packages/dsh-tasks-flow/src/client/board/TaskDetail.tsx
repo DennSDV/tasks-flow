@@ -793,6 +793,9 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
         <button
           type="button"
           className={`${css.linkButton} ${css.subtaskTitleButton}`}
+          // The name is cut to a single line in the row, so the full name
+          // stays one hover away; the card itself carries it in full.
+          title={child.title}
           onClick={() => { controller.openTask(child.id) }}
         >
           <CardNumber task={child} />{child.title}
@@ -1049,6 +1052,7 @@ function RelatedSection({ controller, task, pending, archived, snapshot }: {
                 <button
                   type="button"
                   className={css.linkButton}
+                  title={linked.title}
                   onClick={() => { controller.openTask(linked.id) }}
                 >
                   <CardNumber task={linked} />{linked.title}
