@@ -129,8 +129,25 @@ describe('the token counter of a feature card', () => {
     const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
     expect(fold.textContent).toContain('deepseek-chat')
     expect(fold.textContent).toContain('deepseek-reasoner')
-    expect(fold.textContent).toContain('6.4M')
+    expect(fold.textContent).toContain('6.3M')
     expect(fold.textContent).toContain('60K')
+  })
+
+  it('operator opening the fold finds no total of the tokens next to a model', async () => {
+    // Given a feature card with a published spend
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
+
+    // When the user opens the fold
+    const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
+    await act(async () => { header.click() })
+
+    // Then a model's row carries its split alone and no sum of the three numbers
+    const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
+    const row = [...fold.querySelectorAll('li')].find(item => item.textContent?.includes('deepseek-chat')) as HTMLElement
+    expect(row.textContent).toContain(`${t('detail.spend.input')} 134K`)
+    expect(row.textContent).toContain(`${t('detail.spend.cache')} 0`)
+    expect(row.textContent).toContain(`${t('detail.spend.output')} 6.3M`)
+    expect(row.textContent).not.toContain('6.4M')
   })
 
   it('operator opening the fold finds the tokens split by input, cache and output', async () => {

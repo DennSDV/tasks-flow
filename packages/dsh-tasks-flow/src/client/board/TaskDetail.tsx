@@ -1099,7 +1099,9 @@ function RelatedSection({ controller, task, pending, archived, snapshot }: {
  * The spend of a feature is always three numbers — the input the model read,
  * the cache it read and wrote and the output it wrote — written compactly.
  * There is no separate sum next to them: the operator asks what the feature
- * cost and how it split, and the three numbers answer both.
+ * cost and how it split, and the three numbers answer both. The rows by model
+ * carry the same three numbers and no total of their own: a sum of the three
+ * says nothing the three do not.
  *
  * Only a feature has an inside to add up, so only a feature shows this; a
  * task and a bug keep the panel they always had.
@@ -1121,8 +1123,7 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
               {entry.model}
               {entry.provider === undefined ? null : <span className={css.detailMeta}> · {entry.provider}</span>}
               {' · '}
-              {formatTokenCount(entry.tokens)}
-              <span className={css.detailMeta}> · {spendKindsLine(entry.kinds)}</span>
+              <span className={css.detailMeta}>{spendKindsLine(entry.kinds)}</span>
             </li>
           ))}
         </ul>
