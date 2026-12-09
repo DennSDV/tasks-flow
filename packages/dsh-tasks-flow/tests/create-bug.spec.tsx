@@ -220,7 +220,7 @@ describe('the bug dialog', () => {
   it('operator creates a bug card with their own description, linked to the source', async () => {
     // Given a settled card and a controller that records the create
     const created = card({ id: 'bug-1', type: 'bug', title: 'the stamp does not move' })
-    const createTaskConfirmed = vi.fn(async () => created)
+    const createTaskConfirmed = vi.fn<BoardController['createTaskConfirmed']>(async () => created)
     const setRelated = vi.fn(async () => true)
     const container = await mountBoard(fakeController(
       [card({ id: 'done-1', status: 'done', executions: [settledRun('e1', 1_000)] })],
@@ -264,7 +264,7 @@ describe('the bug dialog', () => {
 })
 
 describe('the bug button in the task list of a feature', () => {
-  it('operator sees the bug button on a finished task of the list', () => {
+  it('operator sees the bug button on a finished task of the list, and no settlement stamp beside it', () => {
     // Given a feature with one finished task
     const feature = card({ id: 'feature-1', type: 'feature' })
     const done = card({ id: 'task-1', parentId: 'feature-1', status: 'done', executions: [settledRun('e1', 1_000)] })
@@ -278,9 +278,12 @@ describe('the bug button in the task list of a feature', () => {
     // When the feature's own list is on screen
     // Then the finished task wears the bug button
     expect(bugButtonOf(container)?.textContent).toBe(t('bug.create.button'))
+    // And the settlement stamp is gone: the button stands in its place, and
+    // the stamp's reading moved into the button's own hint
+    expect(container.textContent ?? '').not.toContain(t('card.time.settled', { time: '' }))
+    expect(bugButtonOf(container)?.getAttribute('title') ?? '').toContain(t('card.time.settled', { time: '' }))
   })
 })
-
 
 
 

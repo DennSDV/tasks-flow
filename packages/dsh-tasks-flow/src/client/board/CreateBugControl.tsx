@@ -53,6 +53,14 @@ export interface CreateBugButtonProps {
   controller: BoardController
   /** The card the defect was found in. */
   source: TaskRecord
+  /**
+   * The moment the run of the card settled, already phrased for a reader.
+   *
+   * The button stands where the settlement stamp stood, so the stamp's own
+   * reading moves into the button's hint: the moment the work ended stays
+   * one hover away instead of standing next to the button.
+   */
+  timeLabel?: string
 }
 
 /**
@@ -63,7 +71,7 @@ export interface CreateBugButtonProps {
  * @param props - the controller and the card the defect comes from.
  * @returns the button and, while it is open, the portalled dialog.
  */
-export function CreateBugButton({ controller, source }: CreateBugButtonProps) {
+export function CreateBugButton({ controller, source, timeLabel }: CreateBugButtonProps) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
   const [pending, setPending] = useState(false)
@@ -114,7 +122,7 @@ export function CreateBugButton({ controller, source }: CreateBugButtonProps) {
       type="button"
       className={css.bugButton}
       data-bug-create="trigger"
-      title={t('bug.create.hint')}
+      title={timeLabel === undefined ? t('bug.create.hint') : `${t('bug.create.hint')} · ${timeLabel}`}
       aria-label={t('bug.create.button')}
       onClick={(event) => {
         // The card under the button opens on a click of its own; this click is

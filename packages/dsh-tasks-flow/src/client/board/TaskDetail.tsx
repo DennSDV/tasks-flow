@@ -845,13 +845,15 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
             triggerDataPriority={child.priority ?? 'none'}
           />
         )}
+      {/* A finished task of the list offers the bug button where the
+          settlement stamp stood: the stamp's reading moves into the button's
+          own hint, so the row carries the button and not both. */}
       {settled && (
-        <>
-          <span className={css.subtaskTime}>
-            {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
-          </span>
-          <CreateBugButton controller={controller} source={child} />
-        </>
+        <CreateBugButton
+          controller={controller}
+          source={child}
+          timeLabel={t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
+        />
       )}
       {!archived && (
         <>

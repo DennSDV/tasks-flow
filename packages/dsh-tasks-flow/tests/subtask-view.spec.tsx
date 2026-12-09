@@ -500,9 +500,12 @@ describe('subtask status groups', () => {
     expect([...(done?.querySelectorAll('li') ?? [])].map(row => row.querySelector('button')?.textContent))
       .toEqual(['newer-child', 'older-child'])
 
-    // And every member states when it finished, so the order is legible
-    expect(done?.textContent).toContain(t('card.time.settled', { time: formatTime(NOW, 'UTC') }))
-    expect(done?.textContent).toContain(t('card.time.settled', { time: formatTime(NOW - 6000, 'UTC') }))
+    // And every member states when it finished in the hint of the bug button
+    // that stands where the settlement stamp stood
+    const hints = [...(done?.querySelectorAll('[data-bug-create="trigger"]') ?? [])]
+      .map(button => button.getAttribute('title') ?? '')
+    expect(hints.some(hint => hint.includes(t('card.time.settled', { time: formatTime(NOW, 'UTC') })))).toBe(true)
+    expect(hints.some(hint => hint.includes(t('card.time.settled', { time: formatTime(NOW - 6000, 'UTC') })))).toBe(true)
   })
 
   it('user reading a done subtask that never ran sees the moment it was moved there', () => {
@@ -515,9 +518,10 @@ describe('subtask status groups', () => {
     const container = render(<TaskDetail controller={controller} task={parent} />)
     const done = container.querySelector('[data-subtask-group="done"]')
 
-    // Then the group states the moment the card last changed, because no run
-    // of its own ever settled
-    expect(done?.textContent).toContain(t('card.time.settled', { time: formatTime(NOW, 'UTC') }))
+    // Then the group states the moment the card last changed in the hint of
+    // the bug button, because no run of its own ever settled
+    const hint = done?.querySelector('[data-bug-create="trigger"]')?.getAttribute('title') ?? ''
+    expect(hint).toContain(t('card.time.settled', { time: formatTime(NOW, 'UTC') }))
   })
 })
 
