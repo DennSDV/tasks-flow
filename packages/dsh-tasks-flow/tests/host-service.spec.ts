@@ -929,7 +929,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     service.dispose()
   })
 
-  it('operator whose running card is parked without an execution still gets roster reads', async () => {
+  it('operator whose running card is parked without an execution gets no roster read', async () => {
     // Given a board with a card in the running column and no tracked execution
     const ledger = new HostTaskLedger(root())
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
@@ -947,9 +947,11 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     // When the poll ticks
     await (service as unknown as { pollSessions(): Promise<void> }).pollSessions()
 
-    // Then the roster is read, because a hand-moved card's verdict may arrive
-    // from a settle this process never observed
-    expect(list).toHaveBeenCalledOnce()
+    // Then the roster is not read: the column says nothing about a session the
+    // roster could decide, and reading it over a parked card would keep the
+    // board polling every few seconds, forever
+    expect(list).not.toHaveBeenCalled()
+    expect(ledger.getTask('task-a')?.status).toBe('running')
     service.dispose()
   })
 
@@ -990,7 +992,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     // Given a board watching a card and a session tree that rejects every read
     const ledger = new HostTaskLedger(root())
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
-    ledger.applyRequest('move', { kind: 'move', taskId: 'task-a', status: 'running' })
+    ledger.applyRequest('run', { kind: 'run', taskId: 'task-a' })
     const list = vi.fn(async (): Promise<{ items: Array<{ sessionId: string; running: boolean }> }> => {
       throw new Error('session tree offline')
     })
@@ -1092,7 +1094,7 @@ describe('TasksFlowHostService poll heartbeat', () => {
     // Given a board that is actually watching a card, so it does poll
     const ledger = new HostTaskLedger(root())
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
-    ledger.applyRequest('move', { kind: 'move', taskId: 'task-a', status: 'running' })
+    ledger.applyRequest('run', { kind: 'run', taskId: 'task-a' })
     const service = new TasksFlowHostService(sessionsList([]), {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),

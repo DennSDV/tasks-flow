@@ -2,6 +2,8 @@
 
 Status: implemented
 
+部分取代[卡片列由卡片所处的阶段推导](../feature/2026-12-09-card-column-from-phase.zh.md)：`needsSessionState` 现在只跟着未结算的执行走——停在 `running` 列的卡片不问名册任何问题，因为没有哪个会话能对它作决定。
+
 ## Problem
 
 Issue #1821：在 macOS ARM64 上，DSH 0.2.0-rc.2 配合聚合包 `dsh-web-all@0.4.5`，DeepSeek Harness host 子进程持续占用约一个 CPU 核心（Activity Monitor 103.6%，连续 `top` 采样 80.7%–119.7%），而看板上并没有执行任何任务。报告给出的链路是具体的：`TaskBoardHostService` 无条件注册 5 秒 `SESSION_POLL_MS` 定时器，`pollSessions` 只要看板处于启用状态就调用 `runner.listRunning()`，而 `listRunning` 调用 `session/list`——它会为每一条持久化会话重建一份摘要（报告人机器上约有 195 个会话目录、258 个会话锁）。`sample` 的调用栈落在 `uv__stream_io` → V8 字符串编码与 `uv_fs_stat`，正是每 5 秒重建一次完整名册的开销。同一时段本地 host HTTP 请求超时。报告人明确没有给出 A/B 对照证明，本文下面的验证也不声称有。
@@ -10,7 +12,7 @@ Issue #1821：在 macOS ARM64 上，DSH 0.2.0-rc.2 配合聚合包 `dsh-web-all@
 
 ## Decision
 
-1. **名册轮询改由账本状态而非总开关决定（#1821）。** `HostTaskLedger.runtimeView()` 现在给出 `needsSessionState`（存在待核对的执行，或运行列里有一张卡片——它的结果可能来自本进程没观测到的结算）与 `openSessionIds`（全部未结算执行的 session，包含 `openExecutions` 会跳过的延迟级联父任务）。`TaskBoardHostService.pollSessions` 只在 `needsSessionState` 成立时读取名册。运行列那一项不是凑数：由另一个进程完成的结算——同账本上的另一个 DSH 实例、agent 工具调用、人工拖动卡片——永远不会触达本服务的监听器，轮询是唯一能观测到它的路径。
+1. **名册轮询改由账本状态而非总开关决定（#1821）。** `HostTaskLedger.runtimeView()` 现在给出 `needsSessionState`（存在待核对的执行，或运行列里有一张卡片——它的结果可能来自本进程没观测到的结算）与 `openSessionIds`（全部未结算执行的 session，包含 `openExecutions` 会跳过的延迟级联父任务）。`TaskBoardHostService.pollSessions` 只在 `needsSessionState` 成立时读取名册。运行列那一项不是凑数：由另一个进程完成的结算——同账本上的另一个 DSH 实例、agent 工具调用、人工拖动卡片——永远不会触达本服务的监听器，轮询是唯一能观测到它的路径。（运行列那一项已经没有了：`needsSessionState` 只跟着未结算的执行走——见[按阶段推导列](../feature/2026-12-09-card-column-from-phase.zh.md)。）
    该闸门刻意不查扩展注册表。提供方能力面（`TaskBoardExtensionHost`）只暴露 tasks、integration、events、publish 与工具注册，没有任何会话能力，因此不存在「提供方有工作等这份名册」的情形；把扩展算进闸门只会让装有扩展的部署失去本修复。
 
 2. **轮询节奏成为配置项。** `sessionPollSeconds`（schema 默认 5，范围 1..300，volatile）界定一张运行中卡片最多等多久拿到结果；`src/core/poll-cadence.ts` 是范围、默认值与「秒转毫秒」的唯一来源，Host 与设置卡片据此校验。提交新节奏时重建周期定时器，而不是等旧间隔走完。
@@ -40,6 +42,6 @@ Issue #1821：在 macOS ARM64 上，DSH 0.2.0-rc.2 配合聚合包 `dsh-web-all@
 ## Testing
 
 - `packages/dsh-task-board/tests/poll-cadence.spec.ts` 固定节奏边界：默认值、上下限裁剪、取整，以及非有限输入绝不导致轮询被关闭。
-- `packages/dsh-task-board/tests/host-service.spec.ts` 用网关替身端到端固定行为：空看板连续多轮读取名册 0 次；运行列里有卡片时会读取；一次运行之后的轮询恢复读取；`setConfiguration` 提交新节奏时周期定时器按新间隔重建；连续失败的轮询依次武装 10 秒、20 秒、40 秒重试，一旦某轮可读即清零，使下一次失败重新从 10 秒开始。
-- `packages/dsh-task-board/tests/host-ledger.spec.ts` 固定投影本身：在既有「脱离式投影」用例上补 `openSessionIds`/`needsSessionState` 两个字段，并新增「已结算看板报 `needsSessionState: false`、把卡片拖到运行列后翻为 `true`」的用例。
+- `packages/dsh-task-board/tests/host-service.spec.ts` 用网关替身端到端固定行为：空看板连续多轮读取名册 0 次；运行列里有卡片时会读取（*不再会了：运行列不问名册任何问题——见[按阶段推导列](../feature/2026-12-09-card-column-from-phase.zh.md)*）；一次运行之后的轮询恢复读取；`setConfiguration` 提交新节奏时周期定时器按新间隔重建；连续失败的轮询依次武装 10 秒、20 秒、40 秒重试，一旦某轮可读即清零，使下一次失败重新从 10 秒开始。
+- `packages/dsh-task-board/tests/host-ledger.spec.ts` 固定投影本身：在既有「脱离式投影」用例上补 `openSessionIds`/`needsSessionState` 两个字段，并新增「已结算看板报 `needsSessionState: false`、把卡片拖到运行列后翻为 `true`」的用例（*不再会翻了：运行列不问名册任何问题——见[按阶段推导列](../feature/2026-12-09-card-column-from-phase.zh.md)*）。
 - 报告人的 A/B 实测（同机上禁用与启用任务看板对比）在本仓库无法复现：它需要报告人的机器、195 个会话的 home 目录与其 DSH 构建。上述覆盖是机制层面的，issue 回帖也照此陈述。

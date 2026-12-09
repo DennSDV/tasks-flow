@@ -365,10 +365,11 @@ describe('HostTaskLedger', () => {
     expect(idle.openSessionIds).toEqual([])
     expect(idle.needsSessionState).toBe(false)
 
-    // And a card parked in the running column without a tracked execution asks
-    // for it again: its verdict may arrive from a settle this process never saw
+    // And a card parked in the running column without a tracked execution does
+    // not ask for it again: the column says nothing about a session the roster
+    // could decide, and asking would keep the board polling forever
     ledger.applyRequest('park', { kind: 'move', taskId: 'idle', status: 'running' })
-    expect(ledger.runtimeView().needsSessionState).toBe(true)
+    expect(ledger.runtimeView().needsSessionState).toBe(false)
     ledger.dispose()
   })
 

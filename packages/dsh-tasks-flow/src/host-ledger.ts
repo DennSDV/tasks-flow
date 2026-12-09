@@ -161,12 +161,18 @@ export interface LedgerRuntimeView {
   readonly openSessionIds: readonly string[]
   /**
    * Whether this document holds anything the session roster can still decide:
-   * an open execution that needs inspecting, or a card in the running column
-   * whose verdict may arrive from a settle this process never saw.
+   * an open execution that needs inspecting.
    *
-   * A board with no running card, no open execution and no armed schedule has
-   * no use for the roster at all, which is what lets the Host poll stand down
-   * instead of re-reading every persisted session forever.
+   * The running column alone does not ask for the roster. A card may stand in
+   * the running column with nothing in flight — a run that failed and is being
+   * fixed, a card parked there by hand — and the column says nothing about a
+   * session the roster could decide. Counting it would keep the board reading
+   * every persisted session every few seconds, forever, over a card that no
+   * session can move.
+   *
+   * A board with no open execution has no use for the roster at all, which is
+   * what lets the Host poll stand down instead of re-reading every persisted
+   * session forever.
    */
   readonly needsSessionState: boolean
 }
@@ -733,7 +739,6 @@ export class HostTaskLedger {
    */
   runtimeView(): LedgerRuntimeView {
     let armedSchedules = 0
-    let runningCards = 0
     // Stored run groups a team-mode card opened before team runs were retired:
     // every other member of those groups ran as a teammate inside that card's
     // Lead session, which is why its turn is read even while its session runs.
@@ -748,7 +753,6 @@ export class HostTaskLedger {
     const openSessionIds: string[] = []
     for (const task of this.document.tasks) {
       if (task.archivedAt === undefined && task.schedule?.enabled === true) armedSchedules += 1
-      if (task.status === 'running') runningCards += 1
       for (const execution of task.executions) {
         if (execution.endedAt !== undefined) continue
         if (execution.sessionId !== undefined) openSessionIds.push(execution.sessionId)
@@ -770,7 +774,7 @@ export class HostTaskLedger {
       armedSchedules,
       openExecutions,
       openSessionIds,
-      needsSessionState: openExecutions.length > 0 || runningCards > 0,
+      needsSessionState: openExecutions.length > 0,
     }
   }
 

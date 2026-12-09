@@ -2,14 +2,17 @@
  * The card's two workflow gates: the Test stage and the Review stage.
  *
  * Each gate is two independent facts on the card: whether the stage applies
- * at all, and who takes it. `auto` means the board moves the card into the
- * stage's column by itself once a run succeeds; `manual` means the operator
- * moves it by hand. Both facts are additive and optional, so a card written
- * before the gates existed keeps settling exactly as it did.
+ * at all, and who takes it. `auto` means the board takes the stage by itself;
+ * `manual` means the operator takes it. Both facts are additive and optional,
+ * so a card written before the gates existed keeps settling exactly as it did.
+ *
+ * The column of the stage itself is derived by the phase rule in
+ * `src/core/card-phase.ts`; this file pins the gates as card settings and the
+ * column they leave behind.
  */
 import { describe, expect, it } from 'vitest'
 import { parseLedger } from '../src/core/store.ts'
-import { createTask, gateColumn, settledStatus, type GateMode, type TaskRecord } from '../src/core/tasks.ts'
+import { createTask, settledStatus, type GateMode, type TaskRecord } from '../src/core/tasks.ts'
 import { applyUpdateTask } from '../src/core/use-cases/task-update.ts'
 import { parseActionEnvelope } from '../src/protocol.ts'
 
@@ -202,27 +205,26 @@ describe('the card gates in the column a settled run leaves behind', () => {
     expect(status).toBe('review')
   })
 
-  it('operator running a card whose gate is manual moves the card by hand', () => {
+  it('operator running a card whose gate is manual waits for the operator in the stage column', () => {
     // Given a card whose Test gate the operator takes by hand
     const task = card({ needTest: true, needTestMode: 'manual' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')
 
-    // Then the card settles as it always did and the column is the operator's move
-    expect(status).toBe('done')
-    expect(gateColumn(task)).toBeUndefined()
+    // Then the card waits in the Test column until the operator takes the stage
+    expect(status).toBe('test')
   })
 
-  it('operator running a card with a manual Test gate and an automatic Review gate does not skip the test', () => {
+  it('operator running a card with a manual Test gate and an automatic Review gate waits for the review first', () => {
     // Given a card whose Test gate is manual and whose Review gate is automatic
     const task = card({ needTest: true, needTestMode: 'manual', needReview: true, needReviewMode: 'auto' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')
 
-    // Then the card waits for the operator's test and does not step over it
-    expect(status).toBe('done')
+    // Then the card waits for the review, and the test behind it is not skipped
+    expect(status).toBe('review')
   })
 
   it('operator running a card without gates settles it as it always did', () => {
@@ -234,7 +236,6 @@ describe('the card gates in the column a settled run leaves behind', () => {
 
     // Then the card is done and no gate claims a column
     expect(status).toBe('done')
-    expect(gateColumn(task)).toBeUndefined()
   })
 
   it('operator whose card fails sees the card stay in the running column, not a gate column', () => {

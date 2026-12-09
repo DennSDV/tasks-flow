@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Partially superseded by [The card column is derived from the card's phase](2026-12-09-card-column-from-phase.md): the two gates and their modes are unchanged, but the column a card waits in is now derived from the card's phase — review, then merge, then test — and a manual stage keeps the card in the column of that stage until a human takes it.
+
 ## Problem
 
 The board has Test and Review columns (see [the board gains a Test column and a Review column](2026-12-08-task-board-test-review-columns.md)), but a card has no way to say that it *needs* either of them. Moving a card into Test is a statement the operator makes by hand, and it is forgotten the moment it is made: a card that is supposed to be tested after every run looks exactly like a card that was parked in Test once. The board's own verdict about the card's workflow is therefore kept in the operator's head, and the settlement rule cannot consult it.
@@ -12,11 +14,11 @@ The operator asked for the opposite of a hand-moved column: a card that declares
 
 **A card carries two independent gates, each with its own mode.** `TaskRecord.needTest` and `TaskRecord.needReview` are the booleans that say whether the stage applies; `TaskRecord.needTestMode` and `TaskRecord.needReviewMode` are the modes that say who takes it (`auto` or `manual`, `GateMode`). An absent mode means `manual`. The two gates never touch each other: turning one on leaves the other exactly as it was, and switching one mode leaves the other mode alone.
 
-**`auto` is the board moving the card by itself; `manual` is the operator moving it.** One function is the single source of that rule: `gateColumn(task)` in `src/core/tasks.ts` returns the column the card belongs in after a successful run (`'test'`, `'review'`, or `undefined` for a card with no automatic gate). `settledStatus(task, outcome)` consults it before its own answer, so **every** settlement path — a Host-run execution and an outcome an outside agent reported — lands in the same column by the same rule, and the column never becomes a second, independent piece of state.
+**`auto` is the board moving the card by itself; `manual` is the operator moving it.** One function is the single source of that rule: `gateColumn(task)` in `src/core/tasks.ts` returns the column the card belongs in after a successful run (`'test'`, `'review'`, or `undefined` for a card with no automatic gate). *(That function is gone: the column is derived by `phaseColumn` in `src/core/card-phase.ts` — see [the phase rule](2026-12-09-card-column-from-phase.md).)* `settledStatus(task, outcome)` consults it before its own answer, so **every** settlement path — a Host-run execution and an outcome an outside agent reported — lands in the same column by the same rule, and the column never becomes a second, independent piece of state.
 
 **The two gates are a sequence, and the first one that applies decides.** The work is tested first and reviewed after it. When the first required gate is automatic the board moves the card into that gate's column; when it is manual the card settles where the run left it, because the operator takes the first step by hand. A manual Test gate therefore also keeps an automatic Review gate from stepping over it — the board never skips a stage the operator said they would do themselves.
 
-**A failure is not a gate.** The gates wait for work that succeeded, so a failed run still lands in Failed.
+**A failure is not a gate.** The gates wait for work that succeeded, so a failed run still lands in the running column.
 
 **The gates are card settings, not card content.** They say what happens *after* a run, not what the run is asked to do. They are therefore not in `TASK_FROZEN_FIELDS`: a card's gates stay editable while a run is open. An archived card is read-only as a whole and shows neither gate.
 
@@ -45,8 +47,8 @@ The operator asked for the opposite of a hand-moved column: a card that declares
 ## Consequences
 
 - A card can declare that its work must be tested, reviewed, both or neither, and who takes each stage.
-- A card with an automatic gate lands in that gate's column after a successful run instead of in Done, on every settlement path.
-- A manual gate changes nothing about the settlement: the operator moves the card by hand.
+- A card with an automatic gate lands in that gate's column after a successful run instead of in Done, on every settlement path. *(The column is now derived from the card's phase — see [the phase rule](2026-12-09-card-column-from-phase.md).)*
+- A manual gate changes nothing about the settlement: the operator moves the card by hand. *(A manual stage now keeps the card in the column of that stage until the operator moves it — see [the phase rule](2026-12-09-card-column-from-phase.md).)*
 - The gates are editable while a run is open; an archived card shows neither.
 - Cards written before the gates existed are unaffected: no field, no column, no behavior change.
 - The ledger schema is v12; v11 documents migrate losslessly on the next Host start.

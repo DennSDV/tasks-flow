@@ -10,6 +10,7 @@ import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './ext
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
 import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
+import { phaseColumn } from './card-phase.ts'
 import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
@@ -1420,23 +1421,18 @@ export function startExecution(
 }
 
 /**
- * The column a card with gates belongs in after a successful run.
+ * The column a card waits in, derived from the card's own gates and from the
+ * state of its merge.
  *
- * The two gates are a sequence — the work is tested first and reviewed after
- * it — so the FIRST required gate decides: when that gate is automatic the
- * board moves the card into its column itself, and when it is manual the card
- * stays where the run left it, because the operator takes the first step by
- * hand. A manual Test gate therefore also keeps an automatic Review gate from
- * stepping over it.
+ * The rule itself lives in `src/core/card-phase.ts`: review, then merge, then
+ * test. This is the shortcut for a surface that has the card in hand and
+ * wants the column of its current phase.
  *
- * A card without a required gate has no column of its own: undefined.
- * @param task - the card that was run.
- * @returns the column the card belongs in, or undefined when it has none.
+ * @param task - the card whose column is derived.
+ * @returns the column the card waits in.
  */
-export function gateColumn(task: TaskRecord): TaskStatus | undefined {
-  if (task.needTest === true) return task.needTestMode === 'auto' ? 'test' : undefined
-  if (task.needReview === true) return task.needReviewMode === 'auto' ? 'review' : undefined
-  return undefined
+export function phaseColumnOfTask(task: TaskRecord): TaskStatus {
+  return phaseColumn(task, task.isolation?.merge.status)
 }
 
 /**
@@ -1445,9 +1441,13 @@ export function gateColumn(task: TaskRecord): TaskStatus | undefined {
  * outside agent reported both land in the same column from the same rule, so
  * the column never becomes a second, independent piece of state.
  *
- * A card whose first required gate is automatic lands in that gate's column
- * instead of the settled one: the work is done, but it still waits for the
- * stage the card asked for.
+ * The column is the place the card waits for its current phase: review, then
+ * merge, then test. A card that owes a review waits in the review column even
+ * when it also owes a test, and a manual stage leaves the card in the column
+ * of that stage until a human takes it.
+ *
+ * A card whose phase is `done` and that carries an armed schedule returns to
+ * the queue instead of closing: the rule is due again.
  *
  * A FAILED run moves the card nowhere: it stays where it was, which for a run
  * the runner owns is the `running` column. The work is not finished — it is
@@ -1458,9 +1458,9 @@ export function gateColumn(task: TaskRecord): TaskStatus | undefined {
  */
 export function settledStatus(task: TaskRecord, outcome: ExecutionOutcome): TaskStatus {
   if (outcome === 'succeeded') {
-    const gate = gateColumn(task)
-    if (gate !== undefined) return gate
-    return task.schedule?.enabled === true ? 'todo' : 'done'
+    const column = phaseColumnOfTask(task)
+    if (column === 'done' && task.schedule?.enabled === true) return 'todo'
+    return column
   }
   // A failed run never changes the column: the card keeps its place and the
   // error is fixed in place.
