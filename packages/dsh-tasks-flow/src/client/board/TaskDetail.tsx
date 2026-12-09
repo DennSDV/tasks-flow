@@ -4,7 +4,7 @@
  * delete (with confirmation), manual status moves, and a jump to the
  * execution's session transcript.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { BoardController, ControllerSnapshot } from '../../core/controller.ts'
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
@@ -42,6 +42,7 @@ import { formatHostTimestamp, formatTime } from './TaskCard.tsx'
 import { STATUS_KEY } from './status-key.ts'
 import { PRIORITY_KEY } from './priority-key.ts'
 import { groupSubtasks, isSubtaskGroupFolded, readSubtaskGroupFolds, subtaskCompletionTime, subtaskGroupFoldKey, writeSubtaskGroupFolds, type SubtaskGroupFolds } from './subtask-groups.ts'
+import { TaskHint, descriptionHintText, taskAnchorOf, type TaskHintState } from './task-hint.tsx'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
 import { EXECUTION_RESULT_KEY, ExecutionLog } from './ExecutionLog.tsx'
 
@@ -729,6 +730,110 @@ function subtaskDispatchNote(task: TaskRecord, tasks: readonly TaskRecord[], max
 }
 
 /**
+ * One task of the feature's own list: its title, the moment it settled, the
+ * run control and the row menu.
+ *
+ * The row previews the task's description in a hover bubble. The list shows
+ * titles only, so the description has no other home here: the feature's
+ * window is where the operator reads what a task is about, and the bubble
+ * carries that text without adding a column to the list.
+ */
+function OwnedTaskRow({ controller, child, childPending, settled, archived, pending, timeZone }: {
+  controller: BoardController
+  /** The task this row stands for. */
+  child: TaskRecord
+  /** The task is busy with a launch of its own. */
+  childPending: boolean
+  /** The task sits in the done group, so the row states when it settled. */
+  settled: boolean
+  /** The owning card is archived, so the row offers no action. */
+  archived: boolean
+  /** The owning card awaits a Host response. */
+  pending: boolean
+  /** Host IANA zone, for the settled time. */
+  timeZone?: string
+}) {
+  // The hover bubble: the task's description, opened while the pointer is on
+  // the row.
+  const [hint, setHint] = useState<TaskHintState | undefined>(undefined)
+  const rowRef = useRef<HTMLLIElement | null>(null)
+  const hintText = useMemo(() => descriptionHintText(child.description), [child.description])
+
+  /**
+   * The pointer entered the row: the bubble opens under it. A task without a
+   * description has nothing to preview, so it shows nothing at all.
+   */
+  const openHint = (): void => {
+    if (hintText === '') return
+    const node = rowRef.current
+    if (node === null) return
+    setHint({ anchor: taskAnchorOf(node), text: hintText })
+  }
+
+  /** The pointer left the row, or the row lost the focus: the bubble closes. */
+  const closeHint = (): void => { setHint(undefined) }
+
+  return (
+    <li
+      ref={rowRef}
+      className={css.subtaskRow}
+      data-dsh-part="subtask-row"
+      onMouseEnter={openHint}
+      onMouseLeave={closeHint}
+    >
+      <TaskHint hint={hint} />
+      <button
+        type="button"
+        className={css.linkButton}
+        onFocus={openHint}
+        onBlur={closeHint}
+        onClick={() => { controller.openTask(child.id) }}
+      >
+        <CardNumber task={child} />{child.title}
+      </button>
+      {settled && (
+        <span className={css.subtaskTime}>
+          {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
+        </span>
+      )}
+      {!archived && (
+        <>
+          {/* A task of the list is started from the list itself:
+              the run button of the row runs exactly this task,
+              so the operator never has to open it first. */}
+          <button
+            type="button"
+            className={css.linkButton}
+            disabled={pending || childPending || hasOpenExecution(child)}
+            title={hasOpenExecution(child) ? t('detail.subtasks.runLock') : undefined}
+            onClick={() => { void controller.rerunTask(child.id) }}
+          >
+            {child.executions.length === 0 ? t('detail.run') : t('detail.rerun')}
+          </button>
+          {/* Detach is the rare action of a row, so it lives
+              behind the row menu: the three dots open it and
+              the menu carries the detach item. */}
+          <ActionMenu
+            label={t('detail.more')}
+            icon={<IconDots size={14} />}
+            disabled={pending}
+            items={[
+              {
+                key: 'detach',
+                label: t('detail.subtasks.detach'),
+                disabled: hasOpenExecution(child),
+                title: hasOpenExecution(child) ? t('detail.subtasks.runningLock') : undefined,
+                onSelect: () => { void controller.setParent(child.id, null) },
+              },
+            ]}
+          />
+        </>
+      )}
+    </li>
+  )
+}
+
+/**
  * The tasks a feature owns: the direct children grouped by their status, and
  * the actions that grow or prune that list. Every gate here mirrors the Host
  * lineage gate for affordance only; the Host re-checks the action.
@@ -807,61 +912,18 @@ function OwnedTasksSection({ controller, task, pending, archived, snapshot }: {
                   </div>
                   {!folded && (
                     <ul className={css.subtaskList} id={listId}>
-                      {group.items.map(child => {
-                        // The row's own pending state: the child may be busy with
-                        // a launch of its own, and a second launch would be a
-                        // second run of the same card.
-                        const childPending = snapshot.pendingTaskIds.includes(child.id)
-                        return (
-                          <li key={child.id} className={css.subtaskRow}>
-                            <button
-                              type="button"
-                              className={css.linkButton}
-                              onClick={() => { controller.openTask(child.id) }}
-                            >
-                              <CardNumber task={child} />{child.title}
-                            </button>
-                            {group.status === 'done' && (
-                              <span className={css.subtaskTime}>
-                                {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
-                              </span>
-                            )}
-                            {!archived && (
-                              <>
-                                {/* A task of the list is started from the list itself:
-                                    the run button of the row runs exactly this task,
-                                    so the operator never has to open it first. */}
-                                <button
-                                  type="button"
-                                  className={css.linkButton}
-                                  disabled={pending || childPending || hasOpenExecution(child)}
-                                  title={hasOpenExecution(child) ? t('detail.subtasks.runLock') : undefined}
-                                  onClick={() => { void controller.rerunTask(child.id) }}
-                                >
-                                  {child.executions.length === 0 ? t('detail.run') : t('detail.rerun')}
-                                </button>
-                                {/* Detach is the rare action of a row, so it lives
-                                    behind the row menu: the three dots open it and
-                                    the menu carries the detach item. */}
-                                <ActionMenu
-                                  label={t('detail.more')}
-                                  icon={<IconDots size={14} />}
-                                  disabled={pending}
-                                  items={[
-                                    {
-                                      key: 'detach',
-                                      label: t('detail.subtasks.detach'),
-                                      disabled: hasOpenExecution(child),
-                                      title: hasOpenExecution(child) ? t('detail.subtasks.runningLock') : undefined,
-                                      onSelect: () => { void controller.setParent(child.id, null) },
-                                    },
-                                  ]}
-                                />
-                              </>
-                            )}
-                          </li>
-                        )
-                      })}
+                      {group.items.map(child => (
+                        <OwnedTaskRow
+                          key={child.id}
+                          controller={controller}
+                          child={child}
+                          childPending={snapshot.pendingTaskIds.includes(child.id)}
+                          settled={group.status === 'done'}
+                          archived={archived}
+                          pending={pending}
+                          timeZone={timeZone}
+                        />
+                      ))}
                     </ul>
                   )}
                 </div>

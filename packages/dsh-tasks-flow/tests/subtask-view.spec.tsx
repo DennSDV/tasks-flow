@@ -297,6 +297,90 @@ describe('task detail subtask block', () => {
   })
 })
 
+describe('task description hint in the feature list', () => {
+  it('user hovering a task of the list sees its description in the hint', () => {
+    // Given a feature whose task carries a Markdown description
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent', description: 'Fix the `login` form' })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the feature and points at the task row
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const row = container.querySelector<HTMLElement>('[data-dsh-part="subtask-row"]')!
+    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+
+    // Then the hint bubble carries the description as plain text
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the login form')
+  })
+
+  it('user hovering a task with a long description sees the hint cut with an ellipsis', () => {
+    // Given a feature whose task description is far longer than the hint budget
+    const long = Array.from({ length: 100 }, (_, i) => `word ${i + 1}`).join(' ')
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent', description: long })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the feature and points at the task row
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const row = container.querySelector<HTMLElement>('[data-dsh-part="subtask-row"]')!
+    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+
+    // Then the hint previews the description, cuts it with an ellipsis, and hides the tail
+    const hint = document.querySelector('[role="tooltip"]')?.textContent ?? ''
+    expect(hint).toBe(`${long.slice(0, 300)}…`)
+    expect(hint).not.toContain(long.slice(300, 400))
+  })
+
+  it('user hovering a task without a description sees no hint bubble', () => {
+    // Given a feature whose task carries no description
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent' })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the feature and points at the task row
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const row = container.querySelector<HTMLElement>('[data-dsh-part="subtask-row"]')!
+    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+
+    // Then no bubble opens: there is nothing to preview
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  })
+
+  it('user moving the pointer away from the task row sees the hint close', () => {
+    // Given a feature whose task carries a description
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent', description: 'Fix the login form' })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the feature and points at the task row
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const row = container.querySelector<HTMLElement>('[data-dsh-part="subtask-row"]')!
+    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the login form')
+
+    // And then moves the pointer away from it
+    act(() => { row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, clientX: 40, clientY: 60 })) })
+
+    // Then the bubble is gone
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  })
+
+  it('user reading the task with the keyboard sees the same hint', () => {
+    // Given a feature whose task carries a description
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent', description: 'Fix the login form' })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the feature and focuses the task title
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const title = container.querySelector<HTMLButtonElement>('[data-dsh-part="subtask-row"] button')!
+    act(() => { title.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
+
+    // Then the hint opens for the keyboard reader too
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the login form')
+  })
+})
+
 describe('subtask status groups', () => {
   it('user opening a parent sees its subtasks grouped by status in the board column order', () => {
     // Given a root whose subtasks sit in four different columns

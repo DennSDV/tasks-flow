@@ -494,13 +494,13 @@
   -webkit-box-orient: vertical;
 }
 
-/* The card's hover hint: the task description in a bubble that rides on the
-   document body, because the board's columns scroll and clip their own
-   content. It is a real element rather than the native `title`: the desktop
-   client does not paint native titles, so a title-only hint stays invisible
-   there. The bubble takes no pointer events, so it never steals the click
-   that opens the card. */
-.cardHint {
+/* The task's hover hint: the description in a bubble that rides on the
+   document body, because the detail panel scrolls and clips its own content.
+   It is a real element rather than the native `title`: the desktop client
+   does not paint native titles, so a title-only hint stays invisible there.
+   The bubble takes no pointer events, so it never steals the click that
+   opens the task. */
+.taskHint {
   position: fixed;
   z-index: 1400;
   box-sizing: border-box;
