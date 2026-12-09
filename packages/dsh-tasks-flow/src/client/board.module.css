@@ -198,6 +198,18 @@
   white-space: nowrap;
 }
 
+/* Two columns speak in their own colour in the title itself: the queue the
+   operator works from (To Do) is green and the settled one (Done) is blue.
+   The title wears the same accent as the column's status dot, so the header
+   reads as one colour rather than as two competing ones. */
+.column[data-status='todo'] .columnTitle {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.column[data-status='done'] .columnTitle {
+  color: var(--dsw-alias-state-business-primary);
+}
+
 .columnCount {
   flex: none;
   min-width: 0;
@@ -216,15 +228,17 @@
   flex: none;
 }
 
-/* Each column owns one accent. The two workflow stages between Running and
-   Done (Test, Review) take the neutral idle tone and the plain label tone, so
-   they never read as one of the four state colours the board already uses. */
+/* Each column owns one accent. To Do is green and Done is blue — the two
+   colours the column titles wear as well. The two workflow stages between
+   Running and Done (Test, Review) take the neutral idle tone and the plain
+   label tone, so they never read as one of the four state colours the board
+   already uses. */
 .statusDot[data-status='backlog'] { background: var(--dsw-alias-label-tertiary); }
-.statusDot[data-status='todo'] { background: var(--dsw-alias-state-business-primary); }
+.statusDot[data-status='todo'] { background: var(--dsw-alias-state-success-primary); }
 .statusDot[data-status='running'] { background: var(--dsw-alias-state-warn-primary); }
 .statusDot[data-status='test'] { background: var(--dsw-alias-state-idle-primary); }
 .statusDot[data-status='review'] { background: var(--dsw-alias-label-primary); }
-.statusDot[data-status='done'] { background: var(--dsw-alias-state-success-primary); }
+.statusDot[data-status='done'] { background: var(--dsw-alias-state-business-primary); }
 .statusDot[data-status='failed'] { background: var(--dsw-alias-state-error-primary); }
 
 /* The inset is the same rail the header uses, so a card's left edge lines up
@@ -1666,14 +1680,22 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+/* The status name wears the colour of the state it names: the queue the
+   operator works from (To Do) is green, the settled one (Done) is blue, and
+   the two states that need attention keep their own warning and error tones. */
+.statusBadge[data-status='todo'] {
+  color: var(--dsw-alias-state-success-primary);
+  border-color: var(--dsw-alias-state-success-primary);
+}
+
 .statusBadge[data-status='running'] {
   color: var(--dsw-alias-state-warn-primary);
   border-color: var(--dsw-alias-state-warn-primary);
 }
 
 .statusBadge[data-status='done'] {
-  color: var(--dsw-alias-state-success-primary);
-  border-color: var(--dsw-alias-state-success-primary);
+  color: var(--dsw-alias-state-business-primary);
+  border-color: var(--dsw-alias-state-business-primary);
 }
 
 .statusBadge[data-status='failed'] {
@@ -3487,7 +3509,7 @@ button.priorityValue:hover:not(:disabled) {
 }
 
 .cardSubtaskGroup[data-status='done'] {
-  color: var(--dsw-alias-state-idle-primary);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 .cardSubtaskGroup[data-status='failed'] {

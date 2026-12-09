@@ -116,6 +116,19 @@ function unfold(container: ParentNode, status: string): void {
   click(toggle)
 }
 
+/**
+ * Open one status group of a feature's own task list.
+ *
+ * Every list of that list but the To Do queue starts folded, so a test that
+ * wants to read a card of a settled group opens it first — exactly what the
+ * operator does.
+ */
+function openGroup(container: ParentNode, status: string): void {
+  const toggle = container.querySelector(`[data-subtask-group="${status}"] button[aria-expanded]`)
+  if (toggle === null) throw new Error('no disclosure for group ' + status)
+  click(toggle)
+}
+
 /** Type into a controlled field. */
 function typeInto(node: HTMLTextAreaElement, value: string): void {
   const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
@@ -294,6 +307,7 @@ describe('the bug button in the task list of a feature', () => {
     act(() => { root.render(<TaskDetail controller={controller} task={feature} />) })
 
     // When the feature's own list is on screen
+    openGroup(container, 'done')
     // Then the finished task wears the bug button
     expect(bugButtonOf(container)?.textContent).toBe(t('bug.create.button'))
     // And the settlement stamp is gone: the button stands in its place, and
@@ -302,5 +316,4 @@ describe('the bug button in the task list of a feature', () => {
     expect(bugButtonOf(container)?.getAttribute('title') ?? '').toContain(t('card.time.settled', { time: '' }))
   })
 })
-
 

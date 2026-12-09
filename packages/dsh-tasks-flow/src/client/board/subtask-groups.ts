@@ -128,7 +128,7 @@ export function subtaskGroupFoldKey(cardId: string, status: TaskStatus): string 
 
 /**
  * Read explicit overrides; malformed or unavailable storage falls back to the
- * defaults (every group open).
+ * defaults (only the `todo` group open).
  */
 export function readSubtaskGroupFolds(storage: Pick<Storage, 'getItem'> | undefined): SubtaskGroupFolds {
   try {
@@ -156,9 +156,15 @@ export function writeSubtaskGroupFolds(storage: Pick<Storage, 'setItem'> | undef
 }
 
 /**
- * Whether a group is folded. A group nobody touched is open: the list shows
- * its members until the reader folds the group away.
+ * Whether a group is folded.
+ *
+ * A group nobody touched is folded away, except the `todo` group: it is the
+ * queue the operator works from, so it stays open and shows its members. Every
+ * other list — the running one, the settled ones — starts closed and opens
+ * with one click, so the feature's task list reads as the work that is still
+ * to be done rather than as a wall of finished cards. An explicit choice in
+ * the browser always wins over this default.
  */
 export function isSubtaskGroupFolded(folds: SubtaskGroupFolds, cardId: string, status: TaskStatus): boolean {
-  return folds[subtaskGroupFoldKey(cardId, status)] ?? false
+  return folds[subtaskGroupFoldKey(cardId, status)] ?? status !== 'todo'
 }

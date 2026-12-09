@@ -300,10 +300,24 @@ describe('task board columns and cards share the panel visual contract', () => {
     // The subtask breakdown paints each group in the colour of its own state.
     expect(block(".cardSubtaskGroup[data-status='todo']")).toContain('var(--dsw-alias-state-success-primary)')
     expect(block(".cardSubtaskGroup[data-status='running']")).toContain('var(--dsw-alias-state-warn-primary)')
-    expect(block(".cardSubtaskGroup[data-status='done']")).toContain('var(--dsw-alias-state-idle-primary)')
+    expect(block(".cardSubtaskGroup[data-status='done']")).toContain('var(--dsw-alias-state-business-primary)')
     expect(block(".cardSubtaskGroup[data-status='failed']")).toContain('var(--dsw-alias-state-error-primary)')
     // The card surface itself writes no literal colour.
     expect(surface).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+
+  it('user reading a status name sees To Do in green and Done in blue', () => {
+    // Given the status badge of a task list and the title of a column
+    // When each of them paints the state it names
+    // Then the queue the operator works from wears green and the settled
+    // one wears blue, in both places the name is written
+    expect(block(".statusBadge[data-status='todo']")).toContain('var(--dsw-alias-state-success-primary)')
+    expect(block(".statusBadge[data-status='done']")).toContain('var(--dsw-alias-state-business-primary)')
+    expect(block(".column[data-status='todo'] .columnTitle")).toContain('var(--dsw-alias-state-success-primary)')
+    expect(block(".column[data-status='done'] .columnTitle")).toContain('var(--dsw-alias-state-business-primary)')
+    // And the column's own dot wears the same accent as its title
+    expect(block(".statusDot[data-status='todo']")).toContain('var(--dsw-alias-state-success-primary)')
+    expect(block(".statusDot[data-status='done']")).toContain('var(--dsw-alias-state-business-primary)')
   })
 
   it('user reading a bug badge sees the kind label, never a label painted in its own colour', () => {

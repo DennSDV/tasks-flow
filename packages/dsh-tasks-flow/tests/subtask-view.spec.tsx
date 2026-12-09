@@ -135,6 +135,17 @@ function openRowMenu(container: HTMLElement): void {
   act(() => { rowMenu(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 }
 
+/**
+ * Open one status group of the task list, the way the operator does: the
+ * group header carries the disclosure, and a group nobody opened starts
+ * folded except the To Do queue.
+ */
+function expandGroup(container: HTMLElement, status: string): void {
+  const toggle = container.querySelector(`[data-subtask-group="${status}"] button[aria-expanded]`)
+  if (toggle === null) throw new Error('no disclosure for group ' + status)
+  act(() => { toggle.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+}
+
 /** The run control of the detail footer, if the card carries one. */
 function footerRun(container: HTMLElement): string[] {
   const footer = container.querySelector('footer')
@@ -454,6 +465,11 @@ describe('subtask status groups', () => {
     // When the user opens the parent detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
 
+    // And opens the groups that start folded, the way the operator does
+    expandGroup(container, 'running')
+    expandGroup(container, 'done')
+    expandGroup(container, 'failed')
+
     // Then the subtasks are grouped by status, in the board's own column order
     const groups = [...container.querySelectorAll('[data-subtask-group]')]
     expect(groups.map(group => group.getAttribute('data-subtask-group')))
@@ -467,6 +483,33 @@ describe('subtask status groups', () => {
     expect(groups[2]?.textContent).toContain('done-child')
     expect(groups[2]?.textContent).not.toContain('failed-child')
     expect(groups[3]?.textContent).toContain('failed-child')
+  })
+
+  it('user opening a parent sees only the todo list open, every other list folded away', () => {
+    // Given a root whose subtasks sit in three different columns
+    const parent = task('parent')
+    const todo = task('todo-child', { parentId: 'parent' })
+    const running = task('running-child', { parentId: 'parent', status: 'running' })
+    const done = task('done-child', { parentId: 'parent', status: 'done' })
+    const { controller } = fakeController([parent, todo, running, done])
+
+    // When the user opens the parent detail
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+
+    // Then the queue the operator works from shows its members
+    const todoGroup = container.querySelector('[data-subtask-group="todo"]')
+    expect(todoGroup?.querySelectorAll('li')).toHaveLength(1)
+    expect(todoGroup?.textContent).toContain('todo-child')
+
+    // And every other list starts folded, offering to open with one click
+    for (const status of ['running', 'done']) {
+      const group = container.querySelector(`[data-subtask-group="${status}"]`)
+      expect(group?.querySelectorAll('li')).toHaveLength(0)
+      expect(group?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false')
+    }
+
+    // And the count of a folded list still tells how much it holds
+    expect(container.querySelector('[data-subtask-group="done"]')?.textContent).toContain('1')
   })
 
   it('user folding a status group hides its subtasks and unfolding shows them again', () => {
@@ -504,6 +547,7 @@ describe('subtask status groups', () => {
 
     // When the user opens the parent detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
+    expandGroup(container, 'done')
     const done = container.querySelector('[data-subtask-group="done"]')
 
     // Then the subtask that finished last is the one at the top of the group
@@ -526,6 +570,7 @@ describe('subtask status groups', () => {
 
     // When the user opens the parent detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
+    expandGroup(container, 'done')
     const done = container.querySelector('[data-subtask-group="done"]')
 
     // Then the group states the moment the card last changed in the hint of
