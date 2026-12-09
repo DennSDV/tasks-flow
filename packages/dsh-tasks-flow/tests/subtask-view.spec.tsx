@@ -822,7 +822,11 @@ describe('board subtask filter', () => {
     // Then the subtask cards stay collapsed into the parent badge
     expect(container.textContent).toContain('parent')
     expect(container.textContent).not.toContain('child-done')
-    expect(container.textContent).not.toContain('child-running')
+    // And the running child is the one exception: work in flight stays on the
+    // board, standing in the running column, so the operator still sees it.
+    expect(container.textContent).toContain('child-running')
+    const runningColumn = container.querySelector('section[data-status="running"]')
+    expect(runningColumn?.textContent).toContain('child-running')
     // And the badge splits the direct subtasks by state: to do, in progress and
     // done. A child whose run failed stays in the running column, so it counts
     // as in progress there.

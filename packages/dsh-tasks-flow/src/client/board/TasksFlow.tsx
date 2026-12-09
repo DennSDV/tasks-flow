@@ -256,9 +256,13 @@ export function TasksFlow({ controller, configuration }: {
   const hasSubtasks = subtaskCounts.size > 0
   const searchActive = filter.trim() !== '' || tagFilter.length > 0
   const hidingSubtasks = hideSubtasks && !searchActive
+  // A task that is already running stays on the board even while the board
+  // hides tasks: work in flight is exactly what the operator has to watch, and
+  // its own column (In Progress) is where it stands. Every other task keeps
+  // the hiding behaviour.
   const visible = onBoard.filter(task =>
     (projectId === '' || task.workspaceId === projectId)
-    && (!hidingSubtasks || task.parentId === undefined)
+    && (!hidingSubtasks || task.parentId === undefined || task.status === 'running')
     && matchesFilter(task, filter)
     && matchesTagFilter(task, tagFilter),
   )
