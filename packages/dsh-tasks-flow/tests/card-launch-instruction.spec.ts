@@ -21,7 +21,7 @@ function configField(field: string): { meta?: { volatile?: boolean } } | undefin
   return dict[field]
 }
 
-/** A launch context with a parent and one linked card. */
+/** A launch context with a parent, one linked card and one related card. */
 function context(): CardLaunchContext {
   return {
     cardId: 'card-a',
@@ -29,6 +29,7 @@ function context(): CardLaunchContext {
     parentId: 'parent-a',
     parentTitle: 'Parent A',
     linked: [{ id: 'child-a', title: 'Child A', status: 'todo' }],
+    related: [{ id: 'related-a', title: 'Related A', status: 'done' }],
   }
 }
 
@@ -74,6 +75,8 @@ describe('the section the instruction composes', () => {
       '- Parent card id: parent-a',
       '- Linked cards:',
       '  - child-a Child A (status: todo)',
+      '- Related cards (context only: read them if they help, but never run them, never change their state and never manage them):',
+      '  - related-a Related A (status: done)',
       'Before you start, read the task card card-a with tasks_flow_get (its description, labels and execution target) so that you see the whole card; the task body above is only one part of it.',
     ].join('\n'))
   })
@@ -111,7 +114,7 @@ describe('the section the instruction composes', () => {
     const instruction = `Card: ${CARD_LAUNCH_CARD_ID_TOKEN}\nParent: ${CARD_LAUNCH_PARENT_ID_TOKEN}`
 
     // When the section is composed
-    const section = cardLaunchContextSection({ cardId: 'card-a', title: 'Card A', linked: [] }, instruction)
+    const section = cardLaunchContextSection({ cardId: 'card-a', title: 'Card A', linked: [], related: [] }, instruction)
 
     // Then the parent line is dropped rather than left half-empty
     expect(section).toBe('Card: card-a')
@@ -128,7 +131,7 @@ describe('the section the instruction composes', () => {
 
   it('operator whose card title spells a token sees it stay a title', () => {
     // Given a card whose title spells a token
-    const launch: CardLaunchContext = { cardId: 'card-a', title: CARD_LAUNCH_CARD_ID_TOKEN, linked: [] }
+    const launch: CardLaunchContext = { cardId: 'card-a', title: CARD_LAUNCH_CARD_ID_TOKEN, linked: [], related: [] }
 
     // When the section is composed
     const section = cardLaunchContextSection(launch, `Title: ${CARD_LAUNCH_CARD_TITLE_TOKEN}`)

@@ -26,6 +26,7 @@ import { sanitizeHandover } from './handover.ts'
 import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
 import { normalizeCardIsolation } from './branch-isolation.ts'
+import { normalizeRelatedTaskIds } from './related.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
 
 /** Persistence seam for the task ledger. */
@@ -90,6 +91,7 @@ function isTaskRecordShape(value: unknown): value is Omit<TaskRecord, 'status'> 
   if (record.integrations !== undefined && (typeof record.integrations !== 'object' || record.integrations === null || Array.isArray(record.integrations))) return false
   if (record.hidden !== undefined && typeof record.hidden !== 'boolean') return false
   if (record.attachments !== undefined && !Array.isArray(record.attachments)) return false
+  if (record.relatedTaskIds !== undefined && !Array.isArray(record.relatedTaskIds)) return false
   if (record.reuseSession !== undefined && typeof record.reuseSession !== 'boolean') return false
   if (record.reportResults !== undefined && typeof record.reportResults !== 'boolean') return false
   if (record.type !== undefined && typeof record.type !== 'string') return false
@@ -367,6 +369,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // is dropped, and a list that repairs to nothing clears the field instead
     // of dropping the task row.
     task.attachments = normalizeAttachments(row.attachments)
+    // The informational links to other cards are repaired the same way: a
+    // malformed id is dropped, and a list that repairs to nothing clears the
+    // field instead of dropping the task row.
+    task.relatedTaskIds = normalizeRelatedTaskIds(row.relatedTaskIds)
     // The run results are repaired entry by entry, like the executions: a
     // broken entry loses itself, and a list that repairs to nothing clears the
     // field instead of dropping the task row.

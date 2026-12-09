@@ -750,6 +750,22 @@ export interface TaskRecord {
    * the limit later neither rewrites nor deletes an already stored link.
    */
   parentId?: string
+  /**
+   * The cards this card is logically related to (issue: the informational
+   * links between cards).
+   *
+   * A link here is INFORMATION ONLY: it says that this card and the named
+   * cards belong to the same piece of work, so a run of this card may take
+   * their functionality and context into account. It grants no power over the
+   * linked cards: a run never starts one, never changes its state, never
+   * manages it and never creates a subtask under it.
+   *
+   * The ids point at cards on the same board; an id whose card is gone is
+   * dropped when the ledger loads, so the list never names a card that is not
+   * there. Absent on every card written before the field existed, so an old
+   * card behaves exactly as it did.
+   */
+  relatedTaskIds?: string[]
   /** Current column. */
   status: TaskStatus
   /** Creation instant (ms epoch). */

@@ -29,6 +29,8 @@ import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './core/text-limit
 import { normalizeExecutionSummary } from './core/execution-summary.ts'
 import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type ScheduleProgress } from './core/use-cases/task-schedule.ts'
 import { applySetParent } from './core/use-cases/task-parent.ts'
+import { applySetRelated } from './core/use-cases/task-related.ts'
+import { relatedCardsOf } from './core/related.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
@@ -477,6 +479,22 @@ export function repairParentLinks(tasks: readonly TaskRecord[]): TaskRecord[] {
   })
 }
 
+/**
+ * Repair the informational links between cards after a load or an import: a
+ * link whose target row is missing on this board, and a link a card points at
+ * itself, are dropped. The link is INFORMATION ONLY, so a dangling one is
+ * noise rather than damage: the card keeps every link it can still resolve.
+ */
+export function repairRelatedLinks(tasks: readonly TaskRecord[]): TaskRecord[] {
+  const known = new Set(tasks.map(task => task.id))
+  return tasks.map(task => {
+    if (task.relatedTaskIds === undefined) return task
+    const kept = task.relatedTaskIds.filter(id => known.has(id) && id !== task.id)
+    if (kept.length === task.relatedTaskIds.length) return task
+    return { ...task, relatedTaskIds: kept.length === 0 ? undefined : kept }
+  })
+}
+
 function parseHostTasks(values: readonly unknown[], limits: TasksFlowTextLimits = DEFAULT_TEXT_LIMITS): TaskRecord[] {
   const rawById = new Map<string, Record<string, unknown>>()
   for (const value of values) {
@@ -484,7 +502,7 @@ function parseHostTasks(values: readonly unknown[], limits: TasksFlowTextLimits 
     const raw = value as Record<string, unknown>
     if (typeof raw.id === 'string') rawById.set(raw.id, raw)
   }
-  return repairParentLinks(parseLedger(JSON.stringify(values), limits)).map(task => {
+  return repairRelatedLinks(repairParentLinks(parseLedger(JSON.stringify(values), limits))).map(task => {
     const rawSchedule = rawById.get(task.id)?.schedule
     if (typeof rawSchedule !== 'object' || rawSchedule === null) return task
     const schedule = rawSchedule as Record<string, unknown>
@@ -1368,6 +1386,15 @@ export class HostTaskLedger {
       case 'set-parent': {
         const result = applySetParent(this.document.tasks, action.taskId, action.parentId, now, this.maxSubtaskDepth)
         if (!result.applied) throw new Error(result.error ?? 'parent link refused')
+        this.document.tasks = [...result.tasks]
+        break
+      }
+      case 'set-related': {
+        // The informational link between two cards. It changes nothing but
+        // the card's own list of related cards: no linked card is started,
+        // moved, re-parented or given a subtask by this write.
+        const result = applySetRelated(this.document.tasks, action.taskId, action.relatedTaskId, action.linked, now)
+        if (!result.applied) throw new Error(result.error ?? 'related link refused')
         this.document.tasks = [...result.tasks]
         break
       }

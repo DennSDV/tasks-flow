@@ -56,6 +56,14 @@ export interface CardLaunchContext {
    * nothing.
    */
   linked: readonly LinkedCard[]
+  /**
+   * The cards this card names as logically related to it.
+   *
+   * These are INFORMATION ONLY: the run may take their functionality and
+   * context into account, but it never starts one, never changes its state
+   * and never manages it. The list holds only rows the board actually has.
+   */
+  related: readonly LinkedCard[]
 }
 
 /**
@@ -102,12 +110,22 @@ export function collectCardLaunchContext(tasks: readonly TaskRecord[], cardId: s
     if (child.parentId !== card.id) continue
     linked.push({ id: child.id, title: child.title, status: child.status })
   }
+  // The related cards are the ones the card itself names: an id whose row is
+  // gone is skipped, because the run must not be told about a card the board
+  // does not hold.
+  const related: LinkedCard[] = []
+  for (const id of card.relatedTaskIds ?? []) {
+    const other = tasks.find(task => task.id === id)
+    if (other === undefined) continue
+    related.push({ id: other.id, title: other.title, status: other.status })
+  }
   return {
     cardId: card.id,
     title: card.title,
     ...(card.parentId === undefined ? {} : { parentId: card.parentId }),
     ...(parentTitle === undefined ? {} : { parentTitle }),
     linked,
+    related,
   }
 }
 
@@ -130,15 +148,20 @@ export const CARD_LAUNCH_PARENT_ID_TOKEN = '%PARENT_CARD_ID%'
 export const CARD_LAUNCH_PARENT_TITLE_TOKEN = '%PARENT_CARD_TITLE%'
 /** The list of the cards linked to the launched card. */
 export const CARD_LAUNCH_LINKED_CARDS_TOKEN = '%LINKED_CARDS%'
+/** The list of the cards the launched card names as logically related to it. */
+export const CARD_LAUNCH_RELATED_CARDS_TOKEN = '%RELATED_CARDS%'
 
 /**
  * The launch-context instruction a board runs with until the operator writes
  * one of its own: the built-in wording, as a template.
  *
  * The wording states what the run IS — which card a person pressed, which
- * parent card that card belongs to, which cards are linked to it — and ends
- * with the order to read the card's own description first, because the run
- * prompt is only one part of the card.
+ * parent card that card belongs to, which cards are linked to it, which cards
+ * are related to it — and ends with the order to read the card's own
+ * description first, because the run prompt is only one part of the card.
+ *
+ * The related cards are named as CONTEXT: the run may read them, but it never
+ * starts one, never changes its state and never manages one.
  */
 export const DEFAULT_CARD_LAUNCH_INSTRUCTION = [
   'This run was started from a task card of the tasks-flow plugin:',
@@ -146,6 +169,8 @@ export const DEFAULT_CARD_LAUNCH_INSTRUCTION = [
   `- Parent card id: ${CARD_LAUNCH_PARENT_ID_TOKEN}`,
   '- Linked cards:',
   CARD_LAUNCH_LINKED_CARDS_TOKEN,
+  '- Related cards (context only: read them if they help, but never run them, never change their state and never manage them):',
+  CARD_LAUNCH_RELATED_CARDS_TOKEN,
   `Before you start, read the task card ${CARD_LAUNCH_CARD_ID_TOKEN} with tasks_flow_get (its description, labels and execution target) so that you see the whole card; the task body above is only one part of it.`,
 ].join('\n')
 
@@ -155,17 +180,17 @@ export const DEFAULT_CARD_LAUNCH_INSTRUCTION = [
  * One pass over the line, so a card-controlled title that happens to spell a
  * token is never filled in as one: the title is data, not a template.
  */
-const LAUNCH_TOKEN_PATTERN = /%(?:CARD_ID|CARD_TITLE|PARENT_CARD_ID|PARENT_CARD_TITLE|LINKED_CARDS)%/g
+const LAUNCH_TOKEN_PATTERN = /%(?:CARD_ID|CARD_TITLE|PARENT_CARD_ID|PARENT_CARD_TITLE|LINKED_CARDS|RELATED_CARDS)%/g
 
 /**
- * The linked-card block of the section: one line per card, or the marker that
- * says there is none.
- * @param linked - the cards linked to the launched card.
+ * The card block of the section: one line per card, or the marker that says
+ * there is none.
+ * @param cards - the cards to name.
  * @returns the block text.
  */
-function linkedCardsBlock(linked: readonly LinkedCard[]): string {
-  if (linked.length === 0) return '  (none)'
-  return linked
+function cardsBlock(cards: readonly LinkedCard[]): string {
+  if (cards.length === 0) return '  (none)'
+  return cards
     .map(card => `  - ${card.id} ${escapeProvenanceDelimiter(card.title)} (status: ${card.status})`)
     .join('\n')
 }
@@ -219,7 +244,8 @@ export function cardLaunchContextSection(launch: CardLaunchContext, instruction?
     [CARD_LAUNCH_CARD_TITLE_TOKEN, launch.title === undefined ? '' : escapeProvenanceDelimiter(launch.title)],
     [CARD_LAUNCH_PARENT_ID_TOKEN, launch.parentId === undefined ? '' : escapeProvenanceDelimiter(launch.parentId)],
     [CARD_LAUNCH_PARENT_TITLE_TOKEN, launch.parentTitle === undefined ? '' : escapeProvenanceDelimiter(launch.parentTitle)],
-    [CARD_LAUNCH_LINKED_CARDS_TOKEN, linkedCardsBlock(launch.linked)],
+    [CARD_LAUNCH_LINKED_CARDS_TOKEN, cardsBlock(launch.linked)],
+    [CARD_LAUNCH_RELATED_CARDS_TOKEN, cardsBlock(launch.related)],
   ])
   const rendered: string[] = []
   for (const line of template.split('\n')) {

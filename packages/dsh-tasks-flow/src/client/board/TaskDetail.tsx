@@ -14,6 +14,7 @@ import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
 import { canOwnChildren, carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
+import { relatedCardsOf } from '../../core/related.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
 import { formatTokenCount } from '../../core/token-format.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
@@ -26,6 +27,7 @@ import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { EditTaskModal, EditTagsModal } from './EditTaskModal.tsx'
 import { FoldSection } from './FoldSection.tsx'
 import { IconClose, IconPlus } from './icons.tsx'
+import { LinkRelatedModal } from './LinkRelatedModal.tsx'
 import { LinkSubtaskModal } from './LinkSubtaskModal.tsx'
 import { NewTaskModal } from './NewTaskModal.tsx'
 import { useDialog, usePresence, type OverlayPhase } from './overlay.tsx'
@@ -698,17 +700,19 @@ function subtaskDispatchNote(task: TaskRecord, tasks: readonly TaskRecord[], max
 }
 
 /**
- * The subtask block: the parent link, the direct subtasks grouped by their
- * status, and the actions that grow or prune the tree. Every gate here
- * mirrors the Host lineage gate for affordance only; the Host re-checks the
- * action.
+ * The tasks a feature owns: the direct children grouped by their status, and
+ * the actions that grow or prune that list. Every gate here mirrors the Host
+ * lineage gate for affordance only; the Host re-checks the action.
  *
  * The list is grouped by status so a reader sees the shape of the tree at a
  * glance, and every group folds away on its own. The `done` group is ordered
  * by completion time, newest first: the subtask that finished last is the
  * one at the top of the group.
+ *
+ * Only a feature owns a list of tasks. A task and a bug are leaves: they own
+ * nothing, and their own section is the related-cards block instead.
  */
-function SubtaskSection({ controller, task, pending, archived, snapshot }: {
+function OwnedTasksSection({ controller, task, pending, archived, snapshot }: {
   controller: BoardController
   task: TaskRecord
   pending: boolean
@@ -724,19 +728,14 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
   const addPresence = usePresence(showAdd)
   const linkPresence = usePresence(showLink)
   const tasks = snapshot.tasks
-  const parent = task.parentId === undefined ? undefined : tasks.find(candidate => candidate.id === task.parentId)
   const children = directSubtasks(tasks, task.id)
   const groups = groupSubtasks(children)
   const timeZone = snapshot.host?.scheduler.timeZone
   const limit = snapshot.host?.maxSubtaskDepth ?? DEFAULT_SUBTASK_DEPTH
-  // Only a feature owns a list of tasks: a task is a leaf of its feature, and
-  // a bug stands on its own with no lineage at all.
-  const kind = taskTypeOf(task)
-  const ownsChildren = canOwnChildren(kind)
   // A new task is a leaf, so it fits whenever one more level is allowed.
-  const canAddChild = ownsChildren && taskDepth(tasks, task.id) + 1 <= limit
+  const canAddChild = taskDepth(tasks, task.id) + 1 <= limit
   const editable = !archived && !pending
-  /** Fold or unfold one group of this card's subtasks. */
+  /** Fold or unfold one group of this card's tasks. */
   const toggleGroup = (status: TaskStatus): void => {
     setFoldedGroups(current => {
       const next = {
@@ -749,31 +748,15 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
   }
   return (
     <section className={css.detailSection} data-dsh-part="subtasks">
-      <h4>{ownsChildren ? t('detail.subtasks') : t('detail.type')}</h4>
+      <h4>{t('detail.subtasks')}</h4>
       {/* The kind of the card, stated on the card: a feature owns a list of
           tasks, a task is its leaf, a bug stands on its own. */}
       <p className={css.detailText} data-dsh-part="card-type">
-        {t('detail.type')}: {t(`type.${kind}` as TasksFlowKey)}
+        {t('detail.type')}: {t(`type.${taskTypeOf(task)}` as TasksFlowKey)}
       </p>
-      {!ownsChildren && (
-        <p className={css.detailText}>{t(`new.type${kind === 'bug' ? 'Bug' : 'Task'}Hint` as TasksFlowKey)}</p>
-      )}
-      {parent !== undefined && (
-        <p className={css.detailText}>
-          {t('detail.parent')}:{' '}
-          <button
-            type="button"
-            className={css.linkButton}
-            title={t('detail.parent.open')}
-            onClick={() => { controller.openTask(parent.id) }}
-          >
-            {parent.title}
-          </button>
-        </p>
-      )}
-      {children.length === 0 && ownsChildren
+      {children.length === 0
         ? <p className={css.detailText}>{t('detail.subtasks.empty')}</p>
-        : children.length > 0 ? (
+        : (
           <div className={css.subtaskGroups}>
             {groups.map(group => {
               const folded = isSubtaskGroupFolded(foldedGroups, task.id, group.status)
@@ -828,8 +811,8 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
               )
             })}
           </div>
-        ) : null}
-      {ownsChildren && children.length > 0 && (
+        )}
+      {children.length > 0 && (
         <p className={css.detailText}>{subtaskDispatchNote(task, tasks, limit)}</p>
       )}
       {!archived && (canAddChild
@@ -852,6 +835,85 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
       )}
       {linkPresence.mounted && (
         <LinkSubtaskModal controller={controller} parent={task} phase={linkPresence.phase} onClose={() => { setShowLink(false) }} />
+      )}
+    </section>
+  )
+}
+
+/**
+ * The related-cards block of a card: the cards this card is logically related
+ * to.
+ *
+ * The relation is INFORMATION ONLY. It says that the cards belong to the same
+ * piece of work, so that a run of this card may take the linked card's
+ * functionality and context into account; it grants no power, so the linked
+ * card is never started, never moved and never given a task of its own
+ * because of the link. The block therefore offers exactly two actions: link
+ * an existing card, and unlink one.
+ */
+function RelatedSection({ controller, task, pending, archived, snapshot }: {
+  controller: BoardController
+  task: TaskRecord
+  pending: boolean
+  archived: boolean
+  /** Detail-overlay snapshot; the overlay already re-renders on every notify. */
+  snapshot: ControllerSnapshot
+}) {
+  const [showLink, setShowLink] = useState(false)
+  const linkPresence = usePresence(showLink)
+  const related = relatedCardsOf(snapshot.tasks, task)
+  const editable = !archived && !pending
+  return (
+    <section className={css.detailSection} data-dsh-part="related">
+      <h4>{t('detail.related')}</h4>
+      {/* The kind of the card, stated on the card: a feature owns a list of
+          tasks, a task is its leaf, a bug stands on its own. */}
+      <p className={css.detailText} data-dsh-part="card-type">
+        {t('detail.type')}: {t(`type.${taskTypeOf(task)}` as TasksFlowKey)}
+      </p>
+      {/* What the kind of the card means for it: a task runs once and owns no
+          task of its own, a bug stands on its own. */}
+      <p className={css.detailText}>
+        {t((taskTypeOf(task) === 'bug' ? 'new.typeBugHint' : 'new.typeTaskHint') as TasksFlowKey)}
+      </p>
+      <p className={css.detailText}>{t('detail.related.note')}</p>
+      {related.length === 0
+        ? <p className={css.detailText}>{t('detail.related.empty')}</p>
+        : (
+          <ul className={css.subtaskList}>
+            {related.map(linked => (
+              <li key={linked.id} className={css.subtaskRow}>
+                <button
+                  type="button"
+                  className={css.linkButton}
+                  onClick={() => { controller.openTask(linked.id) }}
+                >
+                  {linked.title}
+                </button>
+                <span className={css.statusBadge} data-status={linked.status}>{t(STATUS_KEY[linked.status])}</span>
+                {!archived && (
+                  <button
+                    type="button"
+                    className={css.linkButton}
+                    disabled={pending}
+                    onClick={() => { void controller.setRelated(task.id, linked.id, false) }}
+                  >
+                    {t('detail.related.unlink')}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      {!archived && (controller.isHostBacked()
+        ? (
+          <button type="button" className={css.ghostButton} disabled={!editable} onClick={() => { setShowLink(true) }}>
+            {t('detail.related.link')}
+          </button>
+          )
+        : <p className={css.detailMeta}>{t('detail.related.hostOnly')}</p>)}
+      {linkPresence.mounted && (
+        <LinkRelatedModal controller={controller} card={task} phase={linkPresence.phase} onClose={() => { setShowLink(false) }} />
       )}
     </section>
   )
@@ -969,7 +1031,8 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
     : undefined
   // The kind of the card, read once: a feature is a container, it is not run
   // on its own, so it has no run prompt and the panel shows no such section.
-  const hasRunPrompt = carriesRunPrompt(taskTypeOf(current))
+  const kind = taskTypeOf(current)
+  const hasRunPrompt = carriesRunPrompt(kind)
   const dialog = useDialog<HTMLDivElement>(() => { controller.closeTask() }, phase)
   // One presence per nested overlay: the detail view sits under up to four of
   // them, and each has to run its own exit leg instead of the surface being
@@ -1145,7 +1208,11 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                 </section>
               )}
 
-              <SubtaskSection controller={controller} task={current} pending={pending} archived={archived} snapshot={snapshot} />
+              {/* A feature owns a list of tasks; a task and a bug are leaves, and
+                  their own block is the related-cards one. */}
+              {canOwnChildren(kind)
+                ? <OwnedTasksSection controller={controller} task={current} pending={pending} archived={archived} snapshot={snapshot} />
+                : <RelatedSection controller={controller} task={current} pending={pending} archived={archived} snapshot={snapshot} />}
 
               {current.freeze !== undefined && (
                 <section className={css.detailSection} data-dsh-part="freeze">

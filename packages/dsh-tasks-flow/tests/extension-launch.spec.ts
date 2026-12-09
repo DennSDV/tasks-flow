@@ -174,6 +174,8 @@ function cardContextSection(cardId: string): string {
     `- Task card id: ${cardId}`,
     '- Linked cards:',
     '  (none)',
+    '- Related cards (context only: read them if they help, but never run them, never change their state and never manage them):',
+    '  (none)',
     `Before you start, read the task card ${cardId} with tasks_flow_get (its description, labels and execution target) so that you see the whole card; the task body above is only one part of it.`,
   ].join('\n')
 }

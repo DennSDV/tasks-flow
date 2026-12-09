@@ -117,7 +117,7 @@ function ledgerDir(): string {
 }
 
 describe('the run prompt of a feature', () => {
-  it('the create form does not offer the field for a feature and offers it for a bug', () => {
+  it('operator opening the create form sees no run-prompt field for a feature and one for a bug', () => {
     // Given an open new-task dialog
     const { controller } = controllerFor([])
     const container = render(<NewTaskModal controller={controller} onClose={() => undefined} />)
@@ -125,23 +125,24 @@ describe('the run prompt of a feature', () => {
     // Then the default kind (a feature) has no run-prompt field
     expect(promptField(container)).toBeNull()
 
-    // And when the operator picks a bug, the field appears
+    // When the operator picks a bug, the field appears
     chooseCardType(container, 'bug')
-    expect(promptField(container)).not.toBeNull()
+    expect(promptField(container)?.tagName).toBe('TEXTAREA')
   })
 
-  it('the create form of a subtask offers the field, because a task runs on its own', () => {
+  it('operator opening the create form of a subtask sees the run-prompt field', () => {
     // Given an open new-task dialog for a card under a feature
     const { controller } = controllerFor([])
     const container = render(
       <NewTaskModal controller={controller} onClose={() => undefined} parentTask={cardOf('feature')} />,
     )
 
-    // Then the run-prompt field is there
-    expect(promptField(container)).not.toBeNull()
+    // When the dialog is rendered
+    // Then the run-prompt field is there, because a task runs on its own
+    expect(promptField(container)?.tagName).toBe('TEXTAREA')
   })
 
-  it('the create payload of a feature carries no run prompt', async () => {
+  it('operator submitting the create form of a feature sends no run prompt', async () => {
     // Given an open new-task dialog whose card is a feature
     const { controller } = controllerFor([])
     const createTaskConfirmed = vi.fn(async (_input: Record<string, unknown>) => cardOf('feature'))
@@ -158,7 +159,7 @@ describe('the run prompt of a feature', () => {
     expect(payload.prompt).toBe('')
   })
 
-  it('the edit form of a feature shows no run-prompt field and saves no prompt', async () => {
+  it('operator editing a feature sees no run-prompt field and saves no prompt', async () => {
     // Given a feature card
     const task = cardOf('feature')
     const { controller, updateTask } = controllerFor([task])
@@ -175,14 +176,14 @@ describe('the run prompt of a feature', () => {
     expect(patch).not.toHaveProperty('prompt')
   })
 
-  it('the edit form of a bug shows the run-prompt field and saves the prompt', async () => {
+  it('operator editing a bug sees the run-prompt field and saves the prompt', async () => {
     // Given a bug card
     const task = cardOf('bug')
     const { controller, updateTask } = controllerFor([task])
 
     // When the operator opens the edit form and saves it
     const container = render(<EditTaskModal controller={controller} task={task} onClose={() => undefined} />)
-    expect(promptField(container)).not.toBeNull()
+    expect(promptField(container)?.tagName).toBe('TEXTAREA')
     const form = container.querySelector('form')!
     await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
 
@@ -191,7 +192,7 @@ describe('the run prompt of a feature', () => {
     expect(patch.prompt).toBe('do the thing')
   })
 
-  it('the detail view of a feature has no run-prompt block', () => {
+  it('operator opening a feature sees no run-prompt block', () => {
     // Given a feature card
     const { controller } = controllerFor([cardOf('feature')])
 
@@ -203,7 +204,7 @@ describe('the run prompt of a feature', () => {
     expect(container.textContent).not.toContain('do the thing')
   })
 
-  it('the detail view of a bug shows the run-prompt block', () => {
+  it('operator opening a bug sees the run-prompt block', () => {
     // Given a bug card
     const task = cardOf('bug')
     const { controller } = controllerFor([task])
@@ -218,8 +219,9 @@ describe('the run prompt of a feature', () => {
 })
 
 describe('the Host paths of the run prompt', () => {
-  it('the create path drops the prompt of a feature and keeps the one of a bug', () => {
-    // When a caller creates a feature and a bug with the same prompt
+  it('operator creating a feature and a bug sees only the bug keep its prompt', () => {
+    // Given a caller that creates a feature and a bug with the same prompt
+    // When the two cards are created
     const feature = applyCreateTask([], { title: 'f', description: '', prompt: 'do it', type: 'feature' }, NOW, 'id-f')
     const bug = applyCreateTask([], { title: 'b', description: '', prompt: 'do it', type: 'bug' }, NOW, 'id-b')
 
@@ -228,7 +230,7 @@ describe('the Host paths of the run prompt', () => {
     expect(bug.task?.prompt).toBe('do it')
   })
 
-  it('the update path drops the prompt of a feature and keeps the one of a bug', () => {
+  it('operator editing the prompt of a feature and a bug sees only the bug keep it', () => {
     // Given a feature and a bug
     const feature = cardOf('feature')
     const bug = cardOf('bug')
@@ -242,7 +244,7 @@ describe('the Host paths of the run prompt', () => {
     expect(editedBug[0].prompt).toBe('new text')
   })
 
-  it('the update path of a feature accepts the other content fields', () => {
+  it('operator editing the other content of a feature sees the edit kept', () => {
     // Given a feature
     const feature = cardOf('feature')
 
@@ -254,10 +256,12 @@ describe('the Host paths of the run prompt', () => {
     expect(edited[0].description).toBe('New body')
   })
 
-  it('an imported root card loses its stored run prompt, because it is a feature', () => {
+  it('operator importing a root card sees its stored run prompt dropped', () => {
     // Given a ledger and an imported root card that carries a run prompt
     const dir = ledgerDir()
     const ledger = new HostTaskLedger(dir, () => NOW)
+
+    // When the card is imported
     ledger.applyRequest('import', {
       kind: 'import',
       sourceId: 'browser',
@@ -269,10 +273,12 @@ describe('the Host paths of the run prompt', () => {
     ledger.dispose()
   })
 
-  it('an imported card that names itself a bug keeps its run prompt', () => {
+  it('operator importing a card that names itself a bug sees its run prompt kept', () => {
     // Given a ledger and an imported root card of the bug kind
     const dir = ledgerDir()
     const ledger = new HostTaskLedger(dir, () => NOW)
+
+    // When the card is imported
     ledger.applyRequest('import', {
       kind: 'import',
       sourceId: 'browser',
@@ -284,7 +290,7 @@ describe('the Host paths of the run prompt', () => {
     ledger.dispose()
   })
 
-  it('a stored feature run prompt is cleared when the ledger is loaded again', () => {
+  it('operator reopening the ledger sees a stored feature run prompt cleared', () => {
     // Given a ledger that holds a feature with a run prompt written into it
     const dir = ledgerDir()
     const ledger = new HostTaskLedger(dir, () => NOW)

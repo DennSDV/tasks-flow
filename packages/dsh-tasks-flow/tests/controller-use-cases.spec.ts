@@ -39,7 +39,7 @@ describe('use-case: create', () => {
     expect(result.tasks).toBe(before) // identical reference: no transition
   })
 
-  it('drops the run prompt of a feature, because a feature is never run on its own', () => {
+  it('operator creating a feature sees its run prompt dropped', () => {
     // Given a board with no cards
     const before = seed()
 
@@ -50,7 +50,7 @@ describe('use-case: create', () => {
     expect(result.task?.prompt).toBe('')
   })
 
-  it('keeps the run prompt of a bug, because a bug is run on its own', () => {
+  it('operator creating a bug sees its run prompt kept', () => {
     // Given a board with no cards
     const before = seed()
 
@@ -126,7 +126,7 @@ describe('use-case: update', () => {
     expect(bug[0].prompt).toBe('p')
   })
 
-  it('drops the run prompt of a feature, because a feature is never run on its own', () => {
+  it('operator editing a feature sees its run prompt dropped', () => {
     // Given a feature (a root card with no parent)
     const before = seed(1)
 

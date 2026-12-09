@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Partially superseded: [Remove the bug board and the bug workflow](../simplification/2026-12-09-remove-task-board-bug-lane.md) removes the Bug's own workflow — the separate board, the separate tab and the bug stages. The three kinds, the tree they form and the Bug's standalone place in it are unchanged.
+Partially superseded: [Remove the bug board and the bug workflow](../simplification/2026-12-09-remove-task-board-bug-lane.md) removes the Bug's own workflow — the separate board, the separate tab and the bug stages. [Cards carry informational links, and no subtasks](2026-12-09-related-cards.md) removes the subtask section from the leaf cards and gives them an informational link to other cards instead. The three kinds, the tree they form and the Bug's standalone place in it are unchanged.
 
 ## Problem
 
@@ -32,6 +32,8 @@ The operator asked for three things:
 
 **A Feature carries no run prompt.** A Feature is a container: it is not run on its own, it only runs the tasks inside it, so it has no instruction of its own to be run with. The rule lives beside the other shape rules in `src/core/task-type.ts` (`carriesRunPrompt(type)`) and every surface asks it: the create and the edit form do not offer the field for a Feature, the detail view paints no run-prompt block for one, the create and the update path drop a prompt a caller sent for one, and `tasks_flow_get` omits `prompt` for one. A Task and a Bug are run on their own and keep the field everywhere. The field stays in the record shape — a Feature stores an empty prompt — so the ledger schema does not move. See [A feature card carries no run prompt](2026-12-09-feature-card-run-prompt.md).
 
+**A leaf card shows no subtask section.** The detail view paints the subtask block — the parent link, the list of owned tasks, the add / link / detach controls and the cascade note — only for a Feature, the one kind that may own tasks. A Task and a Bug show a "Related cards" section instead: the cards they are logically related to, with a link action and an unlink action. The relation is informational only — it gives the model the context of the other card and grants no power over it — and it is stored on the card that holds it as `TaskRecord.relatedTaskIds`. The tree itself does not move: `set-parent`, the depth gates, the import repair and the cascade dispatch of a feature are unchanged. See [Cards carry informational links, and no subtasks](2026-12-09-related-cards.md).
+
 ## Alternatives considered
 
 **Keep one kind and add a "container" flag.** Rejected: the operator asked for kinds, and a flag would have to be read alongside the parent link at every rule, with the same two meanings the single word had. The kind replaces the parent link as the thing that says what a card is.
@@ -52,6 +54,7 @@ The operator asked for three things:
 - A Bug is standalone; its own card, its own stages and its own lane on the board were later removed, so it follows the shared workflow on the main board.
 - The kind is stored, transmitted, imported, exported and reported; the ledger schema is v13 and v12 documents migrate losslessly.
 - A Feature carries no run prompt: the field is gone from its forms and its detail view, and the Host drops a prompt sent for one.
+- A leaf card shows no subtask section: a Task and a Bug carry a "Related cards" section instead, and the relation it holds is informational only.
 - The copy grew by twenty-eight locale keys in each of `zh`, `en` and `ru`.
 - The three depth-related tests and the three "a subtask of a subtask" tests were rewritten to the new contract: the refusal is now about the kind, not about a depth.
 

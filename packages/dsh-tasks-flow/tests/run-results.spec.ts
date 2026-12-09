@@ -199,7 +199,7 @@ describe('the ledger that keeps the run results', () => {
     // And the document is written back as the current generation
     const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
     expect(onDisk.schemaVersion).toBe(TASKS_FLOW_SCHEMA_VERSION)
-    expect(onDisk.schemaVersion).toBe(14)
+    expect(onDisk.schemaVersion).toBe(15)
     expect(Object.hasOwn(onDisk.tasks[0], 'runResults')).toBe(false)
     ledger.dispose()
   })

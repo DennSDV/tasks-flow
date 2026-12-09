@@ -203,7 +203,7 @@ describe('task detail subtask block', () => {
     expect(section?.textContent).not.toContain('tasks-flow-dispatcher')
   })
 
-  it('user opening a subtask at the depth limit sees the limit instead of the add controls', () => {
+  it('user opening a subtask sees no subtask block at all', () => {
     // Given a board limited to one subtask level and a card that already is a subtask
     const parent = task('parent')
     const child = task('child', { parentId: 'parent' })
@@ -212,10 +212,11 @@ describe('task detail subtask block', () => {
     // When the user opens the subtask detail
     const container = render(<TaskDetail controller={controller} task={child} />)
 
-    // Then the depth rule is explained and no add control is offered
-    const section = container.querySelector('[data-dsh-part="subtasks"]')
-    expect(section?.textContent).toContain(t('detail.subtasks.depthLimit', { depth: '1' }))
+    // Then the card carries no subtask block and no add control: a task is a
+    // leaf, and the block it owns is the related-cards one
+    expect(container.querySelector('[data-dsh-part="subtasks"]')).toBeNull()
     expect([...container.querySelectorAll('button')].some(candidate => candidate.textContent === t('detail.subtasks.add'))).toBe(false)
+    expect(container.querySelector('[data-dsh-part="related"]')?.textContent).toContain(t('detail.related'))
     expect(controller.getSnapshot().tasks.find(entry => entry.id === 'child')?.parentId).toBe('parent')
   })
 

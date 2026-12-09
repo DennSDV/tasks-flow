@@ -259,6 +259,15 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
   'confirm-permission': true,
   'set-parent': true,
   /**
+   * Link one card to another as a logically related card, or unlink it.
+   *
+   * The link is INFORMATION ONLY: it says the two cards belong to the same
+   * piece of work, so a run of one may take the other's functionality and
+   * context into account. It grants no power: the linked card is never
+   * started, moved, re-parented or given a task of its own by this write.
+   */
+  'set-related': true,
+  /**
    * Write what a run produced into the card's own run-result history.
    *
    * The action travels the same road as every other one: the ledger applies

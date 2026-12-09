@@ -20,6 +20,7 @@ import { applyDeleteTask } from './use-cases/task-delete.ts'
 import { applyScheduleNextRun as applyScheduleRollForward, applySetSchedule, type SetSchedulePatch } from './use-cases/task-schedule.ts'
 import { resolveHostTimeZone } from './schedule.ts'
 import { applySetParent } from './use-cases/task-parent.ts'
+import { applySetRelated } from './use-cases/task-related.ts'
 import { applyDeleteTag, applyRenameTag } from './use-cases/task-tag.ts'
 import { applyReorderTask, type CardOrderPosition } from './use-cases/task-order.ts'
 import { applyReportResult, type RunResultTextPatch } from './use-cases/task-result.ts'
@@ -669,6 +670,25 @@ export class BoardController {
       return true
     }
     return await this.commitRemote({ kind: 'set-parent', taskId: id, parentId }, id)
+  }
+
+  /**
+   * Link one card to another as a logically related card (or unlink it) through
+   * the Host. The link is INFORMATION ONLY: it tells the model that the two
+   * cards belong to the same piece of work, and it grants no power over the
+   * linked card — nothing is started, moved, re-parented or given a subtask
+   * because of it. The Host owns the transition and confirms it.
+   * @returns true when the link was accepted by the authority.
+   */
+  async setRelated(id: string, relatedTaskId: string, linked: boolean): Promise<boolean> {
+    if (this.deps.transport === undefined) {
+      const result = applySetRelated(this.tasks, id, relatedTaskId, linked, this.now())
+      if (!result.applied) return false
+      this.tasks = [...result.tasks]
+      this.persistAndNotify()
+      return true
+    }
+    return await this.commitRemote({ kind: 'set-related', taskId: id, relatedTaskId, linked }, id)
   }
 
   /** Restore an archived task back onto the board (same status column). */

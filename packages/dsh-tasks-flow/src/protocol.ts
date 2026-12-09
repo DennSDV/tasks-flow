@@ -14,7 +14,9 @@ import type { FeatureSpendReport } from './core/feature-spend.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 14 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 15 as const
+/** Ledger documents written before v15 (the card's informational related-card links). */
+export const TASKS_FLOW_PRE_RELATED_LINKS_SCHEMA_VERSION = 14 as const
 /** Ledger documents written before v14 (the card's branch isolation record). */
 export const TASKS_FLOW_PRE_BRANCH_ISOLATION_SCHEMA_VERSION = 13 as const
 /** Ledger documents written before v13 (the card kinds: feature, task, bug). */
@@ -53,12 +55,14 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * card's expected result, v9 only added the label inheritance mode, v10
  * only added the card run results, v11 only added the card's report
  * request, v12 only added the card's test and review gates, v13 only added
- * the card's kind, and v14 only added the card's branch isolation record, so
- * the migration is the normalization pass that re-validates each row and
- * stamps the kind its position implies; a document from any listed generation
- * upgrades losslessly.
+ * the card's kind, v14 only added the card's branch isolation record, and
+ * v15 only added the card's informational related-card links, so the
+ * migration is the normalization pass that re-validates each row and
+ * stamps the kind its position implies; a document from any listed
+ * generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_RELATED_LINKS_SCHEMA_VERSION,
   TASKS_FLOW_PRE_BRANCH_ISOLATION_SCHEMA_VERSION,
   TASKS_FLOW_PRE_TASK_TYPE_SCHEMA_VERSION,
   TASKS_FLOW_PRE_GATES_SCHEMA_VERSION,
@@ -293,6 +297,16 @@ export type TasksFlowAction =
   | { kind: 'rework'; taskId: string; instructions: string }
   | { kind: 'confirm-permission'; taskId: string }
   | { kind: 'set-parent'; taskId: string; parentId: string | null }
+  /**
+   * Link one card to another as a logically related card, or unlink it again.
+   *
+   * The link is INFORMATION ONLY: it says the two cards belong to the same
+   * piece of work, so a run of this card may take the other's functionality
+   * and context into account. It grants no power: the linked card is never
+   * started, never re-parented, never moved and never given a subtask by this
+   * card. `linked: false` removes the link.
+   */
+  | { kind: 'set-related'; taskId: string; relatedTaskId: string; linked: boolean }
   /**
    * Write what a run produced into the card's own run-result history.
    *
@@ -786,6 +800,14 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
       const parentId = action.parentId
       if (parentId !== null && (typeof parentId !== 'string' || parentId.trim() === '')) return undefined
       return { requestId: envelope.requestId, action: { kind: 'set-parent', taskId, parentId } }
+    }
+    case 'set-related': {
+      if (!exactKeys(action, ['kind', 'taskId', 'relatedTaskId', 'linked'])) return undefined
+      if (taskId === undefined) return undefined
+      const relatedTaskId = action.relatedTaskId
+      if (typeof relatedTaskId !== 'string' || relatedTaskId.trim() === '') return undefined
+      if (typeof action.linked !== 'boolean') return undefined
+      return { requestId: envelope.requestId, action: { kind: 'set-related', taskId, relatedTaskId, linked: action.linked } }
     }
     case 'rename-tag': {
       if (!exactKeys(action, ['kind', 'from', 'to'])) return undefined

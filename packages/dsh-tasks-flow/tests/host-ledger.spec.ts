@@ -96,6 +96,61 @@ describe('HostTaskLedger', () => {
     expect(ledger.state().revision).toBe(revision + 1)
   })
 
+  it('operator linking two cards sees the link stored on the card that holds it', () => {
+    // Given a ledger with a feature and two cards under and beside it
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('request-a', { kind: 'create', id: 'feature', input: { title: 'Feature', description: '', prompt: '', type: 'feature' } })
+    ledger.applyRequest('request-b', { kind: 'create', id: 'subject', input: { title: 'Subject', description: '', prompt: 'do it', type: 'task', parentId: 'feature' } })
+    ledger.applyRequest('request-c', { kind: 'create', id: 'other', input: { title: 'Other', description: '', prompt: 'do it', type: 'bug' } })
+    const before = ledger.state().tasks.find(entry => entry.id === 'other')
+
+    // When the two cards are linked
+    ledger.applyRequest('request-d', { kind: 'set-related', taskId: 'subject', relatedTaskId: 'other', linked: true })
+
+    // Then the link rides on the card that holds it, and the linked card is
+    // untouched: no state, no parent and no task of its own
+    const state = ledger.state()
+    expect(state.tasks.find(entry => entry.id === 'subject')?.relatedTaskIds).toEqual(['other'])
+    const other = state.tasks.find(entry => entry.id === 'other')
+    expect(other?.status).toBe(before?.status)
+    expect(other?.parentId).toBeUndefined()
+    expect(other?.relatedTaskIds).toBeUndefined()
+  })
+
+  it('operator linking a card to a card the board does not hold sees the link refused', () => {
+    // Given a ledger with one card
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('request-a', { kind: 'create', id: 'subject', input: { title: 'Subject', description: '', prompt: 'do it', type: 'bug' } })
+
+    // When the card is linked to a card that is not there
+    expect(() => ledger.applyRequest('request-b', { kind: 'set-related', taskId: 'subject', relatedTaskId: 'gone', linked: true })).toThrow()
+
+    // Then nothing was stored
+    expect(ledger.state().tasks[0]?.relatedTaskIds).toBeUndefined()
+  })
+
+  it('operator opening a document whose link points at a gone card sees the link dropped', () => {
+    // Given a v15 document whose card names a card that is not in it
+    const root = tempRoot()
+    writeFileSync(join(root, 'ledger-v2.json'), JSON.stringify({
+      schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
+      revision: 1,
+      tasks: [{ ...task('subject'), relatedTaskIds: ['gone'] }],
+      scheduler: { timeZone: 'UTC' },
+      recentRequests: [],
+    }))
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the card survives and the dangling link is dropped
+    expect(ledger.state().tasks.map(entry => entry.id)).toEqual(['subject'])
+    expect(ledger.state().tasks[0]?.relatedTaskIds).toBeUndefined()
+    ledger.dispose()
+  })
+
   it('operator applies a live subtask-depth edit, clamps it, and notifies only on change', () => {
     // Given a ledger with the default single-level limit and a subscriber
     const root = tempRoot()
@@ -896,7 +951,9 @@ describe('HostTaskLedger', () => {
 
   it('locks content only mid-run; settled history reopens content and keeps targets editable', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: 'd', prompt: 'p' } })
+    // A bug is a root card that runs on its own, so it is the kind that
+    // carries a run prompt (a feature never does).
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
     const edited = ledger.applyRequest('update', { kind: 'update', taskId: 'task-a', patch: { title: 'B', description: 'd2', prompt: 'p2' } })
     expect(edited.state.tasks[0]).toMatchObject({ title: 'B', description: 'd2', prompt: 'p2' })
 
