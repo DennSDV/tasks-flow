@@ -577,6 +577,18 @@ export const zh = {
   'bug.create.empty': '请先描述缺陷',
   'bug.create.failed': '无法创建缺陷卡片',
   'bug.create.fallbackTitle': '未命名缺陷',
+  // 缺陷卡片上的“ReFix”：不再新建卡片，而是把描述和这次要改的地方写回
+  // 当前缺陷卡片，并把卡片放回“待办”等下一次运行。
+  'bug.refix.title': '再次修复',
+  'bug.refix.label': '缺陷描述',
+  'bug.refix.placeholder': '例如：结算时间没有随运行结束时间更新',
+  'bug.refix.noteLabel': '这次要改什么',
+  'bug.refix.notePlaceholder': '例如：截图没有随运行结束时间更新',
+  'bug.refix.hint': '确认后不会新建卡片：描述和这次要改的地方会写回当前缺陷卡片，卡片会回到“待办”等待再次运行。',
+  'bug.refix.submit': '更新缺陷',
+  'bug.refix.empty': '请先描述缺陷或写明这次要改什么',
+  'bug.refix.failed': '无法更新缺陷卡片',
+  'bug.refix.prompt': '修复下面描述的缺陷：保留描述里有用的信息，并做出必要的改动。',
   'board.density.compact': '切换为紧凑卡片',
   'board.density.comfortable': '切换为完整卡片',
   // 看板显示哪些列：纯视图选择，隐藏的列里的卡片仍然留在账本里。
@@ -1184,6 +1196,18 @@ export const en: Record<keyof typeof zh, string> = {
   'bug.create.empty': 'Describe the defect first',
   'bug.create.failed': 'The bug card could not be created',
   'bug.create.fallbackTitle': 'Untitled bug',
+  // The ReFix of a bug card: it writes back into the card itself instead of
+  // creating a second one, and sends the card back to To Do for the next run.
+  'bug.refix.title': 'ReFix',
+  'bug.refix.label': 'The defect',
+  'bug.refix.placeholder': 'For example: the settlement time does not follow the end of the run',
+  'bug.refix.noteLabel': 'What this attempt changes',
+  'bug.refix.notePlaceholder': 'For example: the screenshot is not refreshed after the run',
+  'bug.refix.hint': 'Confirming creates no card: the account of the defect and this change are written back into the card, and the card goes back to To Do for the next run.',
+  'bug.refix.submit': 'Update the defect',
+  'bug.refix.empty': 'Describe the defect or write what this attempt changes',
+  'bug.refix.failed': 'The bug card could not be updated',
+  'bug.refix.prompt': 'Fix the defect described below: keep the useful details of the account and apply the necessary changes.',
   'board.density.compact': 'Switch to compact cards',
   'board.density.comfortable': 'Switch to full cards',
   // Which columns the board shows: a view choice; a hidden column keeps its cards.

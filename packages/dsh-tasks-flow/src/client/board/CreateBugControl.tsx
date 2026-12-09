@@ -13,6 +13,13 @@
  * there is). The new card is linked to the card the defect was reported from,
  * in both directions, so the pair reads as one piece of work from either side.
  *
+ * A card that already IS a defect asks for the next attempt instead: there
+ * "ReFix" writes back to the card itself. A defect is not a new report about
+ * the same work — it is the same defect, worked on again — so the button keeps
+ * the card, refreshes its account of itself and its run prompt, and sends the
+ * card back to To Do for the next attempt. No second card is born out of one
+ * defect.
+ *
  * The modal is portalled to the document body: it opens above a card, and a
  * card that is being hovered carries a transform, which would make a fixed
  * backdrop its own containing block.
@@ -48,6 +55,49 @@ export function bugTitleFrom(text: string, fallback: string): string {
   return `${line.slice(0, BUG_TITLE_MAX_LENGTH - 1).trimEnd()}…`
 }
 
+/**
+ * The account of the defect a card carries after a ReFix.
+ *
+ * The card's own description is the base: it holds everything that is known
+ * about the defect so far, and a ReFix must not throw that away. The note of
+ * the operator says what THIS attempt changes, and it is appended to the base,
+ * so the card keeps one readable account of the defect — the old facts first,
+ * the change last. A note the account already holds changes nothing, and an
+ * empty note leaves the account as it was.
+ * @param description - the card's own description of the defect.
+ * @param note - what the operator says this attempt changes.
+ * @returns the new description of the defect.
+ */
+export function refixDescriptionFrom(description: string, note: string): string {
+  const base = description.trim()
+  const change = note.trim()
+  if (change === '') return base
+  if (base === '') return change
+  if (base.includes(change)) return base
+  return `${base}\n\n${change}`
+}
+
+/**
+ * The run prompt of the next attempt of a defect.
+ *
+ * The prompt is what the model reads when the card runs again, so it carries
+ * the account of the defect itself: the instruction comes first, the refreshed
+ * account follows. The card's previous prompt is not repeated — the account it
+ * was built from lives in the description, and a prompt that carried both
+ * would tell the model the same thing twice.
+ * @param description - the card's own description of the defect.
+ * @param note - what the operator says this attempt changes.
+ * @param instruction - the sentence that asks for the next attempt.
+ * @returns the prompt the next run of the card carries.
+ */
+export function refixPromptFrom(description: string, note: string, instruction: string): string {
+  const account = refixDescriptionFrom(description, note)
+  const head = instruction.trim()
+  if (account === '') return head
+  if (head === '') return account
+  return `${head}\n\n${account}`
+}
+
 /** The bug button's props. */
 export interface CreateBugButtonProps {
   /** The board controller: it owns the create and the link actions. */
@@ -69,12 +119,18 @@ export interface CreateBugButtonProps {
  *
  * The button is a control of its own: a click on it must not open the card it
  * sits on, so it stops the event before the card's own handler sees it.
+ *
+ * The two kinds of card ask the dialog different questions. A task or a
+ * feature is not a defect yet, so it reports one: the answer becomes a NEW
+ * card of the Bug kind. A card that already is a defect asks for the next
+ * attempt instead: the answer is written back into the card itself.
  * @param props - the controller and the card the defect comes from.
  * @returns the button and, while it is open, the portalled dialog.
  */
 export function CreateBugButton({ controller, source, timeLabel }: CreateBugButtonProps) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState('')
+  const [note, setNote] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
   const presence = usePresence(open)
@@ -84,7 +140,43 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
   // A card that already is a defect is asked for the next attempt instead:
   // "ReFix". The kind is read from the shared rule, so the badge the card
   // wears and the button beside it always agree.
-  const label = taskTypeOf(source) === 'bug' ? t('bug.create.refix') : t('bug.create.button')
+  const isBug = taskTypeOf(source) === 'bug'
+  const label = isBug ? t('bug.create.refix') : t('bug.create.button')
+
+  /**
+   * Refresh the defect card itself: its account of the defect, the run prompt
+   * that carries that account, and its place on the board.
+   *
+   * Only two fields of the card are written — the description and the prompt —
+   * so everything else the card carries (its title, its kind, its labels, its
+   * project, its history) stays exactly as it was. No card is created: the
+   * defect of a defect is the same defect, worked on again.
+   */
+  const submitRefix = async (): Promise<void> => {
+    const description = refixDescriptionFrom(text, note)
+    if (description === '') {
+      setError(t('bug.refix.empty'))
+      return
+    }
+    setPending(true)
+    setError(undefined)
+    const written = await controller.updateTask(source.id, {
+      description,
+      prompt: refixPromptFrom(text, note, t('bug.refix.prompt')),
+    })
+    if (!written) {
+      setPending(false)
+      setError(controller.getSnapshot().transportError ?? t('bug.refix.failed'))
+      return
+    }
+    // The work of the defect is open again: the card goes back to To Do, where
+    // the next attempt of the defect waits to be run.
+    controller.moveTask(source.id, 'todo')
+    setPending(false)
+    setText('')
+    setNote('')
+    setOpen(false)
+  }
 
   /**
    * Create the bug card out of the operator's words and link it to its source.
@@ -94,7 +186,7 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
    * directions, and a refused link never undoes the card: the defect is
    * recorded either way.
    */
-  const submit = async (): Promise<void> => {
+  const submitCreate = async (): Promise<void> => {
     const essence = text.trim()
     if (essence === '') {
       setError(t('bug.create.empty'))
@@ -125,17 +217,35 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
     setOpen(false)
   }
 
+  const submit = async (): Promise<void> => {
+    if (isBug) {
+      await submitRefix()
+      return
+    }
+    await submitCreate()
+  }
+
   const button = (
     <button
       type="button"
       className={css.bugButton}
       data-bug-create="trigger"
-      title={timeLabel === undefined ? t('bug.create.hint') : `${t('bug.create.hint')} · ${timeLabel}`}
+      title={timeLabel === undefined
+        ? (isBug ? t('bug.refix.hint') : t('bug.create.hint'))
+        : `${isBug ? t('bug.refix.hint') : t('bug.create.hint')} · ${timeLabel}`}
       aria-label={label}
       onClick={(event) => {
         // The card under the button opens on a click of its own; this click is
         // the button's, not the card's.
         event.stopPropagation()
+        // A defect is asked for the next attempt, so its dialog starts from
+        // the account the card already carries: the operator amends that
+        // account instead of writing the defect from scratch.
+        if (isBug) {
+          setText(source.description)
+          setNote('')
+        }
+        setError(undefined)
         setOpen(true)
       }}
     >
@@ -150,30 +260,44 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
       {button}
       {createPortal(
         <ModalShell
-          ariaLabel={t('bug.create.title')}
-          title={t('bug.create.title')}
+          ariaLabel={isBug ? t('bug.refix.title') : t('bug.create.title')}
+          title={isBug ? t('bug.refix.title') : t('bug.create.title')}
           error={error}
           pending={pending}
-          submitLabel={t('bug.create.submit')}
+          submitLabel={isBug ? t('bug.refix.submit') : t('bug.create.submit')}
           onSubmit={() => { void submit() }}
           onClose={() => { setOpen(false) }}
           phase={presence.phase}
         >
           <p className={css.detailText}>{t('bug.create.source')}: {source.title}</p>
           <label className={css.field}>
-            <span className={css.fieldLabel}>{t('bug.create.label')}</span>
+            <span className={css.fieldLabel}>{isBug ? t('bug.refix.label') : t('bug.create.label')}</span>
             <textarea
               className={css.input}
               rows={5}
               value={text}
               data-dsh-autofocus
               data-bug-create="field"
-              placeholder={t('bug.create.placeholder')}
+              placeholder={isBug ? t('bug.refix.placeholder') : t('bug.create.placeholder')}
               spellCheck={false}
               onChange={event => { setText(event.target.value); setError(undefined) }}
             />
           </label>
-          <p className={css.fieldHint}>{t('bug.create.hint')}</p>
+          {isBug && (
+            <label className={css.field}>
+              <span className={css.fieldLabel}>{t('bug.refix.noteLabel')}</span>
+              <textarea
+                className={css.input}
+                rows={3}
+                value={note}
+                data-bug-create="note"
+                placeholder={t('bug.refix.notePlaceholder')}
+                spellCheck={false}
+                onChange={event => { setNote(event.target.value); setError(undefined) }}
+              />
+            </label>
+          )}
+          <p className={css.fieldHint}>{isBug ? t('bug.refix.hint') : t('bug.create.hint')}</p>
         </ModalShell>,
         document.body,
       )}
