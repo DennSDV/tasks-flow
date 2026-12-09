@@ -3354,3 +3354,75 @@
   color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
 }
+
+/* --- related-card picker filters --------------------------------------------- */
+
+.pickFilters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+/* The needle of the picker. The board's own `.search` box is a row item with
+   a flex basis of 260px; inside this column that basis would become its
+   HEIGHT, so the picker gives the field its own basis. */
+.pickSearch {
+  flex: 0 0 auto;
+  width: 100%;
+}
+
+.pickFilterRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pickFilterLabel {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+/* A filter chip keeps its compact box and takes the 44px pointer target from
+   the same expansion the card's quick action uses. */
+.pickChip {
+  position: relative;
+  padding: 1px 9px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: var(--dsh-tb-card-row);
+}
+
+.pickChip::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--dsh-tb-hit-size);
+  height: var(--dsh-tb-hit-size);
+  transform: translate(-50%, -50%);
+}
+
+.pickChip:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
+.pickChip[data-active='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The kind of a candidate card, so the kind filter reads as a narrowing of
+   something the list already shows. */
+.pickType {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}

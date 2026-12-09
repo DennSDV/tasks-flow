@@ -177,17 +177,17 @@ describe('the related-cards block of a leaf card', () => {
 })
 
 describe('the related-card picker', () => {
-  it('operator opening the picker sees every other card on the board', () => {
-    // Given a task card and two other cards
+  it('operator opening the picker sees every other card of the ticked kinds', () => {
+    // Given a task card and two other task cards
     const leaf = task('leaf', { type: 'task' })
-    const first = task('first')
-    const second = task('second')
+    const first = task('first', { type: 'task' })
+    const second = task('second', { type: 'task' })
     const { controller } = fakeController([leaf, first, second])
 
     // When the operator opens the picker
     const container = render(<LinkRelatedModal controller={controller} card={leaf} onClose={() => {}} />)
 
-    // Then both other cards are offered and the card itself is not
+    // Then both other task cards are offered and the card itself is not
     expect(container.textContent).toContain('first')
     expect(container.textContent).toContain('second')
     expect(container.textContent).not.toContain('leaf')
@@ -196,8 +196,8 @@ describe('the related-card picker', () => {
   it('operator opening the picker sees no card that is already linked', () => {
     // Given a task card that already names one other card
     const leaf = task('leaf', { type: 'task', relatedTaskIds: ['first'] })
-    const first = task('first')
-    const second = task('second')
+    const first = task('first', { type: 'task' })
+    const second = task('second', { type: 'task' })
     const { controller } = fakeController([leaf, first, second])
 
     // When the operator opens the picker
@@ -211,7 +211,7 @@ describe('the related-card picker', () => {
   it('operator picking a card sees the link written through the controller', () => {
     // Given a task card and another card
     const leaf = task('leaf', { type: 'task' })
-    const other = task('other')
+    const other = task('other', { type: 'task' })
     const { controller, related } = fakeController([leaf, other])
 
     // When the operator picks the other card

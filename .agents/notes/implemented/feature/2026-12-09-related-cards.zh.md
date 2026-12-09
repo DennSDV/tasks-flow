@@ -22,6 +22,8 @@ Status: implemented
 
 **选择器故意开得很宽。** `LinkRelatedModal` 提供看板上其它任何一张卡片：这条关系既不按类型收窄，也不按树里的位置收窄，因为实现同样功能的两张卡片可能散落在看板的两端。它排除卡片自己、归档的卡片，以及已经关联上的卡片。
 
+**选择器按操作者要的来收窄清单，而 Feature 默认不勾选。** 选择器带一行按包含关系搜索的字符串、一个状态筛选和一个类型筛选（`src/core/link-candidates.ts`：`linkCandidatePool` 持有「什么可以被关联」的规则，`matchesLinkQuery` 与 `filterLinkCandidates` 负责收窄）。这些筛选是清单的视图，而不是关于这条关系的规则：被筛掉的卡片依然可以被关联，Host 仍然会重新检查这个动作。类型筛选打开时勾着任务与缺陷，不勾 Feature，于是清单先打开在叶子会被关联的那两种类型上；当链接指向的正是 Feature 时，操作者自己去勾上 Feature 类型。没有自己类型的卡片按它所在位置隐含的类型算：有父卡片的卡片是任务，没有父卡片的根卡片是 Feature。
+
 ## 备选方案
 
 **在叶子上保留子任务这一块，只把控件灰掉。** 否决：操作者要求把这一块从类型为 task 与 bug 的卡片上拿掉。一块灰着的区块仍然在说「这张卡片有一份子任务清单」，而这正是类型规则禁止的事。
@@ -42,11 +44,14 @@ Status: implemented
 - 卡片的运行会在那行「仅作上下文」之下看到关联卡片；操作者可以改写措辞，而令牌 `%RELATED_CARDS%` 承载这个列表。
 - 账本 schema 升到 v15（v14 只加了分支隔离记录，v15 只加了关联卡片列表）；更老的文档无损迁移。
 - 文案在 `zh`、`en`、`ru` 三种语言里各多了十一个 locale 键，启动指令的提示里也提到了新令牌。
+- 选择器带上一行按包含关系搜索的字符串、一个状态筛选和一个类型筛选；类型筛选打开时勾着任务与缺陷，不勾 Feature，于是文案在 `zh`、`en`、`ru` 三种语言里各多了四个键。
 
 ## 验证
 
 - `packages/dsh-tasks-flow/tests/related-cards.spec.ts` 钉住规则：坏掉的列表逐条修复，卡片不能与自己关联，关联不改变被关联卡片上的任何东西，不存在的卡片与指向看板外卡片的关联都被拒绝，而线路闸门只在有方向与目标时才接受这个动作。
-- `packages/dsh-tasks-flow/tests/related-cards-view.spec.tsx` 钉住表面：Task 卡片与 Bug 卡片带着关联区块而没有子任务区块，区块声明这条关联只承载信息，关联卡片带列名列出来，解除关联请求的正是那一对，而选择器提供其它任何一张卡片、跳过已经关联上的那张，并通过 controller 记录这次关联。
+- `packages/dsh-tasks-flow/tests/related-cards-view.spec.tsx` 钉住表面：Task 卡片与 Bug 卡片带着关联区块而没有子任务区块，区块声明这条关联只承载信息，关联卡片带列名列出来，解除关联请求的正是那一对，而选择器提供其它任何一张已勾选类型的卡片、跳过已经关联上的那张，并通过 controller 记录这次关联。
+- `packages/dsh-tasks-flow/tests/link-candidates.spec.ts` 钉住选择器自己那批筛选的规则：候选池排除卡片自己、归档的卡片与已经关联上的卡片，字符串在标题、描述与标签名里按包含关系命中，状态与类型筛选各自收窄清单，而类型筛选的默认不勾 Feature。
+- `packages/dsh-tasks-flow/tests/related-card-filters-view.spec.tsx` 钉住操作者看到的筛选：搜索行与两行筛选都在，Feature 在它的类型被勾上之前不进清单，搜索藏起不携带该词的卡片，关掉一个状态藏起那一列的卡片，而空结果说的是「没有符合筛选条件的卡片」。
 - `packages/dsh-tasks-flow/tests/host-ledger.spec.ts` 钉住权威方：关联存在持有它的那张卡片上，被关联的卡片保留自己的状态与自己在看板上的位置，指向不在场的卡片的关联被拒绝，而一份关联指向已消失卡片的文档保留卡片、丢掉关联。
 - `packages/dsh-tasks-flow/tests/launch-context.spec.ts` 钉住模型的表面：关联卡片被收进属于它们自己的列表，看板已不再持有的关联卡片不被提及，这一节说明这条关系只是上下文。
 - `packages/dsh-tasks-flow/tests/subtask-view.spec.tsx` 与 `tests/task-kind-view.spec.tsx` 钉住已经消失的那块表面：叶子卡片完全没有子任务区块。

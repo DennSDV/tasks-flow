@@ -1,0 +1,114 @@
+/**
+ * The candidate list of the related-card picker: which cards it may offer at
+ * all, and how the operator narrows that list down.
+ *
+ * The rules live here, framework-free (no cordis, no runtime imports), so they
+ * are unit-testable in isolation and the browser half and the Host half ask
+ * the same predicates.
+ *
+ * Two layers live here, and they answer different questions:
+ *
+ * - the POOL is the set of cards that may be linked at all: every card of the
+ *   board except the card itself, the archived ones and the ones already
+ *   linked. The relation is informational, so the pool is wide on purpose: two
+ *   cards that implement the same functionality may sit on opposite ends of
+ *   the board;
+ * - the FILTER is the operator's own narrowing of that pool: a text needle, a
+ *   set of statuses and a set of card kinds. It is a *view* choice, not a
+ *   rule: it hides cards from the list and it never decides whether a link may
+ *   be written — the Host re-checks that when the action arrives.
+ *
+ * The default of the kind filter is the one fact worth stating out loud: a
+ * FEATURE IS NOT TICKED BY DEFAULT. A feature owns a list of tasks and is
+ * usually the coarse container rather than the neighbour of the card that
+ * holds the link, so the picker opens on the kinds a leaf is linked to — a
+ * task and a bug — and the operator ticks the feature kind when a feature is
+ * exactly what the link points at.
+ */
+import { isRelated } from './related.ts'
+import { taskTypeOf } from './task-type.ts'
+import { COLUMNS, type TaskRecord, type TaskStatus, type TaskType } from './tasks.ts'
+
+/** Every status a card may sit in, in board order. */
+export const LINK_CANDIDATE_STATUSES: readonly TaskStatus[] = COLUMNS.map(column => column.status)
+
+/** Every card kind the picker can offer, in the order the kinds are taught. */
+export const LINK_CANDIDATE_TYPES: readonly TaskType[] = ['feature', 'task', 'bug']
+
+/**
+ * The kinds the picker shows when it opens: a task and a bug.
+ *
+ * A feature is deliberately left out: it is not ticked by default. The kind
+ * stays reachable — the operator ticks it — so nothing about the relation
+ * itself is narrowed by a kind.
+ */
+export const DEFAULT_LINK_CANDIDATE_TYPES: readonly TaskType[] = ['task', 'bug']
+
+/** The operator's narrowing of the candidate list. */
+export interface LinkCandidateFilter {
+  /** The text needle; an empty needle means no text filter at all. */
+  query: string
+  /** The statuses that are on; an empty set shows no card. */
+  statuses: readonly TaskStatus[]
+  /** The kinds that are on; an empty set shows no card. */
+  types: readonly TaskType[]
+}
+
+/**
+ * The cards that may be linked to the given card.
+ *
+ * The card itself, the archived cards and the cards the card already names
+ * are left out: the first one cannot be its own neighbour, the second one is
+ * gone from the board, and the third one is already linked.
+ *
+ * @param tasks - every card the board holds.
+ * @param card - the card the picked card becomes related to.
+ * @returns the linkable cards, in board order.
+ */
+export function linkCandidatePool(tasks: readonly TaskRecord[], card: TaskRecord): TaskRecord[] {
+  return tasks.filter(candidate =>
+    candidate.archivedAt === undefined
+    && candidate.id !== card.id
+    && !isRelated(card, candidate.id)
+  )
+}
+
+/**
+ * Whether a card matches the text needle.
+ *
+ * The needle is a plain occurrence: it is trimmed, lowercased and looked for
+ * in the title, the description and the label names of the card, so the
+ * operator can find a card by any word it carries.
+ *
+ * @param task - the card to read.
+ * @param query - the needle the operator typed.
+ * @returns whether the card carries the needle.
+ */
+export function matchesLinkQuery(task: TaskRecord, query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  if (needle === '') return true
+  const haystacks = [task.title, task.description, ...(task.tags ?? []).map(tag => tag.name)]
+  return haystacks.some(text => text.toLowerCase().includes(needle))
+}
+
+/**
+ * Narrow the candidate pool down to what the operator asked for.
+ *
+ * The three filters are independent and each of them narrows: a card is shown
+ * when it matches the needle (or the needle is empty), when its status is on
+ * and when its kind is on.
+ *
+ * @param pool - the cards that may be linked at all.
+ * @param filter - the operator's narrowing.
+ * @returns the cards the list shows, in board order.
+ */
+export function filterLinkCandidates(
+  pool: readonly TaskRecord[],
+  filter: LinkCandidateFilter,
+): TaskRecord[] {
+  return pool.filter(task =>
+    matchesLinkQuery(task, filter.query)
+    && filter.statuses.includes(task.status)
+    && filter.types.includes(taskTypeOf(task))
+  )
+}
