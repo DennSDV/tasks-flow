@@ -105,7 +105,7 @@ describe('the number on the board card', () => {
     const container = render(<TaskCard task={card} pending={false} onClick={() => {}} />)
     // Then the accessibility name and the tooltip lead with the number
     expect(container.querySelector('button[data-dsh-part="card-open"]')?.getAttribute('aria-label')).toContain('#12 Fix the parser')
-    expect(container.querySelector('article[data-dsh-part="card"]')?.title).toContain('#12 Fix the parser')
+    expect(container.querySelector('article[data-dsh-part="card"]')?.getAttribute('title')).toContain('#12 Fix the parser')
   })
   it('operator scanning a compact numbered card sees the number on the single title line', () => {
     // Given a numbered card in a compact column

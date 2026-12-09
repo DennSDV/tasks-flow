@@ -141,7 +141,7 @@ describe('the number of an imported card', () => {
     const ledger = new HostTaskLedger(root, () => NOW)
 
     // When a card that states a number is imported
-    ledger.applyRequest('import-a', { kind: 'import', sourceId: 'browser-a', tasks: [{ ...row({ id: 'a' }), number: 7 }] })
+    ledger.applyRequest('import-a', { kind: 'import', sourceId: 'browser-a', tasks: [{ ...row({ id: 'a' }), number: 7 } as unknown as TaskRecord] })
 
     // Then the imported number is what the card carries
     expect(ledger.state().tasks[0].number).toBe(7)
@@ -152,13 +152,13 @@ describe('the number of an imported card', () => {
     // Given a ledger holding a numbered card
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('import-a', { kind: 'import', sourceId: 'browser-a', tasks: [{ ...row({ id: 'a' }), number: 7 }] })
+    ledger.applyRequest('import-a', { kind: 'import', sourceId: 'browser-a', tasks: [{ ...row({ id: 'a' }), number: 7 } as unknown as TaskRecord] })
 
     // When a newer copy of the same card arrives stating another number
     ledger.applyRequest('import-b', {
       kind: 'import',
       sourceId: 'browser-b',
-      tasks: [{ ...row({ id: 'a', title: 'Newer title' }), number: 12, updatedAt: NOW + 1000 }],
+      tasks: [{ ...row({ id: 'a', title: 'Newer title' }), number: 12, updatedAt: NOW + 1000 } as unknown as TaskRecord],
     })
 
     // Then the newer content lands but the number the card already shows stays
@@ -175,7 +175,7 @@ describe('the number of an imported card', () => {
     ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature' } })
 
     // When a different card is imported with the same number
-    ledger.applyRequest('import-b', { kind: 'import', sourceId: 'browser-b', tasks: [{ ...row({ id: 'b' }), number: 1 }] })
+    ledger.applyRequest('import-b', { kind: 'import', sourceId: 'browser-b', tasks: [{ ...row({ id: 'b' }), number: 1 } as unknown as TaskRecord] })
 
     // Then the two cards of the project never share a number
     const numbers = ledger.state().tasks.map(task => task.number)
