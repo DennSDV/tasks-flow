@@ -10,7 +10,7 @@ import { prepareCardIsolation, settleCardIsolation } from './host/branch-isolati
 import { createGitRunner, type GitRunner } from './host/git-branch.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
-import type { BranchIsolationSetting, CardIsolation } from './core/branch-isolation.ts'
+import { DEFAULT_CARD_ISOLATION_MODE, type CardIsolation } from './core/branch-isolation.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
 import { projectSnapshotForWire } from './core/wire-projection.ts'
@@ -405,11 +405,12 @@ export class TasksFlowHostService {
   readonly extensions: TasksFlowExtensionRegistry
 
   /**
-   * Live reader of the branch-isolation setting: the mode and the branch an
-   * isolated card's branch is merged back into. Absent means the deployment
-   * configures no isolation, and every card runs in its workspace as before.
+   * Live reader of the branch an isolated card's branch is merged back into.
+   * Absent (or blank) means the repository's current branch at the moment the
+   * run starts. The MODE is no longer a deployment setting: every card asks
+   * for its own isolation through `TaskRecord.isolationMode`.
    */
-  private readonly branchIsolation: (() => BranchIsolationSetting) | undefined
+  private readonly branchIsolationBaseBranch: (() => string | undefined) | undefined
 
   /**
    * The git runner the isolation lifecycle uses. It is created once and lives
@@ -560,11 +561,11 @@ export class TasksFlowHostService {
      */
     extensionLogger?: TasksFlowExtensionLogger
     /**
-     * Live reader of the branch-isolation setting (a volatile config read).
-     * Absent means no isolation at all: every card then runs in the workspace
-     * it names, exactly as it did before the setting existed.
+     * Live reader of the branch an isolated card run merges back into (a
+     * volatile config read). Absent or blank means the repository's current
+     * branch at the moment the run starts.
      */
-    branchIsolation?: () => BranchIsolationSetting
+    branchIsolationBaseBranch?: () => string | undefined
   } = {}) {
     this.ledger = options.ledger ?? new HostTaskLedger(undefined, undefined, {
       sessionDefaultPermission: options.sessionDefaultPermission,
@@ -596,7 +597,7 @@ export class TasksFlowHostService {
     this.sessionSpend = options.sessionSpend
     this.spendRevision = options.spendRevision
     this.recoverSpend = options.recoverSpend
-    this.branchIsolation = options.branchIsolation
+    this.branchIsolationBaseBranch = options.branchIsolationBaseBranch
     this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
     this.modelCatalog = options.modelCatalog ?? (async () => undefined)
@@ -1185,21 +1186,21 @@ export class TasksFlowHostService {
   /**
    * Prepare the isolated checkout a card run works in.
    *
-   * The isolation is opt-in and best effort: a deployment that does not
-   * configure it, a card whose workspace is not a git repository, and a card
+   * The isolation is the card's own request and best effort: a card that does
+   * not ask for it, a card whose workspace is not a git repository, and a card
    * whose workspace the registry does not know all run exactly as they ran
    * before — in the card's own workspace.
    * @param task - the card being launched.
    * @returns the prepared isolation, or undefined when the run is not isolated.
    */
   private prepareIsolation(task: TaskRecord): CardIsolation | undefined {
-    const setting = this.branchIsolation?.()
-    if (setting === undefined || setting.mode !== 'worktree') return undefined
+    const mode = task.isolationMode ?? DEFAULT_CARD_ISOLATION_MODE
+    if (mode !== 'worktree') return undefined
     const workspaceId = this.executionWorkspaceId(task)
     if (workspaceId === undefined) return undefined
     const workspacePath = this.workspacePathFor(workspaceId)
     if (workspacePath === undefined) return undefined
-    const baseBranch = setting.baseBranch?.trim()
+    const baseBranch = this.branchIsolationBaseBranch?.()?.trim()
     const prepared = prepareCardIsolation(this.git, {
       cardId: task.id,
       title: task.title,

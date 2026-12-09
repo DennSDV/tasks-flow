@@ -8,7 +8,8 @@ import type { FreezeSnapshot } from './freeze-snapshot.ts'
 import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
-import type { CardIsolation } from './branch-isolation.ts'
+import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
+import { isCardIsolationMode } from './branch-isolation.ts'
 import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
@@ -980,6 +981,20 @@ export interface TaskRecord {
    * card that never ran in isolation behaves exactly as it did.
    */
   isolation?: CardIsolation
+  /**
+   * How this card asks for its next run to be isolated (schema v18).
+   *
+   * This is the card's REQUEST, not the record of what happened: the run that
+   * went through an isolated checkout is written to {@link TaskRecord.isolation}
+   * by the Host. `worktree` asks the Host to give the next run its own branch
+   * in its own checkout; `off` asks for the plain run in the card's own
+   * workspace.
+   *
+   * Absent (the field did not exist when the card was written, or the operator
+   * cleared it) means the default: the run happens in the card's own
+   * workspace, exactly as it did before the isolation existed.
+   */
+  isolationMode?: CardIsolationMode
 }
 
 /**
@@ -1058,6 +1073,13 @@ export interface NewTaskInput {
   applyCardDefaults?: boolean
   /** Reuse the previous execution's session for later runs (issue #1419). */
   reuseSession?: boolean
+  /**
+   * How the card asks for its run to be isolated: `worktree` gives the run its
+   * own branch in its own checkout, `off` keeps it in the card's own
+   * workspace. Absent means the default (no isolation), so a card created
+   * without the request runs exactly as it did before.
+   */
+  isolationMode?: CardIsolationMode
   /**
    * Optional scheduling rule requested at creation time (the new-task
    * dialog): an enable flag, the kind of plan (a recurring 5-field cron
@@ -1253,6 +1275,10 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     model: normalizeTargetId(input.model),
     reasoningEffort: normalizeTargetId(input.reasoningEffort),
     reuseSession: input.reuseSession === true ? true : undefined,
+    // The isolation request rides with the card: it says where the next run
+    // of this card is supposed to happen. A card that states none keeps the
+    // default (no isolation).
+    ...(isCardIsolationMode(input.isolationMode) ? { isolationMode: input.isolationMode } : {}),
     ...(input.freeze === undefined ? {} : { freeze: freezeOf(input.freeze, now) }),
     ...(input.handover === undefined ? {} : { handover: { ...input.handover, bundledAt: now } }),
     ...(tags === undefined ? {} : { tags }),

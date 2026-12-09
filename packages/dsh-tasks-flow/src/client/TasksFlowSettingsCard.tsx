@@ -201,27 +201,6 @@ function modelRouteField(field: string): FieldSpec {
 }
 
 /**
- * The branch-isolation mode field: the closed choice between running a card
- * in the card's own workspace and running every card in its own git branch
- * in an isolated checkout, because the Host schema (`branchIsolation`) is a
- * string enum. A draft outside that closed set blocks the save instead of
- * staging a mode the Host refuses.
- */
-function branchIsolationField(): FieldSpec {
-  return {
-    field: 'branchIsolation',
-    entry: 'pick',
-    format: value => value === 'off' || value === 'worktree' ? value : 'off',
-    parse: (text) => {
-      const trimmed = text.trim()
-      if (trimmed === '') return { kind: 'clear' }
-      if (trimmed === 'off' || trimmed === 'worktree') return { kind: 'set', value: trimmed }
-      return undefined
-    },
-  }
-}
-
-/**
  * The merge-back branch field: the branch an isolated card run merges back
  * into when it ends, as free text. A blank draft clears the entry, which
  * leaves the merge back on the repository's current branch.
@@ -291,12 +270,6 @@ export interface TasksFlowSettings {
    */
   cardLaunchInstruction?: string
   /**
-   * How a card run is isolated: `off` runs the card in its own workspace as
-   * before, `worktree` gives every card run its own git branch in an
-   * isolated checkout, merged back into the base branch when the run ends.
-   */
-  branchIsolation?: string
-  /**
    * The branch every isolated card run merges back into. Blank merges back
    * into the repository's current branch.
    */
@@ -364,8 +337,6 @@ export interface TasksFlowSettingsCardState extends CardShell {
   workReportInstruction: CardFieldState
   /** The launch-context instruction every card-pressed run ends with. */
   cardLaunchInstruction: CardFieldState
-  /** The branch-isolation mode field. */
-  branchIsolation: CardFieldState
   /** The merge-back branch field. */
   branchIsolationBaseBranch: CardFieldState
   /** The run-result summary length limit field. */
@@ -457,9 +428,8 @@ export class TasksFlowSettingsCardController {
       // the operator's own wording, or the board's when the document carries
       // none.
       cardLaunchInstructionField(),
-      // The branch isolation: the mode every card run is isolated in, and
-      // the branch its result merges back into.
-      branchIsolationField(),
+      // The branch isolation: the branch an isolated card run's result
+      // merges back into. The MODE is a card setting, not a deployment one.
       branchIsolationBaseBranchField(),
       // The text-length limits: how long each text the board stores may be.
       // The values themselves carry the two special readings (a negative
@@ -492,7 +462,6 @@ export class TasksFlowSettingsCardController {
       cardDefaultReasoningEffort: this.form.field('cardDefaultReasoningEffort'),
       workReportInstruction: this.form.field('workReportInstruction'),
       cardLaunchInstruction: this.form.field('cardLaunchInstruction'),
-      branchIsolation: this.form.field('branchIsolation'),
       branchIsolationBaseBranch: this.form.field('branchIsolationBaseBranch'),
       runResultSummaryMaxLength: this.form.field('runResultSummaryMaxLength'),
       runResultStepMaxLength: this.form.field('runResultStepMaxLength'),

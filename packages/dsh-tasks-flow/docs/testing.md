@@ -187,7 +187,7 @@ describe('the board under test', () => {
 
 | Вызов | Что делает |
 |---|---|
-| `board(options)` | Поднимает доску в новой песочнице. Опции: `label`, `clock`, `presets`, `workspaces`, `sessionDefaultPermission`, `maxSubtaskDepth`, `cardDefaults`, `reportTool`, `branchIsolation`. |
+| `board(options)` | Поднимает доску в новой песочнице. Опции: `label`, `clock`, `presets`, `workspaces`, `sessionDefaultPermission`, `maxSubtaskDepth`, `cardDefaults`, `reportTool`, `branchIsolationBaseBranch`. |
 | `instance.createCard(input)` | Создаёт карточку (id минтится сам) и возвращает её как доска её сохранила. |
 | `instance.apply(action)` | Выполняет одно действие доски (`run`, `move`, `archive`, `report-result`, …) и возвращает снимок. |
 | `instance.settle()` | Даёт цепочке запуска завершиться (микротаски; таймер не нужен). |

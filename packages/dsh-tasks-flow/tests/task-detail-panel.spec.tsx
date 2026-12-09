@@ -470,10 +470,10 @@ describe('folded execution column', () => {
     expect(header.getAttribute('aria-expanded')).toBe('true')
     expect(document.getElementById(header.getAttribute('aria-controls') ?? '')?.id).toBe(header.getAttribute('aria-controls'))
     // The column carries the report request and the two workflow gates on the
-    // surface and the session-reuse switch inside this fold; the retired
-    // team-run option is not one of them.
+    // surface, the session-reuse switch and the isolation request inside this
+    // fold; the retired team-run option is not one of them.
     const boxes = [...rightColumn(container).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    expect(boxes).toHaveLength(4)
+    expect(boxes).toHaveLength(5)
     const foldBody = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
     const reuse = foldBody.querySelector<HTMLInputElement>('input[type="checkbox"]')
     expect(reuse?.closest('label')?.textContent).toContain(t('exec.reuseSession'))
@@ -482,6 +482,39 @@ describe('folded execution column', () => {
     // And toggling one writes through the controller exactly as before
     act(() => { reuse?.click() })
     expect(board.updateTask).toHaveBeenCalledWith('card-1', { reuseSession: true })
+  })
+
+  it('user opening the run-mode fold finds the isolation request and it saves immediately', () => {
+    // Given a card that asks for no isolation
+    const { container, controller: board } = renderDetail(card())
+
+    // When the reader opens the run-mode region
+    const header = openFormSection(container, t('detail.settings.run'))
+    const foldBody = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
+
+    // Then the isolation switch is there, unchecked, and it says what it does
+    const boxes = [...foldBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    const isolation = boxes.find(box => box.closest('label')?.textContent?.includes(t('detail.isolation')))
+    expect(isolation?.checked).toBe(false)
+    expect(container.textContent).toContain(t('detail.isolationHintShort'))
+
+    // And switching it on writes through the controller right away
+    act(() => { isolation?.click() })
+    expect(board.updateTask).toHaveBeenCalledWith('card-1', { isolationMode: 'worktree' })
+  })
+
+  it('user reading a card that asks for an isolated run sees the switch on', () => {
+    // Given a card that asks for an isolated run
+    const { container } = renderDetail(card({ isolationMode: 'worktree' }))
+
+    // When the reader opens the run-mode region
+    const header = openFormSection(container, t('detail.settings.run'))
+    const foldBody = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
+
+    // Then the isolation switch is on
+    const boxes = [...foldBody.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
+    const isolation = boxes.find(box => box.closest('label')?.textContent?.includes(t('detail.isolation')))
+    expect(isolation?.checked).toBe(true)
   })
 
   it('user reading the closed schedule fold sees whether it is armed and what it will do', () => {

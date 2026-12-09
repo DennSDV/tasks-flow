@@ -125,21 +125,20 @@ async function flushLaunchChain(): Promise<void> {
 
 describe('a card that runs in an isolated branch', () => {
   it('operator sees the run work in its own checkout and be merged back when it ends', async () => {
-    // Given a board whose configuration isolates card runs, and a project
+    // Given a card that asks for an isolated run, and a project
     const sandbox = createRepository()
     const { gateway, prompts, creates } = boardGateway()
     const ledger = new HostTaskLedger(join(sandbox.root, 'ledger'), () => NOW)
     ledger.applyRequest('seed', {
       kind: 'create',
       id: 'card-1',
-      input: { title: 'Add the widget', description: '', prompt: 'do the work', workspaceId: 'workspace-1' },
+      input: { title: 'Add the widget', description: '', prompt: 'do the work', workspaceId: 'workspace-1', isolationMode: 'worktree' },
     })
     const service = new TasksFlowHostService(gateway, {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),
       now: () => NOW,
       workspaceRegistry: workspaceOn(sandbox.repo),
-      branchIsolation: () => ({ mode: 'worktree' }),
     })
 
     // When the person presses run on the card
@@ -179,7 +178,7 @@ describe('a card that runs in an isolated branch', () => {
   }, GIT_TEST_TIMEOUT_MS)
 
   it('operator sees a board that isolates nothing run in the workspace as before', async () => {
-    // Given a board whose configuration keeps the isolation off
+    // Given a card that asks for no isolation
     const sandbox = createRepository()
     const { gateway, prompts, creates } = boardGateway()
     const ledger = new HostTaskLedger(join(sandbox.root, 'ledger'), () => NOW)
@@ -193,7 +192,6 @@ describe('a card that runs in an isolated branch', () => {
       power: new PowerInhibitor({ platform: 'linux' }),
       now: () => NOW,
       workspaceRegistry: workspaceOn(sandbox.repo),
-      branchIsolation: () => ({ mode: 'off' }),
     })
 
     // When the person presses run on the card
@@ -202,6 +200,36 @@ describe('a card that runs in an isolated branch', () => {
 
     // Then the session was created in the workspace and the prompt says
     // nothing about an isolated checkout
+    expect(creates[0].workspaceId).toBe('workspace-1')
+    expect(creates[0].cwd).toBeUndefined()
+    expect(prompts[0].text).not.toContain('isolated checkout')
+    expect(ledger.getTask('card-1')?.isolation).toBeUndefined()
+    service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a card that asks for the plain run stay in the workspace even in a repository', async () => {
+    // Given a card that asks for no isolation at all
+    const sandbox = createRepository()
+    const { gateway, prompts, creates } = boardGateway()
+    const ledger = new HostTaskLedger(join(sandbox.root, 'ledger'), () => NOW)
+    ledger.applyRequest('seed', {
+      kind: 'create',
+      id: 'card-1',
+      input: { title: 'Add the widget', description: '', prompt: 'do the work', workspaceId: 'workspace-1', isolationMode: 'off' },
+    })
+    const service = new TasksFlowHostService(gateway, {
+      ledger,
+      power: new PowerInhibitor({ platform: 'linux' }),
+      now: () => NOW,
+      workspaceRegistry: workspaceOn(sandbox.repo),
+    })
+
+    // When the person presses run on the card
+    service.apply('run', { kind: 'run', taskId: 'card-1' })
+    await flushLaunchChain()
+
+    // Then the session was created in the workspace and the card records no
+    // isolated checkout
     expect(creates[0].workspaceId).toBe('workspace-1')
     expect(creates[0].cwd).toBeUndefined()
     expect(prompts[0].text).not.toContain('isolated checkout')
@@ -219,14 +247,13 @@ describe('a card that runs in an isolated branch', () => {
     ledger.applyRequest('seed', {
       kind: 'create',
       id: 'card-1',
-      input: { title: 'Add the widget', description: '', prompt: 'do the work', workspaceId: 'workspace-1' },
+      input: { title: 'Add the widget', description: '', prompt: 'do the work', workspaceId: 'workspace-1', isolationMode: 'worktree' },
     })
     const service = new TasksFlowHostService(gateway, {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),
       now: () => NOW,
       workspaceRegistry: workspaceOn(plain),
-      branchIsolation: () => ({ mode: 'worktree' }),
     })
 
     // When the person presses run on the card

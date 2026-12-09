@@ -10,12 +10,15 @@ import { TASKS_FLOW_MESSAGE_MAX_LENGTH, isTasksFlowExtensionPayload, normalizeTa
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
 import { isCardNumber } from './core/card-number.ts'
+import { isCardIsolationMode } from './core/branch-isolation.ts'
 import type { FeatureSpendReport } from './core/feature-spend.ts'
 
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 17 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 18 as const
+/** Ledger documents written before v18 (the card's own isolation request). */
+export const TASKS_FLOW_PRE_ISOLATION_MODE_SCHEMA_VERSION = 17 as const
 /** Ledger documents written before v17 (the card's triage priority). */
 export const TASKS_FLOW_PRE_PRIORITY_SCHEMA_VERSION = 16 as const
 /** Ledger documents written before v16 (the immutable card number). */
@@ -62,14 +65,16 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * request, v12 only added the card's test and review gates, v13 only added
  * the card's kind, v14 only added the card's branch isolation record, v15
  * only added the card's informational related-card links, v16 only added
- * the card's immutable number, and v17 only added the card's triage priority,
- * so the migration is the normalization pass
+ * the card's immutable number, v17 only added the card's triage priority, and
+ * v18 only added the card's own isolation request, so the migration is the
+ * normalization pass
  * that re-validates each row, stamps the kind its position implies and
  * numbers the cards written before numbers existed (a card written before the
  * priority simply has none, so nothing is back-filled for it); a document from
  * any listed generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_ISOLATION_MODE_SCHEMA_VERSION,
   TASKS_FLOW_PRE_PRIORITY_SCHEMA_VERSION,
   TASKS_FLOW_PRE_CARD_NUMBER_SCHEMA_VERSION,
   TASKS_FLOW_PRE_RELATED_LINKS_SCHEMA_VERSION,
@@ -442,6 +447,9 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   // The triage priority rides the import like the other card settings: a name
   // this build does not know is refused here rather than repaired on the way in.
   if (value.priority !== undefined && !isTaskPriority(value.priority)) return false
+  // The isolation request rides the import like the other card settings: a name
+  // this build does not know is refused here rather than repaired on the way in.
+  if (value.isolationMode !== undefined && !isCardIsolationMode(value.isolationMode)) return false
   // The record of the labels a card inherited is a list of names; a malformed
   // list is refused rather than half-read.
   if (value.inheritedTags !== undefined
@@ -527,6 +535,10 @@ function importedTask(value: unknown): TaskRecord | undefined {
     // The triage priority is card content of the setting kind: it rides the
     // import so a backup keeps how the operator ranked the card.
     ...(task.priority === undefined ? {} : { priority: task.priority }),
+    // The isolation request is a card setting: it says where the next run of
+    // this card is supposed to happen, so it rides the import like the other
+    // card settings do.
+    ...(task.isolationMode === undefined ? {} : { isolationMode: task.isolationMode }),
     ...(task.archivedAt === undefined ? {} : { archivedAt: task.archivedAt }),
     ...(task.freeze === undefined ? {} : { freeze: task.freeze }),
     ...(task.handover === undefined ? {} : { handover: task.handover }),
@@ -588,7 +600,7 @@ function handoverPayload(value: unknown): TaskHandoverInput | undefined {
 
 function createInput(value: unknown): value is NewTaskInput {
   const input = record(value)
-  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments'])) return false
+  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode'])) return false
   if (input.parentId !== undefined && (typeof input.parentId !== 'string' || input.parentId.trim() === '')) return false
   if (typeof input.title !== 'string' || typeof input.description !== 'string' || typeof input.prompt !== 'string') return false
   // The expected result is free text like the prompt: the gate keeps a
@@ -606,6 +618,9 @@ function createInput(value: unknown): value is NewTaskInput {
   if (!optionalString(input.workspaceId) || !optionalString(input.mode) || !optionalString(input.model) || !optionalString(input.reasoningEffort)) return false
   if (input.applyCardDefaults !== undefined && typeof input.applyCardDefaults !== 'boolean') return false
   if (input.reuseSession !== undefined && typeof input.reuseSession !== 'boolean') return false
+  // The isolation request is a closed pair of names this build knows: a name
+  // from a future version is refused here rather than stored and guessed at.
+  if (input.isolationMode !== undefined && !isCardIsolationMode(input.isolationMode)) return false
   if (input.permission !== undefined && !isTaskPermission(input.permission)) return false
   if (input.tags !== undefined && !isTaskTagList(input.tags)) return false
   // The inheritance mode is a closed set of three; an unknown name is refused
@@ -635,7 +650,7 @@ function createInput(value: unknown): value is NewTaskInput {
 
 function updatePatch(value: unknown): boolean {
   const patch = record(value)
-  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'needReview', 'needReviewMode', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority'])) return false
+  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'needReview', 'needReviewMode', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority', 'isolationMode'])) return false
   // The report request is a plain boolean: only a real boolean is accepted.
   if (patch.reportResults !== undefined && typeof patch.reportResults !== 'boolean') return false
   // The priority is a closed name this build knows; null clears it back to
@@ -648,6 +663,10 @@ function updatePatch(value: unknown): boolean {
   if (patch.needReview !== undefined && typeof patch.needReview !== 'boolean') return false
   if (patch.needTestMode !== undefined && !isGateMode(patch.needTestMode)) return false
   if (patch.needReviewMode !== undefined && !isGateMode(patch.needReviewMode)) return false
+  // The isolation request rides the wire like the other card settings: a
+  // present value must be one of the two modes this build knows, and null
+  // clears the request back to the default.
+  if (patch.isolationMode !== undefined && patch.isolationMode !== null && !isCardIsolationMode(patch.isolationMode)) return false
   // null (or false) clears the reuse opt-in; only a real boolean is accepted.
   if (patch.reuseSession !== undefined && patch.reuseSession !== null && typeof patch.reuseSession !== 'boolean') return false
   for (const key of ['title', 'description', 'prompt', 'expectedResult', 'workspaceId', 'mode', 'model', 'reasoningEffort'] as const) {

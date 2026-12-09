@@ -86,7 +86,6 @@ export function cardState(runLaunchWidth = ''): TasksFlowSettingsCardState {
     cardDefaultReasoningEffort: field,
     workReportInstruction: field,
     cardLaunchInstruction: field,
-    branchIsolation: { ...field, text: 'off' },
     branchIsolationBaseBranch: field,
     runResultSummaryMaxLength: field,
     runResultStepMaxLength: field,

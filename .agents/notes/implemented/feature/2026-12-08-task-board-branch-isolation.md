@@ -15,7 +15,9 @@ The operator asked for:
 
 ## Decision
 
-**One setting, two modes, off by default.** The configuration key `branchIsolation` (`src/core/branch-isolation.ts`) is `off | worktree`, default `off`, and it is volatile: an edit reaches the runs that start after it without remounting the row. The companion key `branchIsolationBaseBranch` names the branch an isolated card's branch is merged back into; blank means the repository's current branch at the moment the run starts. A board nobody configured keeps every card in the workspace it names, exactly as before.
+**One card setting, two modes, off by default.** The mode is a field of the card itself: `TaskRecord.isolationMode` (`src/core/branch-isolation.ts`) is `off | worktree`, and an absent field means the default (`off`). The operator switches it with a checkbox in the card panel's Run Mode fold, and the protocol accepts it both when a card is created and in an update patch (`null` clears the request). The deployment-wide key `branchIsolation` is gone; the companion key `branchIsolationBaseBranch` stays and names the branch an isolated card's branch is merged back into; blank means the repository's current branch at the moment the run starts. A card that asks for nothing keeps running in the workspace it names, exactly as before.
+
+**The request is not card content.** `isolationMode` says where the NEXT run of the card happens, not what that run is asked to do, so it is a card setting like `needTest` / `needReview`: it stays editable while a run is open and is not part of `TASK_FROZEN_FIELDS`. It is also not the isolation record: `TaskRecord.isolation` is the OUTCOME of a run (branch, checkout, merge outcome), written by the Host.
 
 **The isolation is real git, driven by the host.** `src/host/git-branch.ts` is the plumbing layer (`git worktree add`, `git worktree remove`, `git merge`, `git rev-parse`, `git diff --diff-filter=U`), and `src/host/branch-isolation.ts` is the lifecycle: `prepareCardIsolation` opens the branch and the checkout, `settleCardIsolation` closes them and merges the branch back. The host half owns this work because only the host knows the card's workspace path and can create the session that works in it.
 
@@ -27,9 +29,9 @@ The operator asked for:
 
 **The card's branch is derived from the card.** `branchNameFor` gives every card a branch of its own (`tasks-flow/<slug>-<cardId>`), so two cards of one project never share a branch. A card that runs again starts from the state its base branch is in: if the card's earlier branch was already merged back, it is reset onto the base commit; otherwise the existing branch is continued.
 
-**The isolation is opt-in and best effort.** A workspace that is not a git repository, a workspace the deployment's registry does not know the path of, and a board that isolates nothing all run exactly as they ran before — the card runs in its own workspace, and the reason is written to the Host log.
+**The isolation is opt-in and best effort.** A card that asks for no isolation, a workspace that is not a git repository, and a workspace the deployment's registry does not know the path of all run exactly as they ran before — the card runs in its own workspace, and the reason is written to the Host log.
 
-**The card records what happened.** `TaskRecord.isolation` (`src/core/branch-isolation.ts`, normalized by `normalizeCardIsolation` in `src/core/store.ts`) carries the branch, the checkout path, the repository root, the base branch, the base commit and the merge outcome. The ledger schema therefore moves to **v14** (v13 added card kinds), and every older generation still migrates losslessly.
+**The card records what happened.** `TaskRecord.isolation` (`src/core/branch-isolation.ts`, normalized by `normalizeCardIsolation` in `src/core/store.ts`) carries the branch, the checkout path, the repository root, the base branch, the base commit and the merge outcome. The ledger schema therefore moves to **v14** (v13 added card kinds) for that record, and to **v18** for the card's own request (`isolationMode`, added with no back-fill: a card that never asked stays a card that never asks), and every older generation still migrates losslessly.
 
 ## Alternatives considered
 
@@ -43,16 +45,16 @@ The operator asked for:
 
 **Force the merge through a conflict.** Rejected: a forced merge would silently discard one of the two changes. The board reports the conflicting paths, keeps the branch, and leaves the base branch untouched.
 
-**Make isolation the default.** Rejected: it changes the working tree every card run happens in, and a deployment that did not ask for it must not get it. The default is `off`, and turning it on is one setting.
+**Make isolation the default.** Rejected: it changes the working tree every card run happens in, and a deployment that did not ask for it must not get it. The default is `off`, and turning it on is one switch on the card.
 
 **Track the isolation only in the Host's memory.** Rejected: the board's own ledger is what survives a restart and what the browser reads. The isolation record is part of the card.
 
 ## Consequences
 
-- A board with `branchIsolation: worktree` develops every card in a branch and a checkout of its own, and merges the branch back when the run ends.
+- A card that asks for `worktree` is developed in a branch and a checkout of its own, and its branch is merged back when the run ends.
 - Several cards of one project run at the same time without touching each other's files.
 - The card carries its branch, its checkout and the outcome of its merge; the operator sees a conflict with the paths that collided instead of a silent overwrite.
-- The ledger schema is v14 and v13 documents migrate losslessly.
+- The ledger schema is v18; v13 documents migrate losslessly, and the card's own request is added without a back-fill.
 - The copy grew by eleven locale keys in each of `zh`, `en` and `ru`.
 - The host half changed, so a deployment must restart its DSH service before the setting takes effect.
 

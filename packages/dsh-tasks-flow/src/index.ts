@@ -42,7 +42,6 @@ import { TASKS_FLOW_PACKAGE } from './core/package-name.ts'
 import type { TasksFlowAction } from './protocol.ts'
 import { mountOnce } from './mount-once.ts'
 import { normalizeCatalog, type ModelCatalogView } from './core/model-catalog.ts'
-import { BRANCH_ISOLATION_MODES, type BranchIsolationMode, type BranchIsolationSetting } from './core/branch-isolation.ts'
 import {
   DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH,
   DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
@@ -253,18 +252,11 @@ export interface Config {
    */
   executionSummaryMaxLength?: Volatile<number>
   /**
-   * How card runs are isolated (volatile, default `off`).
-   *
-   * `off` keeps every card in the workspace it names. `worktree` gives every
-   * card run its own git branch in its own checkout inside the project, and
-   * the board merges that branch back into the base branch when the run ends.
-   * Volatile, so an edit binds the runs that start after it without remounting
-   * the row.
-   */
-  branchIsolation?: Volatile<BranchIsolationMode>
-  /**
    * The branch an isolated card's branch is merged back into (volatile, default
    * blank = the repository's current branch when the run starts).
+   *
+   * The isolation MODE is a card setting (`TaskRecord.isolationMode`), not a
+   * deployment setting: every card asks for its own isolation.
    */
   branchIsolationBaseBranch?: Volatile<string>
 }
@@ -326,8 +318,6 @@ export interface ConfigInput {
   runResultPromptMaxLength?: number
   /** Longest closing summary one execution may carry; -1 = no limit, 0 = not stored. */
   executionSummaryMaxLength?: number
-  /** How card runs are isolated: `off` or `worktree`. */
-  branchIsolation?: BranchIsolationMode
   /** Branch an isolated card's branch is merged back into; blank = the repository's current branch. */
   branchIsolationBaseBranch?: string
 }
@@ -356,7 +346,6 @@ export const Config: z<ConfigInput, Config> = z.object({
   runResultCommitMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH).volatile(),
   runResultPromptMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH).volatile(),
   executionSummaryMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH).volatile(),
-  branchIsolation: z.union([...BRANCH_ISOLATION_MODES]).default('off').volatile(),
   branchIsolationBaseBranch: z.string().default('').volatile(),
 })
 
@@ -752,15 +741,18 @@ function applyImpl(ctx: Context, config?: Config): void {
     executionSummaryMaxLength: readConfigField(config?.executionSummaryMaxLength, DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH),
   })
   /**
-   * The branch-isolation setting in use, read live: the settings card edits it
-   * in place, and an edit must reach the runs that start after it without a
-   * remount. `off` is the default, so a board nobody configured keeps running
-   * every card in the workspace it names.
+   * The branch an isolated card's branch is merged back into, read live: the
+   * settings card edits it in place, and an edit must reach the runs that
+   * start after it without a remount. Blank means the repository's current
+   * branch at the moment the run starts.
+   *
+   * The isolation MODE is not a deployment setting: every card asks for its
+   * own isolation through `TaskRecord.isolationMode`.
    */
-  const branchIsolation = (): BranchIsolationSetting => ({
-    mode: readConfigField<BranchIsolationMode>(config?.branchIsolation, 'off'),
-    baseBranch: readConfigField(config?.branchIsolationBaseBranch, '').trim() || undefined,
-  })
+  const branchIsolationBaseBranch = (): string | undefined => {
+    const branch = readConfigField(config?.branchIsolationBaseBranch, '').trim()
+    return branch === '' ? undefined : branch
+  }
 
   // The catalog reader needs the service, and the service needs the reader;
   // the reader only runs after start(), so a late holder is enough.
@@ -878,7 +870,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     workReportInstruction,
     cardLaunchInstruction,
     textLimits,
-    branchIsolation,
+    branchIsolationBaseBranch,
     timers: resolveHostTimers(ctx),
     commandDispatcher: {
       async execute(sessionId, line, signal) {

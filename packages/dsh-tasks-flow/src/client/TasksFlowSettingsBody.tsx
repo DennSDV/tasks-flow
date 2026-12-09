@@ -315,11 +315,10 @@ export function TasksFlowSettingsBody({
         />
       </PluginSettingsCard>
 
-      {/* Git branch isolation: where a card run does its work. With the mode
-          off a card runs in the card's own workspace, exactly as before; with
-          it on every card run gets its own git branch in an isolated
-          checkout, and the run's result is merged back into the base branch
-          when the run ends. */}
+      {/* Git branch isolation: where an isolated card run does its work. The
+          mode itself is a card setting (the card panel's Run Mode fold), so
+          this section only names the branch an isolated run merges back
+          into. */}
       <PluginSettingsCard
         t={t}
         density="nested"
@@ -332,21 +331,6 @@ export function TasksFlowSettingsBody({
         onSave={actions.save}
         onDiscard={actions.discard}
       >
-        <ChoiceField
-          id="settings-tasks-flow-branch-isolation"
-          label={t('settings.branchIsolation')}
-          hint={t('settings.branchIsolationHintBrief')}
-          hintTitle={t('settings.branchIsolationHint')}
-          inheritLabel={t('settings.inherit')}
-          choices={[
-            { value: 'off', label: t('settings.branchIsolationModeOff') },
-            { value: 'worktree', label: t('settings.branchIsolationModeWorktree') },
-          ]}
-          {...fieldProps}
-          {...state.branchIsolation}
-          onEdit={(text) => { actions.edit('branchIsolation', text) }}
-          onReset={() => { actions.resetField('branchIsolation') }}
-        />
         <ValueField
           id="settings-tasks-flow-branch-isolation-base-branch"
           label={t('settings.branchIsolationBaseBranch')}

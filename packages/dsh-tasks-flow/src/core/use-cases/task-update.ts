@@ -9,6 +9,7 @@
  * stale UI can never persist a value the execution service rejects.
  */
 import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTaskPriority, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskPriority, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
+import { isCardIsolationMode, type CardIsolationMode } from '../branch-isolation.ts'
 import { freeCardNumber, numberScopeOf } from '../card-number.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
@@ -48,6 +49,16 @@ export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' |
    * labels. An explicit null clears it back to "not ranked".
    */
   priority?: TaskPriority | null
+  /**
+   * Replaces the card's isolation request (schema v18): how the next run of
+   * this card is supposed to be isolated. An explicit null clears the request
+   * back to the default (no isolation).
+   *
+   * The request is a card setting, not card content: it says where the NEXT
+   * run happens, not what the run is asked to do, so it stays editable while a
+   * run is open, like the workflow gates.
+   */
+  isolationMode?: CardIsolationMode | null
   /**
    * Replaces the card's attachments (issue #1979).
    *
@@ -153,7 +164,7 @@ export function applyUpdateTask(
 ): readonly TaskRecord[] {
   let patched = tasks.map(task => {
     if (task.id !== id) return task
-    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, priority: priorityPatch, prompt: promptPatch, ...rest } = patch
+    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, priority: priorityPatch, isolationMode: isolationModePatch, prompt: promptPatch, ...rest } = patch
     const workspaceId = 'workspaceId' in patch ? normalizeTargetId(patch.workspaceId) : undefined
     const mode = 'mode' in patch ? normalizeTargetId(patch.mode) : undefined
     const permission = 'permission' in patch ? normalizePermission(task.permission, patch.permission) : undefined
@@ -241,6 +252,14 @@ export function applyUpdateTask(
     if ('priority' in patch) {
       if (priorityPatch == null) next.priority = undefined
       else if (isTaskPriority(priorityPatch)) next.priority = priorityPatch
+    }
+    // The isolation request follows the same convention: an explicit null (or
+    // an absent value) clears the request back to the default, while a mode
+    // this build does not know leaves the current one alone, so a stale
+    // caller can never change where the next run happens.
+    if ('isolationMode' in patch) {
+      if (isolationModePatch == null) next.isolationMode = undefined
+      else if (isCardIsolationMode(isolationModePatch)) next.isolationMode = isolationModePatch
     }
     // Attachments follow the same convention: a present array replaces the
     // whole set (after repair), an explicit null clears it.

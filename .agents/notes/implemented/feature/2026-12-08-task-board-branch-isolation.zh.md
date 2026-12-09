@@ -15,7 +15,9 @@ Status: implemented
 
 ## 决策
 
-**一项设置，两个模式，默认关闭。** 配置键 `branchIsolation`（`src/core/branch-isolation.ts`）取 `off | worktree`，默认 `off`，且是 volatile 的：改动到达此后开始的运行，不必重挂载配置行。配套键 `branchIsolationBaseBranch` 指明隔离分支被合并回哪条分支；留空表示运行开始时仓库的当前分支。没有人配置过的看板仍然让每张卡片在它所指定的工作区里运行，与从前逐字节相同。
+**一项卡片设置，两个模式，默认关闭。** 模式是卡片自身的字段：`TaskRecord.isolationMode`（`src/core/branch-isolation.ts`）取 `off | worktree`，字段缺省即默认值（`off`）。操作者在卡片面板的「运行方式」折叠里用复选框切换它；协议在创建卡片与补丁两处都接受它（`null` 撤销请求）。部署级键 `branchIsolation` 已经不在了；配套键 `branchIsolationBaseBranch` 留着，指明隔离分支被合并回哪条分支；留空表示运行开始时仓库的当前分支。没有提出请求的卡片仍然在它所指定的工作区里运行，与从前逐字节相同。
+
+**请求不是卡片内容。** `isolationMode` 说的是这张卡的**下一次**运行在哪里干活，而不是那一次运行被要求做什么，因此它是与 `needTest` / `needReview` 同类的卡片设置：运行开着时依然可改，也不属于 `TASK_FROZEN_FIELDS`。它也不是隔离记录：`TaskRecord.isolation` 是某一次运行的**结果**（分支、检出目录、合并结果），由 Host 写入。
 
 **隔离是真的 git，由 host 驱动。** `src/host/git-branch.ts` 是管道层（`git worktree add`、`git worktree remove`、`git merge`、`git rev-parse`、`git diff --diff-filter=U`），`src/host/branch-isolation.ts` 是生命周期：`prepareCardIsolation` 开出分支与检出目录，`settleCardIsolation` 收掉它们并把分支合并回来。这件事归 host 半区，因为只有 host 知道卡片的工作区路径，也只有 host 能创建在那份目录里干活的会话。
 
@@ -27,9 +29,9 @@ Status: implemented
 
 **卡片分支由卡片推导。** `branchNameFor` 给每张卡片一条自己的分支（`tasks-flow/<slug>-<cardId>`），因此同一个项目的两张卡片从不共用分支。一张卡片再次运行时，它从基准分支此刻的状态出发：若该卡片早先的分支已被合并回来，就把它重置到基准提交上；否则继续既有分支。
 
-**隔离是可选且尽力而为的。** 工作区不是 git 仓库、部署的注册表不知道它的路径、看板根本没有配置隔离——这三种情形下卡片照旧在它自己的工作区里运行，原因写进 Host 日志。
+**隔离是可选且尽力而为的。** 卡片没有请求隔离、工作区不是 git 仓库、部署的注册表不知道它的路径——这三种情形下卡片照旧在它自己的工作区里运行，原因写进 Host 日志。
 
-**卡片记下发生了什么。** `TaskRecord.isolation`（`src/core/branch-isolation.ts`，由 `src/core/store.ts` 的 `normalizeCardIsolation` 归一化）带着分支、检出目录路径、仓库根、基准分支、基准提交与合并结果。账本 schema 因此升到 **v14**（v13 加的是卡片类型），更旧的每一代依旧无损迁移。
+**卡片记下发生了什么。** `TaskRecord.isolation`（`src/core/branch-isolation.ts`，由 `src/core/store.ts` 的 `normalizeCardIsolation` 归一化）带着分支、检出目录路径、仓库根、基准分支、基准提交与合并结果。账本 schema 因此为这条记录升到 **v14**（v13 加的是卡片类型），并为卡片自己的请求升到 **v18**（`isolationMode`，不回填：从未提出请求的卡片仍然是从未提出请求的卡片），更旧的每一代依旧无损迁移。
 
 ## 备选方案
 
@@ -43,16 +45,16 @@ Status: implemented
 
 **冲突时强推合并。** 否决：强推会静默丢掉两处改动中的一处。看板报出冲突路径、保留分支、让基准分支保持原样。
 
-**把隔离做成默认。** 否决：它会改变每一次卡片运行所在的工作树，而没有提出要求的部署不该得到它。默认是 `off`，开启只差一项设置。
+**把隔离做成默认。** 否决：它会改变每一次卡片运行所在的工作树，而没有提出要求的部署不该得到它。默认是 `off`，开启只差卡片上的一个开关。
 
 **只在 Host 内存里记隔离。** 否决：看板自己的账本才是熬过重启的东西，也是浏览器读的东西。隔离记录是卡片的一部分。
 
 ## 后果
 
-- 配了 `branchIsolation: worktree` 的看板在每张卡片自己的分支与检出目录里开发，并在运行结束时把分支合并回来。
+- 申请 `worktree` 的卡片在它自己的分支与检出目录里开发，并在运行结束时把分支合并回来。
 - 同一个项目的若干卡片可以同时开工，互不触碰对方的文件。
 - 卡片带着自己的分支、检出目录与合并结果；操作者看到的是冲突路径，而不是一次静默的覆盖。
-- 账本 schema 是 v14，v13 文档无损迁移。
+- 账本 schema 是 v18，v13 文档无损迁移，卡片自己的请求不回填。
 - 文案在 `zh`、`en`、`ru` 里各多了十一个键。
 - host 半区变了，因此部署必须重启自己的 DSH 服务，设置才会生效。
 

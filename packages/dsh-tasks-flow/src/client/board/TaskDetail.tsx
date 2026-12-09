@@ -270,6 +270,20 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
           <span>{t('exec.reuseSession')}</span>
         </label>
         <p className={css.detailMeta}>{t('exec.reuseSessionHint.short')}</p>
+        {/* The isolation request is a card setting, not card content: it says
+            where the NEXT run happens, not what the run is asked to do, so it
+            stays editable while a run is open. The explicit null is the way
+            back to the default: the card asks for no isolation. */}
+        <label className={css.scheduleToggle} title={t('detail.isolationHint')}>
+          <input
+            type="checkbox"
+            checked={task.isolationMode === 'worktree'}
+            disabled={pending}
+            onChange={event => { controller.updateTask(task.id, { isolationMode: event.target.checked ? 'worktree' : null }) }}
+          />
+          <span>{t('detail.isolation')}</span>
+        </label>
+        <p className={css.detailMeta}>{t('detail.isolationHintShort')}</p>
       </FoldSection>
     </section>
   )

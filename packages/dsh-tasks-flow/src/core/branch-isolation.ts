@@ -42,17 +42,35 @@ export function isBranchIsolationMode(value: unknown): value is BranchIsolationM
 }
 
 /**
- * The isolation a deployment configured: the mode, and the branch an isolated
- * card's branch is merged back into.
+ * How a card asks for its next run to be isolated.
+ *
+ * The card's own request carries the same two names the deployment-wide
+ * setting used, so the vocabulary stays in one place: `off` keeps the run in
+ * the workspace the card names, `worktree` gives the run its own branch in
+ * its own checkout.
  */
-export interface BranchIsolationSetting {
-  /** How card runs are isolated. */
-  mode: BranchIsolationMode
-  /**
-   * The branch an isolated card's branch is merged back into. Absent (or
-   * blank) means the repository's current branch at the time the run starts.
-   */
-  baseBranch?: string
+export type CardIsolationMode = BranchIsolationMode
+
+/**
+ * The closed set of modes a card may ask for. It is the very set of the
+ * deployment-wide setting, so a name never means two things.
+ */
+export const CARD_ISOLATION_MODES: readonly CardIsolationMode[] = BRANCH_ISOLATION_MODES
+
+/**
+ * The mode a card that states none falls back to: the run happens in the
+ * workspace the card names, exactly as it did before the isolation existed.
+ */
+export const DEFAULT_CARD_ISOLATION_MODE: CardIsolationMode = 'off'
+
+/**
+ * Whether a value is one of the isolation modes a card may ask for.
+ *
+ * @param value - the value to judge.
+ * @returns whether the value names an isolation mode.
+ */
+export function isCardIsolationMode(value: unknown): value is CardIsolationMode {
+  return isBranchIsolationMode(value)
 }
 
 /** Outcome of the last merge attempt of an isolated branch. */

@@ -25,7 +25,7 @@ import { sanitizeFreezeSnapshot } from './freeze-snapshot.ts'
 import { sanitizeHandover } from './handover.ts'
 import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
-import { normalizeCardIsolation } from './branch-isolation.ts'
+import { normalizeCardIsolation, isCardIsolationMode } from './branch-isolation.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
 import { isCardNumber } from './card-number.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
@@ -393,6 +393,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // malformed one from a hand-edited document clears the record instead of
     // dropping the task row, and the card then runs without isolation.
     task.isolation = normalizeCardIsolation(row.isolation)
+    // The isolation REQUEST is repaired like the other optional card settings:
+    // a mode this build does not know clears the request instead of dropping
+    // the task row, and the card then runs the plain way.
+    task.isolationMode = isCardIsolationMode(row.isolationMode) ? row.isolationMode : undefined
     task.hidden = row.hidden === true ? true : undefined
     tasks.push(task)
   }

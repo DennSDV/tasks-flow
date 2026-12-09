@@ -18,7 +18,6 @@ import type { TasksFlowAction, TasksFlowSnapshot } from '../../src/protocol.ts'
 import type { NewTaskInput, TaskRecord, TaskStatus } from '../../src/core/tasks.ts'
 import type { TaskPermission } from '../../src/core/handover.ts'
 import type { CardDefaults } from '../../src/core/card-defaults.ts'
-import type { BranchIsolationSetting } from '../../src/core/branch-isolation.ts'
 import { FakeCommandDispatcher, FakeHost } from './fake-host.ts'
 import { createTestSandbox, type TestSandbox } from './sandbox.ts'
 import { fixtureWorkspaces } from '../workspace-fixture.ts'
@@ -141,8 +140,8 @@ export interface BoardHarnessOptions {
   cardDefaults?: () => CardDefaults
   /** Whether the board's model-facing tools are registered. */
   reportTool?: boolean
-  /** The branch-isolation setting in force. */
-  branchIsolation?: () => BranchIsolationSetting
+  /** The branch an isolated card run merges back into. */
+  branchIsolationBaseBranch?: () => string | undefined
 }
 
 /**
@@ -192,7 +191,7 @@ export class BoardHarness {
       ...(options.maxSubtaskDepth === undefined ? {} : { maxSubtaskDepth: options.maxSubtaskDepth }),
       ...(options.cardDefaults === undefined ? {} : { cardDefaults: options.cardDefaults }),
       ...(options.reportTool === undefined ? {} : { reportTool: () => options.reportTool === true }),
-      ...(options.branchIsolation === undefined ? {} : { branchIsolation: options.branchIsolation }),
+      ...(options.branchIsolationBaseBranch === undefined ? {} : { branchIsolationBaseBranch: options.branchIsolationBaseBranch }),
     })
     this.service.setConfiguration(true, false, 1)
     this.service.start()
