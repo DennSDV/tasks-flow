@@ -14,7 +14,7 @@ import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, ha
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
-import { canOwnChildren, carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
+import { canOwnChildren, carriesRunPrompt, featureCardOf, taskTypeOf } from '../../core/task-type.ts'
 import { relatedCardsOf } from '../../core/related.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
 import { formatTokenCount } from '../../core/token-format.ts'
@@ -27,6 +27,7 @@ import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { budgetLabel, defaultZonedInputValue, endedLabel, nextRunLabel, parseZonedInput, runCapOption, skippedLabel, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import css from '../board.module.css'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
+import { CreateBugButton } from './CreateBugControl.tsx'
 import { EditTaskModal, EditTagsModal } from './EditTaskModal.tsx'
 import { FoldSection } from './FoldSection.tsx'
 import { IconClose, IconDots, IconPlus } from './icons.tsx'
@@ -755,7 +756,7 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
   child: TaskRecord
   /** The task is busy with a launch of its own. */
   childPending: boolean
-  /** The task sits in the done group, so the row states when it settled. */
+  /** The task sits in a settled group (done or failed), so the row offers the bug button. */
   settled: boolean
   /** The owning card is archived, so the row offers no action. */
   archived: boolean
@@ -845,9 +846,12 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
           />
         )}
       {settled && (
-        <span className={css.subtaskTime}>
-          {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
-        </span>
+        <>
+          <span className={css.subtaskTime}>
+            {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
+          </span>
+          <CreateBugButton controller={controller} source={child} />
+        </>
       )}
       {!archived && (
         <>
@@ -971,7 +975,10 @@ function OwnedTasksSection({ controller, task, pending, archived, snapshot }: {
                           controller={controller}
                           child={child}
                           childPending={snapshot.pendingTaskIds.includes(child.id)}
-                          settled={group.status === 'done'}
+                          // A task of a settled group (done or failed) offers
+                          // the bug button: its run is over, so a defect
+                          // found in it is what the operator may record now.
+                          settled={group.status === 'done' || group.status === 'failed'}
                           archived={archived}
                           pending={pending}
                           timeZone={timeZone}
@@ -1206,6 +1213,22 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
   // on its own, so it has no run prompt and the panel shows no such section.
   const kind = taskTypeOf(current)
   const hasRunPrompt = carriesRunPrompt(kind)
+  // The feature this card belongs to: the nearest feature card above it, the
+  // same card the launch context names. A feature names no feature of its
+  // own, and a card that hangs under nothing (a standalone bug, a task whose
+  // parent row is gone) has none — the header then says so instead of
+  // naming a card that is not there.
+  const feature = kind === 'feature' ? undefined : featureCardOf(snapshot.tasks, current)
+  /**
+   * Open the feature this card belongs to: the task window closes and the
+   * feature's own window takes its place. The two steps happen together, so
+   * the reader never sees the empty board between them.
+   */
+  const openFeature = useCallback((): void => {
+    if (feature === undefined) return
+    controller.closeTask()
+    controller.openTask(feature.id)
+  }, [controller, feature])
   const dialog = useDialog<HTMLDivElement>(() => { controller.closeTask() }, phase)
   // One presence per nested overlay: the detail view sits under up to four of
   // them, and each has to run its own exit leg instead of the surface being
@@ -1292,7 +1315,30 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
     <div className={css.modalBackdrop} data-state={phase} onMouseDown={dialog.onMouseDown}>
       <div ref={dialog.attach} className={css.detail} role="dialog" aria-modal="true" aria-label={t('detail.title')} tabIndex={-1}>
         <header className={css.detailHeader}>
-          <h2 className={css.detailTitle} data-priority={current.priority}><CardNumber task={current} />{current.title}</h2>
+          {/* The title and the feature the card belongs to stand together: the
+              feature is the second line of the heading, right under the name,
+              so the reader learns what the card is part of before the body —
+              and one press on it opens the feature's own window. */}
+          <div className={css.detailHeading}>
+            <h2 className={css.detailTitle} data-priority={current.priority}><CardNumber task={current} />{current.title}</h2>
+            {kind !== 'feature' && (
+              <p className={css.detailFeature}>
+                <span className={css.detailFeatureLabel}>{t('detail.feature')}</span>
+                {feature === undefined
+                  ? <span className={css.detailMeta}>{t('detail.feature.none')}</span>
+                  : (
+                    <button
+                      type="button"
+                      className={css.linkButton}
+                      title={t('detail.feature.open')}
+                      onClick={openFeature}
+                    >
+                      <CardNumber task={feature} />{feature.title}
+                    </button>
+                  )}
+              </p>
+            )}
+          </div>
           {/* The caption shows the triage rank, not the column badge (the status
               stays managed in the body's status section). One element carries
               both jobs: the value pill is itself the picker — pressing it opens

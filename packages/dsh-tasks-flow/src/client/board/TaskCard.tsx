@@ -18,6 +18,7 @@
  */
 import { memo, useMemo, useState } from 'react'
 import type { DragEvent } from 'react'
+import type { BoardController } from '../../core/controller.ts'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
 import { taskTypeOf } from '../../core/task-type.ts'
@@ -25,6 +26,7 @@ import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { cardOutcome, cardNumberTitle, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
 import { CardNumber } from './CardNumber.tsx'
+import { CreateBugButton } from './CreateBugControl.tsx'
 import { dropEdgeOf, type DropEdge } from './column-order.ts'
 import { IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
@@ -105,6 +107,7 @@ export function formatCardTime(ms: number, timeZone?: string, now: number = Date
 
 function TaskCardInner({
   task,
+  controller,
   pending,
   timeZone,
   onClick,
@@ -122,6 +125,8 @@ function TaskCardInner({
   onDropCard,
 }: {
   task: TaskRecord
+  /** The board controller: the card's own bug button creates through it. */
+  controller: BoardController
   pending: boolean
   timeZone?: string
   onClick: () => void
@@ -243,6 +248,13 @@ function TaskCardInner({
   ))
   const decoration = <span className={css.cardDecoration}>{cardDecoration({ task })}</span>
   const timeLabel = <span className={css.cardTime} data-dsh-part="card-time">{t(timeline.key, { time: formatCardTime(timeline.at, timeZone) })}</span>
+  // A settled card (done or failed) offers the bug button where the
+  // settlement stamp stood: the run is over, and a defect found in it is
+  // what the operator may want to record now.
+  const settled = !archived && (task.status === 'done' || task.status === 'failed')
+  const bugButton = settled
+    ? <CreateBugButton controller={controller} source={task} />
+    : undefined
   const kindBadge = title.kind !== undefined && (
     <span className={css.cardKind} data-dsh-part="card-kind">{title.kind}</span>
   )
@@ -336,7 +348,7 @@ function TaskCardInner({
       {compact ? (
         <span className={css.cardMeta}>
           {decoration}
-          {timeLabel}
+          {bugButton ?? timeLabel}
           <span className={css.cardSpinnerSlot} aria-hidden="true">
             {!archived && (busy || pending) && <span className={css.cardSpinner} />}
           </span>
@@ -397,7 +409,7 @@ function TaskCardInner({
                 )}
               </span>
             )}
-            {timeLabel}
+            {bugButton ?? timeLabel}
             {task.freeze !== undefined && (
               <span className={css.cardSchedule} title={task.freeze.goal}>{t('card.frozen')}</span>
             )}

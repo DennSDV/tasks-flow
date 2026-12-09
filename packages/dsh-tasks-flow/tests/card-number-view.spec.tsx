@@ -93,7 +93,7 @@ describe('the number on the board card', () => {
     // Given a card whose project assigned it number 12
     const card = task('Fix the parser', { number: 12 })
     // When the board paints the card
-    const container = render(<TaskCard task={card} pending={false} onClick={() => {}} />)
+    const container = render(<TaskCard task={card} controller={fakeController([card])} pending={false} onClick={() => {}} />)
     // Then the title reads "#12 Fix the parser" and the number chip is marked
     expect(titleOf(container)).toBe('#12 Fix the parser')
     expect(container.querySelector('[data-card-number="12"]')?.textContent).toBe('#12')
@@ -102,7 +102,7 @@ describe('the number on the board card', () => {
     // Given a numbered card
     const card = task('Fix the parser', { number: 12 })
     // When the board paints the card
-    const container = render(<TaskCard task={card} pending={false} onClick={() => {}} />)
+    const container = render(<TaskCard task={card} controller={fakeController([card])} pending={false} onClick={() => {}} />)
     // Then the accessibility name and the tooltip lead with the number
     expect(container.querySelector('button[data-dsh-part="card-open"]')?.getAttribute('aria-label')).toContain('#12 Fix the parser')
     expect(container.querySelector('article[data-dsh-part="card"]')?.getAttribute('title')).toContain('#12 Fix the parser')
@@ -111,7 +111,7 @@ describe('the number on the board card', () => {
     // Given a numbered card in a compact column
     const card = task('Fix the parser', { number: 7 })
     // When the card renders compact
-    const container = render(<TaskCard task={card} pending={false} compact onClick={() => {}} />)
+    const container = render(<TaskCard task={card} controller={fakeController([card])} pending={false} compact onClick={() => {}} />)
     // Then the title row still leads with the number
     expect(titleOf(container)).toBe('#7 Fix the parser')
   })
@@ -119,7 +119,7 @@ describe('the number on the board card', () => {
     // Given a card without a number (a record no back-fill reached)
     const card = task('Old card')
     // When the board paints the card
-    const container = render(<TaskCard task={card} pending={false} onClick={() => {}} />)
+    const container = render(<TaskCard task={card} controller={fakeController([card])} pending={false} onClick={() => {}} />)
     // Then no number chip is emitted and the title stands alone
     expect(titleOf(container)).toBe('Old card')
     expect(container.querySelector('[data-card-number]')).toBeNull()
@@ -215,3 +215,4 @@ describe('the number in the board search', () => {
     expect(matchesFilter(plain, '#12')).toBe(false)
   })
 })
+

@@ -96,8 +96,9 @@ export function matchesTagFilter(task: TaskRecord, selected: readonly string[]):
  * re-renders only when its own task changes — not when a sibling card status,
  * the filter, or the selection moves.
  */
-const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, subtasksFailed, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
+const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, subtasksFailed, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
   task: TaskRecord
+  controller: BoardController
   pending: boolean
   timeZone?: string
   onOpen: (id: string) => void
@@ -118,6 +119,7 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpe
   return (
     <TaskCard
       task={task}
+      controller={controller}
       pending={pending}
       timeZone={timeZone}
       onClick={onClick}
@@ -367,6 +369,7 @@ export function TasksFlow({ controller, configuration }: {
     <MemoTaskCard
       key={task.id}
       task={task}
+      controller={controller}
       pending={snapshot.pendingTaskIds.includes(task.id)}
       timeZone={timeZone}
       onOpen={openTask}
