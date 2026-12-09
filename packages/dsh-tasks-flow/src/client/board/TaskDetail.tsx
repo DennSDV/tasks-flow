@@ -15,6 +15,7 @@ import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
 import { canOwnChildren, taskTypeOf } from '../../core/task-type.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
+import { formatTokenCount } from '../../core/token-format.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
@@ -861,10 +862,10 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
  * What one feature cost: the tokens the feature and the cards inside it
  * spent together, and the models those tokens came from.
  *
- * One total for the whole feature, split by the model that spent it: the
- * feature is the unit the operator asks about. Every number is also split by
- * what the tokens were spent on — the input the model read, the output it
- * wrote, and the cache.
+ * The spend of a feature is always three numbers — the input the model read,
+ * the output it wrote and the cache — written compactly. There is no separate
+ * sum next to them: the operator asks what the feature cost and how it split,
+ * and the three numbers answer both.
  *
  * Only a feature has an inside to add up, so only a feature shows this; a
  * task and a bug keep the panel they always had.
@@ -873,10 +874,9 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
   return (
     <FoldSection
       title={t('detail.spend.title')}
-      summary={`${t('detail.spend.total', { tokens: String(report.tokens) })} · ${spendKindsShort(report.kinds)}`}
+      summary={spendKindsShort(report.kinds)}
     >
-      <p className={css.detailText}><strong>{t('detail.spend.totalLabel')}</strong>: {report.tokens}</p>
-      <p className={css.detailMeta}>{spendKindsLine(report.kinds)}</p>
+      <p className={css.detailText}>{spendKindsLine(report.kinds)}</p>
       <p className={css.detailText}><strong>{t('detail.spend.models')}</strong></p>
       {report.models.length === 0 ? (
         <p className={css.detailMeta}>{t('detail.spend.modelsNone')}</p>
@@ -887,7 +887,7 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
               {entry.model}
               {entry.provider === undefined ? null : <span className={css.detailMeta}> · {entry.provider}</span>}
               {' · '}
-              {t('detail.spend.tokens', { tokens: String(entry.tokens) })}
+              {formatTokenCount(entry.tokens)}
               <span className={css.detailMeta}> · {spendKindsLine(entry.kinds)}</span>
             </li>
           ))}
@@ -895,7 +895,7 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
       )}
       {report.unattributedTokens > 0 && (
         <p className={css.detailMeta}>
-          {t('detail.spend.unattributed', { tokens: String(report.unattributedTokens) })}
+          {t('detail.spend.unattributed', { tokens: formatTokenCount(report.unattributedTokens) })}
           {' · '}
           {spendKindsLine(report.unattributedKinds)}
         </p>
@@ -911,15 +911,15 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
  */
 function spendKindsLine(kinds: SpendKinds): string {
   return [
-    `${t('detail.spend.input')} ${kinds.input}`,
-    `${t('detail.spend.output')} ${kinds.output}`,
-    `${t('detail.spend.cache')} ${kinds.cache}`,
+    `${t('detail.spend.input')} ${formatTokenCount(kinds.input)}`,
+    `${t('detail.spend.output')} ${formatTokenCount(kinds.output)}`,
+    `${t('detail.spend.cache')} ${formatTokenCount(kinds.cache)}`,
   ].join(' · ')
 }
 
 /**
  * One line naming how a set of tokens splits by input, output and cache, as
- * three numbers divided by slashes.
+ * three numbers divided by slashes, each written compactly.
  *
  * The fold's header carries the split in its shortest form, so the operator
  * reads the three numbers without opening the fold.
@@ -927,7 +927,7 @@ function spendKindsLine(kinds: SpendKinds): string {
  * @returns the three numbers, in the operator's language.
  */
 function spendKindsShort(kinds: SpendKinds): string {
-  return [kinds.input, kinds.output, kinds.cache].join(' / ')
+  return [kinds.input, kinds.output, kinds.cache].map(formatTokenCount).join('/')
 }
 
 export function TaskDetail({ controller, task, phase = 'open' }: { controller: BoardController; task: TaskRecord; phase?: OverlayPhase }) {

@@ -6,6 +6,10 @@
  *
  * Only a feature has an inside to add up, so only a feature shows the fold: a
  * task and a bug keep the panel they always had.
+ *
+ * The spend of a feature is always three numbers — input, output and cache —
+ * written compactly (`134K`, `6.3M`, `60K`). There is no separate sum next
+ * to them, and every other row of the fold writes its numbers the same way.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -34,14 +38,21 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
 
 /** What the Host published for the feature card. */
 const report: FeatureSpendReport = {
-  tokens: 350,
-  kinds: { input: 200, output: 100, cache: 50 },
+  tokens: 6494000,
+  kinds: { input: 134000, output: 6300000, cache: 60000 },
   models: [
-    { model: 'deepseek-chat', provider: 'deepseek', tokens: 250, kinds: { input: 150, output: 60, cache: 40 } },
-    { model: 'deepseek-reasoner', provider: 'deepseek', tokens: 100, kinds: { input: 50, output: 40, cache: 10 } },
+    { model: 'deepseek-chat', provider: 'deepseek', tokens: 6434000, kinds: { input: 134000, output: 6300000, cache: 0 } },
+    { model: 'deepseek-reasoner', provider: 'deepseek', tokens: 60000, kinds: { input: 0, output: 0, cache: 60000 } },
   ],
   unattributedTokens: 0,
   unattributedKinds: { input: 0, output: 0, cache: 0 },
+}
+
+/** What the Host published for a feature whose some tokens name no model. */
+const reportWithUnattributed: FeatureSpendReport = {
+  ...report,
+  unattributedTokens: 4500000,
+  unattributedKinds: { input: 4500000, output: 0, cache: 0 },
 }
 
 /** A controller whose mirror carries the published feature spend. */
@@ -103,7 +114,7 @@ describe('the token counter of a feature card', () => {
     const first = column.firstElementChild as HTMLElement
     expect(first.getAttribute('data-dsh-part')).toBe('form-section')
     expect(first.textContent).toContain(t('detail.spend.title'))
-    expect(first.textContent).toContain('350')
+    expect(first.textContent).toContain('134K/6.3M/60K')
   })
 
   it('operator opening the fold finds the model that spent the tokens and how much', async () => {
@@ -118,8 +129,8 @@ describe('the token counter of a feature card', () => {
     const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
     expect(fold.textContent).toContain('deepseek-chat')
     expect(fold.textContent).toContain('deepseek-reasoner')
-    expect(fold.textContent).toContain('250')
-    expect(fold.textContent).toContain('100')
+    expect(fold.textContent).toContain('6.4M')
+    expect(fold.textContent).toContain('60K')
   })
 
   it('operator opening the fold finds the tokens split by input, output and cache', async () => {
@@ -130,11 +141,11 @@ describe('the token counter of a feature card', () => {
     const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
     await act(async () => { header.click() })
 
-    // Then the total and every model row say how the tokens split
+    // Then every row says how the tokens split, in the compact form
     const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
-    expect(fold.textContent).toContain(`${t('detail.spend.input')} 200`)
-    expect(fold.textContent).toContain(`${t('detail.spend.output')} 100`)
-    expect(fold.textContent).toContain(`${t('detail.spend.cache')} 50`)
+    expect(fold.textContent).toContain(`${t('detail.spend.input')} 134K`)
+    expect(fold.textContent).toContain(`${t('detail.spend.output')} 6.3M`)
+    expect(fold.textContent).toContain(`${t('detail.spend.cache')} 60K`)
   })
 
   it('operator reading the fold header finds the split of the tokens right there', () => {
@@ -145,7 +156,33 @@ describe('the token counter of a feature card', () => {
     const header = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
 
     // Then the header carries the three numbers of the split, divided by slashes
-    expect(header.textContent).toContain('200 / 100 / 50')
+    expect(header.textContent).toContain('134K/6.3M/60K')
+  })
+
+  it('operator reading the fold header finds no sum of the three numbers', () => {
+    // Given a feature card with a published spend
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
+
+    // When the operator reads the fold without opening it
+    const header = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
+
+    // Then the header carries no separate total of the three numbers
+    expect(header.textContent).not.toContain('6.5M')
+  })
+
+  it('operator opening the fold finds the tokens that name no model in the compact form', async () => {
+    // Given a feature card whose some tokens name no model
+    const container = render(
+      <TaskDetail controller={controllerFake({ t1: reportWithUnattributed })} task={card({ type: 'feature' })} />,
+    )
+
+    // When the user opens the fold
+    const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
+    await act(async () => { header.click() })
+
+    // Then the unattributed tokens are named with the compact count
+    const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
+    expect(fold.textContent).toContain('4.5M')
   })
 
   it('operator opening a task or a bug finds no counter at all', () => {
