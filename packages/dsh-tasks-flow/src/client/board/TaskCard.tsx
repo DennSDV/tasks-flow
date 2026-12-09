@@ -198,7 +198,7 @@ function TaskCardInner({
   // the task row in the card's own list.
   const tooltip = [
     cardNumberTitle(task, summary),
-    t(timeline.key, { time: formatHostTimestamp(timeline.at, timeZone) }),
+    timeline.key === undefined ? '' : t(timeline.key, { time: formatHostTimestamp(timeline.at, timeZone) }),
     outcome.declared ? t('card.declaredHint') : '',
   ].filter(Boolean).join('\n')
 
@@ -247,7 +247,12 @@ function TaskCardInner({
     </span>
   ))
   const decoration = <span className={css.cardDecoration}>{cardDecoration({ task })}</span>
-  const timeLabel = <span className={css.cardTime} data-dsh-part="card-time">{t(timeline.key, { time: formatCardTime(timeline.at, timeZone) })}</span>
+  // The board wears no creation stamp: a card whose column shows no time at
+  // all (a planning card) carries no time label, in either density, and the
+  // tooltip names no creation date either.
+  const timeLabel = timeline.key === undefined
+    ? undefined
+    : <span className={css.cardTime} data-dsh-part="card-time">{t(timeline.key, { time: formatCardTime(timeline.at, timeZone) })}</span>
   // A settled card (done) offers the bug button where the
   // settlement stamp stood: the run is over, and a defect found in it is
   // what the operator may want to record now.
@@ -374,9 +379,10 @@ function TaskCardInner({
         <span className={css.cardMeta}>
           {decoration}
           {subtaskRollup}
-          {/* A card with a tree of its own shows the counter instead of the
-              time stamp; a card without one keeps the stamp. A settled card
-              offers the bug button in either case. */}
+          {/* A card with a tree of its own shows the counter; a card without
+              one keeps whatever stamp its column wears — a planning card
+              wears none. A settled card offers the bug button in either
+              case. */}
           {bugButton ?? (hasSubtasks ? undefined : timeLabel)}
           <span className={css.cardSpinnerSlot} aria-hidden="true">
             {!archived && (busy || pending) && <span className={css.cardSpinner} />}

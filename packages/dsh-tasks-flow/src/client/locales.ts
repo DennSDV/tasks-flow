@@ -559,7 +559,6 @@ export const zh = {
   // 状态推出来的——合并冲突还没解决时，卡片自己说明这一点。
   'card.label.mergeConflict': '合并冲突',
   'card.label.mergeConflictHint': '这张卡片的分支合并与基础分支冲突，模型没能解决：基础分支没有被改动，等待人来处理。',
-  'card.time.created': '创建于 {time}',
   'card.time.started': '已运行 {time}',
   'card.time.settled': '结算于 {time}',
   'card.time.archived': '归档于 {time}',
@@ -1165,7 +1164,6 @@ export const en: Record<keyof typeof zh, string> = {
   // what the card already holds — a card whose merge conflicted says so.
   'card.label.mergeConflict': 'merge conflict',
   'card.label.mergeConflictHint': 'This card\'s branch merge collided with the base branch and the model could not resolve it: the base branch is untouched and a human decides.',
-  'card.time.created': 'Created {time}',
   'card.time.started': 'Running {time}',
   'card.time.settled': 'Settled {time}',
   'card.time.archived': 'Archived {time}',

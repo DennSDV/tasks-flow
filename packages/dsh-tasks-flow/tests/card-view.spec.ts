@@ -56,10 +56,23 @@ describe('Given the latest execution of a card', () => {
     const archived = cardTimeline({ ...base, status: 'done', archivedAt: 60 }, true)
     // When the timeline is derived
     const picked = [todo, running, done, doneByHand, archived].map(entry => [entry.key, entry.at])
-    // Then created, started, settled, updated and archived are chosen in turn
+    // Then a planning card wears no stamp at all, and started, settled,
+    // updated and archived are chosen in turn
     expect(picked).toEqual([
-      ['card.time.created', 10], ['card.time.started', 40], ['card.time.settled', 50], ['card.time.updated', 99], ['card.time.archived', 60],
+      [undefined, 10], ['card.time.started', 40], ['card.time.settled', 50], ['card.time.updated', 99], ['card.time.archived', 60],
     ])
+  })
+  it('user never reads the creation date of a planning card, but the column still orders by it', () => {
+    // Given a card in Backlog and a card in To Do
+    const backlog = cardTimeline({ ...base, status: 'backlog' }, false)
+    const todo = cardTimeline({ ...base, status: 'todo' }, false)
+    // When their timeline is derived
+    // Then neither wears a time stamp, and both keep the creation instant as
+    // the instant the column orders them by
+    expect(backlog.key).toBeUndefined()
+    expect(todo.key).toBeUndefined()
+    expect(backlog.at).toBe(base.createdAt)
+    expect(todo.at).toBe(base.createdAt)
   })
 })
 

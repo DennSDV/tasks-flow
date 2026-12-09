@@ -130,8 +130,11 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
 
 /** The one time a card shows, and what that time means. */
 export interface CardTimeline {
-  /** Locale key with a `{time}` placeholder. */
-  key: TasksFlowKey
+  /**
+   * Locale key with a `{time}` placeholder. Absent when the card wears no
+   * time stamp at all: the board never shows when a card was created.
+   */
+  key?: TasksFlowKey
   /** The instant (ms epoch). */
   at: number
 }
@@ -140,8 +143,14 @@ export interface CardTimeline {
  * Pick the time that tells cards in the same column apart. `updatedAt` moves
  * on every provider sync, so a column of synced cards would all read
  * "updated 4m"; each column instead shows the instant its cards differ by:
- * planning columns the creation time, an executing card its start, settled
- * columns the latest run's settlement, the archive the archive time.
+ * an executing card its start, settled columns the latest run's settlement,
+ * the archive the archive time.
+ *
+ * A planning card (Backlog, To Do) is dated by its creation, and the board
+ * never shows that date: the creation instant says nothing the reader scans
+ * for on the main screen, and it took space on every card of the column. The
+ * instant still orders the column, so the cards stay grouped as before — only
+ * the stamp is gone, and the card carries no time label at all.
  * @param task - the task record.
  * @param archived - whether the card renders in the archive view.
  */
@@ -154,7 +163,7 @@ export function cardTimeline(task: TaskRecord, archived: boolean): CardTimeline 
     if (latest?.endedAt !== undefined) return { key: 'card.time.settled', at: latest.endedAt }
     return { key: 'card.time.updated', at: task.updatedAt }
   }
-  if (task.status === 'backlog' || task.status === 'todo') return { key: 'card.time.created', at: task.createdAt }
+  if (task.status === 'backlog' || task.status === 'todo') return { at: task.createdAt }
   return { key: 'card.time.updated', at: task.updatedAt }
 }
 

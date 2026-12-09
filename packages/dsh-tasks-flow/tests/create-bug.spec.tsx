@@ -225,10 +225,10 @@ describe('the bug button on the board', () => {
     ]))
 
     // When the board is on screen
-    // Then the card keeps its stamp and wears no bug button
+    // Then the card wears no bug button, and no created stamp either
     const todo = cardOf(container, 'todo')
     expect(bugButtonOf(todo ?? container)).toBe(null)
-    expect(todo?.querySelector('[data-dsh-part="card-time"]')?.textContent ?? '').not.toBe('')
+    expect(todo?.querySelector('[data-dsh-part="card-time"]')).toBeNull()
   })
 })
 
@@ -316,4 +316,3 @@ describe('the bug button in the task list of a feature', () => {
     expect(bugButtonOf(container)?.getAttribute('title') ?? '').toContain(t('card.time.settled', { time: '' }))
   })
 })
-

@@ -96,7 +96,6 @@ export const ru: Record<string, string> = {
   'card.tagsLabel': 'метки {tags}',
   'card.label.mergeConflict': 'конфликт слияния',
   'card.label.mergeConflictHint': 'Слияние ветки этой карточки с основной веткой столкнулось с конфликтом, и модель не смогла его разрешить: основная ветка не тронута, решение за человеком.',
-  'card.time.created': 'Создана {time}',
   'card.time.started': 'Выполняется {time}',
   'card.time.settled': 'Завершена {time}',
   'card.time.archived': 'В архиве {time}',

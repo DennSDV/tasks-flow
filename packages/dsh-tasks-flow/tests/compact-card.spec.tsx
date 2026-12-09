@@ -210,7 +210,7 @@ describe('Given issue-synced cards', () => {
     // And the card keeps its two rows: the title row and the meta row.
     expect([...card.children].map(node => node.tagName)).toEqual(['BUTTON', 'SPAN', 'SPAN'])
   })
-  it('user scanning a compact column still reads the created stamp of a card without a tree', () => {
+  it('user scanning a compact column reads no created stamp on a card without a tree', () => {
     // Given a card without subtasks, in a compact column.
     const task: TaskRecord = { ...baseTask, id: 'leaf', status: 'todo' }
     // When it renders compact.
@@ -218,11 +218,25 @@ describe('Given issue-synced cards', () => {
       <TaskCard task={task} controller={fakeController([task])} pending={false} compact onClick={() => {}} />,
     )
     const card = container.querySelector<HTMLElement>('article')!
-    // Then the second row keeps the created stamp and shows no counter.
-    expect(card.querySelector('[data-dsh-part="card-time"]')?.textContent)
-      .toBe(t('card.time.created', { time: formatCardTime(task.createdAt) }))
+    // Then the second row carries no created stamp and shows no counter.
+    expect(card.querySelector('[data-dsh-part="card-time"]')).toBeNull()
     expect(card.querySelector('[data-dsh-part="subtask-count"]')).toBeNull()
     expect([...card.children].map(node => node.tagName)).toEqual(['BUTTON', 'SPAN', 'SPAN'])
+  })
+  it('user scanning a detailed column reads no created stamp either', () => {
+    // Given a planning card in a detailed column.
+    const task: TaskRecord = { ...baseTask, id: 'planned', status: 'todo', createdAt: Date.UTC(2025, 0, 2, 12, 0, 0) }
+    // When it renders in the full density.
+    const container = mount(
+      <TaskCard task={task} controller={fakeController([task])} pending={false} timeZone="UTC" onClick={() => {}} />,
+    )
+    const card = container.querySelector<HTMLElement>('article')!
+    // Then the card wears no time stamp at all.
+    expect(card.querySelector('[data-dsh-part="card-time"]')).toBeNull()
+    expect(card.textContent ?? '').not.toContain(formatCardTime(task.createdAt, 'UTC'))
+    // And the tooltip names no creation date either.
+    expect(card.title).not.toContain(formatCardTime(task.createdAt, 'UTC'))
+    expect(card.title).not.toContain(formatHostTimestamp(task.createdAt, 'UTC'))
   })
 })
 
