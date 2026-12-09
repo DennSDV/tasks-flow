@@ -4,13 +4,12 @@
  * delete (with confirmation), manual status moves, and a jump to the
  * execution's session transcript.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BoardController, ControllerSnapshot } from '../../core/controller.ts'
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
-import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskPriority, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/subtask.ts'
@@ -27,6 +26,7 @@ import { cardNumberTitle } from './card-view.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { budgetLabel, defaultZonedInputValue, endedLabel, nextRunLabel, parseZonedInput, runCapOption, skippedLabel, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import css from '../board.module.css'
+import { ActionMenu, type ActionMenuItem } from './ActionMenu.tsx'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { CreateBugButton } from './CreateBugControl.tsx'
 import { EditTaskModal, EditTagsModal } from './EditTaskModal.tsx'
@@ -39,6 +39,7 @@ import { useDialog, usePresence, type OverlayPhase } from './overlay.tsx'
 import { inheritPresetLabel, presetLabel } from './preset-label.ts'
 import { ReasoningEffortField } from './ReasoningEffortField.tsx'
 import { RunResultsSection } from './RunResults.tsx'
+import { RunAgainControl } from './RunAgainControl.tsx'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import { formatHostTimestamp, formatTime } from './TaskCard.tsx'
 import { STATUS_KEY } from './status-key.ts'
@@ -47,129 +48,6 @@ import { groupSubtasks, isSubtaskGroupFolded, readSubtaskGroupFolds, subtaskComp
 import { TaskHint, descriptionHintText, useTaskHint } from './task-hint.tsx'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
 import { EXECUTION_RESULT_KEY, ExecutionLog } from './ExecutionLog.tsx'
-
-/** One choice of a compact action menu. */
-interface ActionMenuItem {
-  /** Stable identity of the choice (the status id, or an action name). */
-  key: string
-  label: string
-  disabled: boolean
-  title?: string
-  /** Priority name: paints the choice's own color dot in front of the label. */
-  swatch?: TaskPriority
-  /** Whether this choice is the value currently in effect (menu check mark). */
-  selected?: boolean
-  onSelect: () => void
-}
-
-/**
- * A compact action menu: one trigger on the panel's control track, the choices
- * only while it is open, Escape or an outside press to close, and focus back on
- * the trigger afterwards. The panel's dialog owns Escape on `document` in the
- * capture phase, so the menu answers from the window leg of the same event —
- * otherwise the press would close the whole detail view under the menu.
- *
- * The trigger is a text button by default and an icon-only button when the
- * caller passes a glyph: a row that carries a run button next to it needs a
- * menu that costs a single square of the row, and the label then names the
- * menu for assistive technology instead of painting on the surface.
- */
-function ActionMenu({ label, items, disabled, icon, trigger, triggerClassName, triggerDataPriority }: {
-  label: string
-  items: readonly ActionMenuItem[]
-  disabled: boolean
-  /** Glyph of an icon-only trigger; absent paints the text label. */
-  icon?: ReactNode
-  /** Custom trigger face painted instead of the text label (the label still names the menu). */
-  trigger?: ReactNode
-  /** Class for a custom trigger; without it the trigger wears the ghost button. */
-  triggerClassName?: string
-  /** Optional data-priority attribute on a custom trigger (the caption pill's rank). */
-  triggerDataPriority?: string
-}) {
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement | null>(null)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const menuRef = useRef<HTMLDivElement | null>(null)
-  const menuId = useId()
-
-  /** Close the menu; a keyboard user gets the trigger back instead of the document body. */
-  const close = useCallback((restoreFocus: boolean): void => {
-    setOpen(false)
-    if (restoreFocus) triggerRef.current?.focus()
-  }, [])
-
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
-      setOpen(false)
-      triggerRef.current?.focus()
-    }
-    const onPointerDown = (event: Event): void => {
-      const root = rootRef.current
-      if (root !== null && event.target instanceof Node && root.contains(event.target)) return
-      setOpen(false)
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    document.addEventListener('mousedown', onPointerDown, true)
-    return () => {
-      window.removeEventListener('keydown', onKeyDown, true)
-      document.removeEventListener('mousedown', onPointerDown, true)
-    }
-  }, [open])
-
-  // Focus lands on the first usable choice, so the menu is usable without a
-  // mouse and Tab never has to walk the panel behind it.
-  useEffect(() => {
-    if (!open) return
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled]),[role="menuitemradio"]:not([disabled])')?.focus()
-  }, [open])
-
-  return (
-    <div className={css.menuRoot} ref={rootRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className={icon !== undefined ? css.iconButton : trigger !== undefined ? (triggerClassName ?? css.ghostButton) : css.ghostButton}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={menuId}
-        aria-label={icon !== undefined || trigger !== undefined ? label : undefined}
-        title={icon !== undefined || trigger !== undefined ? label : undefined}
-        data-priority={triggerDataPriority}
-        disabled={disabled}
-        onClick={() => { setOpen(!open) }}
-      >
-        {trigger ?? (icon ?? label)}
-        {icon === undefined && trigger === undefined && <span className={css.menuChevron} data-open={open} aria-hidden="true" />}
-      </button>
-      {open && (
-        <div ref={menuRef} id={menuId} className={css.menuPanel} role="menu" aria-label={label}>
-          {items.map(item => (
-            <button
-              key={item.key}
-              type="button"
-              // A menu whose items are values of one parameter is a radio group:
-              // the item in effect is marked, the rest stay plain commands.
-              role={item.selected === undefined ? 'menuitem' : 'menuitemradio'}
-              aria-checked={item.selected === true || undefined}
-              className={css.menuItem}
-              data-selected={item.selected === true || undefined}
-              disabled={item.disabled}
-              title={item.title}
-              onClick={() => { close(true); item.onSelect() }}
-            >
-              {item.swatch === undefined ? null : <span className={css.menuSwatch} data-priority={item.swatch} aria-hidden="true" />}
-              {item.label}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
 
 /**
  * The one-line echo of the closed defaults block: the targets a feature pins.
@@ -874,16 +752,30 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
         <>
           {/* A task of the list is started from the list itself:
               the run button of the row runs exactly this task,
-              so the operator never has to open it first. */}
-          <button
-            type="button"
-            className={css.linkButton}
-            disabled={pending || childPending || hasOpenExecution(child)}
-            title={hasOpenExecution(child) ? t('detail.subtasks.runLock') : undefined}
-            onClick={() => { void controller.rerunTask(child.id) }}
-          >
-            {child.executions.length === 0 ? t('detail.run') : t('detail.rerun')}
-          </button>
+              so the operator never has to open it first. A task that has
+              already run opens the two ways to run it again (with the prompt
+              it carries, or with a new one) instead of starting it at once. */}
+          {child.executions.length === 0
+            ? (
+              <button
+                type="button"
+                className={css.linkButton}
+                disabled={pending || childPending || hasOpenExecution(child)}
+                title={hasOpenExecution(child) ? t('detail.subtasks.runLock') : undefined}
+                onClick={() => { void controller.rerunTask(child.id) }}
+              >
+                {t('detail.run')}
+              </button>
+            )
+            : (
+              <RunAgainControl
+                controller={controller}
+                task={child}
+                disabled={pending || childPending || hasOpenExecution(child)}
+                className={css.linkButton}
+                title={hasOpenExecution(child) ? t('detail.subtasks.runLock') : undefined}
+              />
+            )}
           {/* Detach is the rare action of a row, so it lives
               behind the row menu: the three dots open it and
               the menu carries the detach item. */}
@@ -1715,20 +1607,36 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
           )}
           {/* A feature is a container: it is not run on its own, so it carries
               no run button. Its tasks are started from the list of tasks the
-              feature owns, one row at a time. */}
+              feature owns, one row at a time. A card that has already run
+              opens the two ways to run it again instead of starting it at
+              once: the run selector carries them both. */}
           {!archived && kind !== 'feature' && (
-            <button
-              type="button"
-              className={css.primaryButton}
-              disabled={busy || pending}
-              onClick={() => {
-                void controller.rerunTask(current.id).then(() => {
-                  if (controller.getSnapshot().transportError === undefined) controller.closeTask()
-                })
-              }}
-            >
-              {current.executions.length === 0 ? t('detail.run') : t('detail.rerun')}
-            </button>
+            current.executions.length === 0
+              ? (
+                <button
+                  type="button"
+                  className={css.primaryButton}
+                  disabled={busy || pending}
+                  onClick={() => {
+                    void controller.rerunTask(current.id).then(() => {
+                      if (controller.getSnapshot().transportError === undefined) controller.closeTask()
+                    })
+                  }}
+                >
+                  {t('detail.run')}
+                </button>
+              )
+              : (
+                <RunAgainControl
+                  controller={controller}
+                  task={current}
+                  disabled={busy || pending}
+                  className={css.primaryButton}
+                  onRun={() => {
+                    if (controller.getSnapshot().transportError === undefined) controller.closeTask()
+                  }}
+                />
+              )
           )}
           {archived && (
             <button

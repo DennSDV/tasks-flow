@@ -2543,6 +2543,16 @@ button.priorityValue:hover:not(:disabled) {
   right: 0;
 }
 
+/* The run selector of the card footer hangs ABOVE its trigger: the footer is
+   the last row of the panel, and the panel is its own scrollport, so a menu
+   below the trigger would be clipped by the panel it belongs to. */
+.detailFooter .menuPanel {
+  top: auto;
+  bottom: calc(100% + 4px);
+  left: 0;
+  right: auto;
+}
+
 .menuItem {
   display: flex;
   align-items: center;

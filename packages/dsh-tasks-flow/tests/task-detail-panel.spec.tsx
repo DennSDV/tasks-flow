@@ -326,11 +326,21 @@ describe('detail footer actions', () => {
 
     // And the creation stamp sits between the primary action and delete, so the
     // destructive control is never adjacent to the main action
+    //
+    // The primary action is the run selector of a card that has already run,
+    // so its button lives inside the selector's own root: the footer's
+    // children hold that root, and the order is read from the buttons the
+    // footer carries.
     const children = [...footer!.children]
-    const primaryAt = children.findIndex(node => node.tagName === 'BUTTON' && node.textContent?.trim() === '重新执行')
-    expect(children.filter(node => node.tagName === 'BUTTON')).toHaveLength(3)
+    const carries = (node: Element, label: string): boolean => {
+      const button = node.tagName === 'BUTTON' ? node : node.querySelector('button')
+      return button?.textContent?.trim() === label
+    }
+    const primaryAt = children.findIndex(node => carries(node, '重新执行'))
+    expect(children.filter(node => node.tagName === 'BUTTON')).toHaveLength(2)
+    expect(footer!.querySelectorAll('button')).toHaveLength(3)
     const stampAt = children.findIndex(node => node.textContent?.includes('创建于'))
-    const deleteAt = children.findIndex(node => node.tagName === 'BUTTON' && node.textContent?.trim() === '删除')
+    const deleteAt = children.findIndex(node => carries(node, '删除'))
     expect(primaryAt).toBeGreaterThan(-1)
     expect(stampAt).toBeGreaterThan(primaryAt)
     expect(deleteAt).toBeGreaterThan(stampAt)
