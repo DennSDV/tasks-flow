@@ -3,12 +3,13 @@
  * The detail caption's priority picker (schema v17): the status badge left the
  * header and the triage rank took its place next to the More actions button.
  *
- * Pressing the parameter name opens the five ranks, each painted with its own
- * color; picking one writes through the ordinary update patch; the pill shows
- * the value in effect in that same color, and "not set" stays neutral. An
- * archived card has no picker — the ledger refuses the write — but still shows
- * the rank it was given. The status itself remains manageable in the panel
- * body, which these cases also confirm the header no longer duplicates.
+ * One element carries both jobs: the value pill is itself the picker —
+ * pressing it opens the five ranks, each painted with its own color; picking
+ * one writes through the ordinary update patch; and the card title takes the
+ * rank's ink as well. An archived card has no picker — the ledger refuses the
+ * write — but still shows the rank it was given as plain text. The status
+ * itself remains manageable in the panel body, which these cases also confirm
+ * the header no longer duplicates.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -104,6 +105,11 @@ function menuRanks(container: Element): string[] {
   return [...container.querySelectorAll(`[role="menuitemradio"]`)].map(item => (item.textContent ?? '').trim())
 }
 
+/** The caption's pill: on a live card it is the picker trigger button. */
+function pillOf(container: Element): HTMLButtonElement {
+  return header(container).querySelector(`button.${css.priorityValue}`) as HTMLButtonElement
+}
+
 describe('the priority in the detail caption', () => {
   it('operator opening a ranked card reads the rank pill where the status badge used to sit', () => {
     // Given a card ranked high
@@ -111,9 +117,15 @@ describe('the priority in the detail caption', () => {
 
     // When the panel paints its caption
     // Then the caption carries the value pill in the rank's own slot
-    const pill = header(container).querySelector(`.${css.priorityValue}`)
+    const pill = pillOf(container)
     expect(pill?.getAttribute('data-priority')).toBe('high')
     expect(pill?.textContent).toBe(t('priority.high'))
+    // And the pill names the priority parameter for assistive technology
+    expect(pill?.getAttribute('aria-label')).toBe(t('detail.priority'))
+
+    // And the card title carries the rank attribute for its ink
+    const title = header(container).querySelector(`.${css.detailTitle}`)
+    expect(title?.getAttribute('data-priority')).toBe('high')
 
     // And no status badge remains in the header
     expect(header(container).querySelector(`.${css.statusBadge}`)).toBeNull()
@@ -125,25 +137,27 @@ describe('the priority in the detail caption', () => {
 
     // When the panel paints its caption
     // Then the pill reads not set in the neutral slot
-    const pill = header(container).querySelector(`.${css.priorityValue}`)
+    const pill = pillOf(container)
     expect(pill?.getAttribute('data-priority')).toBe('none')
     expect(pill?.textContent).toBe(t('priority.none'))
+
+    // And the title stays unranked
+    expect(header(container).querySelector(`.${css.detailTitle}`)?.getAttribute('data-priority')).toBeNull()
   })
 
-  it('operator pressing the parameter name opens the five ranks, each with its own color', () => {
-    // Given an unranked card with its picker button in the caption
+  it('operator pressing the pill opens the five ranks, each with its own color', () => {
+    // Given an unranked card with its pill in the caption
     const { container } = renderDetail(card())
-    const trigger = buttonOf(header(container), t('detail.priority'))
 
-    // When the operator presses the parameter name
-    act(() => { trigger?.click() })
+    // When the operator presses the pill
+    act(() => { pillOf(container).click() })
 
     // Then the menu holds exactly the five ranks, most urgent first
     expect(menuRanks(container)).toEqual([
       t('priority.critical'), t('priority.high'), t('priority.medium'), t('priority.low'), t('priority.background'),
     ])
     // And every rank carries its own color dot
-    const swatches = [...container.querySelectorAll(`.${css.menuSwatch}`)]
+    const swatches = [...container.querySelectorAll(`[role="menu"] .${css.menuSwatch}`)]
     expect(swatches.map(swatch => swatch.getAttribute('data-priority'))).toEqual(['critical', 'high', 'medium', 'low', 'background'])
     // And no clear entry exists for a card that was never ranked
     expect(menuRanks(container)).not.toContain(t('priority.none'))
@@ -152,7 +166,7 @@ describe('the priority in the detail caption', () => {
   it('operator picking a rank writes the priority through the update patch', () => {
     // Given an unranked card and its open picker
     const { container, instance } = renderDetail(card())
-    act(() => { buttonOf(header(container), t('detail.priority'))?.click() })
+    act(() => { pillOf(container).click() })
 
     // When the operator chooses the most urgent rank
     const item = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
@@ -168,7 +182,7 @@ describe('the priority in the detail caption', () => {
   it('operator opening a ranked card sees the value marked and a way to un-rank', () => {
     // Given a card ranked high and its open picker
     const { container, instance } = renderDetail(card({ priority: 'high' }))
-    act(() => { buttonOf(header(container), t('detail.priority'))?.click() })
+    act(() => { pillOf(container).click() })
 
     // Then the rank in effect is marked as the checked choice
     const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
@@ -192,12 +206,13 @@ describe('the priority in the detail caption', () => {
     const { container } = renderDetail(card({ priority: 'background', archivedAt: 1 }))
 
     // When the panel paints its caption
-    // Then the pill still shows the rank the card had
-    const pill = header(container).querySelector(`.${css.priorityValue}`)
+    // Then the pill still shows the rank the card had, as plain text
+    const pill = header(container).querySelector(`span.${css.priorityValue}`)
     expect(pill?.getAttribute('data-priority')).toBe('background')
     expect(pill?.textContent).toBe(t('priority.background'))
 
-    // And the parameter name is not a button the operator can press
+    // And the parameter has no trigger the operator can press
+    expect(header(container).querySelector(`button.${css.priorityValue}`)).toBeNull()
     expect(buttonOf(header(container), t('detail.priority'))).toBeUndefined()
   })
 })

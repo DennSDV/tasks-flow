@@ -71,12 +71,18 @@ interface ActionMenuItem {
  * menu that costs a single square of the row, and the label then names the
  * menu for assistive technology instead of painting on the surface.
  */
-function ActionMenu({ label, items, disabled, icon }: {
+function ActionMenu({ label, items, disabled, icon, trigger, triggerClassName, triggerDataPriority }: {
   label: string
   items: readonly ActionMenuItem[]
   disabled: boolean
   /** Glyph of an icon-only trigger; absent paints the text label. */
   icon?: ReactNode
+  /** Custom trigger face painted instead of the text label (the label still names the menu). */
+  trigger?: ReactNode
+  /** Class for a custom trigger; without it the trigger wears the ghost button. */
+  triggerClassName?: string
+  /** Optional data-priority attribute on a custom trigger (the caption pill's rank). */
+  triggerDataPriority?: string
 }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -123,17 +129,18 @@ function ActionMenu({ label, items, disabled, icon }: {
       <button
         ref={triggerRef}
         type="button"
-        className={icon === undefined ? css.ghostButton : css.iconButton}
+        className={icon !== undefined ? css.iconButton : trigger !== undefined ? (triggerClassName ?? css.ghostButton) : css.ghostButton}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
-        aria-label={icon === undefined ? undefined : label}
-        title={icon === undefined ? undefined : label}
+        aria-label={icon !== undefined || trigger !== undefined ? label : undefined}
+        title={icon !== undefined || trigger !== undefined ? label : undefined}
+        data-priority={triggerDataPriority}
         disabled={disabled}
         onClick={() => { setOpen(!open) }}
       >
-        {icon === undefined ? label : icon}
-        {icon === undefined && <span className={css.menuChevron} data-open={open} aria-hidden="true" />}
+        {trigger ?? (icon ?? label)}
+        {icon === undefined && trigger === undefined && <span className={css.menuChevron} data-open={open} aria-hidden="true" />}
       </button>
       {open && (
         <div ref={menuRef} id={menuId} className={css.menuPanel} role="menu" aria-label={label}>
@@ -1169,23 +1176,36 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
     <div className={css.modalBackdrop} data-state={phase} onMouseDown={dialog.onMouseDown}>
       <div ref={dialog.attach} className={css.detail} role="dialog" aria-modal="true" aria-label={t('detail.title')} tabIndex={-1}>
         <header className={css.detailHeader}>
-          <h2 className={css.detailTitle}><CardNumber task={current} />{current.title}</h2>
-          {/* The caption shows the triage priority, not the column badge (the
-              status stays managed in the body's status section): pressing the
-              parameter name opens the picker, and the pill beside it shows the
-              value in effect in that value's own color. An archived card has
-              no picker — the ledger refuses the write — but still shows what
-              it was ranked at. */}
-          {!archived && (
-            <ActionMenu label={t('detail.priority')} items={priorityItems} disabled={pending} />
+          <h2 className={css.detailTitle} data-priority={current.priority}><CardNumber task={current} />{current.title}</h2>
+          {/* The caption shows the triage rank, not the column badge (the status
+              stays managed in the body's status section). One element carries
+              both jobs: the value pill is itself the picker — pressing it opens
+              the five ranks in the value's own color. An archived card has no
+              picker — the ledger refuses the write — so its pill is plain text,
+              and the card title itself takes the rank's color either way. */}
+          {!archived ? (
+            <ActionMenu
+              label={t('detail.priority')}
+              items={priorityItems}
+              disabled={pending}
+              triggerClassName={css.priorityValue}
+              triggerDataPriority={current.priority ?? 'none'}
+              trigger={(
+                <>
+                  <span className={css.menuSwatch} data-priority={current.priority} aria-hidden="true" />
+                  {current.priority === undefined ? t('priority.none') : t(PRIORITY_KEY[current.priority])}
+                </>
+              )}
+            />
+          ) : (
+            <span
+              className={css.priorityValue}
+              data-priority={current.priority ?? 'none'}
+              title={t('priority.hint')}
+            >
+              {current.priority === undefined ? t('priority.none') : t(PRIORITY_KEY[current.priority])}
+            </span>
           )}
-          <span
-            className={css.priorityValue}
-            data-priority={current.priority ?? 'none'}
-            title={t('priority.hint')}
-          >
-            {current.priority === undefined ? t('priority.none') : t(PRIORITY_KEY[current.priority])}
-          </span>
           {headerActions.length > 0 && (
             <ActionMenu label={t('detail.more')} items={headerActions} disabled={pending} />
           )}
