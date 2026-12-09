@@ -187,6 +187,24 @@ describe('the bug button on the board', () => {
     expect(bugButtonOf(cardOf(container, 'failed') ?? container)?.textContent).toBe(t('bug.create.button'))
   })
 
+  it('operator sees ReFix on a card that is a defect already, and + Bug on a task', async () => {
+    // Given a settled card of the Bug kind and a settled task
+    const container = await mountBoard(fakeController([
+      card({ id: 'bug-1', type: 'bug', status: 'done', executions: [settledRun('e1', 1_000)] }),
+      card({ id: 'done-1', status: 'done', executions: [settledRun('e2', 2_000)] }),
+    ]))
+
+    // When the board is on screen and the settled column is unfolded
+    unfold(container, 'done')
+
+    // Then the card that is a defect offers the next attempt
+    const buttons = [...container.querySelectorAll('[data-bug-create="trigger"]')]
+    expect(buttons.map(button => button.textContent)).toContain(t('bug.create.refix'))
+    // And the task offers to report a defect
+    expect(buttons.map(button => button.textContent)).toContain(t('bug.create.button'))
+    expect(t('bug.create.refix')).not.toBe(t('bug.create.button'))
+  })
+
   it('operator sees no bug button on a card whose run is not over', async () => {
     // Given a card that waits in the todo column
     const container = await mountBoard(fakeController([
@@ -284,6 +302,5 @@ describe('the bug button in the task list of a feature', () => {
     expect(bugButtonOf(container)?.getAttribute('title') ?? '').toContain(t('card.time.settled', { time: '' }))
   })
 })
-
 
 

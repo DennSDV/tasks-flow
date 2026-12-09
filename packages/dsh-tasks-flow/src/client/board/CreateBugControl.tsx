@@ -20,6 +20,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { BoardController } from '../../core/controller.ts'
+import { taskTypeOf } from '../../core/task-type.ts'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
@@ -78,6 +79,13 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
   const [error, setError] = useState<string | undefined>(undefined)
   const presence = usePresence(open)
 
+  // The button names what it does with the card it stands on. A task or a
+  // feature is not a defect yet, so the button offers to report one: "+ Bug".
+  // A card that already is a defect is asked for the next attempt instead:
+  // "ReFix". The kind is read from the shared rule, so the badge the card
+  // wears and the button beside it always agree.
+  const label = taskTypeOf(source) === 'bug' ? t('bug.create.refix') : t('bug.create.button')
+
   /**
    * Create the bug card out of the operator's words and link it to its source.
    *
@@ -123,7 +131,7 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
       className={css.bugButton}
       data-bug-create="trigger"
       title={timeLabel === undefined ? t('bug.create.hint') : `${t('bug.create.hint')} · ${timeLabel}`}
-      aria-label={t('bug.create.button')}
+      aria-label={label}
       onClick={(event) => {
         // The card under the button opens on a click of its own; this click is
         // the button's, not the card's.
@@ -131,7 +139,7 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
         setOpen(true)
       }}
     >
-      {t('bug.create.button')}
+      {label}
     </button>
   )
 

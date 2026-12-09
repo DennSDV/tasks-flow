@@ -556,8 +556,10 @@ export const zh = {
   'card.time.archived': '归档于 {time}',
   'card.time.updated': '更新于 {time}',
   // 结算完成的卡片上的“创建缺陷”按钮：写下缺陷的实质，就生成一张缺陷卡片，
-  // 并与原卡片建立关联。
-  'bug.create.button': 'ReFix',
+  // 并与原卡片建立关联。任务与特性卡片说“+ 缺陷”：它们还不是缺陷。
+  // 缺陷卡片本身说“ReFix”：这里说的不是“记一个缺陷”，而是“再修一次”。
+  'bug.create.button': '+ 缺陷',
+  'bug.create.refix': 'ReFix',
   'bug.create.title': '创建缺陷',
   'bug.create.hint': '描述缺陷的实质。确认后会新建一张“缺陷”类型的卡片，并把这段描述保存为它的描述，同时与原卡片建立关联。',
   'bug.create.label': '缺陷描述',
@@ -1151,8 +1153,12 @@ export const en: Record<keyof typeof zh, string> = {
   'card.time.archived': 'Archived {time}',
   'card.time.updated': 'Updated {time}',
   // The bug button of a settled card: the operator states the defect, and a
-  // card of the Bug kind is created out of that answer.
-  'bug.create.button': 'ReFix',
+  // card of the Bug kind is created out of that answer. A task or a feature
+  // says "+ Bug": it is not a defect yet. A card that already is one says
+  // "ReFix": there the button asks for the next attempt, not for the first
+  // report.
+  'bug.create.button': '+ Bug',
+  'bug.create.refix': 'ReFix',
   'bug.create.title': 'Create bug',
   'bug.create.hint': 'Describe the defect. Confirming creates a card of the Bug kind, stores this text as its description and links it to the card it was reported from.',
   'bug.create.label': 'What is the defect?',
