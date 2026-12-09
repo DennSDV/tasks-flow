@@ -10,7 +10,7 @@ import type { BoardController, ControllerSnapshot } from '../../core/controller.
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
-import { MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskPriority, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
@@ -40,6 +40,7 @@ import { RunResultsSection } from './RunResults.tsx'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import { formatHostTimestamp, formatTime } from './TaskCard.tsx'
 import { STATUS_KEY } from './status-key.ts'
+import { PRIORITY_KEY } from './priority-key.ts'
 import { groupSubtasks, isSubtaskGroupFolded, readSubtaskGroupFolds, subtaskCompletionTime, subtaskGroupFoldKey, writeSubtaskGroupFolds, type SubtaskGroupFolds } from './subtask-groups.ts'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
 import { EXECUTION_RESULT_KEY, ExecutionLog } from './ExecutionLog.tsx'
@@ -51,6 +52,10 @@ interface ActionMenuItem {
   label: string
   disabled: boolean
   title?: string
+  /** Priority name: paints the choice's own color dot in front of the label. */
+  swatch?: TaskPriority
+  /** Whether this choice is the value currently in effect (menu check mark). */
+  selected?: boolean
   onSelect: () => void
 }
 
@@ -110,7 +115,7 @@ function ActionMenu({ label, items, disabled, icon }: {
   // mouse and Tab never has to walk the panel behind it.
   useEffect(() => {
     if (!open) return
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus()
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled]),[role="menuitemradio"]:not([disabled])')?.focus()
   }, [open])
 
   return (
@@ -136,12 +141,17 @@ function ActionMenu({ label, items, disabled, icon }: {
             <button
               key={item.key}
               type="button"
-              role="menuitem"
+              // A menu whose items are values of one parameter is a radio group:
+              // the item in effect is marked, the rest stay plain commands.
+              role={item.selected === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.selected === true || undefined}
               className={css.menuItem}
+              data-selected={item.selected === true || undefined}
               disabled={item.disabled}
               title={item.title}
               onClick={() => { close(true); item.onSelect() }}
             >
+              {item.swatch === undefined ? null : <span className={css.menuSwatch} data-priority={item.swatch} aria-hidden="true" />}
               {item.label}
             </button>
           ))}
@@ -1130,14 +1140,51 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
       })
     }
   }
+  // The caption's priority picker: the five ranks most urgent first, each
+  // painted with its own color. The value in effect is marked instead of
+  // disabled, so a repeat press is a harmless no-op and the choice never
+  // grays out under the cursor. A ranked card also gets a clear entry: "not
+  // set" is a state the operator can return to, not a value to invent.
+  const priorityItems: ActionMenuItem[] = ALL_TASK_PRIORITIES.map(priority => ({
+    key: priority,
+    label: t(PRIORITY_KEY[priority]),
+    disabled: pending,
+    title: t('priority.hint'),
+    swatch: priority,
+    selected: current.priority === priority,
+    onSelect: () => { controller.updateTask(current.id, { priority }) },
+  }))
+  if (current.priority !== undefined) {
+    priorityItems.push({
+      key: 'none',
+      label: t('priority.none'),
+      disabled: pending,
+      title: t('priority.hint'),
+      selected: false,
+      onSelect: () => { controller.updateTask(current.id, { priority: null }) },
+    })
+  }
 
   return (
     <div className={css.modalBackdrop} data-state={phase} onMouseDown={dialog.onMouseDown}>
       <div ref={dialog.attach} className={css.detail} role="dialog" aria-modal="true" aria-label={t('detail.title')} tabIndex={-1}>
         <header className={css.detailHeader}>
           <h2 className={css.detailTitle}><CardNumber task={current} />{current.title}</h2>
-          <span className={css.statusBadge} data-status={archived ? 'archived' : current.status}>
-            {archived ? t('board.archive') : t(STATUS_KEY[current.status])}
+          {/* The caption shows the triage priority, not the column badge (the
+              status stays managed in the body's status section): pressing the
+              parameter name opens the picker, and the pill beside it shows the
+              value in effect in that value's own color. An archived card has
+              no picker — the ledger refuses the write — but still shows what
+              it was ranked at. */}
+          {!archived && (
+            <ActionMenu label={t('detail.priority')} items={priorityItems} disabled={pending} />
+          )}
+          <span
+            className={css.priorityValue}
+            data-priority={current.priority ?? 'none'}
+            title={t('priority.hint')}
+          >
+            {current.priority === undefined ? t('priority.none') : t(PRIORITY_KEY[current.priority])}
           </span>
           {headerActions.length > 0 && (
             <ActionMenu label={t('detail.more')} items={headerActions} disabled={pending} />

@@ -8,7 +8,7 @@
  * back to the runtime default); an unknown permission string is ignored so
  * stale UI can never persist a value the execution service rejects.
  */
-import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
+import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTaskPriority, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskPriority, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { carriesRunPrompt, taskTypeOf } from '../task-type.ts'
@@ -40,6 +40,13 @@ export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' |
    * editable after the first run, like the labels themselves.
    */
   tagInheritance?: TagInheritanceMode | null
+  /**
+   * Replaces the card's triage priority (schema v17). The ranking is advisory:
+   * it says how urgently the operator wants the card worked on and changes no
+   * run, move or gate, so it stays editable after the first run like the
+   * labels. An explicit null clears it back to "not ranked".
+   */
+  priority?: TaskPriority | null
   /**
    * Replaces the card's attachments (issue #1979).
    *
@@ -145,7 +152,7 @@ export function applyUpdateTask(
 ): readonly TaskRecord[] {
   const patched = tasks.map(task => {
     if (task.id !== id) return task
-    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, prompt: promptPatch, ...rest } = patch
+    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, priority: priorityPatch, prompt: promptPatch, ...rest } = patch
     const workspaceId = 'workspaceId' in patch ? normalizeTargetId(patch.workspaceId) : undefined
     const mode = 'mode' in patch ? normalizeTargetId(patch.mode) : undefined
     const permission = 'permission' in patch ? normalizePermission(task.permission, patch.permission) : undefined
@@ -225,6 +232,14 @@ export function applyUpdateTask(
       const value = tagInheritancePatch
       if (value == null) next.tagInheritance = undefined
       else if (isTagInheritanceMode(value)) next.tagInheritance = value
+    }
+    // The triage priority follows the same convention: an explicit null (or an
+    // absent value) clears the ranking, while a name this build does not know
+    // leaves the current one alone, so a stale caller can never overwrite a
+    // rank the operator set.
+    if ('priority' in patch) {
+      if (priorityPatch == null) next.priority = undefined
+      else if (isTaskPriority(priorityPatch)) next.priority = priorityPatch
     }
     // Attachments follow the same convention: a present array replaces the
     // whole set (after repair), an explicit null clears it.

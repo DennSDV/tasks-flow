@@ -122,6 +122,8 @@
     "packages/dsh-tasks-flow/tests/apply-guard.spec.ts": {"bdd-title":5,"given-when-then":5},
     "packages/dsh-tasks-flow/tests/archive-controller.spec.ts": {"bdd-title":3,"given-when-then":3},
     "packages/dsh-tasks-flow/tests/board-view.spec.tsx": {"bdd-title":5,"given-when-then":7,"tautological-assertion":9},
+    "packages/dsh-tasks-flow/tests/card-number-ledger.spec.ts": {"bdd-title":1,"given-when-then":1},
+    "packages/dsh-tasks-flow/tests/card-number.spec.ts": {"bdd-title":9,"given-when-then":3},
     "packages/dsh-tasks-flow/tests/claim-provenance.spec.ts": {"bdd-title":7,"given-when-then":7},
     "packages/dsh-tasks-flow/tests/claim-runner.spec.ts": {"bdd-title":4,"given-when-then":4},
     "packages/dsh-tasks-flow/tests/claim-ui.spec.tsx": {"bdd-title":1,"given-when-then":1,"tautological-assertion":1},

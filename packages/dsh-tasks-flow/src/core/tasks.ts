@@ -56,6 +56,42 @@ export function normalizeTaskType(value: unknown): TaskType | undefined {
   return isTaskType(value) ? value : undefined
 }
 
+/**
+ * Triage priority of a card: how urgently the board's owner wants it worked on.
+ *
+ * The priority is advisory, like the informational related-card links: it never
+ * starts a run, never moves a card, and never changes what a card does. It is a
+ * label the operator puts on the card so the detail window's caption and a
+ * future sorter can see at a glance which work matters most.
+ *
+ * - `critical`: the work blocks everything else and must be taken up now.
+ * - `high`: important, take it before ordinary cards.
+ * - `medium`: ordinary urgency, the unranked default of an active card.
+ * - `low`: useful but patient; run it when nothing above it is open.
+ * - `background`: filler work, run it only when the board would otherwise idle.
+ *
+ * Absent on a card the operator has not ranked: "no priority" is not `medium`,
+ * so a card written before the field existed (or left unranked on purpose)
+ * shows no value instead of an invented one.
+ */
+export type TaskPriority = 'critical' | 'high' | 'medium' | 'low' | 'background'
+
+/** Every priority name this build knows, most urgent first. */
+export const ALL_TASK_PRIORITIES: readonly TaskPriority[] = ['critical', 'high', 'medium', 'low', 'background']
+
+/** Whether an unknown value names a priority this build knows. */
+export function isTaskPriority(value: unknown): value is TaskPriority {
+  return typeof value === 'string' && (ALL_TASK_PRIORITIES as readonly string[]).includes(value)
+}
+
+/**
+ * Repair a persisted priority: only a known name survives, so a hand-edited
+ * ledger clears the ranking instead of carrying a value no rule can read.
+ */
+export function normalizeTaskPriority(value: unknown): TaskPriority | undefined {
+  return isTaskPriority(value) ? value : undefined
+}
+
 /** Settled outcome of one execution attempt. */
 export type ExecutionOutcome = 'succeeded' | 'failed' | 'cancelled'
 
@@ -779,6 +815,17 @@ export interface TaskRecord {
    * card behaves exactly as it did.
    */
   relatedTaskIds?: string[]
+  /**
+   * Triage priority of the card (see {@link TaskPriority}).
+   *
+   * Advisory only: the value ranks the card for its owner (the detail window
+   * paints it in the caption next to the More actions button) and changes no
+   * execution, ordering or gate behavior of the board.
+   *
+   * Absent means "not ranked": a card written before the field existed, or one
+   * the operator cleared on purpose, shows no priority instead of a default.
+   */
+  priority?: TaskPriority
   /** Current column. */
   status: TaskStatus
   /** Creation instant (ms epoch). */

@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskType, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -331,6 +331,11 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // this build does not know clears the field, and the card then keeps the
     // kind its position implies instead of losing the row.
     task.type = normalizeTaskType(row.type)
+    // The triage priority is repaired like the other optional card settings: a
+    // name this build does not know (and any value of the wrong type, since the
+    // field is deliberately absent from the shape gate) clears the ranking
+    // instead of dropping the task row.
+    task.priority = normalizeTaskPriority(row.priority)
     // The number is repaired like the other optional fields: a value this build
     // cannot use (text, a fraction, zero, a negative) clears the field instead
     // of dropping the task row, and the ledger back-fill then numbers the card

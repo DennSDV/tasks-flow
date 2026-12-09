@@ -1566,6 +1566,24 @@
   border-color: var(--dsw-alias-state-error-primary);
 }
 
+/* --- priority pill ----------------------------------------------------------
+ * The detail caption shows the card's triage rank as a pill. Each rank owns a
+ * color; "not set" stays neutral so an unranked card never looks ranked. The
+ * five hue pairs live with the tag palette below (the task-tags section is
+ * where this sheet keeps its fixed colors); this region reads only the custom
+ * properties, with neutral token fallbacks, so the panel stays theme-safe.
+ * --------------------------------------------------------------------------- */
+
+.priorityValue {
+  flex: none;
+  padding: 2px 10px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--dsh-priority-border, var(--dsw-alias-border-l2));
+  color: var(--dsh-priority-ink, var(--dsw-alias-label-secondary));
+  background: var(--dsh-priority-fill, transparent);
+}
+
 .detailBody {
   padding: 16px 24px 24px;
   overflow-y: auto;
@@ -2392,6 +2410,25 @@
   cursor: default;
 }
 
+/* The value currently in effect in a picker menu: a quiet tint instead of a
+   heavy mark, so the row reads selected without shouting. */
+.menuItem[aria-checked='true']:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  font-weight: 600;
+}
+
+/* One rank's own color dot in front of the menu label; the hue comes from the
+   same custom properties the caption pill paints (set in the task-tags
+   section), so the two never drift apart. */
+.menuSwatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: var(--dsh-priority-dot, var(--dsw-alias-border-l2));
+}
+
 /* --- detail footer -----------------------------------------------------------
  * Exactly three controls on the normal track: edit (ghost), run (primary) and
  * delete (danger). The stamp separates the destructive control from the primary
@@ -3056,6 +3093,54 @@
 .tagChip[data-tag-tone='5'] {
   --dsh-task-tag-fill: #4a9fb52e;
   --dsh-task-tag-border: #4a9fb566;
+}
+
+/* --- the priority palette ---------------------------------------------------
+ * The five triage ranks the detail caption offers, each with its own color.
+ * This is where the sheet keeps its fixed hues (beside the tag tones); the
+ * pill and the menu dot read only the custom properties, so the detail region
+ * itself stays free of literals. Mid luminance on both themes: urgency walks
+ * red to slate, "not set" paints nothing and falls back to neutral tokens.
+ * --------------------------------------------------------------------------- */
+
+.priorityValue[data-priority='critical'],
+.menuSwatch[data-priority='critical'] {
+  --dsh-priority-ink: #d0433f;
+  --dsh-priority-border: #d0433f66;
+  --dsh-priority-fill: #d0433f1c;
+  --dsh-priority-dot: #d0433f;
+}
+
+.priorityValue[data-priority='high'],
+.menuSwatch[data-priority='high'] {
+  --dsh-priority-ink: #d08a2a;
+  --dsh-priority-border: #d08a2a66;
+  --dsh-priority-fill: #d08a2a1c;
+  --dsh-priority-dot: #d08a2a;
+}
+
+.priorityValue[data-priority='medium'],
+.menuSwatch[data-priority='medium'] {
+  --dsh-priority-ink: #4e93e8;
+  --dsh-priority-border: #4e93e866;
+  --dsh-priority-fill: #4e93e81c;
+  --dsh-priority-dot: #4e93e8;
+}
+
+.priorityValue[data-priority='low'],
+.menuSwatch[data-priority='low'] {
+  --dsh-priority-ink: #2ea36a;
+  --dsh-priority-border: #2ea36a66;
+  --dsh-priority-fill: #2ea36a1c;
+  --dsh-priority-dot: #2ea36a;
+}
+
+.priorityValue[data-priority='background'],
+.menuSwatch[data-priority='background'] {
+  --dsh-priority-ink: #78828e;
+  --dsh-priority-border: #78828e66;
+  --dsh-priority-fill: #78828e1c;
+  --dsh-priority-dot: #78828e;
 }
 
 .fieldHint {

@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -15,7 +15,9 @@ import type { FeatureSpendReport } from './core/feature-spend.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 16 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 17 as const
+/** Ledger documents written before v17 (the card's triage priority). */
+export const TASKS_FLOW_PRE_PRIORITY_SCHEMA_VERSION = 16 as const
 /** Ledger documents written before v16 (the immutable card number). */
 export const TASKS_FLOW_PRE_CARD_NUMBER_SCHEMA_VERSION = 15 as const
 /** Ledger documents written before v15 (the card's informational related-card links). */
@@ -59,13 +61,16 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * only added the card run results, v11 only added the card's report
  * request, v12 only added the card's test and review gates, v13 only added
  * the card's kind, v14 only added the card's branch isolation record, v15
- * only added the card's informational related-card links, and v16 only added
- * the card's immutable number, so the migration is the normalization pass
+ * only added the card's informational related-card links, v16 only added
+ * the card's immutable number, and v17 only added the card's triage priority,
+ * so the migration is the normalization pass
  * that re-validates each row, stamps the kind its position implies and
- * numbers the cards written before numbers existed; a document from any
- * listed generation upgrades losslessly.
+ * numbers the cards written before numbers existed (a card written before the
+ * priority simply has none, so nothing is back-filled for it); a document from
+ * any listed generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_PRIORITY_SCHEMA_VERSION,
   TASKS_FLOW_PRE_CARD_NUMBER_SCHEMA_VERSION,
   TASKS_FLOW_PRE_RELATED_LINKS_SCHEMA_VERSION,
   TASKS_FLOW_PRE_BRANCH_ISOLATION_SCHEMA_VERSION,
@@ -434,6 +439,9 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   // settings, so a value this build does not know is refused here rather than
   // repaired on the way in.
   if (value.tagInheritance !== undefined && !isTagInheritanceMode(value.tagInheritance)) return false
+  // The triage priority rides the import like the other card settings: a name
+  // this build does not know is refused here rather than repaired on the way in.
+  if (value.priority !== undefined && !isTaskPriority(value.priority)) return false
   // The record of the labels a card inherited is a list of names; a malformed
   // list is refused rather than half-read.
   if (value.inheritedTags !== undefined
@@ -516,6 +524,9 @@ function importedTask(value: unknown): TaskRecord | undefined {
     // is the user's own card preference, not a verdict.
     ...(task.reasoningEffort === undefined ? {} : { reasoningEffort: task.reasoningEffort }),
     ...(task.reuseSession === undefined ? {} : { reuseSession: task.reuseSession }),
+    // The triage priority is card content of the setting kind: it rides the
+    // import so a backup keeps how the operator ranked the card.
+    ...(task.priority === undefined ? {} : { priority: task.priority }),
     ...(task.archivedAt === undefined ? {} : { archivedAt: task.archivedAt }),
     ...(task.freeze === undefined ? {} : { freeze: task.freeze }),
     ...(task.handover === undefined ? {} : { handover: task.handover }),
@@ -624,9 +635,12 @@ function createInput(value: unknown): value is NewTaskInput {
 
 function updatePatch(value: unknown): boolean {
   const patch = record(value)
-  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'needReview', 'needReviewMode', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments'])) return false
+  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'needReview', 'needReviewMode', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority'])) return false
   // The report request is a plain boolean: only a real boolean is accepted.
   if (patch.reportResults !== undefined && typeof patch.reportResults !== 'boolean') return false
+  // The priority is a closed name this build knows; null clears it back to
+  // "not set", like the other optional card settings.
+  if (patch.priority !== undefined && patch.priority !== null && !isTaskPriority(patch.priority)) return false
   // The two workflow gates ride the wire like the other card settings: a
   // plain boolean says whether the stage applies, and the mode beside it is a
   // closed pair of names this build knows.
