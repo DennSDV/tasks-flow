@@ -40,9 +40,10 @@
 import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { dshHome } from './dsh-home.ts'
+import { addSpendKinds, emptySpendKinds, type SpendKinds } from './core/feature-spend.ts'
 
 /** Current shape version of the persisted spend ledger. */
-const SPEND_LEDGER_VERSION = 3
+const SPEND_LEDGER_VERSION = 4
 
 /** How long a fold waits before the day's totals reach the disk. */
 const SPEND_FLUSH_DEBOUNCE_MS = 3_000
@@ -101,8 +102,10 @@ export interface SpendLedgerDocument {
 export interface SpendSessionTotals {
   /** Tokens the session spent. */
   tokens: number
-  /** Tokens per model the session's calls came from. */
-  models: Record<string, number>
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
+  /** What each model the session's calls came from spent. */
+  models: Record<string, SpendModelTotals>
   /**
    * The newest event sequence the reading covers.
    *
@@ -111,6 +114,16 @@ export interface SpendSessionTotals {
    * be added a second time.
    */
   seq?: number
+}
+
+/**
+ * What one model spent inside one session.
+ */
+export interface SpendModelTotals {
+  /** Tokens that model spent. */
+  tokens: number
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
 }
 
 /**
@@ -177,12 +190,36 @@ export function spendTokensOf(usage: unknown): number {
 }
 
 /**
+ * How one model call's tokens split by what they were spent on.
+ *
+ * The three buckets are the ones the provider's usage report names: the
+ * input the model read, the output it wrote (reasoning included), and the
+ * cache it read and wrote. The cache's two halves are added together: they
+ * are the same kind of spend, and the operator asks whether the cache was
+ * used, not which half of it.
+ * @param usage - the usage record one model call reported.
+ * @returns the call's tokens split by input, output and cache.
+ */
+export function spendKindsOf(usage: unknown): SpendKinds {
+  if (typeof usage !== 'object' || usage === null) return emptySpendKinds()
+  const fields = usage as { inputTokens?: unknown; outputTokens?: unknown; cacheReadTokens?: unknown; cacheWriteTokens?: unknown }
+  const read = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+  return {
+    input: read(fields.inputTokens),
+    output: read(fields.outputTokens),
+    cache: read(fields.cacheReadTokens) + read(fields.cacheWriteTokens),
+  }
+}
+
+/**
  * One model call as the session log reports it: what it spent and which model
  * spent it.
  */
 export interface SpendCall {
   /** Tokens the call spent. */
   tokens: number
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
   /** The model the call came from, when the message named one. */
   model?: string
 }
@@ -204,8 +241,9 @@ export function spendCallOf(data: unknown): SpendCall | undefined {
   if (usage === undefined) return undefined
   const tokens = spendTokensOf(usage)
   if (tokens <= 0) return undefined
+  const kinds = spendKindsOf(usage)
   const model = modelOf(data)
-  return model === undefined ? { tokens } : { tokens, model }
+  return model === undefined ? { tokens, kinds } : { tokens, kinds, model }
 }
 
 /**
@@ -310,9 +348,15 @@ export class HostSpendLedger {
       // own reading is folded into the session that delegated it when the
       // board reads the totals, so the card that opened that session is
       // charged for the work it delegated.
-      const totals = current ?? { tokens: 0, models: {} }
+      const totals = current ?? { tokens: 0, kinds: emptySpendKinds(), models: {} }
       totals.tokens += call.tokens
-      if (call.model !== undefined) totals.models[call.model] = (totals.models[call.model] ?? 0) + call.tokens
+      totals.kinds = addSpendKinds(totals.kinds, call.kinds)
+      if (call.model !== undefined) {
+        const model = totals.models[call.model] ?? { tokens: 0, kinds: emptySpendKinds() }
+        model.tokens += call.tokens
+        model.kinds = addSpendKinds(model.kinds, call.kinds)
+        totals.models[call.model] = model
+      }
       if (event.seq !== undefined) totals.seq = Math.max(totals.seq ?? 0, event.seq)
       this.document.sessionTotals = { ...(this.document.sessionTotals ?? {}), [session.id]: totals }
       this.dirty = true
@@ -339,10 +383,14 @@ export class HostSpendLedger {
     for (const [sessionId, own] of Object.entries(this.document.sessionTotals ?? {})) {
       const owner = this.ownerSessionId(sessionId)
       if (owner === undefined) continue
-      const current = folded.get(owner) ?? { tokens: 0, models: {} }
+      const current = folded.get(owner) ?? { tokens: 0, kinds: emptySpendKinds(), models: {} }
       current.tokens += own.tokens
-      for (const [model, tokens] of Object.entries(own.models)) {
-        current.models[model] = (current.models[model] ?? 0) + tokens
+      current.kinds = addSpendKinds(current.kinds, own.kinds ?? emptySpendKinds())
+      for (const [model, modelSpend] of Object.entries(own.models)) {
+        const entry = current.models[model] ?? { tokens: 0, kinds: emptySpendKinds() }
+        entry.tokens += modelSpend.tokens
+        entry.kinds = addSpendKinds(entry.kinds, modelSpend.kinds ?? emptySpendKinds())
+        current.models[model] = entry
       }
       if (own.seq !== undefined) current.seq = Math.max(current.seq ?? 0, own.seq)
       folded.set(owner, current)
@@ -373,11 +421,16 @@ export class HostSpendLedger {
    * live fold ignores every event at or below that cut and only adds what
    * comes after it.
    * @param sessionId - the session the reading belongs to.
-   * @param spend - the tokens, the models, and the cut the reading covers.
+   * @param spend - the tokens, the models, the input/output/cache split, and
+   * the cut the reading covers.
    * @param parentSessionId - the session that delegated this one, for a
    * subagent child: its tokens are the parent's work one level down.
    */
-  recoverSession(sessionId: string, spend: { tokens: number; models: Record<string, number>; seq: number }, parentSessionId?: string): void {
+  recoverSession(
+    sessionId: string,
+    spend: { tokens: number; kinds: SpendKinds; models: Record<string, SpendModelTotals>; seq: number },
+    parentSessionId?: string,
+  ): void {
     this.owned.add(sessionId)
     this.rememberSession(sessionId)
     if (parentSessionId !== undefined) {
@@ -386,7 +439,17 @@ export class HostSpendLedger {
     }
     this.document.sessionTotals = {
       ...(this.document.sessionTotals ?? {}),
-      [sessionId]: { tokens: spend.tokens, models: { ...spend.models }, seq: spend.seq },
+      [sessionId]: {
+        tokens: spend.tokens,
+        kinds: { ...spend.kinds },
+        models: Object.fromEntries(
+          Object.entries(spend.models).map(([model, modelSpend]) => [
+            model,
+            { tokens: modelSpend.tokens, kinds: { ...modelSpend.kinds } },
+          ]),
+        ),
+        seq: spend.seq,
+      },
     }
     this.dirty = true
     this.revisionCounter += 1
@@ -671,6 +734,7 @@ function normalizeSessionTotals(totals: unknown): Record<string, SpendSessionTot
     const seq = (value as { seq?: unknown }).seq
     result[key] = {
       tokens,
+      kinds: normalizeSpendKinds((value as { kinds?: unknown }).kinds),
       models: normalizeModelCounts(models),
       ...(typeof seq === 'number' && Number.isFinite(seq) ? { seq } : {}),
     }
@@ -679,16 +743,50 @@ function normalizeSessionTotals(totals: unknown): Record<string, SpendSessionTot
 }
 
 /**
+ * Read the input/output/cache split of one reading.
+ *
+ * A reading written before the split existed carries no split: its kinds stay
+ * empty, and the session is pending a fresh reading rather than reporting a
+ * split it cannot prove.
+ * @param kinds - the raw kinds.
+ * @returns the kinds that carry finite counts.
+ */
+function normalizeSpendKinds(kinds: unknown): SpendKinds {
+  if (typeof kinds !== 'object' || kinds === null || Array.isArray(kinds)) return emptySpendKinds()
+  const read = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+  const raw = kinds as { input?: unknown; output?: unknown; cache?: unknown }
+  return {
+    input: read(raw.input),
+    output: read(raw.output),
+    cache: read(raw.cache),
+  }
+}
+
+/**
  * Read the per-model token counts of one session.
+ *
+ * A model entry of the older shape is a bare token count with no split; it is
+ * read as a count whose input/output/cache split is unknown, which is what
+ * makes the session pending a fresh reading.
  * @param models - the raw model counts.
  * @returns the counts that carry a finite token number.
  */
-function normalizeModelCounts(models: unknown): Record<string, number> {
+function normalizeModelCounts(models: unknown): Record<string, SpendModelTotals> {
   if (typeof models !== 'object' || models === null || Array.isArray(models)) return {}
-  const result: Record<string, number> = {}
-  for (const [model, tokens] of Object.entries(models as Record<string, unknown>)) {
+  const result: Record<string, SpendModelTotals> = {}
+  for (const [model, value] of Object.entries(models as Record<string, unknown>)) {
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value) || value <= 0) continue
+      result[model] = { tokens: value, kinds: emptySpendKinds() }
+      continue
+    }
+    if (typeof value !== 'object' || value === null) continue
+    const tokens = (value as { tokens?: unknown }).tokens
     if (typeof tokens !== 'number' || !Number.isFinite(tokens) || tokens <= 0) continue
-    result[model] = tokens
+    result[model] = {
+      tokens,
+      kinds: normalizeSpendKinds((value as { kinds?: unknown }).kinds),
+    }
   }
   return result
 }

@@ -12,6 +12,10 @@
  * operator asks about, and a breakdown per card would answer a question the
  * feature card does not ask.
  *
+ * Every number is also split by what the tokens were spent on: the input a
+ * model read, the output it wrote, and the cache it read and wrote. A token
+ * count on its own says how much was spent; the split says on what.
+ *
  * Only features are counted. A task is a leaf and a bug stands alone: neither
  * owns a list of work, so neither has an inside to add up, and both keep the
  * behaviour they always had.
@@ -22,12 +26,59 @@
 import type { TaskRecord } from './tasks.ts'
 import { taskTypeOf } from './task-type.ts'
 
+/**
+ * How tokens split by what they were spent on.
+ *
+ * The three buckets are the ones the provider's usage report names: the input
+ * the model read, the output it wrote (reasoning included), and the cache it
+ * read and wrote. The cache's read and write halves are added together: they
+ * are the same kind of spend, and the operator asks whether the cache was
+ * used, not which half of it.
+ */
+export interface SpendKinds {
+  /** Tokens read as input by the model. */
+  input: number
+  /** Tokens written as output by the model (reasoning included). */
+  output: number
+  /** Tokens read from and written to the cache. */
+  cache: number
+}
+
+/** Spend of nothing. */
+export function emptySpendKinds(): SpendKinds {
+  return { input: 0, output: 0, cache: 0 }
+}
+
+/**
+ * Add one set of kinds into another.
+ * @param left - the kinds to add into.
+ * @param right - the kinds to add.
+ * @returns the sum, as a new object.
+ */
+export function addSpendKinds(left: SpendKinds, right: SpendKinds): SpendKinds {
+  return {
+    input: left.input + right.input,
+    output: left.output + right.output,
+    cache: left.cache + right.cache,
+  }
+}
+
 /** What one session spent. */
 export interface SessionSpend {
   /** Tokens the session spent. */
   tokens: number
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
   /** Tokens per model the session's calls came from. */
-  models: Readonly<Record<string, number>>
+  models: Readonly<Record<string, SessionModelSpend>>
+}
+
+/** What one model spent inside one session. */
+export interface SessionModelSpend {
+  /** Tokens that model spent. */
+  tokens: number
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
 }
 
 /** One model's share of a feature's spend. */
@@ -36,12 +87,16 @@ export interface FeatureSpendModel {
   model: string
   /** Tokens that model spent inside the feature. */
   tokens: number
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
 }
 
 /** The spend of one feature and of every card inside it. */
 export interface FeatureSpendReport {
   /** Tokens the feature and the cards inside it spent together. */
   tokens: number
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
   /** The models those tokens came from, the biggest share first. */
   models: FeatureSpendModel[]
   /**
@@ -52,6 +107,8 @@ export interface FeatureSpendReport {
    * never folded into a model's row.
    */
   unattributedTokens: number
+  /** How the unattributed tokens split by input, output and cache. */
+  unattributedKinds: SpendKinds
 }
 
 /**
@@ -114,8 +171,9 @@ export function aggregateFeatureSpend(
   const feature = tasks.find(task => task.id === featureId)
   if (feature === undefined || taskTypeOf(feature) !== 'feature') return undefined
   const claimed = new Set<string>()
-  const perModel = new Map<string, number>()
+  const perModel = new Map<string, FeatureSpendModel>()
   let tokens = 0
+  let kinds = emptySpendKinds()
   for (const card of featureCards(tasks, featureId)) {
     const sessions = new Set<string>()
     for (const execution of card.executions) {
@@ -129,21 +187,34 @@ export function aggregateFeatureSpend(
       const spend = sessionSpend.get(sessionId)
       if (spend === undefined) continue
       tokens += spend.tokens
-      for (const [model, modelTokens] of Object.entries(spend.models)) {
-        perModel.set(model, (perModel.get(model) ?? 0) + modelTokens)
+      kinds = addSpendKinds(kinds, spend.kinds)
+      for (const [model, modelSpend] of Object.entries(spend.models)) {
+        const entry = perModel.get(model)
+        if (entry === undefined) {
+          perModel.set(model, { model, tokens: modelSpend.tokens, kinds: { ...modelSpend.kinds } })
+          continue
+        }
+        entry.tokens += modelSpend.tokens
+        entry.kinds = addSpendKinds(entry.kinds, modelSpend.kinds)
       }
     }
   }
-  const models: FeatureSpendModel[] = [...perModel.entries()]
-    .map(([model, modelTokens]) => ({ model, tokens: modelTokens }))
+  const models: FeatureSpendModel[] = [...perModel.values()]
     // The biggest share first, so the model that carried the feature reads
     // first; the name breaks a tie, so the order never wobbles.
     .sort((left, right) => right.tokens - left.tokens || left.model.localeCompare(right.model))
   const attributed = models.reduce((sum, entry) => sum + entry.tokens, 0)
+  const attributedKinds = models.reduce((sum, entry) => addSpendKinds(sum, entry.kinds), emptySpendKinds())
   return {
     tokens,
+    kinds,
     models,
     unattributedTokens: Math.max(0, tokens - attributed),
+    unattributedKinds: {
+      input: Math.max(0, kinds.input - attributedKinds.input),
+      output: Math.max(0, kinds.output - attributedKinds.output),
+      cache: Math.max(0, kinds.cache - attributedKinds.cache),
+    },
   }
 }
 

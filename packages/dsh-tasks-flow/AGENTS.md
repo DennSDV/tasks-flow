@@ -39,11 +39,12 @@ dsh Web GUI 的 Host 权威多列任务看板。任务通过真实 DSH 会话执
 ## Feature 卡片的 token 计数与模型显示
 
 - **只有 Feature 计数**：Task 是叶子、Bug 是独立的，两者都没有「里面」可以加总，因此它们的面板与从前逐字节相同（不渲染折叠、不多一行、不读只有 Feature 才用的 locale 键）。判定只问 `src/core/task-type.ts` 的 `taskTypeOf`。
-- **口径是 Feature 自己的运行加上它内部所有卡片的运行，加起来只有**一个**总数**（`src/core/feature-spend.ts` 的 `aggregateFeatureSpend` 顺着父链接走）。**不按卡片拆**：操作者问的是「这个 Feature 花了多少」，因此面板只给一个合计，再**只按模型**分摊（`models: [{model, tokens}]`，多的排前面）。两个卡片共用的会话只被计一次，因此合计是各张卡片合计的和，绝不重复计数。
-- **计量落在看板自己的花费账本**：`src/host-spend.ts` 的 `HostSpendLedger` 除了当日桶，还记住每个会话花了多少与它的调用来自哪些模型（读 `assistant/message` 的 `message.source.model`，不是卡片钉住的路由）。被派发的子代理子会话记在派发它的那个会话头上——子会话的 token 是那个看板会话往下做的工作。文件形状版本从 1 升到 **3**（v2 记每会话合计与模型名，v3 把模型名换成**各模型的 token 份额**并记下已读到的事件序号）。
-- **旧账本必须补读，否则永远是 0**：账本只统计**本进程看到过**的事件，所以账本存在之前跑过的 Feature 会读作零。Host 启动时因此从会话自己的日志里补读一遍（`src/host-spend-history.ts` 读 `$DSH_HOME/sessions/<工作区>/<会话>/session*.jsonl*`，zstd 亦可；`src/host-spend-recovery.ts` 驱动）：补读到的是**绝对**读数并带事件序号，因此之后到来的实时事件只会加一次。读不到的日志**不猜**，那个会话仍然记作零并被算进「读不出」的计数里。
-- **Host 发布，浏览器镜像**：快照的 `featureSpend` 字段按 Feature 卡片 id 给出合计与各模型的份额；控制器像镜像其它 Host 拥有的常量那样镜像它（不带过期的旧值——Host 不发布即表示不计量）。花费另有 `spendRevision`：账本一变它就前进，SSE 帧带着它，浏览器的镜像与之不符即重读 `/state`，因此新发生的花费会自己出现在界面上（帧是节流发布的，5 秒一次，不为一次模型调用读一次状态）。
-- **界面**：折叠区（`FoldSection`）坐在 `src/client/board/TaskDetail.tsx` 执行列的**最上面**，默认合上，摘要带着合计 token；展开后是「各模型用量」一行一个模型与其 token；没有归到任何模型的 token 单独说明，不摊给任何模型。
+- **口径是 Feature 自己的运行加上它内部所有卡片的运行，加起来只有**一个**总数**（`src/core/feature-spend.ts` 的 `aggregateFeatureSpend` 顺着父链接走）。**不按卡片拆**：操作者问的是「这个 Feature 花了多少」，因此面板只给一个合计，再**只按模型**分摊（`models: [{model, tokens, kinds}]`，多的排前面）。两个卡片共用的会话只被计一次，因此合计是各张卡片合计的和，绝不重复计数。面板**不列内部卡片**——内部卡片不是操作者要问的东西。
+- **每个数字都按输入 / 输出 / 缓存三分**（`SpendKinds {input, output, cache}`）：输入是模型读进来的，输出是模型写出去的（已含 reasoning），缓存是 `cacheReadTokens` + `cacheWriteTokens`（读缓存与写缓存是同一种花费，操作者问的是「用没用缓存」，不是哪一半）。合计与每个模型各自带一份三分。
+- **计量落在看板自己的花费账本**：`src/host-spend.ts` 的 `HostSpendLedger` 除了当日桶，还记住每个会话花了多少、它的调用来自哪些模型（读 `assistant/message` 的 `message.source.model`，不是卡片钉住的路由）以及各自的三分。被派发的子代理子会话记在派发它的那个会话头上——子会话的 token 是那个看板会话往下做的工作。文件形状版本从 1 升到 **4**（v2 记每会话合计与模型名，v3 把模型名换成**各模型的 token 份额**并记下已读到的事件序号，v4 把每个会话与每个模型的那份额再拆成输入 / 输出 / 缓存）。
+- **旧账本必须补读，否则永远是 0**：账本只统计**本进程看到过**的事件，所以账本存在之前跑过的 Feature 会读作零。Host 启动时因此从会话自己的日志里补读一遍（`src/host-spend-history.ts` 读 `$DSH_HOME/sessions/<工作区>/<会话>/session*.jsonl*`，zstd 亦可；`src/host-spend-recovery.ts` 驱动）：补读到的是**绝对**读数并带事件序号，因此之后到来的实时事件只会加一次。读不到的日志**不猜**，那个会话仍然记作零并被算进「读不出」的计数里。没有事件序号的旧读数（v3 及更早）算作待补读，因此三分与模型份额一定会被重新读到，而不是留空。
+- **Host 发布，浏览器镜像**：快照的 `featureSpend` 字段按 Feature 卡片 id 给出合计、各模型份额与三分；控制器像镜像其它 Host 拥有的常量那样镜像它（不带过期的旧值——Host 不发布即表示不计量）。花费另有 `spendRevision`：账本一变它就前进，SSE 帧带着它，浏览器的镜像与之不符即重读 `/state`，因此新发生的花费会自己出现在界面上（帧是节流发布的，5 秒一次，不为一次模型调用读一次状态）。
+- **界面**：折叠区（`FoldSection`）坐在 `src/client/board/TaskDetail.tsx` 执行列的**最上面**，默认合上，摘要带着合计 token；展开后是「各模型用量」一行一个模型、它花的 token 与它自己的三分；没有归到任何模型的 token 单独说明，不摊给任何模型。
 - 任务账本的 schema 不变（无新卡片字段、无新状态、无迁移）。Host 之外完成的运行（`record-external-outcome`）没有会话，因此读作零。
 - 契约全文见[Feature 卡片花费计数决策](../../.agents/notes/implemented/feature/2026-12-09-task-board-feature-spend.md)。
 

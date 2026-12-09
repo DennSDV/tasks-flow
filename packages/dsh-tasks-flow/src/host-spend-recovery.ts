@@ -74,7 +74,7 @@ export async function recoverBoardSpend(
     }
     ledger.recoverSession(
       sessionId,
-      { tokens: reading.tokens, models: reading.models, seq: reading.seq },
+      { tokens: reading.tokens, kinds: reading.kinds, models: reading.models, seq: reading.seq },
       reading.parentSession,
     )
     recovered += 1

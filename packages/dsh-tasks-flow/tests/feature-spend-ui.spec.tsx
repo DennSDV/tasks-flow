@@ -35,11 +35,13 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
 /** What the Host published for the feature card. */
 const report: FeatureSpendReport = {
   tokens: 350,
+  kinds: { input: 200, output: 100, cache: 50 },
   models: [
-    { model: 'deepseek-chat', tokens: 250 },
-    { model: 'deepseek-reasoner', tokens: 100 },
+    { model: 'deepseek-chat', tokens: 250, kinds: { input: 150, output: 60, cache: 40 } },
+    { model: 'deepseek-reasoner', tokens: 100, kinds: { input: 50, output: 40, cache: 10 } },
   ],
   unattributedTokens: 0,
+  unattributedKinds: { input: 0, output: 0, cache: 0 },
 }
 
 /** A controller whose mirror carries the published feature spend. */
@@ -104,7 +106,7 @@ describe('the token counter of a feature card', () => {
     expect(first.textContent).toContain('350')
   })
 
-  it('operator opening the fold finds the model that spent the tokens', async () => {
+  it('operator opening the fold finds the model that spent the tokens and how much', async () => {
     // Given a feature card with a published spend
     const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
 
@@ -112,11 +114,27 @@ describe('the token counter of a feature card', () => {
     const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
     await act(async () => { header.click() })
 
-    // Then every model that spent the tokens is named with its share
+    // Then every model that spent the tokens is named with the tokens it spent
     const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
     expect(fold.textContent).toContain('deepseek-chat')
     expect(fold.textContent).toContain('deepseek-reasoner')
     expect(fold.textContent).toContain('250')
+    expect(fold.textContent).toContain('100')
+  })
+
+  it('operator opening the fold finds the tokens split by input, output and cache', async () => {
+    // Given a feature card with a published spend
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
+
+    // When the user opens the fold
+    const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
+    await act(async () => { header.click() })
+
+    // Then the total and every model row say how the tokens split
+    const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
+    expect(fold.textContent).toContain(`${t('detail.spend.input')} 200`)
+    expect(fold.textContent).toContain(`${t('detail.spend.output')} 100`)
+    expect(fold.textContent).toContain(`${t('detail.spend.cache')} 50`)
   })
 
   it('operator opening a task or a bug finds no counter at all', () => {

@@ -28,6 +28,8 @@ import { join } from 'node:path'
 import { createZstdDecompress, zstdDecompressSync } from 'node:zlib'
 import { dshHome } from './dsh-home.ts'
 import { spendCallOf } from './host-spend.ts'
+import { addSpendKinds, emptySpendKinds, type SpendKinds } from './core/feature-spend.ts'
+import type { SpendModelTotals } from './host-spend.ts'
 
 /**
  * What one session's own history says it spent.
@@ -35,8 +37,10 @@ import { spendCallOf } from './host-spend.ts'
 export interface SessionSpendReading {
   /** Tokens the session's model calls spent. */
   tokens: number
-  /** Tokens per model the session's calls came from. */
-  models: Record<string, number>
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
+  /** What each model the session's calls came from spent. */
+  models: Record<string, SpendModelTotals>
   /** The newest event sequence the reading covers. */
   seq: number
   /** The session that delegated this one, for a subagent child. */
@@ -259,7 +263,8 @@ export function readSpendFromLog(text: string): SessionSpendReading | undefined 
     : undefined
   let tokens = 0
   let seq = 0
-  const models: Record<string, number> = {}
+  let kinds = emptySpendKinds()
+  const models: Record<string, SpendModelTotals> = {}
   for (const line of lines) {
     if (line.trim() === '') continue
     const event = parseLine(line)
@@ -268,13 +273,20 @@ export function readSpendFromLog(text: string): SessionSpendReading | undefined 
     const call = spendCallOf((event as { data?: unknown }).data)
     if (call === undefined) continue
     tokens += call.tokens
+    kinds = addSpendKinds(kinds, call.kinds)
     const eventSeq = (event as { seq?: unknown }).seq
     if (typeof eventSeq === 'number' && Number.isFinite(eventSeq) && eventSeq > seq) seq = eventSeq
-    if (call.model !== undefined) models[call.model] = (models[call.model] ?? 0) + call.tokens
+    if (call.model !== undefined) {
+      const entry = models[call.model] ?? { tokens: 0, kinds: emptySpendKinds() }
+      entry.tokens += call.tokens
+      entry.kinds = addSpendKinds(entry.kinds, call.kinds)
+      models[call.model] = entry
+    }
   }
   if (tokens <= 0 && parentSession === undefined) return undefined
   return {
     tokens,
+    kinds,
     models,
     seq,
     ...(parentSession === undefined ? {} : { parentSession }),

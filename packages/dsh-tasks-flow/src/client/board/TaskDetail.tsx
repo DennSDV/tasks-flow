@@ -14,7 +14,7 @@ import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
 import { canOwnChildren, taskTypeOf } from '../../core/task-type.ts'
-import type { FeatureSpendReport } from '../../core/feature-spend.ts'
+import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
@@ -811,7 +811,8 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
  *
  * One total for the whole feature, split by the model that spent it: the
  * feature is the unit the operator asks about, so there is no breakdown per
- * card inside it.
+ * card inside it. Every number is also split by what the tokens were spent
+ * on — the input the model read, the output it wrote, and the cache.
  *
  * Only a feature has an inside to add up, so only a feature shows this; a
  * task and a bug keep the panel they always had.
@@ -823,6 +824,7 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
       summary={t('detail.spend.total', { tokens: String(report.tokens) })}
     >
       <p className={css.detailText}><strong>{t('detail.spend.totalLabel')}</strong>: {report.tokens}</p>
+      <p className={css.detailMeta}>{spendKindsLine(report.kinds)}</p>
       <p className={css.detailText}><strong>{t('detail.spend.models')}</strong></p>
       {report.models.length === 0 ? (
         <p className={css.detailMeta}>{t('detail.spend.modelsNone')}</p>
@@ -831,6 +833,7 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
           {report.models.map(entry => (
             <li key={entry.model} className={css.referenceRow}>
               {entry.model} · {t('detail.spend.tokens', { tokens: String(entry.tokens) })}
+              <span className={css.detailMeta}> · {spendKindsLine(entry.kinds)}</span>
             </li>
           ))}
         </ul>
@@ -838,10 +841,25 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
       {report.unattributedTokens > 0 && (
         <p className={css.detailMeta}>
           {t('detail.spend.unattributed', { tokens: String(report.unattributedTokens) })}
+          {' · '}
+          {spendKindsLine(report.unattributedKinds)}
         </p>
       )}
     </FoldSection>
   )
+}
+
+/**
+ * One line naming how a set of tokens splits by input, output and cache.
+ * @param kinds - the split to name.
+ * @returns the line, in the operator's language.
+ */
+function spendKindsLine(kinds: SpendKinds): string {
+  return [
+    `${t('detail.spend.input')} ${kinds.input}`,
+    `${t('detail.spend.output')} ${kinds.output}`,
+    `${t('detail.spend.cache')} ${kinds.cache}`,
+  ].join(' · ')
 }
 
 export function TaskDetail({ controller, task, phase = 'open' }: { controller: BoardController; task: TaskRecord; phase?: OverlayPhase }) {
