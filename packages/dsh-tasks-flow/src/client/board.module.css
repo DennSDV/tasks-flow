@@ -1025,7 +1025,23 @@
    `usePresence` keeps the node mounted through the exit leg and paints
    `data-state="closing"`, so the reverse leg always runs instead of the node
    vanishing; both legs keep the surface's dimensions, so nothing behind the
-   overlay reflows. */
+   overlay reflows.
+
+   The enter leg fills BACKWARDS only. A filled transform makes the surface the
+   containing block of every fixed-position descendant it holds, and an overlay
+   opened above the card window (a new-task form, the prompt window, the result
+   editor) is such a descendant: while the window kept a transform, that
+   overlay was laid out inside the window's box instead of the viewport's and
+   was clipped by it, so a window opened over a short card window came out
+   cropped to that window's size with its own scroll unable to reach the rest
+   of its content. Backwards holds the travel only until the animation starts;
+   once the surface rests, its transform is `none` again, the window is no
+   longer a containing block, and every overlay above it is measured against
+   the viewport — the sizes of the two windows are independent.
+
+   The exit leg keeps `both`: it holds the travel until the surface leaves, and
+   a surface on its way out holds no overlay above it, so the filled transform
+   there costs nothing. */
 .modalBackdrop {
   position: fixed;
   inset: 0;
@@ -1043,7 +1059,7 @@
 
 .modal,
 .detail {
-  animation: dshTbSurfaceIn var(--dsh-tb-motion-enter) var(--dsh-tb-ease) both;
+  animation: dshTbSurfaceIn var(--dsh-tb-motion-enter) var(--dsh-tb-ease) backwards;
 }
 
 .modalBackdrop[data-state='closing'] .modal,

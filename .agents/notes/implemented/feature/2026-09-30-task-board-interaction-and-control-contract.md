@@ -31,7 +31,17 @@ The board's client half owns one interaction and control contract, in
   surface mounted through its exit leg and paints `data-state="closing"`, so
   enter and exit are one motion pair in `board.module.css` (backdrop fade plus an
   8px/98% rise that reverses on the way out, 160ms in and 140ms out, opacity only
-  under `prefers-reduced-motion`). `useDialog(onClose, phase)` owns the keyboard:
+  under `prefers-reduced-motion`). The enter leg fills BACKWARDS and the exit leg
+  fills BOTH: a filled transform makes the surface the containing block of every
+  fixed descendant it holds, so the card window used to become the containing
+  block of the overlays opened inside it (the new-task form, the prompt window,
+  the result editor) — those were laid out inside the card window's own box and
+  clipped by it, so a window opened over a short card window came out cropped to
+  that window's size and its scroll could not reach the rest of its content.
+  Backwards holds the travel only until the animation starts and releases it
+  once the surface rests, so a resting card window carries no transform and
+  stays no containing block: the sizes of two open windows are independent.
+  `useDialog(onClose, phase)` owns the keyboard:
   focus enters the surface on open and returns to the control that opened it on
   unmount, Tab wraps inside it, Escape asks the owner to close, and a
   document-wide stack makes only the topmost surface answer — a modal opened from
@@ -78,7 +88,10 @@ The board's client half owns one interaction and control contract, in
 `tests/board-overlay.spec.tsx` covers focus entry, focus return, the Tab wrap,
 topmost-only Escape across two stacked surfaces, and the presence leg (mounted and
 `closing` after the close request, gone after `OVERLAY_EXIT_MS` under fake
-timers). The add-row finders in `tag-view.spec.tsx` and `subtask-view.spec.tsx`
+timers). `tests/board-window-geometry.spec.ts` fixes the window geometry: the
+enter leg fills backwards (so a resting surface carries no transform and holds
+no fixed overlay above it), the exit leg fills both, and the overlay stays a
+viewport box. The add-row finders in `tag-view.spec.tsx` and `subtask-view.spec.tsx`
 locate the control by its label and assert the glyph's viewBox, and
 `task-detail-edit.spec.tsx` waits for the exit leg with `vi.waitFor`.
 

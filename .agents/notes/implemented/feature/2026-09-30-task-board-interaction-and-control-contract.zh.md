@@ -24,7 +24,14 @@ Tab 会走到浮层下面的卡片，弹窗也没有声明为模态。对键盘�
 - **`overlay.tsx` 统辖所有临时界面。** `usePresence(open)` 在退场段保持界面挂载并
   写上 `data-state="closing"`，因此进场与退场是 `board.module.css` 里的一对动效
   （遮罩淡入淡出，叠加 8px/98% 的升起与等量回退；进场 160ms、退场 140ms，在
-  `prefers-reduced-motion` 下只保留透明度）。`useDialog(onClose, phase)` 拥有键盘
+  `prefers-reduced-motion` 下只保留透明度）。进场段用 `backwards` 填充，退场段用
+  `both` 填充：被填充的 transform 会让该界面成为它所持有的每一个
+  `position: fixed` 后代的包含块，于是任务详情窗口曾成为其内部打开的浮层（新建表单、
+  提示窗口、结果编辑器）的包含块——那些浮层被排在详情窗口自己的盒子里并被它裁剪，
+  于是叠在一个矮详情窗口之上的窗口被裁到那个窗口的大小，其滚动也够不到剩下的内容。
+  `backwards` 只在动画开始前保持位移，界面静止后即释放，因此静止的详情窗口不带
+  transform，也不再是包含块：两个打开的窗口尺寸互相独立。
+  `useDialog(onClose, phase)` 拥有键盘
   契约：打开时焦点进入界面、卸载时回到打开它的控件，Tab 在界面内环绕，Escape 只向
   拥有者请求关闭；模块级的浮层栈让只有最上层界面响应——从任务详情里打开的弹窗会
   自行吞掉 Escape，而不是把两层一起关闭。每个界面声明 `aria-modal="true"` 并带
@@ -59,7 +66,9 @@ Tab 会走到浮层下面的卡片，弹窗也没有声明为模态。对键盘�
 
 `tests/board-overlay.spec.tsx` 覆盖焦点进入、焦点回归、Tab 环绕、两个叠放界面下只有
 最上层响应 Escape，以及 presence 的退场段（关闭请求后仍挂载且为 `closing`，在伪造
-计时器下经过 `OVERLAY_EXIT_MS` 后消失）。`tag-view.spec.tsx` 与
+计时器下经过 `OVERLAY_EXIT_MS` 后消失）。`tests/board-window-geometry.spec.ts`
+固定窗口几何：进场段用 `backwards` 填充（静止的界面不带 transform，也不持有其上方的
+固定浮层），退场段用 `both` 填充，浮层始终是视口盒子。`tag-view.spec.tsx` 与
 `subtask-view.spec.tsx` 的新增行查找器改为按标签定位，并断言图标的 viewBox；
 `task-detail-edit.spec.tsx` 用 `vi.waitFor` 等待退场段结束。
 
