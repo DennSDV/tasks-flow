@@ -41,6 +41,7 @@ import { chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, ren
 import { dirname, join } from 'node:path'
 import { dshHome } from './dsh-home.ts'
 import { addSpendKinds, emptySpendKinds, type SpendKinds } from './core/feature-spend.ts'
+import { modelCallMs } from './core/model-time.ts'
 
 /**
  * Current shape version of the persisted spend ledger.
@@ -48,8 +49,12 @@ import { addSpendKinds, emptySpendKinds, type SpendKinds } from './core/feature-
  * v5 files a call under `provider/model` instead of the bare model name, the
  * way the sibling cost plugin names a route, so a file written before that
  * is read again from the sessions' own history instead of being trusted.
+ *
+ * v6 adds the time the models spent answering: a file written before it
+ * carries no time at all, so it is read again from the sessions' own history
+ * before the board reports how long the feature took.
  */
-const SPEND_LEDGER_VERSION = 5
+const SPEND_LEDGER_VERSION = 6
 
 /** How long a fold waits before the day's totals reach the disk. */
 const SPEND_FLUSH_DEBOUNCE_MS = 3_000
@@ -125,6 +130,14 @@ export interface SpendSessionTotals {
   /** What each model the session's calls came from spent. */
   models: Record<string, SpendModelTotals>
   /**
+   * Milliseconds the session's models spent answering.
+   *
+   * The time is optional because a file written before it existed carries
+   * none: such a reading is pending a fresh one, not a reading whose time is
+   * zero.
+   */
+  timeMs?: number
+  /**
    * The newest event sequence the reading covers.
    *
    * A recovered reading is absolute — it covers the whole log up to this
@@ -142,6 +155,23 @@ export interface SpendModelTotals {
   tokens: number
   /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
+  /** Milliseconds that model spent answering. */
+  timeMs?: number
+}
+
+/**
+ * What one model spent inside one session, as the board reads it.
+ *
+ * The time is always present here: a persisted reading without one is read
+ * again from the session's own history before it reaches this shape.
+ */
+export interface SpendModelReading {
+  /** Tokens that model spent. */
+  tokens: number
+  /** How those tokens split by input, cache and output. */
+  kinds: SpendKinds
+  /** Milliseconds that model spent answering. */
+  timeMs: number
 }
 
 /**
@@ -156,7 +186,9 @@ export interface SpendSessionReading {
   /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
   /** What each model the session's calls came from spent. */
-  models: Record<string, SpendModelTotals>
+  models: Record<string, SpendModelReading>
+  /** Milliseconds the session's models spent answering. */
+  timeMs: number
   /** The newest event sequence the reading covers. */
   seq?: number
 }
@@ -186,6 +218,8 @@ export interface SpendEventLike {
   readonly type: string
   /** The appended event's sequence number within its session. */
   readonly seq?: number
+  /** The appended event's clock, in ms epoch. */
+  readonly time?: number
   /** The appended event's payload. */
   readonly data?: unknown
 }
@@ -449,6 +483,16 @@ export class HostSpendLedger {
   private readonly parents = new Map<string, string>()
   /** The route each session last declared, so a call that names none is still filed. */
   private readonly routes = new Map<string, SpendRoute>()
+  /**
+   * The clock of the last event each session wrote.
+   *
+   * The time a model worked is the gap between the moment it was asked and
+   * the moment its answer arrived, so the clock of the event before the call
+   * is the moment the model was asked. A session whose first event this Host
+   * saw is not counted: the moment it was asked is not known, and a guess
+   * would count the Host's own downtime as the model's work.
+   */
+  private readonly lastEventTime = new Map<string, number>()
   /** The inherited cut of each session: everything up to it belongs to the parent. */
   private readonly cuts = new Map<string, number>()
   /** Pending debounce timer of the next write. */
@@ -515,6 +559,9 @@ export class HostSpendLedger {
   observe(session: SpendSessionLike, event: SpendEventLike): boolean {
     try {
       if (!this.owns(session)) return false
+      const eventTime = typeof event.time === 'number' && Number.isFinite(event.time) ? event.time : undefined
+      // The clock of the event before the call: the moment the model was asked.
+      const asked = this.lastEventTime.get(session.id)
       if (event.type === 'session/end-seed') {
         // A tagged marker is the inherited cut of a forked session: every
         // event up to it belongs to the session it forked from and is already
@@ -524,6 +571,7 @@ export class HostSpendLedger {
           const cut = this.cuts.get(session.id) ?? 0
           if (event.seq > cut) this.cuts.set(session.id, event.seq)
         }
+        if (eventTime !== undefined) this.lastEventTime.set(session.id, eventTime)
         return false
       }
       if (event.type === 'request/header' || event.type === 'request/context') {
@@ -533,18 +581,34 @@ export class HostSpendLedger {
         if (route !== undefined) {
           this.routes.set(session.id, mergeSpendRoute(route, this.routes.get(session.id)) as SpendRoute)
         }
+        if (eventTime !== undefined) this.lastEventTime.set(session.id, eventTime)
         return false
       }
-      if (event.type !== 'assistant/message') return false
+      if (event.type !== 'assistant/message') {
+        if (eventTime !== undefined) this.lastEventTime.set(session.id, eventTime)
+        return false
+      }
       const cut = this.cuts.get(session.id)
-      if (cut !== undefined && event.seq !== undefined && event.seq <= cut) return false
+      if (cut !== undefined && event.seq !== undefined && event.seq <= cut) {
+        if (eventTime !== undefined) this.lastEventTime.set(session.id, eventTime)
+        return false
+      }
       const call = spendCallOf(event.data, this.routes.get(session.id))
-      if (call === undefined) return false
+      if (call === undefined) {
+        if (eventTime !== undefined) this.lastEventTime.set(session.id, eventTime)
+        return false
+      }
       const current = this.document.sessionTotals?.[session.id]
       // A reading recovered from the session's own history already covers
       // every event up to its cut, so an event at or below that cut is counted
       // once already and must not be added again.
-      if (event.seq !== undefined && current?.seq !== undefined && event.seq <= current.seq) return false
+      if (event.seq !== undefined && current?.seq !== undefined && event.seq <= current.seq) {
+        if (eventTime !== undefined) this.lastEventTime.set(session.id, eventTime)
+        return false
+      }
+      // How long the model worked on this call: from the moment it was asked
+      // to the moment its answer arrived.
+      const timeMs = modelCallMs(asked, eventTime)
       const key = spendDateKey(this.now())
       const day = this.document.days[key] ?? { tokens: 0, calls: 0 }
       day.tokens += call.tokens
@@ -556,16 +620,19 @@ export class HostSpendLedger {
       // charged for the work it delegated.
       const totals = current ?? { tokens: 0, kinds: emptySpendKinds(), models: {} }
       totals.tokens += call.tokens
+      totals.timeMs = (totals.timeMs ?? 0) + timeMs
       // A reading written before the split existed carries none; the first
       // live call starts the split, and the history read fills the rest.
       totals.kinds = addSpendKinds(totals.kinds ?? emptySpendKinds(), call.kinds)
       if (call.model !== undefined) {
-        const model = totals.models[call.model] ?? { tokens: 0, kinds: emptySpendKinds() }
+        const model = totals.models[call.model] ?? { tokens: 0, kinds: emptySpendKinds(), timeMs: 0 }
         model.tokens += call.tokens
         model.kinds = addSpendKinds(model.kinds, call.kinds)
+        model.timeMs = (model.timeMs ?? 0) + timeMs
         totals.models[call.model] = model
       }
       if (event.seq !== undefined) totals.seq = Math.max(totals.seq ?? 0, event.seq)
+      if (eventTime !== undefined) this.lastEventTime.set(session.id, eventTime)
       this.document.sessionTotals = { ...(this.document.sessionTotals ?? {}), [session.id]: totals }
       this.dirty = true
       this.revisionCounter += 1
@@ -591,13 +658,15 @@ export class HostSpendLedger {
     for (const [sessionId, own] of Object.entries(this.document.sessionTotals ?? {})) {
       const owner = this.ownerSessionId(sessionId)
       if (owner === undefined) continue
-      const current = folded.get(owner) ?? { tokens: 0, kinds: emptySpendKinds(), models: {} }
+      const current = folded.get(owner) ?? { tokens: 0, kinds: emptySpendKinds(), models: {}, timeMs: 0 }
       current.tokens += own.tokens
+      current.timeMs += own.timeMs ?? 0
       current.kinds = addSpendKinds(current.kinds, own.kinds ?? emptySpendKinds())
       for (const [model, modelSpend] of Object.entries(own.models)) {
-        const entry = current.models[model] ?? { tokens: 0, kinds: emptySpendKinds() }
+        const entry: SpendModelReading = current.models[model] ?? { tokens: 0, kinds: emptySpendKinds(), timeMs: 0 }
         entry.tokens += modelSpend.tokens
         entry.kinds = addSpendKinds(entry.kinds, modelSpend.kinds ?? emptySpendKinds())
+        entry.timeMs = (entry.timeMs ?? 0) + (modelSpend.timeMs ?? 0)
         current.models[model] = entry
       }
       if (own.seq !== undefined) current.seq = Math.max(current.seq ?? 0, own.seq)
@@ -636,7 +705,7 @@ export class HostSpendLedger {
    */
   recoverSession(
     sessionId: string,
-    spend: { tokens: number; kinds: SpendKinds; models: Record<string, SpendModelTotals>; seq: number },
+    spend: { tokens: number; kinds: SpendKinds; models: Record<string, SpendModelTotals>; seq: number; timeMs?: number },
     parentSessionId?: string,
   ): void {
     this.owned.add(sessionId)
@@ -653,9 +722,10 @@ export class HostSpendLedger {
         models: Object.fromEntries(
           Object.entries(spend.models).map(([model, modelSpend]) => [
             model,
-            { tokens: modelSpend.tokens, kinds: { ...modelSpend.kinds } },
+            { tokens: modelSpend.tokens, kinds: { ...modelSpend.kinds }, timeMs: modelSpend.timeMs ?? 0 },
           ]),
         ),
+        timeMs: spend.timeMs ?? 0,
         seq: spend.seq,
       },
     }
@@ -691,6 +761,12 @@ export class HostSpendLedger {
         continue
       }
       if (totals.seq === undefined || totals.kinds === undefined) {
+        pending.push(sessionId)
+        continue
+      }
+      // A reading written before the time existed carries none, so it is read
+      // again rather than reported as a feature that took no time at all.
+      if (totals.timeMs === undefined) {
         pending.push(sessionId)
         continue
       }
@@ -950,6 +1026,7 @@ function normalizeSessionTotals(totals: unknown): Record<string, SpendSessionTot
     const models = (value as { models?: unknown }).models
     const seq = (value as { seq?: unknown }).seq
     const kinds = (value as { kinds?: unknown }).kinds
+    const timeMs = (value as { timeMs?: unknown }).timeMs
     result[key] = {
       tokens,
       // A reading written before the split existed carries none, and says so:
@@ -957,6 +1034,7 @@ function normalizeSessionTotals(totals: unknown): Record<string, SpendSessionTot
       ...(typeof kinds === 'object' && kinds !== null ? { kinds: normalizeSpendKinds(kinds) } : {}),
       models: normalizeModelCounts(models),
       ...(typeof seq === 'number' && Number.isFinite(seq) ? { seq } : {}),
+      ...(typeof timeMs === 'number' && Number.isFinite(timeMs) && timeMs >= 0 ? { timeMs } : {}),
     }
   }
   return result
@@ -1003,9 +1081,11 @@ function normalizeModelCounts(models: unknown): Record<string, SpendModelTotals>
     if (typeof value !== 'object' || value === null) continue
     const tokens = (value as { tokens?: unknown }).tokens
     if (typeof tokens !== 'number' || !Number.isFinite(tokens) || tokens <= 0) continue
+    const timeMs = (value as { timeMs?: unknown }).timeMs
     result[model] = {
       tokens,
       kinds: normalizeSpendKinds((value as { kinds?: unknown }).kinds),
+      ...(typeof timeMs === 'number' && Number.isFinite(timeMs) && timeMs >= 0 ? { timeMs } : {}),
     }
   }
   return result

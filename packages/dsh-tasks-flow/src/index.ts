@@ -836,7 +836,7 @@ function applyImpl(ctx: Context, config?: Config): void {
   ctx.on('session/event', (session, event) => {
     const counted = spendLedger.observe(
       { id: session.id, header: session.header },
-      { type: event.type, seq: event.seq, data: event.data },
+      { type: event.type, seq: event.seq, time: event.time, data: event.data },
     )
     // A card that runs spends tokens without writing a card, so the ledger's
     // revision does not move and the stream would stay quiet. The publish is

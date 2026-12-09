@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The token counter of a feature card: the fold at the very top of the right
- * column that says what the feature and the cards inside it cost, and which
- * model spent it.
+ * column that says what the feature and the cards inside it cost, which model
+ * spent it, and how long those models worked.
  *
  * Only a feature has an inside to add up, so only a feature shows the fold: a
  * task and a bug keep the panel they always had.
@@ -41,11 +41,13 @@ const report: FeatureSpendReport = {
   tokens: 6494000,
   kinds: { input: 134000, output: 6300000, cache: 60000 },
   models: [
-    { model: 'deepseek-chat', provider: 'deepseek', tokens: 6434000, kinds: { input: 134000, output: 6300000, cache: 0 } },
-    { model: 'deepseek-reasoner', provider: 'deepseek', tokens: 60000, kinds: { input: 0, output: 0, cache: 60000 } },
+    { model: 'deepseek-chat', provider: 'deepseek', tokens: 6434000, kinds: { input: 134000, output: 6300000, cache: 0 }, timeMs: 5_400_000 },
+    { model: 'deepseek-reasoner', provider: 'deepseek', tokens: 60000, kinds: { input: 0, output: 0, cache: 60000 }, timeMs: 600_000 },
   ],
+  timeMs: 6_000_000,
   unattributedTokens: 0,
   unattributedKinds: { input: 0, output: 0, cache: 0 },
+  unattributedTimeMs: 0,
 }
 
 /** What the Host published for a feature whose some tokens name no model. */
@@ -53,6 +55,7 @@ const reportWithUnattributed: FeatureSpendReport = {
   ...report,
   unattributedTokens: 4500000,
   unattributedKinds: { input: 4500000, output: 0, cache: 0 },
+  unattributedTimeMs: 300_000,
 }
 
 /** A controller whose mirror carries the published feature spend. */
@@ -163,6 +166,62 @@ describe('the token counter of a feature card', () => {
     expect(fold.textContent).toContain(`${t('detail.spend.input')} 134K`)
     expect(fold.textContent).toContain(`${t('detail.spend.cache')} 60K`)
     expect(fold.textContent).toContain(`${t('detail.spend.output')} 6.3M`)
+  })
+
+  it('operator opening the fold finds the time the models of the feature worked', async () => {
+    // Given a feature card with a published spend
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
+
+    // When the user opens the fold
+    const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
+    await act(async () => { header.click() })
+
+    // Then the whole time of the feature is named, in hours and minutes
+    const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
+    expect(fold.textContent).toContain(t('detail.spend.timeTotal'))
+    expect(fold.textContent).toContain(`1 ${t('detail.spend.unit.hour')} 40 ${t('detail.spend.unit.minute')}`)
+  })
+
+  it('operator finds the time of the feature in the header of the fold', async () => {
+    // Given a feature card with a published spend
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
+
+    // When the operator reads the closed fold
+    const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
+
+    // Then the header carries the whole time of the feature's models
+    expect(header.textContent).toContain(`1 ${t('detail.spend.unit.hour')} 40 ${t('detail.spend.unit.minute')}`)
+  })
+
+  it('operator opening the fold finds the time each model worked', async () => {
+    // Given a feature card with a published spend
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
+
+    // When the user opens the fold
+    const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
+    await act(async () => { header.click() })
+
+    // Then every model's row carries the time that model worked
+    const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
+    const row = [...fold.querySelectorAll('li')].find(item => item.textContent?.includes('deepseek-chat')) as HTMLElement
+    expect(row.textContent).toContain(`${t('detail.spend.time')} 1 ${t('detail.spend.unit.hour')} 30 ${t('detail.spend.unit.minute')}`)
+    const other = [...fold.querySelectorAll('li')].find(item => item.textContent?.includes('deepseek-reasoner')) as HTMLElement
+    expect(other.textContent).toContain(`${t('detail.spend.time')} 10 ${t('detail.spend.unit.minute')}`)
+  })
+
+  it('operator opening the fold finds the time that names no model named apart', async () => {
+    // Given a feature card whose some time names no model
+    const container = render(
+      <TaskDetail controller={controllerFake({ t1: reportWithUnattributed })} task={card({ type: 'feature' })} />,
+    )
+
+    // When the user opens the fold
+    const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
+    await act(async () => { header.click() })
+
+    // Then the time of no named model is named apart
+    const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
+    expect(fold.textContent).toContain(t('detail.spend.unattributedTime', { time: `5 ${t('detail.spend.unit.minute')}` }))
   })
 
   it('operator reading the fold header finds the split of the tokens right there', () => {

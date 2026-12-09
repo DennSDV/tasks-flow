@@ -17,6 +17,12 @@
  * model read, the cache it read and wrote, and the output it wrote. A token
  * count on its own says how much was spent; the split says on what.
  *
+ * The report carries the time as well: how long the feature's models worked,
+ * and how long each of them worked. The operator asks "how much did this cost
+ * and how long did it take?" together, so the two numbers answer the same
+ * question side by side — and the time is split by the model that spent it,
+ * exactly as the tokens are.
+ *
  * Only features are counted. A task is a leaf and a bug stands alone: neither
  * owns a list of work, so neither has an inside to add up, and both keep the
  * behaviour they always had.
@@ -75,6 +81,8 @@ export interface SessionSpend {
   kinds: SpendKinds
   /** Tokens per model the session's calls came from. */
   models: Readonly<Record<string, SessionModelSpend>>
+  /** Milliseconds the session's models spent answering. */
+  timeMs: number
 }
 
 /** What one model spent inside one session. */
@@ -83,6 +91,8 @@ export interface SessionModelSpend {
   tokens: number
   /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
+  /** Milliseconds that model spent answering. */
+  timeMs: number
 }
 
 /** One model's share of a feature's spend. */
@@ -100,6 +110,8 @@ export interface FeatureSpendModel {
   tokens: number
   /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
+  /** Milliseconds that model spent answering inside the feature. */
+  timeMs: number
 }
 
 /**
@@ -129,13 +141,14 @@ export function splitRouteKey(key: string): { model: string; provider?: string }
  * @param kinds - how those tokens split.
  * @returns the model's share, with its provider named apart.
  */
-export function routeKeyToModel(key: string, tokens: number, kinds: SpendKinds): FeatureSpendModel {
+export function routeKeyToModel(key: string, tokens: number, kinds: SpendKinds, timeMs: number): FeatureSpendModel {
   const { model, provider } = splitRouteKey(key)
   return {
     model,
     ...(provider === undefined ? {} : { provider }),
     tokens,
     kinds,
+    timeMs,
   }
 }
 
@@ -147,6 +160,8 @@ export interface FeatureSpendReport {
   kinds: SpendKinds
   /** The models those tokens came from, the biggest share first. */
   models: FeatureSpendModel[]
+  /** Milliseconds the feature's models spent answering, together. */
+  timeMs: number
   /**
    * Tokens no model could be named for.
    *
@@ -157,6 +172,13 @@ export interface FeatureSpendReport {
   unattributedTokens: number
   /** How the unattributed tokens split by input, cache and output. */
   unattributedKinds: SpendKinds
+  /**
+   * Milliseconds no model could be named for.
+   *
+   * The time of a call that reported its usage without naming its route:
+   * the work is real, but the model that did it is unknown.
+   */
+  unattributedTimeMs: number
 }
 
 /**
@@ -207,6 +229,10 @@ export function featureCards(tasks: readonly TaskRecord[], featureId: string): T
  * reused session) is counted once, on the first card that claims it, so the
  * feature's total is the sum of its cards' totals and never a double count.
  *
+ * The time is counted the same way as the tokens: the feature's own runs
+ * together with the runs of every card inside it, split by the model that
+ * worked, and a session two cards share is counted once.
+ *
  * @param tasks - the ledger's cards.
  * @param sessionSpend - what each session spent, keyed by session id.
  * @param featureId - the feature to report on.
@@ -222,6 +248,7 @@ export function aggregateFeatureSpend(
   const claimed = new Set<string>()
   const perModel = new Map<string, FeatureSpendModel>()
   let tokens = 0
+  let timeMs = 0
   let kinds = emptySpendKinds()
   for (const card of featureCards(tasks, featureId)) {
     const sessions = new Set<string>()
@@ -236,14 +263,16 @@ export function aggregateFeatureSpend(
       const spend = sessionSpend.get(sessionId)
       if (spend === undefined) continue
       tokens += spend.tokens
+      timeMs += spend.timeMs
       kinds = addSpendKinds(kinds, spend.kinds)
       for (const [model, modelSpend] of Object.entries(spend.models)) {
         const entry = perModel.get(model)
         if (entry === undefined) {
-          perModel.set(model, routeKeyToModel(model, modelSpend.tokens, { ...modelSpend.kinds }))
+          perModel.set(model, routeKeyToModel(model, modelSpend.tokens, { ...modelSpend.kinds }, modelSpend.timeMs))
         } else {
           entry.tokens += modelSpend.tokens
           entry.kinds = addSpendKinds(entry.kinds, modelSpend.kinds)
+          entry.timeMs += modelSpend.timeMs
         }
       }
     }
@@ -253,17 +282,20 @@ export function aggregateFeatureSpend(
     // first; the name breaks a tie, so the order never wobbles.
     .sort((left, right) => right.tokens - left.tokens || left.model.localeCompare(right.model))
   const attributed = models.reduce((sum, entry) => sum + entry.tokens, 0)
+  const attributedTime = models.reduce((sum, entry) => sum + entry.timeMs, 0)
   const attributedKinds = models.reduce((sum, entry) => addSpendKinds(sum, entry.kinds), emptySpendKinds())
   return {
     tokens,
     kinds,
     models,
+    timeMs,
     unattributedTokens: Math.max(0, tokens - attributed),
     unattributedKinds: {
       input: Math.max(0, kinds.input - attributedKinds.input),
       cache: Math.max(0, kinds.cache - attributedKinds.cache),
       output: Math.max(0, kinds.output - attributedKinds.output),
     },
+    unattributedTimeMs: Math.max(0, timeMs - attributedTime),
   }
 }
 

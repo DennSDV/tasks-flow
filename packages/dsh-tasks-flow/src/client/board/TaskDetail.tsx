@@ -17,6 +17,7 @@ import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/sub
 import { canOwnChildren, carriesRunPrompt, featureCardOf, taskTypeOf } from '../../core/task-type.ts'
 import { relatedCardsOf } from '../../core/related.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
+import { durationParts, type DurationUnit } from '../../core/duration-format.ts'
 import { formatTokenCount } from '../../core/token-format.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
@@ -1093,6 +1094,10 @@ function RelatedSection({ controller, task, pending, archived, snapshot }: {
  * carry the same three numbers and no total of their own: a sum of the three
  * says nothing the three do not.
  *
+ * The time the models worked is shown next to the tokens: the operator asks
+ * what the feature cost and how long it took in one breath, so the fold
+ * carries the total time of the feature and the time each model worked.
+ *
  * Only a feature has an inside to add up, so only a feature shows this; a
  * task and a bug keep the panel they always had.
  */
@@ -1100,9 +1105,14 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
   return (
     <FoldSection
       title={t('detail.spend.title')}
-      summary={spendKindsShort(report.kinds)}
+      summary={`${spendKindsShort(report.kinds)} · ${durationLine(report.timeMs)}`}
     >
       <p className={css.detailText}>{spendKindsLine(report.kinds)}</p>
+      <p className={css.detailText}>
+        <strong>{t('detail.spend.timeTotal')}</strong>
+        {' · '}
+        {durationLine(report.timeMs)}
+      </p>
       <p className={css.detailText}><strong>{t('detail.spend.models')}</strong></p>
       {report.models.length === 0 ? (
         <p className={css.detailMeta}>{t('detail.spend.modelsNone')}</p>
@@ -1114,6 +1124,8 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
               {entry.provider === undefined ? null : <span className={css.detailMeta}> · {entry.provider}</span>}
               {' · '}
               <span className={css.detailMeta}>{spendKindsLine(entry.kinds)}</span>
+              {' · '}
+              <span className={css.detailMeta}>{t('detail.spend.time')} {durationLine(entry.timeMs)}</span>
             </li>
           ))}
         </ul>
@@ -1125,8 +1137,36 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
           {spendKindsLine(report.unattributedKinds)}
         </p>
       )}
+      {report.unattributedTimeMs > 0 && (
+        <p className={css.detailMeta}>
+          {t('detail.spend.unattributedTime', { time: durationLine(report.unattributedTimeMs) })}
+        </p>
+      )}
     </FoldSection>
   )
+}
+
+/**
+ * The locale key that names each unit of a duration.
+ */
+const DURATION_UNIT_KEY: Record<DurationUnit, TasksFlowKey> = {
+  hour: 'detail.spend.unit.hour',
+  minute: 'detail.spend.unit.minute',
+  second: 'detail.spend.unit.second',
+}
+
+/**
+ * Write one duration in the operator's language.
+ *
+ * The core module says which unit each number belongs to; the unit names
+ * differ per language, so they are read here, in the operator's language.
+ * @param milliseconds - the duration.
+ * @returns the duration, written with its units.
+ */
+function durationLine(milliseconds: number): string {
+  return durationParts(milliseconds)
+    .map(part => `${part.value} ${t(DURATION_UNIT_KEY[part.unit])}`)
+    .join(' ')
 }
 
 /**

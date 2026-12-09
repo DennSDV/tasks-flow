@@ -35,6 +35,7 @@ import {
   type SpendRoute,
 } from './host-spend.ts'
 import { addSpendKinds, emptySpendKinds, type SpendKinds } from './core/feature-spend.ts'
+import { modelCallMs } from './core/model-time.ts'
 import type { SpendModelTotals } from './host-spend.ts'
 
 /**
@@ -47,6 +48,8 @@ export interface SessionSpendReading {
   kinds: SpendKinds
   /** What each model the session's calls came from spent. */
   models: Record<string, SpendModelTotals>
+  /** Milliseconds the session's models spent answering. */
+  timeMs: number
   /** The newest event sequence the reading covers. */
   seq: number
   /** The session that delegated this one, for a subagent child. */
@@ -266,6 +269,11 @@ function readLogText(path: string): string | undefined {
  * The route a request declares is remembered as the log is walked, so an
  * assistant message that names no model of its own is still filed under the
  * route the session runs on.
+ *
+ * The time the models worked is read from the same walk: every event carries
+ * the clock, so the gap between the event before a call and the call itself is
+ * the model's own turn. The inherited history is left to the session it came
+ * from, time included.
  * @param text - the log text.
  * @returns the reading, or undefined when the log carries no usable record.
  */
@@ -278,20 +286,22 @@ export function readSpendFromLog(text: string): SessionSpendReading | undefined 
     ? (header as { parentSession: string }).parentSession
     : undefined
   let tokens = 0
+  let timeMs = 0
   let seq = 0
   let cut = 0
   let kinds = emptySpendKinds()
   let route: SpendRoute | undefined
   const models: Record<string, SpendModelTotals> = {}
-  const events: { type: string; seq: number | undefined; data: unknown }[] = []
+  const events: { type: string; seq: number | undefined; time: number | undefined; data: unknown }[] = []
   for (const line of lines) {
     if (line.trim() === '') continue
     const event = parseLine(line)
     if (event === undefined) continue
-    const record = event as { type?: unknown; seq?: unknown; data?: unknown }
+    const record = event as { type?: unknown; seq?: unknown; time?: unknown; data?: unknown }
     if (typeof record.type !== 'string') continue
     const eventSeq = typeof record.seq === 'number' && Number.isFinite(record.seq) ? record.seq : undefined
-    events.push({ type: record.type, seq: eventSeq, data: record.data })
+    const eventTime = typeof record.time === 'number' && Number.isFinite(record.time) ? record.time : undefined
+    events.push({ type: record.type, seq: eventSeq, time: eventTime, data: record.data })
   }
   // The cut is the last tagged inherited marker in the log.
   for (const event of events) {
@@ -299,30 +309,49 @@ export function readSpendFromLog(text: string): SessionSpendReading | undefined 
     if (!isInheritedCutEvent({ type: event.type, data: event.data })) continue
     if (event.seq > cut) cut = event.seq
   }
+  // The clock of the event before the call: the moment the model was asked.
+  let asked: number | undefined
   for (const event of events) {
     if (event.seq !== undefined && event.seq > seq) seq = event.seq
     if (event.type === 'request/header' || event.type === 'request/context') {
       const declared = spendRouteOfEvent(event.type, event.data)
       if (declared !== undefined) route = mergeSpendRoute(declared, route)
+      asked = event.time ?? asked
       continue
     }
-    if (event.type !== 'assistant/message') continue
+    if (event.type !== 'assistant/message') {
+      asked = event.time ?? asked
+      continue
+    }
     // The inherited history was already counted on the session it came from.
-    if (event.seq !== undefined && event.seq <= cut) continue
+    if (event.seq !== undefined && event.seq <= cut) {
+      asked = event.time ?? asked
+      continue
+    }
     const call = spendCallOf(event.data, route)
-    if (call === undefined) continue
+    if (call === undefined) {
+      asked = event.time ?? asked
+      continue
+    }
+    // How long the model worked on this call: from the moment it was asked to
+    // the moment its answer arrived.
+    const callMs = modelCallMs(asked, event.time)
     tokens += call.tokens
+    timeMs += callMs
     kinds = addSpendKinds(kinds, call.kinds)
     if (call.model !== undefined) {
-      const entry = models[call.model] ?? { tokens: 0, kinds: emptySpendKinds() }
+      const entry = models[call.model] ?? { tokens: 0, kinds: emptySpendKinds(), timeMs: 0 }
       entry.tokens += call.tokens
       entry.kinds = addSpendKinds(entry.kinds, call.kinds)
+      entry.timeMs = (entry.timeMs ?? 0) + callMs
       models[call.model] = entry
     }
+    asked = event.time ?? asked
   }
-  if (tokens <= 0 && parentSession === undefined) return undefined
+  if (tokens <= 0 && timeMs <= 0 && parentSession === undefined) return undefined
   return {
     tokens,
+    timeMs,
     kinds,
     models,
     seq,
