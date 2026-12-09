@@ -82,6 +82,38 @@ describe('Given readable task cards across board views', () => {
   })
 })
 
+describe('Given a card description', () => {
+  it('user hovering a card with a short description sees it in the hint', () => {
+    // Given a card with a Markdown description.
+    const task: TaskRecord = { ...baseTask, id: 'short', description: 'Fix the `login` form' }
+    // When the card renders.
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
+    const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
+    // Then the hint carries the description as plain text.
+    expect(card.title).toContain('Fix the login form')
+  })
+  it('user hovering a card with a long description sees the hint cut with an ellipsis', () => {
+    // Given a card whose description is far longer than the hint budget.
+    const long = Array.from({ length: 100 }, (_, i) => `word ${i + 1}`).join(' ')
+    const task: TaskRecord = { ...baseTask, id: 'long', description: long }
+    // When the card renders.
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
+    const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
+    // Then the hint previews the description, cuts it with an ellipsis, and hides the tail.
+    expect(card.title).toContain(`${long.slice(0, 300)}…`)
+    expect(card.title).not.toContain(long.slice(300, 400))
+  })
+  it('user hovering a card without a description sees the previous hint', () => {
+    // Given a card with an empty description.
+    const task: TaskRecord = { ...baseTask, id: 'empty' }
+    // When the card renders.
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
+    const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
+    // Then the hint keeps its old lines and no empty line appears.
+    expect(card.title).not.toContain('\n\n')
+  })
+})
+
 describe('Given issue-synced cards', () => {
   it('user scanning a synced card sees the issue summary instead of the form boilerplate', () => {
     // Given an issue-form body whose first sections are identical on every card.

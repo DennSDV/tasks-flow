@@ -73,6 +73,21 @@ export function formatTime(ms: number, timeZone?: string): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
+/** The longest description the card's hover hint shows. */
+const DESCRIPTION_HINT_MAX_CHARS = 300
+
+/**
+ * The description for the card's hover hint: plain text, so Markdown markup
+ * never reaches the tooltip, and cut with an ellipsis when it would run past
+ * the hint's length — the full description stays in the detail view.
+ * @param description - the task description (Markdown).
+ * @returns the text the hint shows, or an empty string when there is none.
+ */
+function descriptionHint(description: string): string {
+  const text = markdownToPlainText(description)
+  return text.length > DESCRIPTION_HINT_MAX_CHARS ? `${text.slice(0, DESCRIPTION_HINT_MAX_CHARS)}…` : text
+}
+
 /** Cached YYYY-MM-DD formatters, keyed by time zone ('' = the browser's own). */
 const CARD_DATE_FORMATS = new Map<string, Intl.DateTimeFormat>()
 
@@ -187,11 +202,13 @@ function TaskCardInner({
     tagNames.length > 0 ? t('card.tagsLabel', { tags: tagNames.join(', ') }) : '',
   ].filter(Boolean).join(' · ')
   // The tooltip names what the clamped surface cannot show — the full title and
-  // the absolute instant — not the whole excerpt again.
+  // the absolute instant — and previews the description: the card line clamps
+  // it, and the detail view holds the whole text.
   const tooltip = [
     cardNumberTitle(task, summary),
     t(timeline.key, { time: formatHostTimestamp(timeline.at, timeZone) }),
     outcome.declared ? t('card.declaredHint') : '',
+    descriptionHint(task.description),
   ].filter(Boolean).join('\n')
 
   // The status rail is one reserved row in every state: a label while a run is
