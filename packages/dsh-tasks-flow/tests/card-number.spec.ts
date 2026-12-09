@@ -8,7 +8,7 @@
  * paints, and the back-fill a document written before numbers existed gets.
  */
 import { describe, expect, it } from 'vitest'
-import { assignMissingNumbers, cardNumberConflicts, cardNumberLabel, freeCardNumber, hasUniqueCardNumbers, nextCardNumber, numberScopeOf } from '../src/core/card-number.ts'
+import { assignMissingNumbers, cardNumberConflicts, cardNumberLabel, cardNumberQuery, freeCardNumber, hasUniqueCardNumbers, nextCardNumber, numberScopeOf } from '../src/core/card-number.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
 import { applyUpdateTask } from '../src/core/use-cases/task-update.ts'
@@ -159,6 +159,30 @@ describe('the label the board paints', () => {
     // Given the number of a card
     // Then the board paints it as a short marker in front of the title
     expect(cardNumberLabel(12)).toBe('#12')
+  })
+})
+
+describe('the number a filter query names', () => {
+  it('operator typing a hash and digits names the card that carries that number', () => {
+    // Given the operator types the label they see in front of a card title
+    // When the board reads the query
+    const named = cardNumberQuery('#35')
+    const spaced = cardNumberQuery('  #35  ')
+    // Then the query names that number
+    expect(named).toBe(35)
+    expect(spaced).toBe(35)
+  })
+
+  it('operator typing a query that names no number leaves it a text needle', () => {
+    // Given queries that are not a hash and digits
+    // When the board reads them
+    // Then none of them names a number
+    expect(cardNumberQuery('35')).toBeUndefined()
+    expect(cardNumberQuery('#abc')).toBeUndefined()
+    expect(cardNumberQuery('#35a')).toBeUndefined()
+    expect(cardNumberQuery('#')).toBeUndefined()
+    expect(cardNumberQuery('')).toBeUndefined()
+    expect(cardNumberQuery('#0')).toBeUndefined()
   })
 })
 

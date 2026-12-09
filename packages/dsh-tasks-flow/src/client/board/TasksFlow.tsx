@@ -5,7 +5,7 @@
  */
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { selectedTaskOf, type BoardController } from '../../core/controller.ts'
-import { cardNumberLabel } from '../../core/card-number.ts'
+import { cardNumberLabel, cardNumberQuery } from '../../core/card-number.ts'
 import { MANUAL_STATUSES, canMoveTask, canReorderTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
@@ -58,6 +58,11 @@ function collectSearchLeaves(value: unknown, out: string[]): void {
  * digits both sit in the haystack, so a reader who sees `#12` on a card finds
  * it by typing exactly that.
  *
+ * A `#`-prefixed number is a request for the card that carries that number, not
+ * a text needle: `#35` selects the card numbered 35 and no card whose text
+ * happens to hold the characters `#35`. The bare digits stay a text needle, so
+ * every other query keeps the matching it had.
+ *
  * A leading `#` is dropped from the needle. Providers render their own
  * identifiers with that prefix (`#1758`) and the board attaches no meaning to
  * it: stripping it keeps the identifier searchable exactly as it is written on
@@ -66,6 +71,8 @@ function collectSearchLeaves(value: unknown, out: string[]): void {
 export function matchesFilter(task: TaskRecord, filter: string): boolean {
   const query = filter.trim().toLowerCase()
   if (query === '') return true
+  const numbered = cardNumberQuery(query)
+  if (numbered !== undefined) return task.number === numbered
   const needle = query.startsWith('#') ? query.slice(1) : query
   const haystacks = [task.title, task.description, ...(task.tags ?? []).map(tag => tag.name)]
   if (typeof task.number === 'number') haystacks.push(cardNumberLabel(task.number), String(task.number))

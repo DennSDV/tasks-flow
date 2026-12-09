@@ -188,6 +188,27 @@ export function cardNumberLabel(number: number): string {
 }
 
 /**
+ * The card number a filter query names.
+ *
+ * A hash followed by digits is how the board writes a number on screen, so a
+ * query of that shape names ONE card: the reader typed the label they see in
+ * front of a title and asks for that card. The number therefore stands for the
+ * card that carries it, not for the characters `#35` that a title or a
+ * description may happen to hold.
+ *
+ * A query of any other shape names no number: a bare `35` is a text needle
+ * like any other, and so is a hash followed by something that is not a number.
+ * @param query - the operator's filter text.
+ * @returns the number the query names, or undefined when it names none.
+ */
+export function cardNumberQuery(query: string): number | undefined {
+  const trimmed = query.trim()
+  if (!/^#\d+$/.test(trimmed)) return undefined
+  const number = Number(trimmed.slice(1))
+  return isCardNumber(number) ? number : undefined
+}
+
+/**
  * Number the cards of a document written before the field existed, and repair
  * the numbering the board can no longer trust.
  *

@@ -202,14 +202,28 @@ describe('board filter and provider identifiers', () => {
     }
 
     // When the board filter is applied with the identifier written either way
-    const written = matchesFilter(withPayload, '#1758')
     const bare = matchesFilter(withPayload, '1758')
 
-    // Then both forms reach the same leaf, and an unrelated term still does not
-    expect(written).toBe(true)
+    // Then the bare digits reach the leaf, and an unrelated term still does not
     expect(bare).toBe(true)
     expect(matchesFilter(withPayload, '#dsh-web')).toBe(true)
     expect(matchesFilter(withPayload, '#unrelated')).toBe(false)
+  })
+
+  it('operator typing a hash and digits finds the card that carries that number, not a provider leaf', () => {
+    // Given a card with a provider leaf holding digits and no number of its own
+    const task = createTask({ title: 'Local title', description: 'Local desc', prompt: 'p' }, NOW, 'gf-2')
+    const withPayload: TaskRecord = {
+      ...task,
+      integrations: { provider: { issueNumber: 1758, repository: 'dsh-web' } },
+    }
+    // And a card that carries the number 1758
+    const numbered: TaskRecord = { ...task, id: 'gf-3', number: 1758 }
+
+    // When the board filter is applied with the hash form
+    // Then the card that carries the number matches and the leaf holder does not
+    expect(matchesFilter(numbered, '#1758')).toBe(true)
+    expect(matchesFilter(withPayload, '#1758')).toBe(false)
   })
 })
 

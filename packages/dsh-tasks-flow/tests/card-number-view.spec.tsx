@@ -13,7 +13,7 @@ import { LinkSubtaskModal } from '../src/client/board/LinkSubtaskModal.tsx'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { TaskCard } from '../src/client/board/TaskCard.tsx'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
-import { matchesFilter } from '../src/client/board/TasksFlow.tsx'
+import { TasksFlow, matchesFilter } from '../src/client/board/TasksFlow.tsx'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
@@ -213,6 +213,63 @@ describe('the number in the board search', () => {
     expect(matchesFilter(numbered, '#12')).toBe(true)
     expect(matchesFilter(plain, '12')).toBe(false)
     expect(matchesFilter(plain, '#12')).toBe(false)
+  })
+})
+
+describe('the number in the board filter box', () => {
+  it('user typing #35 sees the card that carries number 35 and nothing else', () => {
+    // Given a card numbered 35, a card numbered 135 and a card whose text mentions #35
+    const numbered = task('Fix the parser', { number: 35 })
+    const longer = task('Tune the scheduler', { number: 135 })
+    const mentioned = task('Issue #35 is closed', { number: 7 })
+    // When the board filter runs on the hash form of the number
+    // Then only the card carrying that number matches
+    expect(matchesFilter(numbered, '#35')).toBe(true)
+    expect(matchesFilter(longer, '#35')).toBe(false)
+    expect(matchesFilter(mentioned, '#35')).toBe(false)
+  })
+
+  it('user typing a number without the hash keeps the text matching it had', () => {
+    // Given a card numbered 35 and a card whose title holds the digits
+    const numbered = task('Fix the parser', { number: 35 })
+    const mentioned = task('Issue 35 is closed', { number: 7 })
+    // When the board filter runs on the bare digits
+    // Then both cards match, as they did before
+    expect(matchesFilter(numbered, '35')).toBe(true)
+    expect(matchesFilter(mentioned, '35')).toBe(true)
+  })
+
+  it('user typing a hash that names no number keeps the text matching it had', () => {
+    // Given a card whose title holds a hash and digits
+    const mentioned = task('Issue #35 is closed', { number: 7 })
+    // When the board filter runs on a hash that is not a number
+    // Then the text needle still applies
+    expect(matchesFilter(mentioned, '#abc')).toBe(false)
+    expect(matchesFilter(mentioned, '#35a')).toBe(false)
+  })
+
+  it('user typing #35 into the board filter box leaves only the card numbered 35 on screen', () => {
+    // Given a board holding a card numbered 35, a card numbered 135 and a card mentioning #35
+    const numbered = task('Fix the parser', { number: 35 })
+    const longer = task('Tune the scheduler', { number: 135 })
+    const mentioned = task('Issue #35 is closed', { number: 7 })
+    const controller = fakeController([numbered, longer, mentioned])
+    // When the board renders
+    const container = render(<TasksFlow controller={controller} />)
+    const search = container.querySelector('input[type="search"]')
+    if (search === null) throw new Error('no search input')
+
+    // And the operator types the number of the card they mean
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      setter?.call(search, '#35')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // Then only the card that carries number 35 stays on the board
+    expect(container.textContent).toContain('Fix the parser')
+    expect(container.textContent).not.toContain('Tune the scheduler')
+    expect(container.textContent).not.toContain('Issue #35 is closed')
   })
 })
 
