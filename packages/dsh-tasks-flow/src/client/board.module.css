@@ -3148,14 +3148,17 @@ button.priorityValue:hover:not(:disabled) {
 /* --- the priority palette ---------------------------------------------------
  * The five triage ranks the detail caption offers, each with its own color.
  * This is where the sheet keeps its fixed hues (beside the tag tones); the
- * pill, the ranked title and the menu dot read only the custom properties, so
- * the detail region itself stays free of literals. Mid luminance on both themes: urgency walks
+ * pill, the ranked title, the menu dot and the feature list's row read only
+ * the custom properties, so the detail region itself stays free of literals.
+ * Mid luminance on both themes: urgency walks
  * red to slate, "not set" paints nothing and falls back to neutral tokens.
  * --------------------------------------------------------------------------- */
 
 .priorityValue[data-priority='critical'],
 .menuSwatch[data-priority='critical'],
-.detailTitle[data-priority='critical'] {
+.detailTitle[data-priority='critical'],
+.subtaskRow[data-priority='critical'],
+.priorityMark[data-priority='critical'] {
   --dsh-priority-ink: #d0433f;
   --dsh-priority-border: #d0433f66;
   --dsh-priority-fill: #d0433f1c;
@@ -3164,7 +3167,9 @@ button.priorityValue:hover:not(:disabled) {
 
 .priorityValue[data-priority='high'],
 .menuSwatch[data-priority='high'],
-.detailTitle[data-priority='high'] {
+.detailTitle[data-priority='high'],
+.subtaskRow[data-priority='high'],
+.priorityMark[data-priority='high'] {
   --dsh-priority-ink: #d08a2a;
   --dsh-priority-border: #d08a2a66;
   --dsh-priority-fill: #d08a2a1c;
@@ -3173,7 +3178,9 @@ button.priorityValue:hover:not(:disabled) {
 
 .priorityValue[data-priority='medium'],
 .menuSwatch[data-priority='medium'],
-.detailTitle[data-priority='medium'] {
+.detailTitle[data-priority='medium'],
+.subtaskRow[data-priority='medium'],
+.priorityMark[data-priority='medium'] {
   --dsh-priority-ink: #4e93e8;
   --dsh-priority-border: #4e93e866;
   --dsh-priority-fill: #4e93e81c;
@@ -3182,7 +3189,9 @@ button.priorityValue:hover:not(:disabled) {
 
 .priorityValue[data-priority='low'],
 .menuSwatch[data-priority='low'],
-.detailTitle[data-priority='low'] {
+.detailTitle[data-priority='low'],
+.subtaskRow[data-priority='low'],
+.priorityMark[data-priority='low'] {
   --dsh-priority-ink: #2ea36a;
   --dsh-priority-border: #2ea36a66;
   --dsh-priority-fill: #2ea36a1c;
@@ -3191,7 +3200,9 @@ button.priorityValue:hover:not(:disabled) {
 
 .priorityValue[data-priority='background'],
 .menuSwatch[data-priority='background'],
-.detailTitle[data-priority='background'] {
+.detailTitle[data-priority='background'],
+.subtaskRow[data-priority='background'],
+.priorityMark[data-priority='background'] {
   --dsh-priority-ink: #78828e;
   --dsh-priority-border: #78828e66;
   --dsh-priority-fill: #78828e1c;
@@ -3460,6 +3471,60 @@ button.priorityValue:hover:not(:disabled) {
   min-width: 0;
   text-align: left;
   overflow-wrap: anywhere;
+}
+
+/* The triage rank of a card in the feature's own list: a dot in the rank's
+   own color, and the number next to it takes the rank's ink. The colors come
+   from the priority palette, so the list and the detail caption of one card
+   never drift apart. A card nobody ranked carries no dot color and keeps the
+   neutral number. */
+.subtaskRow .priorityMark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--dsh-priority-dot, var(--dsw-alias-border-l2));
+}
+
+/* A card nobody ranked wears an empty ring, not a colored dot: the control
+   stays reachable, but no rank is claimed. */
+.priorityMark[data-priority='none'] {
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l2);
+}
+
+.subtaskRow[data-priority] .cardNumber {
+  color: var(--dsh-priority-ink, var(--dsw-alias-label-secondary));
+}
+
+/* The dot is the picker: the pointer target is the board's 44px minimum, so
+   the visible dot never has to grow. */
+.subtaskRow .priorityTrigger {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.subtaskRow .priorityTrigger::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--dsh-tb-hit-size);
+  height: var(--dsh-tb-hit-size);
+  transform: translate(-50%, -50%);
+}
+
+.subtaskRow .priorityTrigger:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 /* The row's menu hangs from the trailing edge of its own trigger, so the

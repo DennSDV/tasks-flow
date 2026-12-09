@@ -122,8 +122,11 @@ function click(container: HTMLElement, label: string): void {
 
 /** The row menu trigger of the task list: the three dots of one task row. */
 function rowMenu(container: HTMLElement): HTMLButtonElement {
-  const found = container.querySelector('[data-dsh-part="subtasks"] [aria-haspopup="menu"]')
-  if (found === null) throw new Error('no row menu')
+  // The row carries two menus: the rank picker and the row menu. The row
+  // menu is the one the three dots open, and it names itself.
+  const found = [...container.querySelectorAll('[data-dsh-part="subtasks"] [aria-haspopup="menu"]')]
+    .find(node => node.getAttribute('aria-label') === t('detail.more'))
+  if (found === undefined) throw new Error('no row menu')
   return found as HTMLButtonElement
 }
 

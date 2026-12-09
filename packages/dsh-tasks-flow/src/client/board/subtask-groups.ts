@@ -10,7 +10,7 @@
  *
  * @module @local/dsh-tasks-flow/client/board/subtask-groups
  */
-import { ALL_STATUSES, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { ALL_STATUSES, ALL_TASK_PRIORITIES, type TaskPriority, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 
 /** One group of subtasks that share a status. */
 export interface SubtaskGroup {
@@ -46,7 +46,9 @@ export function subtaskCompletionTime(task: TaskRecord): number {
  * The `done` group is ordered by completion time, newest first, so the
  * subtask that finished last is the one the reader sees at the top. Every
  * other group keeps the ledger order, which is the order the operator built
- * the list in.
+ * the list in — except the `todo` group, the queue the operator works from:
+ * it is ordered by the cards' triage priority, so the urgent card reads
+ * first.
  * @param children - the direct subtasks of a card.
  * @returns one group per status that has members.
  */
@@ -65,9 +67,49 @@ export function groupSubtasks(children: readonly TaskRecord[]): SubtaskGroup[] {
         status,
         items: status === 'done'
           ? [...items].sort((left, right) => subtaskCompletionTime(right) - subtaskCompletionTime(left))
+          : status === 'todo'
+            ? sortByPriority(items)
           : items,
       }
     })
+}
+
+/**
+ * The place of a card's triage priority in the urgency order: zero is the
+ * most urgent rank, and a card nobody ranked has no place at all.
+ *
+ * "No rank" is not a low rank: an unranked card is simply not ranked, so it
+ * reads as such here too.
+ * @param priority - the card's triage priority.
+ * @returns the rank's place in the urgency order, or undefined when the card
+ * carries no rank this build knows.
+ */
+export function priorityRank(priority: TaskPriority | undefined): number | undefined {
+  if (priority === undefined) return undefined
+  const rank = ALL_TASK_PRIORITIES.indexOf(priority)
+  return rank < 0 ? undefined : rank
+}
+
+/**
+ * Order cards by their triage priority: the most urgent rank first, the cards
+ * nobody ranked last, and cards of one rank keep the order they came in.
+ *
+ * The order is a reading aid, not a fact of the ledger: the cards keep their
+ * place in the registry, so the operator's own ordering survives the sort and
+ * a card that changes its rank only changes what the list shows.
+ * @param items - the cards to order.
+ * @returns the same cards, ordered by rank.
+ */
+export function sortByPriority(items: readonly TaskRecord[]): TaskRecord[] {
+  return items
+    .map((item, index) => ({ item, index, rank: priorityRank(item.priority) }))
+    .sort((left, right) => {
+      if (left.rank === right.rank) return left.index - right.index
+      if (left.rank === undefined) return 1
+      if (right.rank === undefined) return -1
+      return left.rank - right.rank
+    })
+    .map(entry => entry.item)
 }
 
 /** Browser storage key of the subtask group fold preference. */

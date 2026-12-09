@@ -731,12 +731,18 @@ function subtaskDispatchNote(task: TaskRecord, tasks: readonly TaskRecord[], max
 
 /**
  * One task of the feature's own list: its title, the moment it settled, the
- * run control and the row menu.
+ * run control, the row menu and the card's triage rank.
  *
  * The row previews the task's description in a hover bubble. The list shows
  * titles only, so the description has no other home here: the feature's
  * window is where the operator reads what a task is about, and the bubble
  * carries that text without adding a column to the list.
+ *
+ * The row also wears the card's triage rank: the number takes the rank's
+ * ink and a dot in the rank's color stands next to it, so the operator reads
+ * the urgency of the queue without opening a card. The dot is the picker:
+ * pressing it offers the five ranks and writes the choice through the
+ * ordinary update action, which is how a task card's rank is saved.
  */
 function OwnedTaskRow({ controller, child, childPending, settled, archived, pending, timeZone }: {
   controller: BoardController
@@ -773,11 +779,35 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
   /** The pointer left the row, or the row lost the focus: the bubble closes. */
   const closeHint = (): void => { setHint(undefined) }
 
+  /**
+   * The ranks this row offers: the five names, most urgent first, and the way
+   * back to "not ranked" for a card that carries a rank already.
+   */
+  const priorityItems: ActionMenuItem[] = ALL_TASK_PRIORITIES.map(priority => ({
+    key: priority,
+    label: t(PRIORITY_KEY[priority]),
+    disabled: false,
+    title: t('priority.hint'),
+    swatch: priority,
+    selected: child.priority === priority,
+    onSelect: () => { controller.updateTask(child.id, { priority }) },
+  }))
+  if (child.priority !== undefined) {
+    priorityItems.push({
+      key: 'none',
+      label: t('priority.none'),
+      disabled: false,
+      title: t('priority.hint'),
+      onSelect: () => { controller.updateTask(child.id, { priority: null }) },
+    })
+  }
+
   return (
     <li
       ref={rowRef}
       className={css.subtaskRow}
       data-dsh-part="subtask-row"
+      data-priority={child.priority}
       onMouseEnter={openHint}
       onMouseLeave={closeHint}
     >
@@ -791,6 +821,21 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
       >
         <CardNumber task={child} />{child.title}
       </button>
+      {/* The rank of the card: a dot in the rank's own color, and the picker
+          that writes the next rank. An archived card shows its rank but
+          offers no choice: the ledger refuses the write. */}
+      {archived
+        ? <span className={css.priorityMark} data-priority={child.priority ?? 'none'} aria-hidden="true" />
+        : (
+          <ActionMenu
+            label={t('detail.priority')}
+            items={priorityItems}
+            disabled={pending || childPending}
+            trigger={<span className={css.priorityMark} data-priority={child.priority ?? 'none'} aria-hidden="true" />}
+            triggerClassName={css.priorityTrigger}
+            triggerDataPriority={child.priority ?? 'none'}
+          />
+        )}
       {settled && (
         <span className={css.subtaskTime}>
           {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
