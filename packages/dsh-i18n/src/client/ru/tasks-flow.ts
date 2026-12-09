@@ -95,6 +95,8 @@ export const ru: Record<string, string> = {
   'card.declaredHint': 'Колонка не совпадает с последним запуском: её задали вручную или внешняя система (например, закрытый issue), а не завершение этого запуска.',
   'card.openSession': 'Открыть сессию последнего запуска',
   'card.tagsLabel': 'метки {tags}',
+  'card.label.mergeConflict': 'конфликт слияния',
+  'card.label.mergeConflictHint': 'Слияние ветки этой карточки с основной веткой столкнулось с конфликтом, и модель не смогла его разрешить: основная ветка не тронута, решение за человеком.',
   'card.time.created': 'Создана {time}',
   'card.time.started': 'Выполняется {time}',
   'card.time.settled': 'Завершена {time}',

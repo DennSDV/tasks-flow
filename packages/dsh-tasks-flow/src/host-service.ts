@@ -6,11 +6,18 @@ import { newestSettledSessionId, reusableSessionId } from './core/session-reuse.
 import { LaunchAdmissionQueue, type QueuedLaunch } from './host/launch-admission.ts'
 import { HostTaskLedger, type LedgerRuntimeView, type OpenedRun, type OpenExecutionReference } from './host-ledger.ts'
 import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
-import { prepareCardIsolation, settleCardIsolation } from './host/branch-isolation.ts'
+import {
+  abortCardMerge,
+  deleteCardBranch,
+  finishConflictResolution,
+  prepareCardIsolation,
+  prepareConflictResolution,
+  settleCardIsolation,
+} from './host/branch-isolation.ts'
 import { createGitRunner, type GitRunner } from './host/git-branch.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
-import { DEFAULT_CARD_ISOLATION_MODE, type CardIsolation } from './core/branch-isolation.ts'
+import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
 import { projectSnapshotForWire } from './core/wire-projection.ts'
@@ -423,6 +430,31 @@ export class TasksFlowHostService {
    * second settlement of the same card from merging the same branch twice.
    */
   private readonly settlingIsolations = new Set<string>()
+
+  /**
+   * Conflict resolutions in flight: the card, the session that resolves the
+   * conflict, and the isolation it resolves it in.
+   *
+   * A resolution is a session of its own: it is not an execution of the card,
+   * so the board tracks it here and reads its verdict in the roster poll.
+   */
+  private readonly conflictResolutions = new Map<string, { sessionId: string; startedAt: number; isolation: CardIsolation }>()
+
+  /**
+   * Settlements that waited for a merge conflict to be resolved.
+   *
+   * A card whose merge collided is not settled while the conflict is being
+   * resolved: it stays in the running column with its execution open, so the
+   * board keeps watching it and the card cannot reach a terminal column while
+   * its branch is still on its way into the base branch.
+   */
+  private readonly deferredSettlements = new Map<string, { executionId: string; outcome: ExecutionOutcome; error?: string; summary?: ExecutionSummary }>()
+
+  /**
+   * Cards whose branch was already deleted when they reached `done`. The guard
+   * keeps a second settlement from deleting the same branch twice.
+   */
+  private readonly deletedIsolationBranches = new Set<string>()
 
   constructor(gateway: TypertGateway, options: {
     ledger?: HostTaskLedger
@@ -1156,9 +1188,9 @@ export class TasksFlowHostService {
       // A run that failed before its session existed leaves an isolated
       // checkout behind: it is closed here, with nothing to merge.
       if (attached === undefined && launchedSession === undefined) {
-        this.settleIsolation(opened.task.id, true)
+        await this.settleIsolation(opened.task.id, 'failed', true)
       }
-      this.settleAndNotify(opened.task.id, opened.execution.id, 'failed', error instanceof Error ? error.message : String(error))
+      await this.settleAndNotify(opened.task.id, opened.execution.id, 'failed', error instanceof Error ? error.message : String(error))
     }
   }
 
@@ -1216,38 +1248,238 @@ export class TasksFlowHostService {
   }
 
   /**
-   * Close an isolated card run: keep the work, close the checkout, merge the
-   * branch back into the base branch.
+   * Close an isolated card run: keep the work, merge the branch back into the
+   * base branch.
    *
    * The merge happens after the run ended, so the card's own branch is what
-   * carries the work. The outcome is written back onto the card, and a merge
-   * that collides is reported with the paths that collided instead of being
-   * forced through.
+   * carries the work, and it happens ONLY when the run succeeded: the code a
+   * failed run produced never reaches the base branch. The outcome is written
+   * back onto the card, and a merge that collides is reported with the paths
+   * that collided instead of being forced through — the checkout stays alive
+   * in that case, because that is where the conflict is resolved.
+   *
+   * A merge that collided starts the resolution: the board merges the base
+   * branch into the card's branch inside the card's own checkout and lets the
+   * model resolve the conflict there. The settlement of the run is DEFERRED
+   * until that resolution concluded, so the card does not reach a terminal
+   * column while its branch is still on its way into the base.
+   *
    * @param taskId - the card whose run ended.
+   * @param outcome - how the run ended.
    * @param abandoned - whether the run never reached its checkout.
+   * @returns whether the isolation settled, or is waiting for a conflict to be
+   * resolved.
    */
-  private settleIsolation(taskId: string, abandoned = false): void {
-    if (this.settlingIsolations.has(taskId)) return
+  private async settleIsolation(taskId: string, outcome: ExecutionOutcome, abandoned = false): Promise<'settled' | 'deferred' | 'none'> {
+    if (this.settlingIsolations.has(taskId)) return 'settled'
     const task = this.ledger.getTask(taskId)
     const isolation = task?.isolation
-    if (isolation === undefined || isolation.merge.status !== 'pending') return
+    if (isolation === undefined || isolation.merge.status !== 'pending') return 'none'
     this.settlingIsolations.add(taskId)
     try {
       const settled = settleCardIsolation(this.git, isolation, {
         cardId: taskId,
         title: task?.title ?? '',
         ...(abandoned ? { abandoned: true } : {}),
+        // Only a successful run is merged back. A failed or cancelled run
+        // leaves its work on the card's branch and the base branch untouched.
+        merge: outcome === 'succeeded',
       })
       this.ledger.setIsolation(taskId, settled)
       if (settled.merge.status === 'conflict') {
         safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' could not be merged back: '
           + (settled.merge.message ?? 'the merge conflicted') + '; the branch is kept for a manual resolution')
+        const resolving = task === undefined
+          ? false
+          : await this.startConflictResolution(taskId, task, settled)
+        if (resolving) return 'deferred'
       }
+      return 'settled'
     } catch (error) {
       safeConsoleError('[dsh-tasks-flow] the isolated branch of card ' + taskId + ' could not be settled: '
         + (error instanceof Error ? error.message : String(error)))
+      return 'settled'
     } finally {
       this.settlingIsolations.delete(taskId)
+    }
+  }
+
+  /**
+   * Start the resolution of a conflicted merge.
+   *
+   * The direction of the merge is reversed: the base branch is merged INTO the
+   * card's branch, inside the card's own checkout, because the model cannot
+   * write into the operator's checkout and therefore cannot resolve a conflict
+   * there. The model gets a session in that checkout with the instruction to
+   * resolve the conflict and commit it; the board merges the branch back after
+   * the resolution concluded.
+   *
+   * @param taskId - the card whose merge conflicted.
+   * @param task - the card.
+   * @param isolation - the isolation whose merge conflicted.
+   * @returns whether a resolution is now in flight.
+   */
+  private async startConflictResolution(taskId: string, task: TaskRecord, isolation: CardIsolation): Promise<boolean> {
+    const prepared = prepareConflictResolution(this.git, isolation, { cardId: taskId, title: task.title })
+    if (prepared.state === 'failed') {
+      safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' cannot resolve its merge conflict: '
+        + (prepared.message ?? 'the reverse merge failed'))
+      return false
+    }
+    if (prepared.state === 'ready') {
+      // The reverse merge came out clean: there is nothing to resolve, so the
+      // board merges the branch back right away.
+      const retried = finishConflictResolution(this.git, isolation, { cardId: taskId, title: task.title })
+      this.ledger.setIsolation(taskId, retried)
+      return false
+    }
+    try {
+      const sessionId = await this.runner.launch(this.conflictResolutionTask(task, isolation), {
+        isolation,
+        promptContext: { isolationPhase: 'conflict' },
+      })
+      this.conflictResolutions.set(taskId, { sessionId, startedAt: this.now(), isolation })
+      return true
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' could not start the session that resolves its merge conflict: '
+        + (error instanceof Error ? error.message : String(error)))
+      return false
+    }
+  }
+
+  /**
+   * The card a conflict-resolution session runs as.
+   *
+   * It is the card itself with the resolution instruction as its body: the
+   * expected result and the report request belong to the card's own work, not
+   * to the conflict, so they are left out here.
+   *
+   * @param task - the card whose merge conflicted.
+   * @param isolation - the isolation the conflict is resolved in.
+   * @returns the card the resolution session runs as.
+   */
+  private conflictResolutionTask(task: TaskRecord, isolation: CardIsolation): TaskRecord {
+    return {
+      ...task,
+      prompt: conflictResolutionPromptSection(isolation),
+      expectedResult: undefined,
+      reportResults: false,
+    }
+  }
+
+  /**
+   * Read the conflict resolutions that are in flight.
+   *
+   * A resolution that succeeded is finished: the model's resolution is
+   * committed and the branch is merged back into the base branch. A resolution
+   * that failed is not forced through: the merge in the card's checkout is
+   * aborted, the base branch stays exactly as it was, the card waits in the
+   * review column with the conflict on it, and the operator decides.
+   *
+   * @param sessions - the roster the board just read.
+   */
+  private async pollConflictResolutions(sessions: readonly SessionSummary[]): Promise<void> {
+    for (const [taskId, resolution] of [...this.conflictResolutions.entries()]) {
+      let outcome: ExecutionOutcome
+      try {
+        // The roster this poll carries was read BEFORE the resolution may have
+        // been opened, so a session it does not know yet is not a session that
+        // is gone: the runner reads the roster again for it. A session that
+        // really disappeared is reported as cancelled, and that decides the
+        // resolution.
+        const known = sessions.some(item => item.sessionId === resolution.sessionId)
+        const inspected = known
+          ? await this.runner.inspect(resolution.sessionId, resolution.startedAt, sessions)
+          : await this.runner.inspect(resolution.sessionId, resolution.startedAt)
+        if (inspected.outcome === 'pending') continue
+        outcome = inspected.outcome
+      } catch {
+        // A transient inspection failure never decides a resolution.
+        continue
+      }
+      this.conflictResolutions.delete(taskId)
+      const task = this.ledger.getTask(taskId)
+      const title = task?.title ?? ''
+      let resolved = false
+      if (outcome === 'succeeded') {
+        const finished = finishConflictResolution(this.git, resolution.isolation, { cardId: taskId, title })
+        this.ledger.setIsolation(taskId, finished)
+        resolved = finished.merge.status === 'merged' || finished.merge.status === 'no-changes'
+        if (resolved) {
+          safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' resolved its merge conflict and was merged back')
+        } else {
+          safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' resolved its merge conflict, but the merge back still conflicts: '
+            + (finished.merge.message ?? 'the merge conflicted again'))
+        }
+      } else {
+        // The model did not finish the resolution: the merge in the card's
+        // checkout is aborted, so the conflict markers leave the files, and the
+        // base branch stays exactly as it was.
+        abortCardMerge(this.git, resolution.isolation)
+        safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' could not resolve its merge conflict: the model did not finish the resolution; '
+          + 'the merge was cancelled and the base branch is untouched')
+      }
+      await this.applyDeferredSettlement(taskId)
+      if (!resolved) this.markConflictForReview(taskId)
+    }
+  }
+
+  /**
+   * Park a card whose merge could not be resolved in the review column.
+   *
+   * The card's work is not in the base branch and nobody merged it there, so
+   * it is not finished: it waits for a human, with the conflict on it.
+   *
+   * @param taskId - the card that waits for a human.
+   */
+  private markConflictForReview(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    if (task.status === 'review') return
+    this.ledger.saveTaskRecord({ ...task, status: 'review', updatedAt: this.now() })
+  }
+
+  /**
+   * Apply the settlement that waited for a merge conflict to be resolved.
+   *
+   * @param taskId - the card whose settlement was deferred.
+   */
+  private async applyDeferredSettlement(taskId: string): Promise<void> {
+    const deferred = this.deferredSettlements.get(taskId)
+    if (deferred === undefined) return
+    this.deferredSettlements.delete(taskId)
+    const statuses = this.statusMap()
+    this.ledger.settle(taskId, deferred.executionId, deferred.outcome, deferred.error, deferred.summary)
+    this.closeIsolationOfDoneCard(taskId)
+    this.emitStatusChanges(statuses)
+    this.extensions.emitExecutionSettled({
+      taskId,
+      executionId: deferred.executionId,
+      outcome: deferred.outcome,
+      ...(deferred.error === undefined ? {} : { error: deferred.error }),
+    })
+  }
+
+  /**
+   * Delete the branch of a card that reached `done`.
+   *
+   * The branch is the card's own work and it lives until the card is done: a
+   * card that failed, that waits for a review, or whose merge conflicted keeps
+   * its branch, so nothing the run produced is thrown away by the board. A
+   * card in `done` has its work in the base branch, and its branch goes then.
+   *
+   * @param taskId - the card that may have closed.
+   */
+  private closeIsolationOfDoneCard(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    const isolation = task?.isolation
+    if (task === undefined || isolation === undefined) return
+    if (task.status !== 'done') return
+    if (isolation.merge.status !== 'merged' && isolation.merge.status !== 'no-changes') return
+    if (this.deletedIsolationBranches.has(taskId)) return
+    this.deletedIsolationBranches.add(taskId)
+    if (!deleteCardBranch(this.git, isolation)) {
+      safeConsoleError('[dsh-tasks-flow] the branch ' + isolation.branch + ' of the done card ' + taskId + ' could not be deleted')
     }
   }
 
@@ -1355,6 +1587,7 @@ export class TasksFlowHostService {
     // No unconditional emit here: real changes already emit through the
     // ledger subscription (settles) and the gated power listener above.
     await this.reconcileExecutions(running.items, current.openExecutions)
+    await this.pollConflictResolutions(running.items)
     return true
   }
 
@@ -1497,14 +1730,14 @@ export class TasksFlowHostService {
           whileRunning: execution.teamMember,
         })
         if (result.outcome === 'pending') {
-          if (result.unreadable === true) this.noteUnreadableInspection(execution, result.reason)
+          if (result.unreadable === true) await this.noteUnreadableInspection(execution, result.reason)
           else this.unreadablePolls.delete(execution.executionId)
           continue
         }
         this.unreadablePolls.delete(execution.executionId)
         // The run's closing text rides whichever verdict it earned: a failed
         // execution still leaves what it managed to say.
-        this.settleAndNotify(execution.taskId, execution.executionId, result.outcome, 'error' in result ? result.error : undefined, result.summary)
+        await this.settleAndNotify(execution.taskId, execution.executionId, result.outcome, 'error' in result ? result.error : undefined, result.summary)
       } catch {
         // A transient inspection failure never settles a running execution.
       }
@@ -1524,7 +1757,7 @@ export class TasksFlowHostService {
    * ancestor of it — in the running column with no way out. The first poll of
    * each streak is logged, so the Host log names the session.
    */
-  private settleAndNotify(taskId: string, executionId: string, outcome: ExecutionOutcome, error?: string, summary?: ExecutionSummary): void {
+  private async settleAndNotify(taskId: string, executionId: string, outcome: ExecutionOutcome, error?: string, summary?: ExecutionSummary): Promise<void> {
     const before = this.ledger.getTask(taskId)
     if (before?.executions.find(entry => entry.id === executionId)?.endedAt !== undefined) {
       // Already settled: the ledger would no-op, and re-emitting would report
@@ -1532,14 +1765,32 @@ export class TasksFlowHostService {
       this.ledger.settle(taskId, executionId, outcome, error, summary)
       return
     }
+    if (this.deferredSettlements.has(taskId)) {
+      // The card waits for a merge conflict to be resolved. Settling it now
+      // would move it into a terminal column while its branch is still on its
+      // way into the base branch, so the settlement waits with it.
+      return
+    }
     // One settlement can move more than the settled card: a run whose own card
     // is terminal also writes the inherited verdict onto the subtasks it never
     // dispatched. Compare the whole board so the provider events cover those too.
     const statuses = this.statusMap()
-    this.ledger.settle(taskId, executionId, outcome, error, summary)
     // The run ended: the isolated branch is merged back into the base branch
-    // now, and the checkout is closed. The outcome lands on the card.
-    this.settleIsolation(taskId)
+    // now, and the outcome lands on the card. The merge happens BEFORE the
+    // execution is settled, because a card whose branch did not reach the base
+    // branch is not finished.
+    const isolation = await this.settleIsolation(taskId, outcome)
+    if (isolation === 'deferred') {
+      this.deferredSettlements.set(taskId, {
+        executionId,
+        outcome,
+        ...(error === undefined ? {} : { error }),
+        ...(summary === undefined ? {} : { summary }),
+      })
+      return
+    }
+    this.ledger.settle(taskId, executionId, outcome, error, summary)
+    this.closeIsolationOfDoneCard(taskId)
     this.emitStatusChanges(statuses)
     this.extensions.emitExecutionSettled({
       taskId,
@@ -1549,7 +1800,7 @@ export class TasksFlowHostService {
     })
   }
 
-  private noteUnreadableInspection(execution: OpenExecutionReference, reason: string | undefined): void {
+  private async noteUnreadableInspection(execution: OpenExecutionReference, reason: string | undefined): Promise<void> {
     const polls = (this.unreadablePolls.get(execution.executionId) ?? 0) + 1
     this.unreadablePolls.set(execution.executionId, polls)
     const detail = reason ?? 'no reason reported'
@@ -1559,7 +1810,7 @@ export class TasksFlowHostService {
     }
     if (polls < UNREADABLE_SETTLE_POLLS) return
     this.unreadablePolls.delete(execution.executionId)
-    this.settleAndNotify(
+    await this.settleAndNotify(
       execution.taskId,
       execution.executionId,
       'failed',
@@ -1689,7 +1940,7 @@ export class TasksFlowHostService {
         if (!this.isExecutionOpen(opened)) return
         await start()
       },
-      abandon: () => this.abandonQueuedRun(opened, schedule),
+      abandon: () => { void this.abandonQueuedRun(opened, schedule) },
     }
     if (this.disposed) {
       launch.abandon()
@@ -1714,9 +1965,9 @@ export class TasksFlowHostService {
    * refunded on the same terms as any other pre-session failure, so a run the
    * Host never started cannot silently spend the user's run budget.
    */
-  private abandonQueuedRun(opened: OpenedRun, schedule?: ScheduledRunContext): void {
+  private async abandonQueuedRun(opened: OpenedRun, schedule?: ScheduledRunContext): Promise<void> {
     if (schedule !== undefined) this.refundUnstartedSchedule(opened.task.id)
-    this.settleAndNotify(opened.task.id, opened.execution.id, 'cancelled', ABANDONED_LAUNCH_REASON)
+    await this.settleAndNotify(opened.task.id, opened.execution.id, 'cancelled', ABANDONED_LAUNCH_REASON)
   }
 
   private schedulePoll(): void {

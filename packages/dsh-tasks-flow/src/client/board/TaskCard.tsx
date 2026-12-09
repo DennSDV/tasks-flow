@@ -24,7 +24,7 @@ import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
 import { taskTypeOf } from '../../core/task-type.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
-import { cardOutcome, cardNumberTitle, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
+import { cardLabels, cardOutcome, cardNumberTitle, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
 import { CardNumber } from './CardNumber.tsx'
 import { CreateBugButton } from './CreateBugControl.tsx'
 import { dropEdgeOf, type DropEdge } from './column-order.ts'
@@ -178,6 +178,9 @@ function TaskCardInner({
   const resultText = latest?.result !== undefined ? t(RESULT_KEY[latest.result]) : ''
   const sessionId = latest?.sessionId
   const tagNames = (task.tags ?? []).map(tag => tag.name)
+  // Computed marks: the card says what it waits for, without storing a field
+  // that could drift away from the state it names.
+  const labels = cardLabels(task)
 
   // The project number fronts every title the card exposes: the chip in the
   // title row, the accessibility name and the tooltip all lead with it.
@@ -189,6 +192,7 @@ function TaskCardInner({
     outcome.declared ? t('card.declared') : '',
     subtasksFailed > 0 ? t('card.subtasksFailed', { count: String(subtasksFailed) }) : '',
     subtasksRunning > 0 ? t('card.subtasksRunning', { count: String(subtasksRunning) }) : '',
+    ...labels.map(label => t(label.hint)),
     tagNames.length > 0 ? t('card.tagsLabel', { tags: tagNames.join(', ') }) : '',
   ].filter(Boolean).join(' · ')
   // The tooltip names what the clamped surface cannot show — the full title and
@@ -375,6 +379,16 @@ function TaskCardInner({
           <span className={css.cardMeta}>
             {decoration}
             {typeBadge}
+            {labels.map(label => (
+              <span
+                key={label.key}
+                className={css.cardLabel}
+                data-dsh-part="card-label"
+                title={t(label.hint)}
+              >
+                {t(label.key)}
+              </span>
+            ))}
             {isSubtask && (
               <span className={css.cardSubtask} data-dsh-part="subtask-badge">{t('card.subtask')}</span>
             )}

@@ -3,7 +3,7 @@
  * groups, the stored density preference, and the issue-form excerpt.
  */
 import { describe, expect, it } from 'vitest'
-import { cardOutcome, cardTimeline, groupByRecency, readCompactColumns, recencyGroup, splitTitleKind, writeCompactColumns, COMPACT_COLUMNS_KEY } from '../src/client/board/card-view.ts'
+import { cardLabels, cardOutcome, cardTimeline, groupByRecency, readCompactColumns, recencyGroup, splitTitleKind, writeCompactColumns, COMPACT_COLUMNS_KEY } from '../src/client/board/card-view.ts'
 import { markdownExcerpt } from '../src/client/board/task-markdown.tsx'
 import type { ExecutionRecord, TaskRecord } from '../src/core/tasks.ts'
 
@@ -90,6 +90,19 @@ describe('Given settled cards grouped by recency', () => {
     const shanghai = recencyGroup(at, now, 'Asia/Shanghai')
     // Then the same instant is today in UTC and yesterday in Shanghai
     expect([utc, shanghai]).toEqual(['today', 'week'])
+  })
+})
+
+describe('Given a card whose merge conflicted', () => {
+  it('user sees the card marked as waiting for a person while the conflict is on it', () => {
+    // Given a card in review whose merge conflicted, and cards in other states
+    const conflicted = { ...base, status: 'review' as const, isolation: { branch: 'b', worktreePath: 'w', repositoryRoot: 'r', baseBranch: 'main', baseCommit: 'c', merge: { status: 'conflict' as const } } }
+    const merged = { ...conflicted, isolation: { ...conflicted.isolation, merge: { status: 'merged' as const } } }
+    const running = { ...conflicted, status: 'running' as const }
+    // When the marks of each card are derived
+    const marks = [conflicted, merged, running].map(card => cardLabels(card).map(label => label.key))
+    // Then only the card that waits in review with an unresolved conflict carries the mark
+    expect(marks).toEqual([['card.label.mergeConflict'], [], []])
   })
 })
 

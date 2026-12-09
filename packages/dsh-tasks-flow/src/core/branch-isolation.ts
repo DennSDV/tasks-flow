@@ -330,6 +330,18 @@ export function normalizeCardIsolation(value: unknown): CardIsolation | undefine
 }
 
 /**
+ * The phase an isolated run is in.
+ *
+ * - `work` — the run does the card's work in its own checkout.
+ * - `conflict` — the run resolves a merge conflict in that same checkout,
+ *   after the board merged the base branch INTO the card's branch.
+ *
+ * The two phases have different rules for the model, so the prompt section
+ * that states them is phase-specific.
+ */
+export type IsolationPhase = 'work' | 'conflict'
+
+/**
  * The prompt section a card run receives when it works in an isolated
  * checkout.
  *
@@ -339,10 +351,17 @@ export function normalizeCardIsolation(value: unknown): CardIsolation | undefine
  * the board's job, not the run's. It is English only, because it is
  * model-visible text.
  *
+ * In the `conflict` phase the rules differ: the board has already merged the
+ * base branch into the card's branch inside the checkout, so the model MAY
+ * merge the base branch into its own branch and MUST resolve the conflict and
+ * commit the result. The merge back into the base branch stays the board's.
+ *
  * @param isolation - the isolation the run works under.
+ * @param options - the phase of the run.
  * @returns the section text.
  */
-export function isolationPromptSection(isolation: CardIsolation): string {
+export function isolationPromptSection(isolation: CardIsolation, options: { phase?: IsolationPhase } = {}): string {
+  if (options.phase === 'conflict') return conflictIsolationPromptSection(isolation)
   return [
     'This run works in an isolated checkout of the repository:',
     `- checkout path: ${isolation.worktreePath}`,
@@ -352,5 +371,54 @@ export function isolationPromptSection(isolation: CardIsolation): string {
     `Keep every change of this run on the branch ${isolation.branch}: commit the work on that branch when it is done, and leave the branch checked out.`,
     `Do not switch to another branch, do not merge ${isolation.branch} into ${isolation.baseBranch} yourself, and do not push anything to a remote.`,
     `After this run the board merges ${isolation.branch} back into ${isolation.baseBranch} and reports the outcome on the card.`,
+  ].join('\n')
+}
+
+/**
+ * The prompt section of a run that resolves a merge conflict.
+ *
+ * The direction of the merge is reversed in this phase: the board merges the
+ * base branch INTO the card's branch inside the card's own checkout, because
+ * the model cannot write into the operator's checkout and therefore cannot
+ * resolve a conflict there. The model is allowed to merge the base branch into
+ * its own branch here, and it is asked to resolve the conflict and commit the
+ * result on the card's branch; the board merges the branch back afterwards.
+ *
+ * @param isolation - the isolation the run resolves the conflict in.
+ * @returns the section text.
+ */
+function conflictIsolationPromptSection(isolation: CardIsolation): string {
+  return [
+    'This run resolves a merge conflict in the isolated checkout of the repository:',
+    `- checkout path: ${isolation.worktreePath}`,
+    `- branch: ${isolation.branch}`,
+    `- base branch: ${isolation.baseBranch}`,
+    `The board merged ${isolation.baseBranch} into ${isolation.branch} inside this checkout, and that merge conflicted.`,
+    `The main checkout of the repository at ${isolation.repositoryRoot} is not part of this run and must stay untouched.`,
+    `You MAY merge ${isolation.baseBranch} into ${isolation.branch} yourself, and you SHOULD resolve every conflicted file and commit the resolution on the branch ${isolation.branch}.`,
+    `Do not merge ${isolation.branch} into ${isolation.baseBranch} and do not push anything to a remote: the board merges the branch back after this run.`,
+  ].join('\n')
+}
+
+/**
+ * The instruction a run that resolves a merge conflict is given as its body.
+ *
+ * It names the conflicted checkout, the branch the resolution belongs on and
+ * the steps that make the resolution usable: the model has to commit, because
+ * the board merges the branch back and an uncommitted resolution would not
+ * travel with it. It is English only, because it is model-visible text.
+ *
+ * @param isolation - the isolation the run resolves the conflict in.
+ * @returns the instruction text.
+ */
+export function conflictResolutionPromptSection(isolation: CardIsolation): string {
+  return [
+    `The board merged the base branch ${isolation.baseBranch} into the branch ${isolation.branch} of card ${isolation.worktreePath}, and the merge conflicted.`,
+    'Your task is to resolve that conflict.',
+    '- Find the conflicted files (`git diff --name-only --diff-filter=U`) and decide what the merged result must contain.',
+    '- Write the resolution into those files.',
+    '- Stage the resolved files (`git add`) and commit the resolution on the branch '
+      + isolation.branch + '; the board merges the branch back itself, so the resolution has to be committed.',
+    `- Do not merge ${isolation.branch} into ${isolation.baseBranch} and do not push anything to a remote.`,
   ].join('\n')
 }

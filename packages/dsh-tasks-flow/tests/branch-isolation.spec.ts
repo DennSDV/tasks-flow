@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   branchNameFor,
+  conflictResolutionPromptSection,
   isolationPromptSection,
   normalizeCardIsolation,
   resolveBaseBranch,
@@ -266,5 +267,39 @@ describe('isolationPromptSection', () => {
     expect(section).toContain('Do not switch to another branch')
     expect(section).toContain('do not push')
     expect(section).toContain('untouched')
+  })
+
+  it('operator sees the conflict phase allow the model to merge the base branch into its own', () => {
+    // Given a card run that resolves a merge conflict
+    const card = isolation()
+
+    // When the prompt section is rendered for that phase
+    const section = isolationPromptSection(card, { phase: 'conflict' })
+
+    // Then the model may merge the base branch into its own branch, but the
+    // merge back into the base branch stays the board's
+    expect(section).not.toMatch(/[\u3000-\u9fff]/)
+    expect(section).toContain('You MAY merge main into tasks-flow/fix-login-card-123 yourself')
+    expect(section).toContain('Do not merge tasks-flow/fix-login-card-123 into main')
+    // And the ordinary phase still forbids every merge of its own
+    expect(isolationPromptSection(card)).toContain('do not merge tasks-flow/fix-login-card-123 into main yourself')
+  })
+})
+
+describe('conflictResolutionPromptSection', () => {
+  it('operator sees the model told how to find, resolve and commit the conflict', () => {
+    // Given a card run that resolves a merge conflict
+    const card = isolation()
+
+    // When the instruction of the resolution is rendered
+    const section = conflictResolutionPromptSection(card)
+
+    // Then it names the steps that make the resolution travel with the merge
+    expect(section).not.toMatch(/[\u3000-\u9fff]/)
+    expect(section).toContain('git diff --name-only --diff-filter=U')
+    expect(section).toContain('git add')
+    expect(section).toContain('commit the resolution on the branch tasks-flow/fix-login-card-123')
+    // And the merge back into the base branch stays the board's
+    expect(section).toContain('Do not merge tasks-flow/fix-login-card-123 into main')
   })
 })

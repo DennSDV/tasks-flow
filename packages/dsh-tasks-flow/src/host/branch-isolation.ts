@@ -2,14 +2,20 @@
  * The branch-isolation lifecycle of a card run: the isolated checkout a run
  * works in, and the merge that brings its branch back.
  *
- * The lifecycle has exactly two moments:
+ * The lifecycle has three moments:
  *
  * - **prepare** — before the session is created. The card's branch and its
  *   worktree are made, and the run starts inside that checkout instead of the
  *   operator's own one.
  * - **settle** — after the run ended. Whatever the run left behind is
- *   committed, the checkout is removed, and the branch is merged back into the
- *   base branch.
+ *   committed, and the branch is merged back into the base branch — but only
+ *   when the run SUCCEEDED. The checkout is removed after the merge
+ *   concluded, never before: a checkout that is gone cannot hold a conflict
+ *   anybody could resolve.
+ * - **resolve** — after a merge collided. The base branch is merged INTO the
+ *   card's branch inside the card's own checkout (the model cannot write into
+ *   the operator's checkout), the model resolves the conflict there and
+ *   commits it, and the board merges the card's branch back afterwards.
  *
  * The checkout lives INSIDE the repository (`.dsh-tasks-flow/worktrees/<card>`)
  * on purpose: a checkout outside the project tree cannot see the project's
@@ -29,13 +35,16 @@ import { dirname, join, resolve } from 'node:path'
 import {
   attachWorktree,
   addWorktree,
+  abortMerge,
   branchExists,
   branchIsMergedInto,
   commitAll,
   commitOfRef,
   currentBranchOf,
+  deleteBranch,
   headCommitOf,
   mergeBranchInto,
+  mergeIntoCheckout,
   pruneWorktrees,
   repositoryRootOf,
   resetBranchTo,
@@ -243,27 +252,36 @@ export function leftoverCommitMessageFor(cardId: string, title: string): string 
 }
 
 /**
- * Finish an isolated card run: keep the work, close the checkout, merge the
- * branch back.
+ * Finish an isolated card run: keep the work, merge the branch back, close the
+ * checkout.
  *
  * The order matters. What the run left behind is committed FIRST (so nothing
- * it produced is lost), the checkout is removed SECOND (so the operator's
- * repository holds no leftover directory), and the merge happens THIRD (so the
- * branch that is merged is the branch with all the work on it).
+ * it produced is lost), the branch is merged back SECOND (so the branch that is
+ * merged is the branch with all the work on it), and the checkout is removed
+ * THIRD — after the merge concluded, never before. A checkout that goes away
+ * before the merge is the place where a conflict could have been resolved, so
+ * it outlives a conflicted merge and stays where the model can work in it.
+ *
+ * Only a successful run merges back: `options.merge` is false for a run that
+ * failed or was cancelled, and then the work stays on the card's branch, the
+ * base branch is not touched at all, and the branch is kept for the operator
+ * to look at.
  *
  * A merge that collides is aborted, which leaves the base branch exactly as
  * it was and the branch's commits intact: the conflict is reported on the
- * card with the paths that collided, and resolving it is the operator's move.
+ * card with the paths that collided, and resolving it is the board's next step
+ * (see {@link prepareConflictResolution}).
  *
  * @param git - the git runner.
  * @param isolation - the isolation the run worked under.
- * @param options - the card, the messages to use, and whether the run ever started.
+ * @param options - the card, the messages to use, whether the run ever started,
+ * and whether the branch may be merged back.
  * @returns the isolation with the outcome of the merge.
  */
 export function settleCardIsolation(
   git: GitRunner,
   isolation: CardIsolation,
-  options: { cardId: string; title: string; abandoned?: boolean },
+  options: { cardId: string; title: string; abandoned?: boolean; merge?: boolean },
 ): CardIsolation {
   const { cardId, title } = options
   if (options.abandoned === true) {
@@ -286,13 +304,44 @@ export function settleCardIsolation(
       },
     }
   }
-  removeWorktreeForce(git, isolation.repositoryRoot, isolation.worktreePath)
-  pruneWorktrees(git, isolation.repositoryRoot)
+  if (options.merge === false) {
+    // The run did not succeed: its work stays on the card's branch, the base
+    // branch is not touched, and the checkout stays where it is.
+    return {
+      ...isolation,
+      merge: {
+        status: 'skipped',
+        message: `the run did not succeed, so the branch ${isolation.branch} was not merged back into ${isolation.baseBranch}`,
+      },
+    }
+  }
+  return mergeCardBranch(git, isolation, { cardId, title })
+}
+
+/**
+ * Merge the card's branch back into the base branch.
+ *
+ * The checkout is removed only when the merge concluded: a merged branch and a
+ * branch with nothing to merge leave the checkout behind, and every other
+ * outcome (a conflict, a refused merge, a failed one) keeps it, because that
+ * is where a conflict can still be resolved and where the operator looks at
+ * what the run produced.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation the run worked under.
+ * @param options - the card and the title the merge message names.
+ * @returns the isolation with the outcome of the merge.
+ */
+export function mergeCardBranch(
+  git: GitRunner,
+  isolation: CardIsolation,
+  options: { cardId: string; title: string },
+): CardIsolation {
   const attempt = mergeBranchInto(git, {
     repositoryRoot: isolation.repositoryRoot,
     branch: isolation.branch,
     baseBranch: isolation.baseBranch,
-    message: mergeMessageFor(cardId, title, isolation.branch, isolation.baseBranch),
+    message: mergeMessageFor(options.cardId, options.title, isolation.branch, isolation.baseBranch),
   })
   const outcome: BranchMergeOutcome = {
     status: attempt.status,
@@ -300,5 +349,123 @@ export function settleCardIsolation(
     ...(attempt.conflicts === undefined ? {} : { conflicts: attempt.conflicts }),
     ...(attempt.message === undefined ? {} : { message: attempt.message }),
   }
+  if (attempt.status === 'merged' || attempt.status === 'no-changes') {
+    removeWorktreeForce(git, isolation.repositoryRoot, isolation.worktreePath)
+    pruneWorktrees(git, isolation.repositoryRoot)
+  }
   return { ...isolation, merge: outcome }
+}
+
+/**
+ * Prepare the resolution of a conflicted merge.
+ *
+ * The direction of the merge is reversed here: the base branch is merged INTO
+ * the card's branch, inside the card's own checkout. The model cannot write
+ * into the operator's checkout, so this is the only place a conflict can be
+ * resolved at all. A merge that conflicts is LEFT in place — the files carry
+ * the conflict markers the model has to read — and a merge that comes out
+ * clean means there is nothing to resolve.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation whose merge conflicted.
+ * @param options - the card and the title the merge message names.
+ * @returns what the reverse merge produced.
+ */
+export function prepareConflictResolution(
+  git: GitRunner,
+  isolation: CardIsolation,
+  options: { cardId: string; title: string },
+): { state: 'ready' | 'conflicted' | 'failed'; conflicts?: string[]; message?: string } {
+  const attempt = mergeIntoCheckout(git, {
+    cwd: isolation.worktreePath,
+    branch: isolation.baseBranch,
+    message: `Merge branch '${isolation.baseBranch}' into ${isolation.branch}\n\nTask card: ${options.cardId} ${options.title}`,
+  })
+  if (attempt.status === 'merged') return { state: 'ready' }
+  if (attempt.status === 'conflict') {
+    return {
+      state: 'conflicted',
+      ...(attempt.conflicts === undefined ? {} : { conflicts: attempt.conflicts }),
+      ...(attempt.message === undefined ? {} : { message: attempt.message }),
+    }
+  }
+  return { state: 'failed', ...(attempt.message === undefined ? {} : { message: attempt.message }) }
+}
+
+/**
+ * Finish the resolution of a conflicted merge: commit what the model resolved
+ * and merge the card's branch back into the base branch.
+ *
+ * The commit is the safety net: a model that resolved the conflict but did not
+ * commit it still gets its work into the branch, and a model that resolved
+ * nothing leaves the merge in progress, which is reported as an unresolved
+ * conflict instead of being merged through.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation the conflict was resolved in.
+ * @param options - the card and the title the merge message names.
+ * @returns the isolation with the outcome of the merge.
+ */
+export function finishConflictResolution(
+  git: GitRunner,
+  isolation: CardIsolation,
+  options: { cardId: string; title: string },
+): CardIsolation {
+  const committed = commitAll(git, isolation.worktreePath, leftoverCommitMessageFor(options.cardId, options.title))
+  if (committed.committed !== true && committed.message !== 'nothing to commit') {
+    return {
+      ...isolation,
+      merge: {
+        status: 'conflict',
+        ...(isolation.merge.conflicts === undefined ? {} : { conflicts: isolation.merge.conflicts }),
+        message: `the conflict could not be resolved and committed: ${committed.message ?? 'unknown error'}`,
+      },
+    }
+  }
+  return mergeCardBranch(git, isolation, options)
+}
+
+/**
+ * Abort the merge that is in progress in the card's own checkout.
+ *
+ * A resolution that did not succeed leaves the conflict markers in the files.
+ * Aborting the merge takes them out again, so the checkout is a working copy
+ * the operator can look at and the next run of the card starts from the
+ * branch's own state. The card's branch keeps every commit the model made.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation whose checkout is cleaned up.
+ */
+export function abortCardMerge(git: GitRunner, isolation: CardIsolation): void {
+  abortMerge(git, isolation.worktreePath)
+}
+
+/**
+ * Close the checkout of a card, whatever the state of its branch.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation whose checkout is closed.
+ */
+export function removeCardCheckout(git: GitRunner, isolation: CardIsolation): void {
+  removeWorktreeForce(git, isolation.repositoryRoot, isolation.worktreePath)
+  pruneWorktrees(git, isolation.repositoryRoot)
+}
+
+/**
+ * Delete the branch of a card that is done.
+ *
+ * The branch is the card's own work, and it lives until the card is done:
+ * a card that failed, that is waiting for a review, or whose merge conflicted
+ * keeps its branch, so nothing the run produced is ever thrown away by the
+ * board. A card that reached `done` has its work in the base branch, and its
+ * branch is then removed.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation whose branch is deleted.
+ * @returns whether the branch is gone.
+ */
+export function deleteCardBranch(git: GitRunner, isolation: CardIsolation): boolean {
+  removeCardCheckout(git, isolation)
+  const deleted = deleteBranch(git, isolation.repositoryRoot, isolation.branch)
+  return deleted.code === 0
 }

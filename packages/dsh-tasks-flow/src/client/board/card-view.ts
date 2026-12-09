@@ -97,6 +97,37 @@ export const RESULT_KEY: Record<ExecutionOutcome, TasksFlowKey> = {
   cancelled: 'card.result.cancelled',
 }
 
+/**
+ * A state mark of a card.
+ *
+ * A mark is computed from what the record already holds: it is not a tag and
+ * not a stored field, so it cannot drift away from the state it names.
+ */
+export interface CardLabel {
+  /** Locale key of the mark itself. */
+  key: TasksFlowKey
+  /** Locale key of what the mark means (the tooltip). */
+  hint: TasksFlowKey
+}
+
+/**
+ * The state marks a card carries right now.
+ *
+ * A card that waits in the review column because its merge conflicted and the
+ * model could not resolve it says so: the work is not in the base branch and
+ * a human decides what happens next.
+ *
+ * @param task - the task record.
+ * @returns the marks of the card (empty when the card carries none).
+ */
+export function cardLabels(task: TaskRecord): CardLabel[] {
+  const labels: CardLabel[] = []
+  if (task.status === 'review' && task.isolation?.merge.status === 'conflict') {
+    labels.push({ key: 'card.label.mergeConflict', hint: 'card.label.mergeConflictHint' })
+  }
+  return labels
+}
+
 /** The one time a card shows, and what that time means. */
 export interface CardTimeline {
   /** Locale key with a `{time}` placeholder. */

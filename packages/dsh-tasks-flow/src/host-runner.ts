@@ -23,7 +23,7 @@ import type { TasksFlowTextLimits } from './core/text-limits.ts'
 import { cardLaunchContextSection, type CardLaunchContext } from './core/launch-context.ts'
 import { escapeProvenanceDelimiter } from './core/provenance.ts'
 import { workReportSection, type WorkReportTarget } from './core/work-report.ts'
-import { isolationPromptSection, type CardIsolation } from './core/branch-isolation.ts'
+import { isolationPromptSection, type CardIsolation, type IsolationPhase } from './core/branch-isolation.ts'
 
 /**
  * Host services needed to validate a task's workspace before creating a
@@ -300,6 +300,16 @@ export interface PromptContext {
    * branch and the base branch, and tells the model what it may not do.
    */
   isolation?: CardIsolation
+  /**
+   * The phase of the isolated run. `work` is the ordinary run in the card's
+   * own checkout; `conflict` is the run that resolves a merge conflict there,
+   * where the rules differ: the model MAY merge the base branch into its own
+   * branch and MUST resolve the conflict and commit the result.
+   *
+   * Absent means the ordinary phase, so a run nobody made special keeps the
+   * prompt it always had.
+   */
+  isolationPhase?: IsolationPhase
 }
 
 /**
@@ -446,7 +456,9 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
   // The isolation section opens it before that when the run works in its own
   // checkout: where the run works is the fact every other instruction depends
   // on, so it comes first.
-  const isolationSection = context.isolation === undefined ? undefined : isolationPromptSection(context.isolation)
+  const isolationSection = context.isolation === undefined
+    ? undefined
+    : isolationPromptSection(context.isolation, { ...(context.isolationPhase === undefined ? {} : { phase: context.isolationPhase }) })
   const launchPreamble = launchPromptPreamble(context)
   const tagPreamble = tagPromptPreamble(task)
   // The attachment section names the readable paths of the card's files. It
@@ -687,6 +699,12 @@ export class HostExecutionRunner {
      * model where it works.
      */
     isolation?: CardIsolation
+    /**
+     * The title the new session gets. Absent means the card's own title; a
+     * session the board opens for something else than the card's work (a
+     * merge-conflict resolution) names itself after that instead.
+     */
+    sessionTitle?: string
     onSession?: (sessionId: string) => void
     /**
      * The host model catalog, read ONCE per execution by the caller. The card's
@@ -790,7 +808,7 @@ export class HostExecutionRunner {
     const sessionId = created.sessionId
     options.onSession?.(sessionId)
     try {
-      await this.invoke('session', 'rename', { sessionId, title: task.title })
+      await this.invoke('session', 'rename', { sessionId, title: options.sessionTitle ?? task.title })
       await this.pinAndPrompt(sessionId, task, permission, promptContext, options.catalog)
     } catch (error) {
       throw new SessionLaunchError(sessionId, error)

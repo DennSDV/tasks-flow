@@ -3502,6 +3502,21 @@ button.priorityValue:hover:not(:disabled) {
   white-space: nowrap;
 }
 
+/* A computed state mark (a merge conflict a human still has to settle): the
+   same one-row pill the lineage badges use, in the error tone — the mark says
+   the card waits for a person. */
+.cardLabel {
+  max-width: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: var(--dsh-tb-card-row);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* The breakdown row splits the direct subtasks by state: "tasks 9/1/12" reads
    to do, in progress, done. The pill keeps one neutral surface and every group
    wears the colour of its own state, so the numbers carry the meaning the

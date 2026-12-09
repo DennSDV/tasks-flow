@@ -241,6 +241,35 @@ export function resetBranchTo(git: GitRunner, cwd: string, branch: string, commi
   return git(cwd, ['branch', '-f', branch, commit])
 }
 
+/**
+ * Deletes a local branch.
+ *
+ * The safe form is tried first: a branch git considers merged goes away with
+ * it, and a branch that still carries unmerged work is only removed by the
+ * forced form. The forced form is the board's own decision — it deletes a
+ * card's branch when the card is done — so the caller states that intent by
+ * calling this function at all.
+ *
+ * @param cwd - the checkout the branch belongs to.
+ * @param branch - the branch to delete.
+ * @returns the result of the command that removed the branch.
+ */
+export function deleteBranch(git: GitRunner, cwd: string, branch: string): GitResult {
+  const safe = git(cwd, ['branch', '-d', branch])
+  if (safe.code === 0) return safe
+  return git(cwd, ['branch', '-D', branch])
+}
+
+/**
+ * Aborts a merge that is in progress in the checkout at `cwd`.
+ *
+ * @param cwd - the checkout the merge runs in.
+ * @returns the result of the abort.
+ */
+export function abortMerge(git: GitRunner, cwd: string): GitResult {
+  return git(cwd, ['merge', '--abort'])
+}
+
 /** The commit a ref points at, or undefined when the ref does not exist. */
 export function commitOfRef(git: GitRunner, cwd: string, ref: string): string | undefined {
   return firstLine(git(cwd, ['rev-parse', '--verify', `${ref}^{commit}`]))
@@ -375,5 +404,43 @@ export function mergeBranchInto(
     }
   }
 
+  return { status: 'failed', message: merge.stderr.trim() || merge.stdout.trim() || 'git merge failed' }
+}
+
+/**
+ * Merges `branch` into the checkout at `cwd`, keeping a conflicted merge in
+ * place.
+ *
+ * This is the mirror image of {@link mergeBranchInto}: there the merge runs in
+ * the operator's checkout and a conflict is ABORTED, so the base branch stays
+ * untouched. Here the merge runs in the card's own checkout and a conflict is
+ * LEFT in place, because the conflict is what the model has to resolve: the
+ * files carry the conflict markers, and the model reads and rewrites them.
+ *
+ * @param git - the git runner.
+ * @param options - the checkout to merge in, the branch to merge, and the
+ * message of the merge commit.
+ * @returns what the merge produced.
+ */
+export function mergeIntoCheckout(
+  git: GitRunner,
+  options: { cwd: string; branch: string; message: string },
+): MergeAttempt {
+  const { cwd, branch, message } = options
+  const merge = git(cwd, ['merge', '--no-ff', '-m', message, branch])
+  if (merge.code === 0) {
+    const commit = headCommitOf(git, cwd)
+    return commit === undefined
+      ? { status: 'merged', message: merge.stdout.trim() }
+      : { status: 'merged', commit }
+  }
+  const conflicts = conflictedFiles(git, cwd)
+  if (conflicts.length > 0) {
+    return {
+      status: 'conflict',
+      conflicts,
+      message: `merge of ${branch} into the checkout conflicted and is left in place for resolution`,
+    }
+  }
   return { status: 'failed', message: merge.stderr.trim() || merge.stdout.trim() || 'git merge failed' }
 }

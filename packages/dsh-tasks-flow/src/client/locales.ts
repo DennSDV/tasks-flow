@@ -558,6 +558,10 @@ export const zh = {
   'card.declaredHint': '卡片所在列与最近一次执行结果不一致：该列由人工移动或外部系统（如 Issue 关闭）设置，而不是这次执行的结算。',
   'card.openSession': '打开最近执行的会话',
   'card.tagsLabel': '标签 {tags}',
+  // 计算出来的状态标记：它不是标签，也不是存起来的字段，而是从卡片已有的
+  // 状态推出来的——合并冲突还没解决时，卡片自己说明这一点。
+  'card.label.mergeConflict': '合并冲突',
+  'card.label.mergeConflictHint': '这张卡片的分支合并与基础分支冲突，模型没能解决：基础分支没有被改动，等待人来处理。',
   'card.time.created': '创建于 {time}',
   'card.time.started': '已运行 {time}',
   'card.time.settled': '结算于 {time}',
@@ -1163,6 +1167,10 @@ export const en: Record<keyof typeof zh, string> = {
   'card.declaredHint': 'The column disagrees with the latest run: it was set by a manual move or an external system (such as a closed issue), not by that run settling.',
   'card.openSession': 'Open the latest execution session',
   'card.tagsLabel': 'labels {tags}',
+  // A computed state mark: not a tag and not a stored field, but derived from
+  // what the card already holds — a card whose merge conflicted says so.
+  'card.label.mergeConflict': 'merge conflict',
+  'card.label.mergeConflictHint': 'This card\'s branch merge collided with the base branch and the model could not resolve it: the base branch is untouched and a human decides.',
   'card.time.created': 'Created {time}',
   'card.time.started': 'Running {time}',
   'card.time.settled': 'Settled {time}',
