@@ -120,7 +120,7 @@ export interface SpendLedgerDocument {
 export interface SpendSessionTotals {
   /** Tokens the session spent. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds?: SpendKinds
   /** What each model the session's calls came from spent. */
   models: Record<string, SpendModelTotals>
@@ -140,7 +140,7 @@ export interface SpendSessionTotals {
 export interface SpendModelTotals {
   /** Tokens that model spent. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
 }
 
@@ -153,7 +153,7 @@ export interface SpendModelTotals {
 export interface SpendSessionReading {
   /** Tokens the session spent. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
   /** What each model the session's calls came from spent. */
   models: Record<string, SpendModelTotals>
@@ -228,12 +228,12 @@ export function spendTokensOf(usage: unknown): number {
  * How one model call's tokens split by what they were spent on.
  *
  * The three buckets are the ones the provider's usage report names: the
- * input the model read, the output it wrote (reasoning included), and the
- * cache it read and wrote. The cache's two halves are added together: they
- * are the same kind of spend, and the operator asks whether the cache was
- * used, not which half of it.
+ * input the model read, the cache it read and wrote, and the output it wrote
+ * (reasoning included). The cache's two halves are added together: they are
+ * the same kind of spend, and the operator asks whether the cache was used,
+ * not which half of it.
  * @param usage - the usage record one model call reported.
- * @returns the call's tokens split by input, output and cache.
+ * @returns the call's tokens split by input, cache and output.
  */
 export function spendKindsOf(usage: unknown): SpendKinds {
   if (typeof usage !== 'object' || usage === null) return emptySpendKinds()
@@ -241,8 +241,8 @@ export function spendKindsOf(usage: unknown): SpendKinds {
   const read = (value: unknown): number => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
   return {
     input: read(fields.inputTokens),
-    output: read(fields.outputTokens),
     cache: read(fields.cacheReadTokens) + read(fields.cacheWriteTokens),
+    output: read(fields.outputTokens),
   }
 }
 
@@ -253,7 +253,7 @@ export function spendKindsOf(usage: unknown): SpendKinds {
 export interface SpendCall {
   /** Tokens the call spent. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
   /**
    * The route the call came from, as `provider/model`.
@@ -629,7 +629,7 @@ export class HostSpendLedger {
    * live fold ignores every event at or below that cut and only adds what
    * comes after it.
    * @param sessionId - the session the reading belongs to.
-   * @param spend - the tokens, the models, the input/output/cache split, and
+   * @param spend - the tokens, the models, the input/cache/output split, and
    * the cut the reading covers.
    * @param parentSessionId - the session that delegated this one, for a
    * subagent child: its tokens are the parent's work one level down.
@@ -674,7 +674,7 @@ export class HostSpendLedger {
    * A session needs a reading when it has none at all (it ran before this
    * Host ever saw it), when its reading carries no cut (a file written before
    * the per-model split existed, whose models are only names and therefore
-   * carry no share), or when its reading carries no input / output / cache
+   * carry no share), or when its reading carries no input / cache / output
    * split (a file written before the split existed). Such a reading is read
    * again rather than reported with an empty split.
    * @param extra - session ids the caller knows of beyond the file's own.
@@ -963,7 +963,7 @@ function normalizeSessionTotals(totals: unknown): Record<string, SpendSessionTot
 }
 
 /**
- * Read the input/output/cache split of one reading.
+ * Read the input/cache/output split of one reading.
  *
  * A reading written before the split existed carries no split: its kinds stay
  * empty, and the session is pending a fresh reading rather than reporting a
@@ -977,8 +977,8 @@ function normalizeSpendKinds(kinds: unknown): SpendKinds {
   const raw = kinds as { input?: unknown; output?: unknown; cache?: unknown }
   return {
     input: read(raw.input),
-    output: read(raw.output),
     cache: read(raw.cache),
+    output: read(raw.output),
   }
 }
 
@@ -986,7 +986,7 @@ function normalizeSpendKinds(kinds: unknown): SpendKinds {
  * Read the per-model token counts of one session.
  *
  * A model entry of the older shape is a bare token count with no split; it is
- * read as a count whose input/output/cache split is unknown, which is what
+ * read as a count whose input/cache/output split is unknown, which is what
  * makes the session pending a fresh reading.
  * @param models - the raw model counts.
  * @returns the counts that carry a finite token number.

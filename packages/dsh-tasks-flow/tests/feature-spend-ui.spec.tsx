@@ -7,8 +7,8 @@
  * Only a feature has an inside to add up, so only a feature shows the fold: a
  * task and a bug keep the panel they always had.
  *
- * The spend of a feature is always three numbers — input, output and cache —
- * written compactly (`134K`, `6.3M`, `60K`). There is no separate sum next
+ * The spend of a feature is always three numbers — input, cache and output —
+ * written compactly (`134K`, `60K`, `6.3M`). There is no separate sum next
  * to them, and every other row of the fold writes its numbers the same way.
  */
 import { act } from 'react'
@@ -114,7 +114,7 @@ describe('the token counter of a feature card', () => {
     const first = column.firstElementChild as HTMLElement
     expect(first.getAttribute('data-dsh-part')).toBe('form-section')
     expect(first.textContent).toContain(t('detail.spend.title'))
-    expect(first.textContent).toContain('134K/6.3M/60K')
+    expect(first.textContent).toContain('134K/60K/6.3M')
   })
 
   it('operator opening the fold finds the model that spent the tokens and how much', async () => {
@@ -133,7 +133,7 @@ describe('the token counter of a feature card', () => {
     expect(fold.textContent).toContain('60K')
   })
 
-  it('operator opening the fold finds the tokens split by input, output and cache', async () => {
+  it('operator opening the fold finds the tokens split by input, cache and output', async () => {
     // Given a feature card with a published spend
     const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
 
@@ -144,8 +144,8 @@ describe('the token counter of a feature card', () => {
     // Then every row says how the tokens split, in the compact form
     const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
     expect(fold.textContent).toContain(`${t('detail.spend.input')} 134K`)
-    expect(fold.textContent).toContain(`${t('detail.spend.output')} 6.3M`)
     expect(fold.textContent).toContain(`${t('detail.spend.cache')} 60K`)
+    expect(fold.textContent).toContain(`${t('detail.spend.output')} 6.3M`)
   })
 
   it('operator reading the fold header finds the split of the tokens right there', () => {
@@ -156,7 +156,7 @@ describe('the token counter of a feature card', () => {
     const header = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
 
     // Then the header carries the three numbers of the split, divided by slashes
-    expect(header.textContent).toContain('134K/6.3M/60K')
+    expect(header.textContent).toContain('134K/60K/6.3M')
   })
 
   it('operator reading the fold header finds no sum of the three numbers', () => {

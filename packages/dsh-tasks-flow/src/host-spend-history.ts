@@ -43,7 +43,7 @@ import type { SpendModelTotals } from './host-spend.ts'
 export interface SessionSpendReading {
   /** Tokens the session's model calls spent. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
   /** What each model the session's calls came from spent. */
   models: Record<string, SpendModelTotals>

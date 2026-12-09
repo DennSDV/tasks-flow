@@ -172,8 +172,8 @@ describe('what one feature cost', () => {
     ])
   })
 
-  it('operator sees the tokens split by input, output and cache', () => {
-    // Given a feature whose sessions spent input, output and cache tokens
+  it('operator sees the tokens split by input, cache and output', () => {
+    // Given a feature whose sessions spent input, cache and output tokens
     const feature = card('feature', { type: 'feature' }, ['session-feature'])
     const spend = new Map<string, SessionSpend>([
       ['session-feature', sessionSpend(
@@ -512,7 +512,7 @@ describe('what the board recovers from the sessions own history', () => {
   })
 
   it('operator sees a reading written before the split read again rather than reported as zero', () => {
-    // Given a ledger file written before the input / output / cache split
+    // Given a ledger file written before the input / cache / output split
     // existed: the session has a total, a model share and a cut, but no split
     const dir = root()
     writeFileSync(join(dir, 'spend-ledger.json'), JSON.stringify({

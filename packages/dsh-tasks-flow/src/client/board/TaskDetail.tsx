@@ -863,9 +863,9 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
  * spent together, and the models those tokens came from.
  *
  * The spend of a feature is always three numbers — the input the model read,
- * the output it wrote and the cache — written compactly. There is no separate
- * sum next to them: the operator asks what the feature cost and how it split,
- * and the three numbers answer both.
+ * the cache it read and wrote and the output it wrote — written compactly.
+ * There is no separate sum next to them: the operator asks what the feature
+ * cost and how it split, and the three numbers answer both.
  *
  * Only a feature has an inside to add up, so only a feature shows this; a
  * task and a bug keep the panel they always had.
@@ -905,20 +905,20 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
 }
 
 /**
- * One line naming how a set of tokens splits by input, output and cache.
+ * One line naming how a set of tokens splits by input, cache and output.
  * @param kinds - the split to name.
  * @returns the line, in the operator's language.
  */
 function spendKindsLine(kinds: SpendKinds): string {
   return [
     `${t('detail.spend.input')} ${formatTokenCount(kinds.input)}`,
-    `${t('detail.spend.output')} ${formatTokenCount(kinds.output)}`,
     `${t('detail.spend.cache')} ${formatTokenCount(kinds.cache)}`,
+    `${t('detail.spend.output')} ${formatTokenCount(kinds.output)}`,
   ].join(' · ')
 }
 
 /**
- * One line naming how a set of tokens splits by input, output and cache, as
+ * One line naming how a set of tokens splits by input, cache and output, as
  * three numbers divided by slashes, each written compactly.
  *
  * The fold's header carries the split in its shortest form, so the operator
@@ -927,7 +927,7 @@ function spendKindsLine(kinds: SpendKinds): string {
  * @returns the three numbers, in the operator's language.
  */
 function spendKindsShort(kinds: SpendKinds): string {
-  return [kinds.input, kinds.output, kinds.cache].map(formatTokenCount).join('/')
+  return [kinds.input, kinds.cache, kinds.output].map(formatTokenCount).join('/')
 }
 
 export function TaskDetail({ controller, task, phase = 'open' }: { controller: BoardController; task: TaskRecord; phase?: OverlayPhase }) {

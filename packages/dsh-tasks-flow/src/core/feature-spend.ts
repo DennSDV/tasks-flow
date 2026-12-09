@@ -14,7 +14,7 @@
  * answers a third question the panel does not raise.
  *
  * Every number is also split by what the tokens were spent on: the input a
- * model read, the output it wrote, and the cache it read and wrote. A token
+ * model read, the cache it read and wrote, and the output it wrote. A token
  * count on its own says how much was spent; the split says on what.
  *
  * Only features are counted. A task is a leaf and a bug stands alone: neither
@@ -31,23 +31,26 @@ import { taskTypeOf } from './task-type.ts'
  * How tokens split by what they were spent on.
  *
  * The three buckets are the ones the provider's usage report names: the input
- * the model read, the output it wrote (reasoning included), and the cache it
- * read and wrote. The cache's read and write halves are added together: they
- * are the same kind of spend, and the operator asks whether the cache was
+ * the model read, the cache it read and wrote, and the output it wrote
+ * (reasoning included). The cache's read and write halves are added together:
+ * they are the same kind of spend, and the operator asks whether the cache was
  * used, not which half of it.
+ *
+ * The buckets stand in the order the operator reads them: input, then cache,
+ * then output.
  */
 export interface SpendKinds {
   /** Tokens read as input by the model. */
   input: number
-  /** Tokens written as output by the model (reasoning included). */
-  output: number
   /** Tokens read from and written to the cache. */
   cache: number
+  /** Tokens written as output by the model (reasoning included). */
+  output: number
 }
 
 /** Spend of nothing. */
 export function emptySpendKinds(): SpendKinds {
-  return { input: 0, output: 0, cache: 0 }
+  return { input: 0, cache: 0, output: 0 }
 }
 
 /**
@@ -59,8 +62,8 @@ export function emptySpendKinds(): SpendKinds {
 export function addSpendKinds(left: SpendKinds, right: SpendKinds): SpendKinds {
   return {
     input: left.input + right.input,
-    output: left.output + right.output,
     cache: left.cache + right.cache,
+    output: left.output + right.output,
   }
 }
 
@@ -68,7 +71,7 @@ export function addSpendKinds(left: SpendKinds, right: SpendKinds): SpendKinds {
 export interface SessionSpend {
   /** Tokens the session spent. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
   /** Tokens per model the session's calls came from. */
   models: Readonly<Record<string, SessionModelSpend>>
@@ -78,7 +81,7 @@ export interface SessionSpend {
 export interface SessionModelSpend {
   /** Tokens that model spent. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
 }
 
@@ -95,7 +98,7 @@ export interface FeatureSpendModel {
   provider?: string
   /** Tokens that model spent inside the feature. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
 }
 
@@ -140,7 +143,7 @@ export function routeKeyToModel(key: string, tokens: number, kinds: SpendKinds):
 export interface FeatureSpendReport {
   /** Tokens the feature and the cards inside it spent together. */
   tokens: number
-  /** How those tokens split by input, output and cache. */
+  /** How those tokens split by input, cache and output. */
   kinds: SpendKinds
   /** The models those tokens came from, the biggest share first. */
   models: FeatureSpendModel[]
@@ -152,7 +155,7 @@ export interface FeatureSpendReport {
    * never folded into a model's row.
    */
   unattributedTokens: number
-  /** How the unattributed tokens split by input, output and cache. */
+  /** How the unattributed tokens split by input, cache and output. */
   unattributedKinds: SpendKinds
 }
 
@@ -258,8 +261,8 @@ export function aggregateFeatureSpend(
     unattributedTokens: Math.max(0, tokens - attributed),
     unattributedKinds: {
       input: Math.max(0, kinds.input - attributedKinds.input),
-      output: Math.max(0, kinds.output - attributedKinds.output),
       cache: Math.max(0, kinds.cache - attributedKinds.cache),
+      output: Math.max(0, kinds.output - attributedKinds.output),
     },
   }
 }
