@@ -451,6 +451,14 @@
   -webkit-box-orient: vertical;
 }
 
+/* The project number in front of a card's title. It is inline text of the
+   title itself — never a badge box — so the card row, its height and the
+   clamped title lines keep their exact geometry in every density. */
+.cardNumber {
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
 .card[data-compact] {
   row-gap: 2px;
   padding-top: 6px;

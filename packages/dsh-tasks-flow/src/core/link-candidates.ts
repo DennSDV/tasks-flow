@@ -82,8 +82,9 @@ export function linkCandidatePool(tasks: readonly TaskRecord[], card: TaskRecord
  * Whether a card matches the text needle.
  *
  * The needle is a plain occurrence: it is trimmed, lowercased and looked for
- * in the title, the description and the label names of the card, so the
- * operator can find a card by any word it carries.
+ * in the card's own project number (`#12` and the bare digits), the title, the
+ * description and the label names of the card, so the operator can find a card
+ * by any word it carries — including the number printed in front of its title.
  *
  * @param task - the card to read.
  * @param query - the needle the operator typed.
@@ -93,6 +94,7 @@ export function matchesLinkQuery(task: TaskRecord, query: string): boolean {
   const needle = query.trim().toLowerCase()
   if (needle === '') return true
   const haystacks = [task.title, task.description, ...(task.tags ?? []).map(tag => tag.name)]
+  if (typeof task.number === 'number') haystacks.push(`#${task.number}`, String(task.number))
   return haystacks.some(text => text.toLowerCase().includes(needle))
 }
 

@@ -223,6 +223,10 @@ function taskSummary(
   return {
     id: task.id,
     title: task.title,
+    // The number the board paints in front of the title. It is the card's
+    // identity inside its project, so a model names a card by it and never
+    // confuses two cards that happen to share a title.
+    ...(task.number === undefined ? {} : { number: task.number }),
     status: task.status,
     // The kind of the card: a feature owns a list of tasks, a task is a leaf
     // under one, a bug stands on its own and shares the board's workflow.

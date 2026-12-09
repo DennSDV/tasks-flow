@@ -11,6 +11,7 @@ import { canOwnChildren, taskTypeOf } from '../../core/task-type.ts'
 import { hasOpenExecution, type TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
+import { CardNumber } from './CardNumber.tsx'
 import { useDialog, type OverlayPhase } from './overlay.tsx'
 import { STATUS_KEY } from './status-key.ts'
 
@@ -79,7 +80,7 @@ export function LinkSubtaskModal({ controller, parent, onClose, phase = 'open' }
             <ul className={css.pickList}>
               {candidates.map(task => (
                 <li key={task.id} className={css.pickRow}>
-                  <span className={css.pickTitle}>{task.title}</span>
+                  <span className={css.pickTitle}><CardNumber task={task} />{task.title}</span>
                   <span className={css.statusBadge} data-status={task.status}>{t(STATUS_KEY[task.status])}</span>
                   <button
                     type="button"

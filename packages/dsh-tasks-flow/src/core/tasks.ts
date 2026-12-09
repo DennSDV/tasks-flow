@@ -743,6 +743,19 @@ export interface TaskRecord {
    */
   type?: TaskType
   /**
+   * The number of this card inside its project.
+   *
+   * The Host mints it once, when the card is created, and never changes it
+   * afterwards: it is not part of the card's editable content, no update patch
+   * can carry it, and the board paints it in front of the title wherever a
+   * title is shown. Two projects number their own cards independently, so the
+   * same number names one card per project and never two cards of one.
+   *
+   * Absent on a card written before the field existed; the ledger back-fills
+   * those on load, so a loaded card always carries one.
+   */
+  number?: number
+  /**
    * Parent task id: present only on a subtask. The Host owns the lineage gate
    * (see `core/subtask.ts`), which refuses a cycle, an archived parent, and
    * any link that would exceed `maxSubtaskDepth` — so every chain the Host
@@ -967,6 +980,12 @@ export interface NewTaskInput {
    */
   type?: TaskType
   /**
+   * The number the card is created with. The create use case mints it from the
+   * project the card lands in, so a caller never states one; the field exists
+   * only so the use case can hand the minted number to `createTask`.
+   */
+  number?: number
+  /**
    * Parent task id, turning this creation into a subtask. Absent keeps a root
    * task; the create use case validates the link (existence, depth) and
    * inherits the parent's unset execution targets.
@@ -1173,6 +1192,9 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     // task is a leaf under one, a bug stands on its own. A card created
     // without a stated kind keeps the kind its position implies.
     ...(input.type === undefined ? {} : { type: input.type }),
+    // The number is minted by the create use case and carried through as is:
+    // it is immutable, so nothing on this path may derive or normalize it.
+    ...(input.number === undefined ? {} : { number: input.number }),
     parentId: normalizeTargetId(input.parentId),
     status: input.status ?? 'todo',
     createdAt: now,

@@ -27,6 +27,7 @@ import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
 import { normalizeCardIsolation } from './branch-isolation.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
+import { isCardNumber } from './card-number.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
 
 /** Persistence seam for the task ledger. */
@@ -330,6 +331,12 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // this build does not know clears the field, and the card then keeps the
     // kind its position implies instead of losing the row.
     task.type = normalizeTaskType(row.type)
+    // The number is repaired like the other optional fields: a value this build
+    // cannot use (text, a fraction, zero, a negative) clears the field instead
+    // of dropping the task row, and the ledger back-fill then numbers the card
+    // again from its project. The field is deliberately absent from the shape
+    // gate for that reason: a bad number must never cost the card itself.
+    task.number = isCardNumber(row.number) ? row.number : undefined
     task.reuseSession = row.reuseSession === true ? true : undefined
     // The expected result is repaired like the other optional text fields: a
     // non-string or blank value from a hand-edited document clears the

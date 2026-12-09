@@ -262,6 +262,59 @@ describe('tasks_flow_list and tasks_flow_get', () => {
     // Then the detail carries the prompt
     expect((detail.task as { prompt: string }).prompt).toBe('do root')
   })
+
+  it('user listing cards sees the number of each card, counted inside its project', async () => {
+    // Given a board holding two cards created in different projects
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root', workspaceId: 'ws-1' })
+    const rootId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_create', { title: 'child', parentId: rootId, prompt: 'do child' })
+    await call(live, 'tasks_flow_create', { title: 'other', prompt: 'do other', workspaceId: 'ws-2' })
+
+    // When the user lists every card
+    const list = await call(live, 'tasks_flow_list')
+    const tasks = list.tasks as Array<{ title: string; number?: number }>
+
+    // Then each card reports the number of its own project, next to its title
+    expect(tasks.map(task => [task.title, task.number])).toEqual([
+      ['root', 1],
+      ['child', 2],
+      ['other', 1],
+    ])
+  })
+
+  it('user reading one card sees its number beside the title', async () => {
+    // Given a board already holding one card in a project
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root', workspaceId: 'ws-1' })
+    const rootId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_create', { title: 'second', prompt: 'do second', workspaceId: 'ws-1' })
+    const secondId = (await call(live, 'tasks_flow_list')).tasks as Array<{ id: string; title: string }>
+    const target = secondId.find(task => task.title === 'second')
+
+    // When the user reads that card
+    const detail = await call(live, 'tasks_flow_get', { taskId: target!.id })
+
+    // Then the number travels with the card's own facts
+    expect((detail.task as { title: string; number?: number }).title).toBe('second')
+    expect((detail.task as { number?: number }).number).toBe(2)
+    expect((await call(live, 'tasks_flow_get', { taskId: rootId })).task).toMatchObject({ number: 1 })
+  })
+
+  it('user editing a card through the tools cannot change its number', async () => {
+    // Given a card the tools created and numbered
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const rootId = await onlyTaskId(live)
+
+    // When the card is renamed through the update tool
+    await call(live, 'tasks_flow_update', { taskId: rootId, title: 'renamed' })
+
+    // Then the title moved and the number did not
+    const after = (await call(live, 'tasks_flow_get', { taskId: rootId })).task as { title: string; number?: number }
+    expect(after.title).toBe('renamed')
+    expect(after.number).toBe(1)
+  })
 })
 
 describe('tasks_flow_create', () => {

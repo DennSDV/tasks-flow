@@ -1,0 +1,194 @@
+/**
+ * The number of a card.
+ *
+ * Every card of a project carries a number that never changes and never
+ * repeats, and the board shows it in front of the title wherever a title is
+ * shown. This spec fixes the pure rules the rest of the board builds on: the
+ * project a card is counted in, the number a new card gets, the label the board
+ * paints, and the back-fill a document written before numbers existed gets.
+ */
+import { describe, expect, it } from 'vitest'
+import { assignMissingNumbers, cardNumberLabel, nextCardNumber, numberScopeOf } from '../src/core/card-number.ts'
+import { createTask, type TaskRecord } from '../src/core/tasks.ts'
+import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
+import { applyUpdateTask } from '../src/core/use-cases/task-update.ts'
+import { parseActionEnvelope } from '../src/protocol.ts'
+
+const NOW = new Date(2026, 11, 9, 10, 0, 0).getTime()
+
+/** A card of the given project, numbered only when a number is passed. */
+function card(id: string, workspaceId?: string, number?: number): TaskRecord {
+  const base = createTask({ title: id, description: '', prompt: id, ...(workspaceId === undefined ? {} : { workspaceId }) }, NOW, id)
+  return number === undefined ? base : { ...base, number }
+}
+
+describe('the project a card is counted in', () => {
+  it('cards of one project share a scope and a card outside every project has its own', () => {
+    // Given two cards in the same project and one card without a project
+    const sameA = card('a', 'ws-1')
+    const sameB = card('b', 'ws-1')
+    const loose = card('c')
+
+    // Then the two pinned cards name one scope and the loose card names another
+    expect(numberScopeOf(sameA)).toBe(numberScopeOf(sameB))
+    expect(numberScopeOf(loose)).not.toBe(numberScopeOf(sameA))
+  })
+})
+
+describe('the number a new card gets', () => {
+  it('the first card of a project is number one', () => {
+    // Given a project with no card yet
+    const tasks: TaskRecord[] = []
+
+    // When the board asks for the next number of that project
+    // Then it is the first one
+    expect(nextCardNumber(tasks, 'ws-1')).toBe(1)
+  })
+
+  it('a new card follows the highest number of its own project', () => {
+    // Given one project holding three numbered cards
+    const tasks = [card('a', 'ws-1', 1), card('b', 'ws-1', 3), card('c', 'ws-1', 2)]
+
+    // When the board asks for the next number of that project
+    // Then it is one past the highest, so a deletion never renumbers a card
+    expect(nextCardNumber(tasks, 'ws-1')).toBe(4)
+  })
+
+  it('a card of another project does not advance the counter', () => {
+    // Given two projects, each with its own numbered cards
+    const tasks = [card('a', 'ws-1', 1), card('b', 'ws-1', 2), card('c', 'ws-2', 7)]
+
+    // When the board asks for the next number of the first project
+    // Then the other project stays out of it
+    expect(nextCardNumber(tasks, 'ws-1')).toBe(3)
+    // And the second project continues from its own highest number
+    expect(nextCardNumber(tasks, 'ws-2')).toBe(8)
+  })
+
+  it('a card outside every project is counted in a bucket of its own', () => {
+    // Given a numbered card in a project and one without a project
+    const tasks = [card('a', 'ws-1', 5)]
+
+    // When the board asks for the next number of the unpinned bucket
+    // Then it starts at one, because no unpinned card carries a number yet
+    expect(nextCardNumber(tasks, undefined)).toBe(1)
+  })
+})
+
+describe('the label the board paints', () => {
+  it('the label of card twelve is the hash and the number', () => {
+    // Given the number of a card
+    // Then the board paints it as a short marker in front of the title
+    expect(cardNumberLabel(12)).toBe('#12')
+  })
+})
+
+describe('the back-fill of a document written before numbers existed', () => {
+  it('every card of a project gets a number and a numbered card keeps its own', () => {
+    // Given a project whose cards were written before the field existed, one of
+    // them already carrying a number
+    const tasks = [card('a', 'ws-1'), card('b', 'ws-1', 5), card('c', 'ws-1')]
+
+    // When the document is back-filled
+    const filled = assignMissingNumbers(tasks)
+
+    // Then the numbered card keeps its number and the others are numbered after
+    // it in ledger order, so no number repeats
+    expect(filled.map(task => [task.id, task.number])).toEqual([['a', 1], ['b', 5], ['c', 6]])
+  })
+
+  it('the back-fill counts each project on its own', () => {
+    // Given two projects written before numbers existed
+    const tasks = [card('a', 'ws-1'), card('b', 'ws-2'), card('c', 'ws-1')]
+
+    // When the document is back-filled
+    const filled = assignMissingNumbers(tasks)
+
+    // Then each project is numbered from one independently
+    expect(filled.map(task => [task.id, task.number])).toEqual([['a', 1], ['b', 1], ['c', 2]])
+  })
+
+  it('a repeated number is repaired so no two cards of a project share one', () => {
+    // Given a project whose document states the same number twice
+    const tasks = [card('a', 'ws-1', 3), card('b', 'ws-1', 3), card('c', 'ws-1')]
+
+    // When the document is back-filled
+    const filled = assignMissingNumbers(tasks)
+
+    // Then the first card keeps its number and the others are numbered after it
+    expect(filled.map(task => [task.id, task.number])).toEqual([['a', 3], ['b', 4], ['c', 5]])
+  })
+})
+
+describe('the number of a card that is being created', () => {
+  it('user creating the first card of a project gives it number one', () => {
+    // Given an empty board
+    const board: TaskRecord[] = []
+
+    // When the operator creates a card in a project
+    const created = applyCreateTask(board, { title: 'f', description: '', prompt: 'p', type: 'feature', workspaceId: 'ws-1' }, NOW, 'f')
+
+    // Then the card carries the first number of that project
+    expect(created.task?.number).toBe(1)
+  })
+
+  it('user creating a second card of a project gives it the next number and leaves the first alone', () => {
+    // Given a project that already holds one numbered card
+    const first = applyCreateTask([], { title: 'a', description: '', prompt: 'p', type: 'feature', workspaceId: 'ws-1' }, NOW, 'a')
+    const board = [...first.tasks]
+
+    // When the operator creates another card in the same project
+    const created = applyCreateTask(board, { title: 'b', description: '', prompt: 'p', type: 'feature', workspaceId: 'ws-1' }, NOW + 1, 'b')
+
+    // Then the new card follows the first one and the first keeps its number
+    expect(created.task?.number).toBe(2)
+    expect(created.tasks.find(task => task.id === 'a')?.number).toBe(1)
+  })
+
+  it('user creating a card in another project gives it the first number of that project', () => {
+    // Given a project that already holds a numbered card
+    const first = applyCreateTask([], { title: 'a', description: '', prompt: 'p', type: 'feature', workspaceId: 'ws-1' }, NOW, 'a')
+
+    // When the operator creates a card in a different project
+    const created = applyCreateTask([...first.tasks], { title: 'b', description: '', prompt: 'p', type: 'feature', workspaceId: 'ws-2' }, NOW + 1, 'b')
+
+    // Then each project numbers its own cards from one
+    expect(created.task?.number).toBe(1)
+  })
+
+  it('user creating a subtask gives it a number of the project it lands in', () => {
+    // Given a feature in a project, holding a card and numbered one
+    const feature = applyCreateTask([], { title: 'f', description: '', prompt: 'p', type: 'feature', workspaceId: 'ws-1' }, NOW, 'f')
+    const subtask = applyCreateTask([...feature.tasks], { title: 't', description: '', prompt: 'p', type: 'task', parentId: 'f' }, NOW + 1, 't')
+
+    // Then the subtask is numbered in the project of its parent
+    expect(subtask.task?.number).toBe(2)
+    expect(subtask.task?.workspaceId).toBe('ws-1')
+  })
+})
+
+describe('the number of a card that is being edited', () => {
+  it('operator editing a card finds no field that could change its number', () => {
+    // Given a numbered card
+    const board = [card('a', 'ws-1', 4)]
+
+    // When the card content is edited
+    const edited = applyUpdateTask(board, 'a', { title: 'Renamed card' }, NOW + 10)
+
+    // Then the title changed and the number did not
+    expect(edited[0].title).toBe('Renamed card')
+    expect(edited[0].number).toBe(4)
+  })
+
+  it('operator sending a number in an update is refused by the wire gate', () => {
+    // Given an update that tries to rewrite the number of a card
+    const envelope = {
+      requestId: 'edit-number',
+      action: { kind: 'update', taskId: 'a', patch: { title: 'Renamed card', number: 99 } },
+    }
+
+    // When the action is parsed
+    // Then it is refused whole, so no part of it reaches the ledger
+    expect(parseActionEnvelope(envelope)).toBeUndefined()
+  })
+})

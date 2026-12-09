@@ -23,7 +23,8 @@ import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
 import { taskTypeOf } from '../../core/task-type.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
-import { cardOutcome, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
+import { cardOutcome, cardNumberTitle, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
+import { CardNumber } from './CardNumber.tsx'
 import { dropEdgeOf, type DropEdge } from './column-order.ts'
 import { IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
@@ -173,8 +174,10 @@ function TaskCardInner({
   const sessionId = latest?.sessionId
   const tagNames = (task.tags ?? []).map(tag => tag.name)
 
+  // The project number fronts every title the card exposes: the chip in the
+  // title row, the accessibility name and the tooltip all lead with it.
   const ariaLabel = [
-    title.kind === undefined ? summary : `${title.kind}: ${title.text}`,
+    cardNumberTitle(task, title.kind === undefined ? summary : `${title.kind}: ${title.text}`),
     !archived && pending ? t('board.pending') : '',
     !archived && busy ? t('detail.result.running') : '',
     !archived && !busy && resultText !== '' ? resultText : '',
@@ -186,7 +189,7 @@ function TaskCardInner({
   // The tooltip names what the clamped surface cannot show — the full title and
   // the absolute instant — not the whole excerpt again.
   const tooltip = [
-    summary,
+    cardNumberTitle(task, summary),
     t(timeline.key, { time: formatHostTimestamp(timeline.at, timeZone) }),
     outcome.declared ? t('card.declaredHint') : '',
   ].filter(Boolean).join('\n')
@@ -325,7 +328,7 @@ function TaskCardInner({
       <button type="button" className={css.cardOpen} data-dsh-part="card-open" aria-label={ariaLabel} />
       <span className={css.cardTitleRow}>
         {kindBadge}
-        <span className={css.cardTitle} data-dsh-part="card-title">{title.text}</span>
+        <span className={css.cardTitle} data-dsh-part="card-title"><CardNumber task={task} />{title.text}</span>
       </span>
       {compact ? (
         <span className={css.cardMeta}>

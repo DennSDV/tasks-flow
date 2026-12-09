@@ -21,6 +21,8 @@ import { formatTokenCount } from '../../core/token-format.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
+import { CardNumber } from './CardNumber.tsx'
+import { cardNumberTitle } from './card-view.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { budgetLabel, defaultZonedInputValue, endedLabel, nextRunLabel, parseZonedInput, runCapOption, skippedLabel, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import css from '../board.module.css'
@@ -800,7 +802,7 @@ function OwnedTasksSection({ controller, task, pending, archived, snapshot }: {
                               className={css.linkButton}
                               onClick={() => { controller.openTask(child.id) }}
                             >
-                              {child.title}
+                              <CardNumber task={child} />{child.title}
                             </button>
                             {group.status === 'done' && (
                               <span className={css.subtaskTime}>
@@ -926,7 +928,7 @@ function RelatedSection({ controller, task, pending, archived, snapshot }: {
                   className={css.linkButton}
                   onClick={() => { controller.openTask(linked.id) }}
                 >
-                  {linked.title}
+                  <CardNumber task={linked} />{linked.title}
                 </button>
                 <span className={css.statusBadge} data-status={linked.status}>{t(STATUS_KEY[linked.status])}</span>
                 {!archived && (
@@ -1133,7 +1135,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
     <div className={css.modalBackdrop} data-state={phase} onMouseDown={dialog.onMouseDown}>
       <div ref={dialog.attach} className={css.detail} role="dialog" aria-modal="true" aria-label={t('detail.title')} tabIndex={-1}>
         <header className={css.detailHeader}>
-          <h2 className={css.detailTitle}>{current.title}</h2>
+          <h2 className={css.detailTitle}><CardNumber task={current} />{current.title}</h2>
           <span className={css.statusBadge} data-status={archived ? 'archived' : current.status}>
             {archived ? t('board.archive') : t(STATUS_KEY[current.status])}
           </span>
@@ -1427,7 +1429,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
       {confirmPresence.mounted && (
         <ConfirmDialog
           title={t('delete.title')}
-          message={t('delete.confirm', { name: current.title })}
+          message={t('delete.confirm', { name: cardNumberTitle(current, current.title) })}
           confirmLabel={t('delete.ok')}
           danger
           phase={confirmPresence.phase}

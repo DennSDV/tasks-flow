@@ -4,6 +4,7 @@
  * (no persistence or notify - the controller orchestrates those), so it is
  * unit-testable without any runtime face.
  */
+import { nextCardNumber } from '../card-number.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '../schedule.ts'
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
@@ -94,6 +95,7 @@ export function applyCreateTask(
     parent === undefined ? undefined : { kind: 'parent', task: parent },
     { mode: input.mode, permission: input.permission, model: input.model, reasoningEffort: input.reasoningEffort },
   )
+  const workspaceId = input.workspaceId ?? parent?.workspaceId
   const effective: NewTaskInput = {
     ...input,
     type,
@@ -101,11 +103,16 @@ export function applyCreateTask(
     // the tasks inside it. The prompt a caller sent is dropped here, so no
     // surface (the board's dialog, an agent tool, a provider) can store one.
     prompt: carriesRunPrompt(type) ? input.prompt : '',
-    workspaceId: input.workspaceId ?? parent?.workspaceId,
+    workspaceId,
     mode: seed.mode,
     permission: isTaskPermission(seed.permission) ? seed.permission : undefined,
     model: seed.model,
     reasoningEffort: seed.reasoningEffort,
+    // The number is minted here, from the project the card actually lands in
+    // (its own workspace, or the one it inherits from its parent), so a caller
+    // never states one and a card of another project never advances this
+    // project's counter.
+    number: nextCardNumber(tasks, workspaceId),
   }
   let task = createTask(effective, now, id)
   // Arm the requested schedule (new-task dialog). The Host wire gate already

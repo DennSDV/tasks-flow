@@ -17,6 +17,7 @@ import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { defaultZonedInputValue, nextRunLabel, parseZonedInput, runCapOption, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import { CollapsibleSection, ModalShell, TaskContentFields, TaskTagFields, cleanTags } from './TaskForm.tsx'
 import { AttachmentField, type AttachmentSelection } from './AttachmentField.tsx'
+import { CardNumber } from './CardNumber.tsx'
 import { dedupeAttachments, type TaskAttachment } from '../../core/attachment.ts'
 import type { OverlayPhase } from './overlay.tsx'
 import { formatHostTimestamp } from './TaskCard.tsx'
@@ -595,7 +596,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       {parentTask !== undefined && (
         <>
           <p className={css.detailText} data-dsh-part="subtask-inherit">
-            {t('detail.parent')}: {parentTask.title} · {t('new.subtaskInherit')}
+            {t('detail.parent')}: <CardNumber task={parentTask} />{parentTask.title} · {t('new.subtaskInherit')}
           </p>
         </>
       )}

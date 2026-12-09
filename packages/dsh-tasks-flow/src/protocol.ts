@@ -9,12 +9,15 @@ import { sanitizeHandover, type TaskHandoverInput } from './core/handover.ts'
 import { TASKS_FLOW_MESSAGE_MAX_LENGTH, isTasksFlowExtensionPayload, normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './core/extension.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
+import { isCardNumber } from './core/card-number.ts'
 import type { FeatureSpendReport } from './core/feature-spend.ts'
 
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 15 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 16 as const
+/** Ledger documents written before v16 (the immutable card number). */
+export const TASKS_FLOW_PRE_CARD_NUMBER_SCHEMA_VERSION = 15 as const
 /** Ledger documents written before v15 (the card's informational related-card links). */
 export const TASKS_FLOW_PRE_RELATED_LINKS_SCHEMA_VERSION = 14 as const
 /** Ledger documents written before v14 (the card's branch isolation record). */
@@ -55,13 +58,15 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * card's expected result, v9 only added the label inheritance mode, v10
  * only added the card run results, v11 only added the card's report
  * request, v12 only added the card's test and review gates, v13 only added
- * the card's kind, v14 only added the card's branch isolation record, and
- * v15 only added the card's informational related-card links, so the
- * migration is the normalization pass that re-validates each row and
- * stamps the kind its position implies; a document from any listed
- * generation upgrades losslessly.
+ * the card's kind, v14 only added the card's branch isolation record, v15
+ * only added the card's informational related-card links, and v16 only added
+ * the card's immutable number, so the migration is the normalization pass
+ * that re-validates each row, stamps the kind its position implies and
+ * numbers the cards written before numbers existed; a document from any
+ * listed generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_CARD_NUMBER_SCHEMA_VERSION,
   TASKS_FLOW_PRE_RELATED_LINKS_SCHEMA_VERSION,
   TASKS_FLOW_PRE_BRANCH_ISOLATION_SCHEMA_VERSION,
   TASKS_FLOW_PRE_TASK_TYPE_SCHEMA_VERSION,
@@ -421,6 +426,10 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   // refused here rather than repaired on the way in, because the shape of the
   // tree is decided by the kind.
   if (value.type !== undefined && !isTaskType(value.type)) return false
+  // The number of the card rides the import like the rest of its own facts; a
+  // value that is not a usable number is refused here, because a card numbered
+  // zero or "seven" would break the numbering of its project.
+  if (value.number !== undefined && !isCardNumber(value.number)) return false
   // The inheritance mode is carried by the import like the other card
   // settings, so a value this build does not know is refused here rather than
   // repaired on the way in.
@@ -464,6 +473,10 @@ function importedTask(value: unknown): TaskRecord | undefined {
   return {
     id: task.id,
     title: task.title,
+    // The number of the card rides the import so a backup keeps its labels:
+    // the Host never lets an import REWRITE the number of a card it already
+    // numbered, and numbers an incoming card that collides with a live one.
+    ...(task.number === undefined ? {} : { number: task.number }),
     description: task.description,
     prompt: task.prompt,
     status: task.status,

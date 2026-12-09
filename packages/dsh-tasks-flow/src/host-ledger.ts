@@ -31,6 +31,7 @@ import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type Sche
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applySetRelated } from './core/use-cases/task-related.ts'
 import { relatedCardsOf } from './core/related.ts'
+import { assignMissingNumbers } from './core/card-number.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
@@ -443,7 +444,15 @@ function mergeTask(a: TaskRecord, b: TaskRecord): TaskRecord {
     byId.set(entry.id, previous === undefined ? entry : betterExecution(previous, entry))
   }
   const executions = [...byId.values()].sort((x, y) => x.startedAt - y.startedAt)
-  return { ...newer, executions: retainRecentExecutions(executions) }
+  // The number is immutable, so it is never taken from the newer side: a card
+  // the ledger already numbered keeps that number even when a browser backup
+  // arrives with different content and another number.
+  const number = a.number ?? b.number
+  return {
+    ...newer,
+    ...(number === undefined ? {} : { number }),
+    executions: retainRecentExecutions(executions),
+  }
 }
 
 /**
@@ -1307,9 +1316,9 @@ export class HostTaskLedger {
         // The imported cards carry their own inheritance mode, so the imported
         // tree is re-derived the same way a live one is: a child reads the
         // labels of the parent it was imported under.
-        this.document.tasks = [...withoutFeatureRunPrompts(
+        this.document.tasks = assignMissingNumbers([...withoutFeatureRunPrompts(
           applyTagInheritance(repairParentLinks([...merged.values()]), now),
-        )]
+        )])
         this.document.scheduler.importedSources = [...sources, action.sourceId]
         this.document.scheduler.error = invalidScheduleIds.length === 0
           ? undefined
@@ -2033,7 +2042,10 @@ export class HostTaskLedger {
     // truth, but a document written by an older build (or edited by hand) may
     // hold a parent whose labels no longer match what its children carry. The
     // derivation is idempotent, so a consistent ledger loads unchanged.
-    const tasks = [...withoutFeatureRunPrompts(applyTagInheritance(
+    // The number is back-filled last, when every other repair has settled: a
+    // card written before the field existed is numbered in its project, and a
+    // card that already shows a number keeps exactly that one.
+    const tasks = assignMissingNumbers([...withoutFeatureRunPrompts(applyTagInheritance(
       stampTaskTypes(parseHostTasks(parsed.tasks as readonly unknown[], this.textLimits()).map(task => {
         // The run results are repaired on their own, like the executions: a
         // hand-edited entry loses itself and the card that carries it survives.
@@ -2045,7 +2057,7 @@ export class HostTaskLedger {
         }
       })),
       this.now(),
-    ))]
+    ))])
     const invalidScheduleIds = (parsed.tasks as unknown[]).flatMap(value => {
       if (typeof value !== 'object' || value === null) return []
       const row = value as { id?: unknown; schedule?: unknown }

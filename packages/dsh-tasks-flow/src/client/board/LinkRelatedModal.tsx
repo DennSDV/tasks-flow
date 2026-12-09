@@ -32,6 +32,7 @@ import { taskTypeOf } from '../../core/task-type.ts'
 import type { TaskRecord, TaskStatus, TaskType } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import css from '../board.module.css'
+import { CardNumber } from './CardNumber.tsx'
 import { useDialog, type OverlayPhase } from './overlay.tsx'
 import { STATUS_KEY } from './status-key.ts'
 
@@ -155,7 +156,7 @@ export function LinkRelatedModal({ controller, card, onClose, phase = 'open' }: 
               <ul className={css.pickList}>
                 {candidates.map(task => (
                   <li key={task.id} className={css.pickRow} data-related-candidate={task.id}>
-                    <span className={css.pickTitle} data-related-title>{task.title}</span>
+                    <span className={css.pickTitle} data-related-title><CardNumber task={task} />{task.title}</span>
                     <span className={css.pickType}>{t(`type.${taskTypeOf(task)}` as TasksFlowKey)}</span>
                     <span className={css.statusBadge} data-status={task.status}>{t(STATUS_KEY[task.status])}</span>
                     {/* The archived marker: an archived card stays linkable —

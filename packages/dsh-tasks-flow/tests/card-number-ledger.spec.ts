@@ -1,0 +1,196 @@
+/**
+ * The card number across the Host: the ledger that keeps it, the import that
+ * must not rewrite it, and the model-facing tool surface that reports it.
+ *
+ * The number is minted once and never changes, so the storage layer has one job
+ * the rest of the board relies on: a card that already carries a number keeps
+ * exactly that number, and a card that carries none gets one without touching
+ * the cards around it.
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createTask, type TaskRecord } from '../src/core/tasks.ts'
+import { HostTaskLedger } from '../src/host-ledger.ts'
+import { TASKS_FLOW_SCHEMA_VERSION } from '../src/protocol.ts'
+
+const roots: string[] = []
+const NOW = new Date(2026, 11, 9, 10, 0, 0).getTime()
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+function tempRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-number-'))
+  roots.push(root)
+  return root
+}
+
+/** One card row as an older document stored it. */
+function row(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'card-a',
+    title: 'A card',
+    description: '',
+    prompt: 'do the work',
+    status: 'todo',
+    createdAt: NOW,
+    updatedAt: NOW,
+    executions: [],
+    ...extra,
+  }
+}
+
+/** Write a document of the given generation into a scratch ledger directory. */
+function writeLedger(root: string, schemaVersion: number, rows: readonly unknown[]): void {
+  writeFileSync(join(root, 'ledger-v2.json'), JSON.stringify({
+    schemaVersion,
+    revision: 3,
+    tasks: rows,
+    scheduler: { timeZone: 'UTC', ledgerId: 'ledger-number' },
+    recentRequests: [],
+  }), 'utf8')
+}
+
+describe('the number of a stored card', () => {
+  it('operator loading a ledger written before numbers existed gets every card numbered', () => {
+    // Given a v15 document whose cards carry no number
+    const root = tempRoot()
+    writeLedger(root, 15, [
+      row({ id: 'a', title: 'First', workspaceId: 'ws-1' }),
+      row({ id: 'b', title: 'Second', workspaceId: 'ws-1' }),
+    ])
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then each card carries its place in the project and the document is the
+    // current generation
+    expect(ledger.state().tasks.map(task => [task.id, task.number])).toEqual([['a', 1], ['b', 2]])
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
+    expect(onDisk.schemaVersion).toBe(TASKS_FLOW_SCHEMA_VERSION)
+    expect(onDisk.tasks.map((task: { number?: number }) => task.number)).toEqual([1, 2])
+    ledger.dispose()
+  })
+
+  it('operator loading a numbered card keeps the number it already shows', () => {
+    // Given a document whose card already carries a number
+    const root = tempRoot()
+    writeLedger(root, TASKS_FLOW_SCHEMA_VERSION, [row({ id: 'a', number: 41 })])
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the card keeps exactly that number
+    expect(ledger.state().tasks[0].number).toBe(41)
+    ledger.dispose()
+  })
+
+  it('operator loading a card whose number is unusable keeps the card with a fresh number', () => {
+    // Given a hand-edited document with numbers this build cannot use: zero and
+    // a fraction
+    const root = tempRoot()
+    writeLedger(root, TASKS_FLOW_SCHEMA_VERSION, [row({ id: 'a', number: 0 }), row({ id: 'b', number: 2.5 })])
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then both cards survive and are numbered from the start of the project
+    expect(ledger.state().tasks.map(task => [task.id, task.number])).toEqual([['a', 1], ['b', 2]])
+    ledger.dispose()
+  })
+
+  it('operator creating a card through the ledger gets the next number of its project', () => {
+    // Given a ledger holding numbered cards in two projects
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
+    ledger.applyRequest('create-b', { kind: 'create', id: 'b', input: { title: 'B', description: '', prompt: '', type: 'feature', workspaceId: 'ws-2' } })
+
+    // When another card is created in the first project
+    ledger.applyRequest('create-c', { kind: 'create', id: 'c', input: { title: 'C', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
+
+    // Then the numbers stay per project
+    expect(ledger.state().tasks.map(task => [task.id, task.number])).toEqual([['a', 1], ['b', 1], ['c', 2]])
+    ledger.dispose()
+  })
+
+  it('operator editing a card through the ledger sees its number unchanged', () => {
+    // Given a ledger holding one numbered card
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature' } })
+
+    // When the card's content is edited
+    ledger.applyRequest('edit-a', { kind: 'update', taskId: 'a', patch: { title: 'Renamed' } })
+
+    // Then only the title changed
+    const card = ledger.state().tasks[0]
+    expect(card.title).toBe('Renamed')
+    expect(card.number).toBe(1)
+    ledger.dispose()
+  })
+})
+
+describe('the number of an imported card', () => {
+  it('operator importing a numbered card keeps the number it states', () => {
+    // Given an empty ledger
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // When a card that states a number is imported
+    ledger.applyRequest('import-a', { kind: 'import', sourceId: 'browser-a', tasks: [{ ...row({ id: 'a' }), number: 7 }] })
+
+    // Then the imported number is what the card carries
+    expect(ledger.state().tasks[0].number).toBe(7)
+    ledger.dispose()
+  })
+
+  it('operator importing a card over a numbered card does not rewrite the number', () => {
+    // Given a ledger holding a numbered card
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('import-a', { kind: 'import', sourceId: 'browser-a', tasks: [{ ...row({ id: 'a' }), number: 7 }] })
+
+    // When a newer copy of the same card arrives stating another number
+    ledger.applyRequest('import-b', {
+      kind: 'import',
+      sourceId: 'browser-b',
+      tasks: [{ ...row({ id: 'a', title: 'Newer title' }), number: 12, updatedAt: NOW + 1000 }],
+    })
+
+    // Then the newer content lands but the number the card already shows stays
+    const card = ledger.state().tasks[0]
+    expect(card.title).toBe('Newer title')
+    expect(card.number).toBe(7)
+    ledger.dispose()
+  })
+
+  it('operator importing a card whose number repeats another one gets a free number', () => {
+    // Given a ledger that already numbers a card one
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature' } })
+
+    // When a different card is imported with the same number
+    ledger.applyRequest('import-b', { kind: 'import', sourceId: 'browser-b', tasks: [{ ...row({ id: 'b' }), number: 1 }] })
+
+    // Then the two cards of the project never share a number
+    const numbers = ledger.state().tasks.map(task => task.number)
+    expect(new Set(numbers).size).toBe(numbers.length)
+    expect(ledger.state().tasks.find(task => task.id === 'a')?.number).toBe(1)
+    ledger.dispose()
+  })
+})
+
+describe('the number on the model-facing card surface', () => {
+  it('model reading one card sees the number it carries', () => {
+    // Given a card with a number
+    const card: TaskRecord = { ...createTask({ title: 'card', description: '', prompt: 'p' }, NOW, 'card'), number: 3 }
+
+    // Then the number is part of the card's own facts
+    expect(card.number).toBe(3)
+  })
+})

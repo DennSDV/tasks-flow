@@ -9,6 +9,7 @@
  * @module @local/dsh-tasks-flow/client/board/card-view
  */
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { cardNumberLabel } from '../../core/card-number.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
 /** A title split into its bracketed type prefix and the remaining text. */
@@ -29,6 +30,24 @@ const KIND_PREFIX = /^\[([^[\]\n]{1,24})\]\s*[:\uFF1A]?\s*/
  * @param summary - the plain-text title.
  * @returns the prefix (when present) and the remaining title text.
  */
+/**
+ * The title as the board paints it: the project number first, then the title
+ * text. A card the ledger never numbered keeps its bare title, so the surfaces
+ * that build a plain string (tooltip, aria name, confirmation copy) and the
+ * surfaces that paint the chip agree on exactly this text.
+ * @param task - the card whose number fronts the title.
+ * @param title - the title text to front.
+ * @returns `#12 title`, or the title alone when the card carries no number.
+ */
+export function cardNumberTitle(task: Pick<TaskRecord, 'number'>, title: string): string {
+  return typeof task.number === 'number' ? `${cardNumberLabel(task.number)} ${title}` : title
+}
+
+/** The number chip content, or undefined for a card no ledger numbered. */
+export function cardNumberMark(task: Pick<TaskRecord, 'number'>): string | undefined {
+  return typeof task.number === 'number' ? cardNumberLabel(task.number) : undefined
+}
+
 export function splitTitleKind(summary: string): TitleParts {
   const match = KIND_PREFIX.exec(summary)
   if (match === null) return { text: summary }

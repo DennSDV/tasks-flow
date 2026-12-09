@@ -5,6 +5,7 @@
  */
 import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import { selectedTaskOf, type BoardController } from '../../core/controller.ts'
+import { cardNumberLabel } from '../../core/card-number.ts'
 import { MANUAL_STATUSES, canMoveTask, canReorderTask, collectKnownTags, hasOpenExecution, tagTone, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
@@ -51,7 +52,11 @@ function collectSearchLeaves(value: unknown, out: string[]): void {
 }
 
 /**
- * Case-insensitive title/description/tag/freeze-snapshot/provider-payload match.
+ * Case-insensitive number/title/description/tag/freeze-snapshot/provider-payload match.
+ *
+ * The card's own project number is searchable: the label (`#12`) and the bare
+ * digits both sit in the haystack, so a reader who sees `#12` on a card finds
+ * it by typing exactly that.
  *
  * A leading `#` is dropped from the needle. Providers render their own
  * identifiers with that prefix (`#1758`) and the board attaches no meaning to
@@ -63,6 +68,7 @@ export function matchesFilter(task: TaskRecord, filter: string): boolean {
   if (query === '') return true
   const needle = query.startsWith('#') ? query.slice(1) : query
   const haystacks = [task.title, task.description, ...(task.tags ?? []).map(tag => tag.name)]
+  if (typeof task.number === 'number') haystacks.push(cardNumberLabel(task.number), String(task.number))
   if (task.freeze !== undefined) haystacks.push(task.freeze.goal, task.freeze.progress, task.freeze.next)
   if (task.integrations !== undefined) {
     const leaves: string[] = []
