@@ -308,7 +308,7 @@ describe('task detail tags and edit-tags flow', () => {
       .find(b => (b.textContent || '') === t('detail.more'))
     expect(moreBtn?.textContent).toBe(t('detail.more'))
     click(moreBtn!)
-    const editTagsItem = [...container.querySelectorAll('[role="menuitem"]')]
+    const editTagsItem = [...document.querySelectorAll('[role="menuitem"]')]
       .find(item => item.textContent === t('detail.editTags'))
     expect(editTagsItem?.textContent).toBe(t('detail.editTags'))
 

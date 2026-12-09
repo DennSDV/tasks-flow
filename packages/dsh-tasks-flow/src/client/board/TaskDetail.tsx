@@ -750,6 +750,7 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
             trigger={<span className={css.priorityMark} data-priority={child.priority ?? 'none'} aria-hidden="true" />}
             triggerClassName={css.priorityTrigger}
             triggerDataPriority={child.priority ?? 'none'}
+            align="end"
           />
         )}
       {/* A finished task of the list offers the bug button where the
@@ -788,6 +789,7 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
                 disabled={pending || childPending || hasOpenExecution(child)}
                 className={css.linkButton}
                 title={hasOpenExecution(child) ? t('detail.subtasks.runLock') : undefined}
+                align="end"
               />
             )}
           {/* Detach is the rare action of a row, so it lives
@@ -797,6 +799,7 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
             label={t('detail.more')}
             icon={<IconDots size={14} />}
             disabled={pending}
+            align="end"
             items={[
               {
                 key: 'detach',
@@ -1313,6 +1316,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
               disabled={pending}
               triggerClassName={css.priorityValue}
               triggerDataPriority={current.priority ?? 'none'}
+              align="end"
               trigger={(
                 <>
                   <span className={css.menuSwatch} data-priority={current.priority} aria-hidden="true" />
@@ -1330,7 +1334,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
             </span>
           )}
           {headerActions.length > 0 && (
-            <ActionMenu label={t('detail.more')} items={headerActions} disabled={pending} />
+            <ActionMenu label={t('detail.more')} items={headerActions} disabled={pending} align="end" />
           )}
           <button
             type="button"

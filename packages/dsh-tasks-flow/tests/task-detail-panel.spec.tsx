@@ -262,20 +262,20 @@ describe('status moves behind one menu', () => {
     // Then the seven moves are no longer seven buttons on the panel
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
-    expect(container.querySelector('[role="menu"]')).toBeNull()
+    expect(document.querySelector('[role="menu"]')).toBeNull()
 
     // When the reader opens the menu
     act(() => { trigger.click() })
 
     // Then it lists exactly the manual columns
-    const items = [...container.querySelectorAll('[role="menuitem"]')]
+    const items = [...document.querySelectorAll('[role="menuitem"]')]
     expect(items.map(item => item.textContent)).toEqual(['移到待规划', '移到待办', '移到进行中', '移到测试中', '移到评审中', '移到已完成', '移到已失败'])
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
 
     // And picking one moves the card through the controller and closes the menu
-    act(() => { buttonOf(container.querySelector('[role="menu"]') as HTMLElement, '移到已完成').click() })
+    act(() => { buttonOf(document.querySelector('[role="menu"]') as HTMLElement, '移到已完成').click() })
     expect(board.moveTask).toHaveBeenCalledWith(task.id, 'done')
-    expect(container.querySelector('[role="menu"]')).toBeNull()
+    expect(document.querySelector('[role="menu"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
   })
 
@@ -284,14 +284,14 @@ describe('status moves behind one menu', () => {
     const { container, controller: board } = renderDetail(card())
     const trigger = buttonOf(container, '移动到…')
     act(() => { trigger.click() })
-    const item = container.querySelector('[role="menuitem"]') as HTMLButtonElement
+    const item = document.querySelector('[role="menuitem"]') as HTMLButtonElement
 
     // When Escape is pressed from inside the menu
     pressKey(item, 'Escape')
 
     // Then the menu closes, focus returns to the trigger, and the panel's own
     // Escape handler never ran
-    expect(container.querySelector('[role="menu"]')).toBeNull()
+    expect(document.querySelector('[role="menu"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
     expect(board.closeTask).not.toHaveBeenCalled()
   })
@@ -301,13 +301,13 @@ describe('status moves behind one menu', () => {
     const { container } = renderDetail(card())
     const trigger = buttonOf(container, '移动到…')
     act(() => { trigger.click() })
-    expect(container.querySelectorAll('[role="menu"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1)
 
     // When the reader presses outside it
     act(() => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })) })
 
     // Then it closes
-    expect(container.querySelector('[role="menu"]')).toBeNull()
+    expect(document.querySelector('[role="menu"]')).toBeNull()
   })
 })
 
@@ -357,10 +357,10 @@ describe('detail footer actions', () => {
     // Then duplicate and archive are one press away, and out of the footer
     expect(container.querySelector('footer')!.textContent).not.toContain('归档')
     act(() => { trigger.click() })
-    expect([...container.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(['修改并新建副本', '编辑标签', '归档'])
+    expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(['修改并新建副本', '编辑标签', '归档'])
 
     // And archiving goes through the same controller call as before
-    act(() => { buttonOf(container.querySelector('[role="menu"]') as HTMLElement, '归档').click() })
+    act(() => { buttonOf(document.querySelector('[role="menu"]') as HTMLElement, '归档').click() })
     expect(board.archiveTask).toHaveBeenCalledWith(task.id)
   })
 

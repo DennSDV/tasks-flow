@@ -100,9 +100,14 @@ function header(container: Element): HTMLElement {
   return container.querySelector(`.${css.detailHeader}`) as HTMLElement
 }
 
-/** The open priority menu's visible rank items, in board order. */
-function menuRanks(container: Element): string[] {
-  return [...container.querySelectorAll(`[role="menuitemradio"]`)].map(item => (item.textContent ?? '').trim())
+/**
+ * The open priority menu's visible rank items, in board order.
+ *
+ * The menu floats on the document body, so it is looked up there and not in
+ * the panel that opened it.
+ */
+function menuRanks(): string[] {
+  return [...document.querySelectorAll(`[role="menuitemradio"]`)].map(item => (item.textContent ?? '').trim())
 }
 
 /** The caption's pill: on a live card it is the picker trigger button. */
@@ -153,14 +158,14 @@ describe('the priority in the detail caption', () => {
     act(() => { pillOf(container).click() })
 
     // Then the menu holds exactly the five ranks, most urgent first
-    expect(menuRanks(container)).toEqual([
+    expect(menuRanks()).toEqual([
       t('priority.critical'), t('priority.high'), t('priority.medium'), t('priority.low'), t('priority.background'),
     ])
     // And every rank carries its own color dot
-    const swatches = [...container.querySelectorAll(`[role="menu"] .${css.menuSwatch}`)]
+    const swatches = [...document.querySelectorAll(`[role="menu"] .${css.menuSwatch}`)]
     expect(swatches.map(swatch => swatch.getAttribute('data-priority'))).toEqual(['critical', 'high', 'medium', 'low', 'background'])
     // And no clear entry exists for a card that was never ranked
-    expect(menuRanks(container)).not.toContain(t('priority.none'))
+    expect(menuRanks()).not.toContain(t('priority.none'))
   })
 
   it('operator picking a rank writes the priority through the update patch', () => {
@@ -169,14 +174,14 @@ describe('the priority in the detail caption', () => {
     act(() => { pillOf(container).click() })
 
     // When the operator chooses the most urgent rank
-    const item = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
       .find(button => (button.textContent ?? '').trim() === t('priority.critical'))
     act(() => { item?.click() })
 
     // Then the write goes through the ordinary update action with the rank
     expect(instance.updateTask).toHaveBeenCalledWith('card-1', { priority: 'critical' })
     // And the menu closed behind the choice
-    expect(container.querySelector('[role="menuitemradio"]')).toBeNull()
+    expect(document.querySelector('[role="menuitemradio"]')).toBeNull()
   })
 
   it('operator opening a ranked card sees the value marked and a way to un-rank', () => {
@@ -185,7 +190,7 @@ describe('the priority in the detail caption', () => {
     act(() => { pillOf(container).click() })
 
     // Then the rank in effect is marked as the checked choice
-    const items = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    const items = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
     const marked = items.find(button => (button.textContent ?? '').trim() === t('priority.high'))
     expect(marked?.getAttribute('aria-checked')).toBe('true')
     expect(marked?.getAttribute('data-selected')).toBe('true')

@@ -87,9 +87,14 @@ function footerTrigger(container: HTMLElement): HTMLButtonElement {
   return found as HTMLButtonElement
 }
 
-/** The choices of the open run selector. */
-function menuItems(container: ParentNode): string[] {
-  return [...container.querySelectorAll('[role="menuitem"]')].map(item => item.textContent ?? '')
+/**
+ * The choices of the open run selector.
+ *
+ * The selector floats on the document body, so its choices are looked up
+ * there and not in the panel that opened it.
+ */
+function menuItems(): string[] {
+  return [...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent ?? '')
 }
 
 /** Type into a controlled field. */
@@ -116,7 +121,7 @@ describe('the run selector of a card that has already run', () => {
     click(footerTrigger(container))
 
     // Then the selector carries both choices
-    expect(menuItems(container)).toEqual([t('detail.rerun'), t('detail.runWithNewPrompt')])
+    expect(menuItems()).toEqual([t('detail.rerun'), t('detail.runWithNewPrompt')])
   })
 
   it('operator picking Run Again runs the card with the prompt it carries', async () => {
@@ -128,7 +133,7 @@ describe('the run selector of a card that has already run', () => {
 
     // When the operator opens the selector and picks the plain run
     click(footerTrigger(container))
-    const item = [...container.querySelectorAll('[role="menuitem"]')]
+    const item = [...document.querySelectorAll('[role="menuitem"]')]
       .find(candidate => candidate.textContent === t('detail.rerun'))
     click(item!)
 
@@ -146,7 +151,7 @@ describe('the run selector of a card that has already run', () => {
 
     // When the operator opens the selector and picks the new prompt
     click(footerTrigger(container))
-    const item = [...container.querySelectorAll('[role="menuitem"]')]
+    const item = [...document.querySelectorAll('[role="menuitem"]')]
       .find(candidate => candidate.textContent === t('detail.runWithNewPrompt'))
     click(item!)
 
@@ -173,7 +178,7 @@ describe('the run selector of a card that has already run', () => {
 
     // When the operator clears the field and confirms
     click(footerTrigger(container))
-    const item = [...container.querySelectorAll('[role="menuitem"]')]
+    const item = [...document.querySelectorAll('[role="menuitem"]')]
       .find(candidate => candidate.textContent === t('detail.runWithNewPrompt'))
     click(item!)
     typeInto(promptDialog().querySelector('textarea') as HTMLTextAreaElement, '   ')
@@ -197,7 +202,7 @@ describe('the run selector of a card that has already run', () => {
 
     // When the operator writes a new prompt and confirms
     click(footerTrigger(container))
-    const item = [...container.querySelectorAll('[role="menuitem"]')]
+    const item = [...document.querySelectorAll('[role="menuitem"]')]
       .find(candidate => candidate.textContent === t('detail.runWithNewPrompt'))
     click(item!)
     typeInto(promptDialog().querySelector('textarea') as HTMLTextAreaElement, 'do it differently')
@@ -224,7 +229,7 @@ describe('the run selector of a task in the list of a feature', () => {
     click(trigger!)
 
     // Then the selector carries both choices
-    expect(menuItems(row)).toEqual([t('detail.rerun'), t('detail.runWithNewPrompt')])
+    expect(menuItems()).toEqual([t('detail.rerun'), t('detail.runWithNewPrompt')])
   })
 
   it('operator picking Run Again on a task row runs exactly that task', async () => {
@@ -239,7 +244,7 @@ describe('the run selector of a task in the list of a feature', () => {
     const row = container.querySelector('[data-dsh-part="subtasks"]') as HTMLElement
     const trigger = [...row.querySelectorAll('button')].find(button => button.textContent?.trim() === t('detail.rerun'))
     click(trigger!)
-    const item = [...row.querySelectorAll('[role="menuitem"]')]
+    const item = [...document.querySelectorAll('[role="menuitem"]')]
       .find(candidate => candidate.textContent === t('detail.rerun'))
     click(item!)
 

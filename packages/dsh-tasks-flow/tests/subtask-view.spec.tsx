@@ -120,6 +120,19 @@ function click(container: HTMLElement, label: string): void {
   act(() => { button(container, label).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 }
 
+/**
+ * Click one choice of an open menu.
+ *
+ * The menu floats on the document body, so its choices are looked up there
+ * and not in the panel that opened it.
+ */
+function clickMenuItem(label: string): void {
+  const found = [...document.querySelectorAll('[role="menuitem"], [role="menuitemradio"]')]
+    .find(candidate => candidate.textContent === label)
+  if (found === undefined) throw new Error('no menu choice labelled ' + label)
+  act(() => { found.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+}
+
 /** The row menu trigger of the task list: the three dots of one task row. */
 function rowMenu(container: HTMLElement): HTMLButtonElement {
   // The row carries two menus: the rank picker and the row menu. The row
@@ -280,7 +293,7 @@ describe('task detail subtask block', () => {
     // The detach action lives behind the row menu, not on the row itself
     expect(container.querySelector('[data-dsh-part="subtasks"]')?.textContent).not.toContain(t('detail.subtasks.detach'))
     openRowMenu(container)
-    click(container, t('detail.subtasks.detach'))
+    clickMenuItem(t('detail.subtasks.detach'))
 
     // Then the controller is asked to clear that exact link
     expect(links).toEqual([{ id: 'child', parentId: null }])

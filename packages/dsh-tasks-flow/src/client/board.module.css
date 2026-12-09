@@ -2496,8 +2496,14 @@ button.priorityValue:hover:not(:disabled) {
 
 /* --- compact action menu (status moves, secondary card actions) ---------------
  * One trigger on the control track, the choices only while it is open. Escape
- * and an outside press close it and focus returns to the trigger; the panel
- * paints above the scrolling body, so the menu never clips against it.
+ * and an outside press close it and focus returns to the trigger.
+ *
+ * The panel floats on the document body and is placed against the window, not
+ * against the surface that opened it: the detail panel and the lists inside it
+ * are scrollports of their own, and a menu that hung inside them was cut off
+ * by their edges — the choices of the last row of a list were only half there.
+ * The panel takes the room of the roomier side of its trigger and scrolls when
+ * it fits neither.
  * --------------------------------------------------------------------------- */
 
 .menuRoot {
@@ -2523,34 +2529,21 @@ button.priorityValue:hover:not(:disabled) {
 }
 
 .menuPanel {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 20;
+  position: fixed;
+  z-index: 1400;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-width: 180px;
+  max-width: calc(100vw - 16px);
   padding: 4px;
+  overflow-y: auto;
   background: var(--dsw-alias-bg-base);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 10px;
   box-shadow: var(--dsw-shadow-lv2);
-}
-
-/* The header's menu hangs from the panel's trailing edge instead. */
-.detailHeader .menuPanel {
-  left: auto;
-  right: 0;
-}
-
-/* The run selector of the card footer hangs ABOVE its trigger: the footer is
-   the last row of the panel, and the panel is its own scrollport, so a menu
-   below the trigger would be clipped by the panel it belongs to. */
-.detailFooter .menuPanel {
-  top: auto;
-  bottom: calc(100% + 4px);
-  left: 0;
-  right: auto;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
 }
 
 .menuItem {
@@ -3713,13 +3706,6 @@ button.priorityValue:hover:not(:disabled) {
 
 .subtaskRow .priorityTrigger:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
-}
-
-/* The row's menu hangs from the trailing edge of its own trigger, so the
-   choices never reach past the edge of the detail panel. */
-.subtaskRow .menuPanel {
-  left: auto;
-  right: 0;
 }
 
 .subtaskAddRow {

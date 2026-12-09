@@ -19,11 +19,12 @@ import { carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { ActionMenu } from './ActionMenu.tsx'
+import type { MenuAlign } from './menu-placement.ts'
 import { ModalShell } from './TaskForm.tsx'
 import { usePresence } from './overlay.tsx'
 
 /** The run-again selector of one card. */
-export function RunAgainControl({ controller, task, disabled, className, title, onRun }: {
+export function RunAgainControl({ controller, task, disabled, className, title, onRun, align }: {
   controller: BoardController
   task: TaskRecord
   /** The control is unavailable (a run is open, the card is archived). */
@@ -34,6 +35,8 @@ export function RunAgainControl({ controller, task, disabled, className, title, 
   title?: string
   /** Called after a run was asked for (the card window closes after its run). */
   onRun?: () => void
+  /** Which edge of the trigger the menu hangs from. */
+  align?: MenuAlign
 }) {
   const [promptOpen, setPromptOpen] = useState(false)
   const presence = usePresence(promptOpen)
@@ -110,6 +113,7 @@ export function RunAgainControl({ controller, task, disabled, className, title, 
         trigger={<span>{t('detail.rerun')}</span>}
         triggerClassName={className}
         triggerTitle={title}
+        align={align}
       />
       {presence.mounted && (
         <ModalShell

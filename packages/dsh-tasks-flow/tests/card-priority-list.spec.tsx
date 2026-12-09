@@ -178,7 +178,7 @@ describe('the rank of a task card in the feature list', () => {
     // When the operator opens the feature and picks the most urgent rank
     const container = render(<TaskDetail controller={controller} task={parent} />)
     act(() => { rankTrigger(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-    const choice = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
+    const choice = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')]
       .find(button => (button.textContent ?? '').trim() === t('priority.critical'))
     act(() => { choice?.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
@@ -195,12 +195,30 @@ describe('the rank of a task card in the feature list', () => {
     // When the operator opens the feature and clears the rank
     const container = render(<TaskDetail controller={controller} task={parent} />)
     act(() => { rankTrigger(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-    const choice = [...container.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"], [role="menuitem"]')]
+    const choice = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"], [role="menuitem"]')]
       .find(button => (button.textContent ?? '').trim() === t('priority.none'))
     act(() => { choice?.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
     // Then the write carries the explicit clear of that card
     expect(patches).toEqual([{ id: 'child', patch: { priority: null } }])
+  })
+
+  it('operator pressing the rank of a task card in the list gets a menu the list does not cut off', () => {
+    // Given a feature whose task list holds a task
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent' })
+    const { controller } = fakeController([parent, child])
+
+    // When the operator opens the feature and presses the rank of the row
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    act(() => { rankTrigger(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the menu floats on the window, outside the list that scrolls
+    expect(document.querySelector('[role="menu"]')?.parentElement).toBe(document.body)
+    expect(container.querySelector('[role="menu"]')).toBeNull()
+
+    // And every rank of the menu is there to be picked
+    expect([...document.querySelectorAll('[role="menuitemradio"]')]).toHaveLength(5)
   })
 })
 
