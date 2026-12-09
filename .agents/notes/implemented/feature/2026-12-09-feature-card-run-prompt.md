@@ -18,6 +18,8 @@ The operator asked for the field to be removed from the cards of type feature, a
 
 **The detail view stops rendering the block.** `src/client/board/TaskDetail.tsx` paints the "Run Prompt" section only for the kinds that have one. A feature's detail page says what it is (a container with a list of tasks) and shows no instruction, because there is none.
 
+**The detail view of a feature carries no run button.** The same file paints the footer's Run button only for the kinds that are run on their own, so a feature offers nothing to press where the run would be: a container is not run, and a button that promised otherwise was a lie of the same kind the removed field was. Its tasks are started from the list of tasks the feature owns — every row of that list carries a Run button of its own, which runs exactly that task (`rerunTask` on that card), and the row's detach action moved behind three vertical dots into the row menu, because detach is the rare and structure-changing action of a row while the run is the common one. A task and a bug keep the Run button on their own detail page: they are run on their own, and nothing about them is a container.
+
 **The Host drops a prompt a caller sent for a feature.** The create path (`src/core/use-cases/task-create.ts`) stores an empty prompt for a feature whatever the caller sent; the update path (`src/core/use-cases/task-update.ts`) does the same, and a prompt-only patch on a feature is not a content patch at all — there is no frozen content to protect, because the card has no prompt to freeze. The detach path (`src/core/use-cases/task-parent.ts`) clears the prompt of a card that is moved to the root, because a card at the root is a feature. These are the same rule asked of three different callers, and each of them refuses the prompt rather than storing something no run will ever read.
 
 **The agent tool surface says the same thing.** `tasks_flow_get` omits `prompt` for a feature, and the descriptions of `tasks_flow_create` and `tasks_flow_update` state that a feature carries no run prompt and that a prompt sent for one is dropped. The model learns the rule from the tool it holds, not from a failed call.
@@ -34,6 +36,8 @@ The operator asked for the field to be removed from the cards of type feature, a
 
 **Add a "Run this feature" action so the feature could carry a prompt of its own.** Rejected, and out of scope by the operator's own words: a feature may run the tasks inside it, but the feature itself is not run. Making it runnable would be a new capability, not the removal of a field.
 
+**Give the feature a "Run next task" button that starts the first unfinished task of its list.** Rejected: it hides which task is about to run and it makes one button stand for many, so the operator cannot start the second task of the list while the first one is the "next" one. The run belongs to the task, so the run button belongs to the row of that task: every task in the list carries its own Run button, and the operator presses the one they mean. The feature itself keeps no run button at all.
+
 **Give the feature's prompt to its first subtask instead of dropping it.** Rejected: a prompt written for the feature would then run as the instruction of a task the operator never wrote it for, and the prompt of a task is what that task's run is judged by. Silently moving an instruction to another card is worse than dropping it.
 
 **Hide the field in the browser only, and keep accepting it in the Host.** Rejected: the browser is one of the callers. A prompt sent by a model or by a provider would still be stored, and the card would still carry an instruction nothing reads — the same lie, one layer down. The rule belongs in the core, and the browser asks it.
@@ -43,6 +47,7 @@ The operator asked for the field to be removed from the cards of type feature, a
 ## Consequences
 
 - A feature has no run-prompt field in the create form, in the edit form, in the detail view, and in the card an agent reads.
+- A feature has no Run button of its own either: its detail page footer carries none. Its tasks are run from the list of tasks it owns, one row at a time — every row carries a Run button that runs exactly that task, and the row's detach action lives in the row menu behind the three vertical dots. A task and a bug keep the Run button on their own detail page.
 - The run of a feature is unchanged: it still dispatches the tasks inside it, under the dispatcher preset, exactly as before.
 - A task and a bug keep the field everywhere, and the locale keys (`new.prompt`, `new.promptPlaceholder`, `detail.prompt`) stay as they are — the field is still there for the kinds that have it.
 - The ledger schema does not move: no migration, no new key, and a feature stores an empty prompt.
@@ -55,3 +60,4 @@ The operator asked for the field to be removed from the cards of type feature, a
 - `packages/dsh-tasks-flow/tests/agent-tools.spec.ts` pins the model surface: `tasks_flow_get` returns no `prompt` for a feature and returns the prompt of a bug, and `tasks_flow_update` with a prompt for a feature leaves the card without one.
 - `packages/dsh-tasks-flow/tests/controller-use-cases.spec.ts` pins the use cases directly: the create and the update path drop the prompt of a feature, the update path keeps the prompt of a bug, and a prompt-only patch on a feature is not a content patch.
 - `packages/dsh-tasks-flow/tests/feature-run-prompt.spec.tsx` pins the ledger paths as well: an imported root card loses its stored run prompt, an imported card that names itself a bug keeps its run prompt, and a stored feature run prompt is cleared when the ledger is loaded again.
+- `packages/dsh-tasks-flow/tests/subtask-view.spec.tsx` pins the run surface of the task list and of the footer: the Run button of a row of the task list runs exactly that task, the detach action is not on the row itself but in the row menu behind the three dots, the footer of a feature carries no Run button, and the footer of a task still carries one.

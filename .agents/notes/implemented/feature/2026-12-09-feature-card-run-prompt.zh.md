@@ -18,6 +18,8 @@ Run Prompt（`TaskRecord.prompt`）此前对每一种类型都照常提供。建
 
 **详情页不再渲染这一块。** `src/client/board/TaskDetail.tsx` 只为带 Run Prompt 的类型绘制「Run Prompt」区块。Feature 的详情页说明它是什么（一个装着子任务清单的容器），并且不显示任何指令，因为它没有指令。
 
+**Feature 的详情页没有 Run 按钮。** 同一个文件只为「自己会被运行」的类型绘制页脚里的 Run 按钮，于是 Feature 在本该出现运行的位置上没有任何可按的东西：容器不是被运行的，那个按钮许诺的正是被移除的那个字段所许诺的谎。它的任务由 Feature 自己拥有的那份任务清单来启动——清单的每一行都带着自己的 Run 按钮，它启动的正是这一张卡（对该卡调用 `rerunTask`）；而这一行的「解除关联」搬到了行菜单里，藏在三颗竖点后面，因为解除关联是行里罕见又会改动结构的动作，而运行是常见的动作。Task 与 Bug 在自己的详情页上留着 Run 按钮：它们自己被运行，它们身上没有任何像容器的东西。
+
 **Host 丢弃调用方为 Feature 发来的 prompt。** 建卡路径（`src/core/use-cases/task-create.ts`）无论调用方发了什么都为 Feature 存下空 prompt；修改路径（`src/core/use-cases/task-update.ts`）同样如此，而只带 prompt 的补丁对 Feature 来说根本不算内容补丁——没有可冻结的内容，因为这张卡没有 prompt 可冻结。解除关联路径（`src/core/use-cases/task-parent.ts`）清空被移到根部的卡片的 prompt，因为处在根部的卡片是 Feature。这是同一条规则问向三种不同的调用方，每一种都拒绝这条 prompt，而不是存下一段谁也永远不会读的东西。
 
 **agent 工具面说的是同一件事。** `tasks_flow_get` 不为 Feature 给出 `prompt`，`tasks_flow_create` 与 `tasks_flow_update` 的描述里写明：Feature 不带 Run Prompt，为它发来的 prompt 会被丢弃。模型从自己手里的工具就知道这条规则，而不是从一次失败的调用才知道。
@@ -34,6 +36,8 @@ Run Prompt（`TaskRecord.prompt`）此前对每一种类型都照常提供。建
 
 **加一个「运行这个 Feature」的动作，让 Feature 于是能带一条自己的 prompt。** 否决，而且按操作者本人的说法就不在范围内：Feature 可以运行它里面的任务，但 Feature 自己不被运行。让它变得可运行是一项新能力，不是对一个字段的移除。
 
+**给 Feature 一个「运行下一个任务」的按钮，让它启动清单里第一个未完成的任务。** 否决：它藏起了将要运行的是哪一张卡，也让一个按钮代表许多张卡，于是当「下一个」并不是操作者想要的那张时，他无法启动清单里的第二张。运行属于任务，所以运行按钮属于那一行：清单里的每张任务都带着自己的 Run 按钮，操作者按他想要的那一个。Feature 自己则完全没有运行按钮。
+
 **把 Feature 的 prompt 交给它的第一个子任务，而不是丢掉。** 否决：为 Feature 写下的 prompt 于是会作为一条操作者从未为它写过的任务的指令运行，而任务的 prompt 正是那次运行据以被评判的东西。把一条指令悄悄挪到另一张卡片上，比丢掉它更糟。
 
 **只在浏览器里藏掉这个字段，而 Host 照旧接受它。** 否决：浏览器只是调用方之一。模型或 provider 发来的 prompt 仍会被存下，卡片仍会带着一段没人读的指令——同一句谎话，只是低了一层。规则属于 core，浏览器去问它。
@@ -43,6 +47,7 @@ Run Prompt（`TaskRecord.prompt`）此前对每一种类型都照常提供。建
 ## 后果
 
 - Feature 在建卡表单、编辑表单、详情页以及 agent 读到的卡片里都没有 Run Prompt 字段。
+- Feature 也没有自己的 Run 按钮：它的详情页页脚里没有。Feature 拥有的任务由那份任务清单一行一行地启动——每一行都带着一个启动这一张卡的 Run 按钮，而这一行的解除关联住在三颗竖点后面的行菜单里。Task 与 Bug 在自己的详情页上留着 Run 按钮。
 - Feature 的运行没有变：它依旧在 dispatcher 预设下派发它里面的任务，一如既往。
 - Task 与 Bug 到处都留着这个字段，locale 键（`new.prompt`、`new.promptPlaceholder`、`detail.prompt`）原样不动——这个字段对带它的那些类型还在。
 - 账本 schema 不动：没有迁移，没有新键，Feature 存着空 prompt。
@@ -55,3 +60,4 @@ Run Prompt（`TaskRecord.prompt`）此前对每一种类型都照常提供。建
 - `packages/dsh-tasks-flow/tests/agent-tools.spec.ts` 钉住模型的表面：`tasks_flow_get` 对 Feature 不返回 `prompt`，对 Bug 返回 prompt；带 prompt 去修改 Feature 的 `tasks_flow_update` 让卡片依然没有 prompt。
 - `packages/dsh-tasks-flow/tests/controller-use-cases.spec.ts` 直接钉住用例：建卡与修改路径丢弃 Feature 的 prompt，修改路径保留 Bug 的 prompt，而只带 prompt 的 Feature 补丁不算内容补丁。
 - `packages/dsh-tasks-flow/tests/feature-run-prompt.spec.tsx` 也钉住账本路径：导入的根卡片丢掉它已存的 Run Prompt，自称是 Bug 的导入卡片保留它的 Run Prompt，而已存的 Feature Run Prompt 在账本再次加载时被清空。
+- `packages/dsh-tasks-flow/tests/subtask-view.spec.tsx` 钉住任务清单与页脚的运行表面：清单一行的 Run 按钮启动的正是那一行的那张卡，解除关联不在行上而在三颗竖点后面的行菜单里，Feature 的页脚没有 Run 按钮，而 Task 的页脚仍然有。

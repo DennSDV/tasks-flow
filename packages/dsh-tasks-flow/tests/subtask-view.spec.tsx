@@ -51,6 +51,8 @@ interface FakeController {
   created: Array<Record<string, unknown>>
   /** Every card write the surface performed, in order. */
   patches: Array<{ id: string; patch: Record<string, unknown> }>
+  /** Every card the surface asked to run, in order. */
+  runs: string[]
   tasks: TaskRecord[]
 }
 
@@ -74,6 +76,7 @@ function fakeController(tasks: TaskRecord[], options: { maxSubtaskDepth?: number
   const links: FakeController['links'] = []
   const created: FakeController['created'] = []
   const patches: FakeController['patches'] = []
+  const runs: FakeController['runs'] = []
   const controller = {
     getSnapshot: () => state,
     subscribe: () => () => {},
@@ -84,7 +87,7 @@ function fakeController(tasks: TaskRecord[], options: { maxSubtaskDepth?: number
     toggleArchiveView: () => {},
     moveTask: () => {},
     reorderTask: () => {},
-    rerunTask: async () => {},
+    rerunTask: async (id: string) => { runs.push(id) },
     archiveTask: () => false,
     restoreTask: () => false,
     deleteTask: () => {},
@@ -95,7 +98,7 @@ function fakeController(tasks: TaskRecord[], options: { maxSubtaskDepth?: number
     setParent: async (id: string, parentId: string | null) => { links.push({ id, parentId }); return true },
     createTaskConfirmed: async (input: Record<string, unknown>) => { created.push(input); return { id: 'created-task' } as TaskRecord },
   } as unknown as BoardController
-  return { controller, links, created, patches, tasks }
+  return { controller, links, created, patches, runs, tasks }
 }
 
 function render(element: React.ReactElement): HTMLElement {
@@ -115,6 +118,27 @@ function button(container: HTMLElement, label: string): HTMLButtonElement {
 
 function click(container: HTMLElement, label: string): void {
   act(() => { button(container, label).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+}
+
+/** The row menu trigger of the task list: the three dots of one task row. */
+function rowMenu(container: HTMLElement): HTMLButtonElement {
+  const found = container.querySelector('[data-dsh-part="subtasks"] [aria-haspopup="menu"]')
+  if (found === null) throw new Error('no row menu')
+  return found as HTMLButtonElement
+}
+
+/** Open the row menu of the task list. */
+function openRowMenu(container: HTMLElement): void {
+  act(() => { rowMenu(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+}
+
+/** The run control of the detail footer, if the card carries one. */
+function footerRun(container: HTMLElement): string[] {
+  const footer = container.querySelector('footer')
+  if (footer === null) return []
+  return [...footer.querySelectorAll('button')]
+    .map(candidate => candidate.textContent ?? '')
+    .filter(text => text === t('detail.run') || text === t('detail.rerun'))
 }
 
 describe('task detail subtask block', () => {
@@ -228,10 +252,48 @@ describe('task detail subtask block', () => {
 
     // When the user detaches the subtask from the detail block
     const container = render(<TaskDetail controller={controller} task={parent} />)
+
+    // The detach action lives behind the row menu, not on the row itself
+    expect(container.querySelector('[data-dsh-part="subtasks"]')?.textContent).not.toContain(t('detail.subtasks.detach'))
+    openRowMenu(container)
     click(container, t('detail.subtasks.detach'))
 
     // Then the controller is asked to clear that exact link
     expect(links).toEqual([{ id: 'child', parentId: null }])
+  })
+
+  it('user starting a task from the list of the feature runs exactly that task', () => {
+    // Given a feature with two tasks in its list
+    const parent = task('parent')
+    const first = task('first-child', { parentId: 'parent' })
+    const second = task('second-child', { parentId: 'parent' })
+    const { controller, runs } = fakeController([parent, first, second])
+
+    // When the user presses the run button of the second row
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const rowRuns = [...container.querySelectorAll('[data-dsh-part="subtasks"] li')]
+      .map(row => [...row.querySelectorAll('button')].find(candidate => candidate.textContent === t('detail.run')))
+    act(() => { rowRuns[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then that one task is started, and the feature itself is not
+    expect(runs).toEqual(['second-child'])
+  })
+
+  it('user opening a feature sees no run button of its own, a task still has one', () => {
+    // Given a feature and the task it owns
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent' })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the feature
+    const feature = render(<TaskDetail controller={controller} task={parent} />)
+
+    // Then its footer carries no run button: a feature is a container
+    expect(footerRun(feature)).toEqual([])
+
+    // And when the user opens the task itself, its footer does carry one
+    const leaf = render(<TaskDetail controller={controller} task={child} />)
+    expect(footerRun(leaf)).toEqual([t('detail.run')])
   })
 })
 

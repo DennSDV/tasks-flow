@@ -5,6 +5,7 @@
  * execution's session transcript.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import type { BoardController, ControllerSnapshot } from '../../core/controller.ts'
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
@@ -26,7 +27,7 @@ import css from '../board.module.css'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { EditTaskModal, EditTagsModal } from './EditTaskModal.tsx'
 import { FoldSection } from './FoldSection.tsx'
-import { IconClose, IconPlus } from './icons.tsx'
+import { IconClose, IconDots, IconPlus } from './icons.tsx'
 import { LinkRelatedModal } from './LinkRelatedModal.tsx'
 import { LinkSubtaskModal } from './LinkSubtaskModal.tsx'
 import { NewTaskModal } from './NewTaskModal.tsx'
@@ -57,11 +58,18 @@ interface ActionMenuItem {
  * the trigger afterwards. The panel's dialog owns Escape on `document` in the
  * capture phase, so the menu answers from the window leg of the same event —
  * otherwise the press would close the whole detail view under the menu.
+ *
+ * The trigger is a text button by default and an icon-only button when the
+ * caller passes a glyph: a row that carries a run button next to it needs a
+ * menu that costs a single square of the row, and the label then names the
+ * menu for assistive technology instead of painting on the surface.
  */
-function ActionMenu({ label, items, disabled }: {
+function ActionMenu({ label, items, disabled, icon }: {
   label: string
   items: readonly ActionMenuItem[]
   disabled: boolean
+  /** Glyph of an icon-only trigger; absent paints the text label. */
+  icon?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -108,15 +116,17 @@ function ActionMenu({ label, items, disabled }: {
       <button
         ref={triggerRef}
         type="button"
-        className={css.ghostButton}
+        className={icon === undefined ? css.ghostButton : css.iconButton}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
+        aria-label={icon === undefined ? undefined : label}
+        title={icon === undefined ? undefined : label}
         disabled={disabled}
         onClick={() => { setOpen(!open) }}
       >
-        {label}
-        <span className={css.menuChevron} data-open={open} aria-hidden="true" />
+        {icon === undefined ? label : icon}
+        {icon === undefined && <span className={css.menuChevron} data-open={open} aria-hidden="true" />}
       </button>
       {open && (
         <div ref={menuRef} id={menuId} className={css.menuPanel} role="menu" aria-label={label}>
@@ -778,33 +788,61 @@ function OwnedTasksSection({ controller, task, pending, archived, snapshot }: {
                   </div>
                   {!folded && (
                     <ul className={css.subtaskList} id={listId}>
-                      {group.items.map(child => (
-                        <li key={child.id} className={css.subtaskRow}>
-                          <button
-                            type="button"
-                            className={css.linkButton}
-                            onClick={() => { controller.openTask(child.id) }}
-                          >
-                            {child.title}
-                          </button>
-                          {group.status === 'done' && (
-                            <span className={css.subtaskTime}>
-                              {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
-                            </span>
-                          )}
-                          {!archived && (
+                      {group.items.map(child => {
+                        // The row's own pending state: the child may be busy with
+                        // a launch of its own, and a second launch would be a
+                        // second run of the same card.
+                        const childPending = snapshot.pendingTaskIds.includes(child.id)
+                        return (
+                          <li key={child.id} className={css.subtaskRow}>
                             <button
                               type="button"
                               className={css.linkButton}
-                              disabled={pending || hasOpenExecution(child)}
-                              title={hasOpenExecution(child) ? t('detail.subtasks.runningLock') : undefined}
-                              onClick={() => { void controller.setParent(child.id, null) }}
+                              onClick={() => { controller.openTask(child.id) }}
                             >
-                              {t('detail.subtasks.detach')}
+                              {child.title}
                             </button>
-                          )}
-                        </li>
-                      ))}
+                            {group.status === 'done' && (
+                              <span className={css.subtaskTime}>
+                                {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
+                              </span>
+                            )}
+                            {!archived && (
+                              <>
+                                {/* A task of the list is started from the list itself:
+                                    the run button of the row runs exactly this task,
+                                    so the operator never has to open it first. */}
+                                <button
+                                  type="button"
+                                  className={css.linkButton}
+                                  disabled={pending || childPending || hasOpenExecution(child)}
+                                  title={hasOpenExecution(child) ? t('detail.subtasks.runLock') : undefined}
+                                  onClick={() => { void controller.rerunTask(child.id) }}
+                                >
+                                  {child.executions.length === 0 ? t('detail.run') : t('detail.rerun')}
+                                </button>
+                                {/* Detach is the rare action of a row, so it lives
+                                    behind the row menu: the three dots open it and
+                                    the menu carries the detach item. */}
+                                <ActionMenu
+                                  label={t('detail.more')}
+                                  icon={<IconDots size={14} />}
+                                  disabled={pending}
+                                  items={[
+                                    {
+                                      key: 'detach',
+                                      label: t('detail.subtasks.detach'),
+                                      disabled: hasOpenExecution(child),
+                                      title: hasOpenExecution(child) ? t('detail.subtasks.runningLock') : undefined,
+                                      onSelect: () => { void controller.setParent(child.id, null) },
+                                    },
+                                  ]}
+                                />
+                              </>
+                            )}
+                          </li>
+                        )
+                      })}
                     </ul>
                   )}
                 </div>
@@ -1339,7 +1377,10 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
               {t('detail.edit')}
             </button>
           )}
-          {!archived && (
+          {/* A feature is a container: it is not run on its own, so it carries
+              no run button. Its tasks are started from the list of tasks the
+              feature owns, one row at a time. */}
+          {!archived && kind !== 'feature' && (
             <button
               type="button"
               className={css.primaryButton}

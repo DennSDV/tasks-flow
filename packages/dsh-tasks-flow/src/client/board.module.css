@@ -3314,6 +3314,13 @@
   overflow-wrap: anywhere;
 }
 
+/* The row's menu hangs from the trailing edge of its own trigger, so the
+   choices never reach past the edge of the detail panel. */
+.subtaskRow .menuPanel {
+  left: auto;
+  right: 0;
+}
+
 .subtaskAddRow {
   display: flex;
   gap: 8px;

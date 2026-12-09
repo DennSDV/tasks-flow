@@ -99,6 +99,23 @@ export function IconClock(props: BoardIconProps): ReactElement {
 }
 
 /**
+ * More actions: the three vertical dots that open a row menu.
+ *
+ * The dots are filled, not stroked: a stroked circle of this size reads as a
+ * smudge at the control size, while a filled dot keeps the same stroke
+ * recipe around it and stays legible at 14 pixels.
+ */
+export function IconDots(props: BoardIconProps): ReactElement {
+  return (
+    <Glyph {...props}>
+      <circle cx="8" cy="3.4" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none" />
+      <circle cx="8" cy="12.6" r="1.15" fill="currentColor" stroke="none" />
+    </Glyph>
+  )
+}
+
+/**
  * Open the board's configuration window.
  *
  * The sliders metaphor, not a gear: the window holds the board's own options
