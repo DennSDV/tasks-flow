@@ -267,6 +267,31 @@ function TaskCardInner({
       {t(`type.${cardKind}` as TasksFlowKey)}
     </span>
   )
+  // The roll-up of the direct children: the row reads "tasks 9/1/12" — to do,
+  // in progress, done — each number in the colour of its own state. It is the
+  // same element in both densities: the compact card shows it instead of the
+  // time stamp, because the counter of the tree says more about a feature
+  // card than the instant it was created does.
+  const hasSubtasks = subtaskCount > 0
+  const subtaskRollup = hasSubtasks && (
+    <span
+      className={css.cardSubtask}
+      data-dsh-part="subtask-count"
+      title={t('card.subtasksBreakdown', {
+        total: String(subtaskCount),
+        todo: String(subtasksTodo),
+        done: String(subtasksDone),
+        running: String(subtasksRunning),
+      })}
+    >
+      {t('card.subtasks')}{' '}
+      <span className={css.cardSubtaskGroup} data-status="todo">{subtasksTodo}</span>
+      {'/'}
+      <span className={css.cardSubtaskGroup} data-status="running">{subtasksRunning}</span>
+      {'/'}
+      <span className={css.cardSubtaskGroup} data-status="done">{subtasksDone}</span>
+    </span>
+  )
 
   /**
    * The edge a drop on this card lands on: the pointer's half of the card
@@ -348,7 +373,11 @@ function TaskCardInner({
       {compact ? (
         <span className={css.cardMeta}>
           {decoration}
-          {bugButton ?? timeLabel}
+          {subtaskRollup}
+          {/* A card with a tree of its own shows the counter instead of the
+              time stamp; a card without one keeps the stamp. A settled card
+              offers the bug button in either case. */}
+          {bugButton ?? (hasSubtasks ? undefined : timeLabel)}
           <span className={css.cardSpinnerSlot} aria-hidden="true">
             {!archived && (busy || pending) && <span className={css.cardSpinner} />}
           </span>
@@ -388,31 +417,13 @@ function TaskCardInner({
             {isSubtask && (
               <span className={css.cardSubtask} data-dsh-part="subtask-badge">{t('card.subtask')}</span>
             )}
-            {subtaskCount > 0 && (
-              // A board that hides subtask cards still has to report them: the badge
-              // rolls up the direct children and splits them by state, so the row
-              // reads "tasks 9/1/12" — to do, in progress, done — each number in
-              // the colour of its state. A child whose run failed stays in the
-              // running column, so it counts as in progress: a hidden failing
-              // tree cannot look green.
-              <span
-                className={css.cardSubtask}
-                data-dsh-part="subtask-count"
-                title={t('card.subtasksBreakdown', {
-                  total: String(subtaskCount),
-                  todo: String(subtasksTodo),
-                  done: String(subtasksDone),
-                  running: String(subtasksRunning),
-                })}
-              >
-                {t('card.subtasks')}{' '}
-                <span className={css.cardSubtaskGroup} data-status="todo">{subtasksTodo}</span>
-                {'/'}
-                <span className={css.cardSubtaskGroup} data-status="running">{subtasksRunning}</span>
-                {'/'}
-                <span className={css.cardSubtaskGroup} data-status="done">{subtasksDone}</span>
-              </span>
-            )}
+            {/* A board that hides subtask cards still has to report them: the badge
+                rolls up the direct children and splits them by state, so the row
+                reads "tasks 9/1/12" — to do, in progress, done — each number in
+                the colour of its state. A child whose run failed stays in the
+                running column, so it counts as in progress: a hidden failing
+                tree cannot look green. */}
+            {subtaskRollup}
             {bugButton ?? timeLabel}
             {task.freeze !== undefined && (
               <span className={css.cardSchedule} title={task.freeze.goal}>{t('card.frozen')}</span>

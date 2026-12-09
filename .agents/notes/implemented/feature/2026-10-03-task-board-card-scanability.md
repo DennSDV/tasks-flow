@@ -16,6 +16,7 @@ A board fed by GitHub issue sync held a Done column of more than a hundred cards
 - **Article plus stretched button.** The card is an `article` carrying the drag source. A transparent `button[data-dsh-part="card-open"]` covers it and is the keyboard and accessibility target, labelled with the title, the run state, the declared flag, and the labels. The article's click handler opens the detail unless the click landed on another button or a link. The session quick action (`card-session`) and a provider link therefore act on their own.
 - **Decorations join the meta row.** The `task-board.card.decoration` seat renders inside `.cardMeta` as an inline chip. The GitHub badge is an `a` that opens the issue in a new tab when the stored URL is http(s), and a plain `span` otherwise. The seat contract (`{ task }` props, list scope) is unchanged.
 - **Long columns.** Each column header has a density toggle. Done, Failed, and the archive render in recency groups, newest first. Past 30 cards the oldest group folds behind a disclosure, and an active text or label search never folds.
+- **The compact card's second row carries the counter of the tree.** A compact column shows two rows per card: the title row and the meta row. The meta row of a card that owns subtasks reads the roll-up of its direct children — `tasks 9/1/12`, to do, in progress, done, each number in the colour of its state — and the time stamp gives way to it: the shape of a feature's tree says more about the card than the instant it was created does. A card without a tree keeps the stamp, and a settled card offers the bug button in either case. The counter is the same element the full card paints (`data-dsh-part="subtask-count"`), so the two densities never disagree about the numbers.
 
 ## Alternatives considered
 
@@ -37,6 +38,6 @@ A board fed by GitHub issue sync held a Done column of more than a hundred cards
 
 ## Testing
 
-`tests/card-view.spec.ts` covers the view model, Host-zone recency at a day boundary, the stored density, and the excerpt. `tests/compact-card.spec.tsx` covers the rendered card: kind badge, excerpt, declared outcome, settlement time, session quick action, and compact density. `tests/board-view.spec.tsx` covers the grouped, folded, and compact Done column end to end. `dsh-task-board-github/tests/github-ui.spec.tsx` covers the issue link and its non-http fallback.
+`tests/card-view.spec.ts` covers the view model, Host-zone recency at a day boundary, the stored density, and the excerpt. `tests/compact-card.spec.tsx` covers the rendered card: kind badge, excerpt, declared outcome, settlement time, session quick action, and compact density — including the compact second row, which reads the tree counter for a card that owns subtasks and keeps the created stamp for a card that does not. `tests/board-view.spec.tsx` covers the grouped, folded, and compact Done column end to end. `dsh-task-board-github/tests/github-ui.spec.tsx` covers the issue link and its non-http fallback.
 
 The [card surface contract](2026-10-20-task-board-card-surface-contract.md) owns the type scale, outcome slots and fold behaviour of these surfaces.

@@ -185,6 +185,45 @@ describe('Given issue-synced cards', () => {
     expect(card.querySelector('[data-dsh-part="tag-badge"]')).toBeNull()
     expect(card.dataset.tone).toBe('succeeded')
   })
+  it('user scanning a compact column reads the task counter of a feature card instead of the created stamp', () => {
+    // Given a feature card with its own tree, in a compact column.
+    const task: TaskRecord = { ...baseTask, id: 'feature', status: 'todo' }
+    // When it renders compact.
+    const container = mount(
+      <TaskCard
+        task={task}
+        controller={fakeController([task])}
+        pending={false}
+        compact
+        subtaskCount={16}
+        subtasksTodo={10}
+        subtasksRunning={2}
+        subtasksDone={3}
+        onClick={() => {}}
+      />,
+    )
+    const card = container.querySelector<HTMLElement>('article')!
+    const rollup = card.querySelector<HTMLElement>('[data-dsh-part="subtask-count"]')
+    // Then the second row carries the counter of the tree, not the created stamp.
+    expect(rollup?.textContent).toBe(`${t('card.subtasks')} 10/2/3`)
+    expect(card.querySelector('[data-dsh-part="card-time"]')).toBeNull()
+    // And the card keeps its two rows: the title row and the meta row.
+    expect([...card.children].map(node => node.tagName)).toEqual(['BUTTON', 'SPAN', 'SPAN'])
+  })
+  it('user scanning a compact column still reads the created stamp of a card without a tree', () => {
+    // Given a card without subtasks, in a compact column.
+    const task: TaskRecord = { ...baseTask, id: 'leaf', status: 'todo' }
+    // When it renders compact.
+    const container = mount(
+      <TaskCard task={task} controller={fakeController([task])} pending={false} compact onClick={() => {}} />,
+    )
+    const card = container.querySelector<HTMLElement>('article')!
+    // Then the second row keeps the created stamp and shows no counter.
+    expect(card.querySelector('[data-dsh-part="card-time"]')?.textContent)
+      .toBe(t('card.time.created', { time: formatCardTime(task.createdAt) }))
+    expect(card.querySelector('[data-dsh-part="subtask-count"]')).toBeNull()
+    expect([...card.children].map(node => node.tagName)).toEqual(['BUTTON', 'SPAN', 'SPAN'])
+  })
 })
 
 describe('Given card time labels', () => {
@@ -323,4 +362,3 @@ describe('Given a card whose state changes', () => {
     expect(run.textContent).toContain(t('card.result.succeeded'))
   })
 })
-

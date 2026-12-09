@@ -16,6 +16,7 @@ Status: implemented
 - **article 加铺满按钮。** 卡片是承载拖拽源的 `article`。一个透明的 `button[data-dsh-part="card-open"]` 铺满卡片，作为键盘与读屏入口，其标签包含标题、执行状态、手动结算标记与标签。article 的点击处理器负责打开详情，但点击落在其他按钮或链接上时不处理。因此会话快捷按钮（`card-session`）和提供方链接各自独立生效。
 - **装饰并入 meta 行。** `task-board.card.decoration` 席位在 `.cardMeta` 内以行内徽章渲染。存储的 URL 为 http(s) 时，GitHub 徽章是在新标签页打开 Issue 的 `a`，否则是普通 `span`。席位契约（`{ task }` props、list 作用域）不变。
 - **长列。** 每个列头都有密度切换按钮。已完成、已失败与归档按时间分组，最新的在前。超过 30 张卡时最早一组折叠在展开按钮之后，文本或标签搜索期间从不折叠。
+- **紧凑卡片的第二行是任务树的计数。** 紧凑列里每张卡片两行：标题行与 meta 行。拥有子任务的卡片，其 meta 行显示直接子任务的汇总——`tasks 9/1/12`，待办、进行中、已完成，每个数字用它自己状态的颜色——时间戳让位给它：任务树的形状比创建时刻更能说明这张卡片。没有任务树的卡片保留时间戳，已结算的卡片在两种情况下都提供缺陷按钮。这个计数与完整卡片画的是同一个元素（`data-dsh-part="subtask-count"`），所以两种密度对数字永远一致。
 
 ## Alternatives considered
 
@@ -37,6 +38,6 @@ Status: implemented
 
 ## Testing
 
-`tests/card-view.spec.ts` 覆盖视图模型、日界处按 Host 时区分组、密度偏好存储与摘要。`tests/compact-card.spec.tsx` 覆盖渲染后的卡片：类型徽章、摘要、手动结算、结算时间、会话快捷按钮与紧凑密度。`tests/board-view.spec.tsx` 端到端覆盖已完成列的分组、折叠与紧凑模式。`dsh-task-board-github/tests/github-ui.spec.tsx` 覆盖 Issue 链接及其非 http 回退。
+`tests/card-view.spec.ts` 覆盖视图模型、日界处按 Host 时区分组、密度偏好存储与摘要。`tests/compact-card.spec.tsx` 覆盖渲染后的卡片：类型徽章、摘要、手动结算、结算时间、会话快捷按钮与紧凑密度——包括紧凑的第二行：拥有子任务的卡片显示任务树计数，没有的显示创建时间戳。`tests/board-view.spec.tsx` 端到端覆盖已完成列的分组、折叠与紧凑模式。`dsh-task-board-github/tests/github-ui.spec.tsx` 覆盖 Issue 链接及其非 http 回退。
 
 这些界面的字号尺度、结果槽位与折叠行为由[卡片界面呈现契约](2026-10-20-task-board-card-surface-contract.md)所有。
