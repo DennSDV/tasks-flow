@@ -170,30 +170,6 @@ describe('what one feature cost', () => {
       { model: 'deepseek-reasoner', provider: 'deepseek', tokens: 250, kinds: kinds(150, 100) },
       { model: 'deepseek-chat', provider: 'deepseek', tokens: 100, kinds: kinds(60, 40) },
     ])
-    // And every card inside the feature is named with what it spent
-    expect(report?.cards.map(card => [card.cardId, card.tokens])).toEqual([
-      ['task', 250],
-      ['feature', 100],
-    ])
-  })
-
-  it('operator sees the finished work of a feature summed up on its own', () => {
-    // Given a feature with a finished card inside it and one still running
-    const feature = card('feature', { type: 'feature' })
-    const done = card('done', { type: 'task', parentId: 'feature', status: 'done' }, ['session-done'])
-    const running = card('running', { type: 'task', parentId: 'feature', status: 'running' }, ['session-running'])
-    const spend = new Map<string, SessionSpend>([
-      ['session-done', sessionSpend(100, 0, { 'deepseek/deepseek-chat': { tokens: 100, kinds: kinds(100, 0) } })],
-      ['session-running', sessionSpend(50, 0, { 'deepseek/deepseek-chat': { tokens: 50, kinds: kinds(50, 0) } })],
-    ])
-
-    // When the feature is added up
-    const report = aggregateFeatureSpend([feature, done, running], spend, 'feature')
-
-    // Then the finished work reads first and the total counts both
-    expect(report?.cards.map(card => card.cardId)).toEqual(['done', 'running'])
-    expect(report?.cards[0].tokens).toBe(100)
-    expect(report?.tokens).toBe(150)
   })
 
   it('operator sees the tokens split by input, output and cache', () => {

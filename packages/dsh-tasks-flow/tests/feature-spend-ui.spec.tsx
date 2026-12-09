@@ -42,24 +42,6 @@ const report: FeatureSpendReport = {
   ],
   unattributedTokens: 0,
   unattributedKinds: { input: 0, output: 0, cache: 0 },
-  cards: [
-    {
-      cardId: 'done-card',
-      title: 'Finished work',
-      status: 'done',
-      tokens: 250,
-      kinds: { input: 150, output: 60, cache: 40 },
-      models: [{ model: 'deepseek-chat', provider: 'deepseek', tokens: 250, kinds: { input: 150, output: 60, cache: 40 } }],
-    },
-    {
-      cardId: 'running-card',
-      title: 'Work in progress',
-      status: 'running',
-      tokens: 100,
-      kinds: { input: 50, output: 40, cache: 10 },
-      models: [{ model: 'deepseek-reasoner', provider: 'deepseek', tokens: 100, kinds: { input: 50, output: 40, cache: 10 } }],
-    },
-  ],
 }
 
 /** A controller whose mirror carries the published feature spend. */
@@ -164,22 +146,6 @@ describe('the token counter of a feature card', () => {
 
     // Then the header carries the three numbers of the split, divided by slashes
     expect(header.textContent).toContain('200 / 100 / 50')
-  })
-
-  it('operator opening the fold finds what the finished cards inside the feature cost', async () => {
-    // Given a feature card with a published spend
-    const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
-
-    // When the user opens the fold
-    const header = (container.querySelector('[data-detail-column="execution"] section button') as HTMLButtonElement)
-    await act(async () => { header.click() })
-
-    // Then every card inside the feature is named with the tokens it spent
-    const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
-    expect(fold.textContent).toContain('Finished work')
-    expect(fold.textContent).toContain('Work in progress')
-    // And the finished work is summed up on its own
-    expect(fold.textContent).toContain(t('detail.spend.finishedTotal', { tokens: '250' }))
   })
 
   it('operator opening a task or a bug finds no counter at all', () => {

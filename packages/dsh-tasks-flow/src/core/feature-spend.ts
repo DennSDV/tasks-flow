@@ -8,9 +8,10 @@
  * is done ("what did this cost?" and "which model solved it?").
  *
  * The report is ONE total for the whole feature, split by the model that
- * spent it, and it also names what the cards inside the feature spent
- * themselves: the operator asks "how much did the finished work inside this
- * feature cost?" as often as "how much did the feature cost?".
+ * spent it. The cards inside the feature are added up into that one total,
+ * but they are not listed one by one: the operator asks "how much did this
+ * feature cost?" and "which model solved it?", and a row per internal card
+ * answers a third question the panel does not raise.
  *
  * Every number is also split by what the tokens were spent on: the input a
  * model read, the output it wrote, and the cache it read and wrote. A token
@@ -23,7 +24,7 @@
  * Pure (no cordis, no runtime imports) so the aggregation is unit-testable
  * without a session and so the Host and the browser can share one rule.
  */
-import type { TaskRecord, TaskStatus } from './tasks.ts'
+import type { TaskRecord } from './tasks.ts'
 import { taskTypeOf } from './task-type.ts'
 
 /**
@@ -135,29 +136,6 @@ export function routeKeyToModel(key: string, tokens: number, kinds: SpendKinds):
   }
 }
 
-/**
- * What one card inside a feature spent.
- *
- * A card is charged the sessions it ran: the card that opened a session pays
- * for it, and for the subagent sessions it delegated into. A session two
- * cards share is charged to the first card that claims it, so the rows of a
- * feature add up to its total and never count the same tokens twice.
- */
-export interface FeatureSpendCard {
-  /** The card's id. */
-  cardId: string
-  /** The card's title, as the ledger holds it. */
-  title: string
-  /** The card's status, as the ledger holds it. */
-  status: TaskStatus
-  /** Tokens the card's own runs spent. */
-  tokens: number
-  /** How those tokens split by input, output and cache. */
-  kinds: SpendKinds
-  /** The models those tokens came from, the biggest share first. */
-  models: FeatureSpendModel[]
-}
-
 /** The spend of one feature and of every card inside it. */
 export interface FeatureSpendReport {
   /** Tokens the feature and the cards inside it spent together. */
@@ -176,14 +154,6 @@ export interface FeatureSpendReport {
   unattributedTokens: number
   /** How the unattributed tokens split by input, output and cache. */
   unattributedKinds: SpendKinds
-  /**
-   * What each card inside the feature spent.
-   *
-   * The rows are the cards that ran: a card that never opened a session has
-   * nothing to show and is left out. The finished work comes first, because
-   * that is what the operator asks about after a feature is done.
-   */
-  cards: FeatureSpendCard[]
 }
 
 /**
@@ -234,9 +204,6 @@ export function featureCards(tasks: readonly TaskRecord[], featureId: string): T
  * reused session) is counted once, on the first card that claims it, so the
  * feature's total is the sum of its cards' totals and never a double count.
  *
- * The same walk also answers what each card inside the feature spent: the
- * card that claimed the session is charged for it, so the rows of the report
- * add up to the feature's total.
  * @param tasks - the ledger's cards.
  * @param sessionSpend - what each session spent, keyed by session id.
  * @param featureId - the feature to report on.
@@ -251,14 +218,10 @@ export function aggregateFeatureSpend(
   if (feature === undefined || taskTypeOf(feature) !== 'feature') return undefined
   const claimed = new Set<string>()
   const perModel = new Map<string, FeatureSpendModel>()
-  const cards: FeatureSpendCard[] = []
   let tokens = 0
   let kinds = emptySpendKinds()
   for (const card of featureCards(tasks, featureId)) {
     const sessions = new Set<string>()
-    const cardModels = new Map<string, FeatureSpendModel>()
-    let cardTokens = 0
-    let cardKinds = emptySpendKinds()
     for (const execution of card.executions) {
       const sessionId = execution.sessionId
       if (sessionId === undefined || sessionId === '') continue
@@ -271,8 +234,6 @@ export function aggregateFeatureSpend(
       if (spend === undefined) continue
       tokens += spend.tokens
       kinds = addSpendKinds(kinds, spend.kinds)
-      cardTokens += spend.tokens
-      cardKinds = addSpendKinds(cardKinds, spend.kinds)
       for (const [model, modelSpend] of Object.entries(spend.models)) {
         const entry = perModel.get(model)
         if (entry === undefined) {
@@ -281,27 +242,7 @@ export function aggregateFeatureSpend(
           entry.tokens += modelSpend.tokens
           entry.kinds = addSpendKinds(entry.kinds, modelSpend.kinds)
         }
-        const cardEntry = cardModels.get(model)
-        if (cardEntry === undefined) {
-          cardModels.set(model, routeKeyToModel(model, modelSpend.tokens, { ...modelSpend.kinds }))
-        } else {
-          cardEntry.tokens += modelSpend.tokens
-          cardEntry.kinds = addSpendKinds(cardEntry.kinds, modelSpend.kinds)
-        }
       }
-    }
-    // A card that never ran has nothing to show: it is left out of the rows
-    // rather than listed with a zero that reads like a measurement.
-    if (sessions.size > 0) {
-      cards.push({
-        cardId: card.id,
-        title: card.title,
-        status: card.status,
-        tokens: cardTokens,
-        kinds: cardKinds,
-        models: [...cardModels.values()]
-          .sort((left, right) => right.tokens - left.tokens || left.model.localeCompare(right.model)),
-      })
     }
   }
   const models: FeatureSpendModel[] = [...perModel.values()]
@@ -314,14 +255,6 @@ export function aggregateFeatureSpend(
     tokens,
     kinds,
     models,
-    // The finished work first: after a feature is done, the operator asks
-    // what the finished cards cost. The bigger share comes before the smaller
-    // one, and the title breaks a tie, so the order never wobbles.
-    cards: cards.sort((left, right) => {
-      const leftDone = left.status === 'done' ? 0 : 1
-      const rightDone = right.status === 'done' ? 0 : 1
-      return leftDone - rightDone || right.tokens - left.tokens || left.title.localeCompare(right.title)
-    }),
     unattributedTokens: Math.max(0, tokens - attributed),
     unattributedKinds: {
       input: Math.max(0, kinds.input - attributedKinds.input),
