@@ -97,13 +97,17 @@ export interface SpendLedgerDocument {
 }
 
 /**
- * What one board session spent.
+ * What one board session spent, as it is persisted.
+ *
+ * The split is optional because a file written before the split existed
+ * carries none: such a reading is pending a fresh one, not a reading whose
+ * split is zero.
  */
 export interface SpendSessionTotals {
   /** Tokens the session spent. */
   tokens: number
   /** How those tokens split by input, output and cache. */
-  kinds: SpendKinds
+  kinds?: SpendKinds
   /** What each model the session's calls came from spent. */
   models: Record<string, SpendModelTotals>
   /**
@@ -124,6 +128,23 @@ export interface SpendModelTotals {
   tokens: number
   /** How those tokens split by input, output and cache. */
   kinds: SpendKinds
+}
+
+/**
+ * What one board session spent, as the board reads it.
+ *
+ * The split is always present here: a persisted reading without one is read
+ * again from the session's own history before it reaches this shape.
+ */
+export interface SpendSessionReading {
+  /** Tokens the session spent. */
+  tokens: number
+  /** How those tokens split by input, output and cache. */
+  kinds: SpendKinds
+  /** What each model the session's calls came from spent. */
+  models: Record<string, SpendModelTotals>
+  /** The newest event sequence the reading covers. */
+  seq?: number
 }
 
 /**
@@ -350,7 +371,9 @@ export class HostSpendLedger {
       // charged for the work it delegated.
       const totals = current ?? { tokens: 0, kinds: emptySpendKinds(), models: {} }
       totals.tokens += call.tokens
-      totals.kinds = addSpendKinds(totals.kinds, call.kinds)
+      // A reading written before the split existed carries none; the first
+      // live call starts the split, and the history read fills the rest.
+      totals.kinds = addSpendKinds(totals.kinds ?? emptySpendKinds(), call.kinds)
       if (call.model !== undefined) {
         const model = totals.models[call.model] ?? { tokens: 0, kinds: emptySpendKinds() }
         model.tokens += call.tokens
@@ -378,8 +401,8 @@ export class HostSpendLedger {
    * that session and the child keeps no key of its own.
    * @returns the per-session totals the ledger knows.
    */
-  sessionSpend(): ReadonlyMap<string, SpendSessionTotals> {
-    const folded = new Map<string, SpendSessionTotals>()
+  sessionSpend(): ReadonlyMap<string, SpendSessionReading> {
+    const folded = new Map<string, SpendSessionReading>()
     for (const [sessionId, own] of Object.entries(this.document.sessionTotals ?? {})) {
       const owner = this.ownerSessionId(sessionId)
       if (owner === undefined) continue
@@ -460,9 +483,11 @@ export class HostSpendLedger {
    * The sessions whose spend the ledger cannot answer yet.
    *
    * A session needs a reading when it has none at all (it ran before this
-   * Host ever saw it) or when its reading carries no cut (a file written
-   * before the per-model split existed, whose models are only names and
-   * therefore carry no share).
+   * Host ever saw it), when its reading carries no cut (a file written before
+   * the per-model split existed, whose models are only names and therefore
+   * carry no share), or when its reading carries no input / output / cache
+   * split (a file written before the split existed). Such a reading is read
+   * again rather than reported with an empty split.
    * @param extra - session ids the caller knows of beyond the file's own.
    * @returns the sessions a history read would settle.
    */
@@ -475,7 +500,7 @@ export class HostSpendLedger {
         pending.push(sessionId)
         continue
       }
-      if (totals.seq === undefined) pending.push(sessionId)
+      if (totals.seq === undefined || totals.kinds === undefined) pending.push(sessionId)
     }
     return pending
   }
@@ -732,9 +757,12 @@ function normalizeSessionTotals(totals: unknown): Record<string, SpendSessionTot
     if (typeof tokens !== 'number' || !Number.isFinite(tokens)) continue
     const models = (value as { models?: unknown }).models
     const seq = (value as { seq?: unknown }).seq
+    const kinds = (value as { kinds?: unknown }).kinds
     result[key] = {
       tokens,
-      kinds: normalizeSpendKinds((value as { kinds?: unknown }).kinds),
+      // A reading written before the split existed carries none, and says so:
+      // the session is pending a fresh reading rather than split by zero.
+      ...(typeof kinds === 'object' && kinds !== null ? { kinds: normalizeSpendKinds(kinds) } : {}),
       models: normalizeModelCounts(models),
       ...(typeof seq === 'number' && Number.isFinite(seq) ? { seq } : {}),
     }

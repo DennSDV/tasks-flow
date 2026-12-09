@@ -512,4 +512,26 @@ describe('what the board recovers from the sessions own history', () => {
     expect(ledger.sessionSpend().get('missing-session')).toBeUndefined()
     ledger.dispose()
   })
+
+  it('operator sees a reading written before the split read again rather than reported as zero', () => {
+    // Given a ledger file written before the input / output / cache split
+    // existed: the session has a total, a model share and a cut, but no split
+    const dir = root()
+    writeFileSync(join(dir, 'spend-ledger.json'), JSON.stringify({
+      version: 3,
+      days: {},
+      sessions: ['board-session'],
+      sessionTotals: {
+        'board-session': { tokens: 1_000, models: { 'deepseek-chat': 1_000 }, seq: 4 },
+      },
+    }))
+
+    // When the ledger reads that file
+    const ledger = new HostSpendLedger({ dir, now: () => NOW })
+
+    // Then the session is pending a fresh reading, so the split is read from
+    // the log instead of being reported as zero
+    expect(ledger.pendingSessions()).toEqual(['board-session'])
+    ledger.dispose()
+  })
 })
