@@ -13,7 +13,7 @@ import { openFormSection } from './form-sections.ts'
 import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { formatTime } from '../src/client/board/TaskCard.tsx'
-import { t } from '../src/client/locales.ts'
+import { en, t, zh } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { createTask, type ExecutionRecord, type TaskRecord } from '../src/core/tasks.ts'
 
@@ -165,7 +165,7 @@ describe('task detail subtask block', () => {
     expect(button(container, t('detail.subtasks.link')).textContent).toBe(t('detail.subtasks.link'))
   })
 
-  it('user opening a parent whose subtasks are all finished is told a run will not repeat them', () => {
+  it('user opening a parent whose subtasks are all finished reads no note about a run', () => {
     // Given a root whose subtasks both sit in the done column
     const parent = task('parent')
     const first = task('first', { parentId: 'parent', status: 'done' })
@@ -175,12 +175,14 @@ describe('task detail subtask block', () => {
     // When the user opens the parent detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
 
-    // Then the block explains the run instead of promising the subtasks
+    // Then the block says nothing about a run: the feature is not run on its
+    // own, so a note about its session would mislead the reader
     const section = container.querySelector('[data-dsh-part="subtasks"]')
-    expect(section?.textContent).toContain(t('detail.subtasks.runHintSettled'))
+    expect(section?.textContent).not.toContain('tasks-flow-dispatcher')
+    expect(section?.querySelectorAll('p')).toHaveLength(1)
   })
 
-  it('user opening a parent with one unfinished subtask is told what the run will do', () => {
+  it('user opening a parent with one unfinished subtask reads no note about a run', () => {
     // Given a root with one finished and one unfinished subtask
     const parent = task('parent')
     const done = task('done-child', { parentId: 'parent', status: 'done' })
@@ -190,12 +192,14 @@ describe('task detail subtask block', () => {
     // When the user opens the parent detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
 
-    // Then the note counts the unfinished subtask alone
+    // Then the block lists the subtasks and names no run of its own
     const section = container.querySelector('[data-dsh-part="subtasks"]')
-    expect(section?.textContent).toContain(t('detail.subtasks.runHint', { count: '1' }))
+    expect(section?.textContent).toContain('open-child')
+    expect(section?.textContent).not.toContain('tasks-flow-dispatcher')
+    expect(section?.querySelectorAll('p')).toHaveLength(1)
   })
 
-  it('user opening a parent with unfinished descendants is told what the run does and which preset it is fixed to', () => {
+  it('user opening a parent with unfinished descendants reads no note about a run', () => {
     // Given a three-level board where the child and its own subtask are both open
     const parent = task('parent')
     const child = task('child', { parentId: 'parent' })
@@ -205,14 +209,21 @@ describe('task detail subtask block', () => {
     // When the user opens the root detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
 
-    // Then the note counts every unfinished descendant, states the single
-    // session this card opens, and names the preset that run is fixed to
+    // Then the block names no dispatcher preset and promises no session
     const section = container.querySelector('[data-dsh-part="subtasks"]')
-    expect(section?.textContent).toContain(t('detail.subtasks.runHint', { count: '2' }))
-    expect(section?.textContent).toContain('tasks-flow-dispatcher')
+    expect(section?.textContent).not.toContain('tasks-flow-dispatcher')
+    expect(section?.querySelectorAll('p')).toHaveLength(1)
 
-    // And it is a sentence, never a control: the card stores no such field
+    // And the block stays a sentence, never a control: the card stores no such field
     expect(section?.querySelector('input')).toBeNull()
+  })
+
+  it('user reading the dictionaries of the board finds no run note for the subtask block', () => {
+    // Given the dictionaries the browser renders the board in
+    // When the user looks for a string that describes the run of the card
+    // Then no such string exists in any of them
+    expect(Object.keys(zh).filter(key => key.startsWith('detail.subtasks.runHint'))).toEqual([])
+    expect(Object.keys(en).filter(key => key.startsWith('detail.subtasks.runHint'))).toEqual([])
   })
 
   it('user opening a card with no subtasks gets no run note', () => {
@@ -226,7 +237,6 @@ describe('task detail subtask block', () => {
     // Then the block says it has none and explains nothing about a run
     const section = container.querySelector('[data-dsh-part="subtasks"]')
     expect(section?.textContent).toContain(t('detail.subtasks.empty'))
-    expect(section?.textContent).not.toContain(t('detail.subtasks.runHintSettled'))
     expect(section?.textContent).not.toContain('tasks-flow-dispatcher')
   })
 

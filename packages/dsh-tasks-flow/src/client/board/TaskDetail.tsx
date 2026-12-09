@@ -13,7 +13,7 @@ import { isValidCron } from '../../core/schedule.ts'
 import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskPriority, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
-import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
+import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/subtask.ts'
 import { canOwnChildren, carriesRunPrompt, featureCardOf, taskTypeOf } from '../../core/task-type.ts'
 import { relatedCardsOf } from '../../core/related.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
@@ -715,22 +715,6 @@ function ScheduleSection({ controller, task, pending }: { controller: BoardContr
 }
 
 /**
- * The read-only note under the subtask list. A card with unfinished descendants
- * runs as ONE session — that card's own — which reads the subtasks and hands
- * them off in dependency order, so the note states what the run does instead of
- * promising a session per member. It counts the same members the run hands off
- * (`joinsCascadeRun` leaves a finished subtask alone, and an archived card never
- * runs at all), and stays a sentence: nothing here is a card field.
- */
-function subtaskDispatchNote(task: TaskRecord, tasks: readonly TaskRecord[], maxSubtaskDepth: number): string {
-  const pending = descendantTasks(tasks, task.id, maxSubtaskDepth)
-    .filter(descendant => descendant.archivedAt === undefined && joinsCascadeRun(descendant, task.id))
-  return pending.length > 0
-    ? t('detail.subtasks.runHint', { count: String(pending.length) })
-    : t('detail.subtasks.runHintSettled')
-}
-
-/**
  * One task of the feature's own list: its title, the moment it settled, the
  * run control, the row menu and the card's triage rank.
  *
@@ -993,9 +977,6 @@ function OwnedTasksSection({ controller, task, pending, archived, snapshot }: {
             })}
           </div>
         )}
-      {children.length > 0 && (
-        <p className={css.detailText}>{subtaskDispatchNote(task, tasks, limit)}</p>
-      )}
       {!archived && (canAddChild
         ? (controller.isHostBacked()
           ? (
@@ -1204,8 +1185,6 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
   const transportError = snapshot.transportError
   const timeZone = snapshot.host?.scheduler.timeZone
   const permissionPending = requiresPermissionConfirmation(current, snapshot.host?.sessionDefaultPermission)
-  const subtaskChildren = directSubtasks(snapshot.tasks, current.id)
-  const subtaskDepthLimit = snapshot.host?.maxSubtaskDepth ?? DEFAULT_SUBTASK_DEPTH
   // What the feature cost. Only a feature counts: a task is a leaf and a bug
   // stands alone, so neither has an inside to add up.
   const featureSpend = taskTypeOf(current) === 'feature'
@@ -1621,9 +1600,6 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
               type="button"
               className={css.primaryButton}
               disabled={busy || pending}
-              title={subtaskChildren.length > 0
-                ? subtaskDispatchNote(current, snapshot.tasks, subtaskDepthLimit)
-                : undefined}
               onClick={() => {
                 void controller.rerunTask(current.id).then(() => {
                   if (controller.getSnapshot().transportError === undefined) controller.closeTask()
