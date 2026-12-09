@@ -24,6 +24,8 @@ Run Prompt（`TaskRecord.prompt`）此前对每一种类型都照常提供。建
 
 **账本保留这个字段，schema 不动。** Feature 像别的卡片一样存着 `prompt: ''`：这个字段是记录形状的一部分，把它从形状里拿掉意味着 schema 变更、一次迁移，以及对账本的每一个读取者来说第二种卡片形状。变的是这个字段对某一种类型的**含义**——在 Feature 那里它是空的——而这个含义由规则拥有，不由 schema 拥有。
 
+**规则在每一处行到达的地方重新推导。** 规则之前写下的行（或者经浏览器导入到达的行）仍可能带着一条 prompt，而一行的类型本身也是在加载时推导出来的（`stampTaskTypes` 把根行标成 Feature）。于是账本重新推导这条 prompt，方式与它重新推导类型和继承来的标签一样：`src/core/task-type.ts` 里的 `withoutFeatureRunPrompts` 清空每一张有效类型为 Feature 的卡片的 prompt，`src/host-ledger.ts` 在加载与导入时调用它。只有发生变化的卡片被重写，于是没受影响的卡片保留自己的身份与 `updatedAt`。这件事同样不动 schema——账本加载时本来就会丢掉已废弃的字段而不升版本（`goalRun`、`skipVerification`、`verification`），而卡片类型本就不拥有的字段，也按同样方式丢弃。
+
 ## 备选方案
 
 **把 Feature 记录里的 `prompt` 字段直接去掉。** 否决：记录形状对每一种卡片都是同一个形状，没有 `prompt` 键的 Feature 会是第二种形状，账本、快照投影、agent 工具与浏览器都得认识它。空 prompt 是不引入第二种形状的同一件事，而让它保持为空的那条规则已经就位。
@@ -36,12 +38,15 @@ Run Prompt（`TaskRecord.prompt`）此前对每一种类型都照常提供。建
 
 **只在浏览器里藏掉这个字段，而 Host 照旧接受它。** 否决：浏览器只是调用方之一。模型或 provider 发来的 prompt 仍会被存下，卡片仍会带着一段没人读的指令——同一句谎话，只是低了一层。规则属于 core，浏览器去问它。
 
+**保留规则之前写下的那条已存 prompt，只在运行时不理会它。** 否决：一条没人读的已存 prompt 正是这次要去掉的噪声，而且它会与规则之后建出的每个 Feature 的 prompt 不同——同一个账本里，同一种卡片类型却有三种形状中的两种。规则拥有这个字段的含义，于是账本在每一处行到达的地方重新推导它。
+
 ## 后果
 
 - Feature 在建卡表单、编辑表单、详情页以及 agent 读到的卡片里都没有 Run Prompt 字段。
 - Feature 的运行没有变：它依旧在 dispatcher 预设下派发它里面的任务，一如既往。
 - Task 与 Bug 到处都留着这个字段，locale 键（`new.prompt`、`new.promptPlaceholder`、`detail.prompt`）原样不动——这个字段对带它的那些类型还在。
 - 账本 schema 不动：没有迁移，没有新键，Feature 存着空 prompt。
+- 一行在加载或导入时若带着一条 prompt，而它的卡片类型是 Feature，那么这条 prompt 在加载时被丢掉；类型带 prompt 的行则保留它。于是早于类型系统写下的看板，会失去它的根卡片的 Run Prompt——类型系统早已把那些根卡片变成了 Feature。
 - 根卡片默认是 Feature，于是每一处没有指明类型就建出根卡片的表面，现在都会丢弃那张卡片的 prompt。需要 prompt 的测试必须指明一种带它的类型。
 
 ## 验证
@@ -49,3 +54,4 @@ Run Prompt（`TaskRecord.prompt`）此前对每一种类型都照常提供。建
 - `packages/dsh-tasks-flow/tests/feature-run-prompt.spec.tsx` 钉住操作者的表面与 Host 路径：建卡表单不为 Feature 提供字段，却为 Bug 与子任务提供；Feature 的建卡载荷不带 prompt；Feature 的编辑表单不显示字段也不保存 prompt，而 Bug 的两样都做；Feature 的详情页没有 Run Prompt 区块，Bug 的有；建卡路径丢弃 Feature 的 prompt、保留 Bug 的，修改路径同样如此。
 - `packages/dsh-tasks-flow/tests/agent-tools.spec.ts` 钉住模型的表面：`tasks_flow_get` 对 Feature 不返回 `prompt`，对 Bug 返回 prompt；带 prompt 去修改 Feature 的 `tasks_flow_update` 让卡片依然没有 prompt。
 - `packages/dsh-tasks-flow/tests/controller-use-cases.spec.ts` 直接钉住用例：建卡与修改路径丢弃 Feature 的 prompt，修改路径保留 Bug 的 prompt，而只带 prompt 的 Feature 补丁不算内容补丁。
+- `packages/dsh-tasks-flow/tests/feature-run-prompt.spec.tsx` 也钉住账本路径：导入的根卡片丢掉它已存的 Run Prompt，自称是 Bug 的导入卡片保留它的 Run Prompt，而已存的 Feature Run Prompt 在账本再次加载时被清空。

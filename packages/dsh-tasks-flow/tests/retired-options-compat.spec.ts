@@ -124,7 +124,7 @@ function launchGateway(): { gateway: TypertGateway; methods: string[] } {
 }
 
 describe('a ledger carrying the retired execution options', () => {
-  it('user reloading such a card keeps every other field and loses the retired ones', () => {
+  it('user reloading such a card keeps every other field and loses the retired ones and the run prompt of a feature', () => {
     // Given a v7 document written by a build that still had the options
     const dir = tempRoot()
     writeDocument(dir, legacyDocument())
@@ -139,7 +139,9 @@ describe('a ledger carrying the retired execution options', () => {
       id: 'legacy',
       title: 'Legacy card',
       description: 'written by a build that still had the options',
-      prompt: 'do the work',
+      // The row is a root card, so its kind is a feature, and a feature
+      // carries no run prompt: the stored one is dropped at the load.
+      prompt: '',
       status: 'todo',
       workspaceId: 'workspace-a',
       mode: 'preset-a',

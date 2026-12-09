@@ -217,7 +217,7 @@ describe('card attachment metadata', () => {
     expect(parsed).toBeUndefined()
   })
 
-  it('operator loading an older ledger document migrates it losslessly and leaves old cards without attachments', () => {
+  it('operator loading an older ledger document migrates it and leaves old cards without attachments', () => {
     for (const version of [2, 3, 4, 5, 6]) {
       // Given a ledger document of an older generation
       const root = tempRoot()
@@ -233,7 +233,9 @@ describe('card attachment metadata', () => {
       // Then the card keeps every field it had and carries no attachments
       expect(ledger.state().tasks[0].title).toBe('Legacy card')
       expect(ledger.state().tasks[0].description).toBe('A description')
-      expect(ledger.state().tasks[0].prompt).toBe('do the work')
+      // And the run prompt is gone: a root card is a feature, and a feature
+      // carries no run prompt, so the ledger drops the one it was written with
+      expect(ledger.state().tasks[0].prompt).toBe('')
       expect(ledger.state().tasks[0].attachments).toBeUndefined()
       expect(ledger.state().revision).toBe(3)
       // And the document is written back as the current generation
