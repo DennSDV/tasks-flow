@@ -27,7 +27,13 @@ import { createReadStream, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createZstdDecompress, zstdDecompressSync } from 'node:zlib'
 import { dshHome } from './dsh-home.ts'
-import { spendCallOf } from './host-spend.ts'
+import {
+  isInheritedCutEvent,
+  mergeSpendRoute,
+  spendCallOf,
+  spendRouteOfEvent,
+  type SpendRoute,
+} from './host-spend.ts'
 import { addSpendKinds, emptySpendKinds, type SpendKinds } from './core/feature-spend.ts'
 import type { SpendModelTotals } from './host-spend.ts'
 
@@ -250,6 +256,16 @@ function readLogText(path: string): string | undefined {
 
 /**
  * Read the spend of one session from its log text.
+ *
+ * A session that forked from another one carries the history it inherited
+ * ahead of its own work, and the tagged marker says where that history ends:
+ * everything up to the marker was already counted on the session it forked
+ * from, so this session is charged for its own work only. A plain marker of
+ * the same type is not a cut and changes nothing.
+ *
+ * The route a request declares is remembered as the log is walked, so an
+ * assistant message that names no model of its own is still filed under the
+ * route the session runs on.
  * @param text - the log text.
  * @returns the reading, or undefined when the log carries no usable record.
  */
@@ -263,19 +279,40 @@ export function readSpendFromLog(text: string): SessionSpendReading | undefined 
     : undefined
   let tokens = 0
   let seq = 0
+  let cut = 0
   let kinds = emptySpendKinds()
+  let route: SpendRoute | undefined
   const models: Record<string, SpendModelTotals> = {}
+  const events: { type: string; seq: number | undefined; data: unknown }[] = []
   for (const line of lines) {
     if (line.trim() === '') continue
     const event = parseLine(line)
     if (event === undefined) continue
-    if ((event as { type?: unknown }).type !== 'assistant/message') continue
-    const call = spendCallOf((event as { data?: unknown }).data)
+    const record = event as { type?: unknown; seq?: unknown; data?: unknown }
+    if (typeof record.type !== 'string') continue
+    const eventSeq = typeof record.seq === 'number' && Number.isFinite(record.seq) ? record.seq : undefined
+    events.push({ type: record.type, seq: eventSeq, data: record.data })
+  }
+  // The cut is the last tagged inherited marker in the log.
+  for (const event of events) {
+    if (event.seq === undefined) continue
+    if (!isInheritedCutEvent({ type: event.type, data: event.data })) continue
+    if (event.seq > cut) cut = event.seq
+  }
+  for (const event of events) {
+    if (event.seq !== undefined && event.seq > seq) seq = event.seq
+    if (event.type === 'request/header' || event.type === 'request/context') {
+      const declared = spendRouteOfEvent(event.type, event.data)
+      if (declared !== undefined) route = mergeSpendRoute(declared, route)
+      continue
+    }
+    if (event.type !== 'assistant/message') continue
+    // The inherited history was already counted on the session it came from.
+    if (event.seq !== undefined && event.seq <= cut) continue
+    const call = spendCallOf(event.data, route)
     if (call === undefined) continue
     tokens += call.tokens
     kinds = addSpendKinds(kinds, call.kinds)
-    const eventSeq = (event as { seq?: unknown }).seq
-    if (typeof eventSeq === 'number' && Number.isFinite(eventSeq) && eventSeq > seq) seq = eventSeq
     if (call.model !== undefined) {
       const entry = models[call.model] ?? { tokens: 0, kinds: emptySpendKinds() }
       entry.tokens += call.tokens

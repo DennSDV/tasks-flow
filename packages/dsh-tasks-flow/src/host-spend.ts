@@ -42,8 +42,14 @@ import { dirname, join } from 'node:path'
 import { dshHome } from './dsh-home.ts'
 import { addSpendKinds, emptySpendKinds, type SpendKinds } from './core/feature-spend.ts'
 
-/** Current shape version of the persisted spend ledger. */
-const SPEND_LEDGER_VERSION = 4
+/**
+ * Current shape version of the persisted spend ledger.
+ *
+ * v5 files a call under `provider/model` instead of the bare model name, the
+ * way the sibling cost plugin names a route, so a file written before that
+ * is read again from the sessions' own history instead of being trusted.
+ */
+const SPEND_LEDGER_VERSION = 5
 
 /** How long a fold waits before the day's totals reach the disk. */
 const SPEND_FLUSH_DEBOUNCE_MS = 3_000
@@ -92,6 +98,14 @@ export interface SpendLedgerDocument {
    * that opened the delegating session, and so a restart keeps that fact.
    */
   sessionParents?: Record<string, string>
+  /**
+   * The sessions whose reading was written before the current shape.
+   *
+   * Such a reading names its models the old way, so it is read again from the
+   * session's own history. The reading itself stays until that read settles,
+   * so a session whose log is gone keeps the tokens it really spent.
+   */
+  staleSessions?: string[]
   /** The day whose totals were lost, when the file could not be read. */
   degraded?: { day: string; reason: string }
 }
@@ -241,8 +255,148 @@ export interface SpendCall {
   tokens: number
   /** How those tokens split by input, output and cache. */
   kinds: SpendKinds
-  /** The model the call came from, when the message named one. */
+  /**
+   * The route the call came from, as `provider/model`.
+   *
+   * The key names the provider first, so two providers that serve the same
+   * model name stay apart.
+   */
   model?: string
+}
+
+/**
+ * The route a call came from: who served it and which model it was.
+ */
+export interface SpendRoute {
+  /** The provider that served the call. */
+  provider?: string
+  /** The model that served the call. */
+  model?: string
+}
+
+/**
+ * Read one text field of a record.
+ * @param value - the raw value.
+ * @returns the text, or undefined when the value carries none.
+ */
+function readText(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+/**
+ * The route an assistant message names for itself.
+ *
+ * The message carries the route that produced it, so the model is read from
+ * the message itself rather than guessed from the card's pinned route: a card
+ * may run on a different model than the one it names.
+ * @param data - the payload of one `assistant/message` event.
+ * @returns the route the message names, or undefined when it names none.
+ */
+export function spendRouteOf(data: unknown): SpendRoute | undefined {
+  if (typeof data !== 'object' || data === null) return undefined
+  const message = (data as { message?: unknown }).message
+  if (typeof message !== 'object' || message === null) return undefined
+  const source = (message as { source?: unknown }).source
+  if (typeof source !== 'object' || source === null) return undefined
+  const provider = readText((source as { provider?: unknown }).provider)
+  const model = readText((source as { model?: unknown }).model)
+  if (provider === undefined && model === undefined) return undefined
+  return {
+    ...(provider === undefined ? {} : { provider }),
+    ...(model === undefined ? {} : { model }),
+  }
+}
+
+/**
+ * The route a request names: the header of a request, or its context.
+ *
+ * A request names the route it is about to run on, so it is the fallback for
+ * an assistant message that carries no route of its own.
+ * @param type - the event type.
+ * @param data - the payload of that event.
+ * @returns the route the event names, or undefined when it names none.
+ */
+export function spendRouteOfEvent(type: string, data: unknown): SpendRoute | undefined {
+  if (typeof data !== 'object' || data === null) return undefined
+  if (type === 'request/header') {
+    const config = (data as { header?: { config?: unknown } }).header?.config
+    if (typeof config !== 'object' || config === null) return undefined
+    const provider = readText((config as { provider?: unknown }).provider)
+    const model = readText((config as { model?: unknown }).model)
+    if (provider === undefined && model === undefined) return undefined
+    return {
+      ...(provider === undefined ? {} : { provider }),
+      ...(model === undefined ? {} : { model }),
+    }
+  }
+  if (type === 'request/context') {
+    const provider = readText((data as { provider?: unknown }).provider)
+    const model = readText((data as { model?: unknown }).model)
+    if (provider === undefined && model === undefined) return undefined
+    return {
+      ...(provider === undefined ? {} : { provider }),
+      ...(model === undefined ? {} : { model }),
+    }
+  }
+  return undefined
+}
+
+/**
+ * The route of one call: what the message names, over what the request named.
+ *
+ * A message that names one field of the route does not name the other, so the
+ * missing half is taken from the route the request declared.
+ * @param primary - the route the message names.
+ * @param fallback - the route the last request named.
+ * @returns the route of the call.
+ */
+export function mergeSpendRoute(
+  primary: SpendRoute | undefined,
+  fallback: SpendRoute | undefined,
+): SpendRoute | undefined {
+  if (primary === undefined) return fallback
+  if (fallback === undefined) return primary
+  return {
+    provider: primary.provider ?? fallback.provider,
+    model: primary.model ?? fallback.model,
+  }
+}
+
+/**
+ * The key one call's model is filed under.
+ *
+ * The key names the provider first and the model after it, the way the
+ * sibling cost plugin files its routes: two providers may serve the same
+ * model name, so the provider is part of the model's identity. A call that
+ * names a model but no provider is filed under `unknown`, so every key splits
+ * the same way.
+ * @param route - the route of the call.
+ * @returns the key, or undefined when the call names no model.
+ */
+export function spendModelKey(route: SpendRoute | undefined): string | undefined {
+  if (route === undefined) return undefined
+  const model = route.model
+  if (model === undefined) return undefined
+  const provider = route.provider ?? 'unknown'
+  return `${provider}/${model}`
+}
+
+/**
+ * Whether one event is the tagged inherited marker of a forked session.
+ *
+ * A session that forked from another one carries the history it inherited
+ * ahead of its own work, and the marker says where that history ends. A
+ * plain marker of the same type only says that a seed ended, so it is not a
+ * cut and must not be treated as one.
+ * @param event - the event to judge.
+ * @returns true when the event marks an inherited cut.
+ */
+export function isInheritedCutEvent(event: unknown): boolean {
+  if (typeof event !== 'object' || event === null) return false
+  const record = event as { type?: unknown; data?: unknown }
+  if (record.type !== 'session/end-seed') return false
+  if (typeof record.data !== 'object' || record.data === null) return false
+  return (record.data as { inherited?: unknown }).inherited === true
 }
 
 /**
@@ -252,18 +406,23 @@ export interface SpendCall {
  * it, so the model name is read from the message itself rather than guessed
  * from the card's pinned route: a card may run on a different model than the
  * one it names.
+ *
+ * A message that names no route falls back to the route the last request
+ * declared, so a call is never filed under nothing while the session knows
+ * which route it runs on.
  * @param data - the payload of one `assistant/message` event.
+ * @param fallback - the route the last request of that session declared.
  * @returns the call's tokens and model, or undefined when the payload carries
  * no usage.
  */
-export function spendCallOf(data: unknown): SpendCall | undefined {
+export function spendCallOf(data: unknown, fallback?: SpendRoute): SpendCall | undefined {
   if (typeof data !== 'object' || data === null) return undefined
   const usage = (data as { usage?: unknown }).usage
   if (usage === undefined) return undefined
   const tokens = spendTokensOf(usage)
   if (tokens <= 0) return undefined
   const kinds = spendKindsOf(usage)
-  const model = modelOf(data)
+  const model = spendModelKey(mergeSpendRoute(spendRouteOf(data), fallback))
   return model === undefined ? { tokens, kinds } : { tokens, kinds, model }
 }
 
@@ -288,6 +447,10 @@ export class HostSpendLedger {
   private readonly owned = new Set<string>()
   /** The session each adopted subagent child belongs to. */
   private readonly parents = new Map<string, string>()
+  /** The route each session last declared, so a call that names none is still filed. */
+  private readonly routes = new Map<string, SpendRoute>()
+  /** The inherited cut of each session: everything up to it belongs to the parent. */
+  private readonly cuts = new Map<string, number>()
   /** Pending debounce timer of the next write. */
   private flushTimer: ReturnType<typeof setTimeout> | undefined
   /** Whether the document changed since the last write. */
@@ -352,8 +515,30 @@ export class HostSpendLedger {
   observe(session: SpendSessionLike, event: SpendEventLike): boolean {
     try {
       if (!this.owns(session)) return false
+      if (event.type === 'session/end-seed') {
+        // A tagged marker is the inherited cut of a forked session: every
+        // event up to it belongs to the session it forked from and is already
+        // counted there, so this session is charged for its own work only.
+        const data = event.data as { inherited?: unknown } | undefined
+        if (data?.inherited === true && typeof event.seq === 'number') {
+          const cut = this.cuts.get(session.id) ?? 0
+          if (event.seq > cut) this.cuts.set(session.id, event.seq)
+        }
+        return false
+      }
+      if (event.type === 'request/header' || event.type === 'request/context') {
+        // The route the session runs on: the fallback for a message that
+        // carries no route of its own.
+        const route = spendRouteOfEvent(event.type, event.data)
+        if (route !== undefined) {
+          this.routes.set(session.id, mergeSpendRoute(route, this.routes.get(session.id)) as SpendRoute)
+        }
+        return false
+      }
       if (event.type !== 'assistant/message') return false
-      const call = spendCallOf(event.data)
+      const cut = this.cuts.get(session.id)
+      if (cut !== undefined && event.seq !== undefined && event.seq <= cut) return false
+      const call = spendCallOf(event.data, this.routes.get(session.id))
       if (call === undefined) return false
       const current = this.document.sessionTotals?.[session.id]
       // A reading recovered from the session's own history already covers
@@ -474,6 +659,10 @@ export class HostSpendLedger {
         seq: spend.seq,
       },
     }
+    // The reading is now the current shape, so it is no longer stale.
+    if ((this.document.staleSessions ?? []).includes(sessionId)) {
+      this.document.staleSessions = (this.document.staleSessions ?? []).filter(id => id !== sessionId)
+    }
     this.dirty = true
     this.revisionCounter += 1
     this.scheduleFlush()
@@ -493,6 +682,7 @@ export class HostSpendLedger {
    */
   pendingSessions(extra: readonly string[] = []): string[] {
     const candidates = new Set<string>([...this.document.sessions, ...extra])
+    const stale = new Set(this.document.staleSessions ?? [])
     const pending: string[] = []
     for (const sessionId of candidates) {
       const totals = this.document.sessionTotals?.[sessionId]
@@ -500,7 +690,13 @@ export class HostSpendLedger {
         pending.push(sessionId)
         continue
       }
-      if (totals.seq === undefined || totals.kinds === undefined) pending.push(sessionId)
+      if (totals.seq === undefined || totals.kinds === undefined) {
+        pending.push(sessionId)
+        continue
+      }
+      // A reading written before the current shape names its models the old
+      // way, so it is read again rather than reported as it was.
+      if (stale.has(sessionId)) pending.push(sessionId)
     }
     return pending
   }
@@ -615,13 +811,28 @@ export class HostSpendLedger {
     }
     try {
       const parsed = JSON.parse(raw) as Partial<SpendLedgerDocument>
+      const version = typeof parsed.version === 'number' ? parsed.version : 0
+      const sessionTotals = normalizeSessionTotals(parsed.sessionTotals)
+      // A file written before the current shape names its models the old way
+      // and cannot answer for the current one, so its readings are read again
+      // from the sessions' own history. The readings themselves stay until
+      // that read settles: a session whose log is gone keeps the tokens it
+      // really spent rather than dropping to zero.
+      const stale = version < SPEND_LEDGER_VERSION
+      const sessions = Array.isArray(parsed.sessions)
+        ? parsed.sessions.filter((id): id is string => typeof id === 'string' && id !== '').slice(-SPEND_MAX_SESSIONS)
+        : []
       return {
         version: typeof parsed.version === 'number' ? parsed.version : SPEND_LEDGER_VERSION,
         days: normalizeDays(parsed.days),
-        sessions: Array.isArray(parsed.sessions)
-          ? parsed.sessions.filter((id): id is string => typeof id === 'string' && id !== '').slice(-SPEND_MAX_SESSIONS)
-          : [],
-        sessionTotals: normalizeSessionTotals(parsed.sessionTotals),
+        sessions,
+        sessionTotals,
+        ...(stale
+          ? { staleSessions: [...new Set([...sessions, ...Object.keys(sessionTotals)])] }
+          : {}),
+        // The delegation links do not depend on the shape of a reading, so
+        // they survive: a child's tokens stay the work of the session that
+        // delegated it even while its numbers are read again.
         sessionParents: normalizeSessionParents(parsed.sessionParents),
         ...(typeof parsed.degraded?.day === 'string' && parsed.degraded.day !== ''
           ? { degraded: { day: parsed.degraded.day, reason: typeof parsed.degraded.reason === 'string' ? parsed.degraded.reason : 'the ledger could not be read' } }
@@ -696,25 +907,6 @@ export class HostSpendLedger {
 /** An empty document, for a ledger that does not exist yet. */
 function emptyDocument(): SpendLedgerDocument {
   return { version: SPEND_LEDGER_VERSION, days: {}, sessions: [], sessionTotals: {}, sessionParents: {} }
-}
-
-/**
- * The model one model call came from.
- *
- * The assistant message carries the route that produced it, so the model name
- * is read from the message itself rather than guessed from the card's pinned
- * route: a card may run on a different model than the one it names.
- * @param data - the payload of one `assistant/message` event.
- * @returns the model name, or undefined when the payload carries none.
- */
-function modelOf(data: unknown): string | undefined {
-  if (typeof data !== 'object' || data === null) return undefined
-  const message = (data as { message?: unknown }).message
-  if (typeof message !== 'object' || message === null) return undefined
-  const source = (message as { source?: unknown }).source
-  if (typeof source !== 'object' || source === null) return undefined
-  const model = (source as { model?: unknown }).model
-  return typeof model === 'string' && model !== '' ? model : undefined
 }
 
 /**

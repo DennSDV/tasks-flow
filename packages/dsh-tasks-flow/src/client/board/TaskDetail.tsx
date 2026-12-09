@@ -810,18 +810,23 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
  * spent together, and the models those tokens came from.
  *
  * One total for the whole feature, split by the model that spent it: the
- * feature is the unit the operator asks about, so there is no breakdown per
- * card inside it. Every number is also split by what the tokens were spent
- * on — the input the model read, the output it wrote, and the cache.
+ * feature is the unit the operator asks about. The cards inside the feature
+ * are listed too, so the operator can see what the finished work cost.
+ * Every number is also split by what the tokens were spent on — the input the
+ * model read, the output it wrote, and the cache.
  *
  * Only a feature has an inside to add up, so only a feature shows this; a
  * task and a bug keep the panel they always had.
  */
 function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
+  // A mirror that predates the per-card rows carries none: the rows are then
+  // simply absent, and the total and the models still read.
+  const cards = report.cards ?? []
+  const finished = cards.filter(card => card.status === 'done')
   return (
     <FoldSection
       title={t('detail.spend.title')}
-      summary={t('detail.spend.total', { tokens: String(report.tokens) })}
+      summary={`${t('detail.spend.total', { tokens: String(report.tokens) })} · ${spendKindsShort(report.kinds)}`}
     >
       <p className={css.detailText}><strong>{t('detail.spend.totalLabel')}</strong>: {report.tokens}</p>
       <p className={css.detailMeta}>{spendKindsLine(report.kinds)}</p>
@@ -831,8 +836,11 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
       ) : (
         <ul className={css.referenceList}>
           {report.models.map(entry => (
-            <li key={entry.model} className={css.referenceRow}>
-              {entry.model} · {t('detail.spend.tokens', { tokens: String(entry.tokens) })}
+            <li key={`${entry.provider ?? ''}/${entry.model}`} className={css.referenceRow}>
+              {entry.model}
+              {entry.provider === undefined ? null : <span className={css.detailMeta}> · {entry.provider}</span>}
+              {' · '}
+              {t('detail.spend.tokens', { tokens: String(entry.tokens) })}
               <span className={css.detailMeta}> · {spendKindsLine(entry.kinds)}</span>
             </li>
           ))}
@@ -843,6 +851,24 @@ function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
           {t('detail.spend.unattributed', { tokens: String(report.unattributedTokens) })}
           {' · '}
           {spendKindsLine(report.unattributedKinds)}
+        </p>
+      )}
+      <p className={css.detailText}><strong>{t('detail.spend.cards')}</strong></p>
+      {cards.length === 0 ? (
+        <p className={css.detailMeta}>{t('detail.spend.cardsNone')}</p>
+      ) : (
+        <ul className={css.referenceList}>
+          {cards.map(card => (
+            <li key={card.cardId} className={css.referenceRow} data-status={card.status}>
+              {card.title} · {t('detail.spend.tokens', { tokens: String(card.tokens) })}
+              <span className={css.detailMeta}> · {spendKindsLine(card.kinds)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {finished.length > 0 && (
+        <p className={css.detailMeta}>
+          {t('detail.spend.finishedTotal', { tokens: String(finished.reduce((sum, card) => sum + card.tokens, 0)) })}
         </p>
       )}
     </FoldSection>
@@ -860,6 +886,19 @@ function spendKindsLine(kinds: SpendKinds): string {
     `${t('detail.spend.output')} ${kinds.output}`,
     `${t('detail.spend.cache')} ${kinds.cache}`,
   ].join(' · ')
+}
+
+/**
+ * One line naming how a set of tokens splits by input, output and cache, as
+ * three numbers divided by slashes.
+ *
+ * The fold's header carries the split in its shortest form, so the operator
+ * reads the three numbers without opening the fold.
+ * @param kinds - the split to name.
+ * @returns the three numbers, in the operator's language.
+ */
+function spendKindsShort(kinds: SpendKinds): string {
+  return [kinds.input, kinds.output, kinds.cache].join(' / ')
 }
 
 export function TaskDetail({ controller, task, phase = 'open' }: { controller: BoardController; task: TaskRecord; phase?: OverlayPhase }) {

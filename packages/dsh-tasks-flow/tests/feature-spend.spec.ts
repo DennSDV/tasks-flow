@@ -156,8 +156,8 @@ describe('what one feature cost', () => {
     const feature = card('feature', { type: 'feature' }, ['session-feature'])
     const task = card('task', { type: 'task', parentId: 'feature' }, ['session-task'])
     const spend = new Map<string, SessionSpend>([
-      ['session-feature', sessionSpend(60, 40, { 'deepseek-chat': { tokens: 100, kinds: kinds(60, 40) } })],
-      ['session-task', sessionSpend(150, 100, { 'deepseek-reasoner': { tokens: 250, kinds: kinds(150, 100) } })],
+      ['session-feature', sessionSpend(60, 40, { 'deepseek/deepseek-chat': { tokens: 100, kinds: kinds(60, 40) } })],
+      ['session-task', sessionSpend(150, 100, { 'deepseek/deepseek-reasoner': { tokens: 250, kinds: kinds(150, 100) } })],
     ])
 
     // When the feature is added up
@@ -167,11 +167,33 @@ describe('what one feature cost', () => {
     expect(report?.tokens).toBe(350)
     // And the split names every model with the tokens it spent
     expect(report?.models).toEqual([
-      { model: 'deepseek-reasoner', tokens: 250, kinds: kinds(150, 100) },
-      { model: 'deepseek-chat', tokens: 100, kinds: kinds(60, 40) },
+      { model: 'deepseek-reasoner', provider: 'deepseek', tokens: 250, kinds: kinds(150, 100) },
+      { model: 'deepseek-chat', provider: 'deepseek', tokens: 100, kinds: kinds(60, 40) },
     ])
-    // And there is no per-card breakdown
-    expect(report).not.toHaveProperty('cards')
+    // And every card inside the feature is named with what it spent
+    expect(report?.cards.map(card => [card.cardId, card.tokens])).toEqual([
+      ['task', 250],
+      ['feature', 100],
+    ])
+  })
+
+  it('operator sees the finished work of a feature summed up on its own', () => {
+    // Given a feature with a finished card inside it and one still running
+    const feature = card('feature', { type: 'feature' })
+    const done = card('done', { type: 'task', parentId: 'feature', status: 'done' }, ['session-done'])
+    const running = card('running', { type: 'task', parentId: 'feature', status: 'running' }, ['session-running'])
+    const spend = new Map<string, SessionSpend>([
+      ['session-done', sessionSpend(100, 0, { 'deepseek/deepseek-chat': { tokens: 100, kinds: kinds(100, 0) } })],
+      ['session-running', sessionSpend(50, 0, { 'deepseek/deepseek-chat': { tokens: 50, kinds: kinds(50, 0) } })],
+    ])
+
+    // When the feature is added up
+    const report = aggregateFeatureSpend([feature, done, running], spend, 'feature')
+
+    // Then the finished work reads first and the total counts both
+    expect(report?.cards.map(card => card.cardId)).toEqual(['done', 'running'])
+    expect(report?.cards[0].tokens).toBe(100)
+    expect(report?.tokens).toBe(150)
   })
 
   it('operator sees the tokens split by input, output and cache', () => {
@@ -343,7 +365,7 @@ describe('what one board session spent', () => {
     expect(ledger.sessionSpend().get('board-session')).toEqual({
       tokens: 1_000,
       kinds: kinds(600, 400),
-      models: { 'deepseek-chat': { tokens: 1_000, kinds: kinds(600, 400) } },
+      models: { 'deepseek/deepseek-chat': { tokens: 1_000, kinds: kinds(600, 400) } },
     })
     ledger.dispose()
   })
@@ -360,7 +382,7 @@ describe('what one board session spent', () => {
     expect(ledger.sessionSpend().get('board-session')).toEqual({
       tokens: 1_900,
       kinds: kinds(600, 400, 900),
-      models: { 'deepseek-chat': { tokens: 1_900, kinds: kinds(600, 400, 900) } },
+      models: { 'deepseek/deepseek-chat': { tokens: 1_900, kinds: kinds(600, 400, 900) } },
       seq: 1,
     })
     ledger.dispose()
@@ -380,8 +402,8 @@ describe('what one board session spent', () => {
       tokens: 1_150,
       kinds: kinds(700, 450),
       models: {
-        'deepseek-chat': { tokens: 1_000, kinds: kinds(600, 400) },
-        'deepseek-reasoner': { tokens: 150, kinds: kinds(100, 50) },
+        'deepseek/deepseek-chat': { tokens: 1_000, kinds: kinds(600, 400) },
+        'deepseek/deepseek-reasoner': { tokens: 150, kinds: kinds(100, 50) },
       },
       seq: 2,
     })
@@ -401,7 +423,7 @@ describe('what one board session spent', () => {
     expect(ledger.sessionSpend().get('board-session')).toEqual({
       tokens: 400,
       kinds: kinds(300, 100),
-      models: { 'deepseek-chat': { tokens: 400, kinds: kinds(300, 100) } },
+      models: { 'deepseek/deepseek-chat': { tokens: 400, kinds: kinds(300, 100) } },
     })
     expect(ledger.sessionSpend().get('child-session')).toBeUndefined()
     ledger.dispose()
@@ -422,7 +444,7 @@ describe('what one board session spent', () => {
     expect(second.sessionSpend().get('board-session')).toEqual({
       tokens: 1_000,
       kinds: kinds(600, 400),
-      models: { 'deepseek-chat': { tokens: 1_000, kinds: kinds(600, 400) } },
+      models: { 'deepseek/deepseek-chat': { tokens: 1_000, kinds: kinds(600, 400) } },
     })
     second.dispose()
   })
@@ -449,8 +471,8 @@ describe('what the board recovers from the sessions own history', () => {
       tokens: 1_200,
       kinds: kinds(700, 450, 50),
       models: {
-        'deepseek-chat': { tokens: 1_050, kinds: kinds(600, 400, 50) },
-        'deepseek-reasoner': { tokens: 150, kinds: kinds(100, 50) },
+        'deepseek/deepseek-chat': { tokens: 1_050, kinds: kinds(600, 400, 50) },
+        'deepseek/deepseek-reasoner': { tokens: 150, kinds: kinds(100, 50) },
       },
       seq: 2,
     })
@@ -532,6 +554,147 @@ describe('what the board recovers from the sessions own history', () => {
     // Then the session is pending a fresh reading, so the split is read from
     // the log instead of being reported as zero
     expect(ledger.pendingSessions()).toEqual(['board-session'])
+    ledger.dispose()
+  })
+
+  it('operator sees a reading written before the routes were named read again', () => {
+    // Given a ledger file written before a call was filed under its route
+    const dir = root()
+    writeFileSync(join(dir, 'spend-ledger.json'), JSON.stringify({
+      version: 4,
+      days: {},
+      sessions: ['board-session'],
+      sessionTotals: {
+        'board-session': {
+          tokens: 1_000,
+          kinds: { input: 600, output: 400, cache: 0 },
+          models: { 'deepseek-chat': { tokens: 1_000, kinds: { input: 600, output: 400, cache: 0 } } },
+          seq: 4,
+        },
+      },
+    }))
+
+    // When the ledger reads that file
+    const ledger = new HostSpendLedger({ dir, now: () => NOW })
+
+    // Then the reading is pending a fresh one, and the tokens it really spent
+    // are kept until that read settles
+    expect(ledger.pendingSessions()).toEqual(['board-session'])
+    expect(ledger.sessionSpend().get('board-session')?.tokens).toBe(1_000)
+    ledger.dispose()
+  })
+})
+
+describe('which model a call is filed under', () => {
+  it('operator sees a call that names no model filed under the route the request named', () => {
+    // Given a board session whose request named the route it runs on
+    const ledger = new HostSpendLedger({ dir: root(), now: () => NOW })
+    ledger.adoptSession('board-session')
+    ledger.observe({ id: 'board-session' }, {
+      type: 'request/header',
+      seq: 1,
+      data: { header: { config: { provider: 'minimax-subscription', model: 'MiniMax-M3.1-Flash' } } },
+    })
+
+    // When the session reports a call that names no model of its own
+    ledger.observe({ id: 'board-session' }, {
+      type: 'assistant/message',
+      seq: 2,
+      data: { usage: { inputTokens: 600, outputTokens: 400 } },
+    })
+
+    // Then the call is filed under the route the session runs on
+    expect(ledger.sessionSpend().get('board-session')?.models).toEqual({
+      'minimax-subscription/MiniMax-M3.1-Flash': { tokens: 1_000, kinds: kinds(600, 400) },
+    })
+    ledger.dispose()
+  })
+
+  it('operator sees a call that names no model and no route counted apart', () => {
+    // Given a board session that names no route at all
+    const ledger = new HostSpendLedger({ dir: root(), now: () => NOW })
+    ledger.adoptSession('board-session')
+
+    // When the session reports a call with no model of its own
+    ledger.observe({ id: 'board-session' }, {
+      type: 'assistant/message',
+      seq: 1,
+      data: { usage: { inputTokens: 600, outputTokens: 400 } },
+    })
+
+    // Then the tokens are counted but belong to no model
+    expect(ledger.sessionSpend().get('board-session')?.tokens).toBe(1_000)
+    expect(ledger.sessionSpend().get('board-session')?.models).toEqual({})
+    ledger.dispose()
+  })
+})
+
+describe('the history a forked session inherited', () => {
+  /**
+   * Write a log whose first call belongs to the history the session inherited
+   * and whose later call is its own work.
+   * @param store - the session store root.
+   * @param sessionId - the session the log belongs to.
+   * @param inherited - whether the marker says the history was inherited.
+   */
+  function writeForkedLog(store: string, sessionId: string, inherited: boolean): void {
+    const dir = join(store, 'workspace', sessionId)
+    mkdirSync(dir, { recursive: true })
+    const lines: string[] = [JSON.stringify({ type: 'session', version: 4, id: sessionId, createdAt: NOW })]
+    lines.push(JSON.stringify({
+      type: 'assistant/message',
+      seq: 1,
+      time: NOW,
+      data: {
+        usage: { inputTokens: 500, outputTokens: 500 },
+        message: { source: { kind: 'model', provider: 'deepseek', model: 'deepseek-chat' } },
+      },
+    }))
+    lines.push(JSON.stringify({
+      type: 'session/end-seed',
+      seq: 2,
+      time: NOW + 1,
+      data: inherited ? { inherited: true } : {},
+    }))
+    lines.push(JSON.stringify({
+      type: 'assistant/message',
+      seq: 3,
+      time: NOW + 2,
+      data: {
+        usage: { inputTokens: 100, outputTokens: 100 },
+        message: { source: { kind: 'model', provider: 'deepseek', model: 'deepseek-chat' } },
+      },
+    }))
+    writeFileSync(join(dir, 'session.v4.jsonl'), `${lines.join('\n')}\n`, 'utf8')
+  }
+
+  it('operator sees the history a forked session inherited left to the session it came from', async () => {
+    // Given a session whose log says the history before the marker was inherited
+    const store = root()
+    writeForkedLog(store, 'board-session', true)
+    const ledger = new HostSpendLedger({ dir: root(), now: () => NOW })
+    ledger.adoptSession('board-session')
+
+    // When the board recovers the spend from that log
+    await recoverBoardSpend(ledger, ['board-session'], { root: store })
+
+    // Then only the session's own work is charged to it
+    expect(ledger.sessionSpend().get('board-session')?.tokens).toBe(200)
+    ledger.dispose()
+  })
+
+  it('operator sees a plain end-of-seed marker change nothing', async () => {
+    // Given a session whose log carries a plain marker of the same type
+    const store = root()
+    writeForkedLog(store, 'board-session', false)
+    const ledger = new HostSpendLedger({ dir: root(), now: () => NOW })
+    ledger.adoptSession('board-session')
+
+    // When the board recovers the spend from that log
+    await recoverBoardSpend(ledger, ['board-session'], { root: store })
+
+    // Then the whole log is charged to the session
+    expect(ledger.sessionSpend().get('board-session')?.tokens).toBe(1_200)
     ledger.dispose()
   })
 })
