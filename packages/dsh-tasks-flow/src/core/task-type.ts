@@ -14,6 +14,7 @@
  * parent-link use cases, the board UI and the agent tools all ask it, so no
  * surface can accept a tree the others refuse.
  */
+import { ancestorChain, buildLineageIndex } from './subtask.ts'
 import type { TaskRecord, TaskType } from './tasks.ts'
 
 /**
@@ -26,6 +27,24 @@ import type { TaskRecord, TaskType } from './tasks.ts'
  */
 export function taskTypeOf(task: TaskRecord): TaskType {
   return task.type ?? (task.parentId === undefined ? 'feature' : 'task')
+}
+
+/**
+ * The feature a card belongs to: the nearest card of kind `feature` above it.
+ *
+ * A task hangs under exactly one feature, so this is the card that owns it —
+ * the same card the launch context names and the same card the task window
+ * shows under its title. The card is never its own feature: a feature names
+ * no feature of its own, and a card that hangs under nothing (a standalone
+ * bug, or a task whose parent row is gone) has none.
+ *
+ * @param tasks - every card the board holds.
+ * @param card - the card to place.
+ * @returns the owning feature, or undefined when the card has none.
+ */
+export function featureCardOf(tasks: readonly TaskRecord[], card: TaskRecord): TaskRecord | undefined {
+  const lineage = buildLineageIndex(tasks)
+  return ancestorChain(tasks, card, lineage).find(ancestor => taskTypeOf(ancestor) === 'feature')
 }
 
 /**

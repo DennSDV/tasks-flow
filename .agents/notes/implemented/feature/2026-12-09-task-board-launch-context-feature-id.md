@@ -20,6 +20,8 @@ The board's other relation, the one a card names as linked (`TaskRecord.relatedT
 
 5. **The rest of the section is unchanged.** The card's own id and title, the instruction to read the card's description with `tasks_flow_get` before acting, the delimiter neutralization of card-controlled text, the trigger policy and the rule that a fact the run does not have takes its line with it all stay as they were (see [the card launch context note](2026-12-07-task-board-card-launch-context.md)).
 
+6. **The task window names the feature as well.** The rule that resolves the feature of a card now has one home: `featureCardOf` in `src/core/task-type.ts` answers with the nearest card of kind `feature` above a card, and both the launch context and the detail view ask that helper. The detail view paints the feature as the second line of its heading, right under the card's name, and the name is a link: one press closes the task window and opens the feature's own window. A card that belongs to no feature — a standalone bug — says so on that line instead of leaving it empty, and a feature card, which belongs to no feature of its own, carries no such line at all.
+
 ## Alternatives considered
 
 - **Keep the parent card id and add the feature id as well.** Rejected: the parent of a task card IS its feature card, so the two lines would name one card twice under two different words, and the model would have to guess which of them is the feature.
@@ -45,3 +47,4 @@ The board's other relation, the one a card names as linked (`TaskRecord.relatedT
 - `packages/dsh-tasks-flow/tests/launch-context.spec.ts` pins the collector (the feature of a card, a card without a feature, a card whose feature row is gone, the card's links, a card that names its own feature as a link) and the rendered section (the feature line, the linked list, the dropped line for a missing fact, an older instruction losing its parent and related lines).
 - `packages/dsh-tasks-flow/tests/card-launch-instruction.spec.ts` pins the template: the built-in wording, the substitution of every token, the dropped line, and the degradation of an instruction written against the older wording.
 - `packages/dsh-tasks-flow/tests/extension-launch.spec.ts` carries the updated expectation of the card-pressed prompt.
+- `packages/dsh-tasks-flow/tests/feature-link-view.spec.ts` pins the feature line of the task window (the feature it names, the press that opens the feature's own window, the card that belongs to no feature, and the feature card that names no feature of its own).

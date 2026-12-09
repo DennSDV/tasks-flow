@@ -1218,7 +1218,10 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
   // own, and a card that hangs under nothing (a standalone bug, a task whose
   // parent row is gone) has none — the header then says so instead of
   // naming a card that is not there.
-  const feature = kind === 'feature' ? undefined : featureCardOf(snapshot.tasks, current)
+  const feature = useMemo(
+    () => (kind === 'feature' ? undefined : featureCardOf(snapshot.tasks, current)),
+    [kind, snapshot.tasks, current],
+  )
   /**
    * Open the feature this card belongs to: the task window closes and the
    * feature's own window takes its place. The two steps happen together, so

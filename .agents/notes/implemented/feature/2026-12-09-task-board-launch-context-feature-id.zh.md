@@ -20,6 +20,8 @@ Status: implemented
 
 **这一段的其余部分不变。** 卡片自己的 id 与标题、先用 `tasks_flow_get` 读卡片描述再动手的指令、卡片可控文字的分隔符中和、触发口径，以及「这次运行没有的事实连行一起没有」这条规则都原样不动（见[卡片启动上下文那份决定](2026-12-07-task-board-card-launch-context.md)）。
 
+**任务窗口也点名功能。** 解析卡片所属功能的规则现在只有一个家：`src/core/task-type.ts` 里的 `featureCardOf` 回答卡片上方最近的一张 `feature` 类型卡片，启动上下文与详情页都问这个助手。详情页把功能画成标题的第二行，就在卡片名称正下方，而这个名字是链接：按一下就关闭任务窗口并打开该功能自己的窗口。没有所属功能的卡片（独立的缺陷卡）在这一行直说没有，而不是留一条空行；功能卡自己不属于任何功能，所以它没有这一行。
+
 ## 备选方案
 
 **保留父卡 id，另外再加一行功能卡 id。** 否决：任务的父卡就是它的功能卡，于是两行会用两个不同的词点名同一张卡片，模型还得猜哪一行才是功能。
@@ -45,3 +47,4 @@ Status: implemented
 - `packages/dsh-tasks-flow/tests/launch-context.spec.ts` 钉住收集器（卡片的功能、没有功能的卡片、功能行已消失的卡片、卡片的关联、把自己的功能卡点成关联的卡片）与渲染出的这一段（功能那一行、关联清单、事实缺失时被略去的那一行、按旧措辞写的指令失去父卡与 related 那几行）。
 - `packages/dsh-tasks-flow/tests/card-launch-instruction.spec.ts` 钉住模板本身：自带措辞、每个令牌的替换、缺失事实的那一行，以及按旧措辞写的指令的降级。
 - `packages/dsh-tasks-flow/tests/extension-launch.spec.ts` 带着从卡片按下的 Prompt 的更新后的期望。
+- `packages/dsh-tasks-flow/tests/feature-link-view.spec.ts` 钉住任务窗口的功能行（它点名的功能、按下后打开功能自己的窗口、没有所属功能的卡片，以及不点名任何功能的功能卡）。

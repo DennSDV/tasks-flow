@@ -19,8 +19,8 @@
  */
 import type { TasksFlowLaunchTrigger } from './extension.ts'
 import { escapeProvenanceDelimiter } from './provenance.ts'
-import { ancestorChain, buildLineageIndex, directSubtasks } from './subtask.ts'
-import { taskTypeOf } from './task-type.ts'
+import { buildLineageIndex, directSubtasks } from './subtask.ts'
+import { featureCardOf } from './task-type.ts'
 import type { TaskRecord, TaskStatus } from './tasks.ts'
 
 /** One card linked to the launched card. */
@@ -102,7 +102,7 @@ export function collectCardLaunchContext(tasks: readonly TaskRecord[], cardId: s
   // The feature the card belongs to: the nearest card of kind feature above
   // it. The card is not its own feature — a feature card carries no feature
   // line, because the card line already names it.
-  const feature = ancestorChain(tasks, card, lineage).find(ancestor => taskTypeOf(ancestor) === 'feature')
+  const feature = featureCardOf(tasks, card)
   const linked: LinkedCard[] = []
   for (const child of directSubtasks(tasks, card.id, lineage)) {
     linked.push({ id: child.id, title: child.title, status: child.status })
