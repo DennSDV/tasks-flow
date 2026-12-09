@@ -6,7 +6,7 @@
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LinkSubtaskModal } from '../src/client/board/LinkSubtaskModal.tsx'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { openFormSection } from './form-sections.ts'
@@ -301,32 +301,79 @@ describe('task detail subtask block', () => {
 })
 
 describe('task description hint in the feature list', () => {
-  it('user hovering a task of the list sees its description in the hint', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  /** The question mark that opens the hint of a task row. */
+  function hintTrigger(container: HTMLElement): HTMLButtonElement | null {
+    return container.querySelector<HTMLButtonElement>('[data-dsh-part="subtask-hint"]')
+  }
+
+  it('user pointing at the task row sees no hint bubble', () => {
     // Given a feature whose task carries a Markdown description
     const parent = task('parent')
     const child = task('child', { parentId: 'parent', description: 'Fix the `login` form' })
     const { controller } = fakeController([parent, child])
 
-    // When the user opens the feature and points at the task row
+    // When the user opens the feature and points at the task row itself
     const container = render(<TaskDetail controller={controller} task={parent} />)
     const row = container.querySelector<HTMLElement>('[data-dsh-part="subtask-row"]')!
     act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    act(() => { vi.advanceTimersByTime(500) })
+
+    // Then the row itself opens nothing: only the question mark does
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  })
+
+  it('user resting the pointer on the question mark sees the description in the hint', () => {
+    // Given a feature whose task carries a Markdown description
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent', description: 'Fix the `login` form' })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the feature and rests the pointer on the question mark
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const trigger = hintTrigger(container)!
+    act(() => { trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    act(() => { vi.advanceTimersByTime(500) })
 
     // Then the hint bubble carries the description as plain text
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the login form')
   })
 
-  it('user hovering a task with a long description sees the hint cut with an ellipsis', () => {
+  it('user passing the pointer over the question mark sees no hint bubble', () => {
+    // Given a feature whose task carries a description
+    const parent = task('parent')
+    const child = task('child', { parentId: 'parent', description: 'Fix the login form' })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the feature and passes the pointer over the question mark
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const trigger = hintTrigger(container)!
+    act(() => { trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+
+    // Then the bubble waits: the pointer has not rested on the trigger yet
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+
+    // And when the pointer rests there for half a second
+    act(() => { vi.advanceTimersByTime(500) })
+
+    // Then the bubble opens
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the login form')
+  })
+
+  it('user resting the pointer on the question mark of a long description sees the hint cut with an ellipsis', () => {
     // Given a feature whose task description is far longer than the hint budget
     const long = Array.from({ length: 100 }, (_, i) => `word ${i + 1}`).join(' ')
     const parent = task('parent')
     const child = task('child', { parentId: 'parent', description: long })
     const { controller } = fakeController([parent, child])
 
-    // When the user opens the feature and points at the task row
+    // When the user opens the feature and rests the pointer on the question mark
     const container = render(<TaskDetail controller={controller} task={parent} />)
-    const row = container.querySelector<HTMLElement>('[data-dsh-part="subtask-row"]')!
-    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    const trigger = hintTrigger(container)!
+    act(() => { trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    act(() => { vi.advanceTimersByTime(500) })
 
     // Then the hint previews the description, cuts it with an ellipsis, and hides the tail
     const hint = document.querySelector('[role="tooltip"]')?.textContent ?? ''
@@ -334,35 +381,35 @@ describe('task description hint in the feature list', () => {
     expect(hint).not.toContain(long.slice(300, 400))
   })
 
-  it('user hovering a task without a description sees no hint bubble', () => {
+  it('user reading a task without a description sees no question mark at all', () => {
     // Given a feature whose task carries no description
     const parent = task('parent')
     const child = task('child', { parentId: 'parent' })
     const { controller } = fakeController([parent, child])
 
-    // When the user opens the feature and points at the task row
+    // When the user opens the feature
     const container = render(<TaskDetail controller={controller} task={parent} />)
-    const row = container.querySelector<HTMLElement>('[data-dsh-part="subtask-row"]')!
-    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
 
-    // Then no bubble opens: there is nothing to preview
+    // Then the row carries no trigger: there is nothing to preview
+    expect(hintTrigger(container)).toBeNull()
     expect(document.querySelector('[role="tooltip"]')).toBeNull()
   })
 
-  it('user moving the pointer away from the task row sees the hint close', () => {
+  it('user moving the pointer away from the question mark sees the hint close', () => {
     // Given a feature whose task carries a description
     const parent = task('parent')
     const child = task('child', { parentId: 'parent', description: 'Fix the login form' })
     const { controller } = fakeController([parent, child])
 
-    // When the user opens the feature and points at the task row
+    // When the user opens the feature and rests the pointer on the question mark
     const container = render(<TaskDetail controller={controller} task={parent} />)
-    const row = container.querySelector<HTMLElement>('[data-dsh-part="subtask-row"]')!
-    act(() => { row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    const trigger = hintTrigger(container)!
+    act(() => { trigger.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
+    act(() => { vi.advanceTimersByTime(500) })
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the login form')
 
     // And then moves the pointer away from it
-    act(() => { row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, clientX: 40, clientY: 60 })) })
+    act(() => { trigger.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, clientX: 40, clientY: 60 })) })
 
     // Then the bubble is gone
     expect(document.querySelector('[role="tooltip"]')).toBeNull()
@@ -374,10 +421,10 @@ describe('task description hint in the feature list', () => {
     const child = task('child', { parentId: 'parent', description: 'Fix the login form' })
     const { controller } = fakeController([parent, child])
 
-    // When the user opens the feature and focuses the task title
+    // When the user opens the feature and focuses the question mark
     const container = render(<TaskDetail controller={controller} task={parent} />)
-    const title = container.querySelector<HTMLButtonElement>('[data-dsh-part="subtask-row"] button')!
-    act(() => { title.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
+    const trigger = hintTrigger(container)!
+    act(() => { trigger.dispatchEvent(new FocusEvent('focusin', { bubbles: true })) })
 
     // Then the hint opens for the keyboard reader too
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe('Fix the login form')

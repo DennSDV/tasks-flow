@@ -3473,6 +3473,50 @@ button.priorityValue:hover:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
+/* The title of a task in the feature's own list and the hint trigger that
+   stands right after it. The trigger is a control of its own: the bubble it
+   opens must not cover the row's own buttons, and the pointer has to rest on
+   the trigger for the bubble to appear at all. */
+.subtaskTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The title takes the room its text needs and no more, so the trigger follows
+   the text instead of drifting to the far end of the row. */
+.subtaskRow span.subtaskTitle .subtaskTitleButton {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* The question mark in a circle: the trigger of the description bubble. */
+.subtaskRow .hintTrigger {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.subtaskRow .hintTrigger:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
 /* The triage rank of a card in the feature's own list: a dot in the rank's
    own color, and the number next to it takes the rank's ink. The colors come
    from the priority palette, so the list and the detail caption of one card

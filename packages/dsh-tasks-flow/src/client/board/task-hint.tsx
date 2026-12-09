@@ -6,14 +6,25 @@
  * title-only hint stays invisible there — the tag manager's own rule rides on
  * a CSS bubble for the same reason. The bubble is portalled to the document
  * body, because the detail panel scrolls and clips its own content.
+ *
+ * The bubble opens from its own trigger element and only after the pointer
+ * has rested on it, so it never covers the row it belongs to.
  */
 import type { JSX } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { markdownToPlainText } from './task-markdown.tsx'
 import css from '../board.module.css'
 
 /** The longest description the hint shows. */
 export const DESCRIPTION_HINT_MAX_CHARS = 300
+
+/**
+ * How long the pointer must rest on the hint's trigger before the bubble
+ * opens. A hint that appears under a passing pointer is noise: the delay
+ * tells a resting pointer from a moving one.
+ */
+export const HINT_OPEN_DELAY_MS = 500
 
 /**
  * The description for the hint: plain text, so Markdown markup never reaches
@@ -89,4 +100,69 @@ export function TaskHint({ hint }: { hint: TaskHintState | undefined }): JSX.Ele
     </div>,
     document.body,
   )
+}
+
+/** The hint's trigger: what opens the bubble and how it opens. */
+export interface TaskHintTrigger {
+  /** The hint's state; hand it to `<TaskHint>`. */
+  hint: TaskHintState | undefined
+  /** The pointer reached the trigger: the bubble opens after the delay. */
+  hover: (node: Element | null) => void
+  /** The keyboard reached the trigger: the bubble opens at once. */
+  focus: (node: Element | null) => void
+  /** The pointer or the focus left the trigger: the bubble closes. */
+  leave: () => void
+}
+
+/**
+ * The hint of one task, driven by its own trigger element.
+ *
+ * The trigger is a small control of its own, not the row around it: a bubble
+ * that opens under the whole row would swallow the pointer on the row's own
+ * buttons (the run control, the menu). The pointer has to rest on the trigger
+ * for half a second before the bubble opens, so a passing pointer leaves
+ * nothing behind; the keyboard opens it at once, because a focus is already a
+ * deliberate act.
+ * @param text - the description the bubble shows; empty means no bubble at all.
+ * @param delayMs - how long the pointer must rest before the bubble opens.
+ * @returns the hint's state and the handlers the trigger calls.
+ */
+export function useTaskHint(text: string, delayMs: number = HINT_OPEN_DELAY_MS): TaskHintTrigger {
+  const [hint, setHint] = useState<TaskHintState | undefined>(undefined)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
+  /** Drop the pending opening, if any. */
+  const cancel = useCallback((): void => {
+    if (timer.current === undefined) return
+    clearTimeout(timer.current)
+    timer.current = undefined
+  }, [])
+
+  /** Close the bubble and drop the pending opening. */
+  const leave = useCallback((): void => {
+    cancel()
+    setHint(undefined)
+  }, [cancel])
+
+  /** Open the bubble on the trigger right away. */
+  const focus = useCallback((node: Element | null): void => {
+    if (text === '' || node === null) return
+    cancel()
+    setHint({ anchor: taskAnchorOf(node), text })
+  }, [cancel, text])
+
+  /** Open the bubble once the pointer has rested on the trigger. */
+  const hover = useCallback((node: Element | null): void => {
+    if (text === '' || node === null) return
+    cancel()
+    timer.current = setTimeout(() => {
+      timer.current = undefined
+      setHint({ anchor: taskAnchorOf(node), text })
+    }, delayMs)
+  }, [cancel, delayMs, text])
+
+  // A pending opening must not survive the trigger's own unmount.
+  useEffect(() => cancel, [cancel])
+
+  return { hint, hover, focus, leave }
 }

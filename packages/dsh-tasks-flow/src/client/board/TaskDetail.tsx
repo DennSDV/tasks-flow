@@ -42,7 +42,7 @@ import { formatHostTimestamp, formatTime } from './TaskCard.tsx'
 import { STATUS_KEY } from './status-key.ts'
 import { PRIORITY_KEY } from './priority-key.ts'
 import { groupSubtasks, isSubtaskGroupFolded, readSubtaskGroupFolds, subtaskCompletionTime, subtaskGroupFoldKey, writeSubtaskGroupFolds, type SubtaskGroupFolds } from './subtask-groups.ts'
-import { TaskHint, descriptionHintText, taskAnchorOf, type TaskHintState } from './task-hint.tsx'
+import { TaskHint, descriptionHintText, useTaskHint } from './task-hint.tsx'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
 import { EXECUTION_RESULT_KEY, ExecutionLog } from './ExecutionLog.tsx'
 
@@ -733,10 +733,15 @@ function subtaskDispatchNote(task: TaskRecord, tasks: readonly TaskRecord[], max
  * One task of the feature's own list: its title, the moment it settled, the
  * run control, the row menu and the card's triage rank.
  *
- * The row previews the task's description in a hover bubble. The list shows
- * titles only, so the description has no other home here: the feature's
- * window is where the operator reads what a task is about, and the bubble
- * carries that text without adding a column to the list.
+ * The row previews the task's description in a hover bubble, and the trigger
+ * of that bubble is the question mark right after the title. The trigger is a
+ * control of its own on purpose: a bubble that opened under the whole row
+ * would cover the row's own buttons (the run control, the menu) while the
+ * pointer travels across them, and it would appear on every pass of the
+ * pointer. The list shows titles only, so the description has no other home
+ * here: the feature's window is where the operator reads what a task is
+ * about, and the bubble carries that text without adding a column to the
+ * list.
  *
  * The row also wears the card's triage rank: the number takes the rank's
  * ink and a dot in the rank's color stands next to it, so the operator reads
@@ -759,25 +764,11 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
   /** Host IANA zone, for the settled time. */
   timeZone?: string
 }) {
-  // The hover bubble: the task's description, opened while the pointer is on
-  // the row.
-  const [hint, setHint] = useState<TaskHintState | undefined>(undefined)
-  const rowRef = useRef<HTMLLIElement | null>(null)
+  // The bubble with the task's description. It opens from the question mark
+  // next to the title, and only while the pointer rests there.
   const hintText = useMemo(() => descriptionHintText(child.description), [child.description])
-
-  /**
-   * The pointer entered the row: the bubble opens under it. A task without a
-   * description has nothing to preview, so it shows nothing at all.
-   */
-  const openHint = (): void => {
-    if (hintText === '') return
-    const node = rowRef.current
-    if (node === null) return
-    setHint({ anchor: taskAnchorOf(node), text: hintText })
-  }
-
-  /** The pointer left the row, or the row lost the focus: the bubble closes. */
-  const closeHint = (): void => { setHint(undefined) }
+  const hint = useTaskHint(hintText)
+  const triggerRef = useRef<HTMLButtonElement | null>(null)
 
   /**
    * The ranks this row offers: the five names, most urgent first, and the way
@@ -804,23 +795,40 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
 
   return (
     <li
-      ref={rowRef}
       className={css.subtaskRow}
       data-dsh-part="subtask-row"
       data-priority={child.priority}
-      onMouseEnter={openHint}
-      onMouseLeave={closeHint}
     >
-      <TaskHint hint={hint} />
-      <button
-        type="button"
-        className={css.linkButton}
-        onFocus={openHint}
-        onBlur={closeHint}
-        onClick={() => { controller.openTask(child.id) }}
-      >
-        <CardNumber task={child} />{child.title}
-      </button>
+      <TaskHint hint={hint.hint} />
+      {/* The title and the hint's trigger stand together: the trigger follows
+          the text it belongs to, so the reader sees which task the bubble
+          describes. */}
+      <span className={css.subtaskTitle}>
+        <button
+          type="button"
+          className={`${css.linkButton} ${css.subtaskTitleButton}`}
+          onClick={() => { controller.openTask(child.id) }}
+        >
+          <CardNumber task={child} />{child.title}
+        </button>
+        {/* A task without a description has nothing to preview, so it carries
+            no trigger at all. */}
+        {hintText !== '' && (
+          <button
+            ref={triggerRef}
+            type="button"
+            className={css.hintTrigger}
+            aria-label={t('detail.description')}
+            data-dsh-part="subtask-hint"
+            onMouseEnter={() => { hint.hover(triggerRef.current) }}
+            onMouseLeave={hint.leave}
+            onFocus={() => { hint.focus(triggerRef.current) }}
+            onBlur={hint.leave}
+          >
+            ?
+          </button>
+        )}
+      </span>
       {/* The rank of the card: a dot in the rank's own color, and the picker
           that writes the next rank. An archived card shows its rank but
           offers no choice: the ledger refuses the write. */}
