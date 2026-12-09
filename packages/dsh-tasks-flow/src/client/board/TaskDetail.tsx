@@ -172,9 +172,9 @@ function ActionMenu({ label, items, disabled, icon, trigger, triggerClassName, t
 }
 
 /**
- * The one-line echo of the closed defaults block: the targets the card pins.
- * A card that pins nothing says so in one line instead of listing blanks.
- * @param task - the card whose pins are echoed.
+ * The one-line echo of the closed defaults block: the targets a feature pins.
+ * A feature that pins nothing says so in one line instead of listing blanks.
+ * @param task - the feature whose pins are echoed.
  * @param options - the execution-target rosters the pickers draw from.
  * @returns the summary line the closed fold row carries.
  */
@@ -1598,23 +1598,26 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                   gap it trails and the gap before the history fold, while the
                   blocks around the group keep the panel's 16px rhythm. */}
               <div className={css.detailFolds}>
-                {/* The card's settings — the launch target, the run mode, the
-                    schedule, the card's own status — say how the work is to be
-                    run, not what it says. They therefore read as one closed
-                    region named after what they are: the defaults the tasks
-                    inside the card start from. The region is closed when the
+                {/* A feature is a container: it is not run on its own, it only
+                    runs the tasks inside it. Its settings — the launch target,
+                    the run mode, the schedule — are therefore the defaults
+                    those tasks start from, and they read as one closed region
+                    named after what they are. The region is closed when the
                     card opens, so the reader meets the card's own text first
                     and opens the defaults only when they mean to change them.
-                    The run history keeps its own fold below it: it is what ran,
-                    not a setting. */}
+                    A task and a bug are run on their own: the same fields are
+                    their own current settings, not defaults, so they stay
+                    open and in the column, as they always were.
+                    The run history keeps its own fold below the group: it is
+                    what ran, not a setting. */}
                 {archived ? (
                   /* An archived card has no settings to change — only the
                       provider's own execution-target block and the history —
-                      so the defaults region is not there at all. */
+                      so the settings are not there at all. */
                   <div className={css.detailSeat}>
                     {seats.detailSection({ task: current, dispatch })}
                   </div>
-                ) : (
+                ) : kind === 'feature' ? (
                   <FoldSection
                     title={t('detail.defaultsForTasks')}
                     summary={defaultsSummary(current, snapshot.executionOptions)}
@@ -1627,31 +1630,39 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                     />
 
                     {/* The providers' own task-detail sections are the same
-                        decision the pickers above them make — where and how this
-                        card runs — so they belong to the same defaults region
-                        instead of trailing the card's content. The wrapper is
-                        the rhythm: a seat is a section, not a fold row, so it
-                        keeps the panel's 16px section pitch inside the region. */}
+                        decision the pickers above them make — where and how the
+                        tasks inside this card run — so they belong to the same
+                        defaults region instead of trailing the card's content.
+                        The wrapper is the rhythm: a seat is a section, not a
+                        fold row, so it keeps the panel's 16px section pitch
+                        inside the region. */}
                     <div className={css.detailSeat}>
                       {seats.detailSection({ task: current, dispatch })}
                     </div>
 
                     <ScheduleSection controller={controller} task={current} pending={pending} />
-
-                    <section className={css.detailSection}>
-                      <h4>{t('board.status')}</h4>
-                      <ActionMenu
-                        label={t('detail.moveTo')}
-                        disabled={pending}
-                        items={MANUAL_STATUSES.map(status => ({
-                          key: status,
-                          label: t(`status.move.${status}` as TasksFlowKey),
-                          disabled: !canMoveTask(current, status),
-                          onSelect: () => { controller.moveTask(current.id, status) },
-                        }))}
-                      />
-                    </section>
                   </FoldSection>
+                ) : (
+                  <>
+                    <ExecutionSettingsSection
+                      controller={controller}
+                      task={current}
+                      pending={pending}
+                      executionOptions={snapshot.executionOptions}
+                    />
+
+                    {/* The providers' own task-detail sections answer the same
+                        question the pickers above them answer — where and how
+                        this card runs — so they read right after them instead
+                        of trailing the card's content. The wrapper is the
+                        rhythm: a seat is a section, not a fold row, so it keeps
+                        the panel's 16px section pitch. */}
+                    <div className={css.detailSeat}>
+                      {seats.detailSection({ task: current, dispatch })}
+                    </div>
+
+                    <ScheduleSection controller={controller} task={current} pending={pending} />
+                  </>
                 )}
 
                 <FoldSection title={t('detail.execution')} summary={historySummary}>
@@ -1666,6 +1677,26 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                   )}
                 </FoldSection>
               </div>
+
+              {/* The card's status is the card's own state, not a setting of
+                  the work inside it: the status of a feature is set right
+                  here. It therefore stays outside every folded region, where
+                  it is on the surface as soon as the card opens. */}
+              {!archived && (
+                <section className={css.detailSection}>
+                  <h4>{t('board.status')}</h4>
+                  <ActionMenu
+                    label={t('detail.moveTo')}
+                    disabled={pending}
+                    items={MANUAL_STATUSES.map(status => ({
+                      key: status,
+                      label: t(`status.move.${status}` as TasksFlowKey),
+                      disabled: !canMoveTask(current, status),
+                      onSelect: () => { controller.moveTask(current.id, status) },
+                    }))}
+                  />
+                </section>
+              )}
             </div>
           </div>
         </div>

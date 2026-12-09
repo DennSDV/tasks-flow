@@ -25,9 +25,10 @@ export function openFormSection(container: HTMLElement, title: string): HTMLButt
 }
 
 /**
- * Expand the card's defaults region in the detail panel: the launch target,
- * the run mode, the schedule and the card's status all live inside it, and
- * the region is closed when the card opens.
+ * Expand the feature's defaults region in the detail panel: the launch target,
+ * the run mode and the schedule live inside it, and the region is closed when
+ * the card opens. Only a feature has that region — the settings of a task and
+ * of a bug are their own current settings and lie on the surface.
  * @param container - The rendered detail panel.
  * @returns The region's header button.
  */

@@ -41,6 +41,28 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
   }
 }
 
+/**
+ * One feature card: the kind that is not run on its own, so its settings are
+ * the defaults the tasks inside it start from.
+ */
+function featureCard(overrides: Partial<TaskRecord> = {}): TaskRecord {
+  return {
+    ...createTask({ title: 'Panel feature', description: 'body', prompt: '', type: 'feature' }, 0, 'card-1'),
+    ...overrides,
+  }
+}
+
+/**
+ * One task card: the leaf that hangs under a feature and runs on its own, so
+ * the same fields are its own current settings.
+ */
+function taskCard(overrides: Partial<TaskRecord> = {}): TaskRecord {
+  return {
+    ...createTask({ title: 'Panel task', description: 'body', prompt: 'do the thing', type: 'task', parentId: 'feature-1' }, 0, 'card-1'),
+    ...overrides,
+  }
+}
+
 /** One settled execution record. */
 function run(id: string, startedAt: number): ExecutionRecord {
   return { id, sessionId: `session-${id}`, startedAt, endedAt: startedAt + 1000, result: 'succeeded', error: undefined }
@@ -107,6 +129,21 @@ function buttonOf(container: ParentNode, label: string): HTMLButtonElement {
   return found
 }
 
+/** The execution column of the panel. */
+function rightColumn(container: HTMLElement): HTMLElement {
+  const column = container.querySelector('[data-detail-column="execution"]')
+  if (column === null) throw new Error('no execution column')
+  return column as HTMLElement
+}
+
+/** The fold header whose title is one label. */
+function foldHeader(container: HTMLElement, title: string): HTMLButtonElement {
+  const header = [...container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')]
+    .find(button => (button.textContent ?? '').startsWith(title))
+  if (header === undefined) throw new Error('no folded region titled ' + title)
+  return header
+}
+
 /** Dispatch one keydown the way the browser reports it: from the focused node up. */
 function pressKey(node: EventTarget, key: string): void {
   act(() => {
@@ -126,18 +163,46 @@ describe('detail panel hierarchy', () => {
     expect([...columns].map(column => column.getAttribute('data-detail-column'))).toEqual(['content', 'execution'])
     expect(columns[0]!.textContent).toContain('do the thing')
     expect(columns[1]!.textContent).toContain('执行记录')
-    expect(columns[1]!.textContent).toContain('任务默认值')
-    expect(columns[0]!.textContent).not.toContain('任务默认值')
 
-    // And the settings of the card are not on the surface yet: they wait in
-    // the closed defaults region
-    expect(columns[1]!.textContent).not.toContain('执行设置')
-
-    // When the reader opens the defaults region
-    openDefaultsForTasks(container)
-
-    // Then the settings are there, in the execution track
+    // And the settings of a card that runs on its own are its own current
+    // settings, so they are on the surface right away: no defaults region
+    // folds them away, and they stay out of the reading track
     expect(columns[1]!.textContent).toContain('执行设置')
+    expect(columns[1]!.textContent).not.toContain('任务默认值')
+    expect(columns[0]!.textContent).not.toContain('执行设置')
+  })
+
+  it('user opening a task under a feature finds its own settings on the surface', () => {
+    // Given a task, the leaf that runs on its own
+    const { container } = renderDetail(taskCard())
+
+    // When the panel renders
+    const right = rightColumn(container)
+
+    // Then the settings are the card's own current settings, so they are on the
+    // surface and no defaults region folds them away
+    expect(right.textContent).toContain(t('detail.executionSettings'))
+    expect(right.textContent).not.toContain(t('detail.defaultsForTasks'))
+  })
+
+  it('user opening a card sets its status without opening any region', () => {
+    // Given a bug, the kind that runs on its own, and a feature, whose settings
+    // wait in the closed defaults region
+    const { container: bug } = renderDetail(card())
+    const { container: feature } = renderDetail(featureCard())
+
+    // When both panels render
+    const statusBlock = (container: HTMLElement): string => {
+      const section = [...container.querySelectorAll('section')]
+        .find(node => node.querySelector('h4')?.textContent === t('board.status'))
+      return section?.textContent ?? ''
+    }
+
+    // Then the status block is on the surface in both: it is the card's own
+    // state, so it waits in no folded region — and the status of a feature is
+    // set right here
+    expect(statusBlock(bug)).toContain(t('detail.moveTo'))
+    expect(statusBlock(feature)).toContain(t('detail.moveTo'))
   })
 
   it('user scanning a long history sees the five latest runs until they ask for all of them', () => {
@@ -191,8 +256,7 @@ describe('status moves behind one menu', () => {
     const task = card()
     const { container, controller: board } = renderDetail(task)
 
-    // When the panel renders and the reader opens the defaults region
-    openDefaultsForTasks(container)
+    // When the panel renders: the status block waits in no folded region
     const trigger = buttonOf(container, '移动到…')
 
     // Then the seven moves are no longer seven buttons on the panel
@@ -218,7 +282,6 @@ describe('status moves behind one menu', () => {
   it('user pressing Escape closes the menu without closing the whole detail panel', () => {
     // Given an open move menu
     const { container, controller: board } = renderDetail(card())
-    openDefaultsForTasks(container)
     const trigger = buttonOf(container, '移动到…')
     act(() => { trigger.click() })
     const item = container.querySelector('[role="menuitem"]') as HTMLButtonElement
@@ -236,7 +299,6 @@ describe('status moves behind one menu', () => {
   it('user pressing anywhere outside the menu closes it', () => {
     // Given an open move menu
     const { container } = renderDetail(card())
-    openDefaultsForTasks(container)
     const trigger = buttonOf(container, '移动到…')
     act(() => { trigger.click() })
     expect(container.querySelectorAll('[role="menu"]')).toHaveLength(1)
@@ -318,21 +380,6 @@ describe('detail footer actions', () => {
 })
 
 describe('folded execution column', () => {
-  /** The execution column of the panel. */
-  function rightColumn(container: HTMLElement): HTMLElement {
-    const column = container.querySelector('[data-detail-column="execution"]')
-    if (column === null) throw new Error('no execution column')
-    return column as HTMLElement
-  }
-
-  /** The fold header whose title is one label. */
-  function foldHeader(container: HTMLElement, title: string): HTMLButtonElement {
-    const header = [...container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')]
-      .find(button => (button.textContent ?? '').startsWith(title))
-    if (header === undefined) throw new Error('no folded region titled ' + title)
-    return header
-  }
-
   it('user opening a card sees no long explanation paragraph in the execution column', () => {
     // Given a card with the advanced switch already on
     const { container } = renderDetail(card({ reuseSession: true }))
@@ -340,19 +387,15 @@ describe('folded execution column', () => {
     // When the panel renders in its default state
     const right = rightColumn(container)
 
-    // Then the card's settings are not on the surface at all: they wait in the
-    // closed defaults region, so no long explanation reaches the reader either
-    expect(right.querySelectorAll('select').length).toBe(0)
+    // Then the settings of a card that runs on its own are on the surface, and
+    // no long explanation reaches the reader with them
+    expect(right.querySelectorAll('select').length).toBeGreaterThanOrEqual(4)
     expect(right.textContent).not.toContain(t('exec.hint'))
     expect(right.textContent).not.toContain(t('exec.reuseSessionHint'))
     expect(right.textContent).not.toContain(t('new.reportResultsHint'))
 
-    // When the reader opens the defaults region
-    openDefaultsForTasks(container)
-
-    // Then the execution targets are there, the run-mode switches stay folded,
-    // and none of the long explanations is on the surface
-    expect(right.querySelectorAll('select').length).toBeGreaterThanOrEqual(4)
+    // And the run-mode switches stay folded, so none of the long explanations
+    // is on the surface
     // The switches on the surface are the report request (it says what the run
     // is asked to write down, so it rides with the launch parameters) and the
     // two workflow gates (they say which stage the card waits for after the
@@ -367,9 +410,9 @@ describe('folded execution column', () => {
     expect(right.textContent).not.toContain(t('new.reportResultsHint'))
   })
 
-  it('user opening a card finds the defaults region closed, with the targets it pins', () => {
-    // Given a card that pins a workspace and a model
-    const { container } = renderDetail(card({ workspaceId: 'ws-1', model: 'acme/reasoner' }))
+  it('user opening a feature finds the defaults region closed, with the targets it pins', () => {
+    // Given a feature that pins a workspace and a model
+    const { container } = renderDetail(featureCard({ workspaceId: 'ws-1', model: 'acme/reasoner' }))
 
     // When the panel renders
     const header = foldHeader(container, t('detail.defaultsForTasks'))
@@ -389,8 +432,7 @@ describe('folded execution column', () => {
     // Given: the advanced switch on, on a card whose switches read in one line
     const { container } = renderDetail(card({ reuseSession: true }))
 
-    // When the reader opens the defaults region and reads the closed run-mode row
-    openDefaultsForTasks(container)
+    // When the reader reads the closed run-mode row
     const header = foldHeader(container, t('detail.settings.run'))
     const summary = header.textContent ?? ''
 
@@ -410,8 +452,7 @@ describe('folded execution column', () => {
     // Given a card with nothing switched on
     const { container, controller: board } = renderDetail(card())
 
-    // When the reader opens the defaults region and then the advanced region
-    openDefaultsForTasks(container)
+    // When the reader opens the run-mode region
     const header = openFormSection(container, t('detail.settings.run'))
 
     // Then the switch and its one-line explanation are there, and the
@@ -447,8 +488,7 @@ describe('folded execution column', () => {
       },
     }))
 
-    // When the reader opens the defaults region and reads the closed schedule row
-    openDefaultsForTasks(container)
+    // When the reader reads the closed schedule row
     const summary = foldHeader(container, t('detail.schedule')).textContent ?? ''
 
     // Then the row says it is armed and when it fires next, and the rule that
@@ -465,13 +505,12 @@ describe('folded execution column', () => {
 
     // And a card without a rule says so in one line
     const { container: idle } = renderDetail(card())
-    openDefaultsForTasks(idle)
     expect(foldHeader(idle, t('detail.schedule')).textContent).toContain(t('detail.schedule.summary.off'))
   })
 
   it('user reading the closed folds sees one group with one tooltip each', () => {
-    // Given a card whose execution column renders its folds closed
-    const { container } = renderDetail(card())
+    // Given a feature whose execution column renders its folds closed
+    const { container } = renderDetail(featureCard())
     const defaults = foldHeader(container, t('detail.defaultsForTasks'))
     const history = foldHeader(container, t('detail.execution'))
 
@@ -501,8 +540,7 @@ describe('folded execution column', () => {
       schedule: { enabled: true, mode: 'cron', cron: '0 9 * * *', nextRunAt: Date.now() + 60_000, lastTriggeredAt: undefined, runCount: 1, maxRuns: 2 },
     }))
 
-    // When the reader opens the defaults region and then the schedule region
-    openDefaultsForTasks(container)
+    // When the reader opens the schedule region
     openFormSection(container, t('detail.schedule'))
 
     // Then the cron field, the plan kind, the cap, the zone and the cancel
@@ -519,7 +557,6 @@ describe('folded execution column', () => {
   it('user collapsing a fold from inside its body gets the focus back on the region row', () => {
     // Given an open advanced region with one of its switches focused
     const { container } = renderDetail(card())
-    openDefaultsForTasks(container)
     const header = openFormSection(container, t('detail.settings.run'))
     const body = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
     const box = body.querySelector('input[type="checkbox"]') as HTMLInputElement

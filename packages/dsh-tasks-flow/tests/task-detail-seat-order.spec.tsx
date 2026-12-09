@@ -207,6 +207,8 @@ describe('provider seat in the detail panel', () => {
       // of an opened card carries the region's own row and the history fold.
       t('detail.defaultsForTasks'),
       t('detail.execution'),
+      // The status is the card's own state, so it waits in no folded region.
+      t('board.status'),
     ])
 
     // And an empty seat contributes no readable node at all
