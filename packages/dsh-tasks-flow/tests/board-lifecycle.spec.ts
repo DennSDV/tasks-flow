@@ -138,8 +138,8 @@ describe('the life of a card', () => {
     // When the host interrupts the turn
     await instance.answer(card.id, 'aborted')
 
-    // Then the card is failed and the execution names the reason
-    expect(instance.status(card.id)).toBe('failed')
+    // Then the card stays in the running column and the execution names the reason
+    expect(instance.status(card.id)).toBe('running')
     expect(instance.card(card.id)?.executions.at(-1)?.error).toContain('aborted')
   })
 

@@ -79,7 +79,7 @@ describe('the kind filter of the picker', () => {
     const statuses = LINK_CANDIDATE_STATUSES
 
     // Then every column of the board is there
-    expect(statuses).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'])
+    expect(statuses).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done'])
   })
 })
 

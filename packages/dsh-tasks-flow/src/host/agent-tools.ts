@@ -334,7 +334,7 @@ function liftHandle(handle: Record<string, unknown>): Record<string, unknown> {
 
 /** Board summary attached to tasks_flow_list. */
 function boardView(snapshot: TasksFlowSnapshot, maxSubtaskDepth: number): Record<string, unknown> {
-  const counts = { backlog: 0, todo: 0, running: 0, test: 0, review: 0, done: 0, failed: 0, archived: 0 }
+  const counts = { backlog: 0, todo: 0, running: 0, test: 0, review: 0, done: 0, archived: 0 }
   for (const task of snapshot.tasks) {
     if (task.archivedAt !== undefined) counts.archived += 1
     else counts[task.status] += 1
@@ -486,9 +486,10 @@ function buildManageTool(host: TasksFlowToolHost): ToolDefinition {
     description: [
       TASKS_FLOW_BOARD_SCOPE,
       'Move, archive, restore, delete, or settle one task board card.',
-      'move-backlog, move-todo, move-running, move-test, move-review, move-done and move-failed are the manual column moves and cover every column; a card the runner is executing (one with an open execution) cannot be moved.',
-      'A manual move writes the card column only and never fabricates an execution record, so the card reports a declaration rather than evidence of a run: done/failed declare work finished (or failed) outside a Host-run execution — human work, an external system, a decision made elsewhere — and running says the work is under way without a tracked session. Use tasks_flow_run when the work should actually run in a session here.',
-      'record-external-outcome is the record-backed version of move-done and move-failed: use it when YOU, or another agent outside this Host, actually finished or failed the card with your own model, so the terminal column and the run history both derive from one execution record. It takes result (succeeded or failed) and initiatedBy (who completed it, for example your own agent name) plus an optional summary, and it is refused while the card still has an open execution: the Host stays the only authority over a run it is executing. It cannot record running or cancelled — those remain Host-only. A parent card that dispatched its subtasks uses it once, at the end, to backfill every subtask card with the conclusion it reached; the Host records an inherited verdict on a subtask the parent never wrote back, so the write-back is what keeps each subtask conclusion its own.',
+      'move-backlog, move-todo, move-running, move-test, move-review and move-done are the manual column moves and cover every column; a card the runner is executing (one with an open execution) cannot be moved.',
+      'A manual move writes the card column only and never fabricates an execution record, so the card reports a declaration rather than evidence of a run: done declares work finished outside a Host-run execution — human work, an external system, a decision made elsewhere — and running says the work is under way without a tracked session. Use tasks_flow_run when the work should actually run in a session here.',
+      'A failed run never moves the card: there is no failed column. A card whose run failed stays in the running column, because the work is not finished — it is being fixed — and only a human decides what happens next.',
+      'record-external-outcome is the record-backed version of move-done: use it when YOU, or another agent outside this Host, actually finished the card with your own model, so the terminal column and the run history both derive from one execution record. It takes result (succeeded or failed) and initiatedBy (who completed it, for example your own agent name) plus an optional summary, and it is refused while the card still has an open execution: the Host stays the only authority over a run it is executing. It cannot record running or cancelled — those remain Host-only. A failed verdict leaves the card where it is, exactly like a failed run does. A parent card that dispatched its subtasks uses it once, at the end, to backfill every subtask card with the conclusion it reached; the Host records an inherited verdict on a subtask the parent never wrote back, so the write-back is what keeps each subtask conclusion its own.',
       'settle force-closes the open execution of a card the board can no longer observe (a stuck running card) and records it cancelled with the caller as the reason, so the card returns to the todo column and can be run again.',
       'archive takes the whole subtask tree off the board and is refused while any member has an unsettled execution; restore brings the task, its ancestors and its subtree back; delete removes one card and is refused while it still has subtasks (detach or delete them first) or while it runs.',
       'It cannot confirm a permission binding: the confirmation gate is a human act performed in the board UI.',
@@ -498,7 +499,7 @@ function buildManageTool(host: TasksFlowToolHost): ToolDefinition {
       action: {
         type: 'string',
         required: true,
-        enum: ['move-todo', 'move-backlog', 'move-running', 'move-test', 'move-review', 'move-done', 'move-failed', 'archive', 'restore', 'delete', 'settle', 'record-external-outcome'],
+        enum: ['move-todo', 'move-backlog', 'move-running', 'move-test', 'move-review', 'move-done', 'archive', 'restore', 'delete', 'settle', 'record-external-outcome'],
         description: 'The lifecycle operation to perform.',
       },
       // Only record-external-outcome reads these two; every other action
@@ -558,7 +559,6 @@ function buildManageTool(host: TasksFlowToolHost): ToolDefinition {
         'move-test': { kind: 'move', taskId: args.taskId, status: 'test' },
         'move-review': { kind: 'move', taskId: args.taskId, status: 'review' },
         'move-done': { kind: 'move', taskId: args.taskId, status: 'done' },
-        'move-failed': { kind: 'move', taskId: args.taskId, status: 'failed' },
         archive: { kind: 'archive', taskId: args.taskId },
         settle: { kind: 'settle', taskId: args.taskId },
         restore: { kind: 'restore', taskId: args.taskId },
@@ -836,7 +836,7 @@ function buildListTool(host: TasksFlowToolHost): ToolDefinition {
       'Use tasks_flow_get for one task in full, tasks_flow_create to add work, and tasks_flow_run to execute it.',
     ].join(' '),
     parameters: {
-      status: { type: 'string', enum: ['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'], description: 'Only cards in this column.' },
+      status: { type: 'string', enum: ['backlog', 'todo', 'running', 'test', 'review', 'done'], description: 'Only cards in this column.' },
       parentId: { type: 'string', description: 'Only the direct subtasks of this task id.' },
       rootsOnly: { type: 'boolean', description: 'Only tasks that have no parent (default false).' },
       includeArchived: { type: 'boolean', description: 'Include archived tasks (default false).' },

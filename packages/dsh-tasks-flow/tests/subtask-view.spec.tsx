@@ -472,8 +472,8 @@ describe('subtask status groups', () => {
     const todo = task('todo-child', { parentId: 'parent' })
     const running = task('running-child', { parentId: 'parent', status: 'running' })
     const done = task('done-child', { parentId: 'parent', status: 'done' })
-    const failed = task('failed-child', { parentId: 'parent', status: 'failed' })
-    const { controller } = fakeController([parent, todo, running, done, failed])
+    const review = task('review-child', { parentId: 'parent', status: 'review' })
+    const { controller } = fakeController([parent, todo, running, done, review])
 
     // When the user opens the parent detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
@@ -481,21 +481,21 @@ describe('subtask status groups', () => {
     // And opens the groups that start folded, the way the operator does
     expandGroup(container, 'running')
     expandGroup(container, 'done')
-    expandGroup(container, 'failed')
+    expandGroup(container, 'review')
 
     // Then the subtasks are grouped by status, in the board's own column order
     const groups = [...container.querySelectorAll('[data-subtask-group]')]
     expect(groups.map(group => group.getAttribute('data-subtask-group')))
-      .toEqual(['todo', 'running', 'done', 'failed'])
+      .toEqual(['todo', 'running', 'review', 'done'])
 
     // And every group holds only the subtasks of its own status
     expect(groups[0]?.textContent).toContain('todo-child')
     expect(groups[0]?.textContent).not.toContain('running-child')
     expect(groups[1]?.textContent).toContain('running-child')
-    expect(groups[1]?.textContent).not.toContain('done-child')
-    expect(groups[2]?.textContent).toContain('done-child')
-    expect(groups[2]?.textContent).not.toContain('failed-child')
-    expect(groups[3]?.textContent).toContain('failed-child')
+    expect(groups[1]?.textContent).not.toContain('review-child')
+    expect(groups[2]?.textContent).toContain('review-child')
+    expect(groups[2]?.textContent).not.toContain('done-child')
+    expect(groups[3]?.textContent).toContain('done-child')
   })
 
   it('user opening a parent sees only the todo list open, every other list folded away', () => {
@@ -808,11 +808,11 @@ describe('new subtask form with a stale parent target', () => {
 
 describe('board subtask filter', () => {
   it('user opening a crowded board sees parent cards with a rolled-up child state', () => {
-    // Given a board holding one parent and one done plus one failed subtask
+    // Given a board holding one parent and one done plus one running subtask
     const parent = task('parent')
     const done = task('child-done', { parentId: 'parent', status: 'done' })
-    const failed = task('child-failed', { parentId: 'parent', status: 'failed' })
-    const { controller } = fakeController([parent, done, failed])
+    const running = task('child-running', { parentId: 'parent', status: 'running' })
+    const { controller } = fakeController([parent, done, running])
     // This case inspects the flat list, not the new done-source default fold.
     globalThis.localStorage?.setItem('dsh.tasksFlow.sourceGroupFolds.v1', JSON.stringify({ 'done:local': false }))
 
@@ -822,23 +822,21 @@ describe('board subtask filter', () => {
     // Then the subtask cards stay collapsed into the parent badge
     expect(container.textContent).toContain('parent')
     expect(container.textContent).not.toContain('child-done')
-    expect(container.textContent).not.toContain('child-failed')
-    // And the badge splits the direct subtasks by state: to do, in progress,
-    // done, and the failures that follow them.
+    expect(container.textContent).not.toContain('child-running')
+    // And the badge splits the direct subtasks by state: to do, in progress and
+    // done. A child whose run failed stays in the running column, so it counts
+    // as in progress there.
     const badge = container.querySelector('[data-dsh-part="subtask-count"]')
     expect([...badge?.querySelectorAll('[data-status]') ?? []].map(group =>
       `${group.getAttribute('data-status')}=${group.textContent}`,
-    )).toEqual(['todo=0', 'running=0', 'done=1', 'failed=1'])
-    // And the card still names the failures for a screen reader.
-    expect(container.querySelector('[data-dsh-part="card-open"]')?.getAttribute('aria-label'))
-      .toContain(t('card.subtasksFailed', { count: '1' }))
+    )).toEqual(['todo=0', 'running=1', 'done=1'])
 
     // When the user reveals the subtasks
     click(container, t('board.showSubtasks'))
 
     // Then every card is listed flat
     expect(container.textContent).toContain('child-done')
-    expect(container.textContent).toContain('child-failed')
+    expect(container.textContent).toContain('child-running')
   })
 
   it('user searching for a subtask title finds it although subtasks start hidden', () => {

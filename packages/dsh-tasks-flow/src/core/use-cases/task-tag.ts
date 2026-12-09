@@ -158,7 +158,7 @@ export interface TagCleanupCandidate {
 
 /**
  * Labels that are both rarely used and finished with: fewer tasks carry them
- * than `threshold`, and every one of those tasks is done or failed.
+ * than `threshold`, and every one of those tasks is done.
  *
  * The judgement reads the whole ledger it is given — the board's label row and
  * the archive draw from the same set, so an archived card counts towards a
@@ -182,7 +182,7 @@ export function cleanupCandidates(tasks: readonly TaskRecord[], threshold: numbe
   const counts = new Map<string, number>()
   const unfinished = new Set<string>()
   for (const task of tasks) {
-    const settled = task.status === 'done' || task.status === 'failed'
+    const settled = task.status === 'done'
     for (const tag of task.tags ?? []) {
       counts.set(tag.name, (counts.get(tag.name) ?? 0) + 1)
       if (!settled) unfinished.add(tag.name)

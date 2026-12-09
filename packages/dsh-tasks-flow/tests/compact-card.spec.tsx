@@ -50,7 +50,7 @@ function fakeController(tasks: TaskRecord[]): BoardController {
 }
 
 describe('Given readable task cards across board views', () => {
-  it.each(['backlog', 'todo', 'running', 'done', 'failed', 'archived'] as const)(
+  it.each(['backlog', 'todo', 'running', 'done', 'review', 'archived'] as const)(
     'user sees a %s card contains Markdown, then it exposes a clean summary and opens details',
     (status) => {
       // Given a task with Markdown content in any board column.

@@ -167,9 +167,10 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
     })
     const id = created?.id
     if (id === undefined) return
-    // Settle the task so it becomes archivable.
+    // Settle the task so it becomes archivable. A failed run would leave the
+    // card in the running column, which is not archivable.
     ledger.applyRequest(uuid(), { kind: 'run', taskId: id })
-    ledger.settle(id, ledger.state().tasks[0]!.executions[0]!.id, 'failed')
+    ledger.settle(id, ledger.state().tasks[0]!.executions[0]!.id, 'succeeded')
     await new Promise(resolve => { setTimeout(resolve, 0) })
     expect(controller.archiveTask(id)).toBe(true)
     await new Promise(resolve => { setTimeout(resolve, 0) })

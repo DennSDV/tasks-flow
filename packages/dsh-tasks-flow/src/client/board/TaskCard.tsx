@@ -118,7 +118,6 @@ function TaskCardInner({
   subtasksTodo = 0,
   subtasksDone = 0,
   subtasksRunning = 0,
-  subtasksFailed = 0,
   onDragStartCard,
   onDragEndCard,
   onDragOverCard,
@@ -144,8 +143,6 @@ function TaskCardInner({
   subtasksDone?: number
   /** Direct subtasks currently running, for the roll-up badge. */
   subtasksRunning?: number
-  /** Direct subtasks that failed, for the roll-up badge. */
-  subtasksFailed?: number
   /** The drag started on this card; the board remembers which card is dragged. */
   onDragStartCard?: (taskId: string) => void
   /** The drag ended; the board forgets the dragged card. */
@@ -190,7 +187,6 @@ function TaskCardInner({
     !archived && busy ? t('detail.result.running') : '',
     !archived && !busy && resultText !== '' ? resultText : '',
     outcome.declared ? t('card.declared') : '',
-    subtasksFailed > 0 ? t('card.subtasksFailed', { count: String(subtasksFailed) }) : '',
     subtasksRunning > 0 ? t('card.subtasksRunning', { count: String(subtasksRunning) }) : '',
     ...labels.map(label => t(label.hint)),
     tagNames.length > 0 ? t('card.tagsLabel', { tags: tagNames.join(', ') }) : '',
@@ -252,10 +248,10 @@ function TaskCardInner({
   ))
   const decoration = <span className={css.cardDecoration}>{cardDecoration({ task })}</span>
   const timeLabel = <span className={css.cardTime} data-dsh-part="card-time">{t(timeline.key, { time: formatCardTime(timeline.at, timeZone) })}</span>
-  // A settled card (done or failed) offers the bug button where the
+  // A settled card (done) offers the bug button where the
   // settlement stamp stood: the run is over, and a defect found in it is
   // what the operator may want to record now.
-  const settled = !archived && (task.status === 'done' || task.status === 'failed')
+  const settled = !archived && task.status === 'done'
   const bugButton = settled
     ? <CreateBugButton controller={controller} source={task} />
     : undefined
@@ -396,8 +392,9 @@ function TaskCardInner({
               // A board that hides subtask cards still has to report them: the badge
               // rolls up the direct children and splits them by state, so the row
               // reads "tasks 9/1/12" — to do, in progress, done — each number in
-              // the colour of its state. Failures add a fourth group, so a hidden
-              // failing tree cannot look green.
+              // the colour of its state. A child whose run failed stays in the
+              // running column, so it counts as in progress: a hidden failing
+              // tree cannot look green.
               <span
                 className={css.cardSubtask}
                 data-dsh-part="subtask-count"
@@ -406,7 +403,6 @@ function TaskCardInner({
                   todo: String(subtasksTodo),
                   done: String(subtasksDone),
                   running: String(subtasksRunning),
-                  failed: String(subtasksFailed),
                 })}
               >
                 {t('card.subtasks')}{' '}
@@ -415,12 +411,6 @@ function TaskCardInner({
                 <span className={css.cardSubtaskGroup} data-status="running">{subtasksRunning}</span>
                 {'/'}
                 <span className={css.cardSubtaskGroup} data-status="done">{subtasksDone}</span>
-                {subtasksFailed > 0 && (
-                  <>
-                    {'/'}
-                    <span className={css.cardSubtaskGroup} data-status="failed">{subtasksFailed}</span>
-                  </>
-                )}
               </span>
             )}
             {bugButton ?? timeLabel}

@@ -425,7 +425,8 @@ describe('the verdict a parent leaves behind', () => {
     // Then the agent's own record stands and only the untouched sibling inherits
     expect(find(ledger, 'a')?.executions).toHaveLength(1)
     expect(find(ledger, 'a')?.executions[0].initiatedBy).toBe('parent-agent')
-    expect(find(ledger, 'a')?.status).toBe('failed')
+    // A failed verdict moves no column: the card stays where it was.
+    expect(find(ledger, 'a')?.status).toBe('todo')
     expect(find(ledger, 'b')?.executions).toHaveLength(1)
     expect(find(ledger, 'b')?.executions[0].initiatedBy).toBe(PARENT_RUN_INITIATOR_PREFIX + 'root')
   })
@@ -441,8 +442,8 @@ describe('the verdict a parent leaves behind', () => {
     // When the parent turn fails
     ledger.settle('root', rootExecution, 'failed', 'agent turn ended with an error')
 
-    // Then each subtask inherits the failed verdict
-    expect(find(ledger, 'a')?.status).toBe('failed')
+    // Then each subtask inherits the failed verdict, and the column stays put
+    expect(find(ledger, 'a')?.status).toBe('todo')
     expect(find(ledger, 'a')?.executions[0].result).toBe('failed')
   })
 

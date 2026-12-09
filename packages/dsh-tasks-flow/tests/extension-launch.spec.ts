@@ -354,8 +354,8 @@ describe('a launch a provider takes over', () => {
       summary: 'the build broke',
     })
 
-    // Then each card left the running column with one record naming who did the
-    // work outside this Host
+    // Then each card carries one record naming who did the work outside this
+    // Host. A failed verdict leaves the card in the running column.
     const done = host.ledger.getTask('card') as TaskRecord
     expect(done.status).toBe('done')
     expect(done.executions.at(-1)).toMatchObject({
@@ -365,7 +365,7 @@ describe('a launch a provider takes over', () => {
       sessionId: undefined,
     })
     const failed = host.ledger.getTask('other') as TaskRecord
-    expect(failed.status).toBe('failed')
+    expect(failed.status).toBe('running')
     expect(failed.executions.at(-1)).toMatchObject({
       result: 'failed',
       external: true,

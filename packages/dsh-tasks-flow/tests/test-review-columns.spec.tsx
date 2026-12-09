@@ -118,7 +118,7 @@ describe('the workflow columns', () => {
     // When the board's column list is read
     // Then Test and Review sit between Running and Done, and nothing else moved
     expect(COLUMNS.map(column => column.status)).toEqual([
-      'backlog', 'todo', 'running', 'test', 'review', 'done', 'failed',
+      'backlog', 'todo', 'running', 'test', 'review', 'done',
     ])
   })
 
@@ -227,8 +227,8 @@ describe('the board window', () => {
     }))
 
     // When the board is on screen
-    // Then the seven columns are painted in the workflow order
-    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed'])
+    // Then the six columns are painted in the workflow order
+    expect(paintedColumns(container)).toEqual(['backlog', 'todo', 'running', 'test', 'review', 'done'])
 
     // And each new column carries its own title and its own card count
     const testColumn = container.querySelector('section[data-status="test"]')!

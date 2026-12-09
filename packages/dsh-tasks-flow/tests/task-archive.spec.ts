@@ -29,8 +29,8 @@ describe('applyArchiveTask', () => {
     })
   })
 
-  it('archives a failed task', () => {
-    const { tasks, archived } = applyArchiveTask([task('t2', 'failed')], 't2', NOW + 1)
+  it('archives a card waiting for review', () => {
+    const { tasks, archived } = applyArchiveTask([task('t2', 'review')], 't2', NOW + 1)
     expect(archived).toBe(true)
     expect(tasks[0].archivedAt).toBe(NOW + 1)
   })

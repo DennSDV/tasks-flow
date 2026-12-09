@@ -18,10 +18,15 @@ import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_TEXT_LIM
  * `test` and `review` are the two workflow stages between the running column
  * and the settled ones: work that was implemented and now waits to be tested
  * or reviewed. They are ordinary hand-movable columns like Backlog and To Do —
- * the runner still settles a finished run into `done` (or `failed`), so the
- * existing workflow logic is unchanged by their presence.
+ * the runner still settles a finished run into `done`, so the existing workflow
+ * logic is unchanged by their presence.
+ *
+ * There is no `failed` column. A failed run does not change the column: the
+ * card stays in `running`, because the work is not over — it is being fixed.
+ * The decision "this cannot be done at all" is a human one, taken by closing
+ * the card in `done` with a comment.
  */
-export type TaskStatus = 'backlog' | 'todo' | 'running' | 'test' | 'review' | 'done' | 'failed'
+export type TaskStatus = 'backlog' | 'todo' | 'running' | 'test' | 'review' | 'done'
 
 /**
  * The kind of a card on the board.
@@ -1003,7 +1008,7 @@ export interface TaskRecord {
  * the duplicate-and-archive flow a silent no-op for scheduled tasks, which
  * return to `todo` after every successful run (issue #1447).
  */
-export const ARCHIVABLE_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'test', 'review', 'done', 'failed']
+export const ARCHIVABLE_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'test', 'review', 'done']
 
 
 /** Permission presets a task may pin on its execution session (the `/permission <id>` ids). */
@@ -1132,7 +1137,7 @@ export interface NewTaskInput {
   attachments?: TaskAttachment[]
 }
 
-/** The seven kanban columns, in display order. */
+/** The six kanban columns, in display order. */
 export const COLUMNS: readonly { status: TaskStatus; label: string }[] = [
   { status: 'backlog', label: '待规划' },
   { status: 'todo', label: '待办' },
@@ -1140,7 +1145,6 @@ export const COLUMNS: readonly { status: TaskStatus; label: string }[] = [
   { status: 'test', label: '测试中' },
   { status: 'review', label: '评审中' },
   { status: 'done', label: '已完成' },
-  { status: 'failed', label: '已失败' },
 ]
 
 /**
@@ -1149,26 +1153,51 @@ export const COLUMNS: readonly { status: TaskStatus; label: string }[] = [
  * surface and locked on the other.
  *
  * The column is a board statement, not a claim about a run. A hand-written
- * `done`/`failed` declares that the work finished (or failed) outside a
- * Host-run execution — human hands, an external system — and a hand-written
- * `running` says the work is under way without a tracked session. None of them
- * creates an {@link ExecutionRecord}, which is what keeps a declaration
- * distinguishable from a recorded outcome in the card's execution history; the
- * next settled run overwrites the column with the real one.
+ * `done` declares that the work finished outside a Host-run execution — human
+ * hands, an external system — and a hand-written `running` says the work is
+ * under way without a tracked session. None of them creates an
+ * {@link ExecutionRecord}, which is what keeps a declaration distinguishable
+ * from a recorded outcome in the card's execution history; the next settled
+ * run overwrites the column with the real one.
  */
-export const MANUAL_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'running', 'test', 'review', 'done', 'failed']
+export const MANUAL_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'running', 'test', 'review', 'done']
 
-/** Statuses the runner may move a card to from 'running'. */
-export const RUNNER_SETTLE_STATUSES: readonly TaskStatus[] = ['done', 'failed']
+/**
+ * Statuses the runner may move a card to from 'running'.
+ *
+ * Only `done`: a failed run moves the card nowhere. The card stays in
+ * `running`, because the work is not finished — it is being fixed — and the
+ * operator decides what happens next.
+ */
+export const RUNNER_SETTLE_STATUSES: readonly TaskStatus[] = ['done']
 
 /** All valid statuses (closed union guard). */
 export const ALL_STATUSES: readonly TaskStatus[] = [
-  'backlog', 'todo', 'running', 'test', 'review', 'done', 'failed',
+  'backlog', 'todo', 'running', 'test', 'review', 'done',
 ]
 
 /** Brand an unknown string as a status; undefined when it is not one. */
 export function isTaskStatus(value: unknown): value is TaskStatus {
   return typeof value === 'string' && (ALL_STATUSES as readonly string[]).includes(value)
+}
+
+/**
+ * Repair a persisted card status.
+ *
+ * A card written before the `failed` column was retired lands in `running`
+ * when it still holds an open execution — the work is in flight and the error
+ * will be fixed — and in `todo` otherwise. Any other unknown value (a column
+ * of a future build) lands in `todo` as well, so a hand-edited ledger
+ * degrades instead of carrying a value no rule can read.
+ *
+ * @param status - the persisted status.
+ * @param hasOpenExecution - whether the card still holds an unsettled run.
+ * @returns the status the card shows after the repair.
+ */
+export function normalizePersistedStatus(status: unknown, hasOpenExecution: boolean): TaskStatus {
+  if (isTaskStatus(status)) return status
+  if (status === 'failed') return hasOpenExecution ? 'running' : 'todo'
+  return 'todo'
 }
 
 /**
@@ -1214,6 +1243,19 @@ export function canReorderTask(task: TaskRecord): boolean {
  */
 export function hasOpenExecution(task: TaskRecord): boolean {
   return task.executions.some(execution => execution.endedAt === undefined)
+}
+
+/**
+ * Whether the card's own last run ended in failure.
+ *
+ * A failed run moves no column: the card keeps its place — for a run the
+ * runner owns, the `running` column — while the error is being fixed. Nothing
+ * is in flight after such a run, so the card is not *busy*: unlike a card
+ * parked in `running` by hand or by an outside run, it holds no work that
+ * anybody is waiting for, and the scheduler may serve it again.
+ */
+export function lastRunFailed(task: TaskRecord): boolean {
+  return task.executions.at(-1)?.result === 'failed'
 }
 
 /** Normalize one optional execution-target string: trim; blank collapses to undefined. */
@@ -1406,6 +1448,10 @@ export function gateColumn(task: TaskRecord): TaskStatus | undefined {
  * A card whose first required gate is automatic lands in that gate's column
  * instead of the settled one: the work is done, but it still waits for the
  * stage the card asked for.
+ *
+ * A FAILED run moves the card nowhere: it stays where it was, which for a run
+ * the runner owns is the `running` column. The work is not finished — it is
+ * being fixed — and the operator decides what happens next.
  @param task - the card being settled.
  @param outcome - the settled outcome.
  @returns the status the card shows afterwards.
@@ -1416,7 +1462,9 @@ export function settledStatus(task: TaskRecord, outcome: ExecutionOutcome): Task
     if (gate !== undefined) return gate
     return task.schedule?.enabled === true ? 'todo' : 'done'
   }
-  if (outcome === 'failed') return 'failed'
+  // A failed run never changes the column: the card keeps its place and the
+  // error is fixed in place.
+  if (outcome === 'failed') return task.status
   return task.status === 'running' ? 'todo' : task.status
 }
 

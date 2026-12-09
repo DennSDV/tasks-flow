@@ -481,10 +481,11 @@ describe('extension registry contract', () => {
     await flushLaunchChain()
 
     // Then the create stored the pin as given and the board's own launch gate
-    // failed the run closed with its own reason
+    // failed the run closed with its own reason. The card stays in the running
+    // column: a failed run moves no column.
     const task = host.ledger.getTask(created.id)
     expect(task?.mode).toBe('not-a-preset')
-    expect(task?.status).toBe('failed')
+    expect(task?.status).toBe('running')
     expect(task?.executions.at(-1)?.error).toContain('agent preset not found: not-a-preset')
     host.dispose()
   })

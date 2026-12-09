@@ -197,8 +197,8 @@ describe('the bug band on the board', () => {
       tasks: [
         task({ id: 'todo-bug', title: 'Todo bug', status: 'todo', type: 'bug' }),
         task({ id: 'todo-feature', title: 'Todo feature', status: 'todo', type: 'feature' }),
-        task({ id: 'failed-bug', title: 'Failed bug', status: 'failed', type: 'bug' }),
-        task({ id: 'failed-feature', title: 'Failed feature', status: 'failed', type: 'feature' }),
+        task({ id: 'review-bug', title: 'Review bug', status: 'review', type: 'bug' }),
+        task({ id: 'review-feature', title: 'Review feature', status: 'review', type: 'feature' }),
       ],
     }))
 
@@ -210,10 +210,10 @@ describe('the bug band on the board', () => {
       { kind: 'divider' },
       { kind: 'card', title: 'Todo bug' },
     ])
-    expect(columnParts(container, 'failed')).toEqual([
-      { kind: 'card', title: 'Failed feature' },
+    expect(columnParts(container, 'review')).toEqual([
+      { kind: 'card', title: 'Review feature' },
       { kind: 'divider' },
-      { kind: 'card', title: 'Failed bug' },
+      { kind: 'card', title: 'Review bug' },
     ])
   })
 

@@ -22,8 +22,8 @@ function task(id: string, tags?: TaskTag[], updatedAt = NOW - 10): TaskRecord {
   }
 }
 
-/** The same task in a finished column (done or failed). */
-function finished(id: string, status: 'done' | 'failed', tags?: TaskTag[], updatedAt = NOW - 10): TaskRecord {
+/** The same task in a finished column (done). */
+function finished(id: string, status: 'done', tags?: TaskTag[], updatedAt = NOW - 10): TaskRecord {
   return { ...task(id, tags, updatedAt), status }
 }
 
@@ -158,7 +158,7 @@ describe('label cleanup selection', () => {
 
   it('operator judging a label whose usage reaches the threshold is not offered it', () => {
     // Given a label carried by two finished cards
-    const tasks = [finished('a', 'done', [{ name: 'ship' }]), finished('b', 'failed', [{ name: 'ship' }])]
+    const tasks = [finished('a', 'done', [{ name: 'ship' }]), finished('b', 'done', [{ name: 'ship' }])]
 
     // When the threshold sits exactly at that usage
     const atBound = cleanupCandidates(tasks, 2)
@@ -176,7 +176,7 @@ describe('label cleanup selection', () => {
       task('todo-live', [{ name: 'todo-label' }]),
       finished('backlog-done', 'done', [{ name: 'backlog-label' }]),
       { ...task('backlog-live', [{ name: 'backlog-label' }]), status: 'backlog' },
-      finished('running-failed', 'failed', [{ name: 'running-label' }]),
+      finished('running-done', 'done', [{ name: 'running-label' }]),
       { ...task('running-live', [{ name: 'running-label' }]), status: 'running' },
     ]
 
@@ -189,7 +189,7 @@ describe('label cleanup selection', () => {
 
   it('operator cleaning up lets an archived card that finished release its label', () => {
     // Given a label carried only by an archived card in a finished column
-    const tasks = [{ ...finished('a', 'failed', [{ name: 'ship' }]), archivedAt: NOW - 1 }]
+    const tasks = [{ ...finished('a', 'done', [{ name: 'ship' }]), archivedAt: NOW - 1 }]
 
     // When the ledger is judged
     const candidates = cleanupCandidates(tasks, 5)

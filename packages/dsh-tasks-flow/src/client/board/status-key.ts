@@ -9,5 +9,4 @@ export const STATUS_KEY: Record<TaskStatus, TasksFlowKey> = {
   test: 'board.status.test',
   review: 'board.status.review',
   done: 'board.status.done',
-  failed: 'board.status.failed',
 }

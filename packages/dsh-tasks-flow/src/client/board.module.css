@@ -239,7 +239,6 @@
 .statusDot[data-status='test'] { background: var(--dsw-alias-state-idle-primary); }
 .statusDot[data-status='review'] { background: var(--dsw-alias-label-primary); }
 .statusDot[data-status='done'] { background: var(--dsw-alias-state-business-primary); }
-.statusDot[data-status='failed'] { background: var(--dsw-alias-state-error-primary); }
 
 /* The inset is the same rail the header uses, so a card's left edge lines up
    under the header's content box in every column. */
@@ -1696,11 +1695,6 @@
 .statusBadge[data-status='done'] {
   color: var(--dsw-alias-state-business-primary);
   border-color: var(--dsw-alias-state-business-primary);
-}
-
-.statusBadge[data-status='failed'] {
-  color: var(--dsw-alias-state-error-primary);
-  border-color: var(--dsw-alias-state-error-primary);
 }
 
 /* --- priority pill ----------------------------------------------------------
@@ -3510,6 +3504,7 @@ button.priorityValue:hover:not(:disabled) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
 /* The breakdown row splits the direct subtasks by state: "tasks 9/1/12" reads
    to do, in progress, done. The pill keeps one neutral surface and every group
    wears the colour of its own state, so the numbers carry the meaning the
@@ -3528,10 +3523,6 @@ button.priorityValue:hover:not(:disabled) {
 
 .cardSubtaskGroup[data-status='done'] {
   color: var(--dsw-alias-state-business-primary);
-}
-
-.cardSubtaskGroup[data-status='failed'] {
-  color: var(--dsw-alias-state-error-primary);
 }
 
 /* Subtask groups: one status group per block, each folding on its own. */

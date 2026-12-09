@@ -68,9 +68,9 @@ export interface CardOutcome {
   latest?: ExecutionRecord
   /**
    * The column disagrees with the latest settled run: a card in Done whose last
-   * run did not succeed, or a card in Failed whose last run succeeded. The
-   * column was then set by hand or by a provider (a closed issue), and the
-   * card says so instead of letting a red run count read as a contradiction.
+   * run did not succeed. The column was then set by hand or by a provider (a
+   * closed issue), and the card says so instead of letting a red run count read
+   * as a contradiction.
    */
   declared: boolean
 }
@@ -86,7 +86,7 @@ export function cardOutcome(task: TaskRecord, archived: boolean): CardOutcome {
   if (hasOpenExecution(task)) return archived ? { latest, declared: false } : { tone: 'running', latest, declared: false }
   const result = latest.result
   if (archived || result === undefined) return { latest, declared: false }
-  const declared = (task.status === 'done' && result !== 'succeeded') || (task.status === 'failed' && result === 'succeeded')
+  const declared = task.status === 'done' && result !== 'succeeded'
   return { tone: result, latest, declared }
 }
 
@@ -149,7 +149,7 @@ export function cardTimeline(task: TaskRecord, archived: boolean): CardTimeline 
   if (archived && task.archivedAt !== undefined) return { key: 'card.time.archived', at: task.archivedAt }
   const open = task.executions.find(execution => execution.endedAt === undefined)
   if (open !== undefined) return { key: 'card.time.started', at: open.startedAt }
-  if (task.status === 'done' || task.status === 'failed') {
+  if (task.status === 'done') {
     const latest = task.executions[task.executions.length - 1]
     if (latest?.endedAt !== undefined) return { key: 'card.time.settled', at: latest.endedAt }
     return { key: 'card.time.updated', at: task.updatedAt }

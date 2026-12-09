@@ -28,7 +28,7 @@ function task(id: string, tags?: TaskRecord['tags']): TaskRecord {
 }
 
 /** One task in a finished column carrying the given labels. */
-function settled(id: string, status: 'done' | 'failed', tags?: TaskRecord['tags']): TaskRecord {
+function settled(id: string, status: 'done', tags?: TaskRecord['tags']): TaskRecord {
   return { ...task(id, tags), status }
 }
 
@@ -306,7 +306,7 @@ describe('label manager cleanup', () => {
     // Given one label carried by 99 finished cards and another carried by three
     const tasks = [
       ...Array.from({ length: 99 }, (_, index) => settled('bulk-' + index, 'done', [{ name: 'bulk' }])),
-      settled('small-a', 'failed', [{ name: 'small' }]),
+      settled('small-a', 'done', [{ name: 'small' }]),
       settled('small-b', 'done', [{ name: 'small' }]),
       settled('small-c', 'done', [{ name: 'small' }]),
     ]
@@ -343,7 +343,7 @@ describe('label manager cleanup', () => {
     // Given two labels carried only by finished cards
     const { controller, calls } = fakeController([
       settled('a', 'done', [{ name: 'ship' }, { name: 'keep' }]),
-      settled('b', 'failed', [{ name: 'ship' }]),
+      settled('b', 'done', [{ name: 'ship' }]),
     ])
     const container = render(<TagManagerModal controller={controller} onClose={() => {}} />)
 
@@ -368,7 +368,7 @@ describe('label manager cleanup', () => {
     // Given two labels the threshold would clear
     const { controller, calls } = fakeController([
       settled('a', 'done', [{ name: 'ship' }, { name: 'keep' }]),
-      settled('b', 'failed', [{ name: 'ship' }]),
+      settled('b', 'done', [{ name: 'ship' }]),
     ])
     const container = render(<TagManagerModal controller={controller} onClose={() => {}} />)
     click(container, t('tags.cleanup'))
@@ -389,7 +389,7 @@ describe('label manager cleanup', () => {
     const calls: string[] = []
     const tasks = [
       settled('a', 'done', [{ name: 'ship' }, { name: 'keep' }]),
-      settled('b', 'failed', [{ name: 'ship' }]),
+      settled('b', 'done', [{ name: 'ship' }]),
     ]
     const controller = {
       getSnapshot: () => ({ tasks, pendingTaskIds: [], transportError: undefined } as unknown as ControllerSnapshot),

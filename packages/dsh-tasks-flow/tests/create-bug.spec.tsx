@@ -189,15 +189,15 @@ describe('the bug button on the board', () => {
     expect(done?.querySelector('[data-dsh-part="card-time"]')?.textContent ?? '').not.toContain('Settled')
   })
 
-  it('operator sees the bug button on a failed card as well', async () => {
-    // Given a card whose run failed
+  it('operator sees no bug button on a card whose run failed, because that card is still in progress', async () => {
+    // Given a card whose run failed: it stays in the running column
     const container = await mountBoard(fakeController([
-      card({ id: 'failed-1', status: 'failed', executions: [settledRun('e1', 1_000)] }),
+      card({ id: 'failed-1', status: 'running', executions: [settledRun('e1', 1_000)] }),
     ]))
 
     // When the board is on screen
-    // Then the card wears the bug button
-    expect(bugButtonOf(cardOf(container, 'failed') ?? container)?.textContent).toBe(t('bug.create.button'))
+    // Then the card wears no bug button: its work is not over
+    expect(bugButtonOf(cardOf(container, 'running') ?? container)).toBeNull()
   })
 
   it('operator sees ReFix on a card that is a defect already, and + Bug on a task', async () => {

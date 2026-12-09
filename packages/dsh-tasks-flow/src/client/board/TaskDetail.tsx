@@ -660,7 +660,7 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
   child: TaskRecord
   /** The task is busy with a launch of its own. */
   childPending: boolean
-  /** The task sits in a settled group (done or failed), so the row offers the bug button. */
+  /** The task sits in a settled group (done), so the row offers the bug button. */
   settled: boolean
   /** The owning card is archived, so the row offers no action. */
   archived: boolean
@@ -901,10 +901,10 @@ function OwnedTasksSection({ controller, task, pending, archived, snapshot }: {
                           controller={controller}
                           child={child}
                           childPending={snapshot.pendingTaskIds.includes(child.id)}
-                          // A task of a settled group (done or failed) offers
-                          // the bug button: its run is over, so a defect
-                          // found in it is what the operator may record now.
-                          settled={group.status === 'done' || group.status === 'failed'}
+                          // A task of a settled group (done) offers the bug
+                          // button: its run is over, so a defect found in it
+                          // is what the operator may record now.
+                          settled={group.status === 'done'}
                           archived={archived}
                           pending={pending}
                           timeZone={timeZone}
@@ -1241,7 +1241,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
         onSelect: () => { setShowEditTags(true) },
       })
     }
-    if (current.status === 'done' || current.status === 'failed') {
+    if (current.status === 'done') {
       headerActions.push({
         key: 'archive',
         label: t('detail.archive'),

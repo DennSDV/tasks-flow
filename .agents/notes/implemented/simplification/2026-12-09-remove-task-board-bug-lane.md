@@ -8,7 +8,7 @@ Supersedes the bug-workflow part of [The board gains card kinds — Feature, Tas
 
 A Bug was introduced as a standalone card kind "with a workflow of its own". The board header carried a switch between the task board and a second board for bugs; the bug board's columns were titled with bug stages (reported, triaged, fixing, verifying, resolved, rejected) instead of the shared column titles; and a bug card wore a card of its own that named the stage instead of the column.
 
-One board therefore carried two vocabularies for the same seven columns. The operator asked for the opposite: a Bug must follow the same workflow as every other task and must appear on the main board; the separate board and the separate tab are no longer needed.
+One board therefore carried two vocabularies for the same columns. The operator asked for the opposite: a Bug must follow the same workflow as every other task and must appear on the main board; the separate board and the separate tab are no longer needed.
 
 ## Decision
 

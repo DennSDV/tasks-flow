@@ -390,7 +390,7 @@ describe('TasksFlow card rows, density switches and column rails', () => {
         task({ id: 't-todo', status: 'todo', title: 'Todo card' }),
         task({ id: 't-running', status: 'running', title: 'Running card', executions: [openRun] }),
         task({ id: 't-done', status: 'done', title: 'Done card', executions: [settledRun('succeeded')] }),
-        task({ id: 't-failed', status: 'failed', title: 'Failed card', executions: [settledRun('failed')] }),
+        task({ id: 't-failed', status: 'running', title: 'Failed run card', executions: [settledRun('failed')] }),
       ],
     })
     await act(async () => { root.render(<TasksFlow controller={controller} />) })

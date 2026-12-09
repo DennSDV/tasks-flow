@@ -237,14 +237,15 @@ describe('the card gates in the column a settled run leaves behind', () => {
     expect(gateColumn(task)).toBeUndefined()
   })
 
-  it('operator whose card fails sees the failure, not a gate column', () => {
-    // Given a card whose Test gate is automatic
-    const task = card({ needTest: true, needTestMode: 'auto' })
+  it('operator whose card fails sees the card stay in the running column, not a gate column', () => {
+    // Given a card whose Test gate is automatic and that is running
+    const task = card({ needTest: true, needTestMode: 'auto', status: 'running' })
 
     // When the run fails
     const status = settledStatus(task, 'failed')
 
-    // Then the card shows the failure: a gate waits for work that succeeded
-    expect(status).toBe('failed')
+    // Then the card stays where the failure found it: a gate waits for work
+    // that succeeded, and a failed run moves the card nowhere.
+    expect(status).toBe('running')
   })
 })

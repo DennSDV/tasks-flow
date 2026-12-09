@@ -426,7 +426,7 @@ describe('run loop', () => {
   it('rerunTask requests a Host rerun and applies the replanned running state', async () => {
     const initial = createTask({ title: '任务A', description: '', prompt: '干活' }, NOW, 'task-a')
     const failed: TaskRecord = {
-      ...initial, status: 'failed', updatedAt: NOW + 1,
+      ...initial, status: 'running', updatedAt: NOW + 1,
       executions: [{ id: 'e1', sessionId: 's-9', startedAt: NOW, endedAt: NOW + 5, result: 'failed', error: 'boom' }],
     }
     const rerunning: TaskRecord = { ...failed, status: 'running', updatedAt: NOW + 2 }
@@ -441,7 +441,7 @@ describe('run loop', () => {
     controller.start()
     await controller.retryHostSync()
 
-    expect(controller.getSnapshot().tasks[0].status).toBe('failed')
+    expect(controller.getSnapshot().tasks[0].status).toBe('running')
     await controller.rerunTask('task-a')
     expect(actions).toEqual([{ kind: 'rerun', taskId: 'task-a' }])
     expect(controller.getSnapshot().tasks[0].status).toBe('running')

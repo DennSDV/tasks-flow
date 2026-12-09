@@ -18,7 +18,7 @@ Status: implemented
 
 - `MANUAL_STATUSES` 即全部状态。`canMoveManually(from, to)` 接受任何非当前列，`canMoveTask(task, to)` 再加上两个决定「到底能不能移」的条件：卡片在看板上、且没有未结算的执行。`canMoveTask` 是「这张卡能否移动」的唯一属主，因此账本、详情页状态行与看板落点不可能互相矛盾。
 - `hasOpenExecution(task)` 从 `host-ledger.ts` 的私有辅助函数移入 `core/tasks.ts`，浏览器半区同样可达。
-- agent 工具面暴露 `move-backlog`、`move-todo`、`move-running`、`move-done`、`move-failed`，五者都映射到同一个 `move` 协议动作；该动作本就携带 `TaskStatus`，线上格式不变。
+- agent 工具面暴露 `move-backlog`、`move-todo`、`move-running`、`move-done`，它们都映射到同一个 `move` 协议动作；该动作本就携带 `TaskStatus`，线上格式不变。（此处原本还暴露 `move-failed`，随「已失败」列一起没有了：见[移除看板的「已失败」列](../../simplification/2026-12-09-remove-task-board-failed-column.md)。）
 
 ### 锁在执行，不在列
 
@@ -30,9 +30,9 @@ Status: implemented
 
 ### 是声明，不是已记录的判定
 
-手工移动只经 `withStatus` 写入列，别的什么都不做：不产生执行记录、不动计划、不碰执行历史。`done`/`failed` 声明工作在 Host 执行之外结束（或失败），`running` 表示工作正在进行但没有对应会话。卡片的执行列表仍能区分两种来源，下一次结算的运行会用记录到的结果覆盖该列，持久化格式不变（`schemaVersion` 仍为 4，无迁移）。
+手工移动只经 `withStatus` 写入列，别的什么都不做：不产生执行记录、不动计划、不碰执行历史。`done` 声明工作在 Host 执行之外结束，`running` 表示工作正在进行但没有对应会话。卡片的执行列表仍能区分两种来源，下一次结算的运行会用记录到的结果覆盖该列，持久化格式不变（`schemaVersion` 仍为 4，无迁移）。
 
-issue #1826 为同样两个列提供了第二条「有记录」的路径，用于 DSH 之外的 agent（Codex、Claude Code）确实用自己的模型把卡片做完或做失败的情况。`task_board_manage(action: 'record-external-outcome', result, initiatedBy)` 会写入一条真实 execution 记录——判定、完成者、可选摘要——并由它推导列，因此列与执行历史再也不会互相矛盾。手工移动仍然保留，也仍然是纯粹的声明：两者之别就是「我断言它完成了」与「这次运行就是这样结束的」。下面 Alternatives 里被否决的方案（只给 `move-done`/`move-failed` 解禁）恰恰会造成这种矛盾。
+issue #1826 为同样两个列提供了第二条「有记录」的路径，用于 DSH 之外的 agent（Codex、Claude Code）确实用自己的模型把卡片做完或做失败的情况。`task_board_manage(action: 'record-external-outcome', result, initiatedBy)` 会写入一条真实 execution 记录——判定、完成者、可选摘要——并由它推导列，因此列与执行历史再也不会互相矛盾。手工移动仍然保留，也仍然是纯粹的声明：两者之别就是「我断言它完成了」与「这次运行就是这样结束的」。下面 Alternatives 里被否决的方案（只给 `move-done`/`move-failed` 解禁）恰恰会造成这种矛盾。（此处提到的「已失败」列没有了，但记录下来的判定还在：见[移除看板的「已失败」列](../../simplification/2026-12-09-remove-task-board-failed-column.md)。）
 
 护栏才是重点。卡片仍有未结算 execution 时拒绝外部结果：本 Host 正在执行该卡片时它才是唯一权威，过期的外部报告不得与它声称取代的那个会话赛跑；归档卡片同样拒绝。`running` 与 `cancelled` 根本不在协议联合里：`running` 只能由真实 DSH 会话产生，`cancelled` 是本 Host 对自己关闭的运行的记账。两者都由协议解析器拒绝，而不只是被劝阻。新记录带 `external: true` 且永远不带 `sessionId`——这是区分外部工作与 Host 运行的那一个字段；任何 Host 侧路径（启动、结算、级联收口、重启恢复）都不会写它。
 

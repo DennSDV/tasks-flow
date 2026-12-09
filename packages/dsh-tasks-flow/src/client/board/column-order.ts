@@ -20,7 +20,7 @@ import { isBugCard } from './bug-band.ts'
 import { sourceGroupIdOf } from './source-group.ts'
 
 /** The columns whose cards are grouped by recency instead of by board order. */
-export const GROUPED_COLUMNS: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['done', 'failed'])
+export const GROUPED_COLUMNS: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['done'])
 
 /** Where a dropped card lands relative to the card under the pointer. */
 export type DropEdge = 'before' | 'after'

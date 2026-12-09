@@ -6,7 +6,7 @@ import { dshHome } from './dsh-home.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from './core/schedule.ts'
 import { isTaskRecord, parseLedger } from './core/store.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { canMoveManually, hasOpenExecution, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
+import { canMoveManually, hasOpenExecution, lastRunFailed, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
   ancestorChain,
@@ -964,7 +964,11 @@ export class HostTaskLedger {
       this.skipOccurrence(taskId, 'permission', triggeredAt)
       return []
     }
-    if (hasOpenExecution(task) || task.status === 'running') {
+    // The `running` column marks a card whose work is in flight, so the
+    // scheduler serves nobody while such a card waits. A card whose own last
+    // run FAILED keeps the column while the error is fixed, yet nothing is in
+    // flight any more: it is not busy, and the occurrence is served as usual.
+    if (hasOpenExecution(task) || (task.status === 'running' && !lastRunFailed(task))) {
       this.skipOccurrence(taskId, 'busy', triggeredAt)
       return []
     }
@@ -1997,7 +2001,25 @@ export class HostTaskLedger {
    * task. Every other field of the row travels unchanged.
    */
   private migrateLegacyDocument(parsed: ParsedLedgerDocument): LedgerDocument {
-    if (!Array.isArray(parsed.tasks) || !parsed.tasks.every(row => isTaskRecord(row))) {
+    // A card written before the `failed` column was retired carries a status
+    // this build does not know. The repair is the one the current load path
+    // applies: a card that still holds an open execution goes back to
+    // `running`, every other one goes to `todo`. It runs BEFORE the shape
+    // gate, because the retired value would fail that gate and cost the whole
+    // document.
+    const repaired = Array.isArray(parsed.tasks)
+      ? parsed.tasks.map(value => {
+        if (typeof value !== 'object' || value === null) return value
+        const row = value as { status?: unknown; executions?: unknown }
+        if (row.status !== 'failed') return value
+        const executions = Array.isArray(row.executions)
+          ? row.executions.filter((entry): entry is { endedAt?: unknown } => typeof entry === 'object' && entry !== null)
+          : []
+        const open = executions.some(entry => entry.endedAt === undefined)
+        return { ...(value as object), status: normalizePersistedStatus('failed', open) }
+      })
+      : parsed.tasks
+    if (!Array.isArray(repaired) || !repaired.every(row => isTaskRecord(row))) {
       throw new Error(`v${String(parsed.schemaVersion)} document contains structurally invalid task rows`)
     }
     // Only generations before the stored zone was introduced (plus the one that
@@ -2009,14 +2031,14 @@ export class HostTaskLedger {
     // Every row passed `isTaskRecord` above, so the stamped rows are still
     // task records; the cast only re-narrows the unknown-typed on-disk array.
     const rows = stampZone
-      ? (parsed.tasks as readonly unknown[]).map((value) => {
+      ? (repaired as readonly unknown[]).map((value) => {
           const row = value as { schedule?: unknown }
           const schedule = row.schedule
           if (typeof schedule !== 'object' || schedule === null) return value
           if (typeof (schedule as { timeZone?: unknown }).timeZone === 'string') return value
           return { ...(value as object), schedule: { ...(schedule as object), timeZone: timeZone() } }
         })
-      : parsed.tasks
+      : repaired
     return this.normalizeDocument({ ...parsed, tasks: rows as TaskRecord[] })
   }
 

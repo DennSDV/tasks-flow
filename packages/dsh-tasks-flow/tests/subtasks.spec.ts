@@ -400,7 +400,7 @@ describe('the run a card request opens', () => {
       task('root', { status: 'done' }),
       task('a', { parentId: 'root', status: 'todo' }),
       task('b', { parentId: 'root', status: 'done' }),
-      task('c', { parentId: 'root', status: 'failed' }),
+      task('c', { parentId: 'root', status: 'running' }),
       task('d', { parentId: 'root', status: 'todo', archivedAt: NOW }),
     ]
 
@@ -441,7 +441,7 @@ describe('the run a card request opens', () => {
     // Given a card the operator ran directly and descendants in mixed columns
     const requested = task('root', { status: 'done' })
     const running = task('running-child', { parentId: 'root', status: 'running' })
-    const failed = task('failed-child', { parentId: 'root', status: 'failed' })
+    const review = task('review-child', { parentId: 'root', status: 'review' })
     const finished = task('done-child', { parentId: 'root', status: 'done' })
 
     // When the dispatch set is read
@@ -449,7 +449,7 @@ describe('the run a card request opens', () => {
     // finished one is left alone
     expect(joinsCascadeRun(requested, 'root')).toBe(true)
     expect(joinsCascadeRun(running, 'root')).toBe(true)
-    expect(joinsCascadeRun(failed, 'root')).toBe(true)
+    expect(joinsCascadeRun(review, 'root')).toBe(true)
     expect(joinsCascadeRun(finished, 'root')).toBe(false)
   })
 

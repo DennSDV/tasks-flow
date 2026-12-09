@@ -243,7 +243,7 @@ describe('single-session runs', () => {
     // Then no session was prompted and the card carries the reason
     expect(prompts).toHaveLength(0)
     const rootCard = ledger.state().tasks.find(task => task.id === 'root')
-    expect(rootCard?.status).toBe('failed')
+    expect(rootCard?.status).toBe('running')
     expect(rootCard?.executions.at(-1)?.error).toContain(TASKS_FLOW_PRESET_ID)
     expect(rootCard?.executions.at(-1)?.error).toContain('unfinished subtasks')
     service.dispose()
@@ -266,7 +266,7 @@ describe('single-session runs', () => {
     expect(prompts).toHaveLength(0)
     expect(creates).toHaveLength(0)
     const rootCard = ledger.state().tasks.find(task => task.id === 'root')
-    expect(rootCard?.status).toBe('failed')
+    expect(rootCard?.status).toBe('running')
     expect(rootCard?.executions.at(-1)?.error).toContain(TASKS_FLOW_PRESET_ID)
     service.dispose()
   })
@@ -288,7 +288,7 @@ describe('single-session runs', () => {
     expect(creates).toHaveLength(0)
     expect(prompts).toHaveLength(0)
     const rootCard = ledger.state().tasks.find(task => task.id === 'root')
-    expect(rootCard?.status).toBe('failed')
+    expect(rootCard?.status).toBe('running')
     expect(rootCard?.executions.at(-1)?.error).toBe(LEGACY_AGENT_TEAMS_REASON)
     service.dispose()
   })
@@ -369,7 +369,8 @@ describe('single-session runs', () => {
     const subtask = ledger.state().tasks.find(task => task.id === 'a')
     expect(subtask?.executions).toHaveLength(1)
     expect(subtask?.executions.at(-1)?.initiatedBy).toBe('parent-agent')
-    expect(subtask?.status).toBe('failed')
+    // A failed verdict moves no column: the card keeps its place.
+    expect(subtask?.status).toBe('todo')
     const sibling = ledger.state().tasks.find(task => task.id === 'b')
     expect(sibling?.executions).toHaveLength(1)
     expect(sibling?.executions.at(-1)?.initiatedBy).toBe('parent-run:root')
@@ -897,7 +898,8 @@ describe('TasksFlowHostService scheduling without a browser', () => {
       for (let turn = 0; turn < 30; turn += 1) await poll.pollSessions()
       const settled = ledger.state().tasks[0]
       expect(settled.executions[0].result).toBe('failed')
-      expect(settled.status).toBe('failed')
+      // A failed run moves no column: the card stays in the running column.
+      expect(settled.status).toBe('running')
       expect(settled.executions[0].error).toContain('the outcome cannot be determined')
     } finally {
       errors.mockRestore()

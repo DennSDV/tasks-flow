@@ -227,6 +227,8 @@ describe('the branch of a card', () => {
     const sandbox = createRepository()
     const isolation = prepareCardIsolation(git, { cardId: 'card-1', title: 'Add the widget', workspacePath: sandbox.repo }).isolation!
     writeFile(isolation.worktreePath, 'feature.txt', 'the work\n')
+
+    // When the run settles without merging the branch back
     settleCardIsolation(git, isolation, { cardId: 'card-1', title: 'Add the widget', merge: false })
 
     // Then the branch is still there: nothing the run produced is thrown away

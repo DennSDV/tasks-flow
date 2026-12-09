@@ -41,12 +41,12 @@ function task(id: string, status: TaskRecord['status']): TaskRecord {
 describe('BoardController archive', () => {
   it('archives every non-running task and refuses running ones', () => {
     const done = task('done', 'done')
-    const failed = task('failed', 'failed')
+    const review = task('review', 'review')
     const todo = task('todo', 'todo')
     const running = task('running', 'running')
-    const { controller, store } = makeController([done, failed, todo, running])
+    const { controller, store } = makeController([done, review, todo, running])
     expect(controller.archiveTask('done')).toBe(true)
-    expect(controller.archiveTask('failed')).toBe(true)
+    expect(controller.archiveTask('review')).toBe(true)
     // A scheduled task returns to todo after every run, so the duplicate flow
     // must be able to archive it (issue #1447).
     expect(controller.archiveTask('todo')).toBe(true)

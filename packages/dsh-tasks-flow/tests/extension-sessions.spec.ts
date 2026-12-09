@@ -421,7 +421,7 @@ describe('rework of an executed card', () => {
     // names both the archive and the conversation the operator has to unarchive
     expect(prompts).toHaveLength(0)
     const settled = host.ledger.getTask('card') as TaskRecord
-    expect(settled.status).toBe('failed')
+    expect(settled.status).toBe('running')
     expect(settled.executions.at(-1)?.error).toContain('is archived')
     expect(settled.executions.at(-1)?.error).toContain('session-1')
     host.dispose()
@@ -443,7 +443,7 @@ describe('rework of an executed card', () => {
     // it knows is missing
     expect(prompts).toHaveLength(0)
     const settled = host.ledger.getTask('card') as TaskRecord
-    expect(settled.status).toBe('failed')
+    expect(settled.status).toBe('running')
     expect(settled.executions.at(-1)?.error).toContain('could not be confirmed as present and idle')
     host.dispose()
   })
@@ -590,9 +590,10 @@ describe('rework of an executed card', () => {
     await flushLaunchChain()
 
     // Then the run opened, refused to start a fresh conversation, and settled
-    // failed with the reason a human reads on the card
+    // failed with the reason a human reads on the card. The card stays in the
+    // running column: a failed run moves no column.
     const failed = host.ledger.getTask('card') as TaskRecord
-    expect(failed.status).toBe('failed')
+    expect(failed.status).toBe('running')
     expect(failed.executions.at(-1)?.error).toContain('rework')
     expect(failed.executions.at(-1)?.error).toContain('session roster')
     expect(creates).toHaveLength(1)

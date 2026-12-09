@@ -3,9 +3,9 @@
  * defect is, and turns the answer into a card of the Bug kind.
  *
  * The button stands where the settlement stamp stood: a card in the done
- * column or in the failed column is a card whose run is over, and a defect
- * found in it is a defect of the WORK, not of the column. The stamp is the
- * least useful thing left on such a row, so the button takes its place.
+ * column is a card whose run is over, and a defect found in it is a defect of
+ * the WORK, not of the column. The stamp is the least useful thing left on such
+ * a row, so the button takes its place.
  *
  * What the operator types is the defect's own account of itself: it is stored
  * as the new card's description, and the first line of it becomes the card's

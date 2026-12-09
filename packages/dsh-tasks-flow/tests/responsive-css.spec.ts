@@ -301,7 +301,6 @@ describe('task board columns and cards share the panel visual contract', () => {
     expect(block(".cardSubtaskGroup[data-status='todo']")).toContain('var(--dsw-alias-state-success-primary)')
     expect(block(".cardSubtaskGroup[data-status='running']")).toContain('var(--dsw-alias-state-warn-primary)')
     expect(block(".cardSubtaskGroup[data-status='done']")).toContain('var(--dsw-alias-state-business-primary)')
-    expect(block(".cardSubtaskGroup[data-status='failed']")).toContain('var(--dsw-alias-state-error-primary)')
     // The card surface itself writes no literal colour.
     expect(surface).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })

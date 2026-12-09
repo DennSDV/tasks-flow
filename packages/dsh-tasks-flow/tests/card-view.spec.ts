@@ -38,14 +38,14 @@ describe('Given the latest execution of a card', () => {
     // Given cards in every column/result combination that matters
     const doneFailed = cardOutcome({ ...base, status: 'done', executions: [run({ result: 'failed' })] }, false)
     const doneOk = cardOutcome({ ...base, status: 'done', executions: [run({})] }, false)
-    const failedOk = cardOutcome({ ...base, status: 'failed', executions: [run({})] }, false)
+    const runningOk = cardOutcome({ ...base, status: 'running', executions: [run({})] }, false)
     const open = cardOutcome({ ...base, status: 'running', executions: [run({ endedAt: undefined, result: undefined })] }, false)
     const archived = cardOutcome({ ...base, status: 'done', executions: [run({ result: 'failed' })] }, true)
     const never = cardOutcome(base, false)
     // When the outcome is derived
-    const summary = [doneFailed, doneOk, failedOk, open, archived, never].map(o => [o.tone, o.declared])
+    const summary = [doneFailed, doneOk, runningOk, open, archived, never].map(o => [o.tone, o.declared])
     // Then tone follows the run and declared marks only the contradictions
-    expect(summary).toEqual([['failed', true], ['succeeded', false], ['succeeded', true], ['running', false], [undefined, false], [undefined, false]])
+    expect(summary).toEqual([['failed', true], ['succeeded', false], ['succeeded', false], ['running', false], [undefined, false], [undefined, false]])
   })
   it('user sees each column dated by the instant its cards differ by', () => {
     // Given one card in each situation
@@ -113,11 +113,11 @@ describe('Given the per-column density preference', () => {
     const corrupted = memoryStorage({ [COMPACT_COLUMNS_KEY]: '{not json' })
     const saved = memoryStorage()
     // When the user saves two columns and the board reads each store
-    writeCompactColumns(saved, ['failed', 'bogus' as never, 'todo'])
+    writeCompactColumns(saved, ['review', 'bogus' as never, 'todo'])
     const read = [readCompactColumns(fresh), readCompactColumns(corrupted), readCompactColumns(saved)]
     // Then defaults cover missing or broken data and only known columns persist, in board order
-    expect(read).toEqual([['done'], ['done'], ['todo', 'failed']])
-    expect(saved.data.get(COMPACT_COLUMNS_KEY)).toBe('["todo","failed"]')
+    expect(read).toEqual([['done'], ['done'], ['todo', 'review']])
+    expect(saved.data.get(COMPACT_COLUMNS_KEY)).toBe('["todo","review"]')
   })
 })
 

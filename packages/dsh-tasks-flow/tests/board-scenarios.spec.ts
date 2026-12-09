@@ -112,8 +112,8 @@ describe('a card on the board', () => {
     // When the host ends the turn with an error
     await instance.answer(card.id, 'error')
 
-    // Then the card is failed and the execution says why
-    expect(instance.status(card.id)).toBe('failed')
+    // Then the card stays in the running column and the execution says why
+    expect(instance.status(card.id)).toBe('running')
     expect(instance.card(card.id)?.executions.at(-1)?.result).toBe('failed')
     expect(instance.card(card.id)?.executions.at(-1)?.error).toContain('agent turn ended with an error')
   })

@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -144,9 +144,17 @@ export function isTaskRecord(value: unknown): value is TaskRecord {
   return isTaskRecordShape(value) && isTaskStatus(value.status)
 }
 
-/** Normalize an unknown persisted status back into the closed status union. */
-function normalizeStatus(status: unknown): TaskStatus {
-  return isTaskStatus(status) ? status : 'todo'
+/**
+ * Normalize a persisted status back into the closed status union.
+ *
+ * A card written before the `failed` column was retired is the one value that
+ * needs a decision: the column meant "the last run failed", which the board
+ * now reads as "the card is still being worked on". Such a card lands in
+ * `running` when it still holds an open execution and in `todo` otherwise.
+ */
+function normalizeStatus(status: unknown, executions: readonly ExecutionRecord[]): TaskStatus {
+  const open = executions.some(execution => execution.endedAt === undefined)
+  return normalizePersistedStatus(status, open)
 }
 
 /** A persisted ms timestamp, kept only when it is a usable finite number. */
@@ -292,7 +300,7 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     }
     // Always (re)assign the schedule: a repair that returns undefined must
     // clear a malformed persisted rule rather than leave it in the row.
-    const task: TaskRecord = withoutRetiredFields({ ...row, status: normalizeStatus(row.status) })
+    const task: TaskRecord = withoutRetiredFields({ ...row, status: normalizeStatus(row.status, row.executions) })
     task.schedule = normalizeSchedule(row.schedule)
     // The lineage link is repaired like every other optional field: a blank or
     // non-string parent id clears the link instead of dropping the row. Whether

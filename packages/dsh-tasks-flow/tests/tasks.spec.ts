@@ -76,11 +76,11 @@ describe('status transitions', () => {
     // When the operator picks the target
     // Then every other column is a legal target, the running column included
     expect(canMoveManually('todo', 'backlog')).toBe(true)
-    expect(canMoveManually('failed', 'todo')).toBe(true)
+    expect(canMoveManually('review', 'todo')).toBe(true)
     expect(canMoveManually('done', 'backlog')).toBe(true)
     expect(canMoveManually('backlog', 'done')).toBe(true)
-    expect(canMoveManually('todo', 'failed')).toBe(true)
-    expect(canMoveManually('done', 'failed')).toBe(true)
+    expect(canMoveManually('todo', 'review')).toBe(true)
+    expect(canMoveManually('done', 'test')).toBe(true)
     expect(canMoveManually('todo', 'running')).toBe(true)
     expect(canMoveManually('running', 'done')).toBe(true)
     // The column the card already shows is not a move
@@ -160,10 +160,12 @@ describe('settleExecution', () => {
     expect(settled.executions[0].error).toBeUndefined()
   })
 
-  it('settles a run as failed on failure', () => {
+  it('keeps a failed run in the running column', () => {
     const { task } = startExecution(sampleTask(), NOW, 'exec-1')
     const settled = settleExecution(task, 'exec-1', 'failed', NOW + 10, 'boom')
-    expect(settled.status).toBe('failed')
+    // A failed run does not move the card: the work is not finished, it is
+    // being fixed, and the operator decides what happens next.
+    expect(settled.status).toBe('running')
     expect(settled.executions[0].result).toBe('failed')
     expect(settled.executions[0].error).toBe('boom')
   })
@@ -302,5 +304,4 @@ describe('withSchedule', () => {
     expect(cleared.schedule?.nextRunAt).toBeUndefined()
   })
 })
-
 

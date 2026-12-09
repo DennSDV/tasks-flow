@@ -42,7 +42,7 @@ The operator asked for three things:
 
 **Make the kind free-form and let the operator set any combination.** Rejected: a Task that owns subtasks is exactly the ambiguity being removed, and the tree would have to carry rules for every combination. The kind is a closed set of three and the tree follows from it.
 
-**Give a Bug its own status values instead of its own stages over the shared columns.** Rejected: the settlement machinery, the scheduler, the run budget and the agent tools all settle into the shared columns; new statuses would have to be taught to every one of them, and the seven columns would then mean different things on different cards. A Bug's own workflow is a *reading* of the shared columns, which is where the "own workflow" is visible without forking the board.
+**Give a Bug its own status values instead of its own stages over the shared columns.** Rejected: the settlement machinery, the scheduler, the run budget and the agent tools all settle into the shared columns; new statuses would have to be taught to every one of them, and the columns would then mean different things on different cards. A Bug's own workflow is a *reading* of the shared columns, which is where the "own workflow" is visible without forking the board.
 
 **Keep the `maxSubtaskDepth` setting as the shape of the tree.** Rejected: with the kind rules the tree has exactly one legal shape (Feature → Task), so a depth of three would be a setting that could never be reached. The setting stays as the structural gate it always was, and the kind rules answer the shape question instead.
 

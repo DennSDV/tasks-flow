@@ -259,7 +259,7 @@ describe('status moves behind one menu', () => {
     // When the panel renders: the status block waits in no folded region
     const trigger = buttonOf(container, '移动到…')
 
-    // Then the seven moves are no longer seven buttons on the panel
+    // Then the six moves are no longer six buttons on the panel
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
     expect(trigger.getAttribute('aria-expanded')).toBe('false')
     expect(document.querySelector('[role="menu"]')).toBeNull()
@@ -269,7 +269,7 @@ describe('status moves behind one menu', () => {
 
     // Then it lists exactly the manual columns
     const items = [...document.querySelectorAll('[role="menuitem"]')]
-    expect(items.map(item => item.textContent)).toEqual(['移到待规划', '移到待办', '移到进行中', '移到测试中', '移到评审中', '移到已完成', '移到已失败'])
+    expect(items.map(item => item.textContent)).toEqual(['移到待规划', '移到待办', '移到进行中', '移到测试中', '移到评审中', '移到已完成'])
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
 
     // And picking one moves the card through the controller and closes the menu

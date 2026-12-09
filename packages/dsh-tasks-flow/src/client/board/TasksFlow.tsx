@@ -96,7 +96,7 @@ export function matchesTagFilter(task: TaskRecord, selected: readonly string[]):
  * re-renders only when its own task changes — not when a sibling card status,
  * the filter, or the selection moves.
  */
-const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, subtasksFailed, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
+const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
   task: TaskRecord
   controller: BoardController
   pending: boolean
@@ -109,7 +109,6 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, tim
   subtasksTodo: number
   subtasksDone: number
   subtasksRunning: number
-  subtasksFailed: number
   onDragStartCard: (taskId: string) => void
   onDragEndCard: () => void
   onDragOverCard: (taskId: string) => boolean
@@ -130,7 +129,6 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, tim
       subtasksTodo={subtasksTodo}
       subtasksDone={subtasksDone}
       subtasksRunning={subtasksRunning}
-      subtasksFailed={subtasksFailed}
       onDragStartCard={onDragStartCard}
       onDragEndCard={onDragEndCard}
       onDragOverCard={onDragOverCard}
@@ -239,18 +237,18 @@ export function TasksFlow({ controller, configuration }: {
     return archiveView ? task.archivedAt !== undefined : task.archivedAt === undefined
   })
   // Direct subtask count and state roll-up per task, for the card badge: a
-  // hidden tree still has to report how many children run, fail, or finish.
+  // hidden tree still has to report how many children run or finish.
   const subtaskCounts = new Map<string, number>()
-  const subtaskRollup = new Map<string, { todo: number; running: number; done: number; failed: number }>()
+  const subtaskRollup = new Map<string, { todo: number; running: number; done: number }>()
   for (const task of onBoard) {
     if (task.parentId === undefined) continue
     subtaskCounts.set(task.parentId, (subtaskCounts.get(task.parentId) ?? 0) + 1)
-    const rollup = subtaskRollup.get(task.parentId) ?? { todo: 0, running: 0, done: 0, failed: 0 }
-    // "Running" in the badge means the runner is executing that subtask; a
-    // subtask parked in the running column by hand is not executing anything.
-    if (hasOpenExecution(task)) rollup.running += 1
+    const rollup = subtaskRollup.get(task.parentId) ?? { todo: 0, running: 0, done: 0 }
+    // "Running" in the badge means the work of that subtask is under way: the
+    // runner is executing it, or it sits in the running column because its
+    // last run failed and the error is still being fixed there.
+    if (hasOpenExecution(task) || task.status === 'running') rollup.running += 1
     else if (task.status === 'done') rollup.done += 1
-    else if (task.status === 'failed') rollup.failed += 1
     // Every other child is still waiting, whatever column it sits in.
     else rollup.todo += 1
     subtaskRollup.set(task.parentId, rollup)
@@ -266,7 +264,7 @@ export function TasksFlow({ controller, configuration }: {
   )
   // How many cards each column holds in this view: the same number the
   // column header paints, so the picker never disagrees with the board.
-  const columnCounts: Record<TaskStatus, number> = { backlog: 0, todo: 0, running: 0, test: 0, review: 0, done: 0, failed: 0 }
+  const columnCounts: Record<TaskStatus, number> = { backlog: 0, todo: 0, running: 0, test: 0, review: 0, done: 0 }
   for (const task of visible) columnCounts[task.status] += 1
   const projects = snapshot.executionOptions.workspaces
   const canCreateProject = snapshot.canCreateWorkspace === true
@@ -380,7 +378,6 @@ export function TasksFlow({ controller, configuration }: {
       subtasksTodo={subtaskRollup.get(task.id)?.todo ?? 0}
       subtasksDone={subtaskRollup.get(task.id)?.done ?? 0}
       subtasksRunning={subtaskRollup.get(task.id)?.running ?? 0}
-      subtasksFailed={subtaskRollup.get(task.id)?.failed ?? 0}
       onDragStartCard={onDragStartCard}
       onDragEndCard={onDragEndCard}
       onDragOverCard={onDragOverCard}

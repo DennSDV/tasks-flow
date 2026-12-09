@@ -84,18 +84,18 @@ describe('TasksFlow source grouping', () => {
       task('todo-local', 'todo'),
       task('running-a', 'running', 'Alpha/Repo'),
       task('done-a', 'done', 'Alpha/Repo'),
-      task('failed-z', 'failed', 'zeta/repo'),
+      task('test-z', 'test', 'zeta/repo'),
     ])
 
     // Then all five columns carry the full source label and the local fallback
-    for (const status of ['backlog', 'todo', 'running', 'done', 'failed']) {
+    for (const status of ['backlog', 'todo', 'running', 'test', 'done']) {
       expect(sourceGroups(container.querySelector('section[data-status="' + status + '"]')!)).not.toHaveLength(0)
     }
     expect(sourceLabels(container.querySelector('section[data-status="backlog"]')!)).toEqual(['zeta/repo'])
     expect(sourceLabels(container.querySelector('section[data-status="todo"]')!)).toEqual(['Alpha/Repo', '本地任务'])
     expect(sourceLabels(container.querySelector('section[data-status="running"]')!)).toEqual(['Alpha/Repo'])
     expect(sourceLabels(container.querySelector('section[data-status="done"]')!)).toEqual(['Alpha/Repo'])
-    expect(sourceLabels(container.querySelector('section[data-status="failed"]')!)).toEqual(['zeta/repo'])
+    expect(sourceLabels(container.querySelector('section[data-status="test"]')!)).toEqual(['zeta/repo'])
 
     // And archive uses the same grouping while remaining expanded by default
     const archive = render([task('archived-a', 'done', 'Alpha/Repo', { archivedAt: NOW })], true)
@@ -138,21 +138,26 @@ describe('TasksFlow source grouping', () => {
   })
 
   it('operator expanding one repository earlier group does not unfold another repository', () => {
-    // Given 31 failed cards in each of two repositories, one fresh and thirty old
+    // Given 31 settled cards in each of two repositories, one fresh and thirty old
     const old = NOW - 30 * 24 * 60 * 60 * 1000
-    const settled = (at: number) => ({ id: 'e-' + String(at), sessionId: undefined, startedAt: at - 1, endedAt: at, result: 'failed' as const, error: undefined })
+    const settled = (at: number) => ({ id: 'e-' + String(at), sessionId: undefined, startedAt: at - 1, endedAt: at, result: 'succeeded' as const, error: undefined })
     const tasks = (['Alpha/Repo', 'Beta/Repo'] as const).flatMap(source => [
-      task(source + ' fresh', 'failed', source, { executions: [settled(NOW)] }),
-      ...Array.from({ length: 30 }, (_, index) => task(source + ' old ' + String(index), 'failed', source, { executions: [settled(old - index)] })),
+      task(source + ' fresh', 'done', source, { executions: [settled(NOW)] }),
+      ...Array.from({ length: 30 }, (_, index) => task(source + ' old ' + String(index), 'done', source, { executions: [settled(old - index)] })),
     ])
+    // The done column folds its sources by default; this case reads their cards.
+    globalThis.localStorage?.setItem(SOURCE_GROUP_FOLDS_KEY, JSON.stringify({
+      'done:fake:alpha/repo': false,
+      'done:fake:beta/repo': false,
+    }))
     const container = render(tasks)
-    const failed = container.querySelector('section[data-status="failed"]')!
-    const cards = () => [...failed.querySelectorAll('article[data-dsh-part="card"]')]
+    const done = container.querySelector('section[data-status="done"]')!
+    const cards = () => [...done.querySelectorAll('article[data-dsh-part="card"]')]
 
     // Then each source starts expanded but folds its own thirty earlier cards
-    expect(sourceLabels(failed)).toEqual(['Alpha/Repo', 'Beta/Repo'])
+    expect(sourceLabels(done)).toEqual(['Alpha/Repo', 'Beta/Repo'])
     expect(cards()).toHaveLength(2)
-    const earlier = [...failed.querySelectorAll('[data-group="earlier"]')]
+    const earlier = [...done.querySelectorAll('[data-group="earlier"]')]
     expect(earlier).toHaveLength(2)
 
     // When Alpha's earlier group expands, Beta stays folded

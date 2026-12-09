@@ -57,7 +57,7 @@ describe('the kinds of a card', () => {
     // When the user asks which columns a bug card may sit in
     // Then it sits in the shared columns like every other card: the kind is
     // the only thing that tells a bug apart, and it carries no status of its own
-    expect(ALL_STATUSES).toHaveLength(7)
+    expect(ALL_STATUSES).toHaveLength(6)
     expect(ALL_STATUSES).toContain(bug.status)
   })
 })

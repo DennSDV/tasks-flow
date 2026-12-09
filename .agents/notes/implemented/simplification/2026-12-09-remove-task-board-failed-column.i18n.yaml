@@ -1,0 +1,5 @@
+# Bilingual-pair consistency record (docs/i18n.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with git hash-object.
+2026-12-09-remove-task-board-failed-column.md: 3fe1cec5d182f010b7c355b3fdb8552e4b683250
+2026-12-09-remove-task-board-failed-column.zh.md: 50450a239db1166aaf8ed47ba1bfa02f58cd05b4

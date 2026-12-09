@@ -10,11 +10,11 @@ The obvious place to put such a stage was the status vocabulary itself, and that
 
 ## Decision
 
-**The board's columns are Backlog, To Do, Running, Test, Review, Done, Failed, and the two new ones are ordinary hand-movable stages.**
+**The board's columns are Backlog, To Do, Running, Test, Review and Done, and the two new ones are ordinary hand-movable stages.** (The failed column that also stood on the board is gone: see [Remove the Failed column from the task board](../../simplification/2026-12-09-remove-task-board-failed-column.md).)
 
 **The column set has one home.** `COLUMNS` in `src/core/tasks.ts` is the single list of the board's columns in display order, and `TaskStatus` is the closed union behind it. The two new members sit between Running and Done — the order the work actually happens in — so the board reads left to right as the card travels: planned, to do, running, tested, reviewed, done. `ALL_STATUSES`, `MANUAL_STATUSES` and `ARCHIVABLE_STATUSES` carry the same two members, so the wire gate (`protocol.ts`), the load repair (`core/store.ts`), the manual-move menu and the archive gate all know them without a second list to keep in step.
 
-**The runner's own workflow is unchanged.** A run still opens by parking the card in Running and still settles into Done (or Failed); a scheduled card still returns to To Do after a successful run. Test and Review are *not* settlement targets: the runner never writes them on its own, and a card that was run and settled stays settled. The new columns are places the operator (or an agent) puts a card by hand, exactly like Backlog and To Do — the settled columns keep their meaning as "a run said so". A card may also *declare* that it needs these stages and let the board move it there: see [the card gains a test gate and a review gate](2026-12-08-task-board-test-review-gates.md), which adds that declaration on top of these columns and does not change what this note decides.
+**The runner's own workflow is unchanged.** A run still opens by parking the card in Running and still settles into Done; a scheduled card still returns to To Do after a successful run. Test and Review are *not* settlement targets: the runner never writes them on its own, and a card that was run and settled stays settled. The new columns are places the operator (or an agent) puts a card by hand, exactly like Backlog and To Do — the settled columns keep their meaning as "a run said so". A card may also *declare* that it needs these stages and let the board move it there: see [the card gains a test gate and a review gate](2026-12-08-task-board-test-review-gates.md), which adds that declaration on top of these columns and does not change what this note decides.
 
 **A move into a new column writes the column only.** The manual move is the same operation as before: it changes the column and never fabricates an execution record. A card in Test therefore declares that the work was implemented and now waits for a test — the same declaration shape as Done declaring work that finished outside a tracked run. The card's own run history stays the truth about what ran.
 
@@ -38,9 +38,9 @@ The obvious place to put such a stage was the status vocabulary itself, and that
 
 ## Consequences
 
-- The board paints seven columns, and a card can be parked in Test or Review by drag, by the detail view's move menu, or by the agent tool surface's `move-test` / `move-review`.
-- The workflow logic is untouched: the runner still settles into Done or Failed, a scheduled card still returns to To Do, the run lock still refuses to move a card with an open execution, and the parent-card dispatch still treats a card outside Done as outstanding.
-- The column vocabulary grew, so the board's own width grew: the picker lists seven rows, and the detail view's move menu lists seven entries.
+- The board paints six columns, and a card can be parked in Test or Review by drag, by the detail view's move menu, or by the agent tool surface's `move-test` / `move-review`.
+- The workflow logic is untouched: the runner still settles into Done, a scheduled card still returns to To Do, the run lock still refuses to move a card with an open execution, and the parent-card dispatch still treats a card outside Done as outstanding.
+- The column vocabulary grew, so the board's own width grew: the picker lists six rows, and the detail view's move menu lists six entries.
 - Every status list in the codebase grew by the same two members, and the list that could drift — the status union, the display order, the manual-move set and the archive set — still lives in one module.
 - No ledger migration: the two columns are values of the existing field, so old ledgers and new ones read the same way.
 - The copy grew by eight locale keys (two column titles and two move labels) in each of `zh`, `en` and `ru`.
@@ -48,6 +48,6 @@ The obvious place to put such a stage was the status vocabulary itself, and that
 ## Required verification
 
 - `packages/dsh-tasks-flow/tests/test-review-columns.spec.tsx` pins the column set and its order, the manual-move rules for the two new columns, the Host ledger writing a card into them, the wire gate accepting them and refusing an unknown column, the persisted ledger round trip, the board window painting them with their titles and counts, a drop onto either of them, the picker listing them, and the copy in every shipped language.
-- `packages/dsh-tasks-flow/tests/column-visibility.spec.tsx` keeps pinning the picker's view of the board's columns, now that the board has seven of them.
+- `packages/dsh-tasks-flow/tests/column-visibility.spec.tsx` keeps pinning the picker's view of the board's columns, now that the board has six of them.
 - `packages/dsh-tasks-flow/tests/agent-tools.spec.ts` pins the `move-test` and `move-review` actions: the card reports the new column and holds no execution record.
 - `packages/dsh-tasks-flow/tests/task-detail-panel.spec.tsx` keeps pinning the move menu, now with the two new entries.

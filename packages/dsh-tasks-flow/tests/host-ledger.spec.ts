@@ -813,7 +813,7 @@ describe('HostTaskLedger', () => {
     expect(ledger.state().tasks[0].status).toBe('todo')
   })
 
-  it('operator recording a failed external outcome lands in the failed column', () => {
+  it('operator recording a failed external outcome leaves the card where it was', () => {
     // Given a card an outside agent could not finish
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
@@ -821,9 +821,10 @@ describe('HostTaskLedger', () => {
     // When that agent records the failure
     ledger.applyRequest('ext', { kind: 'record-external-outcome', taskId: 'task-a', result: 'failed', initiatedBy: 'claude-code' })
 
-    // Then the column and the record agree, and no session is invented
+    // Then the column does not move (a failed run moves nothing) and the record
+    // agrees, and no session is invented
     const task = ledger.state().tasks[0]
-    expect(task.status).toBe('failed')
+    expect(task.status).toBe('todo')
     expect(task.executions[0].result).toBe('failed')
     expect(task.executions[0].external).toBe(true)
     expect(task.executions[0].sessionId).toBeUndefined()
@@ -1212,6 +1213,43 @@ describe('ledger schema v4 migration', () => {
 
     // Then the card loads without an expectation
     expect(ledger.state().tasks[0].expectedResult).toBeUndefined()
+    ledger.dispose()
+  })
+
+  it('operator upgrading a ledger that still names the retired failed column gets a column the board can read', () => {
+    // Given a document whose cards sit in the retired `failed` column: one
+    // still holds an open run, the other is settled
+    const root = tempRoot()
+    writeFileSync(join(root, 'ledger-v2.json'), JSON.stringify({
+      schemaVersion: TASKS_FLOW_SCHEMA_VERSION, revision: 20,
+      tasks: [
+        {
+          ...task('legacy-failed-open'),
+          status: 'failed',
+          executions: [{ id: 'exec-open', sessionId: 'session-1', startedAt: NOW - 100 }],
+        },
+        {
+          ...task('legacy-failed-settled'),
+          status: 'failed',
+          executions: [{ id: 'exec-settled', sessionId: 'session-2', startedAt: NOW - 300, endedAt: NOW - 200, result: 'failed' as const, error: 'boom' }],
+        },
+      ],
+      scheduler: { timeZone: 'UTC', ledgerId: 'ledger-failed' },
+      recentRequests: [],
+    }), 'utf8')
+
+    // When the document is loaded
+    const ledger = new HostTaskLedger(root, () => NOW + 2_000)
+
+    // Then the card whose run is still in flight lands in the running column
+    // (the work is in progress and its error is fixed in place), and the card
+    // whose run is over lands in the to-do column
+    expect(ledger.state().tasks[0].status).toBe('running')
+    expect(ledger.state().tasks[1].status).toBe('todo')
+
+    // And the repair is written back, so the retired value is gone for good
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
+    expect(onDisk.tasks.map((entry: { status: string }) => entry.status)).toEqual(['running', 'todo'])
     ledger.dispose()
   })
 
