@@ -13,6 +13,7 @@ import { EditTaskModal } from '../src/client/board/EditTaskModal.tsx'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { t } from '../src/client/locales.ts'
+import { openDefaultsForTasks } from './form-sections.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { createTask, type NewTaskInput, type TaskRecord } from '../src/core/tasks.ts'
 
@@ -195,7 +196,9 @@ describe('the report request in the opened card', () => {
     // Given a card that asks for a report
     const container = render(<TaskDetail controller={controllerFake()} task={card({ reportResults: true })} />)
 
-    // When the user opens the card
+    // When the user opens the card and the defaults region
+    openDefaultsForTasks(container)
+
     // Then the switch sits with the launch parameters, in the right column
     const column = container.querySelector('[data-detail-column="execution"]') as HTMLElement
     const switchInput = reportRequestSwitch(container)
@@ -210,6 +213,7 @@ describe('the report request in the opened card', () => {
     const container = render(<TaskDetail controller={controllerFake(undefined, updateTask)} task={card({ reportResults: true })} />)
 
     // When the user switches the request off
+    openDefaultsForTasks(container)
     await act(async () => { reportRequestSwitch(container).click() })
 
     // Then the patch takes the request back explicitly
@@ -222,6 +226,7 @@ describe('the report request in the opened card', () => {
     const container = render(<TaskDetail controller={controllerFake(undefined, updateTask)} task={card()} />)
 
     // When the user switches the request on
+    openDefaultsForTasks(container)
     await act(async () => { reportRequestSwitch(container).click() })
 
     // Then the patch asks for a report
@@ -233,7 +238,9 @@ describe('the report request in the opened card', () => {
     const running = card({ executions: [{ id: 'e1', sessionId: 's1', startedAt: 1_000, endedAt: undefined, result: undefined, error: undefined }] })
     const container = render(<TaskDetail controller={controllerFake()} task={running} />)
 
-    // When the user opens the card
+    // When the user opens the card and the defaults region
+    openDefaultsForTasks(container)
+
     // Then the switch is locked, and says why
     const switchInput = reportRequestSwitch(container)
     expect(switchInput.disabled).toBe(true)

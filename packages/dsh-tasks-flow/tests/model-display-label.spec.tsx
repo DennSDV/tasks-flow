@@ -14,7 +14,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
-import { openFormSection } from './form-sections.ts'
+import { openFormSection, openDefaultsForTasks } from './form-sections.ts'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot, ExecutionModelOption } from '../src/core/controller.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
@@ -124,6 +124,9 @@ async function renderDetail(taskRecord: TaskRecord, models: ExecutionModelOption
   const root = createRoot(container)
   roots.push(root)
   await act(async () => { root.render(<TaskDetail controller={controller} task={taskRecord} />) })
+  // The launch targets live inside the card's defaults region, which is closed
+  // when the card opens.
+  openDefaultsForTasks(container)
   return container
 }
 

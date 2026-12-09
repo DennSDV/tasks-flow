@@ -396,6 +396,8 @@ export const zh = {
   'detail.settings.run': '运行方式',
   'detail.settings.summary.none': '未开启',
   'detail.settings.summary.reuseSession': '同一对话继续',
+  'detail.defaultsForTasks': '任务默认值',
+  'detail.defaults.summary.none': '全部按默认',
   'exec.hint': '执行时生效：工作区决定执行会话落在哪个工作区；Agent 预设决定会话的组合（工具面与提示词段）；权限经 /permission 命令应用到会话。留空则继承部署默认。',
   'exec.hint.short': '留空继承部署默认，执行时生效',
   // 插件设置卡片（settings.plugin.item 席位）。
@@ -993,6 +995,8 @@ export const en: Record<keyof typeof zh, string> = {
   'detail.settings.run': 'Run Mode',
   'detail.settings.summary.none': 'Not enabled',
   'detail.settings.summary.reuseSession': 'Same conversation',
+  'detail.defaultsForTasks': 'Defaults for tasks',
+  'detail.defaults.summary.none': 'All by default',
   'exec.hint': 'Applied when the task runs: the workspace decides where the execution session lands; the agent preset composes the session (tool face and prompt sections); the permission is applied through the /permission command. Blank inherits the deployment default.',
   'exec.hint.short': 'Blank inherits the deployment default; applied at run time',
   // Plugin settings card (the `settings.plugin.item` seat).

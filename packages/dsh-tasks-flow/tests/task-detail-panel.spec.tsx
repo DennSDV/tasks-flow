@@ -13,7 +13,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { t, zh } from '../src/client/locales.ts'
-import { openFormSection } from './form-sections.ts'
+import { openFormSection, openDefaultsForTasks } from './form-sections.ts'
 import css from '../src/client/board.module.css'
 import { VISIBLE_EXECUTIONS } from '../src/client/board/ExecutionLog.tsx'
 import { OVERLAY_EXIT_MS } from '../src/client/board/overlay.tsx'
@@ -126,8 +126,18 @@ describe('detail panel hierarchy', () => {
     expect([...columns].map(column => column.getAttribute('data-detail-column'))).toEqual(['content', 'execution'])
     expect(columns[0]!.textContent).toContain('do the thing')
     expect(columns[1]!.textContent).toContain('执行记录')
+    expect(columns[1]!.textContent).toContain('任务默认值')
+    expect(columns[0]!.textContent).not.toContain('任务默认值')
+
+    // And the settings of the card are not on the surface yet: they wait in
+    // the closed defaults region
+    expect(columns[1]!.textContent).not.toContain('执行设置')
+
+    // When the reader opens the defaults region
+    openDefaultsForTasks(container)
+
+    // Then the settings are there, in the execution track
     expect(columns[1]!.textContent).toContain('执行设置')
-    expect(columns[0]!.textContent).not.toContain('执行设置')
   })
 
   it('user scanning a long history sees the five latest runs until they ask for all of them', () => {
@@ -181,7 +191,8 @@ describe('status moves behind one menu', () => {
     const task = card()
     const { container, controller: board } = renderDetail(task)
 
-    // When the panel renders
+    // When the panel renders and the reader opens the defaults region
+    openDefaultsForTasks(container)
     const trigger = buttonOf(container, '移动到…')
 
     // Then the seven moves are no longer seven buttons on the panel
@@ -207,6 +218,7 @@ describe('status moves behind one menu', () => {
   it('user pressing Escape closes the menu without closing the whole detail panel', () => {
     // Given an open move menu
     const { container, controller: board } = renderDetail(card())
+    openDefaultsForTasks(container)
     const trigger = buttonOf(container, '移动到…')
     act(() => { trigger.click() })
     const item = container.querySelector('[role="menuitem"]') as HTMLButtonElement
@@ -224,6 +236,7 @@ describe('status moves behind one menu', () => {
   it('user pressing anywhere outside the menu closes it', () => {
     // Given an open move menu
     const { container } = renderDetail(card())
+    openDefaultsForTasks(container)
     const trigger = buttonOf(container, '移动到…')
     act(() => { trigger.click() })
     expect(container.querySelectorAll('[role="menu"]')).toHaveLength(1)
@@ -327,8 +340,18 @@ describe('folded execution column', () => {
     // When the panel renders in its default state
     const right = rightColumn(container)
 
-    // Then the execution targets stay visible, the run-mode switches stay
-    // folded, and none of the long explanations is on the surface
+    // Then the card's settings are not on the surface at all: they wait in the
+    // closed defaults region, so no long explanation reaches the reader either
+    expect(right.querySelectorAll('select').length).toBe(0)
+    expect(right.textContent).not.toContain(t('exec.hint'))
+    expect(right.textContent).not.toContain(t('exec.reuseSessionHint'))
+    expect(right.textContent).not.toContain(t('new.reportResultsHint'))
+
+    // When the reader opens the defaults region
+    openDefaultsForTasks(container)
+
+    // Then the execution targets are there, the run-mode switches stay folded,
+    // and none of the long explanations is on the surface
     expect(right.querySelectorAll('select').length).toBeGreaterThanOrEqual(4)
     // The switches on the surface are the report request (it says what the run
     // is asked to write down, so it rides with the launch parameters) and the
@@ -344,11 +367,30 @@ describe('folded execution column', () => {
     expect(right.textContent).not.toContain(t('new.reportResultsHint'))
   })
 
+  it('user opening a card finds the defaults region closed, with the targets it pins', () => {
+    // Given a card that pins a workspace and a model
+    const { container } = renderDetail(card({ workspaceId: 'ws-1', model: 'acme/reasoner' }))
+
+    // When the panel renders
+    const header = foldHeader(container, t('detail.defaultsForTasks'))
+    const summary = header.textContent ?? ''
+
+    // Then the region is closed, so the card's own text is what the reader meets
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+    expect(container.querySelector('[data-detail-column="execution"] select')).toBeNull()
+
+    // And the closed row names the pinned targets, so the reader knows what the
+    // block holds before opening it
+    expect(summary).toContain('ws-1')
+    expect(summary).toContain('acme/reasoner')
+  })
+
   it('user reading a closed fold sees which switches are on, in the short form the view allows', () => {
     // Given: the advanced switch on, on a card whose switches read in one line
     const { container } = renderDetail(card({ reuseSession: true }))
 
-    // When the closed region renders
+    // When the reader opens the defaults region and reads the closed run-mode row
+    openDefaultsForTasks(container)
     const header = foldHeader(container, t('detail.settings.run'))
     const summary = header.textContent ?? ''
 
@@ -368,7 +410,8 @@ describe('folded execution column', () => {
     // Given a card with nothing switched on
     const { container, controller: board } = renderDetail(card())
 
-    // When the reader opens the advanced region
+    // When the reader opens the defaults region and then the advanced region
+    openDefaultsForTasks(container)
     const header = openFormSection(container, t('detail.settings.run'))
 
     // Then the switch and its one-line explanation are there, and the
@@ -404,7 +447,8 @@ describe('folded execution column', () => {
       },
     }))
 
-    // When the panel renders in its default state
+    // When the reader opens the defaults region and reads the closed schedule row
+    openDefaultsForTasks(container)
     const summary = foldHeader(container, t('detail.schedule')).textContent ?? ''
 
     // Then the row says it is armed and when it fires next, and the rule that
@@ -421,28 +465,34 @@ describe('folded execution column', () => {
 
     // And a card without a rule says so in one line
     const { container: idle } = renderDetail(card())
+    openDefaultsForTasks(idle)
     expect(foldHeader(idle, t('detail.schedule')).textContent).toContain(t('detail.schedule.summary.off'))
   })
 
-  it('user reading the three closed folds sees one group with one tooltip each', () => {
-    // Given a card whose execution column renders all three folds closed
+  it('user reading the closed folds sees one group with one tooltip each', () => {
+    // Given a card whose execution column renders its folds closed
     const { container } = renderDetail(card())
-    const advanced = foldHeader(container, t('detail.settings.run'))
-    const schedule = foldHeader(container, t('detail.schedule'))
+    const defaults = foldHeader(container, t('detail.defaultsForTasks'))
     const history = foldHeader(container, t('detail.execution'))
 
     // When the panel paints them
-    // Then the three hang off one group element, which is what spaces them as a
-    // list instead of three separate sections
-    const group = schedule.parentElement?.parentElement
-    expect(group).toBe(history.parentElement?.parentElement)
+    // Then the two hang off one group element, which is what spaces them as a
+    // list instead of two separate sections
+    const group = history.parentElement?.parentElement
+    expect(group).toBe(defaults.parentElement?.parentElement)
     expect(group?.parentElement).toBe(rightColumn(container))
-    expect(group?.contains(advanced)).toBe(true)
 
-    // And each of the three carries the whole line as its tooltip
-    for (const header of [advanced, schedule, history]) {
+    // And each of the two carries the whole line as its tooltip
+    for (const header of [defaults, history]) {
       expect(header.getAttribute('title') ?? '').not.toBe('')
     }
+
+    // And the folds that live inside the defaults region come with it
+    openDefaultsForTasks(container)
+    const advanced = foldHeader(container, t('detail.settings.run'))
+    const schedule = foldHeader(container, t('detail.schedule'))
+    expect(defaults.parentElement?.parentElement?.contains(advanced)).toBe(true)
+    expect(defaults.parentElement?.parentElement?.contains(schedule)).toBe(true)
   })
 
   it('user opening the schedule fold gets the editor with every field it always had', () => {
@@ -451,7 +501,8 @@ describe('folded execution column', () => {
       schedule: { enabled: true, mode: 'cron', cron: '0 9 * * *', nextRunAt: Date.now() + 60_000, lastTriggeredAt: undefined, runCount: 1, maxRuns: 2 },
     }))
 
-    // When the reader opens the region
+    // When the reader opens the defaults region and then the schedule region
+    openDefaultsForTasks(container)
     openFormSection(container, t('detail.schedule'))
 
     // Then the cron field, the plan kind, the cap, the zone and the cancel
@@ -468,6 +519,7 @@ describe('folded execution column', () => {
   it('user collapsing a fold from inside its body gets the focus back on the region row', () => {
     // Given an open advanced region with one of its switches focused
     const { container } = renderDetail(card())
+    openDefaultsForTasks(container)
     const header = openFormSection(container, t('detail.settings.run'))
     const body = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
     const box = body.querySelector('input[type="checkbox"]') as HTMLInputElement

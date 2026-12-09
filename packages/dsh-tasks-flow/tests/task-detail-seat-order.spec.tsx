@@ -14,6 +14,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { t } from '../src/client/locales.ts'
+import { openDefaultsForTasks } from './form-sections.ts'
 import { TasksFlowSeatsProvider, EMPTY_TASKS_FLOW_SEATS, type TasksFlowSeats } from '../src/client/seats.tsx'
 import css from '../src/client/board.module.css'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
@@ -141,7 +142,8 @@ describe('provider seat in the detail panel', () => {
     const task = card({ executions: [run('e1', 1_000)] })
     const container = renderDetail(task, seatsOf('执行目标'))
 
-    // When the panel renders
+    // When the panel renders and the reader opens the defaults region
+    openDefaultsForTasks(container)
     const seat = container.querySelector('[data-seat="执行目标"]') as HTMLElement
     const settingsHeading = [...container.querySelectorAll('h4')].find(node => node.textContent === t('detail.executionSettings')) as HTMLElement
     const settings = settingsHeading.parentElement as HTMLElement
@@ -157,24 +159,27 @@ describe('provider seat in the detail panel', () => {
     expect(readsBefore(seat, schedule)).toBe(true)
     expect(readsBefore(seat, history)).toBe(true)
 
-    // And the folds keep their own group: the seat joins the stack without
-    // splitting the two folds away from the settings fold's group
-    const group = schedule.parentElement?.parentElement
-    expect(group).toBe(history.parentElement?.parentElement)
+    // And the defaults region holds the settings, the provider block and the
+    // schedule, while the run history keeps its own fold beside it
+    const defaults = [...container.querySelectorAll('button[aria-expanded]')].find(node => (node.textContent ?? '').startsWith(t('detail.defaultsForTasks'))) as HTMLElement
+    const defaultsBody = document.getElementById(defaults.getAttribute('aria-controls') ?? '') as HTMLElement
+    expect(defaultsBody.contains(settings)).toBe(true)
+    expect(defaultsBody.contains(seat)).toBe(true)
+    expect(defaultsBody.contains(schedule)).toBe(true)
+    expect(defaultsBody.contains(history)).toBe(false)
+
+    // And the two folds are the children of one group
+    const group = history.parentElement?.parentElement
+    expect(group).toBe(defaults.parentElement?.parentElement)
     expect(group?.parentElement).toBe(rightColumn(container))
-    expect([...group!.children]).toEqual([
-      settings,
-      seat.parentElement,
-      schedule.parentElement,
-      history.parentElement,
-    ])
   })
 
   it('user with two providers reads their blocks in the order the providers registered', () => {
     // Given two providers contributing a detail section each
     const container = renderDetail(card(), seatsOf('执行目标', 'GitHub Issue'))
 
-    // When the panel renders
+    // When the panel renders and the reader opens the defaults region
+    openDefaultsForTasks(container)
     const markers = [...container.querySelectorAll('[data-seat]')]
 
     // Then both land in the same place, still in registration order
@@ -198,15 +203,15 @@ describe('provider seat in the detail panel', () => {
       // A feature carries no run prompt, so it has no run-prompt block: the
       // skeleton of a feature skips that section entirely.
       t('detail.subtasks'),
-      t('detail.executionSettings'),
-      t('detail.settings.run'),
-      t('detail.schedule'),
+      // The card's settings wait in the closed defaults region, so the skeleton
+      // of an opened card carries the region's own row and the history fold.
+      t('detail.defaultsForTasks'),
       t('detail.execution'),
-      t('board.status'),
     ])
 
     // And an empty seat contributes no readable node at all
     const container = renderDetail(task)
+    openDefaultsForTasks(container)
     const stack = container.querySelector('.' + css.detailSeat) as HTMLElement
     expect(stack.textContent).toBe('')
     expect(stack.childElementCount).toBe(0)

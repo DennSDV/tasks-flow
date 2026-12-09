@@ -10,6 +10,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { t } from '../src/client/locales.ts'
+import { openDefaultsForTasks } from './form-sections.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 
@@ -96,7 +97,9 @@ describe('the card gates in the opened card', () => {
     // Given a card with no gate
     const container = render(<TaskDetail controller={controllerFake()} task={card()} />)
 
-    // When the user opens the card
+    // When the user opens the card and the defaults region
+    openDefaultsForTasks(container)
+
     // Then both gates sit in the right column, next to the launch parameters
     const column = container.querySelector('[data-detail-column="execution"]') as HTMLElement
     expect(column.contains(gateSwitch(container, t('detail.gates.needTest')))).toBe(true)
@@ -110,7 +113,9 @@ describe('the card gates in the opened card', () => {
       <TaskDetail controller={controllerFake()} task={card({ needTest: true, needTestMode: 'auto' })} />,
     )
 
-    // When the user opens the card
+    // When the user opens the card and the defaults region
+    openDefaultsForTasks(container)
+
     // Then the Test switch is pressed and the picker shows Auto
     expect(gateSwitch(container, t('detail.gates.needTest')).checked).toBe(true)
     expect(gatePicker(container, t('detail.gates.needTestMode')).value).toBe('auto')
@@ -125,6 +130,7 @@ describe('the card gates in the opened card', () => {
     const container = render(<TaskDetail controller={controllerFake(updateTask)} task={card()} />)
 
     // When the user switches the Review gate on
+    openDefaultsForTasks(container)
     await act(async () => { gateSwitch(container, t('detail.gates.needReview')).click() })
 
     // Then the patch turns that one gate on
@@ -139,6 +145,7 @@ describe('the card gates in the opened card', () => {
     )
 
     // When the user picks Auto for the Review gate
+    openDefaultsForTasks(container)
     const picker = gatePicker(container, t('detail.gates.needReviewMode'))
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set

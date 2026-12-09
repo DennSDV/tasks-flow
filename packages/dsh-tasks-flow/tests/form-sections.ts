@@ -5,6 +5,7 @@
  * performs — instead of reaching into hidden state.
  */
 import { act } from 'react'
+import { t } from '../src/client/locales.ts'
 
 /**
  * Expand one collapsed form region by its title.
@@ -22,3 +23,15 @@ export function openFormSection(container: HTMLElement, title: string): HTMLButt
   }
   return header
 }
+
+/**
+ * Expand the card's defaults region in the detail panel: the launch target,
+ * the run mode, the schedule and the card's status all live inside it, and
+ * the region is closed when the card opens.
+ * @param container - The rendered detail panel.
+ * @returns The region's header button.
+ */
+export function openDefaultsForTasks(container: HTMLElement): HTMLButtonElement {
+  return openFormSection(container, t('detail.defaultsForTasks'))
+}
+

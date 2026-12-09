@@ -171,6 +171,33 @@ function ActionMenu({ label, items, disabled, icon, trigger, triggerClassName, t
   )
 }
 
+/**
+ * The one-line echo of the closed defaults block: the targets the card pins.
+ * A card that pins nothing says so in one line instead of listing blanks.
+ * @param task - the card whose pins are echoed.
+ * @param options - the execution-target rosters the pickers draw from.
+ * @returns the summary line the closed fold row carries.
+ */
+function defaultsSummary(task: TaskRecord, options: ControllerSnapshot['executionOptions']): string {
+  const parts: string[] = []
+  const workspaceId = task.workspaceId ?? ''
+  if (workspaceId !== '') {
+    const workspace = options.workspaces.find(item => item.workspaceId === workspaceId)
+    parts.push(workspace?.title ?? workspaceId)
+  }
+  const mode = task.mode ?? ''
+  if (mode !== '') {
+    const preset = options.presets.find(item => item.id === mode)
+    parts.push(preset === undefined ? mode : presetLabel(preset))
+  }
+  const model = task.model ?? ''
+  if (model !== '') {
+    const row = (options.models ?? []).find(item => item.id === model)
+    parts.push(row === undefined ? model : modelDisplayLabel(row))
+  }
+  return parts.length === 0 ? t('detail.defaults.summary.none') : parts.join(' · ')
+}
+
 /** The execution-target editor: workspace / mode / permission pickers. */
 function ExecutionSettingsSection({ controller, task, pending, executionOptions }: {
   controller: BoardController
@@ -1566,31 +1593,66 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                 <p className={css.detailMeta}>{t('detail.permissionConfirmed', { time: formatHostTimestamp(current.permissionConfirmedAt, timeZone) })}</p>
               )}
 
-              {/* The three folds read as one list. The settings fold closes the
+              {/* The folds read as one list. The defaults fold closes the
                   section above it, so the group's 8px rhythm governs both the
                   gap it trails and the gap before the history fold, while the
                   blocks around the group keep the panel's 16px rhythm. */}
               <div className={css.detailFolds}>
-                {!archived && (
-                  <ExecutionSettingsSection
-                    controller={controller}
-                    task={current}
-                    pending={pending}
-                    executionOptions={snapshot.executionOptions}
-                  />
+                {/* The card's settings — the launch target, the run mode, the
+                    schedule, the card's own status — say how the work is to be
+                    run, not what it says. They therefore read as one closed
+                    region named after what they are: the defaults the tasks
+                    inside the card start from. The region is closed when the
+                    card opens, so the reader meets the card's own text first
+                    and opens the defaults only when they mean to change them.
+                    The run history keeps its own fold below it: it is what ran,
+                    not a setting. */}
+                {archived ? (
+                  /* An archived card has no settings to change — only the
+                      provider's own execution-target block and the history —
+                      so the defaults region is not there at all. */
+                  <div className={css.detailSeat}>
+                    {seats.detailSection({ task: current, dispatch })}
+                  </div>
+                ) : (
+                  <FoldSection
+                    title={t('detail.defaultsForTasks')}
+                    summary={defaultsSummary(current, snapshot.executionOptions)}
+                  >
+                    <ExecutionSettingsSection
+                      controller={controller}
+                      task={current}
+                      pending={pending}
+                      executionOptions={snapshot.executionOptions}
+                    />
+
+                    {/* The providers' own task-detail sections are the same
+                        decision the pickers above them make — where and how this
+                        card runs — so they belong to the same defaults region
+                        instead of trailing the card's content. The wrapper is
+                        the rhythm: a seat is a section, not a fold row, so it
+                        keeps the panel's 16px section pitch inside the region. */}
+                    <div className={css.detailSeat}>
+                      {seats.detailSection({ task: current, dispatch })}
+                    </div>
+
+                    <ScheduleSection controller={controller} task={current} pending={pending} />
+
+                    <section className={css.detailSection}>
+                      <h4>{t('board.status')}</h4>
+                      <ActionMenu
+                        label={t('detail.moveTo')}
+                        disabled={pending}
+                        items={MANUAL_STATUSES.map(status => ({
+                          key: status,
+                          label: t(`status.move.${status}` as TasksFlowKey),
+                          disabled: !canMoveTask(current, status),
+                          onSelect: () => { controller.moveTask(current.id, status) },
+                        }))}
+                      />
+                    </section>
+                  </FoldSection>
                 )}
-
-                {/* The providers' own task-detail sections are the same decision
-                    the pickers above them make — where and how this card runs —
-                    so they close the settings block instead of trailing the
-                    card's content. The wrapper is the rhythm: a seat is a
-                    section, not a fold row, so it keeps the panel's 16px
-                    section pitch inside the run stack. */}
-                <div className={css.detailSeat}>
-                  {seats.detailSection({ task: current, dispatch })}
-                </div>
-
-                {!archived && <ScheduleSection controller={controller} task={current} pending={pending} />}
 
                 <FoldSection title={t('detail.execution')} summary={historySummary}>
                   {current.executions.length === 0 ? (
@@ -1604,22 +1666,6 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                   )}
                 </FoldSection>
               </div>
-
-              {!archived && (
-                <section className={css.detailSection}>
-                  <h4>{t('board.status')}</h4>
-                  <ActionMenu
-                    label={t('detail.moveTo')}
-                    disabled={pending}
-                    items={MANUAL_STATUSES.map(status => ({
-                      key: status,
-                      label: t(`status.move.${status}` as TasksFlowKey),
-                      disabled: !canMoveTask(current, status),
-                      onSelect: () => { controller.moveTask(current.id, status) },
-                    }))}
-                  />
-                </section>
-              )}
             </div>
           </div>
         </div>

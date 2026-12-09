@@ -182,6 +182,8 @@ export const ru: Record<string, string> = {
   'detail.settings.run': 'Режим запуска',
   'detail.settings.summary.none': 'Не включено',
   'detail.settings.summary.reuseSession': 'Та же беседа',
+  'detail.defaultsForTasks': 'Значения по умолчанию для задач',
+  'detail.defaults.summary.none': 'Все по умолчанию',
   'detail.executionStarted': 'Запущено',
   'detail.expand': 'Показать полностью',
   'detail.expectedResult': 'Ожидаемый результат',
