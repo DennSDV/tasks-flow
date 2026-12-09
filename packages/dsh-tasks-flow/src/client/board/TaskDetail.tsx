@@ -9,7 +9,7 @@ import type { BoardController, ControllerSnapshot } from '../../core/controller.
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
-import { MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord } from '../../core/tasks.ts'
+import { MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, descendantTasks, directSubtasks, joinsCascadeRun, taskDepth } from '../../core/subtask.ts'
@@ -34,6 +34,7 @@ import { RunResultsSection } from './RunResults.tsx'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import { formatHostTimestamp, formatTime } from './TaskCard.tsx'
 import { STATUS_KEY } from './status-key.ts'
+import { groupSubtasks, isSubtaskGroupFolded, readSubtaskGroupFolds, subtaskCompletionTime, subtaskGroupFoldKey, writeSubtaskGroupFolds, type SubtaskGroupFolds } from './subtask-groups.ts'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
 import { EXECUTION_RESULT_KEY, ExecutionLog } from './ExecutionLog.tsx'
 
@@ -696,9 +697,15 @@ function subtaskDispatchNote(task: TaskRecord, tasks: readonly TaskRecord[], max
 }
 
 /**
- * The subtask block: the parent link, the direct subtasks with their status,
- * and the actions that grow or prune the tree. Every gate here mirrors the
- * Host lineage gate for affordance only; the Host re-checks the action.
+ * The subtask block: the parent link, the direct subtasks grouped by their
+ * status, and the actions that grow or prune the tree. Every gate here
+ * mirrors the Host lineage gate for affordance only; the Host re-checks the
+ * action.
+ *
+ * The list is grouped by status so a reader sees the shape of the tree at a
+ * glance, and every group folds away on its own. The `done` group is ordered
+ * by completion time, newest first: the subtask that finished last is the
+ * one at the top of the group.
  */
 function SubtaskSection({ controller, task, pending, archived, snapshot }: {
   controller: BoardController
@@ -710,11 +717,16 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
 }) {
   const [showAdd, setShowAdd] = useState(false)
   const [showLink, setShowLink] = useState(false)
+  // Which groups the reader folded away. The choice is scoped to this card and
+  // kept in browser storage, so it survives closing the detail view.
+  const [foldedGroups, setFoldedGroups] = useState<SubtaskGroupFolds>(() => readSubtaskGroupFolds(globalThis.localStorage))
   const addPresence = usePresence(showAdd)
   const linkPresence = usePresence(showLink)
   const tasks = snapshot.tasks
   const parent = task.parentId === undefined ? undefined : tasks.find(candidate => candidate.id === task.parentId)
   const children = directSubtasks(tasks, task.id)
+  const groups = groupSubtasks(children)
+  const timeZone = snapshot.host?.scheduler.timeZone
   const limit = snapshot.host?.maxSubtaskDepth ?? DEFAULT_SUBTASK_DEPTH
   // Only a feature owns a list of tasks: a task is a leaf of its feature, and
   // a bug stands on its own with no lineage at all.
@@ -723,6 +735,17 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
   // A new task is a leaf, so it fits whenever one more level is allowed.
   const canAddChild = ownsChildren && taskDepth(tasks, task.id) + 1 <= limit
   const editable = !archived && !pending
+  /** Fold or unfold one group of this card's subtasks. */
+  const toggleGroup = (status: TaskStatus): void => {
+    setFoldedGroups(current => {
+      const next = {
+        ...current,
+        [subtaskGroupFoldKey(task.id, status)]: !isSubtaskGroupFolded(current, task.id, status),
+      }
+      writeSubtaskGroupFolds(globalThis.localStorage, next)
+      return next
+    })
+  }
   return (
     <section className={css.detailSection} data-dsh-part="subtasks">
       <h4>{ownsChildren ? t('detail.subtasks') : t('detail.type')}</h4>
@@ -750,31 +773,60 @@ function SubtaskSection({ controller, task, pending, archived, snapshot }: {
       {children.length === 0 && ownsChildren
         ? <p className={css.detailText}>{t('detail.subtasks.empty')}</p>
         : children.length > 0 ? (
-          <ul className={css.subtaskList}>
-            {children.map(child => (
-              <li key={child.id} className={css.subtaskRow}>
-                <button
-                  type="button"
-                  className={css.linkButton}
-                  onClick={() => { controller.openTask(child.id) }}
-                >
-                  {child.title}
-                </button>
-                <span className={css.statusBadge} data-status={child.status}>{t(STATUS_KEY[child.status])}</span>
-                {!archived && (
-                  <button
-                    type="button"
-                    className={css.linkButton}
-                    disabled={pending || hasOpenExecution(child)}
-                    title={hasOpenExecution(child) ? t('detail.subtasks.runningLock') : undefined}
-                    onClick={() => { void controller.setParent(child.id, null) }}
-                  >
-                    {t('detail.subtasks.detach')}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
+          <div className={css.subtaskGroups}>
+            {groups.map(group => {
+              const folded = isSubtaskGroupFolded(foldedGroups, task.id, group.status)
+              const listId = `subtask-group-${task.id}-${group.status}`
+              return (
+                <div key={group.status} className={css.subtaskGroup} data-subtask-group={group.status}>
+                  <div className={css.subtaskGroupHeader}>
+                    <span className={css.statusBadge} data-status={group.status}>{t(STATUS_KEY[group.status])}</span>
+                    <span className={css.subtaskGroupCount}>{group.items.length}</span>
+                    <button
+                      type="button"
+                      className={css.linkButton}
+                      aria-expanded={!folded}
+                      aria-controls={listId}
+                      onClick={() => { toggleGroup(group.status) }}
+                    >
+                      {folded ? t('detail.subtasks.expand') : t('detail.subtasks.collapse')}
+                    </button>
+                  </div>
+                  {!folded && (
+                    <ul className={css.subtaskList} id={listId}>
+                      {group.items.map(child => (
+                        <li key={child.id} className={css.subtaskRow}>
+                          <button
+                            type="button"
+                            className={css.linkButton}
+                            onClick={() => { controller.openTask(child.id) }}
+                          >
+                            {child.title}
+                          </button>
+                          {group.status === 'done' && (
+                            <span className={css.subtaskTime}>
+                              {t('card.time.settled', { time: formatTime(subtaskCompletionTime(child), timeZone) })}
+                            </span>
+                          )}
+                          {!archived && (
+                            <button
+                              type="button"
+                              className={css.linkButton}
+                              disabled={pending || hasOpenExecution(child)}
+                              title={hasOpenExecution(child) ? t('detail.subtasks.runningLock') : undefined}
+                              onClick={() => { void controller.setParent(child.id, null) }}
+                            >
+                              {t('detail.subtasks.detach')}
+                            </button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         ) : null}
       {ownsChildren && children.length > 0 && (
         <p className={css.detailText}>{subtaskDispatchNote(task, tasks, limit)}</p>

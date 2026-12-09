@@ -12,9 +12,10 @@ import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { openFormSection } from './form-sections.ts'
 import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
+import { formatTime } from '../src/client/board/TaskCard.tsx'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
-import { createTask, type TaskRecord } from '../src/core/tasks.ts'
+import { createTask, type ExecutionRecord, type TaskRecord } from '../src/core/tasks.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -25,10 +26,23 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => { root.unmount() })
   document.body.replaceChildren()
   globalThis.localStorage?.removeItem('dsh.tasksFlow.sourceGroupFolds.v1')
+  globalThis.localStorage?.removeItem('dsh.tasksFlow.subtaskGroupFolds.v1')
 })
 
 function task(id: string, overrides: Partial<TaskRecord> = {}): TaskRecord {
   return { ...createTask({ title: id, description: '', prompt: id }, NOW, id), ...overrides }
+}
+
+/** One finished run of a card, so the card carries a completion instant. */
+function settledExecution(endedAt: number): ExecutionRecord {
+  return {
+    id: `run-${endedAt}`,
+    sessionId: 'session-a',
+    startedAt: endedAt - 1000,
+    endedAt,
+    result: 'succeeded',
+    error: undefined,
+  }
 }
 
 interface FakeController {
@@ -217,6 +231,96 @@ describe('task detail subtask block', () => {
 
     // Then the controller is asked to clear that exact link
     expect(links).toEqual([{ id: 'child', parentId: null }])
+  })
+})
+
+describe('subtask status groups', () => {
+  it('user opening a parent sees its subtasks grouped by status in the board column order', () => {
+    // Given a root whose subtasks sit in four different columns
+    const parent = task('parent')
+    const todo = task('todo-child', { parentId: 'parent' })
+    const running = task('running-child', { parentId: 'parent', status: 'running' })
+    const done = task('done-child', { parentId: 'parent', status: 'done' })
+    const failed = task('failed-child', { parentId: 'parent', status: 'failed' })
+    const { controller } = fakeController([parent, todo, running, done, failed])
+
+    // When the user opens the parent detail
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+
+    // Then the subtasks are grouped by status, in the board's own column order
+    const groups = [...container.querySelectorAll('[data-subtask-group]')]
+    expect(groups.map(group => group.getAttribute('data-subtask-group')))
+      .toEqual(['todo', 'running', 'done', 'failed'])
+
+    // And every group holds only the subtasks of its own status
+    expect(groups[0]?.textContent).toContain('todo-child')
+    expect(groups[0]?.textContent).not.toContain('running-child')
+    expect(groups[1]?.textContent).toContain('running-child')
+    expect(groups[1]?.textContent).not.toContain('done-child')
+    expect(groups[2]?.textContent).toContain('done-child')
+    expect(groups[2]?.textContent).not.toContain('failed-child')
+    expect(groups[3]?.textContent).toContain('failed-child')
+  })
+
+  it('user folding a status group hides its subtasks and unfolding shows them again', () => {
+    // Given a root with two subtasks in the todo column
+    const parent = task('parent')
+    const first = task('first-child', { parentId: 'parent' })
+    const second = task('second-child', { parentId: 'parent' })
+    const { controller } = fakeController([parent, first, second])
+
+    // When the user opens the parent detail
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const group = (): Element | null => container.querySelector('[data-subtask-group="todo"]')
+    expect(group()?.querySelectorAll('li')).toHaveLength(2)
+
+    // When the user folds that group
+    click(container, t('detail.subtasks.collapse'))
+
+    // Then its members are hidden and the control offers to unfold them
+    expect(group()?.querySelectorAll('li')).toHaveLength(0)
+    expect(container.textContent).toContain(t('detail.subtasks.expand'))
+
+    // And when the user unfolds it again
+    click(container, t('detail.subtasks.expand'))
+
+    // Then the members are back
+    expect(group()?.querySelectorAll('li')).toHaveLength(2)
+  })
+
+  it('user reading the done group sees the most recently finished subtask first', () => {
+    // Given a root whose two finished subtasks settled at different instants
+    const parent = task('parent')
+    const older = task('older-child', { parentId: 'parent', status: 'done', executions: [settledExecution(NOW - 6000)] })
+    const newer = task('newer-child', { parentId: 'parent', status: 'done', executions: [settledExecution(NOW)] })
+    const { controller } = fakeController([parent, older, newer])
+
+    // When the user opens the parent detail
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const done = container.querySelector('[data-subtask-group="done"]')
+
+    // Then the subtask that finished last is the one at the top of the group
+    expect([...(done?.querySelectorAll('li') ?? [])].map(row => row.querySelector('button')?.textContent))
+      .toEqual(['newer-child', 'older-child'])
+
+    // And every member states when it finished, so the order is legible
+    expect(done?.textContent).toContain(t('card.time.settled', { time: formatTime(NOW, 'UTC') }))
+    expect(done?.textContent).toContain(t('card.time.settled', { time: formatTime(NOW - 6000, 'UTC') }))
+  })
+
+  it('user reading a done subtask that never ran sees the moment it was moved there', () => {
+    // Given a root with a subtask moved into the done column by hand
+    const parent = task('parent')
+    const manual = task('manual-child', { parentId: 'parent', status: 'done' })
+    const { controller } = fakeController([parent, manual])
+
+    // When the user opens the parent detail
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const done = container.querySelector('[data-subtask-group="done"]')
+
+    // Then the group states the moment the card last changed, because no run
+    // of its own ever settled
+    expect(done?.textContent).toContain(t('card.time.settled', { time: formatTime(NOW, 'UTC') }))
   })
 })
 

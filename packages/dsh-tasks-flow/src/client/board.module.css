@@ -3225,6 +3225,10 @@
   white-space: nowrap;
 }
 
+/* The breakdown row splits the direct subtasks by state: "tasks 9/1/12" reads
+   to do, in progress, done. The pill keeps one neutral surface and every group
+   wears the colour of its own state, so the numbers carry the meaning the
+   single tone used to carry for the whole row. */
 .cardSubtaskGroup {
   font-variant-numeric: tabular-nums;
 }
@@ -3243,6 +3247,45 @@
 
 .cardSubtaskGroup[data-status='failed'] {
   color: var(--dsw-alias-state-error-primary);
+}
+
+/* Subtask groups: one status group per block, each folding on its own. */
+.subtaskGroups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.subtaskGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.subtaskGroupHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.subtaskGroupCount {
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.subtaskGroupHeader .linkButton {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+/* The completion time of a finished subtask, next to its title. */
+.subtaskTime {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
 }
 
 .subtaskList {
