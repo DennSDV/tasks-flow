@@ -7,7 +7,7 @@
  * own, and they are the reason the suite is safe to run on a working machine.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { existsSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   assertIsolatedTarget,
@@ -17,6 +17,7 @@ import {
   liveTestHome,
   removeStaleSandboxes,
   sandboxExists,
+  sandboxOwnerFile,
   testContour,
 } from './harness/sandbox.ts'
 
@@ -79,11 +80,24 @@ describe('the board test guard', () => {
   it('operator finds the leftovers of a crashed run removed', () => {
     // Given a sandbox left behind by a crashed run
     const sandbox = createTestSandbox({ label: 'stale' })
+    // And the process that owned it is gone
+    writeFileSync(sandboxOwnerFile(sandbox), '999999999', 'utf8')
 
     // When the suite removes the stale sandboxes
     removeStaleSandboxes()
 
     // Then the leftover is gone
     expect(existsSync(sandbox.root)).toBe(false)
+  })
+
+  it('operator finds the sandbox of a living test spared by the stale cleanup', () => {
+    // Given a sandbox a running test is working in
+    const sandbox = createTestSandbox({ label: 'alive' })
+
+    // When the suite removes the stale sandboxes
+    removeStaleSandboxes()
+
+    // Then the sandbox of the living test is still there
+    expect(existsSync(sandbox.root)).toBe(true)
   })
 })

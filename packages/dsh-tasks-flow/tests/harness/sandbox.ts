@@ -23,13 +23,23 @@
  * - {@link cleanupAllSandboxes} removes every sandbox that is still open, so
  *   a failed run leaves no test data behind.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { resolveDshHome } from '../../src/dsh-home.ts'
 
 /** Prefix of every sandbox directory, so a leftover is recognisable at a glance. */
 const SANDBOX_PREFIX = 'dsh-tasks-flow-test-'
+
+/**
+ * The marker file that names the process a sandbox belongs to.
+ *
+ * The suite runs its files in parallel processes, so a cleanup that only knows
+ * the NAME of a sandbox cannot tell a leftover of a crashed run from a sandbox
+ * a living test is working in right now. The owner marker names the process,
+ * and the cleanup spares the sandboxes whose owner is still alive.
+ */
+const OWNER_FILE = '.owner'
 
 /**
  * Where a board test is allowed to run.
@@ -171,6 +181,7 @@ export function createTestSandbox(options: { label?: string } = {}): TestSandbox
   const ledgerDir = join(root, 'tasks-flow')
   const attachmentDir = join(ledgerDir, 'attachments')
   mkdirSync(attachmentDir, { recursive: true })
+  writeFileSync(join(root, OWNER_FILE), String(process.pid), 'utf8')
   let cleaned = false
   const sandbox: TestSandbox = {
     root,
@@ -208,9 +219,39 @@ export function sandboxExists(sandbox: TestSandbox): boolean {
 }
 
 /**
+ * The marker file that names the owner of a sandbox.
+ * @param sandbox - the sandbox.
+ * @returns the path of the owner marker inside the sandbox.
+ */
+export function sandboxOwnerFile(sandbox: TestSandbox): string {
+  return join(sandbox.root, OWNER_FILE)
+}
+
+/**
+ * Whether a process is still running.
+ * @param pid - the id of the process.
+ * @returns true when the process exists.
+ */
+function processIsAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    // A process of another user cannot be signalled, but it is alive.
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/**
  * Remove the leftovers of a crashed run: the sandboxes of this machine's temp
  * directory. The board data of a crashed run is test data, never the
  * operator's, so removing it is safe.
+ *
+ * A sandbox whose owner is still alive is NOT a leftover: the suite runs its
+ * files in parallel processes, and a cleanup that cannot tell a live sandbox
+ * from a dead one would take the working directory away from a test that is
+ * running right now.
  */
 export function removeStaleSandboxes(): void {
   const temp = resolve(tmpdir())
@@ -222,6 +263,22 @@ export function removeStaleSandboxes(): void {
   }
   for (const entry of entries) {
     if (!entry.startsWith(SANDBOX_PREFIX)) continue
+    const owner = readOwnerPid(join(temp, entry))
+    if (owner !== undefined && processIsAlive(owner)) continue
     rmSync(join(temp, entry), { recursive: true, force: true })
+  }
+}
+
+/**
+ * The pid of the process that owns a sandbox directory.
+ * @param root - the sandbox directory.
+ * @returns the pid of the owner, or undefined when the directory names none.
+ */
+function readOwnerPid(root: string): number | undefined {
+  try {
+    const owner = Number(readFileSync(join(root, OWNER_FILE), 'utf8').trim())
+    return Number.isInteger(owner) ? owner : undefined
+  } catch {
+    return undefined
   }
 }
