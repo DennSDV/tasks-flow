@@ -4,7 +4,7 @@
  * (no persistence or notify - the controller orchestrates those), so it is
  * unit-testable without any runtime face.
  */
-import { freeCardNumber } from '../card-number.ts'
+import { cardScopeOf, freeCardNumber, LOOSE_SCOPE } from '../card-number.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '../schedule.ts'
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
@@ -101,6 +101,13 @@ export function applyCreateTask(
   // project of its own and land the card in another one, where the number it
   // carries may already be taken.
   const workspaceId = normalizeTargetId(input.workspaceId) ?? parent?.workspaceId
+  // The scope the card is COUNTED in is not always the workspace it stores: a
+  // card that names no project of its own is counted in the project of the
+  // card it hangs under, all the way up the parents. That is the rule that
+  // keeps a project whole: the subtask of a feature takes a number of that
+  // project even when it was born before the feature was put into one.
+  const scope = normalizeTargetId(input.workspaceId)
+    ?? (parent === undefined ? LOOSE_SCOPE : cardScopeOf(tasks, parent))
   const effective: NewTaskInput = {
     ...input,
     type,
@@ -117,12 +124,12 @@ export function applyCreateTask(
     // operator never has to open the card to rank it; an unknown name loses
     // itself, so the card is simply "not ranked" rather than broken.
     priority: normalizeTaskPriority(input.priority),
-    // The number is minted here, from the project the card actually lands in
-    // (its own workspace, or the one it inherits from its parent), so a caller
-    // never states one and a card of another project never advances this
-    // project's counter. The number is the next FREE one of that project, so
-    // two cards of one project never carry the same number.
-    number: freeCardNumber(tasks, workspaceId, undefined),
+    // The number is minted here, from the project the card is counted in (the
+    // one it names, or the one of the card it hangs under), so a caller never
+    // states one and a card of another project never advances this project's
+    // counter. The number is the next FREE one of that project, so two cards
+    // of one project never carry the same number.
+    number: freeCardNumber(tasks, scope, undefined),
   }
   let task = createTask(effective, now, id)
   // Arm the requested schedule (new-task dialog). The Host wire gate already

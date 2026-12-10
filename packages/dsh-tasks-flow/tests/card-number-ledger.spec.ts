@@ -251,6 +251,67 @@ describe('the uniqueness constraint of the stored document', () => {
     ledger.dispose()
   })
 
+  it('operator loading a document whose card without a project repeats a project number gets it repaired', () => {
+    // Given a document whose card without a project carries a number the
+    // project already shows
+    const root = tempRoot()
+    writeLedger(root, TASKS_FLOW_SCHEMA_VERSION, [
+      row({ id: 'a', title: 'Feature', workspaceId: 'ws-1', number: 13 }),
+      row({ id: 'b', title: 'Loose card', number: 13 }),
+    ])
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the project keeps the number it shows and the card without a
+    // project is numbered above every number the board carries
+    const cards = ledger.state().tasks
+    expect(cards.find(task => task.id === 'a')?.number).toBe(13)
+    expect(cards.find(task => task.id === 'b')?.number).toBe(14)
+    // And the stored document obeys the constraint from now on
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8')) as { tasks: { id: string; number: number }[] }
+    expect(onDisk.tasks.map(task => [task.id, task.number])).toEqual([['a', 13], ['b', 14]])
+    ledger.dispose()
+  })
+
+  it('operator loading a document whose card under a project repeats a project number gets it repaired', () => {
+    // Given a document whose card hangs under a card of the project, names no
+    // project of its own, and carries a number the project already shows
+    const root = tempRoot()
+    writeLedger(root, TASKS_FLOW_SCHEMA_VERSION, [
+      row({ id: 'a', title: 'Feature', workspaceId: 'ws-1', number: 13 }),
+      row({ id: 'b', title: 'Task under it', number: 13, parentId: 'a' }),
+    ])
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the card of the project keeps the number it shows and the card
+    // under it is numbered again inside that project
+    const cards = ledger.state().tasks
+    expect(cards.find(task => task.id === 'a')?.number).toBe(13)
+    expect(cards.find(task => task.id === 'b')?.number).toBe(14)
+    // And the stored document obeys the constraint from now on
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8')) as { tasks: { id: string; number: number }[] }
+    expect(onDisk.tasks.map(task => [task.id, task.number])).toEqual([['a', 13], ['b', 14]])
+    ledger.dispose()
+  })
+
+  it('operator creating a card without a project gets a number no card of the board shows', () => {
+    // Given a ledger holding a numbered card of a project
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
+
+    // When a card without a project is created
+    ledger.applyRequest('create-b', { kind: 'create', id: 'b', input: { title: 'B', description: '', prompt: '', type: 'feature' } })
+
+    // Then it is numbered above the number the project shows
+    expect(ledger.state().tasks.find(task => task.id === 'a')?.number).toBe(1)
+    expect(ledger.state().tasks.find(task => task.id === 'b')?.number).toBe(2)
+    ledger.dispose()
+  })
+
   it('operator creating two cards gets two different numbers', () => {
     // Given an empty ledger
     const root = tempRoot()

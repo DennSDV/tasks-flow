@@ -10,7 +10,7 @@
  */
 import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTaskPriority, isTagInheritanceMode, normalizeTags, normalizeTargetId, type TaskRecord, type TaskPermission, type TaskPriority, type TaskTag, type TagInheritanceMode } from '../tasks.ts'
 import { isCardIsolationMode, type CardIsolationMode } from '../branch-isolation.ts'
-import { freeCardNumber, numberScopeOf } from '../card-number.ts'
+import { cardScopeOf, freeCardNumber } from '../card-number.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { carriesRunPrompt, taskTypeOf } from '../task-type.ts'
@@ -289,12 +289,20 @@ export function applyUpdateTask(
   // inside its project, so two cards of one project must never carry one
   // number. The card that already lived in that project keeps the number it
   // has always shown; the one that moves in is numbered again there.
+  //
+  // The project a card is counted in is the one it names, or the one of the
+  // card it hangs under: clearing the workspace of a card therefore does not
+  // move it out of its project, it hands it back to the project of its parent.
   const before = tasks.find(task => task.id === id)
   const moved = patched.find(task => task.id === id)
-  if (before !== undefined && moved !== undefined && numberScopeOf(before) !== numberScopeOf(moved)) {
-    const number = freeCardNumber(patched, moved.workspaceId, moved.number, moved.id)
-    if (number !== moved.number) {
-      patched = patched.map(task => task.id === id ? { ...task, number } : task)
+  if (before !== undefined && moved !== undefined) {
+    const scopeBefore = cardScopeOf(tasks, before)
+    const scopeAfter = cardScopeOf(patched, moved)
+    if (scopeBefore !== scopeAfter) {
+      const number = freeCardNumber(patched, scopeAfter, moved.number, moved.id)
+      if (number !== moved.number) {
+        patched = patched.map(task => task.id === id ? { ...task, number } : task)
+      }
     }
   }
   // The labels of a card are the labels its children read: changing them (or

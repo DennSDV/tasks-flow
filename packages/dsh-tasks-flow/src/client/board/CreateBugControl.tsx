@@ -27,6 +27,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { BoardController } from '../../core/controller.ts'
+import { cardScopeOf } from '../../core/card-number.ts'
 import { taskTypeOf } from '../../core/task-type.ts'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
@@ -194,6 +195,12 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
     }
     setPending(true)
     setError(undefined)
+    // The defect belongs to the same project as the card it was found in: the
+    // project the source card is counted in, which is the one it names itself
+    // or - when it names none - the one of the card it hangs under. A defect
+    // that lands outside the project would take a number of its own and the
+    // project would show two cards under one number.
+    const scope = cardScopeOf(controller.getSnapshot().tasks, source)
     const bug = await controller.createTaskConfirmed({
       title: bugTitleFrom(essence, t('bug.create.fallbackTitle')),
       description: essence,
@@ -202,8 +209,7 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
       // prompt of its own.
       prompt: '',
       type: 'bug',
-      // The defect belongs to the same project as the card it was found in.
-      ...(source.workspaceId === undefined ? {} : { workspaceId: source.workspaceId }),
+      ...(scope === '' ? {} : { workspaceId: scope }),
     })
     if (bug === undefined) {
       setPending(false)

@@ -10,9 +10,9 @@ Status: implemented
 
 ## 决策
 
-**编号由 Host 在创建时铸造，并作为独立字段存放。** `TaskRecord.number`（`src/core/tasks.ts`）与 `title` 并列，绝不混进标题里。创建用例（`src/core/use-cases/task-create.ts`）询问 `nextCardNumber(tasks, workspaceId)`，把结果写进新记录；浏览器从不发送编号，也从不自己算一个。
+**编号由 Host 在创建时铸造，并作为独立字段存放。** `TaskRecord.number`（`src/core/tasks.ts`）与 `title` 并列，绝不混进标题里。创建用例（`src/core/use-cases/task-create.ts`）就卡片被计入的项目询问 `freeCardNumber(tasks, scope)`，把结果写进新记录；浏览器从不发送编号，也从不自己算一个。
 
-**规则住在一个不依赖框架的模块里。** `src/core/card-number.ts` 拥有它们：`numberScopeOf`（卡片的 workspace，或者为没有指名 workspace 的卡片留的一个公共桶）、`isCardNumber`（从 1 起的整数）、`nextCardNumber`（该项目现有最大编号加一）、`cardNumberLabel`（看板上画的 `#12`），以及 `assignMissingNumbers`（给字段出现之前写下的文档做回填）。这个模块除了记录类型什么都不引入，于是 Host 与浏览器问的是同一批判定，每条规则都能单独被单元测试。
+**规则住在一个不依赖框架的模块里。** `src/core/card-number.ts` 拥有它们：`cardScopeOf`（一张卡片被计入的项目——它自己指名的，或者它所挂的那张卡片指名的）、`numberScopeOf`（卡片自己指名的项目）、`isCardNumber`（从 1 起的整数）、`nextCardNumber`（该项目现有最大编号加一）、`cardNumberLabel`（看板上画的 `#12`），以及 `assignMissingNumbers`（给字段出现之前写下的文档做回填）。这个模块除了记录类型什么都不引入，于是 Host 与浏览器问的是同一批判定，每条规则都能单独被单元测试。卡片被计入哪个作用域，由[作用域沿祖先链推导的决策](../bug-fix/2026-12-10-card-number-scope-from-ancestry.md)收窄。
 
 **不可变是线协议层的属性，不是表单层的属性。** 更新补丁类型里没有 `number` 字段，`src/protocol.ts` 里的线路闸门对 create 和 update 都逐键列白名单（`exactKeys`），所以携带编号的请求会被直接拒绝，而 `applyUpdateTask` 只复制白名单里的字段。模型的编辑面走的是同一个补丁，于是没有任何工具能挪动编号。卡片改标题、换列、换父卡，编号都原样跟着它；它是卡片在项目内的身份，不是随内容浮沉的属性。卡片改**项目**时，只有该编号在它迁入的项目里仍然空闲，它才保留编号——同一项目的两张卡片绝不能共用一个编号，这条唯一性规则见[项目内编号唯一性决策](../bug-fix/2026-12-09-card-number-uniqueness-per-project.md)，它收窄了本决策。
 
@@ -32,7 +32,7 @@ Status: implemented
 
 **每次加载都重编号（密集 1..N）。** 否决：重排意味着昨天叫 `#4` 的「解析器修复」，在一次删除之后今天就叫 `#7`——这恰好毁掉了操作者要的代号。空洞是稳定的代价，而这份代价每次删除只付一次。
 
-**跨项目全局编号。** 否决：操作者要的是每个项目内部连续；两个 workspace 就是两份工作，各自从 `#1` 开列。没有指名 workspace 的卡片共用一个桶，于是这些散卡片也有自己连续的一列。
+**跨项目全局编号。** 否决：操作者要的是每个项目内部连续；两个 workspace 就是两份工作，各自从 `#1` 开列。在上方任何地方都不指名项目的卡片浮在每个项目旁边，所以它们被编号在整个看板之上，而不是自带一个桶——见[作用域沿祖先链推导的决策](../bug-fix/2026-12-10-card-number-scope-from-ancestry.md)。
 
 **在账本文档里存一个发号计数器（下一个要发放的编号）。** 否决：独立的计数器会和卡片脱节（被删的卡片、导入、手工改过的文件），而卡片之间的最高编号永远可以从卡片本身推出来，回填也让它始终可推出；少一个持久化状态，就少一个要迁移、要信任的字段。
 
@@ -50,7 +50,7 @@ Status: implemented
 
 ## 必须验证
 
-- `packages/dsh-tasks-flow/tests/card-number.spec.ts` 钉住纯规则：按 workspace 定域、无名卡片共享一个桶、第一张卡片是 1、下一张跟随本项目最高编号、别的项目不推进计数、代号是井号加数字、回填给每张卡片编号并保留卡片自己的可用编号、各项目各算各的、重复的编号被修好、创建走用例、更新线路闸门拒绝 number 字段。
+- `packages/dsh-tasks-flow/tests/card-number.spec.ts` 钉住纯规则：卡片被计入的作用域（它自己的项目、它所挂卡片的项目，或不指名项目的卡片那个桶）、第一张卡片是 1、下一张跟随本项目最高编号、别的项目不推进计数、代号是井号加数字、回填给每张卡片编号并保留卡片自己的可用编号、各项目各算各的、重复的编号被修好、创建走用例、更新线路闸门拒绝 number 字段。
 - `packages/dsh-tasks-flow/tests/card-number-ledger.spec.ts` 钉住账本：编号之前的文档加载后每张卡片都有编号、加载的卡片保留其编号、不可用的存量值保住卡片换上新编号、经账本创建拿到本项目下一个编号、编辑不动编号、导入保留声明的编号、导入打到已编号卡片上不改写编号、冲突的导入编号领一个空闲的、模型读一张卡片能看到它的编号。
 - `packages/dsh-tasks-flow/tests/card-number-view.spec.tsx` 钉住表面：卡片标题读作 `#12 Fix the parser` 且号牌带 `data-card-number` 标记、无障碍名称与工具提示以编号开头、紧凑密度保持、未编号的卡片画裸标题不带号牌、详情头部带号牌、子任务与关联行以子卡编号开头、删除确认念出编号、两个选择器在候选行里画编号、子任务表单的父卡说明行念出父卡编号、看板过滤器用 `12` 与 `#12` 都能命中该卡片而别的卡片不命中。
 - `packages/dsh-tasks-flow/tests/agent-tools.spec.ts` 钉住模型面：列表点名每张卡片的编号、单卡读取时编号就在标题旁、经工具编辑改不了编号。

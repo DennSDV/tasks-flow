@@ -5,6 +5,7 @@
  * ways into the tree cannot disagree. Pure ledger transition.
  */
 import { DEFAULT_SUBTASK_DEPTH, SUBTASK_DEPTH_MAX, checkParentLink, normalizeSubtaskDepth, type ParentLinkRejection } from '../subtask.ts'
+import { cardScopeOf, freeCardNumber } from '../card-number.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { canOwnChildren, taskTypeOf } from '../task-type.ts'
 import type { TaskRecord } from '../tasks.ts'
@@ -95,7 +96,7 @@ export function applySetParent(
   // create path follows the same rule, so the two paths cannot disagree. A
   // bug never reaches this point: it stands on its own and every path that
   // would move it was refused above.
-  const linked = tasks.map(candidate => candidate.id === id
+  let linked = tasks.map(candidate => candidate.id === id
     ? {
         ...candidate,
         parentId: nextParentId,
@@ -107,6 +108,22 @@ export function applySetParent(
         updatedAt: now,
       }
     : candidate)
+  // The move may carry the card into another project: a card that names no
+  // project of its own is counted in the project of the card it hangs under,
+  // so a card that joins a feature of another project is numbered there. The
+  // number follows only while it is still free in that project; otherwise the
+  // card is numbered again inside it.
+  const moved = linked.find(candidate => candidate.id === id)
+  if (moved !== undefined) {
+    const scopeBefore = cardScopeOf(tasks, task)
+    const scopeAfter = cardScopeOf(linked, moved)
+    if (scopeBefore !== scopeAfter) {
+      const number = freeCardNumber(linked, scopeAfter, moved.number, moved.id)
+      if (number !== moved.number) {
+        linked = linked.map(candidate => candidate.id === id ? { ...candidate, number } : candidate)
+      }
+    }
+  }
   // The link is also a label link: a card that just became a subtask inherits
   // the labels of the parent it joined, and a card that just left its parent
   // keeps the labels it picked for itself. The labels are re-derived in the
