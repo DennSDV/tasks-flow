@@ -16,6 +16,7 @@ import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/subtask.ts'
 import { canOwnChildren, carriesRunPrompt, featureCardOf, taskTypeOf, typeHintKeyOf, typeKeyOf } from '../../core/task-type.ts'
+import { mergeForbidden } from '../../core/card-kind.ts'
 import { relatedCardsOf } from '../../core/related.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
 import { formatCacheHitPercent } from '../../core/cache-hit.ts'
@@ -215,53 +216,58 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
           after the run, and who takes that stage: the board itself (auto) or
           the operator by hand (manual). They are card settings rather than
           card content — they say what happens AFTER a run, not what the run
-          is asked to do — so they stay editable while a run is open. */}
-      <div className={css.gateBlock} data-dsh-part="card-gates">
-        <span className={css.gateTitle}>{t('detail.gates.title')}</span>
-        <div className={css.gateRow}>
-          <label className={css.scheduleToggle} title={t('detail.gates.needTestHint')}>
-            <input
-              type="checkbox"
-              checked={task.needTest === true}
+          is asked to do — so they stay editable while a run is open.
+          A card whose kind forbids the merge has no gates at all: its work
+          never reaches the base branch, so there is no diff to review and no
+          merged project to test — there is nothing to judge. */}
+      {!mergeForbidden(task.type) && (
+        <div className={css.gateBlock} data-dsh-part="card-gates">
+          <span className={css.gateTitle}>{t('detail.gates.title')}</span>
+          <div className={css.gateRow}>
+            <label className={css.scheduleToggle} title={t('detail.gates.needTestHint')}>
+              <input
+                type="checkbox"
+                checked={task.needTest === true}
+                disabled={pending}
+                onChange={event => { controller.updateTask(task.id, { needTest: event.target.checked }) }}
+              />
+              <span>{t('detail.gates.needTest')}</span>
+            </label>
+            <select
+              className={css.schedulePreset}
+              value={task.needTestMode ?? DEFAULT_GATE_MODE}
               disabled={pending}
-              onChange={event => { controller.updateTask(task.id, { needTest: event.target.checked }) }}
-            />
-            <span>{t('detail.gates.needTest')}</span>
-          </label>
-          <select
-            className={css.schedulePreset}
-            value={task.needTestMode ?? DEFAULT_GATE_MODE}
-            disabled={pending}
-            aria-label={t('detail.gates.needTestMode')}
-            onChange={event => { controller.updateTask(task.id, { needTestMode: event.target.value as GateMode }) }}
-          >
-            <option value="auto">{t('detail.gates.mode.auto')}</option>
-            <option value="manual">{t('detail.gates.mode.manual')}</option>
-          </select>
-        </div>
-        <div className={css.gateRow}>
-          <label className={css.scheduleToggle} title={t('detail.gates.needReviewHint')}>
-            <input
-              type="checkbox"
-              checked={task.needReview === true}
+              aria-label={t('detail.gates.needTestMode')}
+              onChange={event => { controller.updateTask(task.id, { needTestMode: event.target.value as GateMode }) }}
+            >
+              <option value="auto">{t('detail.gates.mode.auto')}</option>
+              <option value="manual">{t('detail.gates.mode.manual')}</option>
+            </select>
+          </div>
+          <div className={css.gateRow}>
+            <label className={css.scheduleToggle} title={t('detail.gates.needReviewHint')}>
+              <input
+                type="checkbox"
+                checked={task.needReview === true}
+                disabled={pending}
+                onChange={event => { controller.updateTask(task.id, { needReview: event.target.checked }) }}
+              />
+              <span>{t('detail.gates.needReview')}</span>
+            </label>
+            <select
+              className={css.schedulePreset}
+              value={task.needReviewMode ?? DEFAULT_GATE_MODE}
               disabled={pending}
-              onChange={event => { controller.updateTask(task.id, { needReview: event.target.checked }) }}
-            />
-            <span>{t('detail.gates.needReview')}</span>
-          </label>
-          <select
-            className={css.schedulePreset}
-            value={task.needReviewMode ?? DEFAULT_GATE_MODE}
-            disabled={pending}
-            aria-label={t('detail.gates.needReviewMode')}
-            onChange={event => { controller.updateTask(task.id, { needReviewMode: event.target.value as GateMode }) }}
-          >
-            <option value="auto">{t('detail.gates.mode.auto')}</option>
-            <option value="manual">{t('detail.gates.mode.manual')}</option>
-          </select>
+              aria-label={t('detail.gates.needReviewMode')}
+              onChange={event => { controller.updateTask(task.id, { needReviewMode: event.target.value as GateMode }) }}
+            >
+              <option value="auto">{t('detail.gates.mode.auto')}</option>
+              <option value="manual">{t('detail.gates.mode.manual')}</option>
+            </select>
+          </div>
+          <p className={css.detailMeta}>{t('detail.gates.hintShort')}</p>
         </div>
-        <p className={css.detailMeta}>{t('detail.gates.hintShort')}</p>
-      </div>
+      )}
       <FoldSection title={t('detail.settings.run')} summary={advancedSummary}>
         <label className={css.scheduleToggle} title={t('exec.reuseSessionHint')}>
           <input
@@ -1171,6 +1177,7 @@ const MERGE_STATUS_KEY: Record<BranchMergeStatus, TasksFlowKey> = {
   conflict: 'detail.merge.status.conflict',
   skipped: 'detail.merge.status.skipped',
   failed: 'detail.merge.status.failed',
+  discarded: 'detail.merge.status.discarded',
 }
 
 /**

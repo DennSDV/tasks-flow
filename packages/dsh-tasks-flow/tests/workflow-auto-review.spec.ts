@@ -43,6 +43,7 @@ import {
   cleanup,
   endTheReview,
   operatorCheckout,
+  poll,
   respond,
   review,
   reviewSession,
@@ -527,6 +528,26 @@ describe('the automatic review of a card', () => {
 
     // Then: ревьюер открыт в рабочем каталоге карточки — с правом `read-only`
     expect(launch?.cwd).toBe(operatorCheckout(live))
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a reviewer session that never ends leave the card for a person instead of parking it forever', async () => {
+    // Given: карточка без изоляции, ревьюер которой завис и сессию не заканчивает
+    // (живой случай карточки #116: сессия ревьюера висит на долгом вызове,
+    // карточка стоит в колонке «Ревью» с вердиктом `pending`)
+    const live = plainCard()
+    await workOnTheCard(live)
+    expect(verdict(live).status).toBe('pending')
+
+    // When: прошло больше срока, за который ревью обязано закончиться,
+    // и доска посмотрела на карточку снова
+    live.clock.advance(48 * 60 * 60 * 1000)
+    await poll(live)
+
+    // Then: доска сама закрыла зависшую фазу как упавшую сессию — карточка
+    // названа человеку, а не ждёт вечно сессию, которая не закончится
+    expect(verdict(live).status).toBe('crashed')
+    expect(card(live).status).toBe('review')
+    expect(humanPhaseOf(card(live))).toBe('review')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees the approval of a card without isolation move it on without a merge', async () => {

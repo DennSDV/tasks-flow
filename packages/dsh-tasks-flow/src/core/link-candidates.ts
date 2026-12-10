@@ -26,8 +26,8 @@
  * FEATURE IS NOT TICKED BY DEFAULT. A feature owns a list of tasks and is
  * usually the coarse container rather than the neighbour of the card that
  * holds the link, so the picker opens on the kinds a leaf is linked to — a
- * task and a bug — and the operator ticks the feature kind when a feature is
- * exactly what the link points at.
+ * task, a bug, a research card and an experiment card — and the operator ticks the feature kind
+ * when a feature is exactly what the link points at.
  */
 import { isRelated } from './related.ts'
 import { taskTypeOf } from './task-type.ts'
@@ -37,16 +37,23 @@ import { COLUMNS, type TaskRecord, type TaskStatus, type TaskType } from './task
 export const LINK_CANDIDATE_STATUSES: readonly TaskStatus[] = COLUMNS.map(column => column.status)
 
 /** Every card kind the picker can offer, in the order the kinds are taught. */
-export const LINK_CANDIDATE_TYPES: readonly TaskType[] = ['feature', 'task', 'bug']
+export const LINK_CANDIDATE_TYPES: readonly TaskType[] = ['feature', 'task', 'bug', 'research', 'experiment']
 
 /**
- * The kinds the picker shows when it opens: a task and a bug.
+ * The kinds the picker shows when it opens: a task, a bug, a research card and
+ * an experiment card.
  *
  * A feature is deliberately left out: it is not ticked by default. The kind
  * stays reachable — the operator ticks it — so nothing about the relation
- * itself is narrowed by a kind.
+ * itself is narrowed by a kind. A research card IS ticked by default: a
+ * finding of a research card is exactly the neighbour a feature is linked to
+ * ("a feature made out of what the research found"), so the card that holds
+ * the answer has to be reachable without a hunt for the filter. An experiment
+ * card is ticked by default for the same reason: what it found out is the
+ * neighbour a feature is linked to ("a feature made out of what the
+ * experiment showed").
  */
-export const DEFAULT_LINK_CANDIDATE_TYPES: readonly TaskType[] = ['task', 'bug']
+export const DEFAULT_LINK_CANDIDATE_TYPES: readonly TaskType[] = ['task', 'bug', 'research', 'experiment']
 
 /** The operator's narrowing of the candidate list. */
 export interface LinkCandidateFilter {

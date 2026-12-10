@@ -5,9 +5,10 @@
  * unit-testable without any runtime face.
  */
 import { cardScopeOf, freeCardNumber, LOOSE_SCOPE } from '../card-number.ts'
+import { expectedResultRequired } from '../card-kind.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '../schedule.ts'
 import { DEFAULT_SUBTASK_DEPTH, effectiveTaskPermission, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
-import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
+import { resolveCardTargets, typeDefaultsOf, type CardDefaults } from '../card-defaults.ts'
 import { featureTaskSettings } from '../feature-defaults.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { canOwnChildren, carriesRunPrompt, childTaskType, isAllowedTaskType, taskTypeOf } from '../task-type.ts'
@@ -95,6 +96,15 @@ export function applyCreateTask(
       return { task: undefined, tasks, error: 'a task must hang under a feature' }
     }
   }
+  // The kind of the card may make a field obligatory. A research card is a
+  // QUESTION to the project and an experiment card is a CLAIM about what
+  // happens: the expected result is that question or claim written down.
+  // Without it the run has no yardstick and neither the answer nor the
+  // finding can be judged, so such a card that states none is refused here —
+  // the same refusal the create dialog shows before the card is even sent.
+  if (expectedResultRequired(type) && (input.expectedResult ?? '').trim() === '') {
+    return { task: undefined, tasks, error: `a ${type} card must state its expected result: that text is the question the card answers` }
+  }
   // The execution targets resolve through the one shared rule: the caller's own
   // choice, then the parent's own pins (never its permission, see
   // core/card-defaults.ts), then the deployment's new-card defaults — and only
@@ -104,6 +114,7 @@ export function applyCreateTask(
     input.applyCardDefaults === true ? cardDefaults : undefined,
     parent === undefined ? undefined : { kind: 'parent', task: parent },
     { mode: input.mode, permission: input.permission, model: input.model, reasoningEffort: input.reasoningEffort },
+    type,
   )
   // A card created under a feature starts from that feature's own execution
   // settings: they ARE the defaults of every task inside it
@@ -128,8 +139,12 @@ export function applyCreateTask(
   // The reuse of the previous run's session is a stated setting too: a task of
   // a feature continues in its own session exactly as the feature does.
   const reuseSession = input.reuseSession ?? featureSettings?.reuseSession
-  // The isolation the feature asks for is the isolation its tasks ask for.
-  const isolationMode = input.isolationMode ?? featureSettings?.isolationMode
+  // The kind of the card brings its own defaults: a research card works
+  // read-only, an experiment card works in a checkout of its own, and both
+  // owe the board an account of what they found. What the caller stated
+  // explicitly wins over them.
+  const kindDefaults = typeDefaultsOf(type)
+  const isolationMode = input.isolationMode ?? featureSettings?.isolationMode ?? kindDefaults.isolationMode
   // The project the card lands in is normalized BEFORE the number is minted:
   // the stored card keeps the trimmed id, so the counter has to count the very
   // same project - otherwise a padded id (' ws-1 ') would mint the number in a
@@ -150,17 +165,18 @@ export function applyCreateTask(
     // the tasks inside it. The prompt a caller sent is dropped here, so no
     // surface (the board's dialog, an agent tool, a provider) can store one.
     prompt: carriesRunPrompt(type) ? input.prompt : '',
-    // The report is asked for unless the caller said otherwise: a task of a
-    // feature reports as its feature does.
-    reportResults: input.reportResults ?? featureSettings?.reportResults,
+    // The report is asked for unless the caller said otherwise: the answer of
+    // a research card and the finding of an experiment card ARE the result, and
+    // a task of a feature reports as its feature does.
+    reportResults: input.reportResults ?? featureSettings?.reportResults ?? kindDefaults.reportResults,
     // The gates of the feature travel with its tasks: the stage a task passes
     // through is the stage the feature set for it.
     ...(needTest === undefined ? {} : { needTest }),
     ...(needTestMode === undefined ? {} : { needTestMode }),
     ...(needReview === undefined ? {} : { needReview }),
     ...(needReviewMode === undefined ? {} : { needReviewMode }),
-    // The isolation request of the feature: a task of a feature works in a
-    // checkout of its own exactly as its feature does.
+    // The isolation request of the kind: an experiment card always works in a
+    // checkout of its own, and a research card reads the project as it is.
     ...(isolationMode === undefined ? {} : { isolationMode }),
     workspaceId,
     mode: seed.mode,

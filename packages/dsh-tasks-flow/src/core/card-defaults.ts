@@ -42,7 +42,8 @@
  *     a level the resolved model does not declare could only be refused by
  *     model selection at run time.
  */
-import type { TaskRecord } from './tasks.ts'
+import type { CardIsolationMode } from './branch-isolation.ts'
+import type { TaskRecord, TaskType } from './tasks.ts'
 
 /** The board's configured new-card defaults; a blank target means "not set". */
 export interface CardDefaults {
@@ -72,6 +73,41 @@ export interface CardTargetSeed {
   reasoningEffort: string
 }
 
+/**
+ * The defaults the KIND of a card brings with it.
+ *
+ * A kind is not a label: it decides how the card works. A `research` card
+ * produces an answer about the project and writes no code, so it works
+ * read-only; an `experiment` card tries a change out and throws it away, so it
+ * works in a checkout of its own and may write there. Both kinds owe the board
+ * an account of what they found, so their runs are asked to write it down.
+ *
+ * These are DEFAULTS: what the caller picked explicitly wins over them, and a
+ * card of any other kind keeps the ordinary way.
+ */
+export interface CardTypeDefaults {
+  /** The permission such a card works under. */
+  permission?: string
+  /** Whether such a card asks its run to write down what it produced. */
+  reportResults?: boolean
+  /** How such a card asks for its run to be isolated. */
+  isolationMode?: CardIsolationMode
+}
+
+/**
+ * The defaults the kind of a card brings with it.
+ *
+ * @param type - the kind of the card.
+ * @returns the defaults of that kind; an empty set for a kind that has none.
+ */
+export function typeDefaultsOf(type: TaskType | undefined): CardTypeDefaults {
+  if (type === 'research') return { permission: 'read-only', reportResults: true }
+  if (type === 'experiment') {
+    return { permission: 'workspace-write', reportResults: true, isolationMode: 'worktree' }
+  }
+  return {}
+}
+
 /** Trim one optional target: blank text means "not set", like every stored pin. */
 function textOf(value: string | undefined): string {
   return value?.trim() ?? ''
@@ -82,12 +118,15 @@ function textOf(value: string | undefined): string {
  * @param defaults - the board's configured new-card defaults, if any.
  * @param source - the card this one is created from (a duplicate or a parent), if any.
  * @param picked - what the caller chose explicitly; a non-blank value wins.
+ * @param kind - the kind of the card being created; a kind that brings a
+ * permission of its own stands between the source card and the board default.
  * @returns the four targets, blank where nothing supplies a value.
  */
 export function resolveCardTargets(
   defaults: CardDefaults | undefined,
   source: CardTargetSource | undefined,
   picked?: Partial<CardTargetSeed>,
+  kind?: TaskType,
 ): CardTargetSeed {
   const defaultMode = textOf(defaults?.mode)
   const defaultPermission = textOf(defaults?.permission)
@@ -108,12 +147,21 @@ export function resolveCardTargets(
     reasoningEffort: textOf(source.task.reasoningEffort),
   }
 
-  /** The value carried over from the source card, or the board default. */
+  // The kind's own default sits between the source card and the board's
+  // configured default: the kind decides how the card may work (a research
+  // card writes no code), while the board's default is the last resort.
+  const kindPermission = typeDefaultsOf(kind).permission ?? ''
+
+  /** The value carried over from the source card, the kind, or the board default. */
   const inherited = (key: 'mode' | 'permission' | 'model'): string => {
-    const fallback = key === 'mode' ? defaultMode : key === 'model' ? defaultModel : defaultPermission
+    const boardDefault = key === 'mode' ? defaultMode : key === 'model' ? defaultModel : defaultPermission
+    const kindDefault = key === 'permission' ? kindPermission : ''
     // A parent's binding never travels; a duplicate's does (it is not a link).
-    if (copied === undefined || (key === 'permission' && source?.kind === 'parent')) return fallback
-    return copied[key] === '' ? fallback : copied[key]
+    if (copied !== undefined && !(key === 'permission' && source?.kind === 'parent')) {
+      if (copied[key] !== '') return copied[key]
+    }
+    if (kindDefault !== '') return kindDefault
+    return boardDefault
   }
 
   const mode = chosen.mode === '' ? inherited('mode') : chosen.mode

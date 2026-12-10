@@ -100,11 +100,107 @@ describe('the kind picker in the new-card dialog', () => {
     // When the user opens the new-card dialog
     const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
 
-    // Then the picker offers exactly the two root kinds
+    // Then the picker offers every root kind this board knows
     const choices = [...container.querySelectorAll('[data-dsh-part="new-card-type-choice"]')]
-    expect(choices.map(choice => choice.getAttribute('data-type'))).toEqual(['feature', 'bug'])
+    expect(choices.map(choice => choice.getAttribute('data-type'))).toEqual(['feature', 'bug', 'research', 'experiment'])
     expect(choices[0]?.getAttribute('aria-pressed')).toBe('true')
     expect(choices[1]?.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  it('user sees what every kind of the picker means', () => {
+    // Given the board with no card selected
+    const { controller } = fakeController([])
+
+    // When the user opens the new-card dialog
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+
+    // Then every choice carries the sentence of its own kind: a kind shown
+    // with the sentence of another kind is told something false about itself
+    const choices = [...container.querySelectorAll('[data-dsh-part="new-card-type-choice"]')]
+    expect(choices[2]?.textContent).toContain(t('type.research'))
+    expect(choices[2]?.textContent).toContain(t('new.typeResearchHint'))
+    expect(choices[2]?.textContent).not.toContain(t('new.typeBugHint'))
+    expect(choices[3]?.textContent).toContain(t('type.experiment'))
+    expect(choices[3]?.textContent).toContain(t('new.typeExperimentHint'))
+    expect(choices[3]?.textContent).not.toContain(t('new.typeResearchHint'))
+  })
+
+  it('user choosing an experiment card without an expected result creates nothing', () => {
+    // Given the board with no card selected
+    const { controller, created } = fakeController([])
+
+    // When the user picks the experiment kind and submits without an expected
+    // result
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const experiment = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="experiment"]') as HTMLButtonElement
+    act(() => { experiment.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    submit(container)
+
+    // Then no card is created: the experiment card is a claim, and without
+    // the claim there is nothing to check the finding against
+    expect(created).toHaveLength(0)
+    expect(container.textContent).toContain(t('new.expectedResultRequired'))
+  })
+
+  it('user choosing an experiment card with an expected result creates a card of that kind', () => {
+    // Given the board with no card selected
+    const { controller, created } = fakeController([])
+
+    // When the user picks the experiment kind, states an expected result and
+    // submits
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const experiment = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="experiment"]') as HTMLButtonElement
+    act(() => { experiment.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    const expectation = container.querySelector(`textarea[placeholder="${t('new.expectedResultPlaceholder')}"]`) as HTMLTextAreaElement
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(expectation, 'the answer names the file and the line')
+      expectation.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    submit(container)
+
+    // Then the card is created as an experiment card with its expectation
+    expect(created[0]?.type).toBe('experiment')
+    expect(created[0]?.expectedResult).toBe('the answer names the file and the line')
+  })
+
+  it('user choosing a research card without an expected result creates nothing', () => {
+    // Given the board with no card selected
+    const { controller, created } = fakeController([])
+
+    // When the user picks the research kind and submits without an expected
+    // result
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const research = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]') as HTMLButtonElement
+    act(() => { research.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    submit(container)
+
+    // Then no card is created: the research card is a question, and without
+    // the question there is nothing to create
+    expect(created).toHaveLength(0)
+    expect(container.textContent).toContain(t('new.expectedResultRequired'))
+  })
+
+  it('user choosing a research card with an expected result creates a card of that kind', () => {
+    // Given the board with no card selected
+    const { controller, created } = fakeController([])
+
+    // When the user picks the research kind, states an expected result and
+    // submits
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const research = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]') as HTMLButtonElement
+    act(() => { research.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    const expectation = container.querySelector(`textarea[placeholder="${t('new.expectedResultPlaceholder')}"]`) as HTMLTextAreaElement
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(expectation, 'the answer names the file and the line')
+      expectation.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    submit(container)
+
+    // Then the card is created as a research card with its expectation
+    expect(created[0]?.type).toBe('research')
+    expect(created[0]?.expectedResult).toBe('the answer names the file and the line')
   })
 
   it('user choosing a bug creates a card of that kind', () => {
@@ -150,17 +246,20 @@ describe('the kind picker in the new-card dialog', () => {
 
 describe('the kind on the board card', () => {
   it('operator sees which kind every card is', () => {
-    // Given a board holding a feature and a bug
+    // Given a board holding a feature, a bug and a research card
     const feature = task('feature-card', { type: 'feature', title: 'Feature card' })
     const bug = task('bug-card', { type: 'bug', title: 'Bug card' })
-    const { controller } = fakeController([feature, bug])
+    const research = task('research-card', { type: 'research', title: 'Research card' })
+    const { controller } = fakeController([feature, bug, research])
 
     // When the board paints
     const container = render(<TasksFlow controller={controller} />)
 
-    // Then every card wears the board's own card and names its kind
+    // Then every card wears the board's own card and names its kind: the
+    // defect stands in its own band, the other kinds share the regular flow
     const badges = [...container.querySelectorAll('[data-dsh-part="card-type"]')]
-    expect(badges.map(badge => badge.getAttribute('data-type'))).toEqual(['feature', 'bug'])
+    expect(badges.map(badge => badge.getAttribute('data-type'))).toEqual(['feature', 'research', 'bug'])
+    expect(badges[1]?.textContent).toContain(t('type.research'))
   })
 })
 
@@ -240,5 +339,74 @@ describe('the kind rules in the detail page and the link picker', () => {
     // Then the free card is offered and the bug is not
     expect(container.textContent).toContain('free')
     expect(container.textContent).not.toContain('bug')
+  })
+
+  it('user opening a research card is told what that kind means', () => {
+    // Given a research card
+    const research = task('research', { type: 'research' })
+    const { controller } = fakeController([research])
+
+    // When the user opens the card
+    const container = render(<TaskDetail controller={controller} task={research} />)
+
+    // Then the sentence of the research kind is shown, and not the sentence of
+    // another kind
+    expect(container.textContent).toContain(t('new.typeResearchHint'))
+    expect(container.textContent).not.toContain(t('new.typeBugHint'))
+  })
+
+  it('user opening a research card is offered no gates', () => {
+    // Given a research card
+    const research = task('research', { type: 'research' })
+    const { controller } = fakeController([research])
+
+    // When the user opens the card
+    const container = render(<TaskDetail controller={controller} task={research} />)
+
+    // Then the gates are not offered: the work of the card never reaches the
+    // base branch, so there is no diff to review and no merged project to
+    // test
+    expect(container.querySelector('[data-dsh-part="card-gates"]')).toBeNull()
+  })
+
+  it('user opening an experiment card is told what that kind means', () => {
+    // Given an experiment card
+    const experiment = task('experiment', { type: 'experiment' })
+    const { controller } = fakeController([experiment])
+
+    // When the user opens the card
+    const container = render(<TaskDetail controller={controller} task={experiment} />)
+
+    // Then the sentence of the experiment kind is shown, and not the sentence
+    // of another kind
+    expect(container.textContent).toContain(t('new.typeExperimentHint'))
+    expect(container.textContent).not.toContain(t('new.typeResearchHint'))
+  })
+
+  it('user opening an experiment card is offered no gates', () => {
+    // Given an experiment card
+    const experiment = task('experiment', { type: 'experiment' })
+    const { controller } = fakeController([experiment])
+
+    // When the user opens the card
+    const container = render(<TaskDetail controller={controller} task={experiment} />)
+
+    // Then the gates are not offered: the work of the card never reaches the
+    // base branch, so there is no diff to review and no merged project to
+    // test
+    expect(container.querySelector('[data-dsh-part="card-gates"]')).toBeNull()
+  })
+
+  it('user opening a bug card is still offered the gates', () => {
+    // Given a bug card
+    const bug = task('bug', { type: 'bug' })
+    const { controller } = fakeController([bug])
+
+    // When the user opens the card
+    const container = render(<TaskDetail controller={controller} task={bug} />)
+
+    // Then the gates are there: the work of a bug card reaches the base
+    // branch, so it can be judged
+    expect(container.querySelectorAll('[data-dsh-part="card-gates"]')).toHaveLength(1)
   })
 })

@@ -241,9 +241,30 @@ export function typeKeyOf(task: TaskRecord): string {
 export function typeHintKeyOf(task: TaskRecord): string {
   const kind = taskTypeOf(task)
   if (kind === undefined) return 'new.typeUnknownHint'
-  if (kind === 'feature') return 'new.typeFeatureHint'
-  if (kind === 'bug') return 'new.typeBugHint'
-  if (kind === 'research') return 'new.typeResearchHint'
-  if (kind === 'experiment') return 'new.typeExperimentHint'
-  return 'new.typeTaskHint'
+  return TYPE_HINT_KEYS[kind]
+}
+
+/**
+ * The locale key of the sentence that explains a kind, asked by the kind
+ * itself.
+ *
+ * The picker of the new-card dialog offers one sentence per kind it offers,
+ * and the sentence comes from here: a kind without a sentence of its own would
+ * be shown with the sentence of another kind, which is worse than no sentence
+ * at all.
+ *
+ * @param type - the kind to ask about.
+ * @returns the locale key of that kind's explanation.
+ */
+export function typeHintKeyOfType(type: TaskType): string {
+  return TYPE_HINT_KEYS[type]
+}
+
+/** The sentence each kind is explained by. */
+const TYPE_HINT_KEYS: Record<TaskType, string> = {
+  feature: 'new.typeFeatureHint',
+  task: 'new.typeTaskHint',
+  bug: 'new.typeBugHint',
+  research: 'new.typeResearchHint',
+  experiment: 'new.typeExperimentHint',
 }

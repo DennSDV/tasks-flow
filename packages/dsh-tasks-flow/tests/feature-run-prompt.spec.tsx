@@ -45,7 +45,7 @@ function promptField(container: HTMLElement): HTMLTextAreaElement | null {
 }
 
 /** A card of the given kind. */
-function cardOf(type: 'feature' | 'bug' | 'task', overrides: Partial<TaskRecord> = {}): TaskRecord {
+function cardOf(type: 'feature' | 'bug' | 'task' | 'research', overrides: Partial<TaskRecord> = {}): TaskRecord {
   return {
     ...createTask({ title: 'Card', description: 'body', prompt: 'do the thing', type }, NOW, 'card-1'),
     ...overrides,
@@ -103,7 +103,7 @@ function render(node: React.ReactNode): HTMLElement {
 }
 
 /** Pick the kind of the card the create dialog is about to make. */
-function chooseCardType(container: HTMLElement, type: 'feature' | 'bug'): void {
+function chooseCardType(container: HTMLElement, type: 'feature' | 'bug' | 'research'): void {
   const choice = container.querySelector(`[data-dsh-part="new-card-type-choice"][data-type="${type}"]`)
   if (choice === null) throw new Error(`no card type choice for ${type}`)
   act(() => { choice.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
@@ -216,6 +216,32 @@ describe('the run prompt of a feature', () => {
     expect(container.textContent).toContain(t('detail.prompt'))
     expect(container.textContent).toContain('do the thing')
   })
+
+  it('operator opening the create form sees the run-prompt field for a research card', () => {
+    // Given an open new-task dialog
+    const { controller } = controllerFor([])
+    const container = render(<NewTaskModal controller={controller} onClose={() => undefined} />)
+
+    // When the operator picks a research card
+    chooseCardType(container, 'research')
+
+    // Then the field is there: a research card is a question to the project,
+    // and the question is what the run reads
+    expect(promptField(container)?.tagName).toBe('TEXTAREA')
+  })
+
+  it('operator opening a research card sees the run-prompt block', () => {
+    // Given a research card
+    const task = cardOf('research')
+    const { controller } = controllerFor([task])
+
+    // When the detail panel renders
+    const container = render(<TaskDetail controller={controller} task={task} />)
+
+    // Then the panel states the card's run prompt
+    expect(container.textContent).toContain(t('detail.prompt'))
+    expect(container.textContent).toContain('do the thing')
+  })
 })
 
 describe('the Host paths of the run prompt', () => {
@@ -228,6 +254,20 @@ describe('the Host paths of the run prompt', () => {
     // Then only the bug keeps it
     expect(feature.task?.prompt).toBe('')
     expect(bug.task?.prompt).toBe('do it')
+  })
+
+  it('operator creating a research card sees it keep its prompt', () => {
+    // Given a caller that creates a research card with a prompt
+    // When the card is created
+    const research = applyCreateTask(
+      [],
+      { title: 'r', description: '', prompt: 'do it', type: 'research', expectedResult: 'the answer names the file' },
+      NOW,
+      'id-r',
+    )
+
+    // Then the card keeps its prompt: it runs on its own, like a bug
+    expect(research.task?.prompt).toBe('do it')
   })
 
   it('operator editing the prompt of a feature and a bug sees only the bug keep it', () => {

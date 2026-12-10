@@ -59,8 +59,11 @@ describe('the kind filter of the picker', () => {
     // When the default of the kind filter is read
     const kinds = DEFAULT_LINK_CANDIDATE_TYPES
 
-    // Then a task and a bug are ticked and a feature is not
-    expect(kinds).toEqual(['task', 'bug'])
+    // Then a task, a bug, a research card and an experiment card are ticked
+    // and a feature is not: a finding of a research card and a finding of an
+    // experiment card are the neighbours a card is linked to, and a feature is
+    // the coarse container rather than the neighbour
+    expect(kinds).toEqual(['task', 'bug', 'research', 'experiment'])
     expect(kinds).not.toContain('feature')
   })
 
@@ -69,8 +72,8 @@ describe('the kind filter of the picker', () => {
     // When the kinds of the filter are read
     const kinds = LINK_CANDIDATE_TYPES
 
-    // Then all three kinds are there
-    expect(kinds).toEqual(['feature', 'task', 'bug'])
+    // Then all five kinds are there
+    expect(kinds).toEqual(['feature', 'task', 'bug', 'research', 'experiment'])
   })
 
   it('operator reading the status filter sees every status of the board', () => {

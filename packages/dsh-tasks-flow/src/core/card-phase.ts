@@ -11,6 +11,7 @@
  * answer and no two of them can disagree.
  */
 import type { BranchMergeStatus } from './branch-isolation.ts'
+import { mergeForbidden } from './card-kind.ts'
 import { reviewIsConcluded, type ReviewVerdict } from './review-verdict.ts'
 import type { VerificationVerdict } from './verification-verdict.ts'
 import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
@@ -222,9 +223,16 @@ export function mergeIsThrough(mergeStatus: BranchMergeStatus | undefined): bool
  * - **The merge did not go through** (`conflict`, `failed`): the work is not
  *   in the base branch, so the card is not finished and the decision is a
  *   human one; it waits in the review column with the conflict on it.
+ * - **The work was discarded** (`discarded`): the card's work was never meant
+ *   to reach the base branch and never will, so there is nothing to review
+ *   and nothing to test — the card is done.
  * - **The merge was not attempted** (`skipped`): the work still sits on the
  *   card's branch, so the card is still at work and waits in the running
  *   column.
+ * - **The KIND of the card forbids the merge** (`research`, `experiment`):
+ *   such a card has no merge phase at all — its work is thrown away on
+ *   purpose, so there is no diff to review and no merged project to test, and
+ *   the card is done.
  * - **Everything else** (a merge still to come, or no merge at all because the
  *   card ran without isolation): no review is owed, the merge happens right
  *   away, and the card then waits for the test stage or is done.
@@ -253,6 +261,18 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
     const verification = verificationVerdictOf(task)
     return verification?.status === 'passed' && task.status === 'done' ? 'done' : 'test'
   }
+  // The work of this card was thrown away on purpose: it never reached the
+  // base branch and never will, so the review and the project test have
+  // nothing to judge. The card is done.
+  if (mergeStatus === 'discarded') return 'done'
+  // A merge that was never attempted leaves the work on the card's branch:
+  // the card is still at work.
+  if (mergeStatus === 'skipped') return 'running'
+  // A card of a kind whose work never reaches the base branch has no merge
+  // phase at all: there is no diff to review and no merged project to test,
+  // so the card waits for nothing and is done. The work of such a card is
+  // thrown away, and what it produced is what it says.
+  if (mergeForbidden(task.type)) return 'done'
   // The review comes before the merge, so it holds the card whoever takes it.
   if (task.needReview === true) {
     // A card without isolation has no merge to wait for: an APPROVED review
@@ -270,9 +290,6 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
   // A merge that collided or failed is not merged: the work is not in the base
   // branch, so the card waits for a human, with the conflict on it.
   if (mergeStatus === 'conflict' || mergeStatus === 'failed') return 'review'
-  // A merge that was never attempted leaves the work on the card's branch:
-  // the card is still at work.
-  if (mergeStatus === 'skipped') return 'running'
   // No review is owed and the merge is either still to come or not applicable:
   // the merge happens right away, and the card then waits for the test stage
   // or is done.

@@ -336,6 +336,21 @@ describe('task board columns and cards share the panel visual contract', () => {
     expect(bug).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 
+  it('user reading a research badge sees the kind tinted with its own colour', () => {
+    // Given the badge that names the kind of a card
+    const research = block(".cardTypeBadge[data-type='research']")
+
+    // When the research badge paints
+    // Then it wears a tint of its own kind, mixed down, and the label keeps
+    // the primary label colour: a filled brand surface would print the label
+    // in the very colour it sits on
+    expect(research).toContain('color: var(--dsw-alias-label-primary)')
+    expect(research).toContain('background: color-mix(in srgb, var(--dsw-alias-brand-primary)')
+    expect(research).not.toContain('background: var(--dsw-alias-brand-primary)')
+    // The badge writes tokens only.
+    expect(research).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+  })
+
   it('user reaching a quick action, the density switch or a label chip gets a 44px pointer target', () => {
     // Given the board's hit-size token
     expect(block('.board')).toContain('--dsh-tb-hit-size: 44px')

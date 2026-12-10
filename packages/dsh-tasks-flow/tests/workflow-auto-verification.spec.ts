@@ -203,6 +203,25 @@ describe('the automatic project test of a card', () => {
     expect(verificationVerdictOf(card(live))?.status).toBe('pending')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
+  it('operator sees a tester session that never ends leave the card for a person instead of parking it forever', async () => {
+    // Given: карточка, тестировщик которой завис и сессию не заканчивает
+    const live = testedCard()
+    await workOnTheCard(live)
+    expect(verificationVerdictOf(card(live))?.status).toBe('pending')
+
+    // When: прошло больше срока, за который проверка обязана закончиться,
+    // и доска посмотрела на карточку снова
+    live.clock.advance(48 * 60 * 60 * 1000)
+    await poll(live)
+
+    // Then: доска сама закрыла зависшую фазу как молчание — карточка названа
+    // человеку в колонке «Тест», а не ждёт вечно сессию, которая не закончится
+    expect(verificationVerdictOf(card(live))?.status).toBe('silent')
+    expect(card(live).status).toBe('test')
+    expect(humanPhaseOf(card(live))).toBe('test')
+    expect(cardLabels(card(live)).map(mark => mark.key)).toContain('card.label.testSilent')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
   it('operator sees the tester work in a checkout of the project, not in the card checkout', async () => {
     // Given: карточка, чья работа уже слита, и её тестировщик
     const live = testedCard()

@@ -75,8 +75,16 @@ export function isCardIsolationMode(value: unknown): value is CardIsolationMode 
   return isBranchIsolationMode(value)
 }
 
-/** Outcome of the last merge attempt of an isolated branch. */
-export type BranchMergeStatus = 'pending' | 'merged' | 'no-changes' | 'conflict' | 'skipped' | 'failed'
+/**
+ * Outcome of the last merge attempt of an isolated branch.
+ *
+ * `discarded` is the outcome of a card whose work was never meant to reach
+ * the base branch: the run worked on the card's branch, the board did not
+ * merge it and never will, the branch and its checkout go away, and the card
+ * is done. It is NOT `skipped`: a skipped merge leaves the work on the
+ * branch, so the card is still at work and waits for the next run.
+ */
+export type BranchMergeStatus = 'pending' | 'merged' | 'no-changes' | 'conflict' | 'skipped' | 'failed' | 'discarded'
 
 /** What happened to the branch when the board tried to merge it back. */
 export interface BranchMergeOutcome {
@@ -132,6 +140,7 @@ const MERGE_STATUSES: readonly BranchMergeStatus[] = [
   'conflict',
   'skipped',
   'failed',
+  'discarded',
 ]
 
 /** The prefix every isolated card branch carries. */

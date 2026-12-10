@@ -111,6 +111,45 @@ describe('the board as the model sees it', () => {
     expect(String(answer.message)).toContain('Tasks Flow board')
   })
 
+  it('user creates a research card and the board holds it', async () => {
+    // Given a board with no cards
+    const instance = board()
+
+    // When the model creates a research card with an expected result
+    const answer = await call(instance, 'tasks_flow_create', {
+      title: 'How does the cache work',
+      description: 'Where is it filled',
+      prompt: 'Read the code and answer',
+      type: 'research',
+      expectedResult: 'the answer names the file and the line',
+    })
+
+    // Then the answer names the card and the board really holds a research
+    // card that asks for its report
+    const task = answer.task as { id: string }
+    expect(answer.ok).toBe(true)
+    expect(instance.card(task.id)?.type).toBe('research')
+    expect(instance.card(task.id)?.reportResults).toBe(true)
+  })
+
+  it('user cannot create a research card without an expected result', async () => {
+    // Given a board with no cards
+    const instance = board()
+
+    // When the model creates a research card that states no expected result
+    const answer = await call(instance, 'tasks_flow_create', {
+      title: 'How does the cache work',
+      description: 'Where is it filled',
+      prompt: 'Read the code and answer',
+      type: 'research',
+    })
+
+    // Then the create is refused: a research card is a question, and without
+    // the question there is nothing to create
+    expect(answer.ok).toBe(false)
+    expect(String(answer.message)).toContain('expected result')
+  })
+
   it('user moves a card between the columns', async () => {
     // Given a card waiting in the todo column
     const instance = board()

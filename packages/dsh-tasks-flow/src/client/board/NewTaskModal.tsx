@@ -6,11 +6,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import { isTasksFlowExtensionPayload, type TasksFlowComposeDraftOptions, type TasksFlowExtensionPayload } from '../../core/extension.ts'
 import { resolveCardTargets, type CardTargetSource } from '../../core/card-defaults.ts'
+import { expectedResultRequired } from '../../core/card-kind.ts'
 import { isValidCron, nextRunAtMs } from '../../core/schedule.ts'
 import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
 import { collectKnownTags, TASK_PERMISSIONS, ALL_TASK_PRIORITIES, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode, type TaskPriority } from '../../core/tasks.ts'
-import { carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
+import { carriesRunPrompt, taskTypeOf, typeHintKeyOfType } from '../../core/task-type.ts'
 import type { TaskType } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
@@ -28,6 +29,19 @@ import { PRIORITY_KEY } from './priority-key.ts'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import { TasksFlowSeatBoundary, useTasksFlowSeats } from '../seats.tsx'
 import css from '../board.module.css'
+
+/**
+ * The kinds the picker of the new-card dialog offers.
+ *
+ * A root card may be a feature (it owns a list of tasks), a bug (a standalone
+ * card that follows the board's shared workflow), a research card (a
+ * standalone card whose result is an answer about the project, not a change to
+ * it) or an experiment card (a standalone card that tries a change out in a
+ * checkout of its own and throws it away, leaving the answer behind). A card
+ * created under a feature is always a task, so the choice is not offered
+ * there.
+ */
+const PICKER_TYPES: readonly TaskType[] = ['feature', 'bug', 'research', 'experiment']
 
 export interface NewTaskModalProps {
   controller: BoardController
@@ -80,6 +94,12 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // container: it is not run on its own, it only runs the tasks inside it, so
   // it has no run prompt and the field is not offered for it.
   const hasRunPrompt = carriesRunPrompt(cardType)
+  // Whether the card must state what a correct outcome looks like. A research
+  // card is a QUESTION to the project and an experiment card is a CLAIM about
+  // what happens: the expected result is that question or claim written down.
+  // Without it the run has no yardstick, so the dialog asks for it before the
+  // card may be created — the same rule the create path of the Host enforces.
+  const expectedResultMandatory = expectedResultRequired(cardType)
   const [title, setTitle] = useState(initialTask?.title ?? '')
   const [description, setDescription] = useState(initialTask?.description ?? '')
   const [prompt, setPrompt] = useState(initialTask?.prompt ?? '')
@@ -101,7 +121,12 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     const source: CardTargetSource | undefined = parentTask !== undefined
       ? { kind: 'parent', task: parentTask }
       : initialTask !== undefined ? { kind: 'duplicate', task: initialTask } : undefined
-    const resolved = resolveCardTargets(controller.getSnapshot().host?.cardDefaults, source)
+    // The KIND of the card takes part in the resolution: a card of a kind that
+    // brings a permission of its own (a research card works read-only, an
+    // experiment card writes in a checkout of its own) takes that permission
+    // when nothing else supplies one. The Host resolves the same seed with the
+    // same rule, so the dialog and the ledger cannot drift.
+    const resolved = resolveCardTargets(controller.getSnapshot().host?.cardDefaults, source, undefined, fixedType ?? cardType)
     // A feature that states a binding leaves its tasks unbound: the launch
     // resolves the binding along the ancestor chain (core/subtask.ts), and a
     // task that carried a binding of its own would have to carry the human
@@ -278,6 +303,14 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
    * reporting the creation as failed.
    */
   const submit = async (runAfterCreate: boolean): Promise<void> => {
+    // A card of a kind that must state an expected result cannot be created
+    // without one: the dialog says so before anything is sent, so the
+    // operator sees the rule where the field is, not as a refusal from the
+    // Host after the fact.
+    if (expectedResultMandatory && expectedResult.trim() === '') {
+      setError(t('new.expectedResultRequired'))
+      return
+    }
     if (scheduleEnabled) {
       if (scheduleMode === 'once') {
         const at = parseZonedInput(scheduleAt, scheduleZone === '' ? hostTimeZone : scheduleZone)
@@ -636,16 +669,17 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       )}
 
       {/* The kind of the card. A root card is a feature (it owns a list of
-          tasks) or a bug (a standalone card that follows the board's shared
-          workflow); a
-          card created under a feature is always a task, so the choice is not
-          offered there. */}
+          tasks), a bug (a standalone card that follows the board's shared
+          workflow), a research card (a standalone card whose result is an
+          answer about the project) or an experiment card (a standalone card
+          that tries a change out and throws it away); a card created under a
+          feature is always a task, so the choice is not offered there. */}
       {fixedType === undefined && (
         <section className={css.field} data-dsh-part="new-card-type">
           <span className={css.fieldLabel}>{t('new.type')}</span>
           <p className={css.fieldHint}>{t('new.typeHint')}</p>
           <div className={css.typeChoices} role="group" aria-label={t('new.type')}>
-            {(['feature', 'bug'] as const).map(option => (
+            {PICKER_TYPES.map(option => (
               <button
                 key={option}
                 type="button"
@@ -657,14 +691,13 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
               >
                 <span className={css.typeChoiceLabel}>{t(`type.${option}` as TasksFlowKey)}</span>
                 <span className={css.typeChoiceHint}>
-                  {t(option === 'feature' ? 'new.typeFeatureHint' : 'new.typeBugHint')}
+                  {t(typeHintKeyOfType(option) as TasksFlowKey)}
                 </span>
               </button>
             ))}
           </div>
         </section>
       )}
-
       {/* The triage rank the card is born with. The picker sits outside the
           collapsible regions, so it is visible for every kind of card (a
           feature, a task under a feature, a bug) and a copy: ranking a card is
@@ -693,10 +726,11 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           showPrompt={hasRunPrompt}
           expectedResult={expectedResult}
           reportResults={reportResults}
+          expectedResultRequired={expectedResultMandatory}
           onTitleChange={value => { setTitle(value); setError(undefined) }}
           onDescriptionChange={setDescription}
           onPromptChange={setPrompt}
-          onExpectedResultChange={setExpectedResult}
+          onExpectedResultChange={value => { setExpectedResult(value); setError(undefined) }}
           onReportResultsChange={setReportResults}
         />
         {isDuplicate && (

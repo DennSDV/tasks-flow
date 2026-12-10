@@ -160,6 +160,7 @@ export function TaskContentFields({
   expectedResult,
   reportResults,
   showPrompt = true,
+  expectedResultRequired = false,
   onTitleChange,
   onDescriptionChange,
   onPromptChange,
@@ -183,6 +184,13 @@ export function TaskContentFields({
    * for that kind of card.
    */
   showPrompt?: boolean
+  /**
+   * Whether the card must state what a correct outcome looks like. A research
+   * card is a question to the project, and the expected result is that question
+   * written down: the field says so when the kind of the card makes it
+   * obligatory.
+   */
+  expectedResultRequired?: boolean
   /** Receives the new title; the owner also clears its error state. */
   onTitleChange: (value: string) => void
   onDescriptionChange: (value: string) => void
@@ -236,6 +244,11 @@ export function TaskContentFields({
           placeholder={t('new.expectedResultPlaceholder')}
           onChange={event => onExpectedResultChange(event.target.value)}
         />
+        {expectedResultRequired && (
+          <span className={css.fieldHint} data-dsh-part="expected-result-required">
+            {t('new.expectedResultRequired')}
+          </span>
+        )}
       </label>
 
       <label className={css.scheduleToggle}>

@@ -447,6 +447,17 @@
   background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
 }
 
+/* An experiment card wears the same card as every other card: its kind shows
+   in the badge, tinted with the warning colour, because the work of such a
+   card is a try-out that is thrown away and never reaches the project. The
+   tint is mixed down and the label keeps the primary label colour, because a
+   filled warning surface would print the label in the very colour it sits
+   on. */
+.cardTypeBadge[data-type='experiment'] {
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);
+}
+
 /* The type picker of the new-card dialog: one choice per card kind, with the
    chosen one carrying the role colour. */
 .typeChoices {
@@ -2517,6 +2528,7 @@ button.priorityValue:hover:not(:disabled) {
   color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
 }
+
 /* The whole report of a run, behind the click: the visible outcome is only
    the head of what the run wrote, and the rest stays readable. */
 .runResultReport {

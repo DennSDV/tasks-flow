@@ -32,12 +32,23 @@ import type { TasksFlowWorkspaceRegistry } from '../../src/host-runner.ts'
 import { PowerInhibitor } from '../../src/power-inhibitor.ts'
 import type { CardIsolationMode } from '../../src/core/branch-isolation.ts'
 import { reviewVerdictOf, verificationVerdictOf } from '../../src/core/card-phase.ts'
-import type { GateMode, TaskRecord } from '../../src/core/tasks.ts'
+import { expectedResultRequired } from '../../src/core/card-kind.ts'
+import type { GateMode, TaskRecord, TaskType } from '../../src/core/tasks.ts'
 import type { TasksFlowAction } from '../../src/protocol.ts'
 import { FakeCommandDispatcher, FakeHost, type FakeTurnOutcome } from './fake-host.ts'
 import { ControllableTimers, TestClock } from './clock.ts'
 import { createScenarioRepository, type ScenarioRepository } from './repository.ts'
 import { createTestSandbox, type TestSandbox } from './sandbox.ts'
+
+/**
+ * The counter that names the requests of a scenario.
+ *
+ * The board refuses a request id that was already used for another action, so
+ * the id of every action of a scenario has to differ from the id of every
+ * other one — the number of opened sessions is not enough, because an action
+ * may open no session at all.
+ */
+let requestCounter = 0
 
 /** How a card of a scenario is built. */
 export interface WorkflowScenarioOptions {
@@ -65,6 +76,18 @@ export interface WorkflowScenarioOptions {
   reportResults?: boolean
   /** The workspace the card runs in; the project's own checkout. */
   workspaceId?: string
+  /**
+   * The kind of the card: `feature` (the default), `bug`, `research` or
+   * `experiment`. The kind decides what happens to the card's work: a
+   * `research` card and an `experiment` card never reach the base branch.
+   */
+  cardType?: TaskType
+  /**
+   * What a correct outcome of the card looks like. A research card must
+   * state one: that text is the question the card answers, and the board
+   * refuses a research card without it.
+   */
+  expectedResult?: string
 }
 
 /**
@@ -172,6 +195,10 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
       prompt: options.prompt ?? 'do the work',
       workspaceId,
       isolationMode: options.isolationMode ?? 'worktree',
+      ...(options.cardType === undefined ? {} : { type: options.cardType }),
+      ...(options.expectedResult === undefined && !expectedResultRequired(options.cardType)
+        ? {}
+        : { expectedResult: options.expectedResult ?? 'the answer names the file and the line' }),
       ...(options.reportResults === undefined ? {} : { reportResults: options.reportResults }),
     },
   })
@@ -243,7 +270,21 @@ export function card(live: WorkflowScenario): TaskRecord {
  * @param action - the action to apply.
  */
 export function apply(live: WorkflowScenario, action: TasksFlowAction): void {
-  live.service.apply('scenario-' + live.cardId + '-' + (live.host.creates.length + 1), action)
+  requestCounter += 1
+  live.service.apply('scenario-' + live.cardId + '-' + requestCounter, action)
+}
+
+/**
+ * Confirm the permission binding of the card, the way the operator does.
+ *
+ * A card whose permission is above the session default may not run until a
+ * person has confirmed the binding; the confirmation is a board action of its
+ * own, and a case that wants such a card to run says so out loud.
+ *
+ * @param live - the scenario.
+ */
+export function confirmPermission(live: WorkflowScenario): void {
+  apply(live, { kind: 'confirm-permission', taskId: live.cardId })
 }
 
 /**

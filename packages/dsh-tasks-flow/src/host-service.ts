@@ -54,6 +54,8 @@ import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './hos
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { isTaskPermission, normalizeTargetId, phaseColumnOfTask, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { confirmPhaseOf, mergeIsThrough, reviewVerdictOf, verificationVerdictOf } from './core/card-phase.ts'
+import { isolationRequired, mergeForbidden } from './core/card-kind.ts'
+import { taskTypeOf } from './core/task-type.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
@@ -88,6 +90,25 @@ const MAX_TIMER_DELAY_MS = 2_147_483_647
  * out of the running column, which nothing else can rescue.
  */
 const UNREADABLE_SETTLE_POLLS = 24
+/**
+ * How long an automatic phase session may run before the board concludes the
+ * phase itself.
+ *
+ * A reviewer or a tester session is a single turn opened by the board: it is
+ * not a conversation the operator continues. A session still reported running
+ * after a full day has not finished its turn — it is hung on a tool call that
+ * will never return — and no roster reading will ever change that: the board
+ * would poll it forever and the card would stand in its phase column with no
+ * session behind it and no way for a person to move it, because in the
+ * automatic mode the confirm button is hidden. Concluding the phase the way a
+ * session that never spoke is concluded (`crashed` for a review, `silent` for
+ * a test) names the card for a person instead of parking it.
+ *
+ * The term is measured from the instant the phase session was opened, never
+ * from the last poll: a live session is read on every poll, so a phase that is
+ * still making progress inside the term is untouched.
+ */
+const PHASE_SESSION_TERM_MS = 24 * 60 * 60 * 1000
 
 /**
  * Why a member of a run never started: the Host stopped while its launch was
@@ -1497,7 +1518,13 @@ export class TasksFlowHostService {
    */
   private prepareIsolation(task: TaskRecord): CardIsolation | undefined {
     const mode = task.isolationMode ?? DEFAULT_CARD_ISOLATION_MODE
-    if (mode !== 'worktree') return undefined
+    // A card whose KIND requires isolation always works in a checkout of its
+    // own: an experiment changes code, and that code must not touch the
+    // project it is tried in. Such a card is never run in the operator's own
+    // checkout, so a checkout that could not be prepared stops the run.
+    const kind = taskTypeOf(task)
+    const isolated = mode === 'worktree' || isolationRequired(kind)
+    if (!isolated) return undefined
     const workspaceId = this.executionWorkspaceId(task)
     if (workspaceId === undefined) return undefined
     const workspacePath = this.workspacePathFor(workspaceId)
@@ -1512,6 +1539,13 @@ export class TasksFlowHostService {
     if (prepared.isolation === undefined) {
       safeConsoleError('[dsh-tasks-flow] card ' + task.id + ' runs without branch isolation: '
         + (prepared.reason ?? 'the isolated checkout could not be prepared'))
+      if (isolationRequired(kind)) {
+        // The kind of the card forbids running in the operator's own checkout,
+        // so the run is refused instead of being carried out there: the work
+        // of such a card must never touch the project it is tried in.
+        throw new Error('the card is of kind ' + kind + ', which always runs in a checkout of its own, '
+          + 'and that checkout could not be prepared: ' + (prepared.reason ?? 'unknown reason'))
+      }
       return undefined
     }
     return prepared.isolation
@@ -1553,6 +1587,14 @@ export class TasksFlowHostService {
       // stays pending until the review approves it — by a verdict of the
       // board's own reviewer, or by the operator's word.
       const reviewHolds = outcome === 'succeeded' && !abandoned && this.reviewOwed(task)
+      // A card whose KIND forbids the merge never gets one: the work stays on
+      // the card's branch and the branch goes away with it. The ban belongs to
+      // the kind of the card, so it holds even when the run succeeded and even
+      // when the card owes a review — there is nothing to review once the work
+      // is thrown away.
+      const discard = outcome === 'succeeded'
+        && !abandoned
+        && (task === undefined ? false : mergeForbidden(taskTypeOf(task)))
       const settled = settleCardIsolation(this.git, isolation, {
         cardId: taskId,
         title: task?.title ?? '',
@@ -1560,7 +1602,8 @@ export class TasksFlowHostService {
         // Only a successful run is merged back. A failed or cancelled run
         // leaves its work on the card's branch and the base branch untouched.
         merge: outcome === 'succeeded',
-        ...(reviewHolds ? { defer: true } : {}),
+        ...(discard ? { discard: true } : {}),
+        ...(reviewHolds && !discard ? { defer: true } : {}),
       })
       this.ledger.setIsolation(taskId, settled)
       if (settled.merge.status === 'conflict') {
@@ -1734,6 +1777,9 @@ export class TasksFlowHostService {
    */
   private reviewOwed(task: TaskRecord | undefined): boolean {
     if (task === undefined) return false
+    // A card whose work never reaches the base branch has no diff to judge:
+    // the review of such a card would judge work that is thrown away.
+    if (mergeForbidden(taskTypeOf(task))) return false
     return task.needReview === true
   }
 
@@ -1750,7 +1796,7 @@ export class TasksFlowHostService {
    */
   private automaticReviewOwed(task: TaskRecord | undefined): boolean {
     if (task === undefined) return false
-    if (task.needReview !== true) return false
+    if (!this.reviewOwed(task)) return false
     return task.needReviewMode === 'auto'
   }
 
@@ -2044,9 +2090,20 @@ export class TasksFlowHostService {
       return
     }
     const before = this.statusMap()
-    const merged = settleCardIsolation(this.git, isolation, { cardId: taskId, title: task.title, merge: true })
+    // A card whose KIND forbids the merge never gets one, not even when the
+    // review approved its work: the work of such a card is thrown away.
+    const discarded = mergeForbidden(taskTypeOf(task))
+    const merged = settleCardIsolation(this.git, isolation, {
+      cardId: taskId,
+      title: task.title,
+      merge: !discarded,
+      ...(discarded ? { discard: true } : {}),
+    })
     this.ledger.setIsolation(taskId, merged)
-    if (merged.merge.status === 'merged' || merged.merge.status === 'no-changes') {
+    if (discarded) {
+      safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the review, and its work was thrown away: '
+        + 'a card of kind ' + taskTypeOf(task) + ' is never merged into ' + isolation.baseBranch)
+    } else if (merged.merge.status === 'merged' || merged.merge.status === 'no-changes') {
       safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the review and merged back into ' + isolation.baseBranch)
     } else {
       safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the review, but the merge back did not go through: '
@@ -2080,11 +2137,24 @@ export class TasksFlowHostService {
     const isolation = task?.isolation
     if (task === undefined || isolation === undefined) return
     // A merge that already went through is not carried out twice.
-    if (isolation.merge.status === 'merged' || isolation.merge.status === 'no-changes') return
+    if (isolation.merge.status === 'merged'
+      || isolation.merge.status === 'no-changes'
+      || isolation.merge.status === 'discarded') return
     const before = this.statusMap()
-    const merged = settleCardIsolation(this.git, isolation, { cardId: taskId, title: task.title, merge: true })
+    // A card whose KIND forbids the merge never gets one, not even when the
+    // operator confirmed its review: the work of such a card is thrown away.
+    const discarded = mergeForbidden(taskTypeOf(task))
+    const merged = settleCardIsolation(this.git, isolation, {
+      cardId: taskId,
+      title: task.title,
+      merge: !discarded,
+      ...(discarded ? { discard: true } : {}),
+    })
     this.ledger.setIsolation(taskId, merged)
-    if (merged.merge.status === 'merged' || merged.merge.status === 'no-changes') {
+    if (discarded) {
+      safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the operator, and its work was thrown away: '
+        + 'a card of kind ' + taskTypeOf(task) + ' is never merged into ' + isolation.baseBranch)
+    } else if (merged.merge.status === 'merged' || merged.merge.status === 'no-changes') {
       safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the operator and merged back into ' + isolation.baseBranch)
     } else {
       safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the operator, but the merge back did not go through: '
@@ -2149,6 +2219,21 @@ export class TasksFlowHostService {
   }
 
   /**
+   * Whether a phase session has outlived its term.
+   *
+   * The term is measured from when the session was opened (see
+   * {@link PHASE_SESSION_TERM_MS}): a session still running past it has hung on
+   * a tool call and will never end on its own, so the board concludes the phase
+   * instead of polling a session that no longer answers.
+   *
+   * @param startedAt - when the phase session was opened.
+   * @returns whether the term has passed.
+   */
+  private phaseSessionExpired(startedAt: number): boolean {
+    return this.now() - startedAt > PHASE_SESSION_TERM_MS
+  }
+
+  /**
    * Whether a reviewer session is looking at a card's work right now.
    *
    * Such a card has no open execution, so the board would stand down and never
@@ -2196,8 +2281,17 @@ export class TasksFlowHostService {
         const inspected = known
           ? await this.runner.inspect(review.sessionId, review.startedAt, sessions)
           : await this.runner.inspect(review.sessionId, review.startedAt)
-        if (inspected.outcome === 'pending') continue
-        outcome = inspected.outcome
+        if (inspected.outcome === 'pending') {
+          // A reviewer still running past its term has hung on a tool call: it
+          // will never end this turn, and polling it would park the card in the
+          // review column for ever. The board concludes the round the way a
+          // session that never finished is concluded — a recorded verdict is
+          // still applied, and without one the round is a crash for a person.
+          if (!this.phaseSessionExpired(review.startedAt)) continue
+          outcome = 'failed'
+        } else {
+          outcome = inspected.outcome
+        }
       } catch {
         // A transient inspection failure never decides a review.
         continue
@@ -2292,6 +2386,9 @@ export class TasksFlowHostService {
    */
   private testOwed(task: TaskRecord | undefined): boolean {
     if (task === undefined) return false
+    // The project test judges the project WITH the card's work in it, and the
+    // work of such a card never reaches the project: there is nothing to test.
+    if (mergeForbidden(taskTypeOf(task))) return false
     if (task.needTest !== true) return false
     if (task.needTestMode !== 'auto') return false
     return true
@@ -2693,8 +2790,16 @@ export class TasksFlowHostService {
         const inspected = known
           ? await this.runner.inspect(verification.sessionId, verification.startedAt, sessions)
           : await this.runner.inspect(verification.sessionId, verification.startedAt)
-        if (inspected.outcome === 'pending') continue
-        outcome = inspected.outcome
+        if (inspected.outcome === 'pending') {
+          // A tester still running past its term has hung on a gate that will
+          // never return: polling it would park the card in the test column for
+          // ever. The board concludes the test the way a tester that said
+          // nothing is concluded — a silence, which is never a pass.
+          if (!this.phaseSessionExpired(verification.startedAt)) continue
+          outcome = 'failed'
+        } else {
+          outcome = inspected.outcome
+        }
       } catch {
         // A transient inspection failure never decides a test.
         continue
@@ -2747,6 +2852,10 @@ export class TasksFlowHostService {
    * its branch, so nothing the run produced is thrown away by the board. A
    * card in `done` has its work in the base branch, and its branch goes then.
    *
+   * A card whose work was DISCARDED is the other case: nothing of it is in
+   * the base branch and never will be, so the branch goes with the card that
+   * owns it — the work of such a card is thrown away on purpose.
+   *
    * @param taskId - the card that may have closed.
    */
   private closeIsolationOfDoneCard(taskId: string): void {
@@ -2754,6 +2863,13 @@ export class TasksFlowHostService {
     const isolation = task?.isolation
     if (task === undefined || isolation === undefined) return
     if (task.status !== 'done') return
+    // A card whose work was discarded has no branch left: the settlement
+    // removed it on purpose, together with the checkout of the card. Only the
+    // checkout a tester worked in is left to clean up.
+    if (isolation.merge.status === 'discarded') {
+      removeVerificationCheckout(this.git, isolation, { cardId: taskId })
+      return
+    }
     if (isolation.merge.status !== 'merged' && isolation.merge.status !== 'no-changes') return
     if (this.deletedIsolationBranches.has(taskId)) return
     this.deletedIsolationBranches.add(taskId)

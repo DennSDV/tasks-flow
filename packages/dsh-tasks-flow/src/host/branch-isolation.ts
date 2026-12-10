@@ -289,6 +289,13 @@ export function leftoverCommitMessageFor(cardId: string, title: string): string 
  * base branch is not touched at all, and the branch is kept for the operator
  * to look at.
  *
+ * A run of a card whose KIND forbids the merge (`options.discard`) never
+ * merges at all: the work stays on the card's branch, the branch and its
+ * checkout go away, and the base branch never learns about any of it. That is
+ * the outcome `discarded`, and it is NOT the outcome `skipped`: a skipped
+ * merge leaves the work on the branch and the card at work, while a discarded
+ * one ends the card.
+ *
  * A merge that collides is aborted, which leaves the base branch exactly as
  * it was and the branch's commits intact: the conflict is reported on the
  * card with the paths that collided, and resolving it is the board's next step
@@ -302,13 +309,14 @@ export function leftoverCommitMessageFor(cardId: string, title: string): string 
  * @param git - the git runner.
  * @param isolation - the isolation the run worked under.
  * @param options - the card, the messages to use, whether the run ever started,
- * and whether the branch may be merged back.
+ * whether the branch may be merged back, and whether the work is to be
+ * discarded instead of merged.
  * @returns the isolation with the outcome of the merge.
  */
 export function settleCardIsolation(
   git: GitRunner,
   isolation: CardIsolation,
-  options: { cardId: string; title: string; abandoned?: boolean; merge?: boolean; defer?: boolean },
+  options: { cardId: string; title: string; abandoned?: boolean; merge?: boolean; defer?: boolean; discard?: boolean },
 ): CardIsolation {
   const { cardId, title } = options
   if (options.abandoned === true) {
@@ -321,8 +329,24 @@ export function settleCardIsolation(
       merge: { status: 'skipped', message: 'the run never started in the isolated checkout, so there was nothing to merge' },
     }
   }
+  if (options.discard === true) {
+    // The kind of this card forbids the merge: its work was never meant to
+    // reach the base branch. Nothing of it is committed: the work is thrown
+    // away, and the branch and the checkout go with it.
+    const deleted = deleteCardBranch(git, isolation)
+    return {
+      ...isolation,
+      merge: {
+        status: 'discarded',
+        message: deleted
+          ? `the work of this card was thrown away instead of being merged into ${isolation.baseBranch}; the branch ${isolation.branch} and the checkout of the card are gone`
+          : `the work of this card was thrown away instead of being merged into ${isolation.baseBranch}; the branch ${isolation.branch} could not be removed`,
+      },
+    }
+  }
   const committed = commitAll(git, isolation.worktreePath, leftoverCommitMessageFor(cardId, title))
-  if (committed.committed !== true && committed.message !== 'nothing to commit') {
+  const commitFailed = committed.committed !== true && committed.message !== 'nothing to commit'
+  if (commitFailed) {
     return {
       ...isolation,
       merge: {
