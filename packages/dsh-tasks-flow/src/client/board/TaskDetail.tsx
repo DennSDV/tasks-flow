@@ -1154,7 +1154,11 @@ function cacheCount(kinds: SpendKinds): string {
  * @returns the three numbers, in the operator's language.
  */
 function spendKindsShort(kinds: SpendKinds): string {
-  return [kinds.input, kinds.cache, kinds.output].map(formatTokenCount).join('/')
+  return [
+    formatTokenCount(kinds.input),
+    cacheCount(kinds),
+    formatTokenCount(kinds.output),
+  ].join('/')
 }
 
 /**
