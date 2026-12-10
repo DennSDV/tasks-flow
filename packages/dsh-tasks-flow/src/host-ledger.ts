@@ -7,7 +7,7 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { isTaskRecord, parseLedger } from './core/store.ts'
 import { continuationSince, effectiveOutcome } from './core/card-phase.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { canMoveManually, hasOpenExecution, lastRunFailed, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
+import { canMoveManually, hasOpenExecution, lastRunFailed, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
   ancestorChain,
@@ -692,6 +692,10 @@ export class HostTaskLedger {
         this.requestCache.set(request.requestId, { fingerprint: request.fingerprint })
       }
       this.repairSchedules(true)
+      // A card whose report arrived after its run was closed carries a failure
+      // nothing is left of: the report is on the card, so the run earned the
+      // success it was denied.
+      this.document.tasks = this.repairSatisfiedReports()
       this.reconcileInterruptedStarts()
       // Boot recovery also folds every already-decided run: a team run whose
       // Lead recorded its verdict in an earlier process, and a lineage whose
@@ -1523,6 +1527,11 @@ export class HostTaskLedger {
         const result = applyReportResult(this.document.tasks, action, now, this.textLimits())
         if (!result.applied) throw new Error(result.error ?? 'run result refused')
         this.document.tasks = [...result.tasks]
+        // A report that arrived after the run was closed cures the failure it
+        // caused: the run that was recorded as failed for want of its report
+        // earned the success, and the card follows the rules of a successful
+        // run from there.
+        this.document.tasks = this.repairSatisfiedReports()
         break
       }
       case 'delete': {
@@ -2113,6 +2122,29 @@ export class HostTaskLedger {
         : { nextRunAt: next }, now)
     })
     if (changed && persist) this.commit()
+  }
+
+  /**
+   * Cure every card whose last run was recorded as failed for want of a report
+   * that has since been written.
+   *
+   * The report of a run is written while the run is open, but the session the
+   * work happened in goes on: the model may write its account after the Host
+   * closed the run, and the card then holds a result it is still calling a
+   * failure. The record is repaired here, so the card shows the run it really
+   * had instead of a failure nothing is left of.
+   *
+   * @returns the cards after the repair (the same list when nothing changed).
+   */
+  private repairSatisfiedReports(): TaskRecord[] {
+    const now = this.now()
+    let changed = false
+    const tasks = this.document.tasks.map(task => {
+      const repaired = settleSatisfiedReport(task, now)
+      if (repaired !== task) changed = true
+      return repaired
+    })
+    return changed ? tasks : this.document.tasks
   }
 
   private reconcileInterruptedStarts(persist = true): void {

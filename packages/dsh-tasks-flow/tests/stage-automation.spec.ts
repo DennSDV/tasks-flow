@@ -222,6 +222,131 @@ describe('the report a card asked for and never got', () => {
   })
 })
 
+describe('the report that arrived after the run was closed', () => {
+  /** A run that was closed for want of the report it owed. */
+  function runWithoutItsReport(overrides: Partial<ExecutionRecord> = {}): ExecutionRecord {
+    return {
+      id: 'exec-1',
+      sessionId: 'session-a',
+      startedAt: NOW - 5_000,
+      endedAt: NOW - 1_000,
+      result: 'failed',
+      error: 'the run was asked to write its result onto the card with tasks_flow_report and wrote none',
+      errorCode: REPORT_MISSING_ERROR_CODE,
+      ...overrides,
+    }
+  }
+
+  it('operator whose card holds the report sees neither failure on the card', () => {
+    // Given a card whose run was closed for want of its report, and whose
+    // report is on the card all the same
+    const task = card({
+      status: 'running',
+      reportResults: true,
+      executions: [runWithoutItsReport()],
+      runResults: [{ id: 'result-1', createdAt: NOW, summary: 'the work', steps: [], files: [], commits: [] }],
+    })
+
+    // When the marks of the card are derived
+    const marks = cardLabels(task).map(label => label.key)
+
+    // Then the card carries neither the mark of a failed run nor the mark of a
+    // missing result: the report it holds is the result the run owed
+    expect(marks).not.toContain('card.label.runFailed')
+    expect(marks).not.toContain('card.label.reportMissing')
+  })
+
+  it('operator whose card still owes the report sees both failures on the card', () => {
+    // Given a card whose run was closed for want of its report and that still
+    // holds no report
+    const task = card({ status: 'running', reportResults: true, executions: [runWithoutItsReport()] })
+
+    // When the marks of the card are derived
+    const marks = cardLabels(task).map(label => label.key)
+
+    // Then the card says what is wrong with it
+    expect(marks).toContain('card.label.runFailed')
+    expect(marks).toContain('card.label.reportMissing')
+  })
+
+  it('operator whose late report arrives sees the run succeed and the card move on', () => {
+    // Given a card in the Running column whose run was closed for want of its report
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.saveTaskRecord(card({ id: 'card-1', status: 'running', reportResults: true, executions: [runWithoutItsReport()] }))
+
+    // When the report of that run arrives
+    ledger.applyRequest('report', {
+      kind: 'report-result',
+      taskId: 'card-1',
+      operation: 'record',
+      record: { resultId: 'result-1', summary: 'the work' },
+    })
+
+    // Then the run earned the success it was denied and the card follows it
+    const task = ledger.getTask('card-1')
+    expect(task?.executions[0].result).toBe('succeeded')
+    expect(task?.executions[0].errorCode).toBeUndefined()
+    expect(task?.status).toBe('done')
+    expect(cardLabels(task as TaskRecord).map(label => label.key)).not.toContain('card.label.reportMissing')
+    ledger.dispose()
+  })
+
+  it('operator whose failure was already answered sees the card keep its column', () => {
+    // Given a card in the Running column whose run was closed for want of its
+    // report and whose failure the operator answered with a comment
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.saveTaskRecord(card({
+      id: 'card-1',
+      status: 'running',
+      reportResults: true,
+      executions: [runWithoutItsReport()],
+      comments: [{ id: 'comment-1', text: 'go on with the rework', createdAt: NOW }],
+    }))
+
+    // When the report of that run arrives
+    ledger.applyRequest('report', {
+      kind: 'report-result',
+      taskId: 'card-1',
+      operation: 'record',
+      record: { resultId: 'result-1', summary: 'the work' },
+    })
+
+    // Then the card waits for the next run, and the false failure is gone
+    const task = ledger.getTask('card-1')
+    expect(task?.status).toBe('running')
+    expect(task?.executions[0].result).toBe('succeeded')
+    expect(cardLabels(task as TaskRecord).map(label => label.key)).not.toContain('card.label.runFailed')
+    ledger.dispose()
+  })
+
+  it('operator whose board restarts sees the false failure cured on the card', () => {
+    // Given a board that holds a card whose report arrived after its run was closed
+    const root = tempRoot()
+    const ledger = new HostTaskLedger(root, () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.saveTaskRecord(card({
+      id: 'card-1',
+      status: 'running',
+      reportResults: true,
+      executions: [runWithoutItsReport()],
+      runResults: [{ id: 'result-1', createdAt: NOW, summary: 'the work', steps: [], files: [], commits: [] }],
+    }))
+    ledger.dispose()
+
+    // When the board starts again
+    const restarted = new HostTaskLedger(root, () => NOW)
+
+    // Then the card shows the run it really had
+    const task = restarted.getTask('card-1')
+    expect(task?.executions[0].result).toBe('succeeded')
+    expect(task?.executions[0].errorCode).toBeUndefined()
+    expect(task?.status).toBe('done')
+    restarted.dispose()
+  })
+})
+
 describe('a comment that sends the card back to work', () => {
   it('operator whose card is done sees the card back in the Running column', () => {
     // Given a card that ran and was finished by its last run

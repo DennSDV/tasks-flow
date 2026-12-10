@@ -10,7 +10,7 @@
  */
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
-import { lastRunUnfinished, REPORT_MISSING_ERROR_CODE, reviewVerdictOf, verificationVerdictOf } from '../../core/card-phase.ts'
+import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewVerdictOf, verificationVerdictOf } from '../../core/card-phase.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
 /** A title split into its bracketed type prefix and the remaining text. */
@@ -131,9 +131,11 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   }
   // A run that was asked to write its result down and wrote none did not
   // finish the card's work: the card keeps its column and says what is missing,
-  // so nobody reads the run as a success nobody can check.
+  // so nobody reads the run as a success nobody can check. The mark follows
+  // the card's own history: a report that arrived afterwards is on the card,
+  // and there is nothing missing any more.
   const latest = task.executions.at(-1)
-  if (latest?.errorCode === REPORT_MISSING_ERROR_CODE) {
+  if (latest !== undefined && latest.errorCode === REPORT_MISSING_ERROR_CODE && reportMissing(task, latest)) {
     labels.push({ key: 'card.label.reportMissing', hint: 'card.label.reportMissingHint' })
   }
   if (task.status === 'review' && task.isolation?.merge.status === 'conflict') {

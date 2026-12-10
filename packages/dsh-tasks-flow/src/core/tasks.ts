@@ -12,7 +12,7 @@ import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './ext
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
 import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
-import { effectiveOutcome, phaseColumn } from './card-phase.ts'
+import { effectiveOutcome, failureAnswered, phaseColumn, reportMissing, REPORT_MISSING_ERROR_CODE } from './card-phase.ts'
 import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
@@ -1592,6 +1592,38 @@ export function settleExecution(
   const executions = [...task.executions]
   executions[index] = settled
   return { ...task, status: settledStatus(task, earned.result), updatedAt: now, executions }
+}
+
+/**
+ * The card as it stands once the report it owed has arrived.
+ *
+ * A run that failed ONLY for want of its report (the code `report-missing`)
+ * did not really fail: the account the run left is on the card now, so the run
+ * earns the success it was denied. The card then follows the rules of a
+ * successful run from there — the column comes from the card's own phase
+ * (`phaseColumn`), not from the failure that no longer is.
+ *
+ * A card whose failure the operator has already answered with a comment keeps
+ * its column: that answer says what happens next, and a late report does not
+ * overrule it — the card waits for the next run.
+ *
+ * @param task - the card whose report arrived.
+ * @param now - the clock instant (ms epoch).
+ * @returns the repaired card, or the input card when nothing changed.
+ */
+export function settleSatisfiedReport(task: TaskRecord, now: number): TaskRecord {
+  const latest = task.executions.at(-1)
+  if (latest === undefined) return task
+  // Only a failure that was about the missing report can be cured by the
+  // report: any other failure is the one the run really had.
+  if (latest.errorCode !== REPORT_MISSING_ERROR_CODE) return task
+  // The report that arrived belongs to another run: this one still owes its own.
+  if (reportMissing(task, latest)) return task
+  const executions = [...task.executions]
+  executions[executions.length - 1] = { ...latest, result: 'succeeded', error: undefined, errorCode: undefined }
+  const repaired: TaskRecord = { ...task, executions, updatedAt: now }
+  if (failureAnswered(task)) return repaired
+  return { ...repaired, status: settledStatus(repaired, 'succeeded') }
 }
 
 /** A settled-execution summary string for the detail view. */

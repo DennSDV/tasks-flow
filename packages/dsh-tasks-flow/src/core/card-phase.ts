@@ -92,13 +92,18 @@ export function stageIsManual(task: TaskRecord, stage: 'review' | 'test'): boole
  * A run that is still open is not a finished run at all, so an open run never
  * counts here: the card is busy, not waiting.
  *
+ * A run that failed ONLY for want of its report and whose report has since
+ * arrived counts as finished: the failure was about the account the run left,
+ * not about the work, and the account is on the card now (see
+ * {@link runEarnedSuccess}).
+ *
  * @param task - the card whose last run is read.
  * @returns whether the last run ended without succeeding.
  */
 export function lastRunUnfinished(task: TaskRecord): boolean {
   const latest = task.executions.at(-1)
   if (latest === undefined || latest.endedAt === undefined) return false
-  return latest.result !== 'succeeded'
+  return !runEarnedSuccess(task, latest)
 }
 
 /**
@@ -112,7 +117,7 @@ export function lastRunUnfinished(task: TaskRecord): boolean {
  * @param task - the card whose last run and comments are read.
  * @returns whether the last failure has been answered.
  */
-function failureAnswered(task: TaskRecord): boolean {
+export function failureAnswered(task: TaskRecord): boolean {
   const endedAt = task.executions.at(-1)?.endedAt
   if (endedAt === undefined) return true
   return (task.comments ?? []).some(entry => entry.createdAt >= endedAt)
@@ -302,6 +307,45 @@ export function reportMissing(task: TaskRecord, execution: ExecutionRecord): boo
   const history = task.runResults ?? []
   return !history.some(entry => entry.executionId === execution.id
     || (entry.executionId === undefined && entry.createdAt >= execution.startedAt))
+}
+
+/**
+ * Whether the report a run owed has arrived.
+ *
+ * The report of a run is written while the run is still open, but the session
+ * the work happened in goes on afterwards: the model may write its account
+ * after the Host already closed the run. The report therefore does not belong
+ * to a moment — it belongs to the card, and the card is what says whether the
+ * report is there.
+ *
+ * @param task - the card whose report request and history are read.
+ * @param execution - the run that is being read.
+ * @returns whether the run's report is on the card.
+ */
+export function reportSatisfied(task: TaskRecord, execution: ExecutionRecord): boolean {
+  return !reportMissing(task, execution)
+}
+
+/**
+ * Whether the run really came through.
+ *
+ * A card that asked for its result records a run that wrote none as failed
+ * (the code `report-missing`) — the failure is about the account the run left,
+ * not about the work itself. The account can arrive late, and when it does the
+ * failure it caused is over: the run earned the success it was denied, and the
+ * card says so instead of carrying a failure nothing is left of.
+ *
+ * Every other failure is the one the run really had.
+ *
+ * @param task - the card the run belongs to.
+ * @param execution - the run that is being read.
+ * @returns whether the run earned success.
+ */
+export function runEarnedSuccess(task: TaskRecord, execution: ExecutionRecord): boolean {
+  if (execution.result === 'succeeded') return true
+  if (execution.result !== 'failed') return false
+  if (execution.errorCode !== REPORT_MISSING_ERROR_CODE) return false
+  return reportSatisfied(task, execution)
 }
 
 /**
