@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Part of the sequence described by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](2026-12-10-task-board-phased-card-workflow.md): this note owns the project test itself — the tester session in the project, the tool, the verdict and the rollback — while that note owns the order of the phases as a whole.
+
 ## Problem
 
 A card could say that its work needs a test (`needTest`) and the board could say who takes that stage (`auto` or `manual`) — but with the mode `auto` nothing happened: the card sat in the Test column and waited for a person.

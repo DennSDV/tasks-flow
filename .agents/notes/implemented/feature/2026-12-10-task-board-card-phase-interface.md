@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Part of the sequence described by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](2026-12-10-task-board-phased-card-workflow.md): this note owns the operator's side of a phase — the marks, the Approve button and the merge outcome on the panel — while that note owns the order of the phases as a whole.
+
 ## Problem
 
 A card that waits for a person looked exactly like a card that waits for nobody. The board showed six columns, and a card that owed a manual review sat in the Review column with no sign of it. The operator had two ways to move such a card on: drag it into the next column by hand, or — worse — guess.

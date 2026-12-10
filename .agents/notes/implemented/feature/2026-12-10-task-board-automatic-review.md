@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Part of the sequence described by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](2026-12-10-task-board-phased-card-workflow.md): this note owns the review stage itself — the separate session, the tool, the verdict and the single rework — while that note owns the order of the phases as a whole.
+
 ## Problem
 
 A card could say that its work needs a review (`needReview`), and the board could say who takes that stage (`auto` or `manual`) — but with the mode `auto` nothing actually happened: the card sat in the Review column and waited for a person who had to open the diff and judge it by hand. The gate was a column, not a stage.

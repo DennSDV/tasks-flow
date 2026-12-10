@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Partially supersedes [The card gains a test gate and a review gate](2026-12-08-task-board-test-review-gates.md): the two gates and their modes stay exactly as they were, but the column a card waits in is no longer decided by the first gate that applies — it is derived from the card's phase, and a manual stage keeps the card in the column of that stage until a human takes it. The column set itself is unchanged; see [the board gains a Test column and a Review column](2026-12-08-task-board-test-review-columns.md) for the columns.
+Partially supersedes [The card gains a test gate and a review gate](2026-12-08-task-board-test-review-gates.md): the two gates and their modes stay exactly as they were, but the column a card waits in is no longer decided by the first gate that applies — it is derived from the card's phase, and a manual stage keeps the card in the column of that stage until a human takes it. The column set itself is unchanged; see [the board gains a Test column and a Review column](2026-12-08-task-board-test-review-columns.md) for the columns. The order of the phases as a whole is described by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](2026-12-10-task-board-phased-card-workflow.md); this note owns the derivation of the column itself.
 
 ## Problem
 

@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Partially superseded by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](2026-12-10-task-board-phased-card-workflow.md): the isolation decided here is unchanged — one card asks for it, the checkout lives inside the repository, the card's branch is merged back — but the merge no longer happens at the end of every run, and it waits for the review verdict. The sequence as a whole is described there; this note keeps owning the isolation itself.
+
 ## Problem
 
 Two cards of one project could not be worked on at the same time. Every card run opened its session in the workspace the card names, so two runs of the same repository wrote into the same working tree: one run's edits appeared in the other run's tree, one run's `git checkout` moved the other run's files, and the only way to keep two pieces of work apart was for the operator to prepare the branches by hand before every run.
@@ -25,7 +27,7 @@ The operator asked for:
 
 **The session works in the checkout, not in the workspace.** The runner creates the session with `cwd` set to the checkout instead of `workspaceId` set to the workspace: the DSH session API treats those two as mutually exclusive, and a session that works in the workspace would defeat the whole mechanism. The card's prompt gains a section (`isolationPromptSection`) that names the checkout, the branch, the base branch, and the rule the model must follow: it commits and pushes nothing, it does not merge, and it leaves the branch as it found it for the board to merge back. A reused session keeps the directory it already has, so it is never moved into a checkout.
 
-**The merge happens when the run ends.** The board settles the isolation in the same place it settles the execution: leftover uncommitted work in the checkout is committed on the card's branch first, the branch is merged into the base branch, and the checkout is removed and pruned after the merge concluded. The outcome lands on the card as `TaskRecord.isolation.merge` (`pending` / `merged` / `no-changes` / `conflict` / `skipped` / `failed`), together with the merge commit and, in the conflict case, the list of conflicting paths. A conflicting merge is never forced: the merge is aborted, the base branch is left exactly as it was, the card's branch is kept, and the operator is told which paths collided. The merge itself, its conditions and the resolution of a conflict are owned by [the isolation merge lifecycle](../bug-fix/2026-12-09-task-board-isolation-merge-lifecycle.md): only a successful run is merged back, a conflict is resolved by the model inside the card's own checkout, and the card's branch is deleted only when the card reaches `done`.
+**The merge happens when the run ends.** The board settles the isolation in the same place it settles the execution: leftover uncommitted work in the checkout is committed on the card's branch first, the branch is merged into the base branch, and the checkout is removed and pruned after the merge concluded. A card that owes an automatic review does not get that merge at the end of its run: the merge waits for the review verdict, and the checkout stays where it is until the merge concludes. The outcome lands on the card as `TaskRecord.isolation.merge` (`pending` / `merged` / `no-changes` / `conflict` / `skipped` / `failed`), together with the merge commit and, in the conflict case, the list of conflicting paths. A conflicting merge is never forced: the merge is aborted, the base branch is left exactly as it was, the card's branch is kept, and the operator is told which paths collided. The merge itself, its conditions and the resolution of a conflict are owned by [the isolation merge lifecycle](../bug-fix/2026-12-09-task-board-isolation-merge-lifecycle.md): only a successful run is merged back, a conflict is resolved by the model inside the card's own checkout, and the card's branch is deleted only when the card reaches `done`.
 
 **The card's branch is derived from the card.** `branchNameFor` gives every card a branch of its own (`tasks-flow/<slug>-<cardId>`), so two cards of one project never share a branch. A card that runs again starts from the state its base branch is in: if the card's earlier branch was already merged back, it is reset onto the base commit; otherwise the existing branch is continued.
 
@@ -51,7 +53,7 @@ The operator asked for:
 
 ## Consequences
 
-- A card that asks for `worktree` is developed in a branch and a checkout of its own, and its branch is merged back when the run ends.
+- A card that asks for `worktree` is developed in a branch and a checkout of its own; its branch is merged back only after a successful run and, when the card owes an automatic review, only after the review verdict.
 - Several cards of one project run at the same time without touching each other's files.
 - The card carries its branch, its checkout and the outcome of its merge; the operator sees a conflict with the paths that collided instead of a silent overwrite.
 - The ledger schema is v18; v13 documents migrate losslessly, and the card's own request is added without a back-fill.

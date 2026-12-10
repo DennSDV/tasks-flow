@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Part of the sequence described by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](../../feature/2026-12-10-task-board-phased-card-workflow.md): this note owns the merge lifecycle of an isolated card, while that note owns the order of the phases as a whole.
+
 ## Problem
 
 The board merged a card's branch back into the base branch on every outcome, and it merged it from a checkout that no longer existed.
@@ -50,7 +52,7 @@ The result was a board that could not be trusted with a failing run, and a confl
 - The checkout is removed after the merge, not before it, so a merge that collides has somewhere to be resolved.
 - A collision costs one extra model session inside the card's checkout, and the board repeats the merge afterwards.
 - A card that waits for a human says why: it sits in `review` with a computed mark, and its branch and checkout are intact.
-- The card's branch and checkout are removed when the card reaches `done`, and at no other time.
+- The card's branch is removed when the card reaches `done`, and at no other time; the checkout goes as soon as the merge concluded.
 - The host half changed, so a deployment must restart its DSH service before the new lifecycle takes effect.
 
 ## Required verification
