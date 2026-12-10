@@ -75,7 +75,7 @@ function cardWithQuestion(id: string, question: Partial<CardOpenQuestion> = {}):
 }
 
 describe('the shape of a run result', () => {
-  it('model recording a short outcome keeps the record alive without a full report', () => {
+  it('operator sees a record of a short outcome stay alive without a full report', () => {
     // Given a card without any history
     const tasks = [card('card-a')]
 
@@ -89,7 +89,7 @@ describe('the shape of a run result', () => {
     expect(record?.summary).toBeUndefined()
   })
 
-  it('model recording a report without a short outcome keeps the record alive too', () => {
+  it('operator sees a record of a report without a short outcome stay alive too', () => {
     // Given a card without any history
     const tasks = [card('card-a')]
 
@@ -101,7 +101,7 @@ describe('the shape of a run result', () => {
     expect(outcome.tasks[0]?.runResults?.[0]?.summary).toBe('the whole report')
   })
 
-  it('model recording neither an outcome nor a report is refused', () => {
+  it('operator sees a record of neither an outcome nor a report refused', () => {
     // Given a card without any history
     const tasks = [card('card-a')]
 
@@ -114,7 +114,7 @@ describe('the shape of a run result', () => {
     expect(outcome.tasks[0]?.runResults).toBeUndefined()
   })
 
-  it('a record that says nothing loses itself and the other records survive', () => {
+  it('operator sees a record that says nothing lose itself while the other records survive', () => {
     // Given a history of three records, one of which says nothing
     const history = [
       { id: 'result-1', createdAt: NOW - 300, result: 'the first outcome', steps: [], files: [], commits: [] },
@@ -131,7 +131,7 @@ describe('the shape of a run result', () => {
     expect(repaired?.[1]?.summary).toBe('the third report')
   })
 
-  it('an old record shows its first line when the reader looks for the outcome', () => {
+  it('operator reading an old record sees its first line as the outcome', () => {
     // Given a record written before the short outcome existed
     const old = { id: 'result-1', createdAt: NOW - 100, summary: 'the parser now reads UTF-8\n\nthe details follow', steps: [], files: [], commits: [] }
 
@@ -142,7 +142,7 @@ describe('the shape of a run result', () => {
     expect(visible).toBe('the parser now reads UTF-8')
   })
 
-  it('a record with a short outcome shows it and not the first line of its report', () => {
+  it('operator reading a record with a short outcome sees it and not the first line of its report', () => {
     // Given a record of the new shape
     const record = { id: 'result-1', createdAt: NOW - 100, result: 'what is now true', summary: 'the whole report', steps: [], files: [], commits: [] }
 
@@ -153,7 +153,7 @@ describe('the shape of a run result', () => {
     expect(visible).toBe('what is now true')
   })
 
-  it('an old record read from the ledger keeps its report word for word', () => {
+  it('operator reading an old record from the ledger sees its report word for word', () => {
     // Given a document written before the short outcome existed
     const document = JSON.stringify([{
       id: 'card-a',
@@ -188,7 +188,7 @@ describe('the shape of a run result', () => {
 })
 
 describe('the bounds of a run result', () => {
-  it('the short outcome is cut to the configured length', () => {
+  it('operator sees the short outcome cut to the configured length', () => {
     // Given a board that allows twenty characters of short outcome
     const limits: TasksFlowTextLimits = { ...DEFAULT_TEXT_LIMITS, runResultResultMaxLength: 20 }
 
@@ -201,7 +201,7 @@ describe('the bounds of a run result', () => {
     expect(outcome.tasks[0]?.runResults?.[0]?.result).toHaveLength(20)
   })
 
-  it('the default bound of the short outcome is four hundred characters', () => {
+  it('operator sees the default bound of the short outcome at four hundred characters', () => {
     // Given the board's default limits
     // When they are read
     // Then the short outcome is bounded at four hundred characters
@@ -209,7 +209,7 @@ describe('the bounds of a run result', () => {
     expect(DEFAULT_TEXT_LIMITS.runResultResultMaxLength).toBe(400)
   })
 
-  it('the questions of a run are cut to the configured length', () => {
+  it('operator sees the questions of a run cut to the configured length', () => {
     // Given a board that allows ten characters of question text
     const limits: TasksFlowTextLimits = { ...DEFAULT_TEXT_LIMITS, runResultQuestionMaxLength: 10 }
 
@@ -222,7 +222,7 @@ describe('the bounds of a run result', () => {
     expect(outcome.tasks[0]?.openQuestions?.[0]?.text).toHaveLength(10)
   })
 
-  it('the default bound of a question is five hundred characters', () => {
+  it('operator sees the default bound of a question at five hundred characters', () => {
     // Given the board's default limits
     // When they are read
     // Then a question is bounded at five hundred characters
@@ -230,18 +230,19 @@ describe('the bounds of a run result', () => {
     expect(DEFAULT_TEXT_LIMITS.runResultQuestionMaxLength).toBe(500)
   })
 
-  it('the questions of a run lose their blanks and their repeats', () => {
+  it('operator sees the questions of a run lose their blanks and their repeats', () => {
     // Given a model that repeats itself and leaves a blank line
     const outcome = applyReportResult([card('card-a')], recordAction('card-a', {
       openQuestions: ['which format is the standard one?', '   ', 'which format is the standard one?'],
     }), NOW)
 
+    // When the board takes the questions of that run
     // Then the card holds one question
     expect(outcome.tasks[0]?.openQuestions).toHaveLength(1)
     expect(outcome.tasks[0]?.openQuestions?.[0]?.text).toBe('which format is the standard one?')
   })
 
-  it('the questions of a run are capped in count', () => {
+  it('operator sees the questions of a run capped in count', () => {
     // Given a model that raises more questions than the board keeps
     const raised = Array.from({ length: RUN_RESULT_RAISED_QUESTIONS_LIMIT + 5 }, (_, index) => `question number ${String(index)}`)
 
@@ -254,7 +255,7 @@ describe('the bounds of a run result', () => {
     expect(outcome.tasks[0]?.runResults?.[0]?.raisedQuestions).toHaveLength(RUN_RESULT_RAISED_QUESTIONS_LIMIT)
   })
 
-  it('the questions of a card are capped in count', () => {
+  it('operator sees the questions of a card capped in count', () => {
     // Given a card carrying more questions than the board keeps
     const raised = Array.from({ length: CARD_OPEN_QUESTIONS_LIMIT + 5 }, (_, index) => ({
       id: `question-${String(index)}`,
@@ -272,7 +273,7 @@ describe('the bounds of a run result', () => {
 })
 
 describe('the open questions of a card', () => {
-  it('model raising a question appends it to the card and traces it in the record', () => {
+  it('operator sees a raised question appended to the card and traced in the record', () => {
     // Given a card without any question
     const tasks = [card('card-a')]
 
@@ -290,7 +291,7 @@ describe('the open questions of a card', () => {
     expect(outcome.tasks[0]?.runResults?.[0]?.raisedQuestions).toEqual(['which of the two report formats is the standard one?'])
   })
 
-  it('model raising the same question twice keeps one question on the card', () => {
+  it('operator sees the same question raised twice kept as one question on the card', () => {
     // Given a card that already carries the question
     const tasks = [cardWithQuestion('card-a')]
 
@@ -303,7 +304,7 @@ describe('the open questions of a card', () => {
     expect(outcome.tasks[0]?.openQuestions).toHaveLength(1)
   })
 
-  it('model closing a question closes it on the card', () => {
+  it('operator sees a closed question closed on the card', () => {
     // Given a card carrying an open question
     const tasks = [cardWithQuestion('card-a')]
 
@@ -319,7 +320,7 @@ describe('the open questions of a card', () => {
     expect(question?.text).toBe('which of the two report formats is the standard one?')
   })
 
-  it('a human closing a question closes it on the card', () => {
+  it('operator closing a question sees it closed on the card', () => {
     // Given a card carrying an open question
     const tasks = [cardWithQuestion('card-a')]
 
@@ -337,7 +338,7 @@ describe('the open questions of a card', () => {
     expect(outcome.tasks[0]?.openQuestions?.[0]?.status).toBe('resolved')
   })
 
-  it('closing a question the card does not carry is refused', () => {
+  it('operator closing a question the card does not carry sees the close refused', () => {
     // Given a card carrying one question
     const tasks = [cardWithQuestion('card-a')]
 
@@ -355,7 +356,7 @@ describe('the open questions of a card', () => {
     expect(outcome.tasks[0]?.openQuestions?.[0]?.status).toBe('open')
   })
 
-  it('the questions of a card survive the deletion of the record that raised them', () => {
+  it('operator sees the questions of a card survive the deletion of the record that raised them', () => {
     // Given a card whose run raised a question
     const recorded = applyReportResult([card('card-a')], recordAction('card-a', {
       openQuestions: ['which of the two report formats is the standard one?'],
@@ -375,7 +376,7 @@ describe('the open questions of a card', () => {
     expect(outcome.tasks[0]?.openQuestions).toHaveLength(1)
   })
 
-  it('the questions of a card survive the clearing of the whole history', () => {
+  it('operator sees the questions of a card survive the clearing of the whole history', () => {
     // Given a card whose run raised a question
     const recorded = applyReportResult([card('card-a')], recordAction('card-a', {
       openQuestions: ['which of the two report formats is the standard one?'],
@@ -394,7 +395,7 @@ describe('the open questions of a card', () => {
     expect(outcome.tasks[0]?.openQuestions).toHaveLength(1)
   })
 
-  it('an archived card refuses to raise a question', () => {
+  it('operator sees an archived card refuse to raise a question', () => {
     // Given an archived card
     const tasks = [card('card-a', { archivedAt: NOW - 100 })]
 
@@ -409,7 +410,7 @@ describe('the open questions of a card', () => {
     expect(outcome.tasks[0]?.openQuestions).toBeUndefined()
   })
 
-  it('a whole-card write merges the questions of both sides by id', () => {
+  it('operator sees a whole-card write merge the questions of both sides by id', () => {
     // Given a card the board holds and a snapshot taken before a question was raised
     const existing = cardWithQuestion('card-a')
     const incoming = card('card-a', {
@@ -429,7 +430,7 @@ describe('the open questions of a card', () => {
     expect(merged.openQuestions?.map(question => question.id)).toEqual(['question-1', 'question-2'])
   })
 
-  it('a whole-card write keeps a question the snapshot does not carry', () => {
+  it('operator sees a whole-card write keep a question the snapshot does not carry', () => {
     // Given a card the board holds with one question and a snapshot without any
     const existing = cardWithQuestion('card-a')
     const incoming = card('card-a')
@@ -442,7 +443,7 @@ describe('the open questions of a card', () => {
     expect(merged.openQuestions?.[0]?.id).toBe('question-1')
   })
 
-  it('a browser backup that carries the questions carries them into the board', () => {
+  it('operator restoring a browser backup that carries the questions sees them carried into the board', () => {
     // Given a browser document that carries one card with one question
     const envelope = {
       requestId: 'request-1',
@@ -480,7 +481,7 @@ describe('the open questions of a card', () => {
 })
 
 describe('the prompt snapshot of a run', () => {
-  it('the Host writes the snapshot of the run into the record of that run', () => {
+  it('operator sees the Host write the snapshot of the run into the record of that run', () => {
     // Given a card that holds the record of a finished run
     const tasks = [card('card-a', {
       runResults: [{ id: 'result-1', createdAt: NOW - 100, result: 'the outcome', steps: [], files: [], commits: [] }],
@@ -500,7 +501,7 @@ describe('the prompt snapshot of a run', () => {
     expect(outcome.tasks[0]?.runResults?.[0]?.prompt).toBe('do the work\n\nReport this run on card card-a.')
   })
 
-  it('the Host does not overwrite the snapshot the model brought itself', () => {
+  it('operator sees the Host keep the snapshot the model brought itself', () => {
     // Given a card whose record already carries the model's own snapshot
     const tasks = [card('card-a', {
       runResults: [{
@@ -527,7 +528,7 @@ describe('the prompt snapshot of a run', () => {
     expect(outcome.tasks[0]?.runResults?.[0]?.prompt).toBe('the prompt the model saw')
   })
 
-  it('the snapshot of the run is cut to the configured length', () => {
+  it('operator sees the snapshot of the run cut to the configured length', () => {
     // Given a board that allows twenty characters of snapshot
     const limits: TasksFlowTextLimits = { ...DEFAULT_TEXT_LIMITS, runResultPromptSnapshotMaxLength: 20 }
 
@@ -549,7 +550,7 @@ describe('the prompt snapshot of a run', () => {
     expect(outcome.tasks[0]?.runResults?.[0]?.prompt).toHaveLength(20)
   })
 
-  it('the Host writes the snapshot into the record of the run that closed', () => {
+  it('operator sees the Host write the snapshot into the record of the run that closed', () => {
     // Given a ledger holding a card whose run is still open
     const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-snapshot-'))
     const ledger = new HostTaskLedger(root, () => NOW)
@@ -576,7 +577,7 @@ describe('the prompt snapshot of a run', () => {
 })
 
 describe('the report request of a card', () => {
-  it('a card that asks for a report is satisfied by a record that carries only the short outcome', () => {
+  it('operator sees a card that asks for a report satisfied by a record that carries only the short outcome', () => {
     // Given a card that asks for a report and a run that started at NOW
     const asking = card('card-a', { reportResults: true })
     const execution = { id: 'exec-1', sessionId: 'session-1', startedAt: NOW - 100, endedAt: undefined, result: undefined, error: undefined }
@@ -591,7 +592,7 @@ describe('the report request of a card', () => {
 })
 
 describe('the wire gate of a report', () => {
-  it('a record that carries only the short outcome passes the gate', () => {
+  it('operator sees a record that carries only the short outcome pass the gate', () => {
     // Given a report action whose record carries only the short outcome
     const envelope = {
       requestId: 'request-1',
@@ -610,7 +611,7 @@ describe('the wire gate of a report', () => {
     expect(parsed?.action.kind).toBe('report-result')
   })
 
-  it('a record that carries neither the short outcome nor the report is refused by the gate', () => {
+  it('operator sees a record that carries neither the short outcome nor the report refused by the gate', () => {
     // Given a report action whose record says nothing
     const envelope = {
       requestId: 'request-1',
@@ -629,7 +630,7 @@ describe('the wire gate of a report', () => {
     expect(parsed).toBeUndefined()
   })
 
-  it('a report action that carries the questions of the run passes the gate', () => {
+  it('operator sees a report action that carries the questions of the run pass the gate', () => {
     // Given a report action whose record carries the questions of the run
     const envelope = {
       requestId: 'request-1',

@@ -32,7 +32,7 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
 }
 
 describe('the open questions of a card', () => {
-  it('reader sees only the questions that still wait for a decision', () => {
+  it('operator sees only the questions that still wait for a decision', () => {
     // Given a card whose question was already closed
     const task = card({ openQuestions: [question({ status: 'resolved' })] })
 
@@ -42,7 +42,7 @@ describe('the open questions of a card', () => {
     expect(openQuestionCount(task)).toBe(0)
   })
 
-  it('reader sees the escalated question as no longer open', () => {
+  it('operator sees the escalated question as no longer open', () => {
     // Given a card whose question was escalated into a card of its own
     const task = card({ openQuestions: [question({ status: 'escalated', escalatedCardId: 'task-b' })] })
 
@@ -51,7 +51,7 @@ describe('the open questions of a card', () => {
     expect(openQuestionCount(task)).toBe(0)
   })
 
-  it('reader sees the count of a card whose questions are still open', () => {
+  it('operator sees the count of a card whose questions are still open', () => {
     // Given a card with two open questions
     const task = card({ openQuestions: [question({ id: 'q1' }), question({ id: 'q2' })] })
 
@@ -62,7 +62,7 @@ describe('the open questions of a card', () => {
 })
 
 describe('the outcome of the last run', () => {
-  it('reader sees the newest record that says something', () => {
+  it('operator sees the newest record that says something', () => {
     // Given a card whose newest record says nothing and whose older one does
     const task = card({ runResults: [
       record({ id: 'old', createdAt: NOW, result: 'the API is ready' }),
@@ -74,7 +74,7 @@ describe('the outcome of the last run', () => {
     expect(latestRunResult(task)?.id).toBe('old')
   })
 
-  it('reader sees nothing on a card that never ran', () => {
+  it('operator sees nothing on a card that never ran', () => {
     // Given a card without any recorded run
     // When the reader looks for the last run
     // Then there is none
@@ -83,7 +83,7 @@ describe('the outcome of the last run', () => {
 })
 
 describe('closing an open question', () => {
-  it('the controller asks the Host to close that question of that card', async () => {
+  it('operator closing a question asks the Host to close that question of that card', async () => {
     // Given a Host-backed controller whose card holds one open question
     const task = card({ openQuestions: [question()] })
     const action = vi.fn(async () => snapshot(2, [task]))
@@ -109,7 +109,7 @@ describe('closing an open question', () => {
     controller.dispose()
   })
 
-  it('the controller refuses to close a question of an archived card', async () => {
+  it('operator closing a question of an archived card sees the close refused', async () => {
     // Given a legacy controller whose card is archived
     const archived = { ...card({ openQuestions: [question()] }), archivedAt: NOW }
     const store = new InMemoryTaskStore()

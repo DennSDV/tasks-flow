@@ -184,7 +184,6 @@ describe('the open questions of the card', () => {
     // When the operator reads the card
     // Then the questions are visible in their own block, marked as waiting
     const block = questionBlock(container)
-    expect(block).not.toBeNull()
     expect(block?.getAttribute('data-count')).toBe('1')
     expect(block?.textContent).toContain('Does the flag need a default?')
     expect(block?.textContent).toContain(t('detail.runResults.question.mark'))
