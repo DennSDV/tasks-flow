@@ -10,11 +10,13 @@
  * fixed public hostname — the mode that lets a paired phone keep its
  * bookmark and pairing cookie across restarts).
  *
- * The cloudflared package's Tunnel is a thin spawn wrapper; this manager
- * owns the lifecycle policy (binary readiness, URL timeout, restart
- * backoff, and the public-URL readiness watchdog) around it. All seams — the
- * tunnel factory, binary readiness, the URL probe, timers — are injectable
- * so the whole lifecycle is unit-testable without a real binary or network.
+ * The connector itself is spawned by ./cloudflared-tunnel.ts (the package's
+ * own spawn carries no `windowsHide`, so on Windows the connector would put
+ * a console window on top of the user's work); this manager owns the
+ * lifecycle policy (binary readiness, URL timeout, restart backoff, and the
+ * public-URL readiness watchdog) around it. All seams — the tunnel factory,
+ * binary readiness, the URL probe, timers — are injectable so the whole
+ * lifecycle is unit-testable without a real binary or network.
  *
  * 'running' is not a terminal state: the connector can lose its edge
  * registration while the process keeps living, which leaves a hostname that
@@ -32,9 +34,10 @@
  */
 
 import { existsSync } from 'node:fs'
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { bin, install, Tunnel } from 'cloudflared'
+import { bin, install } from 'cloudflared'
+import { CloudflaredConnector, quickTunnelArgs } from './cloudflared-tunnel.ts'
 import { createTunnelChildGuard, type TunnelChildGuard, type TunnelChildProcess } from './tunnel-orphan.ts'
 
 /** The observable tunnel lifecycle the settings/panel surfaces render. */
@@ -206,16 +209,27 @@ export interface TunnelManagerOptions {
 /** Time box for the `--version` probe that validates a staged binary. */
 const BINARY_PROBE_TIMEOUT_MS = 10_000
 
+/** The spawn seam the binary probe uses (tests inject a recorder). */
+export type SpawnImpl = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess
+
 /**
  * Probe whether the binary at `path` actually executes on this machine. The
  * desktop payload stages one dependency tree for every shipped OS/arch, so a
  * binary can exist with the wrong architecture (the arm64 darwin
  * `bin/cloudflared` on an x64 mac); existence alone must not skip the
  * reinstall.
+ *
+ * `windowsHide` keeps the probe's console window off the desktop: the staged
+ * binary is a console program, and a window that lands on top of the user's
+ * work (and that the user can close by accident, killing the probe) is worse
+ * than a probe nobody notices.
+ * @param executable - the binary to probe.
+ * @param spawnImpl - the spawn seam; defaults to node's `spawn`.
+ * @returns whether the binary ran and exited successfully.
  */
-export function binaryRuns(executable: string): Promise<boolean> {
+export function binaryRuns(executable: string, spawnImpl: SpawnImpl = spawn): Promise<boolean> {
   return new Promise((resolvePromise) => {
-    const child = spawn(executable, ['--version'], { stdio: 'ignore' })
+    const child = spawnImpl(executable, ['--version'], { stdio: 'ignore', windowsHide: true })
     const timer = setTimeout(() => {
       child.kill('SIGKILL')
       resolvePromise(false)
@@ -341,7 +355,7 @@ export function withTunnelTokenEnv<T>(token: string, spawnTunnel: () => T): T {
 
 /** Spawn one named tunnel without putting its token in the child's argv. */
 function spawnNamedTunnel(token: string): NamedTunnelProcess {
-  return withTunnelTokenEnv(token, () => new Tunnel(namedTunnelArgs()))
+  return withTunnelTokenEnv(token, () => new CloudflaredConnector(bin, namedTunnelArgs()))
 }
 
 /** Default factory: the cloudflared package's quick and named tunnels. */
@@ -355,7 +369,7 @@ function defaultFactory(target: TunnelTarget): TunnelHandle {
   // rides TCP through the same paths reliably (verified live: auto stuck at
   // ready 0 on two fresh registrations; http2 ready immediately).
   if (target.kind === 'quick') {
-    return Tunnel.quick(target.targetUrl, quickTunnelFlags(target.originHostHeader))
+    return new CloudflaredConnector(bin, quickTunnelArgs(target.targetUrl, quickTunnelFlags(target.originHostHeader)))
   }
   return namedTunnelHandle(spawnNamedTunnel(target.token), target.publicUrl)
 }

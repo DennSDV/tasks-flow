@@ -14,7 +14,7 @@
  * @module @linxin666/dsh-client-ui-plugin-manager/host
  */
 
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { closeSync, existsSync, openSync, readSync, realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join, posix, win32 } from 'node:path'
@@ -676,6 +676,14 @@ export async function awaitCliExit(
 }
 
 /**
+ * The spawn seam the gateway uses (tests inject a recorder).
+ *
+ * Node's `spawn` is the production implementation; the seam exists so a test
+ * can read the options a child was started with without starting a child.
+ */
+export type SpawnImpl = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess
+
+/**
  * Spawn the dsh CLI with piped stdio and no shell parsing (see
  * {@link dshSpawnCommand}).
  *
@@ -688,26 +696,35 @@ export async function awaitCliExit(
  *
  * Every child leaves here guarded ({@link guardSpawnFailure}), so a spawn that
  * fails settles as a non-zero exit instead of raising an unhandled error.
+ *
+ * `windowsHide` keeps the child's console window off the desktop: the CLI is a
+ * console program, and a GUI-launched host spawning it without this raises a
+ * window that lands on top of whatever the user is doing and that the user can
+ * close by accident (which kills the run). The option is meaningless on the
+ * other platforms, so it is set unconditionally.
  * @param binary - the resolved dsh CLI path.
  * @param args - arguments after the interpreter/script prefix.
  * @param env - the host environment.
+ * @param spawnImpl - the spawn seam; defaults to node's `spawn`.
  * @returns the spawned child process.
  */
-export function spawnDsh(binary: string, args: string[], env: NodeJS.ProcessEnv) {
+export function spawnDsh(binary: string, args: string[], env: NodeJS.ProcessEnv, spawnImpl: SpawnImpl = spawn) {
   const { command, argsPrefix } = dshSpawnCommand(binary)
   const pathApi = process.platform === 'win32' ? win32 : posix
   const childEnv = withPrependedPath(env, pathApi.dirname(binary))
   if (process.platform === 'win32' && command.toLowerCase().endsWith('.cmd')) {
     // cmd.exe by bare name resolves through the host PATH, which a GUI-launched
     // host need not carry the system directories in (issue #1857).
-    return guardSpawnFailure(spawn(windowsCmdPath(env), windowsCmdShimArgs(command, args), {
+    return guardSpawnFailure(spawnImpl(windowsCmdPath(env), windowsCmdShimArgs(command, args), {
       env: childEnv,
       windowsVerbatimArguments: true,
+      windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     }))
   }
-  return guardSpawnFailure(spawn(command, [...argsPrefix, ...args], {
+  return guardSpawnFailure(spawnImpl(command, [...argsPrefix, ...args], {
     env: command === process.execPath ? { ...childEnv, ELECTRON_RUN_AS_NODE: '1' } : childEnv,
+    windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   }))
 }

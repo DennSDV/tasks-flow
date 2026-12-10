@@ -1,0 +1,5 @@
+# Bilingual-pair consistency record (docs/i18n.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with git hash-object.
+2026-12-10-hidden-console-windows-for-plugin-processes.md: fa6e16a0cd45058113d3044fa1ff60c8e85ed3f4
+2026-12-10-hidden-console-windows-for-plugin-processes.zh.md: 3825d350ea14830dd4a990e0a835a7f2b0e86470

@@ -194,7 +194,7 @@ export function parseProcCommandLine(raw: string): string | undefined {
 /** The `ps` fallback (unlimited width, so a long cloudflared line is not cut). */
 function psCommandLine(pid: number): Promise<string | undefined> {
   return new Promise((resolvePromise) => {
-    execFile('ps', ['-ww', '-p', String(pid), '-o', 'command='], { maxBuffer: 1 << 20 }, (error, stdout) => {
+    execFile('ps', ['-ww', '-p', String(pid), '-o', 'command='], { maxBuffer: 1 << 20, windowsHide: true }, (error, stdout) => {
       if (error !== null) {
         resolvePromise(undefined)
         return

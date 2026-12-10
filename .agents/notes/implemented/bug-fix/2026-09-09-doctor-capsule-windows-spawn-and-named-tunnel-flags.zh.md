@@ -16,7 +16,7 @@ Status: implemented
    - 将 `provisionCapsule` 中的进程执行器替换为 `spawnDsh`。
 2. 在 `packages/dsh-remote-web-ui` 中：
    - 导出并使用 `namedTunnelArgs(token: string)`，生成正确的参数数组 `['tunnel', '--no-autoupdate', '--protocol', 'http2', 'run', '--token', token]`。
-   - 在 `TunnelManager` 默认工厂中使用 `new Tunnel(namedTunnelArgs(target.token))` 替代 `Tunnel.withToken`。
+   - 在 `TunnelManager` 默认工厂中以直接启动（`namedTunnelArgs(target.token)`）替代 `Tunnel.withToken`（该启动现由插件自己的连接器启动承担，见[隐藏控制台窗口](2026-12-10-hidden-console-windows-for-plugin-processes.md)）。
 
 ## Consequences
 

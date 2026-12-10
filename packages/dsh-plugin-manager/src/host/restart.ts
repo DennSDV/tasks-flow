@@ -288,7 +288,7 @@ const fd = fs.openSync(job.logPath, 'a');
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const launch = (attempt) => {
   if (attempt > 0) log('relaunch attempt ' + (attempt + 1));
-  const child = cp.spawn(job.execPath, job.argv, { cwd: job.cwd, env: process.env, detached: true, stdio: ['ignore', fd, fd] });
+  const child = cp.spawn(job.execPath, job.argv, { cwd: job.cwd, env: process.env, detached: true, windowsHide: true, stdio: ['ignore', fd, fd] });
   child.unref();
   let code = null;
   let spawnError = null;
@@ -319,13 +319,28 @@ interface RelaunchJob {
   waitMs: number
 }
 
+/** Effect seams for {@link startRelaunchHelper} (tests replace them). */
+export interface RelaunchRuntime {
+  /** Start the helper; the default is node's own `spawn`. */
+  spawn?: (executable: string, args: readonly string[], options: SpawnOptions) => ChildProcess
+}
+
 /**
  * Start the detached relaunch helper.
+ *
+ * `windowsHide` keeps the helper's console window off the desktop: a detached
+ * console program otherwise opens a window of its own on Windows, and that
+ * window can be closed by accident — which kills the pending restart.
  * @param command - the command line the replacement runs.
  * @param logPath - journal the helper (and the replacement's output) appends to.
+ * @param runtime - effect seams; the default spawns node's own `spawn`.
  * @returns true when a helper process was actually created.
  */
-export function startRelaunchHelper(command: RelaunchCommand, logPath: string = restartLogPath()): boolean {
+export function startRelaunchHelper(
+  command: RelaunchCommand,
+  logPath: string = restartLogPath(),
+  runtime: RelaunchRuntime = {},
+): boolean {
   const job: RelaunchJob = {
     parentPid: process.pid,
     execPath: command.execPath,
@@ -337,10 +352,11 @@ export function startRelaunchHelper(command: RelaunchCommand, logPath: string = 
   }
   try {
     mkdirSync(dirname(logPath), { recursive: true })
-    const helper = spawn(command.execPath, ['-e', RELAUNCH_HELPER, JSON.stringify(job)], {
+    const helper = (runtime.spawn ?? spawn)(command.execPath, ['-e', RELAUNCH_HELPER, JSON.stringify(job)], {
       cwd: command.cwd,
       env: command.env,
       detached: true,
+      windowsHide: true,
       stdio: 'ignore',
     })
     helper.unref()
@@ -423,6 +439,10 @@ export function requestUnitRestart(
     const spawnUnit = runtime.spawn ?? spawnDetached
     const child = spawnUnit('systemctl', ['--user', 'restart', '--no-block', unit], {
       detached: true,
+      // A detached console program opens a console window of its own on
+      // Windows; the request is a background one, so that window must not
+      // appear over the user's work.
+      windowsHide: true,
       // Both streams go to the journal. An unopenable journal leaves the
       // request itself intact: the restart matters more than the record, and
       // 'ignore' keeps a failed open from turning into a failed spawn.

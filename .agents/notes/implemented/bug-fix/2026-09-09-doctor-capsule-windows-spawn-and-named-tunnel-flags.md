@@ -16,7 +16,7 @@ Two distinct issues were identified in local and cloudflared execution:
    - Updated `provisionCapsule` to execute through `spawnDsh` instead of naked `spawn`.
 2. In `packages/dsh-remote-web-ui`:
    - Exported and utilized `namedTunnelArgs(token: string)` producing `['tunnel', '--no-autoupdate', '--protocol', 'http2', 'run', '--token', token]`.
-   - Replaced `Tunnel.withToken` in `TunnelManager` default factory with direct `new Tunnel(namedTunnelArgs(target.token))`.
+   - Replaced `Tunnel.withToken` in `TunnelManager` default factory with a direct spawn of the same argv (`namedTunnelArgs(target.token)`; the spawn itself is now the plugin's own connector spawn, see [hidden console windows](2026-12-10-hidden-console-windows-for-plugin-processes.md)).
 
 ## Consequences
 
