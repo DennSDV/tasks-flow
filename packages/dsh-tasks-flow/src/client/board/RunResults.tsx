@@ -186,6 +186,11 @@ function RunResultRow({
   const editorPresence = usePresence(editorOpen)
   const bodyId = useId()
   const outcome = useMemo(() => runResultOutcome(record) ?? '', [record])
+  // The whole report of a run, when it says more than the visible outcome:
+  // a run that predates the short outcome wrote a report of several lines,
+  // and the reader may still want to read it (the outcome is only its head).
+  const report = record.summary?.trim() ?? ''
+  const hasReport = report !== '' && report !== outcome
   const prompt = record.prompt?.trim() ?? ''
   // The counters are the way into the files and the commits. A run that
   // touched neither has nothing to open, so it shows no counters at all.
@@ -224,6 +229,12 @@ function RunResultRow({
       {presence.mounted && (
         <div className={css.runResultBody} id={bodyId} data-state={presence.phase}>
           <p className={css.runResultSummary}>{outcome}</p>
+          {hasReport && (
+            <div className={css.runResultReport} data-run-report="">
+              <span className={css.runResultReportLabel}>{t('detail.runResults.report')}</span>
+              <p className={css.runResultReportText}>{report}</p>
+            </div>
+          )}
           {record.steps.length > 0 && (
             <ol className={css.runResultSteps}>
               {record.steps.map((step, index) => <li key={`${record.id}-step-${index}`}>{step}</li>)}

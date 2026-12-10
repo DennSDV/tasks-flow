@@ -300,6 +300,23 @@ describe('the history of the runs', () => {
     const steps = [...row.querySelectorAll('ol li')].map(step => step.textContent)
     expect(steps).toEqual(['read the code', 'write the code'])
   })
+
+  it('operator opening an old run reads the whole report behind the click', () => {
+    // Given a card whose only record predates the short outcome
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ runResults: [record({ summary: 'the API is ready\nthe edge cases are not covered' })] })}
+    />)
+
+    // When the operator opens the run
+    const row = historyRows(container)[0]
+    act(() => { row.querySelector('button')?.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the whole report is in the open body, not only its first line
+    const report = row.querySelector('[data-run-report]')
+    expect(report?.textContent).toContain('the edge cases are not covered')
+  })
 })
 
 describe('the expectation of the card', () => {

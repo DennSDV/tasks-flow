@@ -2497,6 +2497,35 @@ button.priorityValue:hover:not(:disabled) {
   color: var(--dsw-alias-label-primary);
   overflow-wrap: anywhere;
 }
+/* The whole report of a run, behind the click: the visible outcome is only
+   the head of what the run wrote, and the rest stays readable. */
+.runResultReport {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 6px;
+}
+
+.runResultReportLabel {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.runResultReportText {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .runResultSteps {
   margin: 0;

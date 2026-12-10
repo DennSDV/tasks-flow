@@ -291,6 +291,7 @@ export const ru: Record<string, string> = {
   'detail.runResults.row.questions': 'вопросов: {count}',
   'detail.runResults.row.files': 'файлов: {count}',
   'detail.runResults.row.commits': 'коммитов: {count}',
+  'detail.runResults.report': 'Полный отчёт',
   'detail.runResults.counts': 'Изменено файлов: {files}, сделано коммитов: {commits}',
   'detail.runResults.prompt': 'Prompt запуска',
   'detail.runResults.prompt.open': 'Открыть Prompt запуска',
