@@ -73,6 +73,17 @@ export const PROJECT_GATES: readonly ProjectGate[] = [
 export const MAX_VERIFICATION_ROUNDS = 1
 
 /**
+ * What the board writes when a tester session delivered no verdict at all.
+ *
+ * The project was therefore not tested: the card waits for a person, and
+ * nothing is rolled back. It is the reason of a phase that never had a tester
+ * to deliver a verdict — the session was never opened, or it was lost with a
+ * Host restart — as opposed to a session that ran and ended without saying
+ * anything, which the board names in its own words.
+ */
+export const SILENT_VERIFICATION_REASON = 'the tester session delivered no verdict, so the project was not tested'
+
+/**
  * The state of a card's project test.
  *
  * - `pending` — a tester session is running the gates right now.

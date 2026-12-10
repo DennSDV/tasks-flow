@@ -83,7 +83,7 @@ describe('the column a card waits in', () => {
     // And the tester works in a checkout of its own, not in the copy the
     // operator looks at: the gates of a project write their artifacts
     const testerLaunch = live.host.creates.find(create => create.sessionId === verificationSession(live))
-    expect(testerLaunch?.cwd).toBeDefined()
+    expect(testerLaunch?.cwd).toContain('test-' + live.cardId)
     expect(testerLaunch?.cwd).not.toBe(operatorCheckout(live))
 
     // When the tester passes the project

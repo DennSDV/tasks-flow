@@ -185,6 +185,23 @@ export function confirmPhaseOf(task: TaskRecord): HumanPhase | undefined {
 }
 
 /**
+ * Whether a merge put the work of a card into the base branch.
+ *
+ * A merge that had nothing to bring (`no-changes`) is as good as a merge that
+ * did: the work of the card stands in the base branch either way — there was
+ * simply nothing to bring. The rule lives here, next to {@link phaseColumn},
+ * so that the column a card waits in and the phases the board starts after a
+ * merge cannot disagree about what "merged" means.
+ *
+ * @param mergeStatus - the state of the card's merge, or undefined when the
+ * card has no merge at all.
+ * @returns whether the card's work is in the base branch.
+ */
+export function mergeIsThrough(mergeStatus: BranchMergeStatus | undefined): boolean {
+  return mergeStatus === 'merged' || mergeStatus === 'no-changes'
+}
+
+/**
  * The column a card waits in, given the card's gates and the state of its
  * merge.
  *
@@ -221,7 +238,7 @@ export function confirmPhaseOf(task: TaskRecord): HumanPhase | undefined {
 export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | undefined): TaskStatus {
   // The merge is through: the review the card owed is behind it, and only the
   // test stage can still hold the card.
-  if (mergeStatus === 'merged' || mergeStatus === 'no-changes') {
+  if (mergeIsThrough(mergeStatus)) {
     if (task.needTest !== true) return 'done'
     // The test stage is over only when the project test PASSED and the card
     // was closed by that verdict: a failed test (and a test that never gave a

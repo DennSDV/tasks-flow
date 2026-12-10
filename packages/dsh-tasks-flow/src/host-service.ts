@@ -24,6 +24,7 @@ import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
 import {
+  CRASHED_REVIEW_REASON,
   MAX_REVIEW_DIFF_CHARS,
   MAX_REVIEW_ROUNDS,
   reviewPromptSection,
@@ -36,6 +37,7 @@ import {
   verdictAtSessionEnd,
 } from './core/review-verdict.ts'
 import {
+  SILENT_VERIFICATION_REASON,
   verificationPromptSection,
   type RevertOutcome,
   type VerificationBrief,
@@ -51,7 +53,7 @@ import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { isTaskPermission, normalizeTargetId, phaseColumnOfTask, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
-import { confirmPhaseOf, reviewVerdictOf, verificationVerdictOf } from './core/card-phase.ts'
+import { confirmPhaseOf, mergeIsThrough, reviewVerdictOf, verificationVerdictOf } from './core/card-phase.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
@@ -787,6 +789,12 @@ export class TasksFlowHostService {
   start(): void {
     if (this.disposed || this.pollTimer !== undefined) return
     this.syncPowerReasons()
+    // The phase sessions of the cards live in the board's own memory, so a Host
+    // that restarts comes back not knowing which session has to deliver the
+    // verdict a card is waiting for. The board rebuilds that memory from the
+    // cards BEFORE it looks at the world, so an open phase is watched again
+    // instead of waiting for ever.
+    this.reconcilePhaseSessions()
     this.pollTimer = this.timers.interval(() => { this.schedulePoll() }, sessionPollMs(this.sessionPollSeconds))
     this.schedulePoll()
     // Boot is a recovery point: an occurrence armed while the Host was down is
@@ -795,6 +803,103 @@ export class TasksFlowHostService {
     // normally by the timer below.
     this.recoverSchedule()
     this.recoverSpendOfCards()
+  }
+
+  /**
+   * Restore the phase sessions the board lost when it restarted.
+   *
+   * A reviewer session and a tester session live in the board's own memory
+   * (`this.reviews` and `this.verifications`), while the phase they belong to
+   * lives on the card. A Host that restarts therefore comes back knowing that
+   * a card waits for a verdict and not knowing WHICH session has to deliver
+   * it — and a card whose phase waits for a session nobody watches waits for
+   * ever.
+   *
+   * The board rebuilds its own memory from the cards at boot: an open phase
+   * gets its session back, and the ordinary roster poll watches that session
+   * again. The board concludes NOTHING here on its own: a session that is still
+   * alive keeps its phase open, and only the roster — which knows which
+   * sessions exist — can say that a session is gone. A phase whose session is
+   * gone then ends the way the contract says: the tester said nothing, so the
+   * test is a silence; the reviewer did not finish, so the review is a crash.
+   *
+   * A phase that names no session at all never got one: nothing can deliver
+   * that verdict, so the board records the same silence (or crash) itself
+   * instead of leaving the card waiting for a session that was never opened.
+   */
+  private reconcilePhaseSessions(): void {
+    for (const task of this.ledger.allTasks()) {
+      if (task.archivedAt !== undefined) continue
+      this.reconcileReviewPhase(task)
+      this.reconcileVerificationPhase(task)
+    }
+  }
+
+  /**
+   * Give a card whose review phase is still open its reviewer session back.
+   *
+   * @param task - the card whose review phase is open.
+   */
+  private reconcileReviewPhase(task: TaskRecord): void {
+    const review = reviewVerdictOf(task)
+    if (review === undefined) return
+    // A round that already concluded needs no session: its verdict is on the
+    // card, and the board applies what it says.
+    if (reviewIsConcluded(review.status)) return
+    if (this.reviews.has(task.id)) return
+    if (review.sessionId === undefined) {
+      // The reviewer never got a session, so no verdict can ever arrive: the
+      // board records the crash itself and hands the card to a person.
+      this.writeReviewVerdict(task.id, {
+        status: 'crashed',
+        reason: CRASHED_REVIEW_REASON,
+        round: review.round,
+        reviewedAt: this.now(),
+      })
+      this.markCardForReview(task.id)
+      return
+    }
+    // The reviewer is back under the board's eye: the roster poll reads its end
+    // and applies the verdict it delivered, exactly as it did before the
+    // restart.
+    this.reviews.set(task.id, {
+      round: review.round,
+      sessionId: review.sessionId,
+      startedAt: review.reviewedAt,
+      ...(review.status === 'recorded' ? { recorded: review } : {}),
+    })
+  }
+
+  /**
+   * Give a card whose test phase is still open its tester session back.
+   *
+   * @param task - the card whose test phase is open.
+   */
+  private reconcileVerificationPhase(task: TaskRecord): void {
+    const verification = verificationVerdictOf(task)
+    if (verification === undefined) return
+    if (verification.status !== 'pending') return
+    if (this.verifications.has(task.id)) return
+    if (verification.sessionId === undefined) {
+      // The tester never got a session, so the project was never tested: the
+      // board records the silence itself and leaves the card in the test
+      // column for a person.
+      this.writeVerificationVerdict(task.id, {
+        status: 'silent',
+        reason: SILENT_VERIFICATION_REASON,
+        failedChecks: [],
+        checkedAt: this.now(),
+      })
+      this.keepCardInTest(task.id)
+      this.closeVerificationCheckout(task.id)
+      return
+    }
+    // The tester is back under the board's eye: the roster poll reads its end,
+    // and a tester that is gone ends the phase as a silence.
+    this.verifications.set(task.id, {
+      sessionId: verification.sessionId,
+      startedAt: verification.checkedAt,
+    })
   }
 
   /**
@@ -2179,7 +2284,10 @@ export class TasksFlowHostService {
     const isolation = task.isolation
     if (isolation !== undefined) {
       // Without a merge there is nothing to test: the work is not in the project.
-      if (isolation.merge.status !== 'merged') return
+      // A merge that had nothing to bring is a merge all the same: the work of
+      // the card stands in the base branch either way, so the project is tested
+      // exactly as it would be after a merge that brought a commit.
+      if (!mergeIsThrough(isolation.merge.status)) return
     } else {
       // A card without isolation has no merge phase: its work already stands
       // in its workspace. Its review still comes first, so the test waits

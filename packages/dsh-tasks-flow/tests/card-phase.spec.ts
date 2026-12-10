@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { BranchMergeStatus } from '../src/core/branch-isolation.ts'
-import { phaseColumn } from '../src/core/card-phase.ts'
+import { mergeIsThrough, phaseColumn } from '../src/core/card-phase.ts'
 import { createTask, settledStatus, type TaskRecord } from '../src/core/tasks.ts'
 
 const NOW = 1_700_000_000_000
@@ -404,5 +404,31 @@ describe('the column a settled run leaves behind', () => {
     // Then the card stays where the failure found it: a stage waits for work
     // that succeeded, and a failed run moves the card nowhere.
     expect(status).toBe('running')
+  })
+})
+
+describe('the rule that says a merge went through', () => {
+  it('operator with a card whose merge had nothing to bring sees the work as merged', () => {
+    // Given every state a card's merge can be in
+    const states: Array<BranchMergeStatus | undefined> = ['pending', 'merged', 'no-changes', 'conflict', 'skipped', 'failed', undefined]
+
+    // When the rule is asked which merges went through
+    const through = states.map(state => mergeIsThrough(state))
+
+    // Then a merge that brought a commit and a merge that had nothing to bring
+    // are both merges, and nothing else is
+    expect(through).toEqual([false, true, true, false, false, false, false])
+  })
+
+  it('operator with a card whose merge had nothing to bring finds the card in the test column', () => {
+    // Given a card that owes a test and whose merge had nothing to bring
+    const task = isolated('no-changes', { needTest: true })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the card waits for the test: the work stands in the base branch
+    // either way, so the project is tested just the same
+    expect(column).toBe('test')
   })
 })

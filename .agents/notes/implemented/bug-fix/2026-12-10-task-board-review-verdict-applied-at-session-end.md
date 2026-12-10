@@ -45,7 +45,7 @@ Two further gaps sat on the same path: a verdict for a round could be delivered 
 
 **Treat a crashed review as silence and send the work back once.** Rejected: silence is a judgement about the work, a crash is a failure of the board. Spending the card's only auto-rework on the board's own fault hides the real problem from the operator and burns the correction the work might still need.
 
-**Repair the lost verdict at boot.** Out of scope here and deferred to the reconciliation of lost phase sessions (card #115): this note only guarantees that a `recorded` verdict survives on the card WITH its `decision`, so that reconciliation has a decision to apply rather than a silence to invent.
+**Repair the lost verdict at boot.** Out of scope here and deferred to the reconciliation of lost phase sessions (card #115): this note only guarantees that a `recorded` verdict survives on the card WITH its `decision`, so that reconciliation has a decision to apply rather than a silence to invent. That reconciliation has since shipped: see [A card that reached a phase always gets its tester, and a lost phase session is named](2026-12-10-task-board-phase-session-recovery.md) — the boot reconciliation restores the review session together with its recorded `decision`.
 
 ## Consequences
 

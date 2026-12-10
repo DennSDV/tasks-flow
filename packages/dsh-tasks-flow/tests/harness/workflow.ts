@@ -78,9 +78,9 @@ export interface WorkflowScenario {
   /** The isolated board environment the ledger lives in. */
   readonly sandbox: TestSandbox
   /** The board's own ledger, with its real lock. */
-  readonly ledger: HostTaskLedger
+  ledger: HostTaskLedger
   /** The board under test. */
-  readonly service: TasksFlowHostService
+  service: TasksFlowHostService
   /** The scripted DSH host the board talks to. */
   readonly host: FakeHost
   /** The commands the board dispatched into its sessions. */
@@ -89,6 +89,8 @@ export interface WorkflowScenario {
   readonly timers: ControllableTimers
   /** The clock the board stamps its records with. */
   readonly clock: TestClock
+  /** The workspace the card runs in. */
+  readonly workspaceId: string
 }
 
 /**
@@ -159,6 +161,7 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
     commands,
     timers,
     clock,
+    workspaceId,
   }
   live.ledger.applyRequest('seed-card', {
     kind: 'create',
@@ -180,6 +183,44 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
   if (Object.keys(gates).length > 0) {
     live.ledger.applyRequest('seed-gates', { kind: 'update', taskId: cardId, patch: gates })
   }
+  return live
+}
+
+/**
+ * Restart the board over the same ledger, the way a Host restart does.
+ *
+ * The ledger is the board's PERSISTENT store: it holds the cards, their runs
+ * and the phase they are in. The phase SESSIONS — the reviewer and the tester
+ * — live in the board's own memory, and a restart loses them. A scenario that
+ * restarts the board therefore keeps every card and loses exactly the thing a
+ * restart loses: the memory of the session that has to deliver the verdict.
+ *
+ * The DSH host is NOT restarted: the scripted host keeps its sessions, so a
+ * scenario decides for itself whether the session of a phase survived.
+ *
+ * @param live - the scenario to restart.
+ * @returns the same scenario, now driven by the new board.
+ */
+export function restart(live: WorkflowScenario): WorkflowScenario {
+  // The board is stopped first: it gives the ledger's lock back, so the new
+  // board can take it over the very same file.
+  live.service.dispose()
+  const ledger = new HostTaskLedger(live.sandbox.ledgerDir, () => live.clock.now(), {
+    sessionDefaultPermission: 'read-only',
+  })
+  const service = new TasksFlowHostService(live.host.gateway, {
+    ledger,
+    timers: live.timers,
+    now: () => live.clock.now(),
+    commandDispatcher: live.commands,
+    workspaceRegistry: workspaceOn(live.repository.repo, live.workspaceId),
+    power: new PowerInhibitor({ platform: 'linux' }),
+    sessionDefaultPermission: 'read-only',
+  })
+  service.setConfiguration(true, false, 1)
+  service.start()
+  live.ledger = ledger
+  live.service = service
   return live
 }
 
