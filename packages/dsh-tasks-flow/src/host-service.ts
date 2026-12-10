@@ -1537,10 +1537,11 @@ export class TasksFlowHostService {
     if (isolation === undefined || isolation.merge.status !== 'pending') return 'none'
     this.settlingIsolations.add(taskId)
     try {
-      // A card that owes an automatic review does NOT get its branch merged
-      // back yet: the review judges the branch before the work may reach the
-      // base branch. The work is committed on the card's branch and the merge
-      // stays pending until a reviewer approves it.
+      // A card that owes a review does NOT get its branch merged back yet:
+      // the review judges the branch before the work may reach the base
+      // branch. The work is committed on the card's branch and the merge
+      // stays pending until the review approves it — by a verdict of the
+      // board's own reviewer, or by the operator's word.
       const reviewHolds = outcome === 'succeeded' && !abandoned && this.reviewOwed(task)
       const settled = settleCardIsolation(this.git, isolation, {
         cardId: taskId,
@@ -1706,21 +1707,41 @@ export class TasksFlowHostService {
   }
 
   /**
-   * Whether this card owes an automatic review of its own work.
+   * Whether this card owes a review of its own work.
    *
-   * The gate says the card wants a review and that the BOARD takes it. The
-   * gate decides WHO takes the stage, not where the work happened: a card
-   * without isolation is reviewed in its own workspace just the same, so the
-   * column it waits in always has somebody working it.
+   * The gate says the card wants a review; the MODE says who takes it. The
+   * gate decides WHETHER the stage happens, not where the work happened: a
+   * card without isolation is reviewed in its own workspace just the same,
+   * so the column it waits in always has somebody working it.
+   *
+   * Both modes owe the same review of the same work, and both of them hold
+   * the merge of an isolated card: the review judges the branch before the
+   * work may reach the base branch, and the branch is released by the
+   * approval — the board's own reviewer or the operator's word.
+   *
+   * @param task - the card in question.
+   * @returns whether the card owes a review.
+   */
+  private reviewOwed(task: TaskRecord | undefined): boolean {
+    if (task === undefined) return false
+    return task.needReview === true
+  }
+
+  /**
+   * Whether the BOARD takes the review of this card.
+   *
+   * A review in the mode `auto` is the board's own business: a separate
+   * reviewer session judges the work and its verdict is applied when that
+   * session ends. A review in the mode `manual` waits for the operator, and
+   * the board opens no reviewer for it.
    *
    * @param task - the card in question.
    * @returns whether the card owes an automatic review.
    */
-  private reviewOwed(task: TaskRecord | undefined): boolean {
+  private automaticReviewOwed(task: TaskRecord | undefined): boolean {
     if (task === undefined) return false
     if (task.needReview !== true) return false
-    if (task.needReviewMode !== 'auto') return false
-    return true
+    return task.needReviewMode === 'auto'
   }
 
   /**
@@ -1734,7 +1755,7 @@ export class TasksFlowHostService {
    */
   private async maybeStartReview(taskId: string): Promise<void> {
     const task = this.ledger.getTask(taskId)
-    if (!this.reviewOwed(task) || task === undefined) return
+    if (!this.automaticReviewOwed(task) || task === undefined) return
     const isolation = task.isolation
     // An isolated card's review waits on its unmerged branch. A card without
     // isolation has no branch to merge, so its review starts as soon as the

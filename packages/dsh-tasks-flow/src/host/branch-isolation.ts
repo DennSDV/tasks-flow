@@ -349,7 +349,7 @@ export function settleCardIsolation(
       ...isolation,
       merge: {
         status: 'pending',
-        message: `the merge of ${isolation.branch} into ${isolation.baseBranch} waits for the review verdict`,
+        message: `the merge of ${isolation.branch} into ${isolation.baseBranch} waits for the review of the work`,
       },
     }
   }

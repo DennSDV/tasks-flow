@@ -23,11 +23,7 @@
  * Известные дефекты, которые этот файл держит на виду, названы в самих
  * ожиданиях, а не пропущены:
  *
- * 1. «a manual review gate does not hold an isolated card in the review
- *    column» — ручной гейт ревью у изолированной карточки не держит её в
- *    колонке «Ревью»: слияние проходит до человека, и карточка уезжает в
- *    «Готово», так что человек не видит ни ревью, ни кнопки «Одобрить»;
- * 2. «auto gates never fire for a card without isolation, so the card parks
+ * 1. «auto gates never fire for a card without isolation, so the card parks
  *    forever» — авто-гейты не запускались у карточки без изоляции: карточка
  *    стояла в «Ревью»/«Тест» вечно, без сессии, без вердикта и без метки.
  *
@@ -126,9 +122,25 @@ describe('the column a card waits in', () => {
 
     // When: карточка посмотрена на доске
     const column = card(live).status
+    const merge = card(live).isolation?.merge.status
 
     // Then: карточка ждёт человека в колонке «Ревью» — ревью идёт до слияния
-    expect(column, 'known defect: a manual review gate does not hold an isolated card in the review column').toBe('review')
+    expect(column).toBe('review')
+    // And: работа ещё не в базовой ветке — слияние ждёт подтверждения человека
+    expect(merge).toBe('pending')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the merge of an isolated card happen after the manual review is confirmed', async () => {
+    // Given: изолированная карточка, у которой ревью ведёт человек
+    const live = cardWith({ isolationMode: 'worktree', needReview: true, needReviewMode: 'manual' })
+    await workOnTheCard(live)
+
+    // When: человек подтвердил ревью
+    await approveThePhase(live)
+
+    // Then: работа слита в базовую ветку, и карточка ушла из «Ревью»
+    expect(card(live).isolation?.merge.status).toBe('merged')
+    expect(card(live).status).toBe('done')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees a card without isolation with a manual test gate wait in the test column', async () => {
