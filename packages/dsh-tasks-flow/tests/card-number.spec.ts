@@ -40,49 +40,63 @@ describe('the project a card is counted in', () => {
     expect(numberScopeOf(loose)).not.toBe(numberScopeOf(sameA))
   })
 
-  it('a card that names no project is counted in the project of the card it hangs under', () => {
+  it('operator sees a card that names no project counted in the project of the card it hangs under', () => {
     // Given a feature of a project and a subtask that names no project itself
     const feature = card('f', 'ws-1')
     const subtask = card('t', undefined, undefined, 'f')
 
+    // When the board counts the project of the subtask
+    const scope = cardScopeOf([feature, subtask], subtask)
+
     // Then the subtask is counted in the project of its parent
-    expect(cardScopeOf([feature, subtask], subtask)).toBe('ws-1')
+    expect(scope).toBe('ws-1')
   })
 
-  it('a card is counted in the nearest project above it', () => {
+  it('operator sees a card counted in the nearest project above it', () => {
     // Given a feature of a project, a subtask without a project and a subtask
     // of that subtask
     const feature = card('f', 'ws-1')
     const middle = card('m', undefined, undefined, 'f')
     const leaf = card('l', undefined, undefined, 'm')
 
+    // When the board counts the project of the two cards under the feature
+    const scopeOfMiddle = cardScopeOf([feature, middle, leaf], middle)
+    const scopeOfLeaf = cardScopeOf([feature, middle, leaf], leaf)
+
     // Then the whole chain is counted in the project of the feature
-    expect(cardScopeOf([feature, middle, leaf], middle)).toBe('ws-1')
-    expect(cardScopeOf([feature, middle, leaf], leaf)).toBe('ws-1')
+    expect(scopeOfMiddle).toBe('ws-1')
+    expect(scopeOfLeaf).toBe('ws-1')
   })
 
-  it('a card that names a project of its own keeps that project', () => {
+  it('operator sees a card that names a project of its own keep that project', () => {
     // Given a feature of one project and a subtask that names another
     const feature = card('f', 'ws-1')
     const subtask = card('t', 'ws-2', undefined, 'f')
 
+    // When the board counts the project of the subtask
+    const scope = cardScopeOf([feature, subtask], subtask)
+
     // Then the subtask is counted in the project it names itself
-    expect(cardScopeOf([feature, subtask], subtask)).toBe('ws-2')
+    expect(scope).toBe('ws-2')
   })
 
-  it('a card that names no project anywhere is counted with the cards without a project', () => {
+  it('operator sees a card that names no project anywhere counted with the cards without a project', () => {
     // Given a root card without a project and a subtask of it
     const root = card('f')
     const subtask = card('t', undefined, undefined, 'f')
 
+    // When the board counts the project of the two cards
+    const scopeOfRoot = cardScopeOf([root, subtask], root)
+    const scopeOfSubtask = cardScopeOf([root, subtask], subtask)
+
     // Then both are counted with the cards without a project
-    expect(cardScopeOf([root, subtask], root)).toBe('')
-    expect(cardScopeOf([root, subtask], subtask)).toBe('')
+    expect(scopeOfRoot).toBe('')
+    expect(scopeOfSubtask).toBe('')
   })
 })
 
 describe('the number of a card that hangs under a project', () => {
-  it('the project card keeps its number and the card under it is numbered again', () => {
+  it('operator sees the project card keep its number and the card under it numbered again', () => {
     // Given a card of a project holding number thirteen and a card under it
     // that names no project and carries the same number
     const tasks = [card('a', 'ws-1', 13), card('b', undefined, 13, 'a')]
@@ -95,7 +109,7 @@ describe('the number of a card that hangs under a project', () => {
     expect(conflicts).toEqual([{ scope: 'ws-1', number: 13, ids: ['a', 'b'] }])
   })
 
-  it('the back-fill numbers the card under a project inside that project', () => {
+  it('operator sees the back-fill number the card under a project inside that project', () => {
     // Given a card of a project holding number thirteen and a card under it
     // that names no project and carries the same number
     const tasks = [card('a', 'ws-1', 13), card('b', undefined, 13, 'a')]
@@ -152,7 +166,7 @@ describe('the number a new card gets', () => {
 })
 
 describe('the number of a card that names no project', () => {
-  it('a card without a project may not repeat a number a project shows', () => {
+  it('operator sees a card without a project may not repeat a number a project shows', () => {
     // Given a project holding number thirteen and a card without a project that
     // carries the same number
     const tasks = [card('a', 'ws-1', 13), card('b', undefined, 13)]
@@ -166,7 +180,7 @@ describe('the number of a card that names no project', () => {
     expect(conflicts).toEqual([{ scope: '', number: 13, ids: ['a', 'b'] }])
   })
 
-  it('a card without a project keeps a number no project shows', () => {
+  it('operator sees a card without a project keep a number no project shows', () => {
     // Given a project holding numbers one and two and a card without a project
     // carrying number three
     const tasks = [card('a', 'ws-1', 1), card('b', 'ws-1', 2), card('c', undefined, 3)]
@@ -179,7 +193,7 @@ describe('the number of a card that names no project', () => {
     expect(filled.map(task => [task.id, task.number])).toEqual([['a', 1], ['b', 2], ['c', 3]])
   })
 
-  it('the project keeps its number and the card without a project is numbered again', () => {
+  it('operator sees the project keep its number and the card without a project numbered again', () => {
     // Given a project holding number thirteen and a card without a project that
     // carries the same number
     const tasks = [card('a', 'ws-1', 13), card('b', undefined, 13)]
@@ -193,7 +207,7 @@ describe('the number of a card that names no project', () => {
     expect(hasUniqueCardNumbers(filled)).toBe(true)
   })
 
-  it('two cards without a project never share a number', () => {
+  it('operator sees two cards without a project never share a number', () => {
     // Given two cards without a project carrying the same number
     const tasks = [card('a', undefined, 7), card('b', undefined, 7)]
 
@@ -204,7 +218,7 @@ describe('the number of a card that names no project', () => {
     expect(filled.map(task => [task.id, task.number])).toEqual([['a', 7], ['b', 8]])
   })
 
-  it('a new card without a project takes a number no card of the board shows', () => {
+  it('operator sees a new card without a project take a number no card of the board shows', () => {
     // Given a board whose highest number belongs to a project
     const tasks = [card('a', 'ws-1', 4)]
 
