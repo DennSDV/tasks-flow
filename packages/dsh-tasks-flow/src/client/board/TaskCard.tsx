@@ -140,6 +140,12 @@ export function sessionHintContent(state: SessionLiveState, sessionId: string, t
       : line.kind === 'tool' ? t('card.sessionHint.toolLine', { name: line.text }) : t('card.sessionHint.answer')
     const text = line.text.trim()
     if (text === '') continue
+    // A tool line already names the tool in its label, so it does not repeat
+    // the name as its own text.
+    if (line.kind === 'tool') {
+      lines.push(label)
+      continue
+    }
     lines.push(`${label}: ${text.length > SESSION_HINT_MAX_CHARS ? `…${text.slice(-SESSION_HINT_MAX_CHARS)}` : text}`)
   }
   return { header, lines }

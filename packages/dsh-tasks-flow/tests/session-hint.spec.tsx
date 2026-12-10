@@ -351,6 +351,8 @@ describe('Given a card with a running session', () => {
     expect(text).toContain(t('card.sessionHint.reasoning'))
     expect(text).toContain('Сначала подумаю')
     expect(text).toContain(t('card.sessionHint.toolLine', { name: 'bash' }))
+    // The tool line names the tool once: the label already carries the name.
+    expect(text).not.toContain(`${t('card.sessionHint.toolLine', { name: 'bash' })}: bash`)
     expect(text).toContain(t('card.sessionHint.answer'))
     expect(text).toContain('Готово')
   })
