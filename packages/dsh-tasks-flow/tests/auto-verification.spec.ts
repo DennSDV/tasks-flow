@@ -260,7 +260,7 @@ describe('a card whose merge the board tests in the project', () => {
     const live = scenario()
     await workOnTheCard(live)
     const mergeCommit = card(live).isolation?.merge.commit
-    expect(mergeCommit).toBeDefined()
+    expect(mergeCommit).toMatch(/^[0-9a-f]{7,40}$/)
 
     // When the tester reports a failed gate
     const answer = await verify(live, false, 'the build is broken', ['build'])
@@ -270,7 +270,7 @@ describe('a card whose merge the board tests in the project', () => {
     expect(answer.outcome).toBe('failed')
     const revert = card(live).isolation?.verification?.revert
     expect(revert?.status).toBe('reverted')
-    expect(revert?.commit).toBeDefined()
+    expect(revert?.commit).toMatch(/^[0-9a-f]{7,40}$/)
     const log = git(live.repo, ['log', '--format=%H %P %s'])
     expect(log.stdout).toContain(mergeCommit!)
     // The rollback commit sits on top of the merge, and the merge is still there

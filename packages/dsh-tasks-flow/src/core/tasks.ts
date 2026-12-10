@@ -575,8 +575,11 @@ export const GATE_MODES: readonly GateMode[] = ['auto', 'manual']
 /**
  * The mode a card that declares none falls back to: the operator moves the
  * card into the stage by hand.
+ *
+ * The value lives with the phase rules, which answer "who takes this stage";
+ * it is re-exported here because the card record is where the mode is read.
  */
-export const DEFAULT_GATE_MODE: GateMode = 'manual'
+export { DEFAULT_GATE_MODE } from './card-phase.ts'
 
 /** Whether an unknown value names a gate mode this build knows. */
 export function isGateMode(value: unknown): value is GateMode {
@@ -975,6 +978,18 @@ export interface TaskRecord {
    */
   runResults?: RunResultRecord[]
   /**
+   * What the operator wrote down on this card by hand.
+   *
+   * A comment is the operator's own word about the card: why it was sent back
+   * to work, what has to change, what was accepted. It is written by the
+   * person and read by the next person — and by the model, when the card is
+   * run again with the comment attached.
+   *
+   * Additive and absent on every card written before the field existed, so an
+   * old card behaves exactly as it did.
+   */
+  comments?: TaskComment[]
+  /**
    * The isolated checkout this card's work happened in, when the board ran it
    * on its own branch (the branch-isolation setting).
    *
@@ -1002,6 +1017,28 @@ export interface TaskRecord {
    */
   isolationMode?: CardIsolationMode
 }
+
+/**
+ * One comment the operator left on a card.
+ *
+ * The record is deliberately small: the text, the moment it was written and
+ * the session that wrote it. It carries no verdict and no status — what a
+ * comment MEANS is decided by the action that wrote it, not by the comment
+ * itself.
+ */
+export interface TaskComment {
+  /** Stable id of the comment. */
+  id: string
+  /** What the operator wrote. */
+  text: string
+  /** When the comment was written (ms epoch). */
+  createdAt: number
+  /** The session that wrote it, when one is known. */
+  author?: string
+}
+
+/** The longest comment a card keeps. */
+export const MAX_COMMENT_LENGTH = 2000
 
 /**
  * Statuses a task may be archived from: every status but `running`, whose

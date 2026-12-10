@@ -34,6 +34,7 @@ import { relatedCardsOf } from './core/related.ts'
 import { assignMissingNumbers, cardNumberConflicts, hasUniqueCardNumbers } from './core/card-number.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
+import { applyApprovePhase, applyReturnToWork } from './core/use-cases/task-phase.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { applyTagInheritance } from './core/tag-inheritance.ts'
 import { withoutFeatureRunPrompts } from './core/task-type.ts'
@@ -1445,6 +1446,25 @@ export class HostTaskLedger {
         // a card cannot be reordered into another column (that is `move`).
         const result = applyReorderTask(this.document.tasks, action.taskId, action.anchorTaskId, action.position ?? 'before')
         if (!result.applied) throw new Error(result.error ?? 'invalid card order')
+        this.document.tasks = [...result.tasks]
+        break
+      }
+      case 'approve-phase': {
+        // The person confirms the phase the card is in; where it goes next is
+        // the card's own business. The merge that follows an approved review
+        // is the Host's work and happens BEFORE this write (see the Host
+        // service), so the card never claims an approval the repository has
+        // not carried out.
+        const result = applyApprovePhase(this.document.tasks, action.taskId, now)
+        if (!result.applied) throw new Error(result.error ?? 'phase not confirmed')
+        this.document.tasks = [...result.tasks]
+        break
+      }
+      case 'return-to-work': {
+        // The card goes back to work with the comment the operator wrote. The
+        // comment is kept on the card, so the next run reads it.
+        const result = applyReturnToWork(this.document.tasks, action.taskId, action.comment, now, crypto.randomUUID(), initiator)
+        if (!result.applied) throw new Error(result.error ?? 'card not returned')
         this.document.tasks = [...result.tasks]
         break
       }

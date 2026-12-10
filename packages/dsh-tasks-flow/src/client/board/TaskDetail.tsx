@@ -9,7 +9,9 @@ import type { BoardController, ControllerSnapshot } from '../../core/controller.
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
-import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { confirmPhaseOf, humanPhaseOf } from '../../core/card-phase.ts'
+import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/subtask.ts'
@@ -1135,6 +1137,171 @@ function spendKindsShort(kinds: SpendKinds): string {
   return [kinds.input, kinds.cache, kinds.output].map(formatTokenCount).join('/')
 }
 
+/**
+ * The locale key that names each outcome of a merge.
+ */
+const MERGE_STATUS_KEY: Record<BranchMergeStatus, TasksFlowKey> = {
+  pending: 'detail.merge.status.pending',
+  merged: 'detail.merge.status.merged',
+  'no-changes': 'detail.merge.status.noChanges',
+  conflict: 'detail.merge.status.conflict',
+  skipped: 'detail.merge.status.skipped',
+  failed: 'detail.merge.status.failed',
+}
+
+/**
+ * What happened to the branch of this card.
+ *
+ * The merge is the board's own work, and its outcome is a fact about the card
+ * that the operator has to see: the branch the work lives on, the branch it
+ * was merged into, the commit that carries it, and whether the merge went
+ * through at all.
+ *
+ * @param task - the card whose isolation is read.
+ */
+function MergeOutcomeSection({ task }: { task: TaskRecord }) {
+  const isolation = task.isolation
+  if (isolation === undefined) return null
+  const merge = isolation.merge
+  return (
+    <section className={css.detailSection} data-dsh-part="merge-outcome">
+      <h4>{t('detail.merge.title')}</h4>
+      <dl className={css.mergeGrid}>
+        <dt>{t('detail.merge.status')}</dt>
+        <dd data-dsh-part="merge-status">{t(MERGE_STATUS_KEY[merge.status])}</dd>
+        <dt>{t('detail.merge.branch')}</dt>
+        <dd><code data-dsh-part="merge-branch">{isolation.branch}</code></dd>
+        <dt>{t('detail.merge.baseBranch')}</dt>
+        <dd><code>{isolation.baseBranch}</code></dd>
+        {merge.commit !== undefined && (
+          <>
+            <dt>{t('detail.merge.commit')}</dt>
+            <dd><code data-dsh-part="merge-commit">{merge.commit}</code></dd>
+          </>
+        )}
+      </dl>
+      {merge.message !== undefined && <p className={css.detailMeta}>{merge.message}</p>}
+    </section>
+  )
+}
+
+/**
+ * The phase the card waits in, and the two moves a person has there.
+ *
+ * The confirm button confirms the phase the card is in RIGHT NOW: where the
+ * card goes afterwards is the card's own business, so the operator never has
+ * to know which column the card belongs in — and never has to notice that
+ * the card owes no test at all.
+ *
+ * The button is active only when a person is really waited for: a stage the
+ * card's own gates left to a person, or a run that failed and moved no card.
+ * A stage the board takes by itself is the board's business, and a button that
+ * confirmed it would only invite a person to sign for a verdict that is not
+ * theirs.
+ *
+ * The second move sends the card back to work with a comment: what has to
+ * change is written down, and the comment is kept on the card.
+ *
+ * @param controller - the board controller the moves go through.
+ * @param task - the card the panel shows.
+ * @param pending - whether a write of this card is on its way.
+ * @param archived - whether the card is archived.
+ * @param timeZone - the Host time zone the comment times are read in.
+ */
+function PhaseSection({ controller, task, pending, archived, timeZone }: {
+  controller: BoardController
+  task: TaskRecord
+  pending: boolean
+  archived: boolean
+  timeZone: string | undefined
+}) {
+  // The phase the card waits for a person in, and the phase a person may
+  // confirm. They differ: a stage the board takes by itself still waits for
+  // a person once it FAILED, but it is not that person's to confirm.
+  const waiting = humanPhaseOf(task)
+  const confirmable = confirmPhaseOf(task)
+  const comments = task.comments ?? []
+  const [comment, setComment] = useState('')
+  const [error, setError] = useState<string | undefined>(undefined)
+
+  /** Send the card back to work with what the operator wrote. */
+  const sendBack = useCallback((): void => {
+    const text = comment.trim()
+    if (text === '') {
+      setError(t('detail.phase.commentRequired'))
+      return
+    }
+    setError(undefined)
+    setComment('')
+    void controller.returnToWork(task.id, text)
+  }, [comment, controller, task.id])
+
+  // A card that waits for nobody has no phase to confirm and nothing to send
+  // back: the board is on it, and the panel says so by saying nothing. The
+  // comments stay readable: what the operator wrote is on the card, and the
+  // card does not stop being readable because it waits for nobody now.
+  if (archived || (waiting === undefined && comments.length === 0)) return null
+
+  return (
+    <section className={css.detailSection} data-dsh-part="card-phase">
+      <h4>{t('detail.phase.title')}</h4>
+      {waiting !== undefined && (
+        <>
+          <p className={css.detailText} data-dsh-part="phase-waiting">{t(`detail.phase.waiting.${waiting}` as TasksFlowKey)}</p>
+          {/* The confirm button is there exactly when a person may confirm.
+              A stage the board takes by itself has no button at all: a
+              disabled control teaches the operator that the board has
+              controls it does not honour. */}
+          {confirmable !== undefined && (
+            <button
+              type="button"
+              className={css.primaryButton}
+              data-dsh-part="approve-phase"
+              disabled={pending}
+              title={t('detail.phase.approveHint')}
+              onClick={() => { void controller.approvePhase(task.id) }}
+            >
+              {t('detail.phase.approve')}
+            </button>
+          )}
+          {confirmable === undefined && <p className={css.detailMeta}>{t('detail.phase.autoHint')}</p>}
+          <label className={css.field}>
+            <span className={css.fieldLabel}>{t('detail.phase.comment')}</span>
+            <textarea
+              className={css.input}
+              data-dsh-part="return-comment"
+              value={comment}
+              maxLength={MAX_COMMENT_LENGTH}
+              disabled={pending}
+              onChange={event => { setComment(event.target.value) }}
+            />
+          </label>
+          {error !== undefined && <p className={css.formError}>{error}</p>}
+          <button
+            type="button"
+            className={css.ghostButton}
+            data-dsh-part="return-to-work"
+            disabled={pending}
+            onClick={sendBack}
+          >
+            {t('detail.phase.return')}
+          </button>
+        </>
+      )}
+      {comments.length > 0 && (
+        <ul className={css.commentList} data-dsh-part="card-comments">
+          {comments.map(entry => (
+            <li key={entry.id} className={css.commentRow}>
+              <span className={css.commentMeta}>{formatHostTimestamp(entry.createdAt, timeZone)}</span>
+              <span className={css.commentText}>{entry.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 export function TaskDetail({ controller, task, phase = 'open' }: { controller: BoardController; task: TaskRecord; phase?: OverlayPhase }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
@@ -1502,6 +1669,21 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
               {current.permissionConfirmedAt !== undefined && (
                 <p className={css.detailMeta}>{t('detail.permissionConfirmed', { time: formatHostTimestamp(current.permissionConfirmedAt, timeZone) })}</p>
               )}
+
+              {/* What the card waits for, and what a person can do about it.
+                  The phase comes first: it answers "is this card waiting for
+                  me?", and the two moves below it are the answers to that
+                  question. The merge outcome follows, because it is the fact
+                  the phase is read from. */}
+              <PhaseSection
+                key={current.id}
+                controller={controller}
+                task={current}
+                pending={pending}
+                archived={archived}
+                timeZone={timeZone}
+              />
+              <MergeOutcomeSection task={current} />
 
               {/* The folds read as one list. The defaults fold closes the
                   section above it, so the group's 8px rhythm governs both the

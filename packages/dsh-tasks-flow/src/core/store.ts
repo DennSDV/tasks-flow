@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -397,6 +397,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // broken entry loses itself, and a list that repairs to nothing clears the
     // field instead of dropping the task row.
     task.runResults = normalizeRunResults(row.runResults, limits)
+    // The comments of the operator are repaired entry by entry, like the run
+    // results: a broken entry loses itself, and a list that repairs to nothing
+    // clears the field instead of dropping the task row.
+    task.comments = normalizeComments(row.comments)
     // The isolation record is repaired like every other optional field: a
     // malformed one from a hand-edited document clears the record instead of
     // dropping the task row, and the card then runs without isolation.
@@ -409,6 +413,38 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     tasks.push(task)
   }
   return tasks
+}
+
+/**
+ * Repair the comments one card carries.
+ *
+ * Only a real comment survives: a non-blank text, a real instant and a real
+ * id. The author is optional, because a comment written on a board without a
+ * session has no author to name.
+ *
+ * @param value - the stored value.
+ * @returns the repaired comments, or undefined when the card carries none.
+ */
+function normalizeComments(value: unknown): TaskComment[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const comments: TaskComment[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const source = entry as Record<string, unknown>
+    if (typeof source.id !== 'string' || source.id === '') continue
+    if (typeof source.text !== 'string') continue
+    const text = source.text.trim()
+    if (text === '') continue
+    if (typeof source.createdAt !== 'number' || !Number.isFinite(source.createdAt)) continue
+    const author = source.author
+    comments.push({
+      id: source.id,
+      text: text.slice(0, MAX_COMMENT_LENGTH),
+      createdAt: source.createdAt,
+      ...(typeof author === 'string' && author !== '' ? { author } : {}),
+    })
+  }
+  return comments.length === 0 ? undefined : comments
 }
 
 /**

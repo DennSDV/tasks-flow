@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -311,6 +311,22 @@ export type TasksFlowAction =
    */
   | { kind: 'rework'; taskId: string; instructions: string }
   | { kind: 'confirm-permission'; taskId: string }
+  /**
+   * Confirm the phase a card waits in.
+   *
+   * The person confirms the phase the card is in RIGHT NOW; where the card
+   * goes afterwards is the card's own business — its gates decide that. The
+   * action carries no column, so nobody has to know in advance which column
+   * the card belongs in.
+   */
+  | { kind: 'approve-phase'; taskId: string }
+  /**
+   * Send a card back to work, with the comment that says what has to change.
+   *
+   * The comment is the point of the action: it is kept on the card, so the
+   * next person — and the next run — reads what the operator wrote.
+   */
+  | { kind: 'return-to-work'; taskId: string; comment: string }
   | { kind: 'set-parent'; taskId: string; parentId: string | null }
   /**
    * Link one card to another as a logically related card, or unlink it again.
@@ -880,6 +896,22 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
       return taskId !== undefined && isTaskStatus(action.status)
         ? { requestId: envelope.requestId, action: action as unknown as Extract<TasksFlowAction, { kind: 'move' }> }
         : undefined
+    case 'approve-phase':
+      // The confirmation carries no column: the card's own gates decide where
+      // it goes next.
+      if (!exactKeys(action, ['kind', 'taskId'])) return undefined
+      return taskId !== undefined
+        ? { requestId: envelope.requestId, action: { kind: 'approve-phase', taskId } }
+        : undefined
+    case 'return-to-work': {
+      // A comment without a word says nothing, so it is refused here rather
+      // than stored as an empty note.
+      if (!exactKeys(action, ['kind', 'taskId', 'comment'])) return undefined
+      if (taskId === undefined) return undefined
+      const comment = typeof action.comment === 'string' ? action.comment.trim() : ''
+      if (comment === '' || comment.length > MAX_COMMENT_LENGTH) return undefined
+      return { requestId: envelope.requestId, action: { kind: 'return-to-work', taskId, comment } }
+    }
     case 'reorder': {
       if (!exactKeys(action, ['kind', 'taskId', 'anchorTaskId', 'position'])) return undefined
       if (taskId === undefined) return undefined

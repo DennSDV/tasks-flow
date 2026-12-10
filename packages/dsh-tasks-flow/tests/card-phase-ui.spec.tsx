@@ -1,0 +1,371 @@
+// @vitest-environment jsdom
+/**
+ * The card-phase interface in the operator's own surface: the computed marks
+ * on the card, the confirm button in the right column of the opened card, the
+ * move that sends the card back to work with a comment, and the outcome of the
+ * merge the board carried out.
+ */
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
+import { TaskCard } from '../src/client/board/TaskCard.tsx'
+import { cardLabels } from '../src/client/board/card-view.ts'
+import { t } from '../src/client/locales.ts'
+import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
+import { createTask, type ExecutionRecord, type TaskRecord } from '../src/core/tasks.ts'
+import type { CardIsolation } from '../src/core/branch-isolation.ts'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+const roots: Root[] = []
+
+afterEach(() => {
+  for (const root of roots.splice(0)) act(() => { root.unmount() })
+  document.body.replaceChildren()
+})
+
+function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
+  return {
+    ...createTask({ title: 'Task A', description: 'desc', prompt: 'do it' }, 0, 't1'),
+    ...overrides,
+  }
+}
+
+/** One settled run of the card. */
+function run(result: 'succeeded' | 'failed' | 'cancelled'): ExecutionRecord {
+  return { id: 'e1', sessionId: 's1', startedAt: 1_000, endedAt: 2_000, result, error: undefined }
+}
+
+/** The isolation of a card whose branch was merged back. */
+function mergedIsolation(): CardIsolation {
+  return {
+    branch: 'card/t1',
+    worktreePath: 'C:/repo/.worktrees/t1',
+    repositoryRoot: 'C:/repo',
+    baseBranch: 'main',
+    baseCommit: 'abc123',
+    merge: { status: 'merged', commit: 'def456' },
+  }
+}
+
+/** A controller that records the phase moves the card sends. */
+function controllerFake(approvePhase = vi.fn(async () => true), returnToWork = vi.fn(async () => true)): BoardController {
+  const snapshot: ControllerSnapshot = {
+    tasks: [],
+    boardOpen: true,
+    archiveView: false,
+    selectedTaskId: undefined,
+    executionOptions: { workspaces: [], presets: [], models: [] },
+    pendingTaskIds: [],
+    host: {
+      revision: 1,
+      scheduler: { timeZone: 'UTC' },
+      power: { platform: 'linux', phase: 'unsupported', enabled: false, holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true },
+      sessionDefaultPermission: 'read-only',
+    },
+  }
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: () => () => {},
+    createTaskConfirmed: vi.fn(async () => ({ id: 'created' } as TaskRecord)),
+    runTask: vi.fn(async () => true),
+    openTask: vi.fn(),
+    closeTask: vi.fn(),
+    openSession: vi.fn(),
+    confirmPermission: vi.fn(async () => true),
+    archiveTask: vi.fn(async () => true),
+    restoreTask: vi.fn(),
+    moveTask: vi.fn(),
+    deleteTask: vi.fn(),
+    rerunTask: vi.fn(async () => {}),
+    setSchedule: vi.fn(() => true),
+    setParent: vi.fn(async () => true),
+    dispatchExtension: vi.fn(async () => true),
+    updateTask: vi.fn(async () => true),
+    approvePhase,
+    returnToWork,
+    isHostBacked: () => false,
+  } as unknown as BoardController
+}
+
+function render(element: JSX.Element): HTMLElement {
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  roots.push(root)
+  act(() => { root.render(element) })
+  return container
+}
+
+/** The confirm button of the phase section. */
+function approveButton(container: HTMLElement): HTMLButtonElement {
+  const button = container.querySelector<HTMLButtonElement>('[data-dsh-part="approve-phase"]')
+  if (button === null) throw new Error('no approve button')
+  return button
+}
+
+/** The comment field of the phase section. */
+function commentField(container: HTMLElement): HTMLTextAreaElement {
+  const field = container.querySelector<HTMLTextAreaElement>('[data-dsh-part="return-comment"]')
+  if (field === null) throw new Error('no comment field')
+  return field
+}
+
+describe('the computed marks of a card', () => {
+  it('user sees a card whose last run failed marked as a failed run', () => {
+    // Given a card in the running column whose last run did not succeed
+    const task = card({ status: 'running', executions: [run('failed')] })
+
+    // When the marks of the card are derived
+    const marks = cardLabels(task).map(label => label.key)
+
+    // Then the card carries the mark of a failed run
+    expect(marks).toContain('card.label.runFailed')
+  })
+
+  it('user sees no failed-run mark on a card whose run succeeded', () => {
+    // Given a card in the running column whose last run succeeded
+    const task = card({ status: 'running', executions: [run('succeeded')] })
+
+    // When the marks of the card are derived
+    const marks = cardLabels(task).map(label => label.key)
+
+    // Then the card carries no failed-run mark
+    expect(marks).not.toContain('card.label.runFailed')
+  })
+
+  it('user sees a card whose review was rejected marked as rejected', () => {
+    // Given a card in the review column whose review was rejected
+    const task = card({
+      status: 'review',
+      isolation: { ...mergedIsolation(), merge: { status: 'pending' }, review: { status: 'rejected', reason: 'no test', round: 2, reviewedAt: 5_000 } },
+    })
+
+    // When the marks of the card are derived
+    const marks = cardLabels(task).map(label => label.key)
+
+    // Then the card carries the mark of a rejected review
+    expect(marks).toContain('card.label.reviewRejected')
+  })
+
+  it('user sees a card whose test failed marked as a failed test', () => {
+    // Given a card in the test column whose test failed
+    const task = card({
+      status: 'test',
+      isolation: { ...mergedIsolation(), verification: { status: 'failed', reason: 'the build broke', failedChecks: ['build'], checkedAt: 5_000 } },
+    })
+
+    // When the marks of the card are derived
+    const marks = cardLabels(task).map(label => label.key)
+
+    // Then the card carries the mark of a failed test
+    expect(marks).toContain('card.label.testFailed')
+  })
+
+  it('user sees the mark painted on the card itself', () => {
+    // Given a card whose last run failed
+    const task = card({ status: 'running', executions: [run('failed')] })
+
+    // When the card is rendered on the board
+    const container = render(
+      <TaskCard
+        task={task}
+        controller={controllerFake()}
+        pending={false}
+        onClick={() => {}}
+      />,
+    )
+
+    // Then the card carries the mark as one of its labels
+    const labels = [...container.querySelectorAll('[data-dsh-part="card-label"]')].map(item => item.textContent)
+    expect(labels).toContain(t('card.label.runFailed'))
+  })
+})
+
+describe('the confirm button of the phase', () => {
+  it('user opening a card that waits for a manual review finds the confirm button active', () => {
+    // Given a card whose review stage is taken by hand
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        needReviewMode: 'manual',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then the confirm button is there and active
+    expect(approveButton(container).disabled).toBe(false)
+  })
+
+  it('user opening a card whose stage the board takes by itself finds no confirm button at all', () => {
+    // Given a card whose review stage is taken by the board
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        needReviewMode: 'auto',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then there is no confirm button: the board is on that stage
+    expect(container.querySelector('[data-dsh-part="approve-phase"]')).toBeNull()
+  })
+
+  it('user opening a card whose failure was already answered finds no confirm button at all', () => {
+    // Given a card whose last run failed and whose failure the operator answered
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'running',
+        executions: [run('failed')],
+        comments: [{ id: 'c1', text: 'the widget still has no test', createdAt: 3_000 }],
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then there is no confirm button: the card waits for the next run now
+    expect(container.querySelector('[data-dsh-part="approve-phase"]')).toBeNull()
+    // And the comment stays readable
+    expect(container.querySelector('[data-dsh-part="card-comments"]')?.textContent).toContain('the widget still has no test')
+  })
+
+  it('user opening a card whose run failed finds the confirm button active', () => {
+    // Given a card whose last run did not succeed
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({ status: 'running', executions: [run('failed')] })} />,
+    )
+
+    // When the user opens the card
+    // Then the confirm button is active: a failed run waits for a person
+    expect(approveButton(container).disabled).toBe(false)
+  })
+
+  it('user opening a card that waits for nobody finds no confirm button at all', () => {
+    // Given a card in the queue
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ status: 'todo' })} />)
+
+    // When the user opens the card
+    // Then there is nothing to confirm
+    expect(container.querySelector('[data-dsh-part="approve-phase"]')).toBeNull()
+  })
+
+  it('user confirming the phase sends the confirmation of that card', async () => {
+    // Given a card that waits for a manual review
+    const approvePhase = vi.fn(async () => true)
+    const container = render(
+      <TaskDetail controller={controllerFake(approvePhase)} task={card({
+        status: 'review',
+        needReview: true,
+        needReviewMode: 'manual',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+      })} />,
+    )
+
+    // When the user presses the confirm button
+    await act(async () => { approveButton(container).click() })
+
+    // Then the card asks to be confirmed
+    expect(approvePhase).toHaveBeenCalledWith('t1')
+  })
+})
+
+describe('the move that sends a card back to work', () => {
+  it('user sending a card back to work writes the comment down', async () => {
+    // Given a card that waits for a manual review
+    const returnToWork = vi.fn(async () => true)
+    const container = render(
+      <TaskDetail controller={controllerFake(vi.fn(async () => true), returnToWork)} task={card({
+        status: 'review',
+        needReview: true,
+        needReviewMode: 'manual',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+      })} />,
+    )
+
+    // When the user writes a comment and sends the card back
+    const field = commentField(container)
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(field, 'the widget still has no test')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-dsh-part="return-to-work"]')?.click()
+    })
+
+    // Then the card goes back to work with exactly that comment
+    expect(returnToWork).toHaveBeenCalledWith('t1', 'the widget still has no test')
+  })
+
+  it('user sending a card back without a comment sends nothing', async () => {
+    // Given a card that waits for a manual review
+    const returnToWork = vi.fn(async () => true)
+    const container = render(
+      <TaskDetail controller={controllerFake(vi.fn(async () => true), returnToWork)} task={card({
+        status: 'review',
+        needReview: true,
+        needReviewMode: 'manual',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+      })} />,
+    )
+
+    // When the user presses the move without writing anything
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-dsh-part="return-to-work"]')?.click()
+    })
+
+    // Then nothing is sent and the panel says why
+    expect(returnToWork).not.toHaveBeenCalled()
+    expect(container.textContent).toContain(t('detail.phase.commentRequired'))
+  })
+
+  it('user opening a card with comments sees them on the card', () => {
+    // Given a card that carries a comment
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        needReviewMode: 'manual',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+        comments: [{ id: 'c1', text: 'the widget still has no test', createdAt: 5_000 }],
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then the comment is on the card
+    expect(container.querySelector('[data-dsh-part="card-comments"]')?.textContent).toContain('the widget still has no test')
+  })
+})
+
+describe('the outcome of the merge', () => {
+  it('user opening a card whose branch was merged sees the status, the commit and the branch', () => {
+    // Given a card whose branch was merged back
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({ status: 'done', isolation: mergedIsolation() })} />,
+    )
+
+    // When the user opens the card
+    // Then the merge outcome is on the panel
+    expect(container.querySelector('[data-dsh-part="merge-status"]')?.textContent).toBe(t('detail.merge.status.merged'))
+    expect(container.querySelector('[data-dsh-part="merge-commit"]')?.textContent).toBe('def456')
+    expect(container.querySelector('[data-dsh-part="merge-branch"]')?.textContent).toBe('card/t1')
+  })
+
+  it('user opening a card whose merge collided sees the conflict on the panel', () => {
+    // Given a card whose merge collided with the base branch
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        isolation: { ...mergedIsolation(), merge: { status: 'conflict', conflicts: ['src/app.ts'] } },
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then the panel says the merge collided
+    expect(container.querySelector('[data-dsh-part="merge-status"]')?.textContent).toBe(t('detail.merge.status.conflict'))
+  })
+})

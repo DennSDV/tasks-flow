@@ -23,6 +23,7 @@ import { applySetParent } from './use-cases/task-parent.ts'
 import { applySetRelated } from './use-cases/task-related.ts'
 import { applyDeleteTag, applyRenameTag } from './use-cases/task-tag.ts'
 import { applyReorderTask, type CardOrderPosition } from './use-cases/task-order.ts'
+import { applyApprovePhase, applyReturnToWork } from './use-cases/task-phase.ts'
 import { applyReportResult, type RunResultTextPatch } from './use-cases/task-result.ts'
 import { applyUpdateTask, type TaskUpdatePatch } from './use-cases/task-update.ts'
 import { DEFAULT_SUBTASK_DEPTH } from './subtask.ts'
@@ -597,6 +598,51 @@ export class BoardController {
     }
     this.tasks = this.tasks.map(task => task.id === id ? withStatus(task, status, this.now()) : task)
     this.persistAndNotify()
+  }
+
+  /**
+   * Confirm the phase a card waits in.
+   *
+   * The person confirms the phase the card is in RIGHT NOW; where the card
+   * goes afterwards is the card's own business — its gates decide that, and
+   * nobody has to know in advance which column the card belongs in.
+   *
+   * The merge that an approved review owes is the Host's work, so the
+   * confirmation goes through the authority whenever there is one.
+   *
+   * @param id - the card that waits for a person.
+   * @returns whether the confirmation was accepted.
+   */
+  async approvePhase(id: string): Promise<boolean> {
+    if (this.deps.transport === undefined) {
+      const result = applyApprovePhase(this.tasks, id, this.now())
+      if (!result.applied) return false
+      this.tasks = [...result.tasks]
+      this.persistAndNotify()
+      return true
+    }
+    return await this.commitRemote({ kind: 'approve-phase', taskId: id }, id)
+  }
+
+  /**
+   * Send a card back to work with a comment.
+   *
+   * The comment is the point of the move: it says what has to change, and it
+   * is kept on the card, so the next run and the next person read it.
+   *
+   * @param id - the card that goes back to work.
+   * @param comment - what the operator wrote.
+   * @returns whether the card was returned.
+   */
+  async returnToWork(id: string, comment: string): Promise<boolean> {
+    if (this.deps.transport === undefined) {
+      const result = applyReturnToWork(this.tasks, id, comment, this.now(), this.uuid())
+      if (!result.applied) return false
+      this.tasks = [...result.tasks]
+      this.persistAndNotify()
+      return true
+    }
+    return await this.commitRemote({ kind: 'return-to-work', taskId: id, comment }, id)
   }
 
   /**

@@ -46,6 +46,7 @@ import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { isTaskPermission, normalizeTargetId, phaseColumnOfTask, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { confirmPhaseOf } from './core/card-phase.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
@@ -344,6 +345,13 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
    * is legal while the execution is still open.
    */
   'report-result': true,
+  /**
+   * Confirm the phase a card waits in, and send a card back to work with a
+   * comment. Both are the operator's own moves: the card's gates decide where
+   * an approved card goes next.
+   */
+  'approve-phase': true,
+  'return-to-work': true,
   'rename-tag': true,
   'delete-tag': true,
   'extension-action': true,
@@ -1010,6 +1018,9 @@ export class TasksFlowHostService {
     // registry exactly like every other extension call.
     if (action.kind === 'extension-action') return await this.apply(requestId, action, initiator)
     await this.verifyActionAttachments(action)
+    // The confirmation of a phase carries the merge that an approved review
+    // owes, so it goes through the same path as the action it is.
+    if (action.kind === 'approve-phase') return await this.applyPhaseApproval(requestId, action, initiator)
     return projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator, true))
   }
 
@@ -1031,6 +1042,7 @@ export class TasksFlowHostService {
   }
 
   apply(requestId: string, action: Extract<TasksFlowAction, { kind: 'extension-action' }>, initiator?: string, trigger?: TasksFlowLaunchTrigger): Promise<TasksFlowSnapshot>
+  apply(requestId: string, action: Extract<TasksFlowAction, { kind: 'approve-phase' }>, initiator?: string, trigger?: TasksFlowLaunchTrigger): Promise<TasksFlowSnapshot>
   apply(requestId: string, action: Exclude<TasksFlowAction, { kind: 'extension-action' }>, initiator?: string, trigger?: TasksFlowLaunchTrigger): TasksFlowSnapshot
   apply(requestId: string, action: TasksFlowAction, initiator?: string, trigger?: TasksFlowLaunchTrigger): TasksFlowSnapshot | Promise<TasksFlowSnapshot>
   apply(requestId: string, action: TasksFlowAction, initiator?: string, trigger?: TasksFlowLaunchTrigger): TasksFlowSnapshot | Promise<TasksFlowSnapshot> {
@@ -1050,10 +1062,49 @@ export class TasksFlowHostService {
     if (action.kind === 'extension-action') {
       return this.handleExtensionAction(action)
     }
+    // The confirmation of a phase is the one board action that has work to do
+    // before it commits: an approved review owes the merge that carries the
+    // work into the base branch, and the card may not claim the approval
+    // before the repository has carried it out.
+    if (action.kind === 'approve-phase') {
+      return this.applyPhaseApproval(requestId, action, initiator)
+    }
     // The answer to a write is a read like any other — it crosses the same wire
     // (the HTTP action route and the remote bridge's board.apply) — so it leaves
     // through the same projection as snapshot().
     return projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator, false, trigger))
+  }
+
+  /**
+   * Confirm the phase a card waits in, on the operator's word.
+   *
+   * The person confirms the phase the card is in RIGHT NOW. Where the card
+   * goes afterwards is the card's own business: its gates decide whether it
+   * waits for a test or is done, so nobody has to know in advance which
+   * column the card belongs in.
+   *
+   * The merge that follows an approved review is the Host's own work and
+   * happens BEFORE the card says "approved". The merge a manual review owes
+   * is the merge an automatic review performs, so both paths share it.
+   *
+   * @param requestId - the id of the request.
+   * @param action - the confirmation.
+   * @param initiator - who confirmed.
+   * @returns the snapshot after the confirmation.
+   */
+  private async applyPhaseApproval(
+    requestId: string,
+    action: Extract<TasksFlowAction, { kind: 'approve-phase' }>,
+    initiator?: string,
+  ): Promise<TasksFlowSnapshot> {
+    const card = this.ledger.getTask(action.taskId)
+    if (card === undefined) throw new Error('task not found')
+    const phase = confirmPhaseOf(card)
+    if (phase === undefined) throw new Error('this card is not waiting for a person')
+    if (phase === 'review') this.mergeApprovedByOperator(action.taskId)
+    const snapshot = projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator))
+    await this.afterOperatorApproval(action.taskId)
+    return snapshot
   }
 
   /**
@@ -1765,6 +1816,53 @@ export class TasksFlowHostService {
     // The merge the review approved is what the project test judges: the test
     // starts once the work is in the base branch.
     await this.maybeStartVerification(taskId)
+  }
+
+  /**
+   * Merge the branch of a card whose review the OPERATOR approved.
+   *
+   * The merge is the board's own work in both cases: the branch was held back
+   * exactly as long as the review needed it to be, and the operator's word
+   * releases it just as an automatic verdict does.
+   *
+   * The merge happens BEFORE the card is told that it was approved, so the
+   * card never claims an approval the repository has not carried out.
+   *
+   * @param taskId - the card whose work the operator approved.
+   */
+  private mergeApprovedByOperator(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    const isolation = task?.isolation
+    if (task === undefined || isolation === undefined) return
+    // A merge that already went through is not carried out twice.
+    if (isolation.merge.status === 'merged' || isolation.merge.status === 'no-changes') return
+    const before = this.statusMap()
+    const merged = settleCardIsolation(this.git, isolation, { cardId: taskId, title: task.title, merge: true })
+    this.ledger.setIsolation(taskId, merged)
+    if (merged.merge.status === 'merged' || merged.merge.status === 'no-changes') {
+      safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the operator and merged back into ' + isolation.baseBranch)
+    } else {
+      safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was approved by the operator, but the merge back did not go through: '
+        + (merged.merge.message ?? 'the merge did not conclude') + '; the branch is kept for a manual merge')
+    }
+    this.emitStatusChanges(before)
+  }
+
+  /**
+   * Finish what an approved phase leaves behind.
+   *
+   * A card that is done has its work in the base branch, so its own branch
+   * goes. A card that now waits for a test owes that test to the board when
+   * the board takes this stage — the same tester that judges an automatic
+   * review's merge judges this one.
+   *
+   * @param taskId - the card the operator confirmed.
+   */
+  private async afterOperatorApproval(taskId: string): Promise<void> {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    this.closeIsolationOfDoneCard(taskId)
+    if (task.status === 'test') await this.maybeStartVerification(taskId)
   }
 
   /**

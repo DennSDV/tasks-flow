@@ -11,7 +11,142 @@
  * answer and no two of them can disagree.
  */
 import type { BranchMergeStatus } from './branch-isolation.ts'
-import type { TaskRecord, TaskStatus } from './tasks.ts'
+import type { GateMode, TaskRecord, TaskStatus } from './tasks.ts'
+
+/**
+ * The gate mode a card falls back to when it says nothing about a stage.
+ *
+ * A card that does not name a mode takes its stages by hand: the operator
+ * confirms them. The default belongs to the phase rules, because it is the
+ * answer to "who takes this stage" — the same question the column answers
+ * with "where does the card wait".
+ */
+export const DEFAULT_GATE_MODE: GateMode = 'manual'
+
+/**
+ * The phase a card waits for a PERSON in.
+ *
+ * - `review` — the card waits for the review of its work.
+ * - `test` — the card waits for the test of the project it was merged into.
+ * - `failed-run` — the card's last run did not come through and the card
+ *   stays where it was, waiting for the operator to decide what happens next.
+ *
+ * A card that waits for none of these is the board's own business: an
+ * automatic stage moves the card on by itself, and nobody is waited for.
+ */
+export type HumanPhase = 'review' | 'test' | 'failed-run'
+
+/**
+ * Whether the operator takes a stage of this card by hand.
+ *
+ * The card's own gates say so: a stage that is owed (`needReview` /
+ * `needTest`) and whose mode is `manual` is the operator's. A stage that is
+ * not owed at all is nobody's: the board never waits for it.
+ *
+ * @param task - the card whose gates are read.
+ * @param stage - the stage that is asked about.
+ * @returns whether a person takes the stage.
+ */
+export function stageIsManual(task: TaskRecord, stage: 'review' | 'test'): boolean {
+  if (stage === 'review') {
+    return task.needReview === true && (task.needReviewMode ?? DEFAULT_GATE_MODE) === 'manual'
+  }
+  return task.needTest === true && (task.needTestMode ?? DEFAULT_GATE_MODE) === 'manual'
+}
+
+/**
+ * Whether the card's last run ended without succeeding.
+ *
+ * A run that is still open is not a finished run at all, so an open run never
+ * counts here: the card is busy, not waiting.
+ *
+ * @param task - the card whose last run is read.
+ * @returns whether the last run ended without succeeding.
+ */
+export function lastRunUnfinished(task: TaskRecord): boolean {
+  const latest = task.executions.at(-1)
+  if (latest === undefined || latest.endedAt === undefined) return false
+  return latest.result !== 'succeeded'
+}
+
+/**
+ * Whether the operator has already answered the last failure.
+ *
+ * A comment written after the run that failed IS the answer: the operator
+ * said what has to change and sent the card back to work. The card then waits
+ * for the next run, not for a person, so it must not keep asking for a
+ * confirmation nobody owes it any more.
+ *
+ * @param task - the card whose last run and comments are read.
+ * @returns whether the last failure has been answered.
+ */
+function failureAnswered(task: TaskRecord): boolean {
+  const endedAt = task.executions.at(-1)?.endedAt
+  if (endedAt === undefined) return true
+  return (task.comments ?? []).some(entry => entry.createdAt >= endedAt)
+}
+
+/**
+ * The phase the card waits for a person in, if it waits for one at all.
+ *
+ * The answer is read from the card's own column and from the verdicts the
+ * board wrote down:
+ *
+ * - A card in the review column waits for a person, unless an automatic
+ *   reviewer is still looking at the work — that is the board's own business.
+ * - A card in the test column waits for a person, unless the tester is still
+ *   running the gates of the project.
+ * - A card in the running column whose last run did not come through waits for
+ *   a person: a failed run moves no column, so the card stays where the
+ *   runner left it and nobody decided what happens next. A failure the
+ *   operator has already answered with a comment is not waiting any more: the
+ *   card waits for the next run.
+ *
+ * A card that waits for nobody is the board's own business from end to end:
+ * the automatic stages move it on, and the confirm button has nothing to
+ * confirm.
+ *
+ * @param task - the card whose phase is derived.
+ * @returns the phase the card waits for a person in, or undefined when it
+ * waits for nobody.
+ */
+export function humanPhaseOf(task: TaskRecord): HumanPhase | undefined {
+  if (task.status === 'review') {
+    // An automatic reviewer that is still looking at the work is not waiting
+    // for anybody: the board is on it.
+    if (task.isolation?.review?.status === 'pending') return undefined
+    return 'review'
+  }
+  if (task.status === 'test') {
+    // The same holds for a tester that is still running the project's gates.
+    if (task.isolation?.verification?.status === 'pending') return undefined
+    return 'test'
+  }
+  if (task.status === 'running' && lastRunUnfinished(task) && !failureAnswered(task)) return 'failed-run'
+  return undefined
+}
+
+/**
+ * The phase a person CONFIRMS on this card.
+ *
+ * The confirm button answers one question: "is this card waiting for me?".
+ * It answers yes for a stage the operator takes by hand — the review or the
+ * test the card's own gates left to a person — and for a run that failed,
+ * because a failed run moves no card and leaves the decision to a person.
+ *
+ * It answers no for a stage the board takes by itself: an automatic reviewer
+ * or an automatic tester is on the card, and a button that confirmed their
+ * work would only invite a person to sign for a verdict that is not theirs.
+ *
+ * @param task - the card whose phase is derived.
+ * @returns the phase to confirm, or undefined when the card waits for nobody.
+ */
+export function confirmPhaseOf(task: TaskRecord): HumanPhase | undefined {
+  const phase = humanPhaseOf(task)
+  if (phase === undefined) return undefined
+  if (phase === 'failed-run') return phase
+  return stageIsManual(task, phase) ? phase : undefined
+}
 
 /**
  * The column a card waits in, given the card's gates and the state of its

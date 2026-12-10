@@ -10,6 +10,7 @@
  */
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
+import { lastRunUnfinished } from '../../core/card-phase.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
 /** A title split into its bracketed type prefix and the remaining text. */
@@ -122,6 +123,12 @@ export interface CardLabel {
  */
 export function cardLabels(task: TaskRecord): CardLabel[] {
   const labels: CardLabel[] = []
+  // A run that did not come through leaves the card in the running column:
+  // the work is not finished, it is being fixed, and a person decides what
+  // happens next. The card says so instead of waiting to be asked.
+  if (task.status === 'running' && lastRunUnfinished(task)) {
+    labels.push({ key: 'card.label.runFailed', hint: 'card.label.runFailedHint' })
+  }
   if (task.status === 'review' && task.isolation?.merge.status === 'conflict') {
     labels.push({ key: 'card.label.mergeConflict', hint: 'card.label.mergeConflictHint' })
   }
@@ -133,7 +140,7 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   if (review !== undefined) {
     if (review.status === 'pending') {
       labels.push({ key: 'card.label.reviewRunning', hint: 'card.label.reviewRunningHint' })
-    } else if (review.status === 'rejected') {
+    } else if (review.status === 'rejected' && task.status === 'review') {
       labels.push({ key: 'card.label.reviewRejected', hint: 'card.label.reviewRejectedHint' })
     } else if (review.status === 'silent') {
       labels.push({ key: 'card.label.reviewSilent', hint: 'card.label.reviewSilentHint' })
@@ -148,7 +155,7 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   if (verification !== undefined) {
     if (verification.status === 'pending') {
       labels.push({ key: 'card.label.testRunning', hint: 'card.label.testRunningHint' })
-    } else if (verification.status === 'failed') {
+    } else if (verification.status === 'failed' && task.status === 'test') {
       labels.push({ key: 'card.label.testFailed', hint: 'card.label.testFailedHint' })
     } else if (verification.status === 'silent') {
       labels.push({ key: 'card.label.testSilent', hint: 'card.label.testSilentHint' })

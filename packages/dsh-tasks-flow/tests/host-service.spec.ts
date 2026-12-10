@@ -1406,3 +1406,64 @@ describe('workspace inheritance on creation', () => {
     service.dispose()
   })
 })
+
+describe('the operator confirms the phase of a card', () => {
+  /** A service whose gateway refuses every call: confirming a phase opens no session. */
+  function serviceFor(ledger: HostTaskLedger): TasksFlowHostService {
+    const { gateway } = makeGateway(() => { throw new Error('the confirmation must not call the gateway') })
+    return new TasksFlowHostService(gateway, {
+      ledger,
+      power: new PowerInhibitor({ platform: 'linux' }),
+      now: () => NOW,
+      workspaceRegistry: { list: () => [] } as unknown as TasksFlowWorkspaceRegistry,
+    })
+  }
+
+  it('operator confirming a manual review finds the card moved on by its own gates', async () => {
+    // Given a card that owes a manual review and a manual test
+    const ledger = new HostTaskLedger(root(), () => NOW)
+    const service = serviceFor(ledger)
+    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
+    ledger.applyRequest('gates', { kind: 'update', taskId: 'card', patch: { needReview: true, needReviewMode: 'manual', needTest: true, needTestMode: 'manual' } })
+    ledger.applyRequest('move', { kind: 'move', taskId: 'card', status: 'review' })
+
+    // When the operator confirms the phase
+    await service.apply('approve-1', { kind: 'approve-phase', taskId: 'card' })
+
+    // Then the card waits for the test it owes, and the operator picked no column
+    expect(ledger.getTask('card')?.status).toBe('test')
+    service.dispose()
+  })
+
+  it('operator confirming a card that waits for nobody is refused by name', async () => {
+    // Given a card in the queue
+    const ledger = new HostTaskLedger(root(), () => NOW)
+    const service = serviceFor(ledger)
+    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
+
+    // When the operator tries to confirm a phase the card does not wait in
+    const attempt = service.apply('approve-1', { kind: 'approve-phase', taskId: 'card' })
+
+    // Then the Host refuses by name
+    await expect(attempt).rejects.toThrow('this card is not waiting for a person')
+    service.dispose()
+  })
+
+  it('operator sending a card back finds the comment on the card', async () => {
+    // Given a card that owes a manual review
+    const ledger = new HostTaskLedger(root(), () => NOW)
+    const service = serviceFor(ledger)
+    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
+    ledger.applyRequest('gates', { kind: 'update', taskId: 'card', patch: { needReview: true, needReviewMode: 'manual' } })
+    ledger.applyRequest('move', { kind: 'move', taskId: 'card', status: 'review' })
+
+    // When the operator sends the card back with a comment
+    await service.apply('return-1', { kind: 'return-to-work', taskId: 'card', comment: 'the widget still has no test' })
+
+    // Then the card is back in the queue and the comment is on it
+    const card = ledger.getTask('card')
+    expect(card?.status).toBe('todo')
+    expect(card?.comments?.map(entry => entry.text)).toEqual(['the widget still has no test'])
+    service.dispose()
+  })
+})
