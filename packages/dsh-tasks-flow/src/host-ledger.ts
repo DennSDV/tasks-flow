@@ -25,6 +25,7 @@ import { applyArchiveTask, applyRestoreTask } from './core/use-cases/task-archiv
 import { applyCreateTask } from './core/use-cases/task-create.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { applyDeleteTask } from './core/use-cases/task-delete.ts'
+import { applyEscalateQuestion } from './core/use-cases/task-escalation.ts'
 import { applyReportResult } from './core/use-cases/task-result.ts'
 import { mergeTaskRecords } from './core/task-merge.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './core/text-limits.ts'
@@ -1610,6 +1611,22 @@ export class HostTaskLedger {
         // earned the success, and the card follows the rules of a successful
         // run from there.
         this.document.tasks = this.repairSatisfiedReports()
+        break
+      }
+      case 'escalate-question': {
+        // The escalation IS the card creation: one write creates the card and
+        // marks the question it came from, so the board never shows a question
+        // that points at a card which does not exist. The rules of the
+        // escalation (the title, the description, the place of the new card,
+        // the archived card) live in the use-case module.
+        const result = applyEscalateQuestion(this.document.tasks, action, now, {
+          id: crypto.randomUUID(),
+          maxSubtaskDepth: this.maxSubtaskDepth,
+          hostTimeZone: timeZone(),
+          cardDefaults: this.cardDefaults(),
+        })
+        if (!result.applied) throw new Error(result.error ?? 'escalation refused')
+        this.document.tasks = [...result.tasks]
         break
       }
       case 'delete': {

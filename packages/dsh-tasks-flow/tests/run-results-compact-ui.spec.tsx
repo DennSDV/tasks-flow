@@ -59,10 +59,11 @@ function question(overrides: Partial<CardOpenQuestion> = {}): CardOpenQuestion {
 }
 
 /** A controller that serves a fixed snapshot and records what it is asked to do. */
-function controllerFake(): { controller: BoardController; resolved: string[][] } {
+function controllerFake(tasks: TaskRecord[] = []): { controller: BoardController; resolved: string[][]; escalated: string[][] } {
   const resolved: string[][] = []
+  const escalated: string[][] = []
   const snapshot: ControllerSnapshot = {
-    tasks: [],
+    tasks,
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
@@ -87,9 +88,13 @@ function controllerFake(): { controller: BoardController; resolved: string[][] }
       resolved.push([taskId, questionId])
       return true
     }),
+    escalateOpenQuestion: vi.fn(async (taskId: string, questionId: string, type: string) => {
+      escalated.push([taskId, questionId, type])
+      return true
+    }),
     isHostBacked: () => false,
   } as unknown as BoardController
-  return { controller, resolved }
+  return { controller, resolved, escalated }
 }
 
 function render(element: JSX.Element): HTMLElement {
@@ -216,7 +221,7 @@ describe('the open questions of the card', () => {
     expect(questionBlock(container)).toBeNull()
   })
 
-  it('operator escalating a question gets a prepared action that names the source card', async () => {
+  it('operator escalating a question opens the window that asks for the kind of the new card', async () => {
     // Given a card with one open question
     const { controller } = controllerFake()
     const container = render(<TaskDetail controller={controller} task={card({ openQuestions: [question()] })} />)
@@ -226,9 +231,36 @@ describe('the open questions of the card', () => {
     if (escalate === null) throw new Error('the question has no escalate button')
     await act(async () => { escalate.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
-    // Then the prepared escalation names the question and the card it comes from
-    const note = container.querySelector<HTMLElement>('[data-run-escalation="question-1"]')
-    expect(note?.getAttribute('data-run-escalation-source')).toBe('t1')
+    // Then the window offers the three kinds a question may become
+    const kinds = [...document.body.querySelectorAll<HTMLElement>('[data-run-escalate-kind]')]
+    expect(kinds.map(kind => kind.getAttribute('data-run-escalate-kind'))).toEqual(['task', 'bug', 'feature'])
+    // And the task kind is marked as the one with no place: this card hangs
+    // under no feature
+    expect(kinds[0]?.getAttribute('data-available')).toBe('false')
+  })
+
+  it('operator choosing the kind of the new card asks the board to escalate the question into it', async () => {
+    // Given a card with one open question
+    const { controller, escalated } = controllerFake()
+    const container = render(<TaskDetail controller={controller} task={card({ openQuestions: [question()] })} />)
+
+    // When the operator asks to escalate the question
+    const escalate = container.querySelector<HTMLButtonElement>('[data-run-question-escalate="question-1"]')
+    if (escalate === null) throw new Error('the question has no escalate button')
+    await act(async () => { escalate.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // And picks the kind of the card the question becomes
+    const kind = document.body.querySelector<HTMLButtonElement>('[data-run-escalate-kind="bug"]')
+    if (kind === null) throw new Error('the window offers no defect kind')
+    await act(async () => { kind.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // And confirms it
+    const submit = document.body.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (submit === null) throw new Error('the window has no submit button')
+    await act(async () => { submit.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the board is asked to escalate that question of that card into that kind
+    expect(escalated).toEqual([['t1', 'question-1', 'bug']])
   })
 
   it('operator reading an archived card finds no control that would change it', () => {

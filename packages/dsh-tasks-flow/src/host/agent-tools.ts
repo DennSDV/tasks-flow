@@ -880,6 +880,8 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       'A record needs a result or a summary; the other fields are optional. The tool reports the id of every result it records, and that id is what update and delete address.',
       'A card id this board does not know is refused by name. Report a foreign card through the board that owns it, never as a copy here.',
       'The result field is NOT frozen: a result may be written while the run is still open, which is exactly when you should write it. An archived card refuses every report action, because a card is immutable once it is archived.',
+      'The open questions of a card live on the card, not inside a result: deleting or clearing results never touches them.',
+      'When you compress several results into one summary, the summary must keep the execution binding of one of the results it replaces (executionId), or carry no binding at all and be written now. A summary bound to another run leaves that run without its report, and the run then fails with the code report-missing.',
       'Nothing is recorded automatically: a run that never calls this tool leaves no result on the card.',
     ].join(' '),
     parameters: {

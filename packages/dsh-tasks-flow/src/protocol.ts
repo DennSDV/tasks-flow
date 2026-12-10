@@ -358,6 +358,18 @@ export type TasksFlowAction =
    * by it.
    */
   | { kind: 'report-result'; taskId: string; operation: 'resolve-question'; questionId: string }
+  /**
+   * Turn one open question of a card into a card of its own.
+   *
+   * The action is the escalation itself: the card is created and the question
+   * is marked as escalated in ONE write, so the board never shows a question
+   * that points at a card which does not exist. The rules of the escalation
+   * (the title of the new card, the description that names the source card
+   * and the run, the place the new card may live) live in
+   * `core/use-cases/task-escalation.ts`.
+   */
+  | { kind: 'escalate-question'; taskId: string; questionId: string; type: 'task' | 'bug' | 'feature' }
+
   /** Ledger-wide label management; see core/use-cases/task-tag.ts. */
   | { kind: 'rename-tag'; from: string; to: string }
   | { kind: 'delete-tag'; name: string }
@@ -1029,6 +1041,16 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
     case 'report-result': {
       const report = reportResultAction(action, taskId)
       return report === undefined ? undefined : { requestId: envelope.requestId, action: report }
+    }
+    case 'escalate-question': {
+      if (!exactKeys(action, ['kind', 'taskId', 'questionId', 'type'])) return undefined
+      if (taskId === undefined) return undefined
+      if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
+      // The kind of the new card is a closed set: the escalation offers a
+      // task, a defect and a feature, and a kind this build does not know is
+      // refused rather than stored.
+      if (action.type !== 'task' && action.type !== 'bug' && action.type !== 'feature') return undefined
+      return { requestId: envelope.requestId, action: { kind: 'escalate-question', taskId, questionId: action.questionId, type: action.type } }
     }
     case 'rework': {
       if (!exactKeys(action, ['kind', 'taskId', 'instructions'])) return undefined

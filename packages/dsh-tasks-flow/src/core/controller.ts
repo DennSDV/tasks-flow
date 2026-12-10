@@ -17,6 +17,7 @@ import type { TaskAttachment, TaskAttachmentKind } from './attachment.ts'
 import { applyArchiveTask, applyRestoreTask } from './use-cases/task-archive.ts'
 import { applyCreateTask } from './use-cases/task-create.ts'
 import { applyDeleteTask } from './use-cases/task-delete.ts'
+import { applyEscalateQuestion, type EscalationCardType } from './use-cases/task-escalation.ts'
 import { applyScheduleNextRun as applyScheduleRollForward, applySetSchedule, type SetSchedulePatch } from './use-cases/task-schedule.ts'
 import { resolveHostTimeZone } from './schedule.ts'
 import { applySetParent } from './use-cases/task-parent.ts'
@@ -551,6 +552,35 @@ export class BoardController {
       return await this.commitRemote({ kind: 'report-result', taskId, operation: 'resolve-question', questionId }, taskId)
     }
     const outcome = applyReportResult(this.tasks, { kind: 'report-result', taskId, operation: 'resolve-question', questionId }, this.now())
+    if (!outcome.applied) {
+      this.transportError = outcome.error
+      this.notify()
+      return false
+    }
+    this.tasks = [...outcome.tasks]
+    this.persistAndNotify()
+    return true
+  }
+
+  /**
+   * Escalate one open question of a card into a card of its own.
+   *
+   * The escalation IS the card creation: it travels to the Host as one write
+   * that creates the card and marks the question it came from, so the Host
+   * keeps owning every rule of it (the create rules of the board, the
+   * archived card) and the browser learns the real card only from the
+   * confirmed snapshot.
+   * @param taskId - the card that holds the question.
+   * @param questionId - the question to escalate.
+   * @param type - the kind of the card the question becomes.
+   * @returns true when the authority accepted the escalation.
+   */
+  async escalateOpenQuestion(taskId: string, questionId: string, type: EscalationCardType): Promise<boolean> {
+    const action = { kind: 'escalate-question', taskId, questionId, type } as const
+    if (this.deps.transport !== undefined) {
+      return await this.commitRemote(action, taskId)
+    }
+    const outcome = applyEscalateQuestion(this.tasks, action, this.now(), { id: crypto.randomUUID() })
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()

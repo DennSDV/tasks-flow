@@ -29,7 +29,7 @@
  */
 import { useId, useMemo, useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
-import { escalationOf, latestRunResult, openQuestionsOf, type QuestionEscalation } from '../../core/card-results.ts'
+import { escalatedQuestionsOf, latestRunResult, openQuestionsOf } from '../../core/card-results.ts'
 import type { CardOpenQuestion, RunResultRecord, TaskRecord } from '../../core/tasks.ts'
 import { runResultOutcome } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
@@ -38,6 +38,7 @@ import { ClampedMarkdown } from './ClampedMarkdown.tsx'
 import { usePresence } from './overlay.tsx'
 import { PromptWindow } from './PromptWindow.tsx'
 import { RunResultEditorModal } from './RunResultEditorModal.tsx'
+import { RunResultEscalateModal } from './RunResultEscalateModal.tsx'
 import { RunResultFilesWindow } from './RunResultFilesWindow.tsx'
 import { formatHostTimestamp } from './TaskCard.tsx'
 
@@ -119,6 +120,8 @@ function RunResultQuestion({
   editable,
   onResolve,
   onEscalate,
+  escalatedCard,
+  onOpenEscalatedCard,
 }: {
   question: CardOpenQuestion
   /** Whether the card still accepts a write (an archived card does not). */
@@ -127,13 +130,31 @@ function RunResultQuestion({
   onResolve: (question: CardOpenQuestion) => void
   /** Ask for the question to become a card of its own. */
   onEscalate: (question: CardOpenQuestion) => void
+  /** The card the question became, when it was escalated. */
+  escalatedCard?: TaskRecord
+  /** Open the card the question became. */
+  onOpenEscalatedCard?: (cardId: string) => void
 }) {
   return (
     <li className={css.runResultQuestion} data-run-question={question.id} data-state={question.status}>
       <span className={css.runResultQuestionMark} aria-hidden="true">!</span>
       <span className={css.runResultQuestionText}>{question.text}</span>
-      <span className={css.runResultQuestionState}>{t('detail.runResults.question.mark')}</span>
-      {editable && (
+      <span className={css.runResultQuestionState}>
+        {question.status === 'escalated'
+          ? t('detail.runResults.question.escalated')
+          : t('detail.runResults.question.mark')}
+      </span>
+      {question.status === 'escalated' && escalatedCard !== undefined && (
+        <button
+          type="button"
+          className={css.linkButton}
+          data-run-escalated-card={escalatedCard.id}
+          onClick={() => { onOpenEscalatedCard?.(escalatedCard.id) }}
+        >
+          {t('detail.runResults.question.escalated.card')}: {escalatedCard.title}
+        </button>
+      )}
+      {editable && question.status === 'open' && (
         <span className={css.runResultQuestionActions}>
           <button
             type="button"
@@ -317,11 +338,12 @@ export function RunResultsSection({
   controller: BoardController
 }) {
   const [order, setOrder] = useState<RunResultOrder>('newest')
-  // The question the operator asked to escalate: the escalation itself is a
-  // card creation, which the escalation step owns; this surface prepares the
-  // action and says what it will do, keeping the link to the card the
-  // question belongs to.
-  const [escalation, setEscalation] = useState<QuestionEscalation | undefined>(undefined)
+  // The question the operator asked to escalate: the escalation window asks
+  // what kind of card the question becomes, and the write that follows is the
+  // escalation itself (the card is created and the question is marked in one
+  // step), so there is no second confirmation to ask for.
+  const [escalation, setEscalation] = useState<CardOpenQuestion | undefined>(undefined)
+  const escalationPresence = usePresence(escalation !== undefined)
   const records = task.runResults
   // Newest first by default: the run that just happened is the one a reader
   // came for. The toggle is a view choice, so it lives in the browser alone.
@@ -341,6 +363,11 @@ export function RunResultsSection({
   const latest = useMemo(() => latestRunResult(task), [task])
   const outcome = latest === undefined ? '' : (runResultOutcome(latest) ?? '')
   const questions = useMemo(() => openQuestionsOf(task), [task])
+  // The questions that already became a card of their own: they are not open
+  // any more, but the reader of the card has to see what was escalated and
+  // which card took the work over.
+  const escalated = useMemo(() => escalatedQuestionsOf(task), [task])
+  const cards = controller.getSnapshot().tasks
   // An archived card is immutable as a whole, so it offers no edit control.
   const editable = task.archivedAt === undefined
   const expected = task.expectedResult?.trim() ?? ''
@@ -371,7 +398,7 @@ export function RunResultsSection({
       {/* The questions the card's runs left for a person. They live outside the
           history: a question that waits for a decision must be seen even when
           the history is not opened. */}
-      {questions.length > 0 && (
+      {(questions.length > 0 || escalated.length > 0) && (
         <div className={css.runResultQuestions} data-run-questions="" data-count={String(questions.length)}>
           <h5 className={css.runResultBlockTitle}>
             {t('detail.runResults.questions.count', { count: String(questions.length) })}
@@ -383,20 +410,34 @@ export function RunResultsSection({
                 question={question}
                 editable={editable}
                 onResolve={resolve}
-                onEscalate={picked => { setEscalation(escalationOf(task, picked)) }}
+                onEscalate={picked => { setEscalation(picked) }}
+              />
+            ))}
+            {escalated.map(question => (
+              <RunResultQuestion
+                key={question.id}
+                question={question}
+                editable={editable}
+                onResolve={resolve}
+                onEscalate={picked => { setEscalation(picked) }}
+                {...(question.escalatedCardId === undefined
+                  ? {}
+                  : { escalatedCard: cards.find(card => card.id === question.escalatedCardId) })}
+                onOpenEscalatedCard={cardId => { controller.openTask(cardId) }}
               />
             ))}
           </ul>
-          {escalation !== undefined && (
-            <p
-              className={css.runResultQuestionNote}
-              data-run-escalation={escalation.questionId}
-              data-run-escalation-source={escalation.sourceTaskId}
-            >
-              {t('detail.runResults.question.escalate.pending')}
-            </p>
-          )}
         </div>
+      )}
+
+      {escalation !== undefined && escalationPresence.mounted && (
+        <RunResultEscalateModal
+          controller={controller}
+          task={task}
+          question={escalation}
+          phase={escalationPresence.phase}
+          onClose={() => { setEscalation(undefined) }}
+        />
       )}
 
       {/* What the card promised: it belongs beside the outcome and the

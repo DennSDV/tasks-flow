@@ -386,6 +386,13 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
    */
   'report-result': true,
   /**
+   * Turn one open question of a card into a card of its own.
+   *
+   * The action creates the card and marks the question in ONE write, so the
+   * board never shows a question that points at a card which does not exist.
+   */
+  'escalate-question': true,
+  /**
    * Confirm the phase a card waits in, and send a card back to work with a
    * comment. Both are the operator's own moves: the card's gates decide where
    * an approved card goes next.

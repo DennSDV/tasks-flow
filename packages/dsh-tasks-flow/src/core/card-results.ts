@@ -45,6 +45,20 @@ export function openQuestionCount(task: QuestionCarrier): number {
 }
 
 /**
+ * The questions of a card that already became a card of their own.
+ *
+ * An escalated question is not open any more: it waits for nobody, and the
+ * card it became is the thing that is worked on now. The question is still
+ * read: the reader of the card has to see WHAT the card decided to escalate
+ * and WHICH card took the work over.
+ * @param task - the card to read.
+ * @returns the escalated questions, oldest first.
+ */
+export function escalatedQuestionsOf(task: QuestionCarrier): CardOpenQuestion[] {
+  return (task.openQuestions ?? []).filter(question => question.status === 'escalated')
+}
+
+/**
  * The outcome of the card's last run.
  *
  * The last run is the newest record of the history. A record that says nothing
@@ -77,6 +91,10 @@ export interface QuestionEscalation {
   text: string
   /** The feature the source card belongs under, when it has one. */
   featureId?: string
+  /** The record that raised the question. */
+  raisedByResultId?: string
+  /** The run that raised the question, when the record still names it. */
+  executionId?: string
 }
 
 /**
@@ -86,13 +104,18 @@ export interface QuestionEscalation {
  * @returns the prepared escalation, naming the source card.
  */
 export function escalationOf(
-  task: Pick<TaskRecord, 'id' | 'parentId'>,
+  task: Pick<TaskRecord, 'id' | 'parentId' | 'runResults'>,
   question: CardOpenQuestion,
 ): QuestionEscalation {
+  const record = question.raisedByResultId === undefined
+    ? undefined
+    : (task.runResults ?? []).find(entry => entry.id === question.raisedByResultId)
   return {
     sourceTaskId: task.id,
     questionId: question.id,
     text: question.text,
     ...(task.parentId === undefined ? {} : { featureId: task.parentId }),
+    ...(question.raisedByResultId === undefined ? {} : { raisedByResultId: question.raisedByResultId }),
+    ...(record?.executionId === undefined ? {} : { executionId: record.executionId }),
   }
 }
