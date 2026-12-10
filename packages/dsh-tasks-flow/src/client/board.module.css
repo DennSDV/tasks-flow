@@ -417,6 +417,16 @@
   background: color-mix(in srgb, var(--dsw-alias-state-error-secondary) 16%, transparent);
 }
 
+/* A research card wears the same card as every other card: its kind shows in
+   the badge, tinted with the brand's own colour so that a question to the
+   project is found at a glance among the work cards. The tint is mixed down
+   and the label keeps the primary label colour, because a filled brand
+   surface would print the label in the very colour it sits on. */
+.cardTypeBadge[data-type='research'] {
+  color: var(--dsw-alias-label-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
+}
+
 /* The type picker of the new-card dialog: one choice per card kind, with the
    chosen one carrying the role colour. */
 .typeChoices {
@@ -3678,6 +3688,64 @@ button.priorityValue:hover:not(:disabled) {
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
   white-space: nowrap;
+}
+
+/* --- project picker ------------------------------------------------------------
+
+   The project partition is a set, so the picker lists every project the Host
+   published as a checkbox with the number of cards it holds. The rows answer
+   "what would I lose by hiding this project?" without leaving the board, and
+   the same list carries the way back: ticking a box is a pending change until
+   it is applied. */
+
+.projectPickerList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.projectPickerRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsh-tb-control-radius);
+}
+
+.projectPickerLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.projectPickerLabel input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--dsw-alias-state-business-primary);
+  cursor: pointer;
+}
+
+.projectPickerName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.projectPickerCount {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .projectDialog {

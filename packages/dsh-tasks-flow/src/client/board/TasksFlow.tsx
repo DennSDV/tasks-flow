@@ -16,17 +16,16 @@ import { STATUS_KEY } from './status-key.ts'
 import { TagManagerModal } from './TagManagerModal.tsx'
 import { ConfigurationModal } from './ConfigurationModal.tsx'
 import { ColumnPickerModal } from './ColumnPickerModal.tsx'
+import { ProjectPickerModal } from './ProjectPickerModal.tsx'
 import type { TasksFlowConfigurationFace } from '../TasksFlowSettingsCard.tsx'
 import { cardTimeline, groupByRecency, readCompactColumns, RECENCY_KEY, writeCompactColumns, type RecencyGroup } from './card-view.ts'
 import { readHiddenColumns, toggleHiddenColumn, visibleColumns, writeHiddenColumns } from './column-visibility.ts'
+import { matchesProjectSelection, readSelectedProjects, resolveSelectedProjects, writeSelectedProjects } from './project-selection.ts'
 import { GROUPED_COLUMNS, reorderableTogether, type DropEdge } from './column-order.ts'
 import { TaskCard } from './TaskCard.tsx'
 import { TaskDetail } from './TaskDetail.tsx'
 import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupView } from './source-group.ts'
 import { splitColumnBands } from './bug-band.ts'
-
-/** Sentinel option value of the project row's "register a new project" entry. */
-export const NEW_PROJECT_VALUE = '__dsh_new_project__'
 
 /**
  * The columns whose cards the hide-tasks switch never folds away.
@@ -226,9 +225,19 @@ export function TasksFlow({ controller, configuration }: {
   // The board's configuration window: a modal over the board that edits the
   // Host's configuration document for this plugin.
   const [showConfiguration, setShowConfiguration] = useState(false)
-  // Project partition (#1536): '' means "all projects". A selected project
-  // narrows the board and becomes the new-task form's default workspace.
-  const [projectId, setProjectId] = useState('')
+  // Project partition (#1536): the board shows the projects the operator
+  // ticked. The choice is a per-browser view state — like the visible columns
+  // next to it — so it survives every reopening of the board.
+  const [selectedProjects, setSelectedProjects] = useState<string[] | undefined>(
+    () => readSelectedProjects(globalThis.localStorage),
+  )
+  // The project picker: a modal over the board that says which projects the
+  // columns show.
+  const [showProjectPicker, setShowProjectPicker] = useState(false)
+  // The picker's own instance: a new one starts with the selection the board
+  // has, so a picker reopened before the previous one finished leaving starts
+  // from the truth and not from the abandoned pending choice.
+  const [projectPickerKey, setProjectPickerKey] = useState(0)
   const [showNewProject, setShowNewProject] = useState(false)
   const [newProjectPath, setNewProjectPath] = useState('')
   const [newProjectError, setNewProjectError] = useState<string | undefined>(undefined)
@@ -247,6 +256,7 @@ export function TasksFlow({ controller, configuration }: {
   const newTaskPresence = usePresence(showNew)
   const tagManagerPresence = usePresence(showTagManager)
   const columnPickerPresence = usePresence(showColumnPicker)
+  const projectPickerPresence = usePresence(showProjectPicker)
   const configurationPresence = usePresence(showConfiguration)
   // Every label in use across the ledger (board and archive alike), so the
   // filter never loses an option just because its task was archived.
@@ -283,8 +293,15 @@ export function TasksFlow({ controller, configuration }: {
   // while the board hides tasks: work in flight is exactly what the operator
   // has to watch, and its own column is where it stands. Every other task keeps
   // the hiding behaviour.
+  const projects = snapshot.executionOptions.workspaces
+  // The projects the board shows: the ones the operator ticked, resolved
+  // against the projects the Host published.
+  const knownProjectIds = projects.map(project => project.workspaceId)
+  const shownProjectIds = resolveSelectedProjects(selectedProjects, knownProjectIds)
+  const shownProjects = new Set(shownProjectIds)
+  const knownProjects = new Set(knownProjectIds)
   const visible = onBoard.filter(task =>
-    (projectId === '' || task.workspaceId === projectId)
+    matchesProjectSelection(task.workspaceId, shownProjects, knownProjects)
     && (!hidingSubtasks || task.parentId === undefined || WORKING_STATUSES.includes(task.status))
     && matchesFilter(task, filter)
     && matchesTagFilter(task, tagFilter),
@@ -293,7 +310,13 @@ export function TasksFlow({ controller, configuration }: {
   // column header paints, so the picker never disagrees with the board.
   const columnCounts: Record<TaskStatus, number> = { backlog: 0, todo: 0, running: 0, test: 0, review: 0, done: 0 }
   for (const task of visible) columnCounts[task.status] += 1
-  const projects = snapshot.executionOptions.workspaces
+  // How many cards each project holds: the same number the picker paints, so
+  // the picker never disagrees with the board.
+  const projectCounts: Record<string, number> = {}
+  for (const task of onBoard) {
+    if (task.workspaceId === undefined) continue
+    projectCounts[task.workspaceId] = (projectCounts[task.workspaceId] ?? 0) + 1
+  }
   const canCreateProject = snapshot.canCreateWorkspace === true
   const submitNewProject = async (): Promise<void> => {
     const path = newProjectPath.trim()
@@ -302,7 +325,13 @@ export function TasksFlow({ controller, configuration }: {
     setNewProjectError(undefined)
     try {
       const created = await controller.createWorkspace(path)
-      setProjectId(created.workspaceId)
+      // The new project joins the ones on screen: a project the operator just
+      // registered is a project they mean to work in.
+      setSelectedProjects(current => {
+        const next = [...new Set([...resolveSelectedProjects(current, knownProjectIds), created.workspaceId])]
+        writeSelectedProjects(globalThis.localStorage, next)
+        return next
+      })
       setShowNewProject(false)
       setNewProjectPath('')
     } catch (error) {
@@ -338,6 +367,13 @@ export function TasksFlow({ controller, configuration }: {
       writeHiddenColumns(globalThis.localStorage, [])
       return []
     })
+  }, [])
+  // Commit the project selection the picker made: the choice is written to the
+  // browser, so the next opening of the board shows the same projects.
+  const applyProjects = useCallback((ids: readonly string[]): void => {
+    writeSelectedProjects(globalThis.localStorage, ids)
+    setSelectedProjects([...ids])
+    setShowProjectPicker(false)
   }, [])
   const timeZone = snapshot.host?.scheduler.timeZone
   const now = Date.now()
@@ -544,30 +580,28 @@ export function TasksFlow({ controller, configuration }: {
             they are on, so pressing one never resizes the row. */}
         <div className={css.boardTools}>
           {(projects.length > 0 || canCreateProject) && (
-            <label className={css.projectFilter}>
+            <div className={css.projectFilter}>
               <span className={css.projectFilterLabel}>{t('board.project')}</span>
-              <select
-                className={css.select}
+              {/* The project partition is a set, not a single choice: the
+                  button says what is on screen and opens the picker, where
+                  several projects can be ticked at once. */}
+              <button
+                type="button"
+                className={css.ghostButton}
                 data-dsh-part="project-filter"
-                value={projectId}
-                aria-label={t('board.project')}
-                onChange={event => {
-                  const value = event.target.value
-                  if (value === NEW_PROJECT_VALUE) {
-                    setNewProjectError(undefined)
-                    setShowNewProject(true)
-                    return
-                  }
-                  setProjectId(value)
+                aria-haspopup="dialog"
+                aria-label={t('board.projectsTitle')}
+                title={t('board.projectsHint')}
+                onClick={() => {
+                  setProjectPickerKey(current => current + 1)
+                  setShowProjectPicker(true)
                 }}
               >
-                <option value="">{t('board.projectAll')}</option>
-                {projects.map(project => (
-                  <option key={project.workspaceId} value={project.workspaceId}>{project.title}</option>
-                ))}
-                {canCreateProject && <option value={NEW_PROJECT_VALUE}>{t('board.projectNew')}</option>}
-              </select>
-            </label>
+                {shownProjectIds.length >= knownProjectIds.length && knownProjectIds.length > 0
+                  ? t('board.projectAll')
+                  : t('board.projectsSelected', { count: String(shownProjectIds.length) })}
+              </button>
+            </div>
           )}
           <input
             className={css.search}
@@ -841,7 +875,7 @@ export function TasksFlow({ controller, configuration }: {
       {newTaskPresence.mounted && (
         <NewTaskModal
           controller={controller}
-          {...(projectId === '' ? {} : { defaultWorkspaceId: projectId })}
+          {...(shownProjectIds.length === 1 ? { defaultWorkspaceId: shownProjectIds[0] } : {})}
           onClose={() => { setShowNew(false) }}
           phase={newTaskPresence.phase}
         />
@@ -861,6 +895,26 @@ export function TasksFlow({ controller, configuration }: {
           onShowAll={showAllColumns}
           onClose={() => { setShowColumnPicker(false) }}
           phase={columnPickerPresence.phase}
+        />
+      )}
+      {projectPickerPresence.mounted && (
+        <ProjectPickerModal
+          key={projectPickerKey}
+          projects={projects}
+          selected={shownProjectIds}
+          counts={projectCounts}
+          onApply={applyProjects}
+          onCancel={() => { setShowProjectPicker(false) }}
+          {...(canCreateProject
+            ? {
+              onCreateProject: () => {
+                setShowProjectPicker(false)
+                setNewProjectError(undefined)
+                setShowNewProject(true)
+              },
+            }
+            : {})}
+          phase={projectPickerPresence.phase}
         />
       )}
       {configuration !== undefined && configurationPresence.mounted && (
