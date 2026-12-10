@@ -572,6 +572,15 @@ function importedTask(value: unknown): TaskRecord | undefined {
     // is asked to write down, so it rides the import like the description and
     // the prompt do.
     ...(task.reportResults === undefined ? {} : { reportResults: task.reportResults }),
+    // The run results are the card's own history: they ride the import like
+    // the description and the prompt do, so a browser backup that carries them
+    // does not lose them on the way in. The records are normalized by
+    // `parseLedger` above, exactly like every other stored record.
+    ...(task.runResults === undefined ? {} : { runResults: task.runResults }),
+    // The isolation record is NOT carried by the import: it names the paths of
+    // the Host's own filesystem, and a browser document may not point the Host
+    // at a checkout or a repository of its own choosing. The card keeps the
+    // record the Host wrote for it instead (see `mergeTaskRecords`).
     // The two workflow gates are card settings: they say which stage the card
     // waits for after its run, so they ride the import like the description
     // and the prompt do.

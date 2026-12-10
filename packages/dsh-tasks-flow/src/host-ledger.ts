@@ -26,6 +26,7 @@ import { applyCreateTask } from './core/use-cases/task-create.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { applyDeleteTask } from './core/use-cases/task-delete.ts'
 import { applyReportResult } from './core/use-cases/task-result.ts'
+import { mergeTaskRecords } from './core/task-merge.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './core/text-limits.ts'
 import { normalizeExecutionSummary } from './core/execution-summary.ts'
 import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type ScheduleProgress } from './core/use-cases/task-schedule.ts'
@@ -464,30 +465,30 @@ function startTimeMismatch(recorded: number, actual: number, exact: boolean): bo
   return exact ? recorded !== actual : Math.abs(recorded - actual) > LEGACY_START_TOLERANCE_MS
 }
 
-function betterExecution(a: ExecutionRecord, b: ExecutionRecord): ExecutionRecord {
-  if (a.endedAt === undefined && b.endedAt !== undefined) return b
-  if (b.endedAt === undefined && a.endedAt !== undefined) return a
-  return (b.endedAt ?? b.startedAt) >= (a.endedAt ?? a.startedAt) ? b : a
-}
-
+/**
+ * Merge two snapshots of one card into the card the board keeps.
+ *
+ * The import path merges a browser document into the Host's own card. The
+ * newer side wins for the card's own fields (an equally old browser backup
+ * cannot roll authoritative fields back during multi-browser v1 migration),
+ * while the card's history — the run results and the isolation record — is
+ * merged instead of replaced, so an import never wipes what the card already
+ * produced.
+ */
 function mergeTask(a: TaskRecord, b: TaskRecord): TaskRecord {
   // Existing Host state wins ties so an equally old browser backup cannot
   // roll authoritative fields back during multi-browser v1 migration.
   const newer = b.updatedAt > a.updatedAt ? b : a
-  const byId = new Map<string, ExecutionRecord>()
-  for (const entry of [...a.executions, ...b.executions]) {
-    const previous = byId.get(entry.id)
-    byId.set(entry.id, previous === undefined ? entry : betterExecution(previous, entry))
-  }
-  const executions = [...byId.values()].sort((x, y) => x.startedAt - y.startedAt)
+  const older = newer === b ? a : b
   // The number is immutable, so it is never taken from the newer side: a card
   // the ledger already numbered keeps that number even when a browser backup
   // arrives with different content and another number.
   const number = a.number ?? b.number
+  const merged = mergeTaskRecords(older, newer)
   return {
-    ...newer,
+    ...merged,
     ...(number === undefined ? {} : { number }),
-    executions: retainRecentExecutions(executions),
+    executions: retainRecentExecutions(merged.executions),
   }
 }
 
@@ -1363,12 +1364,26 @@ export class HostTaskLedger {
     return this.document.tasks.find(item => item.id === id)
   }
 
+  /**
+   * Write a whole card onto the ledger.
+   *
+   * This is the ONE place a whole-card snapshot reaches the ledger, and it
+   * MERGES the snapshot into the card the board holds instead of replacing it:
+   * the snapshot's own fields are the write's intent, while the card's history
+   * (the run results and the isolation record) is kept. A snapshot that was
+   * taken before a run wrote its result therefore cannot throw that result
+   * away.
+   *
+   * @param task - the card to write.
+   */
   saveTaskRecord(task: TaskRecord): void {
-    const exists = this.document.tasks.some(item => item.id === task.id)
+    const current = this.document.tasks.find(item => item.id === task.id)
+    const merged = mergeTaskRecords(current, task)
+    const exists = current !== undefined
     if (exists) {
-      this.document.tasks = this.document.tasks.map(item => item.id === task.id ? task : item)
+      this.document.tasks = this.document.tasks.map(item => item.id === task.id ? merged : item)
     } else {
-      this.document.tasks = [...this.document.tasks, task]
+      this.document.tasks = [...this.document.tasks, merged]
     }
     this.commit()
   }

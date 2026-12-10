@@ -1,0 +1,143 @@
+/**
+ * How two snapshots of one card become the card the board keeps.
+ *
+ * Several paths write a WHOLE card: the Host settles a card into a new column,
+ * an extension writes its own metadata onto a card, a browser backup is
+ * imported. Each of them holds a snapshot of the card, and each of them writes
+ * that snapshot back. A write that REPLACES the card therefore throws away
+ * whatever the snapshot did not happen to carry — and the card's own history is
+ * exactly what a stale snapshot does not carry: a run result written after the
+ * snapshot was taken, an isolation record of a run the snapshot never saw.
+ *
+ * This module is the ONE place that decides how a whole-card write is applied:
+ * the card's own fields take the incoming snapshot, while the card's HISTORY —
+ * the run results and the isolation record — is merged instead of replaced.
+ * Every whole-card write path goes through it, so "replace the card" is not a
+ * thing a path can do by accident.
+ *
+ * The rules:
+ *
+ * - the incoming snapshot wins for the card's own fields (it is the write's
+ *   intent), but a field the snapshot does not carry never erases what the
+ *   board holds;
+ * - the run results are merged BY ID: a record is kept when either side has
+ *   it, and the incoming side's text wins for a record both sides carry (the
+ *   newer snapshot knows the newer wording);
+ * - the executions are merged by id as well, so a snapshot that was taken
+ *   before a run settled cannot drop that run;
+ * - the isolation record is the incoming one, and the one the board holds when
+ *   the incoming snapshot carries none: the board never forgets where a card's
+ *   work happened;
+ * - the number of a card is immutable: the board's own number wins.
+ */
+import type { CardIsolation } from './branch-isolation.ts'
+import type { ExecutionRecord, RunResultRecord, TaskRecord } from './tasks.ts'
+
+/**
+ * The record of one run that went further than the other.
+ *
+ * A settled run says more than an open one, and between two settled runs the
+ * later one is the newer fact.
+ *
+ * @param a - the first record.
+ * @param b - the second record.
+ * @returns the record that carries the later fact.
+ */
+function furtherExecution(a: ExecutionRecord, b: ExecutionRecord): ExecutionRecord {
+  if (a.endedAt === undefined && b.endedAt !== undefined) return b
+  if (b.endedAt === undefined && a.endedAt !== undefined) return a
+  return (b.endedAt ?? b.startedAt) >= (a.endedAt ?? a.startedAt) ? b : a
+}
+
+/**
+ * The executions of one card, merged by id.
+ *
+ * @param existing - the executions the board holds.
+ * @param incoming - the executions of the incoming snapshot.
+ * @returns every execution of both sides, oldest first.
+ */
+export function mergeExecutions(
+  existing: readonly ExecutionRecord[] | undefined,
+  incoming: readonly ExecutionRecord[] | undefined,
+): ExecutionRecord[] {
+  const byId = new Map<string, ExecutionRecord>()
+  for (const entry of [...(existing ?? []), ...(incoming ?? [])]) {
+    const previous = byId.get(entry.id)
+    byId.set(entry.id, previous === undefined ? entry : furtherExecution(previous, entry))
+  }
+  return [...byId.values()].sort((x, y) => x.startedAt - y.startedAt)
+}
+
+/**
+ * The run-result history of one card, merged by record id.
+ *
+ * A record is kept when either side holds it, and the incoming side's text
+ * wins for a record both sides carry: the newer snapshot knows the newer
+ * wording of the same result. The order is the order the runs happened in.
+ *
+ * @param existing - the history the board holds.
+ * @param incoming - the history of the incoming snapshot.
+ * @returns the merged history, or undefined when neither side holds one.
+ */
+export function mergeRunResults(
+  existing: readonly RunResultRecord[] | undefined,
+  incoming: readonly RunResultRecord[] | undefined,
+): RunResultRecord[] | undefined {
+  if (existing === undefined && incoming === undefined) return undefined
+  const byId = new Map<string, RunResultRecord>()
+  for (const entry of [...(existing ?? []), ...(incoming ?? [])]) {
+    byId.set(entry.id, entry)
+  }
+  return [...byId.values()].sort((x, y) => x.createdAt - y.createdAt)
+}
+
+/**
+ * The isolation record of one card.
+ *
+ * The incoming record wins when it carries one; otherwise the record the board
+ * holds is kept, because a snapshot that was taken before the run was isolated
+ * must not make the board forget where the work happened.
+ *
+ * @param existing - the record the board holds.
+ * @param incoming - the record of the incoming snapshot.
+ * @returns the record to keep, or undefined when neither side holds one.
+ */
+export function mergeIsolation(
+  existing: CardIsolation | undefined,
+  incoming: CardIsolation | undefined,
+): CardIsolation | undefined {
+  return incoming ?? existing
+}
+
+/**
+ * Merge a whole snapshot of a card into the card the board keeps.
+ *
+ * This is the ONE place a whole-card write is applied: the Host's column
+ * changes, the extension's metadata and the browser import all come through
+ * here, so none of them can drop the card's history by carrying a snapshot
+ * that was taken before the history was written.
+ *
+ * @param existing - the card the board holds, or undefined for a new card.
+ * @param incoming - the snapshot the write carries.
+ * @returns the card the board keeps.
+ */
+export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: TaskRecord): TaskRecord {
+  if (existing === undefined) return incoming
+  // The number is minted once and never changes: the board's own number wins.
+  const number = existing.number ?? incoming.number
+  const runResults = mergeRunResults(existing.runResults, incoming.runResults)
+  const isolation = mergeIsolation(existing.isolation, incoming.isolation)
+  const merged: TaskRecord = {
+    ...existing,
+    ...incoming,
+    executions: mergeExecutions(existing.executions, incoming.executions),
+    ...(number === undefined ? {} : { number }),
+  }
+  // The history is written as a field that is either there or absent: a card
+  // without results must not carry an empty one.
+  if (runResults === undefined) delete merged.runResults
+  else merged.runResults = runResults
+  if (isolation === undefined) delete merged.isolation
+  else merged.isolation = isolation
+  return merged
+}
