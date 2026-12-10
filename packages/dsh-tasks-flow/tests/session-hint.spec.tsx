@@ -325,7 +325,7 @@ describe('Given a card with a running session', () => {
     act(() => { bubble.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     act(() => { vi.advanceTimersByTime(HINT_CLOSE_DELAY_MS + 50) })
     // Then the bubble is still there: its history can be scrolled.
-    expect(document.querySelector('[role="tooltip"]')).not.toBeNull()
+    expect(document.querySelector('[role="tooltip"]')).toBe(bubble)
   })
 
   it('operator sees the bubble carry the reasoning, the tool calls and the answer', async () => {
@@ -339,6 +339,7 @@ describe('Given a card with a running session', () => {
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
     act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    // When the session reasons, calls a tool and answers.
     channel.push(reasoningChunk('Сначала подумаю'))
     await deliver()
     channel.push(toolCall('bash'))
@@ -395,13 +396,13 @@ describe('Given a card with a running session', () => {
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
     act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    // When the session writes a long answer.
     channel.push(textChunk('Длинный ответ '.repeat(200)))
     await deliver()
     act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
     // Then the bubble's body is a scrolling region.
     const body = document.querySelector<HTMLElement>('[role="tooltip"]')!.querySelector<HTMLElement>('div:last-child')
-    expect(body).not.toBeNull()
-    expect(body?.className).toMatch(/taskHintScroll/)
+    expect(body?.className ?? '').toMatch(/taskHintScroll/)
   })
 
   it('operator sees the session mark still open the session, with the card unchanged', async () => {
