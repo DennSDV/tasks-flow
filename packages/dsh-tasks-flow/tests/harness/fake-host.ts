@@ -62,6 +62,8 @@ export class FakeHost {
   readonly renames: Array<{ sessionId: string; title: string }> = []
   /** Every model selection the board asked for. */
   readonly modelSelections: Array<{ sessionId: string; provider?: string; model: string }> = []
+  /** Every tool call a session made, in the order the sessions made them. */
+  readonly toolCalls: Array<{ sessionId: string; name: string; callId: string; args: unknown }> = []
   /** The gateway the board is given; it answers every call the board makes. */
   readonly gateway: TypertGateway
 
@@ -119,6 +121,59 @@ export class FakeHost {
    */
   session(sessionId: string): FakeSession | undefined {
     return this.sessions.get(sessionId)
+  }
+
+  /**
+   * Record that the session called a tool.
+   *
+   * The call rides into the session's history the way the real host records
+   * it, so a scenario can assert both on the record and on the live view the
+   * board paints from that history.
+   *
+   * @param sessionId - the session that called the tool.
+   * @param name - the tool's name.
+   * @param args - the arguments the tool was called with.
+   * @returns the id of the call, to hand back as its result.
+   */
+  callTool(sessionId: string, name: string, args: unknown = {}): string {
+    const session = this.sessions.get(sessionId)
+    if (session === undefined) throw new Error('no such fake session: ' + sessionId)
+    this.seq += 1
+    const callId = 'fake-call-' + this.seq
+    this.toolCalls.push({ sessionId, name, callId, args })
+    session.records.push({
+      event: { type: 'tool/call', seq: this.seq, time: this.now(), data: { name, callId, args } },
+    })
+    return callId
+  }
+
+  /**
+   * Hand the result of a tool call back to the session.
+   *
+   * @param sessionId - the session that called the tool.
+   * @param callId - the id the call was answered under.
+   * @param result - what the tool returned.
+   */
+  toolResult(sessionId: string, callId: string, result: unknown): void {
+    const session = this.sessions.get(sessionId)
+    if (session === undefined) throw new Error('no such fake session: ' + sessionId)
+    this.seq += 1
+    session.records.push({
+      event: { type: 'tool/result', seq: this.seq, time: this.now(), data: { callId, result } },
+    })
+  }
+
+  /**
+   * The tool calls of one session, in the order the session made them.
+   * @param sessionId - the session to read.
+   * @returns the calls, oldest first.
+   */
+  toolCallsOf(sessionId: string): Array<{ name: string; callId: string; args: unknown }> {
+    return this.toolCalls.filter(call => call.sessionId === sessionId).map(call => ({
+      name: call.name,
+      callId: call.callId,
+      args: call.args,
+    }))
   }
 
   /** The next event sequence number of the fake history. */
