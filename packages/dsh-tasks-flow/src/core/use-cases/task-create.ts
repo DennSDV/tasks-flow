@@ -6,8 +6,9 @@
  */
 import { cardScopeOf, freeCardNumber, LOOSE_SCOPE } from '../card-number.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '../schedule.ts'
-import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
+import { DEFAULT_SUBTASK_DEPTH, effectiveTaskPermission, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
+import { featureTaskSettings } from '../feature-defaults.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { canOwnChildren, carriesRunPrompt, childTaskType, isAllowedTaskType, taskTypeOf } from '../task-type.ts'
 import { createTask, isTaskPermission, isTaskType, normalizeTargetId, normalizeTaskPriority, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
@@ -104,6 +105,31 @@ export function applyCreateTask(
     parent === undefined ? undefined : { kind: 'parent', task: parent },
     { mode: input.mode, permission: input.permission, model: input.model, reasoningEffort: input.reasoningEffort },
   )
+  // A card created under a feature starts from that feature's own execution
+  // settings: they ARE the defaults of every task inside it
+  // (core/feature-defaults.ts). A setting the feature says nothing about keeps
+  // the ordinary way of a new card.
+  const featureSettings = parent === undefined ? undefined : featureTaskSettings(parent)
+  // The permission of a feature is NOT copied onto its tasks: a card that
+  // carries a binding must carry the human confirmation that goes with it, or
+  // the run would wait for a confirmation nobody gave. The launch resolves the
+  // binding along the ancestor chain instead (core/subtask.ts). A feature that
+  // states a binding therefore leaves its tasks unbound — and the deployment's
+  // own default does not stand in for it either, because a task that pinned
+  // that default would run under it instead of the feature's own binding.
+  const featureBinding = parent === undefined ? undefined : effectiveTaskPermission(parent)
+  const permission = input.permission ?? (featureBinding === undefined ? seed.permission : '')
+  // The two workflow gates and the report request are stated settings of the
+  // card, so they travel from the feature the way every other setting does.
+  const needTest = input.needTest ?? featureSettings?.needTest
+  const needTestMode = input.needTestMode ?? featureSettings?.needTestMode
+  const needReview = input.needReview ?? featureSettings?.needReview
+  const needReviewMode = input.needReviewMode ?? featureSettings?.needReviewMode
+  // The reuse of the previous run's session is a stated setting too: a task of
+  // a feature continues in its own session exactly as the feature does.
+  const reuseSession = input.reuseSession ?? featureSettings?.reuseSession
+  // The isolation the feature asks for is the isolation its tasks ask for.
+  const isolationMode = input.isolationMode ?? featureSettings?.isolationMode
   // The project the card lands in is normalized BEFORE the number is minted:
   // the stored card keeps the trimmed id, so the counter has to count the very
   // same project - otherwise a padded id (' ws-1 ') would mint the number in a
@@ -124,11 +150,24 @@ export function applyCreateTask(
     // the tasks inside it. The prompt a caller sent is dropped here, so no
     // surface (the board's dialog, an agent tool, a provider) can store one.
     prompt: carriesRunPrompt(type) ? input.prompt : '',
+    // The report is asked for unless the caller said otherwise: a task of a
+    // feature reports as its feature does.
+    reportResults: input.reportResults ?? featureSettings?.reportResults,
+    // The gates of the feature travel with its tasks: the stage a task passes
+    // through is the stage the feature set for it.
+    ...(needTest === undefined ? {} : { needTest }),
+    ...(needTestMode === undefined ? {} : { needTestMode }),
+    ...(needReview === undefined ? {} : { needReview }),
+    ...(needReviewMode === undefined ? {} : { needReviewMode }),
+    // The isolation request of the feature: a task of a feature works in a
+    // checkout of its own exactly as its feature does.
+    ...(isolationMode === undefined ? {} : { isolationMode }),
     workspaceId,
     mode: seed.mode,
-    permission: isTaskPermission(seed.permission) ? seed.permission : undefined,
+    permission: isTaskPermission(permission) ? permission : undefined,
     model: seed.model,
     reasoningEffort: seed.reasoningEffort,
+    reuseSession,
     // The triage rank the card is born with. A known name rides along, so the
     // operator never has to open the card to rank it; an unknown name loses
     // itself, so the card is simply "not ranked" rather than broken.

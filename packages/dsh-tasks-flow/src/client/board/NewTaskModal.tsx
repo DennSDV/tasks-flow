@@ -88,8 +88,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   const [expectedResult, setExpectedResult] = useState(initialTask?.expectedResult ?? '')
   // Whether the run of this card is asked to write down what it produced. A
   // new card asks for it by default; a duplicate keeps what its source card
-  // asked for.
-  const [reportResults, setReportResults] = useState(initialTask?.reportResults ?? true)
+  // asked for; a task of a feature asks for it as its feature does — the
+  // feature's own settings are the defaults of every task inside it.
+  const [reportResults, setReportResults] = useState(initialTask?.reportResults ?? (parentTask?.reportResults ?? true))
   // The four execution targets this dialog opens on, resolved by the one rule
   // the Host create path also uses (core/card-defaults.ts): what the card is
   // created from (a duplicate's source, a subtask's parent) first, the board's
@@ -100,7 +101,16 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     const source: CardTargetSource | undefined = parentTask !== undefined
       ? { kind: 'parent', task: parentTask }
       : initialTask !== undefined ? { kind: 'duplicate', task: initialTask } : undefined
-    return resolveCardTargets(controller.getSnapshot().host?.cardDefaults, source)
+    const resolved = resolveCardTargets(controller.getSnapshot().host?.cardDefaults, source)
+    // A feature that states a binding leaves its tasks unbound: the launch
+    // resolves the binding along the ancestor chain (core/subtask.ts), and a
+    // task that carried a binding of its own would have to carry the human
+    // confirmation that goes with it. The picker therefore opens on "inherit
+    // the parent", which is exactly what the task will run under.
+    if (parentTask !== undefined && effectiveTaskPermission(parentTask) !== undefined) {
+      return { ...resolved, permission: '' }
+    }
+    return resolved
   })
   // A subtask starts from its parent's execution contract (issue: subtask
   // inheritance); each picker below still overrides it for this card. The
@@ -117,7 +127,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // model IS the configured default model; '' follows the model/Host default.
   const [reasoningEffort, setReasoningEffort] = useState(seed.reasoningEffort)
   const inheritedPermission = parentTask === undefined ? undefined : effectiveTaskPermission(parentTask)
-  const [reuseSession, setReuseSession] = useState(initialTask?.reuseSession ?? false)
+  // Later runs of this card continue in the previous run's session: a task of a
+  // feature continues as its feature does, a copy keeps what its source card
+  // asked for.
+  const [reuseSession, setReuseSession] = useState(initialTask?.reuseSession ?? parentTask?.reuseSession ?? false)
   // The providers' own create-time configuration. What each of them wants
   // written into the new card's `integrations` is held in a ref, not in state:
   // it is read once, when the card is created, so reporting a draft never
@@ -363,8 +376,11 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       ...(expectedResult.trim() === '' ? {} : { expectedResult }),
       // The report request is stored only when it is asked for: a card that
       // does not ask for a report runs exactly as it did before the field
-      // existed.
-      ...(reportResults ? { reportResults: true } : {}),
+      // existed. A card of a feature STATES its own choice, so a box the
+      // operator cleared is not overruled by the feature's own setting.
+      ...(reportResults
+        ? { reportResults: true }
+        : parentTask?.reportResults === true ? { reportResults: false } : {}),
       // The triage rank the card is born with. It rides with the card into the
       // ledger, so the operator does not have to find the new card on the
       // board and rank it in a second step; a blank pick keeps the card
@@ -392,7 +408,12 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       ...(permission === '' ? {} : { permission: permission as TaskPermission }),
       ...(model === '' ? {} : { model }),
       ...(reasoningEffort === '' ? {} : { reasoningEffort }),
-      ...(reuseSession ? { reuseSession: true } : {}),
+      // The reuse of the previous run's session, stated the same way: a card of
+      // a feature says whether it continues in its own session, so a box the
+      // operator cleared is not overruled by the feature's own setting.
+      ...(reuseSession
+        ? { reuseSession: true }
+        : parentTask?.reuseSession === true ? { reuseSession: false } : {}),
       ...(Object.keys(integrations).length === 0 ? {} : { integrations }),
       ...(tagList.length > 0 ? { tags: tagList } : {}),
       // The inheritance mode is stated explicitly: it says what the card's

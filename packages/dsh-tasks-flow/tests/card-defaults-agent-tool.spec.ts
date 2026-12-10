@@ -108,8 +108,10 @@ describe('the agent create tool and the new-card defaults', () => {
     // When the model creates a subtask of it without naming a binding
     const result = await call(live.tools, 'tasks_flow_create', { title: 'Child', parentId: createdCard(parent).id })
 
-    // Then the subtask takes the configured default, never the parent's binding
-    expect(createdCard(result).permission).toBe('workspace-write')
+    // Then the subtask pins no binding of its own: the parent's binding is
+    // resolved along the ancestor chain at launch, and the board's configured
+    // default does not stand in for the feature's own binding
+    expect('permission' in createdCard(result)).toBe(false)
   })
 
   it('user asking a model to create a card on a board that configures nothing sees an unpinned card', async () => {

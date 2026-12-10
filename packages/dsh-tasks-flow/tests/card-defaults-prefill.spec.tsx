@@ -182,7 +182,10 @@ describe('create-task dialog prefills from the new-card defaults', () => {
     // from the board default instead: a parent's binding is resolved along the
     // ancestor chain at launch and is never copied onto a new card.
     expect(payload.mode).toBe('minimal')
-    expect(payload.permission).toBe('read-only')
+    // The parent's permission is resolved along the ancestor chain at launch
+    // and is never copied onto a new card, and the board's configured default
+    // does not stand in for it either.
+    expect(Object.hasOwn(payload, 'permission')).toBe(false)
     expect(payload.model).toBe('alpha/fast')
     expect(payload.reasoningEffort).toBe('high')
     expect(payload.parentId).toBe('parent')

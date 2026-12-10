@@ -211,11 +211,12 @@ describe('the create path with the opt-in', () => {
     // When a subtask of it opts in and omits its own binding
     const state = createCard(ledger, 'child', { parentId: 'root', applyCardDefaults: true })
 
-    // Then it takes the configured default instead of the parent's binding, and
-    // that default is still unconfirmed
+    // Then it pins no binding of its own: the parent's binding is resolved
+    // along the ancestor chain at launch, so the configured default does not
+    // stand in for it
     expect(targetsOf(cardOf(state, 'child'))).toEqual({
       mode: 'preset-team',
-      permission: 'workspace-write',
+      permission: undefined,
       model: undefined,
       reasoningEffort: undefined,
     })

@@ -1294,6 +1294,27 @@ export interface NewTaskInput {
    */
   reportResults?: boolean
   /**
+   * Whether the card's work has to be tested before it counts as finished.
+   * Absent means the card says nothing about it, exactly as on a card written
+   * before the gate existed.
+   */
+  needTest?: boolean
+  /**
+   * Who takes the Test stage of this card: `auto` or `manual`. Absent means
+   * `manual`, the way it means `manual` on a card written before the gate.
+   */
+  needTestMode?: GateMode
+  /**
+   * Whether the card's work has to be reviewed before it counts as finished.
+   * Absent means the card says nothing about it.
+   */
+  needReview?: boolean
+  /**
+   * Who takes the Review stage of this card: `auto` or `manual`. Absent means
+   * `manual`.
+   */
+  needReviewMode?: GateMode
+  /**
    * The kind of card to create: `feature`, `bug`, `research` or `experiment`
    * for a root card, `task` for a card created under a feature. Absent means
    * the kind the position implies (a root card is a feature, a card under a
@@ -1566,6 +1587,14 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     // The report opt-in is a plain boolean: only an explicit true is stored,
     // so a card without it keeps the prompt it always had.
     ...(input.reportResults === true ? { reportResults: true } : {}),
+    // The two workflow gates ride with the card: a plain boolean says whether
+    // the stage applies at all, and the mode beside it says who takes it.
+    // Both are stored only when the card says something about them, so a card
+    // written before the gates existed keeps saying nothing.
+    ...(input.needTest === undefined ? {} : { needTest: input.needTest }),
+    ...(input.needTestMode === undefined ? {} : { needTestMode: input.needTestMode }),
+    ...(input.needReview === undefined ? {} : { needReview: input.needReview }),
+    ...(input.needReviewMode === undefined ? {} : { needReviewMode: input.needReviewMode }),
     // The kind of the card rides with it: a feature owns a list of tasks, a
     // task is a leaf under one, and a defect, a research card and an
     // experiment card stand on their own. A card created without a stated kind
