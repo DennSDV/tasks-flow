@@ -1567,7 +1567,12 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
 
               {/* What the card's runs produced, right under the description it
                   answers: the results read as part of the card's own text, not
-                  as another panel of the board. */}
+                  as another panel of the board. The section carries the outcome
+                  of the last run, the questions that wait for a decision, the
+                  expectation the card made and the history of its runs — the
+                  expectation used to be a section of its own further down, and
+                  it belongs here: the reader asks "did it work, and what is
+                  still open" in one place. */}
               <RunResultsSection task={current} timeZone={timeZone} controller={controller} />
 
               {/* The run prompt belongs to the kinds that are run on their own.
@@ -1577,13 +1582,6 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                 <section className={css.detailSection}>
                   <h4>{t('detail.prompt')}</h4>
                   <ClampedMarkdown source={current.prompt !== '' ? current.prompt : current.title} />
-                </section>
-              )}
-
-              {current.expectedResult !== undefined && current.expectedResult.trim() !== '' && (
-                <section className={css.detailSection} data-dsh-part="expected-result">
-                  <h4>{t('detail.expectedResult')}</h4>
-                  <ClampedMarkdown source={current.expectedResult} />
                 </section>
               )}
 

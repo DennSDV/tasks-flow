@@ -535,6 +535,33 @@ export class BoardController {
   }
 
   /**
+   * Close one open question of a card.
+   *
+   * The question lives on the card, and the write travels the same road the
+   * model's own report travels: a `report-result` resolve action. The Host
+   * therefore keeps owning the rules (an archived card refuses the write, a
+   * question of another card is not touched) and the browser learns the
+   * outcome from the confirmed snapshot.
+   * @param taskId - the card that holds the question.
+   * @param questionId - the question to close.
+   * @returns true when the authority accepted the write.
+   */
+  async resolveOpenQuestion(taskId: string, questionId: string): Promise<boolean> {
+    if (this.deps.transport !== undefined) {
+      return await this.commitRemote({ kind: 'report-result', taskId, operation: 'resolve-question', questionId }, taskId)
+    }
+    const outcome = applyReportResult(this.tasks, { kind: 'report-result', taskId, operation: 'resolve-question', questionId }, this.now())
+    if (!outcome.applied) {
+      this.transportError = outcome.error
+      this.notify()
+      return false
+    }
+    this.tasks = [...outcome.tasks]
+    this.persistAndNotify()
+    return true
+  }
+
+  /**
    * Replace (a part of) the picker option sets the UI feeds (workspace list
    * and agent-preset roster come from the runtime, not the ledger).
    */

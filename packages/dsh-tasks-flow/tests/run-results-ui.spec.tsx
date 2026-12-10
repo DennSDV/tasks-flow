@@ -3,9 +3,9 @@
  * The card's run results in the operator's detail view.
  *
  * The section sits right after the card's description and reads the card's
- * recorded runs: one folded record per run, the record's summary, its steps
- * and its counters, the run's prompt in its own window, and the order the
- * records are listed in.
+ * recorded runs: the outcome of the last run, the questions that wait for a
+ * decision, the expectation the card made, and the history of its runs — one
+ * folded line per run, the details behind the click.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -81,31 +81,14 @@ function render(element: JSX.Element): HTMLElement {
   return container
 }
 
-/** The folded region that carries the given title. */
-function fold(container: HTMLElement, title: string): HTMLElement {
-  const section = [...container.querySelectorAll<HTMLElement>('section[data-dsh-part="form-section"]')]
-    .find(candidate => (candidate.querySelector('button')?.textContent ?? '').includes(title))
-  if (section === undefined) throw new Error(`no folded region titled ${title}`)
+/** The results section of the detail view: it is never folded. */
+function resultsSection(container: HTMLElement): HTMLElement {
+  const section = container.querySelector<HTMLElement>('[data-run-results]')
+  if (section === null) throw new Error('the detail view has no results section')
   return section
 }
 
-/** The header button of the folded results region. */
-function resultsHeader(container: HTMLElement): HTMLButtonElement {
-  const header = fold(container, t('detail.runResults')).querySelector('button')
-  if (header === null) throw new Error('the results region has no header')
-  return header as HTMLButtonElement
-}
-
-/** Open the folded results region, the way an operator does. */
-function openResults(container: HTMLElement): HTMLElement {
-  const header = resultsHeader(container)
-  if (header.getAttribute('aria-expanded') !== 'true') {
-    act(() => { header.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-  }
-  return fold(container, t('detail.runResults'))
-}
-
-/** The record rows of the open results region, in the order they are listed. */
+/** The record rows of the results section, in the order they are listed. */
 function recordRows(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>('[data-run-result]')]
 }
@@ -146,7 +129,7 @@ describe('the run results in the detail view', () => {
     // When the operator reads the card
     const description = [...container.querySelectorAll<HTMLElement>('section')]
       .find(section => (section.querySelector('h4')?.textContent ?? '') === t('detail.description'))
-    const results = fold(container, t('detail.runResults'))
+    const results = resultsSection(container)
 
     // Then the results section is the description's next section
     expect(description?.textContent).toContain('desc')
@@ -157,8 +140,8 @@ describe('the run results in the detail view', () => {
     // Given a card that recorded no run result
     const container = render(<TaskDetail controller={controllerFake()} task={card()} />)
 
-    // When the operator opens the results section
-    const section = openResults(container)
+    // When the operator reads the results section
+    const section = resultsSection(container)
 
     // Then the section states that there is nothing recorded yet
     expect(section.textContent).toContain(t('detail.runResults.empty'))
@@ -168,7 +151,6 @@ describe('the run results in the detail view', () => {
   it('operator opening a record reads its summary, its steps and its counters', () => {
     // Given a card with one recorded run result
     const container = render(<TaskDetail controller={controllerFake()} task={card([record()])} />)
-    openResults(container)
 
     // When the operator opens that record
     const row = recordRows(container)[0]
@@ -185,7 +167,6 @@ describe('the run results in the detail view', () => {
   it('operator closing a record folds its body away again', () => {
     // Given a card with one recorded run result, opened
     const container = render(<TaskDetail controller={controllerFake()} task={card([record()])} />)
-    openResults(container)
     const row = recordRows(container)[0]
     act(() => { recordHead(row).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
@@ -201,7 +182,6 @@ describe('the run results in the detail view', () => {
     const older = record({ id: 'result-old', createdAt: Date.UTC(2026, 0, 1, 10, 0, 0), summary: 'the older run' })
     const newer = record({ id: 'result-new', createdAt: Date.UTC(2026, 0, 3, 10, 0, 0), summary: 'the newer run' })
     const container = render(<TaskDetail controller={controllerFake()} task={card([older, newer])} />)
-    openResults(container)
 
     // When the operator reads the list
     const rows = recordRows(container)
@@ -215,7 +195,6 @@ describe('the run results in the detail view', () => {
     const older = record({ id: 'result-old', createdAt: Date.UTC(2026, 0, 1, 10, 0, 0), summary: 'the older run' })
     const newer = record({ id: 'result-new', createdAt: Date.UTC(2026, 0, 3, 10, 0, 0), summary: 'the newer run' })
     const container = render(<TaskDetail controller={controllerFake()} task={card([older, newer])} />)
-    openResults(container)
 
     // When the operator asks for the oldest first
     const oldest = requireButtonWithText(container, t('detail.runResults.sort.oldest'))
@@ -230,8 +209,7 @@ describe('the run results in the detail view', () => {
     // Given a card with exactly one recorded run result
     const container = render(<TaskDetail controller={controllerFake()} task={card([record()])} />)
 
-    // When the operator opens the results section
-    openResults(container)
+    // When the operator reads the results section
 
     // Then no order switch is offered
     expect(buttonWithText(container, t('detail.runResults.sort.newest'))).toBeUndefined()
@@ -242,7 +220,6 @@ describe('the run results in the detail view', () => {
     // Given a recorded run result whose prompt has five lines
     const prompt = 'line one\nline two\nline three\nline four\nline five'
     const container = render(<TaskDetail controller={controllerFake()} task={card([record({ prompt })])} />)
-    openResults(container)
     const row = recordRows(container)[0]
     act(() => { recordHead(row).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
@@ -260,7 +237,6 @@ describe('the run results in the detail view', () => {
     // Given a recorded run result whose prompt has five lines
     const prompt = 'line one\nline two\nline three\nline four\nline five'
     const container = render(<TaskDetail controller={controllerFake()} task={card([record({ prompt })])} />)
-    openResults(container)
     const row = recordRows(container)[0]
     act(() => { recordHead(row).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 

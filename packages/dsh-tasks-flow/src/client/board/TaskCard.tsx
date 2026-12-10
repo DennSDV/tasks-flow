@@ -21,6 +21,7 @@ import type { DragEvent } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
+import { openQuestionCount } from '../../core/card-results.ts'
 import { taskTypeOf, typeKeyOf } from '../../core/task-type.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
@@ -380,6 +381,20 @@ function TaskCardInner({
     </span>
   )
 
+  // The questions the card's runs left for a person: the counter is computed
+  // on the spot from the card's own questions, so the number on the tile can
+  // never disagree with the list the detail view shows.
+  const openQuestions = openQuestionCount(task)
+  const questionBadge = openQuestions > 0 && (
+    <span
+      className={css.cardQuestions}
+      data-open-questions={String(openQuestions)}
+      title={t('card.questions.hint', { count: String(openQuestions) })}
+    >
+      {t('card.questions', { count: String(openQuestions) })}
+    </span>
+  )
+
   /**
    * The edge a drop on this card lands on: the pointer's half of the card
    * decides whether the dropped card comes before or after it.
@@ -461,6 +476,7 @@ function TaskCardInner({
         <span className={css.cardMeta}>
           {decoration}
           {subtaskRollup}
+          {questionBadge}
           {/* A card with a tree of its own shows the counter; a card without
               one keeps whatever stamp its column wears — a planning card
               wears none. A settled card offers the bug button in either
@@ -505,6 +521,7 @@ function TaskCardInner({
             {isSubtask && (
               <span className={css.cardSubtask} data-dsh-part="subtask-badge">{t('card.subtask')}</span>
             )}
+            {questionBadge}
             {/* A board that hides subtask cards still has to report them: the badge
                 rolls up the direct children and splits them by state, so the row
                 reads "tasks 9/1/12" — to do, in progress, done — each number in

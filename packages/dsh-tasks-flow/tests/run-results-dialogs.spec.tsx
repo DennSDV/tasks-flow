@@ -124,25 +124,7 @@ function render(element: JSX.Element): HTMLElement {
   return container
 }
 
-/** The folded region that carries the given title. */
-function fold(container: HTMLElement, title: string): HTMLElement {
-  const section = [...container.querySelectorAll<HTMLElement>('section[data-dsh-part="form-section"]')]
-    .find(candidate => (candidate.querySelector('button')?.textContent ?? '').includes(title))
-  if (section === undefined) throw new Error(`no folded region titled ${title}`)
-  return section
-}
-
-/** Open the folded results region, the way an operator does. */
-function openResults(container: HTMLElement): HTMLElement {
-  const header = fold(container, t('detail.runResults')).querySelector('button')
-  if (header === null) throw new Error('the results region has no header')
-  if (header.getAttribute('aria-expanded') !== 'true') {
-    act(() => { header.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-  }
-  return fold(container, t('detail.runResults'))
-}
-
-/** The record rows of the open results region, in the order they are listed. */
+/** The record rows of the results section, in the order they are listed. */
 function recordRows(container: HTMLElement): HTMLElement[] {
   return [...container.querySelectorAll<HTMLElement>('[data-run-result]')]
 }
@@ -198,7 +180,6 @@ function setFieldValue(element: HTMLInputElement | HTMLTextAreaElement, value: s
 
 /** Open one record of the results section and return its row. */
 function openRecord(container: HTMLElement): HTMLElement {
-  openResults(container)
   const row = recordRows(container)[0]
   if (row === undefined) throw new Error('the results section holds no record')
   act(() => { recordHead(row).dispatchEvent(new MouseEvent('click', { bubbles: true })) })

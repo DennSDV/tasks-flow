@@ -4,23 +4,24 @@
  * A card keeps a history of its runs (`TaskRecord.runResults`), and this
  * section is where that history is read. It sits right after the card's
  * description — the results answer the question the description raises — and
- * it is folded by default, because a card with many runs must not push the
- * execution settings out of sight.
+ * it is NOT folded: the reader of a card comes for two things, the outcome of
+ * the last run and the questions that still wait for a decision, and both must
+ * be there without a click.
  *
- * Three levels of disclosure carry the history:
+ * The section therefore reads in three blocks:
  *
- * - the section itself (a fold): closed, it is one line saying how many
- *   results the card has;
- * - one record (a fold of its own): closed, it shows when the run happened
- *   and a two-line preview of its summary; open, it shows the whole summary,
- *   the numbered steps and the file/commit counters;
- * - the run's prompt (a folded preview): the first lines are visible, the
- *   hover shows a longer fragment, and a click opens the full text in the
- *   prompt window.
+ * - the OUTCOME of the last run (its short outcome, and where that outcome
+ *   came from: the record's own text, or the first line of the report a run
+ *   wrote before the short outcome existed);
+ * - the OPEN QUESTIONS the card's runs left for a person — always outside the
+ *   history, marked as waiting for a decision, each with its own actions;
+ * - the HISTORY of the runs, one line per run: when it happened, what it
+ *   achieved, and how many questions, files and commits it left behind.
  *
- * The details that do not fit in a card live in their own windows: the whole
- * prompt, the changed files and the commits. What a human may rewrite lives
- * in the editor, which touches the summary and the steps only.
+ * Everything that does not fit in one line lives in the windows that already
+ * exist: the whole prompt (`PromptWindow.tsx`), the changed files and the
+ * commits (`RunResultFilesWindow.tsx`), and the editor for the text a human
+ * may rewrite (`RunResultEditorModal.tsx`).
  *
  * Deliberately adds no new `data-dsh-part` value: the part enum belongs to the
  * cross-repository semantic-attribute contract, which has no value for this
@@ -28,11 +29,12 @@
  */
 import { useId, useMemo, useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
-import type { RunResultRecord, TaskRecord } from '../../core/tasks.ts'
+import { escalationOf, latestRunResult, openQuestionsOf, type QuestionEscalation } from '../../core/card-results.ts'
+import type { CardOpenQuestion, RunResultRecord, TaskRecord } from '../../core/tasks.ts'
 import { runResultOutcome } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
-import { FoldSection } from './FoldSection.tsx'
+import { ClampedMarkdown } from './ClampedMarkdown.tsx'
 import { usePresence } from './overlay.tsx'
 import { PromptWindow } from './PromptWindow.tsx'
 import { RunResultEditorModal } from './RunResultEditorModal.tsx'
@@ -42,8 +44,6 @@ import { formatHostTimestamp } from './TaskCard.tsx'
 /** Order the records are listed in. */
 type RunResultOrder = 'newest' | 'oldest'
 
-/** Lines of a summary kept in the collapsed head of a record. */
-const SUMMARY_PREVIEW_LINES = 2
 /** Lines of the prompt kept in the collapsed preview of a record. */
 const PROMPT_PREVIEW_LINES = 3
 /** Lines of the prompt shown in the hover hint of the preview. */
@@ -107,8 +107,59 @@ function RunResultPrompt({ prompt, onOpen }: { prompt: string; onOpen: () => voi
 }
 
 /**
- * One recorded run result: a folded head with the time and a summary preview,
- * and a body with the whole summary, the steps and the counters.
+ * One question the card's runs left for a person.
+ *
+ * The question is marked as waiting for a decision, and it carries its own
+ * actions: closing it (the question leaves the open list) and escalating it
+ * (the question becomes a card of its own — the card creation itself arrives
+ * with the escalation step, so this surface only offers the action).
+ */
+function RunResultQuestion({
+  question,
+  editable,
+  onResolve,
+  onEscalate,
+}: {
+  question: CardOpenQuestion
+  /** Whether the card still accepts a write (an archived card does not). */
+  editable: boolean
+  /** Close the question. */
+  onResolve: (question: CardOpenQuestion) => void
+  /** Ask for the question to become a card of its own. */
+  onEscalate: (question: CardOpenQuestion) => void
+}) {
+  return (
+    <li className={css.runResultQuestion} data-run-question={question.id} data-state={question.status}>
+      <span className={css.runResultQuestionMark} aria-hidden="true">!</span>
+      <span className={css.runResultQuestionText}>{question.text}</span>
+      <span className={css.runResultQuestionState}>{t('detail.runResults.question.mark')}</span>
+      {editable && (
+        <span className={css.runResultQuestionActions}>
+          <button
+            type="button"
+            className={css.ghostButton}
+            data-run-question-escalate={question.id}
+            onClick={() => { onEscalate(question) }}
+          >
+            {t('detail.runResults.question.escalate')}
+          </button>
+          <button
+            type="button"
+            className={css.ghostButton}
+            data-run-question-resolve={question.id}
+            onClick={() => { onResolve(question) }}
+          >
+            {t('detail.runResults.question.resolve')}
+          </button>
+        </span>
+      )}
+    </li>
+  )
+}
+
+/**
+ * One recorded run result: a folded head of one line, and a body with the
+ * whole report, the steps, the counters and the prompt.
  */
 function RunResultRow({
   record,
@@ -135,11 +186,13 @@ function RunResultRow({
   const editorPresence = usePresence(editorOpen)
   const bodyId = useId()
   const outcome = useMemo(() => runResultOutcome(record) ?? '', [record])
-  const preview = useMemo(() => headLines(outcome, SUMMARY_PREVIEW_LINES), [outcome])
   const prompt = record.prompt?.trim() ?? ''
   // The counters are the way into the files and the commits. A run that
   // touched neither has nothing to open, so it shows no counters at all.
   const hasDetails = record.files.length > 0 || record.commits.length > 0
+  // The line of the history is one line: the time, the outcome and the counts
+  // the reader scans for. Everything else is behind the click.
+  const questions = record.raisedQuestions?.length ?? 0
   return (
     <li className={css.runResultRow} data-run-result={record.id}>
       <button
@@ -150,7 +203,22 @@ function RunResultRow({
         onClick={() => { setOpen(!open) }}
       >
         <span className={css.runResultTime}>{formatHostTimestamp(record.createdAt, timeZone)}</span>
-        <span className={css.runResultPreview}>{preview}</span>
+        <span className={css.runResultPreview}>{outcome}</span>
+        {questions > 0 && (
+          <span className={css.runResultCounter} data-run-counter="questions">
+            {t('detail.runResults.row.questions', { count: String(questions) })}
+          </span>
+        )}
+        {record.files.length > 0 && (
+          <span className={css.runResultCounter} data-run-counter="files">
+            {t('detail.runResults.row.files', { count: String(record.files.length) })}
+          </span>
+        )}
+        {record.commits.length > 0 && (
+          <span className={css.runResultCounter} data-run-counter="commits">
+            {t('detail.runResults.row.commits', { count: String(record.commits.length) })}
+          </span>
+        )}
         <span className={css.runResultChevron} data-open={open} aria-hidden="true" />
       </button>
       {presence.mounted && (
@@ -221,7 +289,9 @@ function RunResultRow({
 }
 
 /**
- * The card's run results: a foldable section right after the description.
+ * The card's run results: the outcome of the last run, the questions that
+ * wait for a decision, the expectation the card made and the history of its
+ * runs.
  * @param props - the card and the time zone its timestamps are read in.
  * @returns the section with the card's recorded results.
  */
@@ -232,10 +302,15 @@ export function RunResultsSection({
 }: {
   task: TaskRecord
   timeZone?: string
-  /** The board controller; the editor writes through it. */
+  /** The board controller; the editor and the question actions write through it. */
   controller: BoardController
 }) {
   const [order, setOrder] = useState<RunResultOrder>('newest')
+  // The question the operator asked to escalate: the escalation itself is a
+  // card creation, which the escalation step owns; this surface prepares the
+  // action and says what it will do, keeping the link to the card the
+  // question belongs to.
+  const [escalation, setEscalation] = useState<QuestionEscalation | undefined>(undefined)
   const records = task.runResults
   // Newest first by default: the run that just happened is the one a reader
   // came for. The toggle is a view choice, so it lives in the browser alone.
@@ -250,51 +325,124 @@ export function RunResultsSection({
     return copy
   }, [records, order])
   const count = records?.length ?? 0
+  // The outcome of the last run is what the reader came for: the newest
+  // record that says something.
+  const latest = useMemo(() => latestRunResult(task), [task])
+  const outcome = latest === undefined ? '' : (runResultOutcome(latest) ?? '')
+  const questions = useMemo(() => openQuestionsOf(task), [task])
   // An archived card is immutable as a whole, so it offers no edit control.
   const editable = task.archivedAt === undefined
+  const expected = task.expectedResult?.trim() ?? ''
+  const resolve = (question: CardOpenQuestion): void => {
+    void controller.resolveOpenQuestion(task.id, question.id)
+  }
   return (
-    <FoldSection
-      title={t('detail.runResults')}
-      summary={count === 0 ? t('detail.runResults.summary.empty') : t('detail.runResults.count', { count: String(count) })}
-    >
-      {count === 0
-        ? <p className={css.detailText}>{t('detail.runResults.empty')}</p>
-        : (
-          <>
-            {count > 1 && (
-              <div className={css.runResultSort} role="group" aria-label={t('detail.runResults.sort')}>
-                <button
-                  type="button"
-                  className={css.runResultSortButton}
-                  aria-pressed={order === 'newest'}
-                  onClick={() => { setOrder('newest') }}
-                >
-                  {t('detail.runResults.sort.newest')}
-                </button>
-                <button
-                  type="button"
-                  className={css.runResultSortButton}
-                  aria-pressed={order === 'oldest'}
-                  onClick={() => { setOrder('oldest') }}
-                >
-                  {t('detail.runResults.sort.oldest')}
-                </button>
-              </div>
-            )}
-            <ul className={css.runResultList}>
-              {sorted.map(record => (
-                <RunResultRow
-                  key={record.id}
-                  record={record}
-                  taskId={task.id}
-                  timeZone={timeZone}
-                  controller={controller}
-                  editable={editable}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-    </FoldSection>
+    <section className={css.detailSection} data-run-results="">
+      <h4>{t('detail.runResults')}</h4>
+
+      {/* What the last run achieved. The visible part of a run is never empty:
+          a record that carries no short outcome falls back to the first line
+          of the report it wrote. */}
+      <div className={css.runResultOutcome} data-run-outcome="">
+        <h5 className={css.runResultBlockTitle}>{t('detail.runResults.outcome')}</h5>
+        {latest === undefined
+          ? <p className={css.runResultOutcomeText}>{t('detail.runResults.outcome.empty')}</p>
+          : (
+            <>
+              <p className={css.runResultOutcomeText}>{outcome}</p>
+              <p className={css.runResultOutcomeTime}>
+                {t('detail.runResults.outcome.lastRun', { time: formatHostTimestamp(latest.createdAt, timeZone) })}
+              </p>
+            </>
+          )}
+      </div>
+
+      {/* The questions the card's runs left for a person. They live outside the
+          history: a question that waits for a decision must be seen even when
+          the history is not opened. */}
+      {questions.length > 0 && (
+        <div className={css.runResultQuestions} data-run-questions="" data-count={String(questions.length)}>
+          <h5 className={css.runResultBlockTitle}>
+            {t('detail.runResults.questions.count', { count: String(questions.length) })}
+          </h5>
+          <ul className={css.runResultQuestionList}>
+            {questions.map(question => (
+              <RunResultQuestion
+                key={question.id}
+                question={question}
+                editable={editable}
+                onResolve={resolve}
+                onEscalate={picked => { setEscalation(escalationOf(task, picked)) }}
+              />
+            ))}
+          </ul>
+          {escalation !== undefined && (
+            <p
+              className={css.runResultQuestionNote}
+              data-run-escalation={escalation.questionId}
+              data-run-escalation-source={escalation.sourceTaskId}
+            >
+              {t('detail.runResults.question.escalate.pending')}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* What the card promised: it belongs beside the outcome and the
+          questions, because that is where the reader asks "did it work, and
+          what is still open". */}
+      {expected !== '' && (
+        <div className={css.runResultExpected} data-dsh-part="expected-result">
+          <h5 className={css.runResultBlockTitle}>{t('detail.expectedResult')}</h5>
+          <ClampedMarkdown source={expected} />
+        </div>
+      )}
+
+      {/* The history of the runs: one line per run, the details behind the
+          click. */}
+      <div className={css.runResultHistory} data-run-history="">
+        <h5 className={css.runResultBlockTitle}>
+          {t('detail.runResults.history.count', { count: String(count) })}
+        </h5>
+        {count === 0
+          ? <p className={css.detailText}>{t('detail.runResults.empty')}</p>
+          : (
+            <>
+              {count > 1 && (
+                <div className={css.runResultSort} role="group" aria-label={t('detail.runResults.sort')}>
+                  <button
+                    type="button"
+                    className={css.runResultSortButton}
+                    aria-pressed={order === 'newest'}
+                    onClick={() => { setOrder('newest') }}
+                  >
+                    {t('detail.runResults.sort.newest')}
+                  </button>
+                  <button
+                    type="button"
+                    className={css.runResultSortButton}
+                    aria-pressed={order === 'oldest'}
+                    onClick={() => { setOrder('oldest') }}
+                  >
+                    {t('detail.runResults.sort.oldest')}
+                  </button>
+                </div>
+              )}
+              <ul className={css.runResultList}>
+                {sorted.map(record => (
+                  <RunResultRow
+                    key={record.id}
+                    record={record}
+                    taskId={task.id}
+                    timeZone={timeZone}
+                    controller={controller}
+                    editable={editable}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+      </div>
+    </section>
   )
 }

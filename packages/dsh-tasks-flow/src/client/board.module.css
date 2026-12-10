@@ -2237,10 +2237,150 @@ button.priorityValue:hover:not(:disabled) {
 }
 
 /* --- the card's run results ---------------------------------------------------
- * One fold for the section, one fold per record, and a folded preview for the
- * run's prompt. The rows are read like the execution history: a head line that
- * identifies the run, and a body that carries the evidence.
+ * The section reads in blocks: the outcome of the last run, the questions that
+ * wait for a decision, the expectation the card made, and the history of its
+ * runs — one line per run, the details behind the click.
  * --------------------------------------------------------------------------- */
+
+/* The title of a block inside the results section: the same voice as the
+   section's own title, one step quieter. */
+.runResultBlockTitle {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* The outcome of the last run: the one thing the reader came for. */
+.runResultOutcome {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+}
+
+.runResultOutcomeText {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.runResultOutcomeTime {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The questions of the card: they live outside the history, because a question
+   that waits for a decision must be seen even when the history is not opened.
+   They wear the warn tone: the card waits for a person. */
+.runResultQuestions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-state-warn-secondary);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-secondary) 10%, transparent);
+}
+
+.runResultQuestionList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.runResultQuestion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The mark of a question that waits for a decision: a plain glyph, so the
+   accent colour carries the meaning and no pictograph is needed. */
+.runResultQuestionMark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--dsw-alias-state-warn-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-secondary) 24%, transparent);
+}
+
+.runResultQuestionText {
+  flex: 1 1 240px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.runResultQuestionState {
+  flex: none;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.runResultQuestionActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* What the escalation will do: the card creation itself belongs to the
+   escalation step, so this surface only says what the action means. */
+.runResultQuestionNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The expectation the card made: it sits beside the outcome and the questions,
+   because that is where the reader asks whether the card kept its promise. */
+.runResultExpected {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+}
+
+/* The history of the runs: one line per run. */
+.runResultHistory {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
 
 .runResultList {
   list-style: none;
@@ -2262,11 +2402,12 @@ button.priorityValue:hover:not(:disabled) {
   min-width: 0;
 }
 
-/* The head is one button: the time, the summary preview and the chevron are
-   its content, so the whole line is the disclosure target. */
+/* The head is one button and one line: the time, the outcome and the counters
+   the reader scans for are its content, so the whole line is the disclosure
+   target and the line never wraps. */
 .runResultHead {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   width: 100%;
   padding: 0;
@@ -2292,18 +2433,28 @@ button.priorityValue:hover:not(:disabled) {
   white-space: nowrap;
 }
 
-/* The preview keeps the summary to two lines; the whole summary is in the
-   open body. */
+/* The outcome keeps the line to one line; the whole text is in the open body. */
 .runResultPreview {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  white-space: nowrap;
   color: var(--dsw-alias-label-secondary);
   overflow-wrap: anywhere;
+}
+
+/* The counters of the line: how many questions, files and commits the run
+   left behind. They are the way into the details, so they keep the quiet face
+   of the text around them. */
+.runResultCounter {
+  flex: none;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 
 .runResultChevron {
@@ -3607,6 +3758,21 @@ button.priorityValue:hover:not(:disabled) {
   border-radius: 999px;
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: var(--dsh-tb-card-row);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The open questions of the card: a computed counter (nothing is stored), in
+   the warn tone — the card waits for a decision. */
+.cardQuestions {
+  max-width: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-secondary) 16%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
   font-size: 12px;
   line-height: var(--dsh-tb-card-row);
   text-overflow: ellipsis;
