@@ -10,6 +10,8 @@
  * The spend of a feature is always three numbers — input, cache and output —
  * written compactly (`134K`, `60K`, `6.3M`). There is no separate sum next
  * to them, and every other row of the fold writes its numbers the same way.
+ * The cache count carries the share of the prompt the cache served right
+ * after it (`60K (30.9%)`).
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -117,7 +119,7 @@ describe('the token counter of a feature card', () => {
     const first = column.firstElementChild as HTMLElement
     expect(first.getAttribute('data-dsh-part')).toBe('form-section')
     expect(first.textContent).toContain(t('detail.spend.title'))
-    expect(first.textContent).toContain('134K/60K/6.3M')
+    expect(first.textContent).toContain('134K/60K (30.9%)/6.3M')
   })
 
   it('operator opening the fold finds the model that spent the tokens and how much', async () => {
@@ -148,7 +150,7 @@ describe('the token counter of a feature card', () => {
     const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
     const row = [...fold.querySelectorAll('li')].find(item => item.textContent?.includes('deepseek-chat')) as HTMLElement
     expect(row.textContent).toContain(`${t('detail.spend.input')} 134K`)
-    expect(row.textContent).toContain(`${t('detail.spend.cache')} 0`)
+    expect(row.textContent).toContain(`${t('detail.spend.cache')} 0 (0%)`)
     expect(row.textContent).toContain(`${t('detail.spend.output')} 6.3M`)
     expect(row.textContent).not.toContain('6.4M')
   })
@@ -164,7 +166,7 @@ describe('the token counter of a feature card', () => {
     // Then every row says how the tokens split, in the compact form
     const fold = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
     expect(fold.textContent).toContain(`${t('detail.spend.input')} 134K`)
-    expect(fold.textContent).toContain(`${t('detail.spend.cache')} 60K`)
+    expect(fold.textContent).toContain(`${t('detail.spend.cache')} 60K (30.9%)`)
     expect(fold.textContent).toContain(`${t('detail.spend.output')} 6.3M`)
   })
 
@@ -232,7 +234,18 @@ describe('the token counter of a feature card', () => {
     const header = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
 
     // Then the header carries the three numbers of the split, divided by slashes
-    expect(header.textContent).toContain('134K/60K/6.3M')
+    expect(header.textContent).toContain('134K/60K (30.9%)/6.3M')
+  })
+
+  it('operator reading the fold finds the share of the prompt the cache served', () => {
+    // Given a feature card with a published spend
+    const container = render(<TaskDetail controller={controllerFake()} task={card({ type: 'feature' })} />)
+
+    // When the operator reads the fold without opening it
+    const header = container.querySelector('[data-detail-column="execution"] section') as HTMLElement
+
+    // Then the cache count carries the share of the prompt the cache served
+    expect(header.textContent).toContain('60K (30.9%)')
   })
 
   it('operator reading the fold header finds no sum of the three numbers', () => {

@@ -18,6 +18,7 @@ import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/sub
 import { canOwnChildren, carriesRunPrompt, featureCardOf, taskTypeOf, typeHintKeyOf, typeKeyOf } from '../../core/task-type.ts'
 import { relatedCardsOf } from '../../core/related.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
+import { formatCacheHitPercent } from '../../core/cache-hit.ts'
 import { durationParts, type DurationUnit } from '../../core/duration-format.ts'
 import { formatTokenCount } from '../../core/token-format.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
@@ -1032,6 +1033,9 @@ function RelatedSection({ controller, task, pending, archived, snapshot }: {
  *
  * The spend of a feature is always three numbers — the input the model read,
  * the cache it read and wrote and the output it wrote — written compactly.
+ * The cache count carries the share of the prompt the cache served right
+ * after it (`34M (95.4%)`), so the operator sees how well the cache worked
+ * without reading a second number anywhere else.
  * There is no separate sum next to them: the operator asks what the feature
  * cost and how it split, and the three numbers answer both. The rows by model
  * carry the same three numbers and no total of their own: a sum of the three
@@ -1120,9 +1124,24 @@ function durationLine(milliseconds: number): string {
 function spendKindsLine(kinds: SpendKinds): string {
   return [
     `${t('detail.spend.input')} ${formatTokenCount(kinds.input)}`,
-    `${t('detail.spend.cache')} ${formatTokenCount(kinds.cache)}`,
+    `${t('detail.spend.cache')} ${cacheCount(kinds)}`,
     `${t('detail.spend.output')} ${formatTokenCount(kinds.output)}`,
   ].join(' · ')
+}
+
+/**
+ * The cache count, with the share of the prompt the cache served.
+ *
+ * The count keeps its compact form and the share stands right after it in
+ * brackets (`34M (95.4%)`): the operator asks how much was cached and how
+ * well the cache served the prompt, and one string answers both.
+ * @param kinds - the split the count and the share are counted from.
+ * @returns the written count, with the share when there is one.
+ */
+function cacheCount(kinds: SpendKinds): string {
+  const count = formatTokenCount(kinds.cache)
+  const hit = formatCacheHitPercent(kinds)
+  return hit === null ? count : `${count} (${hit})`
 }
 
 /**
