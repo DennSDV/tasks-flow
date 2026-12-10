@@ -258,7 +258,11 @@ export function verificationPromptSection(brief: VerificationBrief): string {
     lines.push(`The work of this card was merged into ${brief.baseBranch}${brief.mergeCommit === undefined ? '' : ` as commit ${brief.mergeCommit}`}.`)
   }
   lines.push('')
-  lines.push(`Work in the temporary checkout of the project at ${brief.projectRoot}. It holds ${brief.baseBranch === undefined ? 'the project' : brief.baseBranch} with the merged work already in it. It is a checkout of its own: the checkout the operator works in is not yours and must stay untouched.`)
+  if (brief.baseBranch === undefined) {
+    lines.push(`Work in the card's own workspace at ${brief.projectRoot}. The card ran there without isolation, so this directory already holds the project with the card's work in it.`)
+  } else {
+    lines.push(`Work in the temporary checkout of the project at ${brief.projectRoot}. It holds ${brief.baseBranch} with the merged work already in it. It is a checkout of its own: the checkout the operator works in is not yours and must stay untouched.`)
+  }
   lines.push('')
   lines.push('Run these gates, one after another, in that directory:')
   for (const gate of gates) {

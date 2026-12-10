@@ -106,25 +106,32 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
   if (phase === undefined) return { tasks, applied: false, error: REFUSED_NO_PHASE }
   let status: TaskStatus
   let isolation = card.isolation
+  let phaseReview = card.phaseReview
+  let phaseVerification = card.phaseVerification
   if (phase === 'review') {
     status = columnAfterReview(card)
-    isolation = withReviewVerdict(isolation, {
-      status: 'approved',
+    const verdict = {
+      status: 'approved' as const,
       reason: 'approved by the operator',
       round: 1,
       reviewedAt: now,
-    })
+    }
+    // The verdict lives where the card's phase verdicts live: on the
+    // isolation record for an isolated card, on the card itself otherwise —
+    // a card without isolation still has to say its review is behind it.
+    if (isolation === undefined) phaseReview = verdict
+    else isolation = withReviewVerdict(isolation, verdict)
   } else if (phase === 'test') {
     status = 'done'
-    isolation = isolation === undefined
-      ? undefined
-      : { ...isolation, verification: { status: 'passed', reason: 'confirmed by the operator', failedChecks: [], checkedAt: now } }
+    const verdict = { status: 'passed' as const, reason: 'confirmed by the operator', failedChecks: [] as string[], checkedAt: now }
+    if (isolation === undefined) phaseVerification = verdict
+    else isolation = { ...isolation, verification: verdict }
   } else {
     // A failed run: the operator accepts what the run left behind.
     status = 'done'
   }
   const next = tasks.map(item => item.id === id
-    ? { ...item, status, isolation, updatedAt: now }
+    ? { ...item, status, isolation, phaseReview, phaseVerification, updatedAt: now }
     : item)
   return { tasks: next, applied: true, phase }
 }

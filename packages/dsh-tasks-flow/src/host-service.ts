@@ -9,6 +9,7 @@ import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type Session
 import {
   abortCardMerge,
   createVerificationCheckout,
+  createWorkspaceVerificationCheckout,
   deleteCardBranch,
   finishConflictResolution,
   prepareCardIsolation,
@@ -16,8 +17,9 @@ import {
   removeVerificationCheckout,
   revertCardMerge,
   settleCardIsolation,
+  workspaceVerificationCheckoutPathFor,
 } from './host/branch-isolation.ts'
-import { createGitRunner, headCommitOf, type GitRunner } from './host/git-branch.ts'
+import { createGitRunner, headCommitOf, pruneWorktrees, removeWorktreeForce, repositoryRootOf, worktreeExists, type GitRunner } from './host/git-branch.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
@@ -49,7 +51,7 @@ import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { isTaskPermission, normalizeTargetId, phaseColumnOfTask, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
-import { confirmPhaseOf } from './core/card-phase.ts'
+import { confirmPhaseOf, reviewVerdictOf, verificationVerdictOf } from './core/card-phase.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
@@ -1601,10 +1603,10 @@ export class TasksFlowHostService {
   /**
    * Whether this card owes an automatic review of its own work.
    *
-   * The gate says the card wants a review and that the BOARD takes it. A card
-   * whose work happened in its own checkout is the one that can be reviewed:
-   * the review judges a branch, and a card that ran in the operator's own
-   * checkout has no branch of its own to judge.
+   * The gate says the card wants a review and that the BOARD takes it. The
+   * gate decides WHO takes the stage, not where the work happened: a card
+   * without isolation is reviewed in its own workspace just the same, so the
+   * column it waits in always has somebody working it.
    *
    * @param task - the card in question.
    * @returns whether the card owes an automatic review.
@@ -1613,7 +1615,7 @@ export class TasksFlowHostService {
     if (task === undefined) return false
     if (task.needReview !== true) return false
     if (task.needReviewMode !== 'auto') return false
-    return task.isolation !== undefined
+    return true
   }
 
   /**
@@ -1629,9 +1631,14 @@ export class TasksFlowHostService {
     const task = this.ledger.getTask(taskId)
     if (!this.reviewOwed(task) || task === undefined) return
     const isolation = task.isolation
-    if (isolation === undefined) return
-    // The branch is not merged yet: that is what a review waits for.
-    if (isolation.merge.status !== 'pending') return
+    // An isolated card's review waits on its unmerged branch. A card without
+    // isolation has no branch to merge, so its review starts as soon as the
+    // run settled; a verdict it already carries concluded the work.
+    if (isolation !== undefined) {
+      if (isolation.merge.status !== 'pending') return
+    } else if (reviewVerdictOf(task) !== undefined) {
+      return
+    }
     // A review that is already open is not opened twice.
     const state = this.reviews.get(taskId)
     if (state?.sessionId !== undefined) return
@@ -1653,9 +1660,9 @@ export class TasksFlowHostService {
    *
    * @param taskId - the card under review.
    * @param task - the card.
-   * @param isolation - the isolation the work lives in.
+   * @param isolation - the isolation the work lives in, when the card has one.
    */
-  private async startReview(taskId: string, task: TaskRecord, isolation: CardIsolation): Promise<void> {
+  private async startReview(taskId: string, task: TaskRecord, isolation: CardIsolation | undefined): Promise<void> {
     const round = (this.reviews.get(taskId)?.round ?? 0) + 1
     const brief = this.reviewBrief(task, isolation, round)
     // The reviewer reads the card's work; it does not continue it. The card's
@@ -1677,10 +1684,14 @@ export class TasksFlowHostService {
       tags: [],
     }
     const title = task.number === undefined ? task.title : '#' + task.number + ' ' + task.title
+    // The reviewer opens where the work is: the card's isolated checkout, or
+    // — for a card without isolation — the card's own workspace, the
+    // directory its run already worked in.
+    const cwd = isolation?.worktreePath ?? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
     try {
       const sessionId = await this.runner.launch(reviewer, {
         sessionTitle: 'Review of ' + title,
-        cwd: isolation.worktreePath,
+        ...(cwd === undefined ? {} : { cwd }),
       })
       this.reviews.set(taskId, { round, sessionId, startedAt: this.now() })
       this.writeReviewVerdict(taskId, {
@@ -1711,31 +1722,56 @@ export class TasksFlowHostService {
    * says so.
    *
    * @param task - the card under review.
-   * @param isolation - the isolation the work lives in.
+   * @param isolation - the isolation the work lives in, when the card has one.
    * @param round - which round of the review this is.
    * @returns the brief.
    */
-  private reviewBrief(task: TaskRecord, isolation: CardIsolation, round: number): ReviewBrief {
+  private reviewBrief(task: TaskRecord, isolation: CardIsolation | undefined, round: number): ReviewBrief {
     const brief: ReviewBrief = {
       taskId: task.id,
       title: task.title,
       round,
-      baseBranch: isolation.baseBranch,
-      cardBranch: isolation.branch,
-      baseCommit: isolation.baseCommit,
+      ...(isolation === undefined ? {} : {
+        baseBranch: isolation.baseBranch,
+        cardBranch: isolation.branch,
+        baseCommit: isolation.baseCommit,
+      }),
     }
-    const head = headCommitOf(this.git, isolation.worktreePath)
-    if (head !== undefined) {
-      const files = this.git(isolation.worktreePath, ['diff', '--name-only', isolation.baseCommit, head])
-      if (files.code === 0) {
-        const changed = files.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
-        if (changed.length > 0) brief.changedFiles = changed
-      }
-      const diff = this.git(isolation.worktreePath, ['diff', isolation.baseCommit, head])
-      if (diff.code === 0 && diff.stdout.trim() !== '') {
-        const truncated = diff.stdout.length > MAX_REVIEW_DIFF_CHARS
-        brief.diff = truncated ? diff.stdout.slice(0, MAX_REVIEW_DIFF_CHARS) : diff.stdout
-        if (truncated) brief.diffTruncated = true
+    // The diff is read out of the checkout the work happened in. A card
+    // without isolation worked in its own workspace on whatever branch that
+    // checkout holds, so the brief names no branch pair: the run results
+    // below and the working tree are the materials it has.
+    const checkout = isolation?.worktreePath
+      ?? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
+    if (checkout !== undefined) {
+      const head = headCommitOf(this.git, checkout)
+      if (head !== undefined) {
+        // The base the work started from: the isolation's base commit, or —
+        // without isolation — the commit before the latest run's commits.
+        const baseCommit = isolation?.baseCommit ?? this.runBaseCommit(task, checkout)
+        if (baseCommit !== undefined) {
+          const files = this.git(checkout, ['diff', '--name-only', baseCommit, head])
+          if (files.code === 0) {
+            const changed = files.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
+            if (changed.length > 0) brief.changedFiles = changed
+          }
+          const diff = this.git(checkout, ['diff', baseCommit, head])
+          if (diff.code === 0 && diff.stdout.trim() !== '') {
+            const truncated = diff.stdout.length > MAX_REVIEW_DIFF_CHARS
+            brief.diff = truncated ? diff.stdout.slice(0, MAX_REVIEW_DIFF_CHARS) : diff.stdout
+            if (truncated) brief.diffTruncated = true
+          }
+        } else {
+          // No base todiff against: the uncommitted changes of the checkout
+          // are the only readable delta the brief can offer.
+          const files = this.git(checkout, ['status', '--porcelain'])
+          if (files.code === 0) {
+            const changed = files.stdout.split(/\r?\n/)
+              .map(line => line.slice(3).trim().split(' -> ').at(-1) ?? '')
+              .filter(line => line !== '')
+            if (changed.length > 0) brief.changedFiles = changed
+          }
+        }
       }
     }
     const results = task.runResults ?? []
@@ -1751,6 +1787,37 @@ export class TasksFlowHostService {
   }
 
   /**
+   * The commit a card's latest run started from, for a brief without a branch.
+   *
+   * A card without isolation worked in its own workspace, on the branch that
+   * checkout holds, so there is no card branch to compare with. The run's own
+   * report names the files it wrote: the commits that touched them ARE the
+   * work, and the parent of the oldest of them is the base the work stands
+   * on. A card whose report names no file has no such base, and the brief
+   * falls back to the checkout's own status.
+   *
+   * @param task - the card under review.
+   * @param checkout - the checkout the work happened in.
+   * @returns the base commit, or undefined when the run left none to name.
+   */
+  private runBaseCommit(task: TaskRecord, checkout: string): string | undefined {
+    const files = new Set<string>()
+    for (const result of task.runResults ?? []) {
+      for (const file of result.files ?? []) files.add(file)
+    }
+    if (files.size === 0) return undefined
+    const log = this.git(checkout, ['log', '--format=%H', '--reverse', '--', ...files])
+    if (log.code !== 0) return undefined
+    const commits = log.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
+    const oldest = commits[0]
+    if (oldest === undefined) return undefined
+    const parent = this.git(checkout, ['rev-parse', oldest + '^'])
+    if (parent.code !== 0) return undefined
+    const value = parent.stdout.trim()
+    return value === '' ? undefined : value
+  }
+
+  /**
    * Write the verdict of a review onto the card's own isolation record.
    *
    * The verdict is the board's history of the review: what the reviewer
@@ -1762,8 +1829,12 @@ export class TasksFlowHostService {
    */
   private writeReviewVerdict(taskId: string, verdict: ReviewVerdict): void {
     const task = this.ledger.getTask(taskId)
-    const isolation = task?.isolation
-    if (task === undefined || isolation === undefined) return
+    if (task === undefined) return
+    const isolation = task.isolation
+    if (isolation === undefined) {
+      this.ledger.setPhaseReview(taskId, verdict)
+      return
+    }
     this.ledger.setIsolation(taskId, { ...isolation, review: verdict })
   }
 
@@ -1823,8 +1894,18 @@ export class TasksFlowHostService {
    */
   private async mergeApprovedCard(taskId: string): Promise<void> {
     const task = this.ledger.getTask(taskId)
-    const isolation = task?.isolation
-    if (task === undefined || isolation === undefined) return
+    if (task === undefined) return
+    const isolation = task.isolation
+    if (isolation === undefined) {
+      // A card without isolation has no branch to merge: its work already
+      // stands in its workspace, so the approval only moves it on — to the
+      // project test it owes, or to done.
+      const before = this.statusMap()
+      this.ledger.saveTaskRecord({ ...task, status: phaseColumnOfTask(task), updatedAt: this.now() })
+      this.emitStatusChanges(before)
+      await this.maybeStartVerification(taskId)
+      return
+    }
     const before = this.statusMap()
     const merged = settleCardIsolation(this.git, isolation, { cardId: taskId, title: task.title, merge: true })
     this.ledger.setIsolation(taskId, merged)
@@ -1985,7 +2066,7 @@ export class TasksFlowHostService {
         continue
       }
       const task = this.ledger.getTask(taskId)
-      const stored = task?.isolation?.review
+      const stored = task === undefined ? undefined : reviewVerdictOf(task)
       // A round that is already concluded is not concluded twice: the operator
       // can settle a card while its reviewer is still running, and the board's
       // own action must not then undo what a human decided.
@@ -2064,8 +2145,10 @@ export class TasksFlowHostService {
    * Whether this card owes an automatic project test.
    *
    * The gate says the card wants a test and that the BOARD takes it. The test
-   * judges the PROJECT after the merge, so it needs the card's isolation: it
-   * is there that the project checkout and the merge commit live.
+   * judges the PROJECT with the card's work in it: for an isolated card that
+   * is after the merge, for a card without isolation it is the workspace the
+   * work already stands in. The gate decides who takes the stage, not where
+   * the work happened.
    *
    * @param task - the card in question.
    * @returns whether the card owes an automatic project test.
@@ -2074,7 +2157,7 @@ export class TasksFlowHostService {
     if (task === undefined) return false
     if (task.needTest !== true) return false
     if (task.needTestMode !== 'auto') return false
-    return task.isolation !== undefined
+    return true
   }
 
   /**
@@ -2094,14 +2177,20 @@ export class TasksFlowHostService {
     const task = this.ledger.getTask(taskId)
     if (!this.testOwed(task) || task === undefined) return
     const isolation = task.isolation
-    if (isolation === undefined) return
-    // Without a merge there is nothing to test: the work is not in the project.
-    if (isolation.merge.status !== 'merged') return
+    if (isolation !== undefined) {
+      // Without a merge there is nothing to test: the work is not in the project.
+      if (isolation.merge.status !== 'merged') return
+    } else {
+      // A card without isolation has no merge phase: its work already stands
+      // in its workspace. Its review still comes first, so the test waits
+      // until an approved review (or no review at all) lets it through.
+      if (task.needReview === true && reviewVerdictOf(task)?.status !== 'approved') return
+    }
     // A test that already concluded is not started again: a failed test is
     // handed to a person, and there is no automatic second round. A card that
-    // is worked on again starts from a fresh isolation, so it has no verdict
-    // at all and is tested again.
-    const recorded = isolation.verification
+    // is worked on again starts from a fresh isolation — or fresh phase
+    // verdicts — so it has no verdict at all and is tested again.
+    const recorded = verificationVerdictOf(task)
     if (recorded !== undefined && recorded.status !== 'pending') return
     // A test that is already open is not opened twice.
     const state = this.verifications.get(taskId)
@@ -2128,10 +2217,20 @@ export class TasksFlowHostService {
    *
    * @param taskId - the card under test.
    * @param task - the card.
-   * @param isolation - the isolation whose merge is being tested.
+   * @param isolation - the isolation whose merge is being tested, when the card has one.
    */
-  private async startVerification(taskId: string, task: TaskRecord, isolation: CardIsolation): Promise<void> {
-    const checkout = createVerificationCheckout(this.git, isolation, { cardId: taskId })
+  private async startVerification(taskId: string, task: TaskRecord, isolation: CardIsolation | undefined): Promise<void> {
+    // An isolated card's test runs in a temporary checkout of the base branch.
+    // A card without isolation never left its workspace, so its tester runs
+    // there: the project with the work in it is that directory itself.
+    const workspaceCheckout = isolation === undefined
+      ? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
+      : undefined
+    const checkout = isolation === undefined
+      ? (workspaceCheckout === undefined
+          ? { error: 'the card names no workspace the tester could run in' }
+          : createWorkspaceVerificationCheckout(this.git, workspaceCheckout, { cardId: taskId }))
+      : createVerificationCheckout(this.git, isolation, { cardId: taskId })
     if ('error' in checkout) {
       safeConsoleError('[dsh-tasks-flow] the tester session could not be started: ' + checkout.error)
       await this.applyVerificationVerdict(taskId, {
@@ -2181,7 +2280,7 @@ export class TasksFlowHostService {
     } catch (error) {
       const reason = 'the tester session could not be started: ' + (error instanceof Error ? error.message : String(error))
       safeConsoleError('[dsh-tasks-flow] ' + reason)
-      removeVerificationCheckout(this.git, isolation, { cardId: taskId })
+      if (isolation !== undefined) removeVerificationCheckout(this.git, isolation, { cardId: taskId })
       await this.applyVerificationVerdict(taskId, {
         status: 'silent',
         reason,
@@ -2195,17 +2294,19 @@ export class TasksFlowHostService {
    * What a tester is told about the project it has to check.
    *
    * @param task - the card under test.
-   * @param isolation - the isolation whose merge is being tested.
-   * @param projectRoot - the temporary checkout the tester works in.
+   * @param isolation - the isolation whose merge is being tested, when the card has one.
+   * @param projectRoot - the checkout the tester works in.
    * @returns the brief.
    */
-  private verificationBrief(task: TaskRecord, isolation: CardIsolation, projectRoot: string): VerificationBrief {
+  private verificationBrief(task: TaskRecord, isolation: CardIsolation | undefined, projectRoot: string): VerificationBrief {
     return {
       taskId: task.id,
       title: task.title,
       projectRoot,
-      baseBranch: isolation.baseBranch,
-      ...(isolation.merge.commit === undefined ? {} : { mergeCommit: isolation.merge.commit }),
+      ...(isolation === undefined ? {} : {
+        baseBranch: isolation.baseBranch,
+        ...(isolation.merge.commit === undefined ? {} : { mergeCommit: isolation.merge.commit }),
+      }),
     }
   }
 
@@ -2221,8 +2322,12 @@ export class TasksFlowHostService {
    */
   private writeVerificationVerdict(taskId: string, verdict: VerificationVerdict): void {
     const task = this.ledger.getTask(taskId)
-    const isolation = task?.isolation
-    if (task === undefined || isolation === undefined) return
+    if (task === undefined) return
+    const isolation = task.isolation
+    if (isolation === undefined) {
+      this.ledger.setPhaseVerification(taskId, verdict)
+      return
+    }
     this.ledger.setIsolation(taskId, { ...isolation, verification: verdict })
   }
 
@@ -2276,9 +2381,24 @@ export class TasksFlowHostService {
    * @param taskId - the card the checkout belongs to.
    */
   private closeVerificationCheckout(taskId: string): void {
-    const isolation = this.ledger.getTask(taskId)?.isolation
-    if (isolation === undefined) return
-    removeVerificationCheckout(this.git, isolation, { cardId: taskId })
+    const task = this.ledger.getTask(taskId)
+    const isolation = task?.isolation
+    if (isolation !== undefined) {
+      removeVerificationCheckout(this.git, isolation, { cardId: taskId })
+      return
+    }
+    // A card without isolation had its own temporary checkout: the one the
+    // tester worked in, made from its workspace.
+    if (task === undefined) return
+    const workspacePath = this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
+    if (workspacePath === undefined) return
+    const repositoryRoot = repositoryRootOf(this.git, workspacePath)
+    if (repositoryRoot === undefined) return
+    const path = workspaceVerificationCheckoutPathFor(repositoryRoot, taskId)
+    if (worktreeExists(this.git, repositoryRoot, path)) {
+      removeWorktreeForce(this.git, repositoryRoot, path)
+    }
+    pruneWorktrees(this.git, repositoryRoot)
   }
 
   /**
@@ -2382,7 +2502,8 @@ export class TasksFlowHostService {
       checkedAt: this.now(),
       ...(state.sessionId === undefined ? {} : { sessionId: state.sessionId }),
     })
-    const written = this.ledger.getTask(taskId)?.isolation?.verification
+    const writtenTask = this.ledger.getTask(taskId)
+    const written = writtenTask === undefined ? undefined : verificationVerdictOf(writtenTask)
     return {
       ok: true,
       outcome,
@@ -2438,7 +2559,8 @@ export class TasksFlowHostService {
         // A transient inspection failure never decides a test.
         continue
       }
-      const recorded = this.ledger.getTask(taskId)?.isolation?.verification
+      const current = this.ledger.getTask(taskId)
+      const recorded = current === undefined ? undefined : verificationVerdictOf(current)
       if (recorded !== undefined && recorded.status !== 'pending') continue
       await this.applyVerificationVerdict(taskId, {
         status: 'silent',

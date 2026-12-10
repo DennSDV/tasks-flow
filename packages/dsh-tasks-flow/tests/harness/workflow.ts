@@ -31,6 +31,7 @@ import { buildTasksFlowTools } from '../../src/host/agent-tools.ts'
 import type { TasksFlowWorkspaceRegistry } from '../../src/host-runner.ts'
 import { PowerInhibitor } from '../../src/power-inhibitor.ts'
 import type { CardIsolationMode } from '../../src/core/branch-isolation.ts'
+import { reviewVerdictOf, verificationVerdictOf } from '../../src/core/card-phase.ts'
 import type { GateMode, TaskRecord } from '../../src/core/tasks.ts'
 import type { TasksFlowAction } from '../../src/protocol.ts'
 import { FakeCommandDispatcher, FakeHost, type FakeTurnOutcome } from './fake-host.ts'
@@ -368,8 +369,20 @@ export async function review(
  * @returns the id of the reviewer session the card's verdict belongs to.
  */
 export function reviewSession(live: WorkflowScenario): string {
-  const sessionId = card(live).isolation?.review?.sessionId
+  const sessionId = reviewVerdictOf(card(live))?.sessionId
   if (sessionId === undefined) throw new Error('the card carries no reviewer session')
+  return sessionId
+}
+
+/**
+ * The session of the automatic project test the card is under.
+ *
+ * @param live - the scenario.
+ * @returns the id of the tester session the card's verdict belongs to.
+ */
+export function verificationSession(live: WorkflowScenario): string {
+  const sessionId = verificationVerdictOf(card(live))?.sessionId
+  if (sessionId === undefined) throw new Error('the card carries no tester session')
   return sessionId
 }
 

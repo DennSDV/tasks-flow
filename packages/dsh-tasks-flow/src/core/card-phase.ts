@@ -11,8 +11,39 @@
  * answer and no two of them can disagree.
  */
 import type { BranchMergeStatus } from './branch-isolation.ts'
-import { reviewIsConcluded } from './review-verdict.ts'
+import { reviewIsConcluded, type ReviewVerdict } from './review-verdict.ts'
+import type { VerificationVerdict } from './verification-verdict.ts'
 import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
+
+/**
+ * The review verdict a card carries, wherever it lives.
+ *
+ * An isolated card carries the verdict on its isolation record (the review
+ * judges its branch). A card that ran without isolation has no isolation
+ * record, so the verdict lives on the card itself. Every surface that reads
+ * a review verdict — the column, the human phase, the labels — reads it
+ * through here, so the two carriers can never tell different stories.
+ *
+ * @param task - the card whose verdict is read.
+ * @returns the verdict, or undefined when the card was never reviewed.
+ */
+export function reviewVerdictOf(task: TaskRecord): ReviewVerdict | undefined {
+  return task.isolation?.review ?? task.phaseReview
+}
+
+/**
+ * The project-test verdict a card carries, wherever it lives.
+ *
+ * The twin of {@link reviewVerdictOf} for the test stage: an isolated card
+ * carries the verdict on its isolation record (the test judges the merge),
+ * a card without isolation carries it on the card itself.
+ *
+ * @param task - the card whose verdict is read.
+ * @returns the verdict, or undefined when the card was never tested.
+ */
+export function verificationVerdictOf(task: TaskRecord): VerificationVerdict | undefined {
+  return task.isolation?.verification ?? task.phaseVerification
+}
 
 /**
  * The gate mode a card falls back to when it says nothing about a stage.
@@ -118,13 +149,13 @@ export function humanPhaseOf(task: TaskRecord): HumanPhase | undefined {
     // verdict and is still running — the board applies that verdict at the end of
     // the session, so the round is still the board's own business and a person
     // has nothing to confirm yet.
-    const review = task.isolation?.review
+    const review = reviewVerdictOf(task)
     if (review !== undefined && !reviewIsConcluded(review.status)) return undefined
     return 'review'
   }
   if (task.status === 'test') {
     // The same holds for a tester that is still running the project's gates.
-    if (task.isolation?.verification?.status === 'pending') return undefined
+    if (verificationVerdictOf(task)?.status === 'pending') return undefined
     return 'test'
   }
   if (task.status === 'running' && lastRunUnfinished(task) && !failureAnswered(task)) return 'failed-run'
@@ -197,11 +228,23 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
     // verdict) leaves the card in the test column, because a person still has
     // to decide what happens next. A card that is worked on again leaves the
     // test stage behind it — its isolation is fresh, so it has no verdict.
-    const verification = task.isolation?.verification
+    const verification = verificationVerdictOf(task)
     return verification?.status === 'passed' && task.status === 'done' ? 'done' : 'test'
   }
   // The review comes before the merge, so it holds the card whoever takes it.
-  if (task.needReview === true) return 'review'
+  if (task.needReview === true) {
+    // A card without isolation has no merge to wait for: an APPROVED review
+    // is the whole of this stage, and once it stands the card moves on to the
+    // test or to done instead of parking in the review column. Any other
+    // verdict (a rejection, a silence, a crash, or no verdict at all) still
+    // leaves the card here, for the rework round or for a person.
+    if (task.isolation === undefined && reviewVerdictOf(task)?.status === 'approved') {
+      if (task.needTest !== true) return 'done'
+      const verification = verificationVerdictOf(task)
+      return verification?.status === 'passed' && task.status === 'done' ? 'done' : 'test'
+    }
+    return 'review'
+  }
   // A merge that collided or failed is not merged: the work is not in the base
   // branch, so the card waits for a human, with the conflict on it.
   if (mergeStatus === 'conflict' || mergeStatus === 'failed') return 'review'

@@ -31,6 +31,8 @@
  * - the number of a card is immutable: the board's own number wins.
  */
 import type { CardIsolation } from './branch-isolation.ts'
+import type { ReviewVerdict } from './review-verdict.ts'
+import type { VerificationVerdict } from './verification-verdict.ts'
 import type { ExecutionRecord, RunResultRecord, TaskRecord } from './tasks.ts'
 
 /**
@@ -110,6 +112,25 @@ export function mergeIsolation(
 }
 
 /**
+ * One phase verdict of a card without isolation.
+ *
+ * The same rule as {@link mergeIsolation}: the incoming verdict wins when
+ * the snapshot carries one, and the verdict the board holds is kept
+ * otherwise, so a whole-card write taken before the verdict cannot erase
+ * the phase's history.
+ *
+ * @param existing - the verdict the board holds.
+ * @param incoming - the verdict of the incoming snapshot.
+ * @returns the verdict to keep, or undefined when neither side holds one.
+ */
+export function mergePhaseVerdict<T>(
+  existing: T | undefined,
+  incoming: T | undefined,
+): T | undefined {
+  return incoming ?? existing
+}
+
+/**
  * Merge a whole snapshot of a card into the card the board keeps.
  *
  * This is the ONE place a whole-card write is applied: the Host's column
@@ -127,6 +148,8 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   const number = existing.number ?? incoming.number
   const runResults = mergeRunResults(existing.runResults, incoming.runResults)
   const isolation = mergeIsolation(existing.isolation, incoming.isolation)
+  const phaseReview = mergePhaseVerdict<ReviewVerdict>(existing.phaseReview, incoming.phaseReview)
+  const phaseVerification = mergePhaseVerdict<VerificationVerdict>(existing.phaseVerification, incoming.phaseVerification)
   const merged: TaskRecord = {
     ...existing,
     ...incoming,
@@ -139,5 +162,9 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   else merged.runResults = runResults
   if (isolation === undefined) delete merged.isolation
   else merged.isolation = isolation
+  if (phaseReview === undefined) delete merged.phaseReview
+  else merged.phaseReview = phaseReview
+  if (phaseVerification === undefined) delete merged.phaseVerification
+  else merged.phaseVerification = phaseVerification
   return merged
 }

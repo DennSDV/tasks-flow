@@ -26,6 +26,8 @@ import { sanitizeHandover } from './handover.ts'
 import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
 import { normalizeCardIsolation, isCardIsolationMode } from './branch-isolation.ts'
+import { normalizeReviewVerdict } from './review-verdict.ts'
+import { normalizeVerificationVerdict } from './verification-verdict.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
 import { isCardNumber } from './card-number.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
@@ -409,6 +411,12 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // a mode this build does not know clears the request instead of dropping
     // the task row, and the card then runs the plain way.
     task.isolationMode = isCardIsolationMode(row.isolationMode) ? row.isolationMode : undefined
+    // The phase verdicts of a card without isolation are repaired like the
+    // verdicts on an isolation record: only a known state with a real reason,
+    // round and instant survives, and a malformed one clears the field
+    // instead of dropping the task row.
+    task.phaseReview = normalizeReviewVerdict(row.phaseReview)
+    task.phaseVerification = normalizeVerificationVerdict(row.phaseVerification)
     task.hidden = row.hidden === true ? true : undefined
     tasks.push(task)
   }

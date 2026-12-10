@@ -4,6 +4,8 @@
  * Framework-free (no cordis, no runtime imports) so the state machine is
  * unit-testable in isolation.
  */
+import type { ReviewVerdict } from './review-verdict.ts'
+import type { VerificationVerdict } from './verification-verdict.ts'
 import type { FreezeSnapshot } from './freeze-snapshot.ts'
 import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
@@ -1016,6 +1018,30 @@ export interface TaskRecord {
    * workspace, exactly as it did before the isolation existed.
    */
   isolationMode?: CardIsolationMode
+  /**
+   * The verdict of the automatic review of a card that ran WITHOUT isolation,
+   * when the card was reviewed at all.
+   *
+   * An isolated card carries its review verdict on its isolation record,
+   * because the review judges its branch. A card without isolation has no
+   * branch and no isolation record, but its review gate still runs: the
+   * reviewer reads the card's own workspace and the run's report, and its
+   * verdict has to live somewhere the column, the labels and the next run can
+   * all read it. This field is that place; it is written by the Host, never
+   * by the operator, and it is cleared when the card is launched again, so a
+   * verdict never closes the phase of work it did not judge.
+   */
+  phaseReview?: ReviewVerdict
+  /**
+   * The verdict of the automatic project test of a card that ran WITHOUT
+   * isolation, when the card was tested at all.
+   *
+   * The same rule as {@link TaskRecord.phaseReview}: the test judges the
+   * project the card's work already stands in, so it needs no branch and no
+   * isolation record — only a carrier for its verdict. Written by the Host
+   * and cleared on the next launch.
+   */
+  phaseVerification?: VerificationVerdict
 }
 
 /**
@@ -1467,9 +1493,14 @@ export function startExecution(
     promptSnapshot: task.prompt,
     titleSnapshot: task.title,
   }
+  // A fresh run starts its phases from nothing: the verdicts of a card
+  // without isolation belong to the work they judged, so a verdict from an
+  // earlier run must never close this run's review or test. An isolated
+  // card's fresh isolation record already carries no verdict.
+  const { phaseReview: _phaseReview, phaseVerification: _phaseVerification, ...rest } = task
   return {
     task: {
-      ...task,
+      ...rest,
       status: 'running',
       updatedAt: now,
       executions: retainRecentExecutions([...task.executions, execution]),

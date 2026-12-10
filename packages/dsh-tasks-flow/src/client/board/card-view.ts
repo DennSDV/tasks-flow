@@ -10,7 +10,7 @@
  */
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
-import { lastRunUnfinished, REPORT_MISSING_ERROR_CODE } from '../../core/card-phase.ts'
+import { lastRunUnfinished, REPORT_MISSING_ERROR_CODE, reviewVerdictOf, verificationVerdictOf } from '../../core/card-phase.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
 /** A title split into its bracketed type prefix and the remaining text. */
@@ -143,7 +143,7 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   // card says what the reviewer decided: a review that is still running, a
   // work that was sent back, a reviewer that said nothing, and a work that
   // was approved.
-  const review = task.isolation?.review
+  const review = reviewVerdictOf(task)
   if (review !== undefined) {
     if (review.status === 'pending') {
       labels.push({ key: 'card.label.reviewRunning', hint: 'card.label.reviewRunningHint' })
@@ -167,7 +167,7 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   // The verdict of the project test is the card's own history as well: the
   // card says whether the project still works after the merge, and a test that
   // failed says so plainly — the merge was rolled back and a person decides.
-  const verification = task.isolation?.verification
+  const verification = verificationVerdictOf(task)
   if (verification !== undefined) {
     if (verification.status === 'pending') {
       labels.push({ key: 'card.label.testRunning', hint: 'card.label.testRunningHint' })

@@ -638,6 +638,59 @@ export function verificationCheckoutPathFor(repositoryRoot: string, cardId: stri
 }
 
 /**
+ * The path of the temporary checkout a tester works in, for a card that ran
+ * without isolation.
+ *
+ * @param repositoryRoot - the repository the workspace belongs to.
+ * @param cardId - the card the checkout belongs to.
+ * @returns the absolute path of the checkout.
+ */
+export function workspaceVerificationCheckoutPathFor(repositoryRoot: string, cardId: string): string {
+  return temporaryCheckoutPathFor(repositoryRoot, `test-${cardId}`)
+}
+
+/**
+ * Open the temporary checkout a tester of a card WITHOUT isolation works in.
+ *
+ * A card without isolation worked in the operator's own checkout, so its work
+ * is already committed there. The tester still judges the project with that
+ * work in it — but in a checkout of its own: the gates of a project write
+ * build artifacts, and a tester that worked in the operator's checkout would
+ * write them into the files the operator is looking at.
+ *
+ * The checkout is a detached worktree at the commit the workspace holds, so it
+ * carries the card's work with it.
+ *
+ * @param git - the git runner.
+ * @param workspacePath - the workspace the card worked in.
+ * @param options - the card the checkout belongs to.
+ * @returns the path of the checkout, or why there is none.
+ */
+export function createWorkspaceVerificationCheckout(
+  git: GitRunner,
+  workspacePath: string,
+  options: { cardId: string },
+): { path: string } | { error: string } {
+  const repositoryRoot = repositoryRootOf(git, workspacePath)
+  if (repositoryRoot === undefined) {
+    return { error: 'the card\'s workspace is not a git repository, so the project could not be checked out for the test' }
+  }
+  const commit = headCommitOf(git, workspacePath)
+  if (commit === undefined) {
+    return { error: 'the card\'s workspace has no commit to check out for the test' }
+  }
+  const path = workspaceVerificationCheckoutPathFor(repositoryRoot, options.cardId)
+  clearStaleCheckout(git, repositoryRoot, path)
+  const added = addDetachedWorktree(git, { repositoryRoot, path, commit })
+  if (added.code !== 0) {
+    return {
+      error: `the temporary checkout of the card's workspace could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
+    }
+  }
+  return { path }
+}
+
+/**
  * Open the temporary checkout a tester works in.
  *
  * The tester judges the PROJECT after the merge, so it needs a checkout that

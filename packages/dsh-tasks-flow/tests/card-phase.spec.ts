@@ -270,6 +270,54 @@ describe('the column a card waits in', () => {
     expect(column).toBe('review')
   })
 
+  it('operator with a card without isolation whose review is approved finds the card done', () => {
+    // Given a card that owes a review, runs without isolation, and whose reviewer approved the work
+    const task = card({
+      needReview: true,
+      needReviewMode: 'auto',
+      status: 'review',
+      phaseReview: { status: 'approved', reason: 'the work does what the card asked', round: 1, reviewedAt: NOW },
+    })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the review is behind the card: with no merge of its own the work is
+    // final, and the card waits nowhere — it never parks in the review column
+    expect(column).toBe('done')
+  })
+
+  it('operator with a card without isolation whose review and test passed finds the card done', () => {
+    // Given a card that owes both stages, runs without isolation, and whose
+    // reviewer approved the work and whose project test passed for a closed card
+    const task = card({
+      needReview: true,
+      needReviewMode: 'auto',
+      needTest: true,
+      needTestMode: 'auto',
+      status: 'done',
+      phaseReview: { status: 'approved', reason: 'the work does what the card asked', round: 1, reviewedAt: NOW },
+      phaseVerification: { status: 'passed', reason: 'every gate passed', failedChecks: [], checkedAt: NOW },
+    })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, undefined)
+
+    // Then both phases are over and the card waits nowhere
+    expect(column).toBe('done')
+  })
+
+  it('operator with a card that owes a review but was never reviewed finds the card in review', () => {
+    // Given a card that owes a review and whose reviewer has not spoken yet
+    const task = card({ needReview: true, needReviewMode: 'auto', status: 'review' })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, undefined)
+
+    // Then the card waits for the review, whoever takes it
+    expect(column).toBe('review')
+  })
+
   it('operator with a card whose merge was not attempted finds the card at work', () => {
     // Given a card whose branch was not merged back at all
     const task = isolated('skipped')

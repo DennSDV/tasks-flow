@@ -13,7 +13,8 @@
  * real git) with a scripted DSH host.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { card, cleanup, scenario, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
+import { cardLabels } from '../src/client/board/card-view.ts'
+import { card, cleanup, endTheReview, operatorCheckout, review, scenario, verificationSession, verify, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
 import { REPOSITORY_TEST_TIMEOUT_MS } from './harness/repository.ts'
 
 /** The scenarios that are still open; every one of them is closed again. */
@@ -45,5 +46,53 @@ describe('the column a card waits in', () => {
     expect(card(live).status).toBe('done')
     expect(card(live).isolation).toBeUndefined()
     expect(card(live).executions.at(-1)?.result).toBe('succeeded')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a card without isolation reach done on its own with automatic review and test', async () => {
+    // Given a card that runs in the project's own checkout and owes an
+    // automatic review and an automatic project test
+    const live = scenario({
+      isolationMode: 'off',
+      needReview: true,
+      needReviewMode: 'auto',
+      needTest: true,
+      needTestMode: 'auto',
+    })
+    open.push(live)
+
+    // When the card runs and its work is done
+    await workOnTheCard(live)
+
+    // Then the board opened a reviewer for the card in its own workspace, and
+    // the card waits in the review column with the phase carrying the verdict
+    expect(card(live).isolation).toBeUndefined()
+    expect(card(live).status).toBe('review')
+    expect(card(live).phaseReview?.status).toBe('pending')
+    expect(cardLabels(card(live)).map(mark => mark.key)).toContain('card.label.reviewRunning')
+
+    // When the reviewer approves the work and its session ends
+    await review(live, true, 'the widget does what the card asked')
+    await endTheReview(live)
+
+    // Then the approval is the card's own verdict, and the automatic tester
+    // opened in the card's workspace: the card waits in the test column
+    expect(card(live).phaseReview?.status).toBe('approved')
+    expect(card(live).status).toBe('test')
+    expect(card(live).phaseVerification?.status).toBe('pending')
+    expect(cardLabels(card(live)).map(mark => mark.key)).toContain('card.label.testRunning')
+    // And the tester works in a checkout of its own, not in the copy the
+    // operator looks at: the gates of a project write their artifacts
+    const testerLaunch = live.host.creates.find(create => create.sessionId === verificationSession(live))
+    expect(testerLaunch?.cwd).toBeDefined()
+    expect(testerLaunch?.cwd).not.toBe(operatorCheckout(live))
+
+    // When the tester passes the project
+    await verify(live, true, 'every gate passed')
+
+    // Then the card reached done on its own, with both phase verdicts on it
+    expect(card(live).status).toBe('done')
+    expect(card(live).phaseReview?.status).toBe('approved')
+    expect(card(live).phaseVerification?.status).toBe('passed')
+    expect(card(live).isolation).toBeUndefined()
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })

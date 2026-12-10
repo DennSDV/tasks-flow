@@ -28,6 +28,7 @@ import {
   cardCheckout,
   cleanup,
   endTheReview,
+  operatorCheckout,
   poll,
   review,
   reviewSession,
@@ -56,7 +57,7 @@ function reviewedCard(): WorkflowScenario {
 
 /** The card's review verdict, or nothing when the card was never reviewed. */
 function verdict(live: WorkflowScenario): { status: string; round: number; decision?: string; reason?: string } {
-  const review = card(live).isolation?.review
+  const review = card(live).isolation?.review ?? card(live).phaseReview
   if (review === undefined) throw new Error('the card carries no review verdict')
   return review
 }
@@ -227,5 +228,41 @@ describe('when an automatic review verdict becomes real', () => {
 
     // Then nothing about the card moved: the verdict waits for its session, not for a person
     expect(JSON.stringify(card(live).isolation)).toBe(before)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees an automatic review run on a card without isolation', async () => {
+    // Given a card that runs in the project's own checkout and owes a review
+    const live = scenario({ isolationMode: 'off', needReview: true, needReviewMode: 'auto' })
+    open.push(live)
+    await workOnTheCard(live)
+
+    // Then a reviewer was opened in the card's own workspace, and the verdict
+    // has somewhere to live despite the card carrying no isolation record
+    expect(card(live).isolation).toBeUndefined()
+    expect(card(live).status).toBe('review')
+    expect(verdict(live).status).toBe('pending')
+    const reviewerPrompt = live.host.prompts.filter(prompt => prompt.sessionId === reviewSession(live))
+    expect(reviewerPrompt).toHaveLength(1)
+    expect(reviewerPrompt[0].text).toContain('the widget is added')
+    // And the reviewer is given the work itself: the file the run wrote and
+    // the diff of the work against the commit it started from
+    expect(reviewerPrompt[0].text).toContain('widget.txt')
+    expect(reviewerPrompt[0].text).toContain('the work of the card')
+    // And the reviewer works in the card's own workspace, read-only
+    const reviewerLaunch = live.host.creates.find(create => create.sessionId === reviewSession(live))
+    expect(reviewerLaunch?.cwd).toBe(operatorCheckout(live))
+
+    // When the reviewer approves the work and its session ends
+    await review(live, true, 'the widget does what the card asked')
+    // Then the verdict is recorded first, and only applied at the session end
+    expect(verdict(live).status).toBe('recorded')
+    expect(card(live).status).toBe('review')
+    await endTheReview(live)
+
+    // Then the approval stands on the card and the card is done on its own:
+    // no merge was owed, so nothing parks it in the review column
+    expect(verdict(live).status).toBe('approved')
+    expect(card(live).status).toBe('done')
+    expect(card(live).isolation).toBeUndefined()
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })
