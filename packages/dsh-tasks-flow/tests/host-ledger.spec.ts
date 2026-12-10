@@ -335,6 +335,9 @@ describe('HostTaskLedger', () => {
       // session yet contributes none, and the settled 2,000-row history is not
       // walked into the projection.
       openSessionIds: ['session-open'],
+      // No card waits for its conversation to continue: nobody sent a card
+      // back to work with a comment.
+      watchedSessions: [],
       needsSessionState: true,
     })
     expect(ledger.armedScheduleCount()).toBe(1)

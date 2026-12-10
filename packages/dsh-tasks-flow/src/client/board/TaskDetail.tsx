@@ -1240,7 +1240,13 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
   // back: the board is on it, and the panel says so by saying nothing. The
   // comments stay readable: what the operator wrote is on the card, and the
   // card does not stop being readable because it waits for nobody now.
-  if (archived || (waiting === undefined && comments.length === 0)) return null
+  //
+  // A card that has run before always accepts a comment, though: the operator
+  // sends it back to work with one, and that is how a card the board already
+  // advanced returns to the Running column. A card in the queue is left alone:
+  // it is not at work, and the queue is where a card that never ran waits.
+  const canSendBack = waiting !== undefined || (task.executions.length > 0 && task.status !== 'todo')
+  if (archived || (waiting === undefined && comments.length === 0 && !canSendBack)) return null
 
   return (
     <section className={css.detailSection} data-dsh-part="card-phase">
@@ -1265,6 +1271,10 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
             </button>
           )}
           {confirmable === undefined && <p className={css.detailMeta}>{t('detail.phase.autoHint')}</p>}
+        </>
+      )}
+      {canSendBack && (
+        <>
           <label className={css.field}>
             <span className={css.fieldLabel}>{t('detail.phase.comment')}</span>
             <textarea

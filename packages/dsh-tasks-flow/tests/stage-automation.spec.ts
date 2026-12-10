@@ -1,0 +1,347 @@
+/**
+ * The automation of a card's stages.
+ *
+ * Three rules live here, and they are the three the operator meets on the
+ * board:
+ *
+ * - A finished turn moves the card on: the card leaves the Running column for
+ *   the stage it owes next, and a card that owes no stage is done.
+ * - A conversation the operator went on with is a step of the card: the card
+ *   returns to the Running column, and the badge counts the step.
+ * - A run the card asked to write its result down and that wrote none did not
+ *   finish the work: the card keeps its column and says what is missing.
+ */
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { TypertGateway } from '@deepseek-ai/dsh-api-gateway'
+import { afterEach, describe, expect, it } from 'vitest'
+import { continuationSince, effectiveOutcome, reportMissing, REPORT_MISSING_ERROR_CODE } from '../src/core/card-phase.ts'
+import { cardLabels } from '../src/client/board/card-view.ts'
+import { createTask, settleExecution, type ExecutionRecord, type TaskRecord } from '../src/core/tasks.ts'
+import { HostTaskLedger } from '../src/host-ledger.ts'
+import { TasksFlowHostService } from '../src/host-service.ts'
+import { PowerInhibitor } from '../src/power-inhibitor.ts'
+
+const NOW = 1_700_000_000_000
+const roots: string[] = []
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
+})
+
+function tempRoot(): string {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-stage-'))
+  roots.push(root)
+  return root
+}
+
+/** A card of the board, in the state the test needs. */
+function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
+  return {
+    ...createTask({ title: 'Card', description: '', prompt: 'do it' }, NOW - 10_000, 'card-1'),
+    ...overrides,
+  }
+}
+
+/** One settled run of a card, in the session the work happened in. */
+function settledRun(overrides: Partial<ExecutionRecord> = {}): ExecutionRecord {
+  return {
+    id: 'exec-1',
+    sessionId: 'session-a',
+    startedAt: NOW - 5_000,
+    endedAt: NOW - 1_000,
+    result: 'succeeded',
+    error: undefined,
+    ...overrides,
+  }
+}
+
+describe('the stage a finished turn leaves the card in', () => {
+  it('operator whose card owes no stage sees the card done when the turn ends', () => {
+    // Given a card that is running and owes no stage of its own
+    const task = card({ status: 'running', executions: [settledRun({ endedAt: undefined, result: undefined })] })
+
+    // When the turn ends
+    const settled = settleExecution(task, 'exec-1', 'succeeded', NOW, undefined)
+
+    // Then the card leaves the Running column and is done
+    expect(settled.status).toBe('done')
+    expect(settled.executions[0].result).toBe('succeeded')
+  })
+
+  it('operator whose card owes a test sees the card wait for that test', () => {
+    // Given a card that is running and owes a project test
+    const task = card({ status: 'running', needTest: true, executions: [settledRun({ endedAt: undefined, result: undefined })] })
+
+    // When the turn ends
+    const settled = settleExecution(task, 'exec-1', 'succeeded', NOW, undefined)
+
+    // Then the card waits for the test instead of closing
+    expect(settled.status).toBe('test')
+  })
+
+  it('operator whose card owes a review sees the card wait for that review', () => {
+    // Given a card that is running and owes a review
+    const task = card({
+      status: 'running',
+      needReview: true,
+      isolation: {
+        branch: 'card/card-1',
+        worktreePath: '/tmp/card-1',
+        repositoryRoot: '/tmp/repo',
+        baseBranch: 'main',
+        baseCommit: 'abc123',
+        merge: { status: 'pending' },
+      },
+      executions: [settledRun({ endedAt: undefined, result: undefined })],
+    })
+
+    // When the turn ends
+    const settled = settleExecution(task, 'exec-1', 'succeeded', NOW, undefined)
+
+    // Then the card waits for the review: the review comes before the merge
+    expect(settled.status).toBe('review')
+  })
+})
+
+describe('the report a card asked for and never got', () => {
+  it('operator whose card asked for its result sees the run fail when no report was written', () => {
+    // Given a card that asks for its result and whose run wrote none
+    const task = card({ reportResults: true, executions: [settledRun({ endedAt: undefined, result: undefined })] })
+
+    // When the outcome of the run is derived
+    const earned = effectiveOutcome(task, task.executions[0], 'succeeded')
+
+    // Then the run did not finish the work: it failed for want of its report
+    expect(earned.result).toBe('failed')
+    expect(earned.errorCode).toBe(REPORT_MISSING_ERROR_CODE)
+  })
+
+  it('operator whose run wrote its report sees the run succeed', () => {
+    // Given a card that asks for its result and whose run wrote one
+    const task = card({
+      reportResults: true,
+      runResults: [{ id: 'result-1', createdAt: NOW - 500, summary: 'the work', steps: [], files: [], commits: [] }],
+      executions: [settledRun({ endedAt: undefined, result: undefined })],
+    })
+
+    // When the outcome of the run is derived
+    const earned = effectiveOutcome(task, task.executions[0], 'succeeded')
+
+    // Then the report is there and the run succeeded
+    expect(earned.result).toBe('succeeded')
+    expect(reportMissing(task, task.executions[0])).toBe(false)
+  })
+
+  it('operator whose card asked for no report sees the run succeed as it did', () => {
+    // Given a card that asks for no result
+    const task = card({ reportResults: false, executions: [settledRun({ endedAt: undefined, result: undefined })] })
+
+    // When the outcome of the run is derived
+    const earned = effectiveOutcome(task, task.executions[0], 'succeeded')
+
+    // Then nothing is missing and the run succeeded
+    expect(earned.result).toBe('succeeded')
+  })
+
+  it('operator whose run forgot its report sees the card keep its column', () => {
+    // Given a card in the Running column that asked for its result
+    const task = card({ status: 'running', reportResults: true, executions: [settledRun({ endedAt: undefined, result: undefined })] })
+
+    // When the turn ends
+    const settled = settleExecution(task, 'exec-1', 'succeeded', NOW, undefined)
+
+    // Then the card stays where it was and says what is missing
+    expect(settled.status).toBe('running')
+    expect(settled.executions[0].result).toBe('failed')
+    expect(settled.executions[0].errorCode).toBe(REPORT_MISSING_ERROR_CODE)
+    expect(cardLabels(settled).map(label => label.key)).toContain('card.label.reportMissing')
+  })
+
+  it('operator whose run failed for another reason sees no missing-report mark', () => {
+    // Given a card in the Running column whose run broke
+    const task = card({ status: 'running', reportResults: true, executions: [settledRun({ endedAt: undefined, result: undefined })] })
+
+    // When the turn ends with an error
+    const settled = settleExecution(task, 'exec-1', 'failed', NOW, 'the model broke')
+
+    // Then the mark of a missing report is not on the card: the run failed for
+    // its own reason
+    expect(settled.executions[0].errorCode).toBeUndefined()
+    expect(cardLabels(settled).map(label => label.key)).not.toContain('card.label.reportMissing')
+  })
+
+  it('operator whose outside run forgot its report sees the card keep its column', () => {
+    // Given a card in the Running column that asked for its result
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.saveTaskRecord(card({ id: 'card-1', status: 'running', reportResults: true }))
+
+    // When an outside run reports that it succeeded without writing a result
+    ledger.applyRequest('external', {
+      kind: 'record-external-outcome',
+      taskId: 'card-1',
+      result: 'succeeded',
+      initiatedBy: 'outside-agent',
+    })
+
+    // Then the card keeps its column and the run is marked as missing its report
+    const task = ledger.getTask('card-1')
+    expect(task?.status).toBe('running')
+    expect(task?.executions[0].result).toBe('failed')
+    expect(task?.executions[0].errorCode).toBe(REPORT_MISSING_ERROR_CODE)
+    ledger.dispose()
+  })
+
+  it('operator whose outside run wrote its report sees the card move on', () => {
+    // Given a card in the Running column that asked for its result
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.saveTaskRecord(card({
+      id: 'card-1',
+      status: 'running',
+      reportResults: true,
+      runResults: [{ id: 'result-1', createdAt: NOW, summary: 'the work', steps: [], files: [], commits: [], executionId: 'exec-ext' }],
+    }))
+
+    // When an outside run reports that it succeeded and wrote its result
+    ledger.applyRequest('external', {
+      kind: 'record-external-outcome',
+      taskId: 'card-1',
+      result: 'succeeded',
+      initiatedBy: 'outside-agent',
+      executionId: 'exec-ext',
+    })
+
+    // Then the card moves on and the run succeeded
+    const task = ledger.getTask('card-1')
+    expect(task?.status).toBe('done')
+    expect(task?.executions[0].result).toBe('succeeded')
+    ledger.dispose()
+  })
+})
+
+describe('a comment that sends the card back to work', () => {
+  it('operator whose card is done sees the card back in the Running column', () => {
+    // Given a card that ran and was finished by its last run
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
+
+    // When the operator writes a comment and sends the card back to work
+    ledger.applyRequest('return', { kind: 'return-to-work', taskId: 'card-1', comment: 'the widget still has no test' })
+
+    // Then the card is back in the Running column with the comment on it
+    const task = ledger.getTask('card-1')
+    expect(task?.status).toBe('running')
+    expect(task?.comments?.[0]?.text).toBe('the widget still has no test')
+    ledger.dispose()
+  })
+
+  it('operator whose card waits for its conversation sees the board watch that session', () => {
+    // Given a card that ran and was sent back to work with a comment
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
+    ledger.applyRequest('return', { kind: 'return-to-work', taskId: 'card-1', comment: 'go on' })
+
+    // When the board reads its runtime view
+    // Then the board watches the session the work happened in, from the moment
+    // the operator asked
+    const watched = ledger.runtimeView().watchedSessions
+    expect(watched).toHaveLength(1)
+    expect(watched[0].taskId).toBe('card-1')
+    expect(watched[0].sessionId).toBe('session-a')
+    expect(watched[0].since).toBe(NOW)
+    expect(continuationSince(ledger.getTask('card-1') as TaskRecord)).toBe(NOW)
+    ledger.dispose()
+  })
+
+  it('operator whose card nobody sent back sees the board watch nothing', () => {
+    // Given a card that ran and was finished by its last run
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
+
+    // When the board reads its runtime view
+    // Then no session is watched: nobody asked for more work
+    expect(ledger.runtimeView().watchedSessions).toHaveLength(0)
+    expect(continuationSince(ledger.getTask('card-1') as TaskRecord)).toBeUndefined()
+    ledger.dispose()
+  })
+})
+
+describe('the conversation the operator went on with', () => {
+  /** A board whose card waits for its conversation to continue. */
+  function boardWithWaitingCard(): { ledger: HostTaskLedger; service: TasksFlowHostService } {
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
+    ledger.applyRequest('return', { kind: 'return-to-work', taskId: 'card-1', comment: 'go on' })
+    const service = new TasksFlowHostService(
+      {
+        invoke: async () => ({}),
+        stream: async () => ({ async *[Symbol.asyncIterator]() {} }),
+      } as unknown as TypertGateway,
+      { ledger, power: new PowerInhibitor({ platform: 'linux' }) },
+    )
+    return { ledger, service }
+  }
+
+  it('operator whose conversation moved on sees the card take a new step', () => {
+    // Given a card that waits for its conversation to continue
+    const { ledger, service } = boardWithWaitingCard()
+
+    // When the conversation the work happened in moves on
+    service.observeSessionActivity('session-a', NOW + 1_000)
+
+    // Then the card is back at work and the badge counts the new step
+    const task = ledger.getTask('card-1')
+    expect(task?.status).toBe('running')
+    expect(task?.executions).toHaveLength(2)
+    expect(task?.executions[1].sessionId).toBe('session-a')
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose conversation did not move on yet sees no new step', () => {
+    // Given a card that waits for its conversation to continue
+    const { ledger, service } = boardWithWaitingCard()
+
+    // When only what happened before the operator asked is reported
+    service.observeSessionActivity('session-a', NOW - 1)
+
+    // Then the card keeps the step it has
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose other conversation moved on sees no new step', () => {
+    // Given a card that waits for its conversation to continue
+    const { ledger, service } = boardWithWaitingCard()
+
+    // When a session the card knows nothing about moves on
+    service.observeSessionActivity('session-b', NOW + 1_000)
+
+    // Then the card keeps the step it has
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose conversation moved on twice sees one new step', () => {
+    // Given a card that waits for its conversation to continue
+    const { ledger, service } = boardWithWaitingCard()
+
+    // When the conversation moves on and the board is told twice
+    service.observeSessionActivity('session-a', NOW + 1_000)
+    service.observeSessionActivity('session-a', NOW + 2_000)
+
+    // Then the card took one step: the second report finds the card already at work
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(2)
+    service.dispose()
+    ledger.dispose()
+  })
+})

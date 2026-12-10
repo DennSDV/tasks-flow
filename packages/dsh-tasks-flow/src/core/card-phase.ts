@@ -11,7 +11,7 @@
  * answer and no two of them can disagree.
  */
 import type { BranchMergeStatus } from './branch-isolation.ts'
-import type { GateMode, TaskRecord, TaskStatus } from './tasks.ts'
+import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
 
 /**
  * The gate mode a card falls back to when it says nothing about a stage.
@@ -207,4 +207,112 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
   // the merge happens right away, and the card then waits for the test stage
   // or is done.
   return task.needTest === true ? 'test' : 'done'
+}
+
+/**
+ * The error code a run earns when the card asked for its result and the run
+ * wrote none.
+ *
+ * The code is what the card's mark reads: a run that failed because it forgot
+ * its report says something different from a run that failed because the model
+ * broke, and the operator reads the difference on the badge.
+ */
+export const REPORT_MISSING_ERROR_CODE = 'report-missing'
+
+/**
+ * Whether a run left the report the card asked for.
+ *
+ * A card that asks for its result (`reportResults`) is a card whose run owes
+ * the board a written account of what it did. A record belongs to the run when
+ * it names the execution, or — the usual case, because the model does not
+ * always know the execution id — when it was written no earlier than the run
+ * itself started.
+ *
+ * @param task - the card whose report request and history are read.
+ * @param execution - the run that is being settled.
+ * @returns whether the run owes a report it never wrote.
+ */
+export function reportMissing(task: TaskRecord, execution: ExecutionRecord): boolean {
+  if (task.reportResults !== true) return false
+  const history = task.runResults ?? []
+  return !history.some(entry => entry.executionId === execution.id
+    || (entry.executionId === undefined && entry.createdAt >= execution.startedAt))
+}
+
+/**
+ * The outcome a run really earned, once the report request is applied.
+ *
+ * A run the card asked to write its result down and that wrote none did not
+ * finish the work the card asked for: the card keeps its column and says what
+ * is missing, instead of claiming a success nobody can read. Every other
+ * outcome is the one the run earned.
+ *
+ * @param task - the card the run belongs to.
+ * @param execution - the run that is being settled.
+ * @param outcome - the outcome the run was read to have.
+ * @returns the outcome the card records, with the failure text when the run
+ * failed for want of a report.
+ */
+export function effectiveOutcome(
+  task: TaskRecord,
+  execution: ExecutionRecord,
+  outcome: ExecutionOutcome,
+): { result: ExecutionOutcome; error?: string; errorCode?: string } {
+  if (outcome !== 'succeeded') return { result: outcome }
+  if (!reportMissing(task, execution)) return { result: outcome }
+  return {
+    result: 'failed',
+    error: 'the run was asked to write its result onto the card with tasks_flow_report and wrote none',
+    errorCode: REPORT_MISSING_ERROR_CODE,
+  }
+}
+
+/**
+ * The instant a card started waiting for its conversation to continue.
+ *
+ * The operator writes a comment on a card and goes on with the conversation
+ * the work happened in. The board has to see that: the card goes back to the
+ * running column, takes a new step, and the badge counts it.
+ *
+ * A card waits for a continued session when all of this holds:
+ *
+ * - it is on the board and holds no open execution (the board may not open a
+ *   second run on a card that is already running);
+ * - it waits in the running column — the operator sent it back to work;
+ * - its last run settled, and that run happened in a session that is still
+ *   there to continue;
+ * - the operator wrote a comment AFTER that run settled: nobody answered it
+ *   yet, so the conversation is still waiting for the next turn.
+ *
+ * The instant the board waits for is the moment the operator asked: the
+ * comment is what sends the card back to work, so the conversation that
+ * follows it is the continuation.
+ *
+ * @param task - the card whose column, runs and comments are read.
+ * @returns the instant the card started waiting, or undefined when it does
+ * not wait at all.
+ */
+export function continuationSince(task: TaskRecord): number | undefined {
+  if (task.archivedAt !== undefined) return undefined
+  if (task.status !== 'running') return undefined
+  if (task.executions.some(execution => execution.endedAt === undefined)) return undefined
+  const latest = task.executions.at(-1)
+  if (latest === undefined || latest.sessionId === undefined || latest.endedAt === undefined) return undefined
+  const endedAt = latest.endedAt
+  const comments = task.comments ?? []
+  for (let index = comments.length - 1; index >= 0; index -= 1) {
+    const entry = comments[index]
+    if (entry !== undefined && entry.createdAt >= endedAt) return entry.createdAt
+  }
+  return undefined
+}
+
+/**
+ * Whether a card waits for a conversation to continue.
+ *
+ * @param task - the card whose column, runs and comments are read.
+ * @returns whether the card waits for a continued session.
+ */
+export function awaitingContinuation(task: TaskRecord): boolean {
+  return continuationSince(task) !== undefined
 }

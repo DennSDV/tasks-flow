@@ -825,6 +825,10 @@ function applyImpl(ctx: Context, config?: Config): void {
   // board owns count — the operator's own conversation is not board work and
   // never spends the board's budget.
   const spendLedger = new HostSpendLedger()
+  // The board itself, once it exists: the session stream tells the board when
+  // a conversation the operator went on with moved on, and that is a new step
+  // of the card the conversation belongs to.
+  let boardHost: TasksFlowHostService | undefined
   ctx.on('session/event', (session, event) => {
     const counted = spendLedger.observe(
       { id: session.id, header: session.header },
@@ -835,6 +839,10 @@ function applyImpl(ctx: Context, config?: Config): void {
     // throttled: a model call every few seconds must not turn into a state
     // read per tab.
     if (counted) publishSpendChange()
+    // The conversation the operator went on with is a step of the card it
+    // belongs to: the board records it as one, so the card goes back to work
+    // and its badge counts the step.
+    boardHost?.observeSessionActivity(session.id, event.time)
   })
   // The board's own attachment storage. It is the board's service, not the
   // deployment's: the bytes of a card's attachments live under the board's
@@ -879,6 +887,7 @@ function applyImpl(ctx: Context, config?: Config): void {
       },
     },
   })
+  boardHost = host
   hostForCatalog = host
   // Configuration before start(): a disabled row must not take the first
   // scheduler tick, which would roll schedules the board is not running.

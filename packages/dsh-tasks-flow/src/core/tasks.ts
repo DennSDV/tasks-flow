@@ -10,7 +10,7 @@ import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './ext
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
 import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
-import { phaseColumn } from './card-phase.ts'
+import { effectiveOutcome, phaseColumn } from './card-phase.ts'
 import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
@@ -1429,6 +1429,12 @@ export function withSchedule(
  *   for the task's subtasks (see `core/subtask.ts`).
  * @param rework - the reviewer's instructions, when this run is a rework of the
  *   card's previous work; recorded on the execution it opens.
+ * @param sessionId - the session this run continues, when the board already
+ *   knows it: a conversation the operator went on with is the session this step
+ *   belongs to, and the board records it as it is.
+ * @param startedAt - the instant the run really began, when that is not the
+ *   instant the record was written: a continued conversation began when the
+ *   operator asked for it, not when the board noticed.
  */
 export function startExecution(
   task: TaskRecord,
@@ -1437,11 +1443,13 @@ export function startExecution(
   initiatedBy?: string,
   runGroupId?: string,
   rework?: ExecutionRework,
+  sessionId?: string,
+  startedAt?: number,
 ): { task: TaskRecord; execution: ExecutionRecord } {
   const execution: ExecutionRecord = {
     id: executionId,
-    sessionId: undefined,
-    startedAt: now,
+    sessionId: sessionId,
+    startedAt: startedAt ?? now,
     endedAt: undefined,
     result: undefined,
     error: undefined,
@@ -1537,16 +1545,22 @@ export function settleExecution(
   if (execution.endedAt !== undefined) return task
   // A settle without one keeps whatever an earlier settle already recorded: a
   // cascade parent's final fold has no session of its own to read.
+  //
+  // The outcome the card records is the one the run EARNED: a run the card
+  // asked to write its result down and that wrote none failed, whatever the
+  // session said about the turn itself (see `core/card-phase.ts`).
+  const earned = effectiveOutcome(task, execution, outcome)
   const settled: ExecutionRecord = {
     ...execution,
     endedAt: now,
-    result: outcome,
-    error,
+    result: earned.result,
+    error: earned.error ?? error,
+    ...(earned.errorCode === undefined ? {} : { errorCode: earned.errorCode }),
     ...(summary === undefined ? {} : { summary }),
   }
   const executions = [...task.executions]
   executions[index] = settled
-  return { ...task, status: settledStatus(task, outcome), updatedAt: now, executions }
+  return { ...task, status: settledStatus(task, earned.result), updatedAt: now, executions }
 }
 
 /** A settled-execution summary string for the detail view. */

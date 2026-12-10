@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { dshHome } from './dsh-home.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from './core/schedule.ts'
 import { isTaskRecord, parseLedger } from './core/store.ts'
+import { continuationSince, effectiveOutcome } from './core/card-phase.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
 import { canMoveManually, hasOpenExecution, lastRunFailed, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
 import {
@@ -148,10 +149,38 @@ export interface DueScheduleReference {
   readonly nextRunAt: number
 }
 
+/**
+ * Minimal value copy of a card that waits for its conversation to continue.
+ *
+ * The operator writes a comment on a card and goes on with the session the
+ * work happened in. The board watches that session: when it moves on, the card
+ * takes a new step and the badge counts it.
+ */
+export interface WatchedSessionReference {
+  /** The card that waits. */
+  readonly taskId: string
+  /** The session the card's last run happened in. */
+  readonly sessionId: string
+  /**
+   * The instant the operator asked for more work: nothing in the session that
+   * happened before it belongs to the conversation that follows.
+   */
+  readonly since: number
+}
+
 /** Derived runtime data for one session-poll pass. */
 export interface LedgerRuntimeView {
   readonly armedSchedules: number
   readonly openExecutions: readonly OpenExecutionReference[]
+  /**
+   * Cards that wait for their conversation to continue: the operator wrote a
+   * comment on them and went on with the session their last run happened in.
+   *
+   * Such a card has no open execution, so the roster alone would never reach
+   * it: the board keeps watching these sessions so a conversation that moves
+   * on becomes a new step of the card.
+   */
+  readonly watchedSessions: readonly WatchedSessionReference[]
   /**
    * Session ids of every open execution, including the ones
    * {@link openExecutions} skips because their own outcome is already
@@ -752,8 +781,19 @@ export class HostTaskLedger {
     }
     const openExecutions: OpenExecutionReference[] = []
     const openSessionIds: string[] = []
+    const watchedSessions: WatchedSessionReference[] = []
     for (const task of this.document.tasks) {
       if (task.archivedAt === undefined && task.schedule?.enabled === true) armedSchedules += 1
+      // A card that waits for its conversation to continue: the board watches
+      // that session, because a conversation that moves on is a new step of the
+      // card even though nothing on the board opened it.
+      const asked = continuationSince(task)
+      if (asked !== undefined) {
+        const latest = task.executions.at(-1)
+        if (latest?.sessionId !== undefined) {
+          watchedSessions.push({ taskId: task.id, sessionId: latest.sessionId, since: asked })
+        }
+      }
       for (const execution of task.executions) {
         if (execution.endedAt !== undefined) continue
         if (execution.sessionId !== undefined) openSessionIds.push(execution.sessionId)
@@ -775,6 +815,7 @@ export class HostTaskLedger {
       armedSchedules,
       openExecutions,
       openSessionIds,
+      watchedSessions,
       needsSessionState: openExecutions.length > 0,
     }
   }
@@ -1265,6 +1306,35 @@ export class HostTaskLedger {
   }
 
   /**
+   * Record a continued conversation as a new step of the card.
+   *
+   * The operator wrote a comment on the card and went on with the session the
+   * work happened in. That conversation is a step of the card like any other:
+   * the card goes back to the running column, the badge counts the step, and
+   * the run settles on the turn that follows.
+   *
+   * The card is left alone when it cannot take the step: an archived card is
+   * read-only, and a card that already runs may not open a second step.
+   *
+   * @param taskId - the card that continues.
+   * @param sessionId - the session the conversation goes on in.
+   * @param startedAt - the instant the step began: the moment the operator
+   *   asked for more work, which is before the board noticed the answer.
+   * @returns the id of the opened execution, or undefined when the card may
+   * not take the step.
+   */
+  continueSession(taskId: string, sessionId: string, startedAt?: number): string | undefined {
+    const task = this.document.tasks.find(item => item.id === taskId)
+    if (task === undefined || task.archivedAt !== undefined) return undefined
+    if (hasOpenExecution(task)) return undefined
+    const executionId = crypto.randomUUID()
+    const opened = startExecution(task, this.now(), executionId, undefined, undefined, undefined, sessionId, startedAt)
+    this.document.tasks = this.document.tasks.map(item => item.id === taskId ? opened.task : item)
+    this.commit()
+    return executionId
+  }
+
+  /**
    * Write the isolated checkout a card's run works in onto the card.
    *
    * The record is the board's own bookkeeping: it names the branch, the
@@ -1513,13 +1583,24 @@ export class HostTaskLedger {
           initiatedBy: action.initiatedBy,
           external: true,
         }
+        // The outcome an outside run earned: a card that asked for its result
+        // and got none did not finish its work, whoever ran it.
+        const earned = effectiveOutcome(task, execution, action.result)
+        const settled: ExecutionRecord = earned.result === action.result
+          ? execution
+          : {
+            ...execution,
+            result: earned.result,
+            error: earned.error ?? execution.error,
+            ...(earned.errorCode === undefined ? {} : { errorCode: earned.errorCode }),
+          }
         this.document.tasks = this.document.tasks.map(item => item.id !== action.taskId
           ? item
           : {
             ...item,
-            status: settledStatus(item, action.result),
+            status: settledStatus(item, earned.result),
             updatedAt: now,
-            executions: retainRecentExecutions([...item.executions, execution]),
+            executions: retainRecentExecutions([...item.executions, settled]),
           })
         break
       }

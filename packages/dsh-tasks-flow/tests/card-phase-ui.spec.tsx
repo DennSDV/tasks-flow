@@ -274,6 +274,42 @@ describe('the confirm button of the phase', () => {
 })
 
 describe('the move that sends a card back to work', () => {
+  it('user of a finished card the board advanced finds the way to send it back to work', async () => {
+    // Given a card that ran and was finished by the board, waiting for nobody
+    const returnToWork = vi.fn(async () => true)
+    const container = render(
+      <TaskDetail controller={controllerFake(vi.fn(async () => true), returnToWork)} task={card({
+        status: 'done',
+        executions: [run('succeeded')],
+      })} />,
+    )
+
+    // When the user writes a comment and sends the card back
+    const field = commentField(container)
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(field, 'one more thing')
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-dsh-part="return-to-work"]')?.click()
+    })
+
+    // Then the card goes back to work with exactly that comment
+    expect(returnToWork).toHaveBeenCalledWith('t1', 'one more thing')
+  })
+
+  it('user of a card in the queue finds no move to send it back to work', () => {
+    // Given a card that never ran and waits in the queue
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({ status: 'todo' })} />,
+    )
+
+    // When the panel paints the card
+    // Then the panel offers nothing to send back: the card is not at work
+    expect(container.querySelector('[data-dsh-part="return-to-work"]')).toBeNull()
+  })
+
   it('user sending a card back to work writes the comment down', async () => {
     // Given a card that waits for a manual review
     const returnToWork = vi.fn(async () => true)
@@ -301,8 +337,7 @@ describe('the move that sends a card back to work', () => {
     expect(returnToWork).toHaveBeenCalledWith('t1', 'the widget still has no test')
   })
 
-  it('user sending a card back without a comment sends nothing', async () => {
-    // Given a card that waits for a manual review
+  it('user sending a card back without a comment sends nothing', async () => {    // Given a card that waits for a manual review
     const returnToWork = vi.fn(async () => true)
     const container = render(
       <TaskDetail controller={controllerFake(vi.fn(async () => true), returnToWork)} task={card({

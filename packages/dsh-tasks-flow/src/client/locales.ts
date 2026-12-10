@@ -596,6 +596,10 @@ export const zh = {
   'card.label.mergeConflictHint': '这张卡片的分支合并与基础分支冲突，模型没能解决：基础分支没有被改动，等待人来处理。',
   'card.label.runFailed': '运行失败',
   'card.label.runFailedHint': '这张卡片的最后一次运行没有成功：卡片留在「进行中」列，由人来决定是重跑、退回工作还是确认关闭。',
+  // 缺少结果的运行：卡片要求保存执行结果，而这一轮没有写下任何结果，
+  // 因此这一轮不算成功，卡片留在当前列并带上这个标记。
+  'card.label.reportMissing': '缺少执行结果',
+  'card.label.reportMissingHint': '这张卡片要求保存执行结果，但最后一次运行没有写下任何结果：卡片留在当前列，由人来决定下一步。',
   'card.label.reviewRunning': '评审中',
   'card.label.reviewRunningHint': '独立会话正在审阅这张卡片的改动，还没有给出结论。',
   'card.label.reviewRejected': '评审未通过',
@@ -1273,6 +1277,11 @@ export const en: Record<keyof typeof zh, string> = {
   'card.label.mergeConflictHint': 'This card\'s branch merge collided with the base branch and the model could not resolve it: the base branch is untouched and a human decides.',
   'card.label.runFailed': 'run failed',
   'card.label.runFailedHint': 'The last run of this card did not succeed: the card stays in the Running column, and a person decides whether to run it again, send it back to work, or confirm it closed.',
+  // A run that left no result behind: the card asked for its result to be
+  // kept, the run wrote none, so the run is not a success and the card says
+  // what is missing.
+  'card.label.reportMissing': 'result missing',
+  'card.label.reportMissingHint': 'This card asked for its result to be kept, but the last run wrote no result: the card stays in its current column, and a person decides what happens next.',
   'card.label.reviewRunning': 'under review',
   'card.label.reviewRunningHint': 'A separate session is reviewing this card\'s change and has not given its verdict yet.',
   'card.label.reviewRejected': 'review rejected',

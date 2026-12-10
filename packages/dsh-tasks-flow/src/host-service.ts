@@ -2444,6 +2444,35 @@ export class TasksFlowHostService {
   }
 
   /**
+   * Note that a session moved on.
+   *
+   * The operator wrote a comment on a card and went on with the session the
+   * work happened in. That conversation is a step of the card like any other:
+   * the card goes back to the running column, the badge counts the step, and
+   * the run settles on the turn that follows.
+   *
+   * The board learns about it from the session stream, so no poll of the
+   * session roster is needed: the moment the conversation moves on is the
+   * moment the card takes its next step. A card that waits for nobody is left
+   * alone — only a card the operator sent back to work waits for its
+   * conversation.
+   *
+   * @param sessionId - the session that moved on.
+   * @param time - the instant of that activity, in ms epoch.
+   */
+  observeSessionActivity(sessionId: string, time: number): void {
+    const watched = this.ledger.runtimeView().watchedSessions.find(entry => entry.sessionId === sessionId)
+    if (watched === undefined) return
+    // Nothing that happened before the operator asked belongs to the
+    // conversation that follows it.
+    if (time <= watched.since) return
+    const before = this.statusMap()
+    const executionId = this.ledger.continueSession(watched.taskId, sessionId, watched.since)
+    if (executionId === undefined) return
+    this.emitStatusChanges(before)
+  }
+
+  /**
    * One roster pass, and whether it could read the session tree.
    *
    * The board reads the DSH session roster only while it has something the
