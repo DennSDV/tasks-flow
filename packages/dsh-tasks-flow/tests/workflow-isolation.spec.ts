@@ -141,6 +141,18 @@ describe('the isolated checkout of a card', () => {
     expect(inside.split(sep)).toEqual(['.dsh-tasks-flow', 'worktrees', live.cardId])
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
+  it('operator sees the card checkout hidden from the operator tree', async () => {
+    // Given: карточка, которая просит изоляцию
+    const live = isolatedCard()
+
+    // When: карточка работает
+    await startTheCardRun(live)
+
+    // Then: каталог карточки не виден в дереве оператора — доска прячет его
+    // локальным файлом исключений репозитория и никогда не коммитит его
+    expect(live.repository.git(live.repository.repo, ['status', '--porcelain']).stdout).toBe('')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
   it('operator sees the card run opened in the card checkout', async () => {
     // Given: карточка, которая просит изоляцию
     const live = isolatedCard()
@@ -325,6 +337,17 @@ describe('the isolated checkout of a card', () => {
 
     // Then: базовая ветка не тронута вовсе
     expect(baseCommitOf(live)).toBe(before)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the merge skipped when the run fails', async () => {
+    // Given: карточка, которая просит изоляцию
+    const live = isolatedCard()
+
+    // When: прогон падает
+    await workOnTheCard(live, { outcome: 'error' })
+
+    // Then: слияние не выполнялось вовсе — состояние слияния пропущено
+    expect(card(live).isolation?.merge.status).toBe('skipped')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees the card branch removed only when the card is done', async () => {
