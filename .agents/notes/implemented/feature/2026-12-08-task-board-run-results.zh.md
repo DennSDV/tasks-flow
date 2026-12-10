@@ -28,6 +28,12 @@ Status: implemented
 
 **写入口是另一个决策。** 一条记录如何进入该字段——`tasks_flow_report` 工具、`report-result` 动作，以及裁定一次编辑能触及什么的规则——归[模型写下这次运行的产出](2026-12-08-task-board-report-tool.zh.md)所有。
 
+**卡片不用点击就摆出它的结论、它的开放问题和它的预期。** 卡片的「结果」区（`src/client/board/RunResults.tsx`）不是一个折叠区：读者为三件事而来，一次就都找到了。「结论」块摆着最近一次运行的简短结论（`result`）与那一刻；没有 `result` 的记录回落到它报告的**第一行**，因此可见的部分永不为空（`src/core/tasks.ts` 的 `runResultOutcome`，`src/core/card-results.ts` 的 `latestRunResult`——最新且有话可说的一条记录）。「开放问题」块在**历史之外**，把每个问题标成等待决定，并给每个问题两个动作：关掉它（一条 `report-result` 的 resolve 动作，经 Host 写入，因此规则仍由 Host 裁定）与升级它（在此**准备好**——`escalationOf` 点名来源卡片、那个问题，以及新卡片该归属的特性；创建卡片本身随升级那一步到来）。卡片做出的预期（`expectedResult`）站在它们旁边，于是读者在一处就问出「它成了吗，还剩什么开着」。「历史」每次运行一行：时刻、简短结论，以及问题、文件、提交的计数；完整报告、步骤、文件、提交与 Prompt 都在点击之后，在既有的那些窗口里。
+
+**开放问题的计数是算出来的，从不存储。** `src/core/card-results.ts` 的 `openQuestionCount` 读的是卡片自己的问题，因此看板平铺上的数字不可能与卡片窗口里的清单不一致；已关掉（`resolved`）和已升级（`escalated`）的问题都不算开放。
+
+**归档卡片是一份用来读的文档。** 卡片窗口不提供任何会改动归档卡片的控制：没有关闭、没有升级、没有记录编辑。
+
 ## 备选方案
 
 **把结果放在执行记录上，而不是卡片上。** 否决：看板只保留有界的执行历史（最近 20 次尝试），因此记在那里的结果会在卡片跑得多了以后被裁掉——而卡片的历史属于卡片本身，不属于某一次运行。卡片才是它持久该待的地方。
@@ -50,3 +56,4 @@ Status: implemented
 - `runResults` 留在 `TASK_FROZEN_FIELDS` 与 `canEditTaskContent` 之外：在未结算的执行期间写结果是正当的，而归档卡片照旧整体不可改。
 - 必需的验证：`packages/dsh-tasks-flow/tests/run-results.spec.ts` 覆盖被接受的记录、逐条丢弃、长度与条数上限、Prompt 截断、去重、该字段出现之前写入的卡片、冻结门的排除，以及保留卡片的 v9 到 v10 迁移；账本、协议与 host 面各套件带着 v10 schema 固件。
 - 文本长度是六个 volatile 配置键，只由 Host 应用：账本约束它写入与修复的内容，runner 约束它观察到的收尾摘要，浏览器半区不认识配置，因此保留默认值。`packages/dsh-tasks-flow/tests/text-limits.spec.ts` 覆盖配置长度的含义（负数、0、正数）、每个上限的逐文本落法、配置文档的默认值与 volatile 属性，以及 Host 对它们的应用。
+- 卡片窗口不用点击就读到结果，看板平铺上现算开放问题的计数。`packages/dsh-tasks-flow/tests/run-results-compact-ui.spec.tsx` 覆盖结论块与回落到旧报告第一行、带着标记与关闭动作的问题块、带计数的一行历史、结论旁边的预期、平铺上的计数，以及不给任何控制动作的归档卡片。`packages/dsh-tasks-flow/tests/card-results.spec.ts` 覆盖这些推导本身：仍然开放的问题、最近一次运行的结论，以及点名来源卡片的那份准备好的升级。
