@@ -18,13 +18,21 @@ The answer changes while the operator looks at it. A model answer arrives as a s
 
 **The state is folded from both halves of the stream.** Durable events answer what the session did: `assistant/message` carries the text of the message's content blocks, `tool/call` names the running tool, `tool/result` closes it. Assistant stream frames answer what it does right now: `start` means it is writing, a `chunk` adds its text delta or names the tool it calls, `end` settles it back to quiet.
 
+**The state carries a short history, not only a status.** A status line answers what the session does at this instant and nothing else: the operator saw "writing a reply" and one line of text, and every earlier answer vanished the moment the next one started. The live state therefore keeps a bounded history (`LIVE_HISTORY_LINES`, 8 lines, `LIVE_HISTORY_LINE_CHARS`, 400 characters each) of what the session did — the model's reasoning, the tools it called, the answer it gave. A new attempt (`start`) adds to that history instead of clearing it, and a committed attempt (`assistant/message`) replaces the lines the attempt streamed with the committed message's blocks, so one answer is never counted twice. The oldest line is dropped when the history is full: the newest lines are the ones the operator is missing.
+
+**The bubble is tall, scrollable and takes the pointer.** The body of the bubble is its own scrolling region (`.taskHintScroll`) under a pinned header, so a long history can be read. A scrollable body has to be reachable, so such a bubble catches the pointer (`pointer-events: auto`) — unlike the plain description hint, which stays click-through — and the pointer's leave from the trigger closes it only after `HINT_CLOSE_DELAY_MS` (300 ms), long enough for the pointer to cross the gap into the bubble. A plain hint still closes at once.
+
+**The session stays observed while the bubble is open.** The channel lives as long as somebody watches the session: the pointer resting on the mark watches it, and so does the open bubble. Otherwise the history would dissolve at the moment the operator reached for it.
+
+**The mark carries no native `title`.** A native `title` paints its own slow browser-owned popup next to ours, so the operator saw two hints: the browser's first, ours second. Both variants of the mark (the button and the inert span) drop the attribute; the `aria-label` stays, because a screen reader reads it and a browser does not paint it.
+
 **The published state is batched.** A model answer arrives as a stream of small chunks; painting each of them would repaint the board on every word. The source publishes at most every `LIVE_NOTIFY_MS` (120 ms), so the bubble follows the session closely and the board stays still.
 
 **The source is created once and travels down by context.** `mountUi` builds it once from `ctx.get('remote')` and hands it to `registerTasksFlowPanel`, which carries it in `PanelFace.sessionLive`; `SessionLiveProvider` puts it into a React context and `useSessionLiveState` reads one session from it. The identity is stable for the life of the board, so the memoized card does not re-render for the sake of the source.
 
-**An open bubble keeps its text current.** The existing hint mechanism (`src/client/board/task-hint.tsx`) was extended rather than replaced: `useTaskHint` keeps the newest text in a ref, and an effect updates the text of a bubble that is already open. The bubble the operator is reading shows the newest words without being reopened.
+**An open bubble keeps its text current.** The existing hint mechanism (`src/client/board/task-hint.tsx`) was extended rather than replaced: `useTaskHint` keeps the newest content in a ref, and an effect updates the content of a bubble that is already open. The bubble the operator is reading shows the newest words without being reopened. A hint's content is a header plus a list of lines, so a bubble can carry a pinned header and a scrolling body; the plain description hint passes one line and keeps its single-line behaviour.
 
-**The bubble's text is built by one pure function.** `sessionHintText` (`src/client/board/TaskCard.tsx`) writes the session id as the first line, the state as the second (`writing a reply`, `running the tool: <name>`, the instant of the last activity, the channel being unavailable), and under them the text the session writes, cut at its end (`SESSION_HINT_MAX_CHARS`, 160) with a leading ellipsis: the newest words are the ones the operator is missing.
+**The bubble's content is built by one pure function.** `sessionHintContent` (`src/client/board/TaskCard.tsx`) writes the session id into the pinned header, the state into the first body line (`writing a reply`, `running the tool: <name>`, the instant of the last activity, the channel being unavailable), and under them the history: each line labelled as reasoning, tool or answer, cut at its end (`SESSION_HINT_MAX_CHARS`, 160) with a leading ellipsis: the newest words are the ones the operator is missing.
 
 **The card itself did not change.** The mark is the same `data-dsh-part="card-session"` button with the same click (`onOpenSession`), the same icon and the same classes; the stretched open button and the card's own click handling are untouched. The bubble reuses the existing `.taskHint` class, so it looks like every other hint on the board. The hint is mounted as the last child of the card, so it never displaces the card's own content.
 
@@ -46,17 +54,19 @@ The answer changes while the operator looks at it. A model answer arrives as a s
 
 **Repainting the board on every streamed chunk.** Rejected: a model answer is a stream of small chunks, and one repaint per word turns the whole board into a flickering surface. The publication is batched instead.
 
-**Using the native `title` attribute.** Rejected: the desktop client does not paint a native `title` at all, so a hint built on it would be invisible — the same rule the description hint on the feature's task list already follows.
+**Using the native `title` attribute.** Rejected: the desktop client does not paint a native `title` at all, so a hint built on it would be invisible — the same rule the description hint on the feature's task list already follows. A `title` next to a real bubble is worse than invisible: the browser paints its own popup, and the operator saw that popup first and ours second.
+
+**Keeping the bubble click-through.** Rejected for the session bubble: a scrolling body that cannot be reached cannot be scrolled, and the operator's question was exactly "how do I see more of what the session did". The plain description hint keeps the click-through behaviour, because a one-line description never needs the pointer.
 
 ## Consequences
 
-- The session mark on a running card now answers a question without being clicked: what the session does right now, and what it is writing.
-- The bubble follows the session while it is open, so the operator can watch a model answer arrive without leaving the board.
-- The Host holds one follow stream per watched session and no more; a pointer that leaves the mark closes it.
+- The session mark on a running card now answers a question without being clicked: what the session does right now, and what it already did — its reasoning, its tool calls, its answer.
+- The bubble follows the session while it is open, so the operator can watch a model answer arrive without leaving the board, and it holds a history that can be scrolled.
+- The Host holds one follow stream per watched session and no more; a pointer that leaves the mark and the bubble closes it.
 - The hint observes only. It never activates a session, never writes into it, and never changes a card.
-- The card's look and behavior are unchanged: the mark, its click, the stretched open button and the movement between cards work exactly as before.
+- The card's look and behavior are unchanged: the mark, its click, the stretched open button and the movement between cards work exactly as before. The mark lost its native `title`, which only ever added a second, slower popup.
 - The change is in the client half: the plugin's browser bundle has to be rebuilt and the page reloaded for it to take effect. The Host half is untouched, so the running DSH service does not need a restart.
 
 ## Required verification
 
-- `packages/dsh-tasks-flow/tests/session-hint.spec.tsx` covers the live state (the state follows the written answer, the state names the running tool, no channel exists before a watcher arrives and the channel closes with the last watcher) and the card (the mark opens a bubble with the live state, the open bubble keeps up while the session writes, the bubble closes when the pointer leaves, the mark still opens the session and the card's own children are unchanged).
+- `packages/dsh-tasks-flow/tests/session-hint.spec.tsx` covers the live state (the state follows the written answer, the state names the running tool, no channel exists before a watcher arrives and the channel closes with the last watcher) and the card (the mark opens a bubble with the live state, the open bubble keeps up while the session writes, the bubble closes when the pointer leaves, the bubble stays open while the pointer reads it, the bubble carries the reasoning, the tool calls and the answer, the history keeps its lines across attempts, the bubble's body scrolls, the mark still opens the session and the card's own children are unchanged).

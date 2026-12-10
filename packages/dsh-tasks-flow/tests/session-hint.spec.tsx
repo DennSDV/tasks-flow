@@ -15,7 +15,7 @@ import {
   type SessionLiveFollow,
   type SessionLiveState,
 } from '../src/client/board/session-live.tsx'
-import { HINT_OPEN_DELAY_MS } from '../src/client/board/task-hint.tsx'
+import { HINT_CLOSE_DELAY_MS, HINT_OPEN_DELAY_MS } from '../src/client/board/task-hint.tsx'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import type { ExecutionRecord, TaskRecord } from '../src/core/tasks.ts'
@@ -94,6 +94,21 @@ function textChunk(text: string, time = 1_000): SessionFollowFrame {
   } as unknown as SessionFollowFrame
 }
 
+/** One reasoning chunk, as the Host streams it. */
+function reasoningChunk(text: string, time = 900): SessionFollowFrame {
+  return {
+    type: 'assistant-stream',
+    frame: {
+      type: 'chunk',
+      attemptId: 'attempt-1',
+      revision: 1,
+      index: 0,
+      time,
+      chunk: { type: 'reasoning-delta', index: 0, text },
+    },
+  } as unknown as SessionFollowFrame
+}
+
 /** One tool call, as the session log carries it. */
 function toolCall(name: string, time = 2_000): SessionFollowFrame {
   return {
@@ -103,6 +118,30 @@ function toolCall(name: string, time = 2_000): SessionFollowFrame {
       seq: 7,
       time,
       data: { turn: 1, step: 1, callId: 'call-1', name, arguments: '{}' },
+    },
+  } as unknown as SessionFollowFrame
+}
+
+/** The committed answer of the assistant, as the session log carries it. */
+function assistantMessage(text: string, time = 3_000): SessionFollowFrame {
+  return {
+    type: 'event',
+    event: {
+      type: 'assistant/message',
+      seq: 8,
+      time,
+      data: {
+        turn: 1,
+        step: 1,
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'reasoning', text: 'Размышление модели' },
+            { type: 'text', text },
+            { type: 'tool-call', id: 'call-9', name: 'read', arguments: '{}' },
+          ],
+        },
+      },
     },
   } as unknown as SessionFollowFrame
 }
@@ -262,8 +301,105 @@ describe('Given a card with a running session', () => {
     expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('session-1')
     // When the pointer leaves the mark.
     act(() => { mark.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
-    // Then the bubble closes.
+    // Then the bubble closes once the pointer had its chance to reach it.
+    act(() => { vi.advanceTimersByTime(HINT_CLOSE_DELAY_MS + 50) })
     expect(document.querySelector('[role="tooltip"]')).toBeNull()
+  })
+
+  it('operator sees the bubble stay open while the pointer reads it', async () => {
+    // Given a card whose session mark was hovered.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    const bubble = document.querySelector<HTMLElement>('[role="tooltip"]')!
+    // When the pointer leaves the mark and reaches the bubble itself.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
+    act(() => { bubble.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    act(() => { vi.advanceTimersByTime(HINT_CLOSE_DELAY_MS + 50) })
+    // Then the bubble is still there: its history can be scrolled.
+    expect(document.querySelector('[role="tooltip"]')).not.toBeNull()
+  })
+
+  it('operator sees the bubble carry the reasoning, the tool calls and the answer', async () => {
+    // Given a card whose session reasons, calls a tool and answers.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    channel.push(reasoningChunk('Сначала подумаю'))
+    await deliver()
+    channel.push(toolCall('bash'))
+    await deliver()
+    channel.push(assistantMessage('Готово', 4_000))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the bubble names the reasoning, the tool and the answer.
+    const text = document.querySelector('[role="tooltip"]')?.textContent ?? ''
+    expect(text).toContain(t('card.sessionHint.reasoning'))
+    expect(text).toContain('Сначала подумаю')
+    expect(text).toContain(t('card.sessionHint.toolLine', { name: 'bash' }))
+    expect(text).toContain(t('card.sessionHint.answer'))
+    expect(text).toContain('Готово')
+  })
+
+  it('operator sees the history keep its lines while the session keeps writing', async () => {
+    // Given a card whose session writes one answer and then another.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    channel.push(textChunk('Первый ответ'))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // When the session starts another answer.
+    channel.push({
+      type: 'assistant-stream',
+      frame: { type: 'start', attemptId: 'attempt-2', revision: 2, turn: 2, step: 1 },
+    } as unknown as SessionFollowFrame)
+    channel.push(textChunk('Второй ответ'))
+    await deliver()
+    // Then the bubble still carries the first answer and shows the second.
+    const text = document.querySelector('[role="tooltip"]')?.textContent ?? ''
+    expect(text).toContain('Первый ответ')
+    expect(text).toContain('Второй ответ')
+  })
+
+  it('operator sees the bubble body scroll, so a long history can be read', async () => {
+    // Given a card whose session writes a long answer.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    channel.push(textChunk('Длинный ответ '.repeat(200)))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the bubble's body is a scrolling region.
+    const body = document.querySelector<HTMLElement>('[role="tooltip"]')!.querySelector<HTMLElement>('div:last-child')
+    expect(body).not.toBeNull()
+    expect(body?.className).toMatch(/taskHintScroll/)
   })
 
   it('operator sees the session mark still open the session, with the card unchanged', async () => {

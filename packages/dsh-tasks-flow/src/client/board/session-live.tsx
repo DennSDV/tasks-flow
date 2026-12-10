@@ -23,6 +23,23 @@ import type { SessionFollowFrame, SessionFollowRequest } from '@deepseek-ai/dsh-
  */
 export const LIVE_NOTIFY_MS = 120
 
+/**
+ * How many lines of history the live state keeps. The hint is a glance, not a
+ * transcript: the newest lines are the ones the operator is missing, so a long
+ * session drops its oldest lines instead of growing without a bound.
+ */
+export const LIVE_HISTORY_LINES = 8
+
+/**
+ * The longest one history line may be. A model answer can run to thousands of
+ * characters; the bubble shows its tail, and the head of a long line is the
+ * part the operator already read.
+ */
+export const LIVE_HISTORY_LINE_CHARS = 400
+
+/** The raw text one segment may hold before its head is dropped. */
+const LIVE_SEGMENT_CHARS = 4_000
+
 /** What the session looks like right now. */
 export type SessionLiveStatus =
   /** The live channel is opening; nothing is known about the session yet. */
@@ -36,6 +53,23 @@ export type SessionLiveStatus =
   /** The live channel could not be opened, or it was lost. */
   | 'offline'
 
+/** What one line of the session's history stands for. */
+export type SessionLiveLineKind =
+  /** The model's own reasoning, before it writes the answer. */
+  | 'reasoning'
+  /** The answer the model writes. */
+  | 'answer'
+  /** A tool the session calls. */
+  | 'tool'
+
+/** One line of the session's recent activity. */
+export interface SessionLiveLine {
+  /** What the line stands for. */
+  readonly kind: SessionLiveLineKind
+  /** The line's text (a tool line carries the tool's name). */
+  readonly text: string
+}
+
 /** The live state of one session. */
 export interface SessionLiveState {
   /** What the session does right now. */
@@ -46,10 +80,33 @@ export interface SessionLiveState {
   readonly tool: string
   /** The instant of the newest observed activity (0 when nothing arrived). */
   readonly updatedAt: number
+  /**
+   * The recent activity of the session, oldest line first: its reasoning, the
+   * answer it writes and the tools it calls. A hint that showed only the
+   * current status line forgot everything the session did a moment ago, so the
+   * bubble keeps a short history instead.
+   */
+  readonly history: readonly SessionLiveLine[]
 }
 
 /** The state a session shows before its channel opened. */
-const CONNECTING_STATE: SessionLiveState = { status: 'connecting', text: '', tool: '', updatedAt: 0 }
+const CONNECTING_STATE: SessionLiveState = { status: 'connecting', text: '', tool: '', updatedAt: 0, history: [] }
+
+/**
+ * One line of the session's history while it is being written. The public
+ * {@link SessionLiveLine} is the same object once the line is done; `open` only
+ * marks the line the stream still extends.
+ */
+interface LiveLine {
+  /** What the line stands for. */
+  readonly kind: SessionLiveLineKind
+  /** The line's text, extended while the line is open. */
+  text: string
+  /** The tool call's id, for a tool line that must not be counted twice. */
+  readonly callId?: string
+  /** The stream still writes into this line. */
+  open: boolean
+}
 
 /** Opens the live channel of one session. */
 export type SessionLiveFollow = (
@@ -79,6 +136,13 @@ interface LiveEntry {
   tool: string
   /** The instant of the newest observed activity. */
   updatedAt: number
+  /** The recent activity, oldest line first (see {@link SessionLiveState.history}). */
+  history: LiveLine[]
+  /**
+   * Where the current attempt began in `history`, so its streamed lines can be
+   * replaced by the message the attempt commits. Absent when no stream began.
+   */
+  attemptMark: number | undefined
   /** The pending publication timer. */
   timer: ReturnType<typeof setTimeout> | undefined
   /** The abort controller of the open channel. */
@@ -96,44 +160,138 @@ function dataOf(event: { readonly data: unknown }): Record<string, unknown> {
   return data as Record<string, unknown>
 }
 
+/** What one content block of an assistant message stands for. */
+interface MessageBlock {
+  /** The block's kind: reasoning, the answer, or a tool call. */
+  readonly kind: SessionLiveLineKind
+  /** The block's text (a tool line carries the tool's name). */
+  readonly text: string
+}
+
 /**
- * The text of an assistant message's content blocks.
+ * The blocks of an assistant message's content.
  * @param content - the message content.
- * @returns the text the message carries.
+ * @returns one entry per block the hint can show, in message order.
  */
-function messageText(content: unknown): string {
-  if (!Array.isArray(content)) return ''
-  const parts: string[] = []
+function messageBlocks(content: unknown): MessageBlock[] {
+  if (!Array.isArray(content)) return []
+  const blocks: MessageBlock[] = []
   for (const block of content) {
     if (block === null || typeof block !== 'object') continue
-    const candidate = block as { type?: unknown; text?: unknown }
-    if (candidate.type === 'text' && typeof candidate.text === 'string') parts.push(candidate.text)
+    const candidate = block as { type?: unknown; text?: unknown; name?: unknown }
+    if (candidate.type === 'reasoning' && typeof candidate.text === 'string') {
+      blocks.push({ kind: 'reasoning', text: candidate.text })
+      continue
+    }
+    if (candidate.type === 'text' && typeof candidate.text === 'string') {
+      blocks.push({ kind: 'answer', text: candidate.text })
+      continue
+    }
+    if (candidate.type === 'tool-call' && typeof candidate.name === 'string') {
+      blocks.push({ kind: 'tool', text: candidate.name })
+    }
   }
-  return parts.join('')
+  return blocks
 }
 
 /**
- * The text one assistant stream chunk carries.
- * @param chunk - the streamed chunk.
- * @returns the text it adds, or an empty string.
+ * The text an assistant message carries (its answer, without reasoning).
+ * @param content - the message content.
+ * @returns the answer text.
  */
-function chunkText(chunk: unknown): string {
-  if (chunk === null || typeof chunk !== 'object') return ''
-  const candidate = chunk as { type?: unknown; text?: unknown }
-  if (candidate.type === 'text-delta' && typeof candidate.text === 'string') return candidate.text
-  return ''
+function messageText(content: unknown): string {
+  return messageBlocks(content)
+    .filter((block) => block.kind === 'answer')
+    .map((block) => block.text)
+    .join('')
 }
 
 /**
- * The tool one assistant stream chunk calls.
+ * Read one assistant stream chunk.
  * @param chunk - the streamed chunk.
- * @returns the tool name, or an empty string.
+ * @returns the activity it adds, or undefined.
  */
-function chunkTool(chunk: unknown): string {
-  if (chunk === null || typeof chunk !== 'object') return ''
-  const candidate = chunk as { type?: unknown; name?: unknown }
-  if (candidate.type === 'tool-call-delta' && typeof candidate.name === 'string') return candidate.name
-  return ''
+function chunkActivity(chunk: unknown): (MessageBlock & { readonly callId?: string }) | undefined {
+  if (chunk === null || typeof chunk !== 'object') return undefined
+  const candidate = chunk as { type?: unknown; text?: unknown; name?: unknown; id?: unknown }
+  const callId = typeof candidate.id === 'string' ? candidate.id : undefined
+  if (candidate.type === 'reasoning-delta' && typeof candidate.text === 'string') {
+    return { kind: 'reasoning', text: candidate.text, callId }
+  }
+  if (candidate.type === 'text-delta' && typeof candidate.text === 'string') {
+    return { kind: 'answer', text: candidate.text, callId }
+  }
+  if (candidate.type === 'tool-call-delta' && typeof candidate.name === 'string') {
+    return { kind: 'tool', text: candidate.name, callId }
+  }
+  return undefined
+}
+
+/**
+ * Cut a line down to the tail the bubble shows.
+ * @param text - the line's text.
+ * @param max - the longest text the line may hold.
+ * @returns the trimmed text.
+ */
+function clampLine(text: string, max: number): string {
+  const trimmed = text.trim()
+  return trimmed.length > max ? trimmed.slice(trimmed.length - max) : trimmed
+}
+
+/**
+ * Add one line of activity to the session's history.
+ *
+ * A streamed answer arrives as many small chunks, so consecutive chunks of the
+ * same kind extend the line the previous chunk opened instead of adding a new
+ * one; any other activity closes that line first.
+ * @param entry - the watched session.
+ * @param kind - what the line stands for.
+ * @param text - the line's text.
+ * @param callId - the tool call's id, for a tool line.
+ */
+function addLine(entry: LiveEntry, kind: SessionLiveLineKind, text: string, callId?: string): void {
+  const trimmed = text.trim()
+  if (trimmed === '') return
+  if (kind === 'tool') {
+    const known = callId !== undefined
+      && entry.history.some((line) => line.kind === 'tool' && line.callId === callId)
+    if (known) return
+    for (const line of entry.history) line.open = false
+    entry.history.push({ kind, text: clampLine(trimmed, LIVE_SEGMENT_CHARS), open: false, ...(callId === undefined ? {} : { callId }) })
+  } else {
+    const last = entry.history[entry.history.length - 1]
+    if (last !== undefined && last.open && last.kind === kind) {
+      last.text = clampLine(`${last.text}${trimmed}`, LIVE_SEGMENT_CHARS)
+    } else {
+      for (const line of entry.history) line.open = false
+      entry.history.push({ kind, text: clampLine(trimmed, LIVE_SEGMENT_CHARS), open: true })
+    }
+  }
+  if (entry.history.length > LIVE_HISTORY_LINES) {
+    entry.history.splice(0, entry.history.length - LIVE_HISTORY_LINES)
+  }
+}
+
+/**
+ * Finish the lines the current attempt streamed and add the lines the attempt
+ * committed in their place. A cancelled attempt is followed by another stream
+ * that repeats part of the same answer, so the streamed lines are dropped
+ * rather than doubled.
+ * @param entry - the watched session.
+ * @param content - the committed message content.
+ */
+function commitLines(entry: LiveEntry, content: unknown): void {
+  const blocks = messageBlocks(content)
+  if (entry.attemptMark !== undefined) {
+    entry.history.splice(entry.attemptMark, entry.history.length - entry.attemptMark)
+    entry.attemptMark = undefined
+  }
+  for (const line of entry.history) line.open = false
+  for (const block of blocks) {
+    addLine(entry, block.kind, block.text)
+    const added = entry.history[entry.history.length - 1]
+    if (added !== undefined) added.open = false
+  }
 }
 
 /**
@@ -144,7 +302,13 @@ function chunkTool(chunk: unknown): string {
  */
 function publish(entry: LiveEntry, status: SessionLiveStatus, updatedAt?: number): void {
   if (updatedAt !== undefined) entry.updatedAt = updatedAt
-  entry.state = { status, text: entry.text, tool: entry.tool, updatedAt: entry.updatedAt }
+  entry.state = {
+    status,
+    text: entry.text,
+    tool: entry.tool,
+    updatedAt: entry.updatedAt,
+    history: entry.history.map((line) => ({ kind: line.kind, text: clampLine(line.text, LIVE_HISTORY_LINE_CHARS) })),
+  }
   schedule(entry)
 }
 
@@ -182,11 +346,15 @@ function applyEvent(entry: LiveEntry, event: { readonly type: string; readonly t
       : undefined
     entry.text = messageText(content)
     entry.tool = ''
+    commitLines(entry, content)
     publish(entry, 'idle', event.time)
     return
   }
   if (event.type === 'tool/call') {
-    entry.tool = typeof data.name === 'string' ? data.name : ''
+    const name = typeof data.name === 'string' ? data.name : ''
+    const callId = typeof data.callId === 'string' ? data.callId : undefined
+    entry.tool = name
+    addLine(entry, 'tool', name, callId)
     publish(entry, 'tool', event.time)
     return
   }
@@ -205,16 +373,24 @@ function applyAssistantFrame(entry: LiveEntry, frame: Extract<SessionFollowFrame
   if (frame.type === 'start') {
     entry.text = ''
     entry.tool = ''
+    for (const line of entry.history) line.open = false
+    entry.attemptMark = entry.history.length
     publish(entry, 'writing')
     return
   }
   if (frame.type === 'chunk') {
-    const text = chunkText(frame.chunk)
-    if (text !== '') entry.text += text
-    const tool = chunkTool(frame.chunk)
-    if (tool !== '') entry.tool = tool
+    const activity = chunkActivity(frame.chunk)
+    if (activity !== undefined) {
+      addLine(entry, activity.kind, activity.text, activity.callId)
+      if (activity.kind === 'answer') entry.text += activity.text
+      if (activity.kind === 'tool') entry.tool = activity.text
+    }
     publish(entry, 'writing', frame.time)
     return
+  }
+  if (entry.attemptMark !== undefined) {
+    for (const line of entry.history) line.open = false
+    entry.attemptMark = undefined
   }
   publish(entry, entry.tool !== '' ? 'tool' : 'idle')
 }
@@ -228,6 +404,8 @@ function applyFrame(entry: LiveEntry, frame: SessionFollowFrame): void {
   if (frame.type === 'snapshot') {
     entry.text = ''
     entry.tool = ''
+    entry.history = []
+    entry.attemptMark = undefined
     for (const record of frame.records) applyEvent(entry, record.event)
     publish(entry, entry.tool !== '' ? 'tool' : 'idle')
     return
@@ -262,6 +440,8 @@ export function createSessionLiveSource(follow: SessionLiveFollow): SessionLiveS
       text: '',
       tool: '',
       updatedAt: 0,
+      history: [],
+      attemptMark: undefined,
       timer: undefined,
       controller: undefined,
     }

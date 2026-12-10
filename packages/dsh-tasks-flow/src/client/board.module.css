@@ -511,7 +511,7 @@
    document body, because the detail panel scrolls and clips its own content.
    It is a real element rather than the native `title`: the desktop client
    does not paint native titles, so a title-only hint stays invisible there.
-   The bubble takes no pointer events, so it never steals the click that
+   A plain bubble takes no pointer events, so it never steals the click that
    opens the task. */
 .taskHint {
   position: fixed;
@@ -534,6 +534,56 @@
   white-space: pre-wrap;
   word-break: break-word;
   pointer-events: none;
+}
+
+/* An interactive bubble (the live session history) is taller than a one-line
+   description and takes the pointer: its body has to be scrollable, and a
+   bubble that could not be reached could never be scrolled. */
+.taskHintInteractive {
+  display: flex;
+  flex-direction: column;
+  max-height: min(420px, calc(100vh - 24px));
+  pointer-events: auto;
+}
+
+/* The pinned header: it names the bubble and never scrolls away. */
+.taskHintHeader {
+  flex: none;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The body of a plain bubble: one description, cut by the bubble's height. */
+.taskHintBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* The body of an interactive bubble: the session history, scrollable. The
+   scrollbar rides the theme's own tokens, like the board's own columns. */
+.taskHintScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l3) var(--dsw-alias-interactive-bg-hover);
+}
+
+.taskHintScroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.taskHintScroll::-webkit-scrollbar-track {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.taskHintScroll::-webkit-scrollbar-thumb {
+  background: var(--dsw-alias-border-l3);
+  border-radius: 4px;
 }
 
 /* The meta line holds values that all have to stay readable — the stamp, the

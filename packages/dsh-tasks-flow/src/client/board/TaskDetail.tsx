@@ -47,7 +47,7 @@ import { formatHostTimestamp, formatTime } from './TaskCard.tsx'
 import { STATUS_KEY } from './status-key.ts'
 import { PRIORITY_KEY } from './priority-key.ts'
 import { groupSubtasks, isSubtaskGroupFolded, readSubtaskGroupFolds, subtaskCompletionTime, subtaskGroupFoldKey, writeSubtaskGroupFolds, type SubtaskGroupFolds } from './subtask-groups.ts'
-import { TaskHint, descriptionHintText, useTaskHint } from './task-hint.tsx'
+import { TaskHint, descriptionHintText, plainHintContent, useTaskHint } from './task-hint.tsx'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
 import { EXECUTION_RESULT_KEY, ExecutionLog } from './ExecutionLog.tsx'
 
@@ -674,7 +674,8 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
   // The bubble with the task's description. It opens from the question mark
   // next to the title, and only while the pointer rests there.
   const hintText = useMemo(() => descriptionHintText(child.description), [child.description])
-  const hint = useTaskHint(hintText)
+  const hintContent = useMemo(() => plainHintContent(hintText), [hintText])
+  const hint = useTaskHint(hintContent)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
 
   /**

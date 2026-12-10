@@ -589,6 +589,10 @@ export const zh = {
   'card.sessionHint.idle': '最近活动：{time}',
   'card.sessionHint.quiet': '会话此刻没有动作',
   'card.sessionHint.offline': '会话通道不可用',
+  // 会话历史里的三行：模型想的是什么、调用了哪个工具、答了什么。
+  'card.sessionHint.reasoning': '思考',
+  'card.sessionHint.toolLine': '工具 {name}',
+  'card.sessionHint.answer': '回答',
   'card.tagsLabel': '标签 {tags}',
   // 计算出来的状态标记：它不是标签，也不是存起来的字段，而是从卡片已有的
   // 状态推出来的——合并冲突还没解决时，卡片自己说明这一点。
@@ -1270,6 +1274,11 @@ export const en: Record<keyof typeof zh, string> = {
   'card.sessionHint.idle': 'Last activity: {time}',
   'card.sessionHint.quiet': 'The session is doing nothing right now',
   'card.sessionHint.offline': 'The live session channel is unavailable',
+  // The three lines of the session history: what the model reasoned about,
+  // which tool it called, what it answered.
+  'card.sessionHint.reasoning': 'Reasoning',
+  'card.sessionHint.toolLine': 'Tool {name}',
+  'card.sessionHint.answer': 'Answer',
   'card.tagsLabel': 'labels {tags}',
   // A computed state mark: not a tag and not a stored field, but derived from
   // what the card already holds — a card whose merge conflicted says so.

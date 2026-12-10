@@ -32,7 +32,7 @@ import { IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
 import { markdownExcerpt, markdownToPlainText } from './task-markdown.tsx'
 import { useSessionLiveSource, useSessionLiveState, type SessionLiveState } from './session-live.tsx'
-import { TaskHint, useTaskHint } from './task-hint.tsx'
+import { TaskHint, useTaskHint, type TaskHintContent } from './task-hint.tsx'
 
 /** The longest live text the session hint shows; the bubble is 320px wide. */
 const SESSION_HINT_MAX_CHARS = 160
@@ -111,8 +111,8 @@ export function formatCardTime(ms: number, timeZone?: string, now: number = Date
 }
 
 /**
- * The text of the session hint: what the session does right now and, under it,
- * the text the session writes.
+ * The content of the session hint: the session's name in the pinned header,
+ * what the session does right now under it, and the history of what it did.
  *
  * The bubble is a plain-text block, so the lines are joined with newlines; the
  * live text is cut at its end, because the newest words are the ones the
@@ -120,21 +120,29 @@ export function formatCardTime(ms: number, timeZone?: string, now: number = Date
  * @param state - the session's live state.
  * @param sessionId - the watched session.
  * @param timeZone - Host IANA zone; absent uses the browser zone.
- * @returns the hint's text.
+ * @returns the hint's content.
  */
-export function sessionHintText(state: SessionLiveState, sessionId: string, timeZone?: string): string {
-  const lines = [t('card.sessionHint.title', { id: sessionId })]
+export function sessionHintContent(state: SessionLiveState, sessionId: string, timeZone?: string): TaskHintContent {
+  const header = t('card.sessionHint.title', { id: sessionId })
+  const lines: string[] = []
   if (state.status === 'connecting') lines.push(t('card.sessionHint.connecting'))
   else if (state.status === 'writing') lines.push(t('card.sessionHint.writing'))
   else if (state.status === 'tool') lines.push(t('card.sessionHint.tool', { name: state.tool }))
   else if (state.status === 'offline') lines.push(t('card.sessionHint.offline'))
   else if (state.updatedAt > 0) lines.push(t('card.sessionHint.idle', { time: formatHostTimestamp(state.updatedAt, timeZone) }))
   else lines.push(t('card.sessionHint.quiet'))
-  const text = state.text.trim()
-  if (text !== '') {
-    lines.push(text.length > SESSION_HINT_MAX_CHARS ? `…${text.slice(-SESSION_HINT_MAX_CHARS)}` : text)
+  // The history of the session: what it reasoned about, which tools it called
+  // and what it answered. A hint that showed only the current status forgot
+  // everything the session did a moment ago.
+  for (const line of state.history) {
+    const label = line.kind === 'reasoning'
+      ? t('card.sessionHint.reasoning')
+      : line.kind === 'tool' ? t('card.sessionHint.toolLine', { name: line.text }) : t('card.sessionHint.answer')
+    const text = line.text.trim()
+    if (text === '') continue
+    lines.push(`${label}: ${text.length > SESSION_HINT_MAX_CHARS ? `…${text.slice(-SESSION_HINT_MAX_CHARS)}` : text}`)
   }
-  return lines.join('\n')
+  return { header, lines }
 }
 
 function TaskCardInner({
@@ -213,7 +221,21 @@ function TaskCardInner({
   const sessionSource = useSessionLiveSource()
   const [sessionWatched, setSessionWatched] = useState(false)
   const sessionLive = useSessionLiveState(sessionSource, sessionId, sessionWatched)
-  const sessionHint = useTaskHint(sessionId === undefined ? '' : sessionHintText(sessionLive, sessionId, timeZone))
+  // The bubble of the session: a pinned header with the session's name, a
+  // status line and the history of what the session did. The history makes the
+  // bubble scrollable, so the bubble takes the pointer — and the session
+  // stays watched while the bubble is open, so the history is still there
+  // when the operator scrolls it.
+  const sessionBubble = useMemo(
+    () => sessionId === undefined
+      ? { header: '', lines: [] }
+      : sessionHintContent(sessionLive, sessionId, timeZone),
+    [sessionLive, sessionId, timeZone],
+  )
+  const sessionHint = useTaskHint(sessionBubble, {
+    interactive: true,
+    onClose: () => { setSessionWatched(false) },
+  })
   const tagNames = (task.tags ?? []).map(tag => tag.name)
   // Computed marks: the card says what it waits for, without storing a field
   // that could drift away from the state it names.
@@ -270,27 +292,30 @@ function TaskCardInner({
       </span>
     </span>
   )
+  // The session mark says nothing about what its session does right now, so a
+  // pointer resting on it opens a hint that follows that session live. The
+  // session is watched only while the pointer rests there or while its
+  // bubble is open: an unwatched card holds no channel.
   const sessionMark = sessionId !== undefined && (onOpenSession !== undefined ? (
     <button
       type="button"
       className={`${css.cardSession} ${css.cardAction}`}
       data-dsh-part="card-session"
-      title={t('card.openSession')}
       aria-label={t('card.openSession')}
       onClick={() => { onOpenSession(sessionId) }}
       onMouseEnter={event => { setSessionWatched(true); sessionHint.hover(event.currentTarget) }}
-      onMouseLeave={() => { setSessionWatched(false); sessionHint.leave() }}
+      onMouseLeave={() => { sessionHint.leave() }}
       onFocus={event => { setSessionWatched(true); sessionHint.focus(event.currentTarget) }}
-      onBlur={() => { setSessionWatched(false); sessionHint.leave() }}
+      onBlur={() => { sessionHint.leave() }}
     >
       <IconSession size={14} />
     </button>
   ) : (
     <span
       className={css.cardSession}
-      title={sessionId}
+      aria-label={t('card.openSession')}
       onMouseEnter={event => { setSessionWatched(true); sessionHint.hover(event.currentTarget) }}
-      onMouseLeave={() => { setSessionWatched(false); sessionHint.leave() }}
+      onMouseLeave={() => { sessionHint.leave() }}
     >
       <IconSession size={12} />
     </span>
@@ -510,7 +535,7 @@ function TaskCardInner({
           </span>
         </>
       )}
-      <TaskHint hint={sessionHint.hint} />
+      <TaskHint hint={sessionHint.hint} onKeepOpen={sessionHint.keepOpen} onClose={sessionHint.close} />
     </article>
   )
 }
