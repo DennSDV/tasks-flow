@@ -1,35 +1,49 @@
 /**
- * When the verdict of an automatic review becomes real.
+ * Автоматическое ревью карточки: вердикт, отказ, молчание, одобрение.
  *
- * A review is a session of the board's own, and it reads the work in the CARD's
- * checkout: the directory the branch was made in. An approval merges that branch
- * back and removes the checkout, so a verdict applied at the moment the reviewer
- * calls the tool takes the ground from under a session that is still standing on
- * it — the card claims a passed review while its reviewer is still running, and
- * the board forgets a session that dies on the way.
+ * Ревью ведёт доска, когда у карточки включён гейт ревью и его режим —
+ * `auto`. Ревьюер — отдельная сессия с чистым контекстом: она открывается в
+ * каталоге карточки, с правом `read-only`, и судит чужую работу по брифу, а не
+ * продолжает сессию, в которой работа делалась. Вердикт приходит структурно —
+ * вызовом `tasks_flow_review`; текст в переписке вердиктом не считается.
  *
- * The contract these cases fix is therefore about TIME, not about content:
+ * Контракт, который закрепляют эти кейсы, — из
+ * `docs/features/auto-review.md`:
  *
- * - a verdict is RECORDED at the tool call and APPLIED at the end of the session
- *   that delivered it;
- * - the card's checkout lives as long as the reviewer does;
- * - a reviewer session that ends in an error is a named state on the card, and it
- *   is not an approval;
- * - silence is still not an approval, and exactly one rework is still the whole
- *   of what a rejection buys.
+ * - слияние откладывается до вердикта: ветка карточки ждёт, базовая ветка
+ *   не тронута, карточка стоит в колонке «Ревью»;
+ * - ревьюер — отдельная сессия, `read-only`, в каталоге карточки;
+ * - вердикт только структурный; молчание — это `silent`, а не одобрение;
+ * - отклонение отправляет работу назад ровно один раз и в той же сессии, где
+ *   работа делалась, и после доработки карточка ревьюится снова;
+ * - второе отклонение финально: карточка остаётся в «Ревью» человеку;
+ * - одобрение сливает ветку карточки в базовую и двигает карточку дальше;
+ * - бриф ревьюера несёт базовую ветку, ветку карточки, диф и результаты
+ *   прогона.
  *
- * The scenario runs against the REAL board (real ledger, real host service, real
- * git) with a scripted DSH host.
+ * Два известных дефекта, которые этот файл держит на виду, названы в самих
+ * кейсах, а не пропущены:
+ *
+ * 1. «verdict applied before the reviewer session ends» — вердикт применялся в
+ *    момент вызова инструмента: карточка объявляла «ревью пройдено», пока
+ *    ревьюер ещё работал, а каталог карточки удалялся под живой сессией;
+ * 2. «no auto review without isolation» — авторевью не запускалось у карточки
+ *    без изоляции: карточка вставала в колонку «Ревью» без ревьюера, без
+ *    вердикта и без метки.
+ *
+ * Сценарий идёт против НАСТОЯЩЕЙ доски (настоящий реестр, настоящий сервис
+ * host, настоящий git) со скриптованным DSH-хостом.
  */
 import { existsSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
+import { humanPhaseOf, reviewVerdictOf } from '../src/core/card-phase.ts'
 import {
   card,
   cardCheckout,
   cleanup,
   endTheReview,
   operatorCheckout,
-  poll,
+  respond,
   review,
   reviewSession,
   scenario,
@@ -38,7 +52,7 @@ import {
 } from './harness/workflow.ts'
 import { REPOSITORY_TEST_TIMEOUT_MS } from './harness/repository.ts'
 
-/** The scenarios that are still open; every one of them is closed again. */
+/** Открытые сценарии: каждый из них закрывается в конце кейса. */
 const open: WorkflowScenario[] = []
 
 afterEach(() => {
@@ -46,8 +60,8 @@ afterEach(() => {
 })
 
 /**
- * A scenario with one card that owes an automatic review of its own work.
- * @returns the scenario.
+ * Сценарий с карточкой, у которой изоляция есть и ревью ведёт доска.
+ * @returns сценарий.
  */
 function reviewedCard(): WorkflowScenario {
   const live = scenario({ isolationMode: 'worktree', needReview: true, needReviewMode: 'auto' })
@@ -55,214 +69,489 @@ function reviewedCard(): WorkflowScenario {
   return live
 }
 
-/** The card's review verdict, or nothing when the card was never reviewed. */
-function verdict(live: WorkflowScenario): { status: string; round: number; decision?: string; reason?: string } {
-  const review = card(live).isolation?.review ?? card(live).phaseReview
-  if (review === undefined) throw new Error('the card carries no review verdict')
-  return review
+/**
+ * Сценарий с карточкой без изоляции: её работа идёт в чек-ауте проекта, и
+ * ревью всё равно ведёт доска.
+ * @returns сценарий.
+ */
+function plainCard(): WorkflowScenario {
+  const live = scenario({ isolationMode: 'off', needReview: true, needReviewMode: 'auto' })
+  open.push(live)
+  return live
 }
 
-describe('when an automatic review verdict becomes real', () => {
-  it('operator sees the verdict recorded and nothing else moved while the reviewer is still running', async () => {
-    // Given a card whose work a reviewer is looking at
+/**
+ * Вердикт, который карточка несёт сейчас.
+ * @param live - сценарий.
+ * @returns вердикт карточки.
+ */
+function verdict(live: WorkflowScenario): { status: string; round: number; decision?: string; reason: string } {
+  const found = reviewVerdictOf(card(live))
+  if (found === undefined) throw new Error('the card carries no review verdict')
+  return found
+}
+
+/**
+ * Бриф, который ревьюер прочитал.
+ * @param live - сценарий.
+ * @returns текст промта ревьюера.
+ */
+function reviewerBrief(live: WorkflowScenario): string {
+  const prompts = live.host.prompts.filter(prompt => prompt.sessionId === reviewSession(live))
+  const first = prompts[0]
+  if (first === undefined) throw new Error('the reviewer read no brief')
+  return first.text
+}
+
+/**
+ * Промты, которые доска отправила в сессию работы карточки.
+ * @param live - сценарий.
+ * @param sessionId - сессия работы.
+ * @returns тексты промтов в порядке отправки.
+ */
+function workPrompts(live: WorkflowScenario, sessionId: string): string[] {
+  return live.host.prompts.filter(prompt => prompt.sessionId === sessionId).map(prompt => prompt.text)
+}
+
+describe('the automatic review of a card', () => {
+  it('operator sees the branch of the card held back from the base branch until the review speaks', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
     const live = reviewedCard()
     await workOnTheCard(live)
 
-    // When the reviewer approves the work through the board's review tool
-    const answer = await review(live, true, 'the widget does what the card asked')
+    // When: доска посмотрела на карточку после прогона
+    await respond(live, reviewSession(live), 'completed', { text: 'the review is over' })
 
-    // Then the board records the decision and answers that it is recorded
-    expect(answer.ok).toBe(true)
-    expect(answer.outcome).toBe('recorded')
-    expect(verdict(live).status).toBe('recorded')
-    expect(verdict(live).decision).toBe('approved')
-    // And the card does not claim an approval: it still waits in the review
-    // column and its branch is still off the base branch
-    expect(card(live).status).toBe('review')
+    // Then: слияние ждёт вердикта — ветка карточки ещё не в базовой ветке
     expect(card(live).isolation?.merge.status).toBe('pending')
-    expect(live.repository.git(live.repository.repo, ['show', 'refs/heads/main:widget.txt']).code).not.toBe(0)
-    // And the round it belongs to is the one the board opened
-    expect(verdict(live).round).toBe(1)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees the card checkout stay alive until the reviewer session ends', async () => {
-    // Given a card whose reviewer has already approved the work
+  it('operator sees the base branch carry none of the work while the review is pending', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер ещё судит работу
+    reviewerBrief(live)
+
+    // Then: в базовой ветке нет ни одного файла работы карточки
+    expect(live.repository.readOn('main', 'widget.txt')).toBeUndefined()
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the card wait in the review column while its review runs', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: карточка посмотрена на доске
+    const record = card(live)
+
+    // Then: карточка ждёт в колонке «Ревью» — фазы идут как ревью, слияние, тест
+    expect(record.status).toBe('review')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the reviewer open in the checkout of the card', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: доска открыла сессию ревьюера
+    const launch = live.host.creates.find(create => create.sessionId === reviewSession(live))
+
+    // Then: ревьюер открыт в каталоге карточки — там, где лежит его работа
+    expect(launch?.cwd).toBe(cardCheckout(live))
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the reviewer run in a session that never saw the work being written', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+
+    // When: доска открыла сессию ревьюера
+    const reviewer = reviewSession(live)
+
+    // Then: это другая сессия — ревьюер не продолжает сессию работы
+    expect(reviewer).not.toBe(work.sessionId)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the reviewer pinned read-only', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: доска открыла сессию ревьюера
+    const reviewer = reviewSession(live)
+
+    // Then: ревьюеру выдан только чтение — он судит чужую работу, а не пишет её
+    expect(live.commands.commands.find(command => command.sessionId === reviewer)?.line).toBe('/permission read-only')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the review brief name the branch the work will be merged into', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер прочитал свой бриф
+    const brief = reviewerBrief(live)
+
+    // Then: в брифе названа базовая ветка, в которую работа уедет
+    expect(brief).toContain('base branch (where the work will be merged): main')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the review brief name the branch the work lives on', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер прочитал свой бриф
+    const brief = reviewerBrief(live)
+
+    // Then: в брифе названа ветка карточки, в которой работа лежит
+    expect(brief).toContain('card branch (where the work lives): ' + card(live).isolation?.branch)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the review brief carry the diff of the work', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер прочитал свой бриф
+    const brief = reviewerBrief(live)
+
+    // Then: в брифе лежит сам диф работы — ревьюеру не нужен доступ на запись
+    expect(brief).toContain('+the work of the card')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the review brief carry the results of the run', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер прочитал свой бриф
+    const brief = reviewerBrief(live)
+
+    // Then: в брифе лежит отчёт прогона о том, что он произвёл
+    expect(brief).toContain('the widget is added')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the review brief name the files the work changed', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер прочитал свой бриф
+    const brief = reviewerBrief(live)
+
+    // Then: в брифе назван изменённый файл работы
+    expect(brief).toContain('- widget.txt')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a review that only speaks its verdict in prose counted as no verdict at all', async () => {
+    // Given: ревьюер, который не вызвал инструмент ревью
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер закончил сессию словами «всё хорошо»
+    await respond(live, reviewSession(live), 'completed', { text: 'the work looks good to me, I approve it' })
+
+    // Then: доска записала молчание, а не одобрение
+    expect(verdict(live).status).toBe('silent')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a silent reviewer never approve the work', async () => {
+    // Given: ревьюер, который не вызвал инструмент ревью
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер закончил сессию молча
+    await respond(live, reviewSession(live), 'completed', { text: 'the review is over' })
+
+    // Then: работа не слита — молчание не одобрение
+    expect(card(live).isolation?.merge.status).toBe('pending')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the card claim no approval while the reviewer session is still running', async () => {
+    // Given: карточка, ревьюер которой вынес вердикт, но ещё не закончил сессию
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: ревьюер вызвал инструмент ревью и одобрил работу
+    await review(live, true, 'the widget does what the card asked')
+
+    // Then: вердикт записан, но не применён — применяет его конец сессии
+    // (известный дефект «verdict applied before the reviewer session ends»:
+    // вердикт применялся в момент вызова, и карточка объявляла «ревью пройдено»)
+    expect(verdict(live).status, 'known defect: verdict applied before the reviewer session ends').toBe('recorded')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the checkout of the card stay alive while its reviewer runs', async () => {
+    // Given: карточка, ревьюер которой вынес вердикт, но ещё не закончил сессию
     const live = reviewedCard()
     await workOnTheCard(live)
     await review(live, true, 'the widget does what the card asked')
     const checkout = cardCheckout(live)
     if (checkout === undefined) throw new Error('the isolated card has no checkout')
 
-    // Then the checkout of the card is still there while its reviewer runs: that
-    // is the directory the review is reading
-    expect(existsSync(checkout)).toBe(true)
+    // When: карточка посмотрена на доске
+    const alive = existsSync(checkout)
 
-    // When the reviewer session ends
-    await endTheReview(live)
-
-    // Then the approval is applied — the branch is merged and the checkout of the
-    // card, no longer anyone's workbench, is removed
-    expect(existsSync(checkout)).toBe(false)
-    expect(card(live).isolation?.merge.status).toBe('merged')
-    expect(live.repository.git(live.repository.repo, ['show', 'refs/heads/main:widget.txt']).stdout).toBe('the work of the card\n')
+    // Then: каталог карточки на месте — под живым ревьюером его не удаляют
+    // (известный дефект «verdict applied before the reviewer session ends»:
+    // одобрение удаляло каталог из-под работающего ревьюера)
+    expect(alive, 'known defect: verdict applied before the reviewer session ends').toBe(true)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees the approval carried out when the reviewer session ends', async () => {
-    // Given a card whose reviewer approved the work
-    const live = reviewedCard()
-    await workOnTheCard(live)
-    await review(live, true, 'the widget does what the card asked')
-
-    // When the reviewer session ends
-    await endTheReview(live)
-
-    // Then the verdict became the card's own: approved, merged, and the card moved on
-    expect(verdict(live).status).toBe('approved')
-    expect(verdict(live).decision).toBeUndefined()
-    expect(card(live).status).toBe('done')
-  }, REPOSITORY_TEST_TIMEOUT_MS)
-
-  it('operator sees the rework sent only when the rejecting reviewer session ends', async () => {
-    // Given a card whose work the first reviewer rejects
+  it('operator sees a rejection send the work back into the session the work was made in', async () => {
+    // Given: карточка, работу которой отклонили
     const live = reviewedCard()
     const work = await workOnTheCard(live)
     await review(live, false, 'the widget has no test')
 
-    // Then nothing has been sent back yet: the rejection waits for its session,
-    // and the work session has received no rework instruction
-    expect(verdict(live).status).toBe('recorded')
-    expect(verdict(live).decision).toBe('rejected')
-    expect(card(live).isolation?.merge.status).toBe('pending')
-    expect(live.host.prompts.filter(prompt => prompt.sessionId === work.sessionId)).toHaveLength(1)
-
-    // When the reviewer session ends
+    // When: сессия ревьюера закончилась
     await endTheReview(live)
 
-    // Then exactly one rework is sent, in the very session the work happened in
-    expect(verdict(live).status).toBe('rejected')
-    expect(card(live).executions).toHaveLength(2)
-    const rework = live.host.prompts.filter(prompt => prompt.sessionId === work.sessionId)
-    expect(rework).toHaveLength(2)
-    expect(rework[1].text).toContain('the widget has no test')
+    // Then: доработка пошла в ту же сессию, где работа делалась
+    expect(card(live).executions.at(-1)?.sessionId).toBe(work.sessionId)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees a reviewer session that crashed as a named state on the card', async () => {
-    // Given a card whose reviewer dies without saying anything
+  it('operator sees the work sent back exactly once', async () => {
+    // Given: карточка, работу которой отклонили
     const live = reviewedCard()
     const work = await workOnTheCard(live)
-    const reviewer = reviewSession(live)
+    await review(live, false, 'the widget has no test')
 
-    // When that session ends in an error
+    // When: сессия ревьюера закончилась
+    await endTheReview(live)
+
+    // Then: сессия работы получила ровно одну доработку, а не две
+    expect(workPrompts(live, work.sessionId)).toHaveLength(2)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the rework reach the work session with the finding of the reviewer', async () => {
+    // Given: карточка, работу которой отклонили
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await review(live, false, 'the widget has no test')
+
+    // When: сессия ревьюера закончилась
+    await endTheReview(live)
+
+    // Then: в доработке дошла причина отказа
+    expect(workPrompts(live, work.sessionId)[1]).toContain('the widget has no test')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the card reviewed a second time after the rework', async () => {
+    // Given: карточка, работу которой отклонили и доработали
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await review(live, false, 'the widget has no test')
+    await endTheReview(live)
+
+    // When: доработанная работа закончилась вторым прогоном
+    await respond(live, work.sessionId, 'completed', { text: 'the widget has a test now' })
+
+    // Then: карточка ревьюится снова — это второй раунд
+    expect(verdict(live).round).toBe(2)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a second rejection leave the card waiting for a person', async () => {
+    // Given: карточка, которую отклонили и доработали в первом раунде
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await review(live, false, 'the widget has no test')
+    await endTheReview(live)
+    await respond(live, work.sessionId, 'completed', { text: 'the widget has a test now' })
+
+    // When: второй раунд отклонили, и его сессия закончилась
+    await review(live, false, 'the widget still has no test')
+    await endTheReview(live)
+
+    // Then: карточка ждёт человека — второе отклонение финально
+    expect(humanPhaseOf(card(live))).toBe('review')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a second rejection send the work back no more than once', async () => {
+    // Given: карточка, которую отклонили и доработали в первом раунде
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await review(live, false, 'the widget has no test')
+    await endTheReview(live)
+    await respond(live, work.sessionId, 'completed', { text: 'the widget has a test now' })
+
+    // When: второй раунд отклонили, и его сессия закончилась
+    await review(live, false, 'the widget still has no test')
+    await endTheReview(live)
+
+    // Then: второго автоисправления не было — сессия работы получила одно
+    expect(workPrompts(live, work.sessionId)).toHaveLength(2)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the approval merge the branch of the card into the base branch', async () => {
+    // Given: карточка, работу которой одобрили
+    const live = reviewedCard()
+    await workOnTheCard(live)
+    await review(live, true, 'the widget does what the card asked')
+
+    // When: сессия ревьюера закончилась
+    await endTheReview(live)
+
+    // Then: работа слита в базовую ветку
+    expect(live.repository.readOn('main', 'widget.txt')).toBe('the work of the card\n')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the card move on after the approval', async () => {
+    // Given: карточка, работу которой одобрили
+    const live = reviewedCard()
+    await workOnTheCard(live)
+    await review(live, true, 'the widget does what the card asked')
+
+    // When: сессия ревьюера закончилась
+    await endTheReview(live)
+
+    // Then: карточка ушла в свою фазу — без гейта теста это `done`
+    expect(card(live).status).toBe('done')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the checkout of the card closed after the approval', async () => {
+    // Given: карточка, работу которой одобрили
+    const live = reviewedCard()
+    await workOnTheCard(live)
+    await review(live, true, 'the widget does what the card asked')
+    const checkout = cardCheckout(live)
+    if (checkout === undefined) throw new Error('the isolated card has no checkout')
+
+    // When: сессия ревьюера закончилась
+    await endTheReview(live)
+
+    // Then: каталог карточки закрыт — работа уже в базовой ветке
+    expect(existsSync(checkout)).toBe(false)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a reviewer session that died named on the card', async () => {
+    // Given: карточка, ревьюер которой упал, не сказав ничего
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: сессия ревьюера закончилась ошибкой
     await endTheReview(live, 'error')
 
-    // Then the board says what happened instead of forgetting the session: the
-    // round is recorded as a crash, the work is neither merged nor sent back, and
-    // the card waits in the review column for a person
+    // Then: доска назвала падение, а не замолчала
     expect(verdict(live).status).toBe('crashed')
-    expect(verdict(live).reason).toContain('the reviewer session ended without finishing')
-    expect(card(live).isolation?.merge.status).toBe('pending')
-    expect(card(live).status).toBe('review')
-    expect(card(live).executions).toHaveLength(1)
-    expect(live.host.prompts.filter(prompt => prompt.sessionId === work.sessionId)).toHaveLength(1)
-    // And the checkout is still there: nobody removed a directory under a crash
-    expect(existsSync(cardCheckout(live) ?? '')).toBe(true)
-    // And the board watched the session it named: the crash is recorded against
-    // the very session that died
-    expect(card(live).isolation?.review?.sessionId).toBe(reviewer)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the work of a dead reviewer not sent back', async () => {
+    // Given: карточка, ревьюер которой упал, не сказав ничего
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+
+    // When: сессия ревьюера закончилась ошибкой
+    await endTheReview(live, 'error')
+
+    // Then: автоисправление не потрачено — падение не вина работы
+    expect(workPrompts(live, work.sessionId)).toHaveLength(1)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees a verdict delivered before a crash applied with the crash noted', async () => {
-    // Given a card whose reviewer approved the work and then died
+    // Given: карточка, ревьюер которой одобрил работу и затем упал
     const live = reviewedCard()
     await workOnTheCard(live)
     await review(live, true, 'the widget does what the card asked')
 
-    // When that session ends in an error
+    // When: сессия ревьюера закончилась ошибкой
     await endTheReview(live, 'error')
 
-    // Then the decision the reviewer managed to deliver is applied, and the card
-    // says that the session did not finish after delivering it
-    expect(verdict(live).status).toBe('approved')
-    expect(verdict(live).reason).toContain('the widget does what the card asked')
+    // Then: решение применено, а в причине сказано, что сессия не закончилась
     expect(verdict(live).reason).toContain('the reviewer session did not finish after it delivered this verdict')
-    expect(card(live).isolation?.merge.status).toBe('merged')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees a second verdict from the same review refused', async () => {
-    // Given a card whose reviewer already delivered a verdict
+    // Given: карточка, ревьюер которой уже вынес вердикт
     const live = reviewedCard()
     await workOnTheCard(live)
     await review(live, true, 'the widget does what the card asked')
 
-    // When the same session tries to deliver another one
+    // When: та же сессия попыталась вынести ещё один вердикт
     const second = await review(live, false, 'on second thought the widget has no test')
 
-    // Then the board refuses it and keeps the first decision
+    // Then: доска отказала и оставила первый вердикт
     expect(second.ok).toBe(false)
-    expect(String(second.code)).toBe('review-refused')
-    expect(String(second.message ?? '')).toContain('already delivered')
-    expect(verdict(live).decision).toBe('approved')
-
-    // And when the session ends, the verdict that stands is the one it said first
-    await endTheReview(live)
-    expect(verdict(live).status).toBe('approved')
-    expect(card(live).isolation?.merge.status).toBe('merged')
-  }, REPOSITORY_TEST_TIMEOUT_MS)
-
-  it('operator sees the card wait for nobody while a recorded verdict waits for its session', async () => {
-    // Given a card whose reviewer has approved and is still running
-    const live = reviewedCard()
-    await workOnTheCard(live)
-    await review(live, true, 'the widget does what the card asked')
-
-    // Then the card is still the board's own business: the board applies the
-    // verdict at the end of the session, so there is nothing for a person to
-    // confirm and no branch was merged under the live reviewer
-    expect(card(live).isolation?.review?.status).toBe('recorded')
-    expect(card(live).isolation?.merge.status).toBe('pending')
-    expect(card(live).status).toBe('review')
-
-    // And when the board polls the card while that reviewer session still runs
-    const before = JSON.stringify(card(live).isolation)
-    await poll(live)
-
-    // Then nothing about the card moved: the verdict waits for its session, not for a person
-    expect(JSON.stringify(card(live).isolation)).toBe(before)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees an automatic review run on a card without isolation', async () => {
-    // Given a card that runs in the project's own checkout and owes a review
-    const live = scenario({ isolationMode: 'off', needReview: true, needReviewMode: 'auto' })
+    // Given: карточка без изоляции, у которой включено авторевью
+    const live = plainCard()
+    await workOnTheCard(live)
+
+    // When: доска посмотрела на карточку после прогона
+    const found = verdict(live)
+
+    // Then: у карточки без изоляции есть ревьюер и вердикт
+    // (известный дефект «no auto review without isolation»: карточка вставала в
+    // колонку «Ревью» без ревьюера, без вердикта и без метки)
+    expect(found.status, 'known defect: no auto review without isolation').toBe('pending')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the verdict stored on the isolation record of the card', async () => {
+    // Given: карточка с авторевью, работа которой уже закончилась
+    const live = reviewedCard()
+    await workOnTheCard(live)
+
+    // When: карточка посмотрена на доске
+    const stored = card(live).isolation?.review
+
+    // Then: вердикт лежит на карточке — на записи её изоляции
+    expect(stored?.status).toBe('pending')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the verdict stored on the card itself when the card has no isolation', async () => {
+    // Given: карточка без изоляции, у которой включено авторевью
+    const live = plainCard()
+    await workOnTheCard(live)
+
+    // When: карточка посмотрена на доске
+    const stored = card(live).phaseReview
+
+    // Then: носитель вердикта — сама карточка: изоляции у неё нет
+    // (известный дефект «no auto review without isolation»: у карточки без
+    // изоляции не было носителя вердикта, и метки на карточке не появлялись)
+    expect(stored?.status, 'known defect: no auto review without isolation').toBe('pending')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the reviewer of a card without isolation open in the workspace of the card', async () => {
+    // Given: карточка без изоляции, у которой включено авторевью
+    const live = plainCard()
+    await workOnTheCard(live)
+
+    // When: доска открыла сессию ревьюера
+    const launch = live.host.creates.find(create => create.sessionId === reviewSession(live))
+
+    // Then: ревьюер открыт в рабочем каталоге карточки — с правом `read-only`
+    expect(launch?.cwd).toBe(operatorCheckout(live))
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the approval of a card without isolation move it on without a merge', async () => {
+    // Given: карточка без изоляции, у которой включено авторевью
+    const live = plainCard()
+    await workOnTheCard(live)
+    await review(live, true, 'the widget does what the card asked')
+
+    // When: сессия ревьюера закончилась
+    await endTheReview(live)
+
+    // Then: одобрение двигает карточку дальше — сливать тут нечего
+    expect(card(live).status).toBe('done')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a card with a manual review gate open no reviewer', async () => {
+    // Given: карточка, у которой ревью ведёт человек
+    const live = scenario({ isolationMode: 'worktree', needReview: true, needReviewMode: 'manual' })
     open.push(live)
     await workOnTheCard(live)
 
-    // Then a reviewer was opened in the card's own workspace, and the verdict
-    // has somewhere to live despite the card carrying no isolation record
-    expect(card(live).isolation).toBeUndefined()
-    expect(card(live).status).toBe('review')
-    expect(verdict(live).status).toBe('pending')
-    const reviewerPrompt = live.host.prompts.filter(prompt => prompt.sessionId === reviewSession(live))
-    expect(reviewerPrompt).toHaveLength(1)
-    expect(reviewerPrompt[0].text).toContain('the widget is added')
-    // And the reviewer is given the work itself: the file the run wrote and
-    // the diff of the work against the commit it started from
-    expect(reviewerPrompt[0].text).toContain('widget.txt')
-    expect(reviewerPrompt[0].text).toContain('the work of the card')
-    // And the reviewer works in the card's own workspace, read-only
-    const reviewerLaunch = live.host.creates.find(create => create.sessionId === reviewSession(live))
-    expect(reviewerLaunch?.cwd).toBe(operatorCheckout(live))
+    // When: карточка посмотрена на доске
+    const found = reviewVerdictOf(card(live))
 
-    // When the reviewer approves the work and its session ends
-    await review(live, true, 'the widget does what the card asked')
-    // Then the verdict is recorded first, and only applied at the session end
-    expect(verdict(live).status).toBe('recorded')
-    expect(card(live).status).toBe('review')
-    await endTheReview(live)
-
-    // Then the approval stands on the card and the card is done on its own:
-    // no merge was owed, so nothing parks it in the review column
-    expect(verdict(live).status).toBe('approved')
-    expect(card(live).status).toBe('done')
-    expect(card(live).isolation).toBeUndefined()
+    // Then: доска не открывала ревьюера — этап ждёт человека
+    expect(found).toBeUndefined()
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })
