@@ -22,7 +22,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { buildTasksFlowTools } from '../src/host/agent-tools.ts'
 import { parseActionEnvelope } from '../src/protocol.ts'
 import type { TaskRecord } from '../src/core/tasks.ts'
-import { card, cleanup, review, scenario, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
+import { card, cleanup, endTheReview, review, scenario, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
 import { REPOSITORY_TEST_TIMEOUT_MS } from './harness/repository.ts'
 
 /** The scenarios that are still open; every one of them is closed again. */
@@ -80,11 +80,19 @@ describe('the run results of a card', () => {
     open.push(live)
     await workOnTheCard(live)
 
-    // When the reviewer approves the work and the branch is merged back
+    // When the reviewer approves the work
     const answer = await review(live, true, 'the work is good')
 
-    // Then the card is done and the result is still on it
+    // Then the verdict is only recorded while the reviewer is still running, and
+    // the result of the run survives that phase of the card
     expect(answer.ok).toBe(true)
+    expect(answer.outcome).toBe('recorded')
+    expect(card(live).status).toBe('review')
+    expect(summariesOf(card(live))).toEqual(['the widget is added'])
+
+    // And when that session ends, the branch is merged back and the card is done,
+    // with its result still on it
+    await endTheReview(live)
     expect(card(live).status).toBe('done')
     expect(summariesOf(card(live))).toEqual(['the widget is added'])
     // And it is in the ledger file on disk

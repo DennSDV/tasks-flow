@@ -147,10 +147,19 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   if (review !== undefined) {
     if (review.status === 'pending') {
       labels.push({ key: 'card.label.reviewRunning', hint: 'card.label.reviewRunningHint' })
+    } else if (review.status === 'recorded') {
+      // The reviewer spoke and its session is still open: the card does not
+      // claim the verdict is carried out yet, it says that the decision waits
+      // for the review to end.
+      labels.push({ key: 'card.label.reviewRecorded', hint: 'card.label.reviewRecordedHint' })
     } else if (review.status === 'rejected' && task.status === 'review') {
       labels.push({ key: 'card.label.reviewRejected', hint: 'card.label.reviewRejectedHint' })
     } else if (review.status === 'silent') {
       labels.push({ key: 'card.label.reviewSilent', hint: 'card.label.reviewSilentHint' })
+    } else if (review.status === 'crashed') {
+      // A reviewer that died is not a reviewer that said nothing: the card
+      // names what actually happened to the session.
+      labels.push({ key: 'card.label.reviewCrashed', hint: 'card.label.reviewCrashedHint' })
     } else if (review.status === 'approved') {
       labels.push({ key: 'card.label.reviewApproved', hint: 'card.label.reviewApprovedHint' })
     }

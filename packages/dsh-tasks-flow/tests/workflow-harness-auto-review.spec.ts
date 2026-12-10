@@ -8,13 +8,15 @@
  *
  * The cases here fix the contract of that phase: the merge waits for the
  * verdict, the reviewer is a separate read-only session in the card's own
- * checkout, and an approval merges the branch back and moves the card on.
+ * checkout, and an approval merges the branch back and moves the card on — at
+ * the END of the reviewer session, not at the moment the reviewer speaks (see
+ * `workflow-auto-review.spec.ts` for when a verdict becomes real).
  *
  * The scenario runs against the REAL board (real ledger, real host service,
  * real git) with a scripted DSH host.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { card, cleanup, review, scenario, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
+import { card, cleanup, endTheReview, review, scenario, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
 import { REPOSITORY_TEST_TIMEOUT_MS } from './harness/repository.ts'
 
 /** The scenarios that are still open; every one of them is closed again. */
@@ -64,18 +66,25 @@ describe('the automatic review of a card', () => {
     ])
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees the branch merged and the card done after the review approved it', async () => {
+  it('operator sees the branch merged and the card done after the approving reviewer ends', async () => {
     // Given a card that owes an automatic review and a run that did the work
     const live = reviewedCard()
     await workOnTheCard(live)
 
     // When the reviewer approves the work through the board's review tool
     const answer = await review(live, true, 'the widget does what the card asked')
-    // Then the branch is merged back into the base branch and the card is done
+
+    // Then the verdict is recorded, and nothing else has happened yet
     expect(answer.ok).toBe(true)
-    expect(answer.outcome).toBe('approved')
-    expect(card(live).isolation?.merge.status).toBe('merged')
+    expect(answer.outcome).toBe('recorded')
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    expect(card(live).status).toBe('review')
+
+    // And when the reviewer session ends, the branch is merged back into the
+    // base branch and the card is done
+    await endTheReview(live)
     expect(card(live).isolation?.review?.status).toBe('approved')
+    expect(card(live).isolation?.merge.status).toBe('merged')
     expect(card(live).status).toBe('done')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })

@@ -22,7 +22,7 @@ import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { createGitRunner } from '../src/host/git-branch.ts'
 import { cardLabels } from '../src/client/board/card-view.ts'
-import { FakeCommandDispatcher, FakeHost } from './harness/fake-host.ts'
+import { FakeCommandDispatcher, FakeHost, type FakeTurnOutcome } from './harness/fake-host.ts'
 
 const git = createGitRunner()
 
@@ -199,14 +199,35 @@ async function review(
 }
 
 /** The card as the board holds it right now. */
-function card(live: Scenario): { status?: string; isolation?: { merge: { status: string }; review?: { status: string; round: number } }; executions: unknown[] } {
+function card(live: Scenario): {
+  status?: string
+  isolation?: { merge: { status: string }; review?: { status: string; round: number; decision?: string; reason?: string } }
+  executions: unknown[]
+} {
   const record = live.ledger.getTask('card-1')
   if (record === undefined) throw new Error('the board holds no card')
   return record
 }
 
+/**
+ * End the session of the review the card is under, and let the board read that
+ * it ended.
+ *
+ * A verdict is applied at the END of the reviewer session, so a case that wants
+ * the verdict carried out has to close the session that delivered it.
+ *
+ * @param live - the scenario.
+ * @param outcome - how the reviewer session ends.
+ */
+async function endTheReview(live: Scenario, outcome: FakeTurnOutcome = 'completed'): Promise<void> {
+  const sessionId = live.ledger.getTask('card-1')?.isolation?.review?.sessionId
+  if (sessionId === undefined) throw new Error('the card carries no reviewer session')
+  live.host.respond(sessionId, outcome)
+  await poll(live.service)
+}
+
 describe('a card whose work the board reviews', () => {
-  it('operator sees the work merged back after the review approved it', async () => {
+  it('operator sees the work merged back after the approving reviewer ends', async () => {
     // Given a card that owes an automatic review and a run that did the work
     const live = scenario()
     const cardSession = await workOnTheCard(live)
@@ -220,11 +241,19 @@ describe('a card whose work the board reviews', () => {
     // And the reviewer approves the work through the board's review tool
     const answer = await review(live, true, 'the widget does what the card asked')
 
-    // Then the branch is merged back into the base branch and the card is done
+    // Then the verdict is RECORDED only: the reviewer session is still running,
+    // so the branch is not merged and the card does not claim an approval
     expect(answer.ok).toBe(true)
-    expect(answer.outcome).toBe('approved')
-    expect(card(live).isolation?.merge.status).toBe('merged')
+    expect(answer.outcome).toBe('recorded')
+    expect(card(live).isolation?.review?.status).toBe('recorded')
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    expect(card(live).status).toBe('review')
+
+    // And when that session ends, the branch is merged back into the base branch
+    // and the card is done
+    await endTheReview(live)
     expect(card(live).isolation?.review?.status).toBe('approved')
+    expect(card(live).isolation?.merge.status).toBe('merged')
     expect(card(live).status).toBe('done')
     // And the work of the card is in the base branch, not in the checkout of the operator
     expect(git(live.repo, ['show', 'refs/heads/main:widget.txt']).stdout).toBe('the work of the card\n')
@@ -262,11 +291,23 @@ describe('a card whose work the board reviews', () => {
     const answer = await review(live, false, 'the widget has no test')
     await flushLaunchChain()
 
-    // Then the work is sent back exactly once, in the very session it happened in
-    expect(answer.outcome).toBe('rework')
+    // Then the rejection is recorded and no rework has been sent yet: the reviewer
+    // is still reading the checkout the work lives in
+    expect(answer.ok).toBe(true)
+    expect(answer.outcome).toBe('recorded')
+    expect(card(live).isolation?.review?.status).toBe('recorded')
+    expect(card(live).isolation?.review?.decision).toBe('rejected')
+    expect(live.host.creates).toHaveLength(2)
+    expect(card(live).executions).toHaveLength(1)
+    expect(live.host.prompts.filter(prompt => prompt.sessionId === cardSession)).toHaveLength(1)
+    expect(card(live).isolation?.merge.status).toBe('pending')
+
+    // And when the reviewer session ends, the work is sent back exactly once, in
+    // the very session it happened in
+    await endTheReview(live)
+    await flushLaunchChain()
     expect(card(live).isolation?.review?.status).toBe('rejected')
     expect(card(live).isolation?.review?.round).toBe(1)
-    expect(live.host.creates).toHaveLength(2)
     expect(card(live).executions).toHaveLength(2)
     const cardPrompts = live.host.prompts.filter(prompt => prompt.sessionId === cardSession)
     expect(cardPrompts).toHaveLength(2)
@@ -281,6 +322,7 @@ describe('a card whose work the board reviews', () => {
     const live = scenario()
     const cardSession = await workOnTheCard(live)
     await review(live, false, 'the widget has no test')
+    await endTheReview(live)
     await flushLaunchChain()
 
     // When the rework finished and the card was reviewed again
@@ -300,15 +342,17 @@ describe('a card whose work the board reviews', () => {
     const live = scenario()
     const cardSession = await workOnTheCard(live)
     await review(live, false, 'the widget has no test')
+    await endTheReview(live)
     await flushLaunchChain()
     live.host.respond(cardSession, 'completed', { text: 'the widget has a test now' })
     await poll(live.service)
     // When the second reviewer rejected the work as well
     const answer = await review(live, false, 'the widget still has no test')
+    expect(answer.outcome).toBe('recorded')
+    await endTheReview(live)
     await flushLaunchChain()
 
     // Then the card waits in the review column for a human, with a label
-    expect(answer.outcome).toBe('needs-human')
     expect(card(live).status).toBe('review')
     expect(card(live).isolation?.review?.status).toBe('rejected')
     expect(card(live).isolation?.review?.round).toBe(2)
@@ -350,6 +394,47 @@ describe('a card whose work the board reviews', () => {
     expect(answer.ok).toBe(false)
     expect(String(answer.code)).toBe('review-refused')
     expect(card(live).isolation?.review).toBeUndefined()
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the work not merged when the reviewer session crashed', async () => {
+    // Given a card that owes an automatic review and a run that did the work
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+
+    // When the reviewer session ends in an error without delivering a verdict
+    await endTheReview(live, 'error')
+    await flushLaunchChain()
+
+    // Then the board names the crash instead of forgetting the session, and the
+    // card goes to neither side: not merged, not sent back for a fault of nobody
+    expect(card(live).isolation?.review?.status).toBe('crashed')
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    expect(card(live).status).toBe('review')
+    expect(card(live).executions).toHaveLength(1)
+    expect(live.host.prompts.filter(prompt => prompt.sessionId === cardSession)).toHaveLength(1)
+    // And the card says so to the operator
+    expect(cardLabels(live.ledger.getTask('card-1')!).map(label => label.key)).toContain('card.label.reviewCrashed')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a verdict refused from a session that is not the reviewer', async () => {
+    // Given a card whose first review rejected the work and whose rework is running
+    const live = scenario()
+    await workOnTheCard(live)
+    await review(live, false, 'the widget has no test')
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // When the card's own work session tries to deliver the review verdict
+    const answer = await review(live, true, 'the widget has a test now')
+
+    // Then the board refuses it: no reviewer session is running, and the session
+    // that made the work is not the session asked to judge it
+    expect(answer.ok).toBe(false)
+    expect(String(answer.code)).toBe('review-refused')
+    expect(card(live).isolation?.review?.status).toBe('rejected')
+    expect(card(live).isolation?.merge.status).toBe('pending')
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 })

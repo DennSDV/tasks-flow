@@ -11,6 +11,7 @@
  * answer and no two of them can disagree.
  */
 import type { BranchMergeStatus } from './branch-isolation.ts'
+import { reviewIsConcluded } from './review-verdict.ts'
 import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
 
 /**
@@ -113,8 +114,12 @@ function failureAnswered(task: TaskRecord): boolean {
 export function humanPhaseOf(task: TaskRecord): HumanPhase | undefined {
   if (task.status === 'review') {
     // An automatic reviewer that is still looking at the work is not waiting
-    // for anybody: the board is on it.
-    if (task.isolation?.review?.status === 'pending') return undefined
+    // for anybody: the board is on it. Neither is a reviewer that delivered its
+    // verdict and is still running — the board applies that verdict at the end of
+    // the session, so the round is still the board's own business and a person
+    // has nothing to confirm yet.
+    const review = task.isolation?.review
+    if (review !== undefined && !reviewIsConcluded(review.status)) return undefined
     return 'review'
   }
   if (task.status === 'test') {

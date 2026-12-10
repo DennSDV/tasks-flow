@@ -8,6 +8,13 @@
  * reason, it is stored on the card's isolation record, and it is what moves the
  * card on. A reviewer that says nothing is not an approval.
  *
+ * A verdict is APPLIED when the reviewer session ends, not when the tool is
+ * called: while that session is alive the card carries its decision as
+ * `recorded`, and nothing about the work has changed yet — the merge is still
+ * pending and the card's checkout is still there for the reviewer to read.
+ * Merging under a live reviewer would take the checkout away from it and let a
+ * card claim an approval the board has not carried out.
+ *
  * This module owns the vocabulary of that verdict and the wording of the
  * reviewer's brief. It is pure: no cordis, no filesystem, no git. The Host
  * half opens the reviewer session and performs the merge; this module owns
@@ -15,6 +22,8 @@
  *
  * The brief is model-visible text and therefore English only.
  */
+
+import type { ExecutionOutcome } from './tasks.ts'
 
 /**
  * How many reviews a card may get.
@@ -29,25 +38,65 @@ export const MAX_REVIEW_ROUNDS = 2
  * The state of a card's review.
  *
  * - `pending` — a reviewer session is looking at the work right now.
+ * - `recorded` — the reviewer delivered its verdict through the tool while its
+ *   session is still alive: `decision` says what it said, and the board applies
+ *   the verdict when that session ends. A recorded verdict is not yet an
+ *   approval of the card.
  * - `approved` — the reviewer said the work may be merged.
  * - `rejected` — the reviewer said the work must not be merged as it is.
  * - `silent` — the reviewer session ended without a verdict at all, which is
  *   never an approval.
+ * - `crashed` — the reviewer session ended WITHOUT FINISHING (it failed or was
+ *   cancelled) and left no verdict. The board does not know what the reviewer
+ *   thought, which is not the same as knowing it said nothing; neither is an
+ *   approval.
  */
-export type ReviewVerdictStatus = 'pending' | 'approved' | 'rejected' | 'silent'
+export type ReviewVerdictStatus = 'pending' | 'recorded' | 'approved' | 'rejected' | 'silent' | 'crashed'
 
 /** The closed set of review states a stored verdict may carry. */
-export const REVIEW_VERDICT_STATUSES: readonly ReviewVerdictStatus[] = ['pending', 'approved', 'rejected', 'silent']
+export const REVIEW_VERDICT_STATUSES: readonly ReviewVerdictStatus[] = ['pending', 'recorded', 'approved', 'rejected', 'silent', 'crashed']
+
+/**
+ * What a reviewer said, before the board has applied it.
+ *
+ * The decision is kept apart from the review state on purpose: `recorded` says
+ * the board is still waiting for the review session to end, and `decision` says
+ * what the board will do when it does.
+ */
+export type ReviewDecision = 'approved' | 'rejected'
+
+/** The closed set of decisions a recorded verdict may carry. */
+export const REVIEW_DECISIONS: readonly ReviewDecision[] = ['approved', 'rejected']
+
+/**
+ * The review states that mean the round is OVER.
+ *
+ * `pending` and `recorded` are both a review still in the board's own hands: one
+ * is reading the work, the other is waiting for its reader to finish. Anything
+ * else has been applied, and an applied round is not applied twice.
+ */
+const CONCLUDED_REVIEW_STATUSES: readonly ReviewVerdictStatus[] = ['approved', 'rejected', 'silent', 'crashed']
+
+/**
+ * Whether a review round has already been concluded.
+ * @param status - the state stored on the card.
+ * @returns whether the board treats this round as over.
+ */
+export function reviewIsConcluded(status: ReviewVerdictStatus): boolean {
+  return CONCLUDED_REVIEW_STATUSES.includes(status)
+}
 
 /**
  * What a review verdict led to.
  *
+ * - `recorded` — the verdict is written on the card and waits for the reviewer
+ *   session to end; the board has done nothing to the work yet.
  * - `approved` — the work may be merged and was.
  * - `rework` — the work was sent back once, and is reviewed again.
  * - `needs-human` — the board does not send the work back again; a person
  *   decides what happens to the card.
  */
-export type ReviewOutcome = 'approved' | 'rework' | 'needs-human'
+export type ReviewOutcome = 'recorded' | 'approved' | 'rework' | 'needs-human'
 
 /** The answer the board gives a reviewer session that delivered a verdict. */
 export interface ReviewVerdictAnswer {
@@ -78,6 +127,8 @@ export interface ReviewVerdict {
   reviewedAt: number
   /** The session the reviewer ran in, when one was opened. */
   sessionId?: string
+  /** What the reviewer said while its verdict waits for the session to end (set only on `recorded`). */
+  decision?: ReviewDecision
 }
 
 /**
@@ -102,12 +153,18 @@ export function normalizeReviewVerdict(value: unknown): ReviewVerdict | undefine
   const reviewedAt = source.reviewedAt
   if (typeof reviewedAt !== 'number' || !Number.isFinite(reviewedAt)) return undefined
   const sessionId = source.sessionId
+  // A decision belongs to a recorded verdict and to nothing else: any other
+  // status already carries its own answer, and a stored decision beside it
+  // would be a second, contradicting statement about the same review.
+  const decision = source.decision
+  const hasDecision = status === 'recorded' && (REVIEW_DECISIONS as readonly string[]).includes(String(decision))
   return {
     status: status as ReviewVerdictStatus,
     reason: source.reason,
     round,
     reviewedAt,
     ...(typeof sessionId === 'string' && sessionId !== '' ? { sessionId } : {}),
+    ...(hasDecision ? { decision: decision as ReviewDecision } : {}),
   }
 }
 
@@ -215,6 +272,7 @@ export function reviewPromptSection(brief: ReviewBrief): string {
   lines.push('')
   lines.push(`When you are done, call the tool tasks_flow_review ONCE with taskId "${brief.taskId}", approved (true when the work may be merged into ${brief.baseBranch ?? 'the base branch'}, false when it must not) and reason (what you found, in one or two sentences).`)
   lines.push('The tool call IS the verdict: a review that ends without it is not an approval, and the card will be sent back for rework. Do not write the verdict as text, and do not change any file — you are reading the work, not writing it.')
+  lines.push('The board applies your verdict when YOUR SESSION ENDS, not when you call the tool: until then the branch is not merged and this checkout stays yours to read. So call the tool, say what you found in one sentence, and finish the session — a review that keeps running after its verdict holds the card in the review phase.')
   return lines.join('\n')
 }
 
@@ -234,4 +292,71 @@ export function reworkInstructionsFor(reason: string): string {
     `The reviewer said: ${finding}`,
     'Fix what the reviewer pointed at, keep the change on the card\'s own branch, commit it there, and do not merge it yourself: the board merges the branch after the review approves the work.',
   ].join('\n')
+}
+
+/** What the board writes when a reviewer session ended cleanly and said nothing. */
+export const SILENT_REVIEW_REASON = 'the reviewer session ended without a verdict, so the work was not approved'
+
+/** What the board writes when a reviewer session ended WITHOUT FINISHING and said nothing. */
+export const CRASHED_REVIEW_REASON = 'the reviewer session ended without finishing and left no verdict, so the board does not know what the review found and the work was not approved'
+
+/** What the board adds to a verdict whose session did not finish cleanly. */
+export const CRASHED_REVIEW_NOTE = 'the reviewer session did not finish after it delivered this verdict'
+
+/**
+ * The verdict a review round gets when its reviewer session ends.
+ *
+ * The end of the session is the moment a verdict becomes real: until the
+ * reviewer is gone the card's checkout is still in use, and a merge would take
+ * it away from a session that is still reading the work.
+ *
+ * A session that recorded a decision gets that decision applied, even when it
+ * ended badly — the reviewer spoke, and the board does not invent a verdict it
+ * did not hear; the note says the session did not finish. A session that ended
+ * with nothing recorded leaves a verdict the board writes itself, and the two
+ * kinds of nothing are kept apart: a session that finished and stayed silent is
+ * `silent`, and a session that DIED before saying anything is `crashed`, because
+ * "the reviewer never got to speak" is not the same fact as "the reviewer said
+ * nothing" and an operator has to be able to tell them. Neither is an approval.
+ *
+ * @param input - what the review round holds when its session ends.
+ * @param input.recorded - the verdict the reviewer recorded through the tool,
+ * when it recorded one.
+ * @param input.round - the round whose session just ended.
+ * @param input.outcome - how the session ended.
+ * @param input.endedAt - the instant the board read the end of the session.
+ * @param input.sessionId - the reviewer session itself.
+ * @returns the verdict to write onto the card.
+ */
+export function verdictAtSessionEnd(input: {
+  recorded?: ReviewVerdict
+  round: number
+  outcome: ExecutionOutcome
+  endedAt: number
+  sessionId?: string
+}): ReviewVerdict {
+  const { recorded, round, outcome, endedAt } = input
+  const decision = recorded !== undefined && recorded.round === round ? recorded.decision : undefined
+  const reason = recorded !== undefined && decision !== undefined
+    ? appendNote(recorded.reason, outcome)
+    : outcome === 'succeeded' ? SILENT_REVIEW_REASON : CRASHED_REVIEW_REASON
+  return {
+    status: decision ?? (outcome === 'succeeded' ? 'silent' : 'crashed'),
+    reason,
+    round,
+    reviewedAt: endedAt,
+    ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+  }
+}
+
+/**
+ * The reason of a verdict whose session ended.
+ * @param reason - what the reviewer itself said.
+ * @param outcome - how the session ended.
+ * @returns the reason to store.
+ */
+function appendNote(reason: string, outcome: ExecutionOutcome): string {
+  const finding = reason.trim()
+  if (outcome === 'succeeded' || finding.includes(CRASHED_REVIEW_NOTE)) return finding
+  return `${finding} (${CRASHED_REVIEW_NOTE})`
 }

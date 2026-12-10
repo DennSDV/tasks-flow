@@ -25,12 +25,13 @@ import {
   MAX_REVIEW_DIFF_CHARS,
   MAX_REVIEW_ROUNDS,
   reviewPromptSection,
+  reviewIsConcluded,
   reworkInstructionsFor,
   type ReviewBrief,
   type ReviewOutcome,
   type ReviewVerdict,
   type ReviewVerdictAnswer,
-  type ReviewVerdictStatus,
+  verdictAtSessionEnd,
 } from './core/review-verdict.ts'
 import {
   verificationPromptSection,
@@ -166,7 +167,15 @@ interface ReuseDecision {
  *
  * A review is a session of the board's own: it looks at the card's branch and
  * it delivers a verdict through the board's review tool. The state carries the
- * round it belongs to and the session the reviewer runs in.
+ * round it belongs to, the session the reviewer runs in, and the verdict the
+ * reviewer delivered.
+ *
+ * A delivered verdict is only RECORDED here: it becomes the card's verdict when
+ * the reviewer session ENDS, because until then the card's checkout is still in
+ * use and a merge would take the work away from the session reading it. The
+ * state therefore stays in the map after the tool call, holding its session, so
+ * the poll can still see the session to its end — including a session that dies
+ * on the way.
  */
 interface ReviewState {
   /** Which round of the review this is (1 or 2). */
@@ -175,6 +184,8 @@ interface ReviewState {
   sessionId?: string
   /** When the reviewer session was opened. */
   startedAt?: number
+  /** What the reviewer delivered through the tool, waiting for its session to end. */
+  recorded?: ReviewVerdict
 }
 
 /**
@@ -519,6 +530,9 @@ export class TasksFlowHostService {
    * A review is a session of its OWN: it is not an execution of the card, so
    * the board tracks it here and reads its verdict from the tool the reviewer
    * calls — or, when the reviewer says nothing at all, from the roster poll.
+   * The entry lives until that session is over, which is also the moment its
+   * verdict (if any) is applied: forgetting a reviewer session while it still
+   * runs is how a crash would go unheard.
    *
    * The round is kept even between the rounds: the first rejection sends the
    * work back once, and the review that follows it is the second and last
@@ -1775,6 +1789,15 @@ export class TasksFlowHostService {
       await this.mergeApprovedCard(taskId)
       return 'approved'
     }
+    if (verdict.status === 'crashed') {
+      // A reviewer session that died judged NOTHING: the board does not send the
+      // work back for a fault that was not the work's, and it does not merge what
+      // nobody approved. The card waits in the review column with the failure
+      // named on it, and a person decides.
+      this.reviews.delete(taskId)
+      this.markCardForReview(taskId)
+      return 'needs-human'
+    }
     if (round < MAX_REVIEW_ROUNDS) {
       // The round counter survives the rejection: the review that follows the
       // rework is the next round, and it is the last one.
@@ -1926,10 +1949,20 @@ export class TasksFlowHostService {
   /**
    * Read the automatic reviews that are in flight.
    *
-   * A review that delivered its verdict through the board's tool was already
-   * applied: the tool call does the work. What is left here is a reviewer
-   * session that ENDED without a verdict — and that is silence, which is never
-   * an approval.
+   * This is where a review verdict becomes real. A verdict the reviewer
+   * delivered through the tool is applied HERE, when the session that spoke is
+   * over, and not at the tool call: until the reviewer is gone the card's
+   * checkout is its reading room, and the merge an approval performs removes
+   * that checkout from under a session still working in it. A card that claims
+   * an approval while its reviewer is still alive is claiming something the
+   * board has not done.
+   *
+   * A session that ends with no verdict recorded leaves one the board writes
+   * itself, and the two kinds of nothing are told apart: a session that finished
+   * and said nothing is silent, and a session that died before saying anything
+   * crashed. Both are heard here — an entry stays in {@link reviews} until its
+   * session really ends, so a crash is a state on the card and not silence in the
+   * board's memory. Neither kind of nothing is an approval.
    *
    * @param sessions - the roster the board just read.
    */
@@ -1952,26 +1985,40 @@ export class TasksFlowHostService {
         continue
       }
       const task = this.ledger.getTask(taskId)
-      const recorded = task?.isolation?.review
-      if (recorded !== undefined && recorded.round === review.round && recorded.status !== 'pending') continue
-      await this.applyReviewVerdict(taskId, {
-        status: 'silent',
-        reason: outcome === 'succeeded'
-          ? 'the reviewer session ended without a verdict, so the work was not approved'
-          : 'the reviewer session did not finish, so the work was not approved',
+      const stored = task?.isolation?.review
+      // A round that is already concluded is not concluded twice: the operator
+      // can settle a card while its reviewer is still running, and the board's
+      // own action must not then undo what a human decided.
+      if (stored !== undefined && stored.round === review.round && reviewIsConcluded(stored.status)) continue
+      // The recorded verdict is read back off the card when the board's memory
+      // lost it, so a card and its review cannot drift apart.
+      const recorded = review.recorded
+        ?? (stored !== undefined && stored.round === review.round && stored.status === 'recorded' ? stored : undefined)
+      await this.applyReviewVerdict(taskId, verdictAtSessionEnd({
+        ...(recorded === undefined ? {} : { recorded }),
         round: review.round,
-        reviewedAt: this.now(),
+        outcome,
+        endedAt: this.now(),
         sessionId: review.sessionId,
-      })
+      }))
     }
   }
 
   /**
-   * Deliver the verdict of an automatic review.
+   * Record the verdict of an automatic review.
    *
    * This is the board's own face for the review tool: the verdict is a phase
    * of the card's life, not a card edit, so it is decided here and not through
    * the generic action path.
+   *
+   * Nothing is APPLIED here. The decision is written onto the card as
+   * `recorded` and kept in the review state, and {@link pollReviews} applies it
+   * when the reviewer session ends — because that session is still sitting in
+   * the card's checkout, and an approval merges the branch and removes it.
+   *
+   * A verdict needs a live reviewer session to be recorded at all: the entry
+   * between two rounds has no session, and a card's own work session is not the
+   * session that was asked to judge the work.
    *
    * @param taskId - the card under review.
    * @param verdict - what the reviewer decided.
@@ -1982,24 +2029,34 @@ export class TasksFlowHostService {
     if (task === undefined) return { ok: false, message: 'task not found: ' + taskId }
     const state = this.reviews.get(taskId)
     if (state === undefined) return { ok: false, message: 'this card is not waiting for a review verdict' }
+    if (state.sessionId === undefined) {
+      return { ok: false, message: 'this card has no reviewer session running, so there is no review to deliver a verdict to' }
+    }
     const reason = verdict.reason.trim()
     if (reason === '') return { ok: false, message: 'a review verdict needs a reason saying what the reviewer found' }
-    const outcome = await this.applyReviewVerdict(taskId, {
-      status: verdict.approved ? 'approved' : 'rejected',
+    if (state.recorded !== undefined) {
+      const said = state.recorded.decision === 'approved' ? 'approved' : 'rejected'
+      return {
+        ok: false,
+        message: 'this review already delivered its verdict (' + said + ', round ' + state.recorded.round
+          + '); the board applies it when this session ends, and a second verdict from the same review is not read',
+      }
+    }
+    const recorded: ReviewVerdict = {
+      status: 'recorded',
+      decision: verdict.approved ? 'approved' : 'rejected',
       reason,
       round: state.round,
       reviewedAt: this.now(),
-      ...(state.sessionId === undefined ? {} : { sessionId: state.sessionId }),
-    })
-    const written = this.ledger.getTask(taskId)?.isolation?.review
+      sessionId: state.sessionId,
+    }
+    this.writeReviewVerdict(taskId, recorded)
+    state.recorded = recorded
     return {
       ok: true,
-      outcome,
-      verdict: {
-        status: (written?.status ?? (verdict.approved ? 'approved' : 'rejected')) as ReviewVerdictStatus,
-        reason,
-        round: state.round,
-      },
+      outcome: 'recorded',
+      message: 'Your verdict is recorded on the card. The board applies it — the merge, the rework, or the card going to a person — when this review session ends, so finish the session now: while it runs the card stays in the review phase and its checkout stays yours to read.',
+      verdict: { status: recorded.status, reason: recorded.reason, round: recorded.round },
     }
   }
 

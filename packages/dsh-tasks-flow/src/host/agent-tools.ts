@@ -66,11 +66,13 @@ export interface TasksFlowToolHost {
   /** The run handle a provider holds for one card, keyed by extension id (optional). */
   describeRun?(taskId: string): Record<string, Record<string, unknown>> | undefined
   /**
-   * Deliver the verdict of an automatic review (optional).
+   * Record the verdict of an automatic review (optional).
    *
    * The review tool exists only because the Host owns the review: the verdict
    * decides whether the work is merged, sent back or parked, so it is decided
-   * by the Host service and not by the tool.
+   * by the Host service and not by the tool. The Host RECORDS the verdict here
+   * and applies it when the reviewer session ends: the reviewer is still reading
+   * the card's checkout, and an approval merges the branch and removes it.
    */
   recordReviewVerdict?(taskId: string, verdict: { approved: boolean; reason: string }): Promise<ReviewVerdictAnswer> | ReviewVerdictAnswer
   /**
@@ -404,9 +406,11 @@ export function buildTasksFlowTools(host: TasksFlowToolHost): ToolDefinition[] {
  * verdict, and the board reads such a review as a rejection — silence is never
  * an approval.
  *
- * The tool itself decides nothing: the Host owns the review, so it applies the
- * verdict (merge the work, send it back once, or park the card for a human)
- * and reports what the verdict led to.
+ * The tool itself decides nothing: the Host owns the review, so it records the
+ * verdict here and applies it — merging the work, sending it back once, or
+ * parking the card for a human — when the reviewer session ENDS. Applying it at
+ * the call would take the card's checkout away from a session still reading it
+ * and let the card claim a review that is still running.
  */
 function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
@@ -415,6 +419,8 @@ function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
       TASKS_FLOW_BOARD_SCOPE,
       'Deliver the verdict of an automatic review of a card\'s work: approved (true when the work may be merged into the base branch, false when it must not) and reason (what you found, in one or two sentences).',
       'Call this tool ONCE, when your review is done. The tool call IS the verdict: a review that ends without it is not an approval, and the card is sent back for rework instead.',
+      'The board applies your verdict when YOUR SESSION ENDS, not when you call: until the session is over the card keeps waiting in the review phase and its checkout stays yours. Call the tool, say what you found, and finish.',
+      'Only the session the board opened as the reviewer can deliver a verdict: a card that is not under review, and a review that already spoke, are both refused.',
       'The card\'s branch is NOT merged before you approve it, and your review does not change any file: you are reading the work, not writing it.',
       'A rejected card is sent back for rework exactly once and is reviewed again; a second rejection parks the card in the review column for a human to decide.',
       'A card id this board does not know is refused by name. Review a foreign card through the board that owns it.',
@@ -438,6 +444,7 @@ function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
         ok: true,
         verdict: answer.verdict,
         outcome: answer.outcome,
+        ...(answer.message === undefined ? {} : { message: answer.message }),
       })
     },
   })

@@ -358,6 +358,39 @@ export async function review(
 }
 
 /**
+ * The session of the automatic review the card is under.
+ *
+ * The board writes the id of the reviewer session onto the card's verdict, so a
+ * case reads the session it has to end from the card itself instead of guessing
+ * which launch of the scripted host was the reviewer.
+ *
+ * @param live - the scenario.
+ * @returns the id of the reviewer session the card's verdict belongs to.
+ */
+export function reviewSession(live: WorkflowScenario): string {
+  const sessionId = card(live).isolation?.review?.sessionId
+  if (sessionId === undefined) throw new Error('the card carries no reviewer session')
+  return sessionId
+}
+
+/**
+ * End the session of the automatic review, and let the board read that it ended.
+ *
+ * This is the moment a recorded verdict becomes the card's verdict: the board
+ * applies it when the reviewer is gone, so a case that wants the approval to be
+ * carried out has to call this helper after the reviewer has spoken.
+ *
+ * @param live - the scenario.
+ * @param outcome - how the reviewer session ends: `completed`, `error` or `aborted`.
+ */
+export async function endTheReview(
+  live: WorkflowScenario,
+  outcome: FakeTurnOutcome = 'completed',
+): Promise<void> {
+  await respond(live, reviewSession(live), outcome, { text: 'the review is over' })
+}
+
+/**
  * Deliver the verdict of the project test, the way a tester session does.
  *
  * @param live - the scenario.

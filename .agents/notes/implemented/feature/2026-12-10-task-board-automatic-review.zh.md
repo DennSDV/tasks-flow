@@ -22,15 +22,15 @@ Status: implemented
 
 评审者跑在 `read-only` 上，而这就够了：它读改动，不做改动。差异是直接放在提示词里送过去的，正是为了不让评审者需要任何写权限——这个会话是分支的读者，不是它的编辑者。无需放宽到 `workspace-write`，也就没有放宽。
 
-**结论由新工具 `tasks_flow_review` 送来。** 工具接受 `taskId`、`approved` 和 `reason`，并且它是评审收束的**唯一**途径：只在对话里写了话而没调用工具的评审者，等于没给结论。工具自己不决定任何事——它把结论交给 Host（`src/host-service.ts` 里的 `recordReviewVerdict`），由 Host 施加结论并回答它导致了什么（`approved` / `rework` / `needs-human`）。面向模型的描述把这件事说清楚，于是评审者知道自己的调用就是结论。工具沿用同一文件里 `tasks_flow_report` 的形状：JSON 输出、以 `ok:false` 返回的领域级拒绝（模型能据此自己纠正），以及一条提不起来的权限确认门。
+**结论由新工具 `tasks_flow_review` 送来。** 工具接受 `taskId`、`approved` 和 `reason`，并且它是评审收束的**唯一**途径：只在对话里写了话而没调用工具的评审者，等于没给结论。工具自己不决定任何事——它把结论交给 Host（`src/host-service.ts` 里的 `recordReviewVerdict`），Host 把它记成 `recorded` 并照此回答；看板在**评审会话结束时**施加这个决定，位置在 `pollReviews`（见[评审结论在评审会话结束时被施加](../bug-fix/2026-12-10-task-board-review-verdict-applied-at-session-end.md)，那份备注同时拥有 `crashed` 状态与「同一轮第二个结论被拒绝」）。施加依然是看板的决定而非工具的：合并、返工、以及卡片交到人手里，都发生在会话结束的那一刻。面向模型的描述把这件事说清楚，于是评审者知道自己的调用就是结论。工具沿用同一文件里 `tasks_flow_report` 的形状：JSON 输出、以 `ok:false` 返回的领域级拒绝（模型能据此自己纠正），以及一条提不起来的权限确认门。
 
-**沉默是拒绝，而且看板得醒着才看得见。** 没有调用工具就结束的评审者会话被记为 `silent`（`pollReviews`），连评审者都没能开起来的，同样记为 `silent`。沉默走的是拒绝那条路：工作不合并。这暴露了看板轮询里的一个真实缺口：等结论的卡片没有打开的执行，于是空闲看板会收工、再也不读名册——一个沉默的评审者会被永远等下去。现在 `reviewInFlight` 让看板在评审者会话开着期间继续读名册。
+**沉默是拒绝，而且看板得醒着才看得见。** 没有调用工具就结束的评审者会话被记为 `silent`（`pollReviews`），连评审者都没能开起来的，同样记为 `silent`。沉默走的是拒绝那条路：工作不合并。这暴露了看板轮询里的一个真实缺口：等结论的卡片没有打开的执行，于是空闲看板会收工、再也不读名册——一个沉默的评审者会被永远等下去。现在 `reviewInFlight` 让看板在评审者会话开着期间继续读名册，并且在评审者开口之后依旧如此，因为看板一直看着那趟会话直到它结束。以错误收场又没有留下结论的会话不是沉默，而是 `crashed`：卡片带上它自己的标签、等人来决定，并且不为看板的故障花掉任何一次自动返工。
 
 **拒绝把工作退回一次，且退回到工作发生过的那次会话里。** `applyReviewVerdict` 用的是看板自己的 rework 动作（经 `applyBoardAction` 传 `kind: 'rework'`），账本通过 `reworkInput` 伺服它——它拒绝从没跑过、或没有记录任何会话的卡片。`reworkSessionFor` 随后把复用规则（`reusableSessionId` 带 `force: true`）强加到卡片最新的那次已结算会话上，于是智能体在原地继续：它仍然拥有自己写下的全部内容，而评审者的意见只是被追加进去。这次的返工指示就是 `reworkInstructionsFor(reason)`——评审者自己的话，加上「分支留在卡片分支上、合并由看板来做」的规则。
 
 **两轮，绝不三轮。** `src/core/review-verdict.ts` 里的 `MAX_REVIEW_ROUNDS` 是 2：第一次拒绝触发返工，然后评审重来；第二次拒绝是终局——卡片带着结论标签停在评审列，由人决定。返工绝不触发两次：轮次计数在两轮之间带过去，卡片的执行历史只显示一次返工，而不是两次。
 
-**结论长在卡片上。** `CardIsolation` 新增可选字段 `review`（`src/core/review-verdict.ts` 里的 `ReviewVerdict`：`status`、`reason`、`round`、`reviewedAt`、`sessionId`），经 `ledger.setIsolation` 写入，而它只碰这一个字段。看板的卡片视图读它（`src/client/board/card-view.ts` 里的 `cardLabels`）并显示一个可计算的标签：评审进行中、工作已被退回、评审者没有出声、工作已获批准。标签文案住在 locale 字典里（`src/client/locales.ts` 的 `zh` / `en`，`packages/dsh-i18n/src/client/ru/tasks-flow.ts` 的 `ru`）；评审者的简报是给模型看的文本，因此只有英文。
+**结论长在卡片上。** `CardIsolation` 新增可选字段 `review`（`src/core/review-verdict.ts` 里的 `ReviewVerdict`：`status`、`decision`、`reason`、`round`、`reviewedAt`、`sessionId`），经 `ledger.setIsolation` 写入，而它只碰这一个字段。看板的卡片视图读它（`src/client/board/card-view.ts` 里的 `cardLabels`）并显示一个可计算的标签：评审进行中、结论已记下正等会话、工作已被退回、评审者没有出声、评审会话没收尾、工作已获批准。标签文案住在 locale 字典里（`src/client/locales.ts` 的 `zh` / `en`，`packages/dsh-i18n/src/client/ru/tasks-flow.ts` 的 `ru`）；评审者的简报是给模型看的文本，因此只有英文。
 
 ## 考虑过的替代方案
 
@@ -50,7 +50,7 @@ Status: implemented
 
 ## 后果
 
-- 带自动评审门禁的卡片在自己的分支与副本上一直待到评审收束；分支由看板在批准时合并，并且只随卡片进入 `done` 一同删除。
+- 带自动评审门禁的卡片在自己的分支与副本上一直待到评审收束；分支由看板在批准时合并，检出目录随那次合并一起消失——而这次合并由看板在评审会话**结束**时执行，于是任何东西都不会从一个还在读它的会话底下被删掉。卡片分支本身只在卡片进入 `done` 时删除。
 - 评审者会话开着期间，看板保持醒着（继续读名册），尽管这样的卡片并没有打开的执行。
 - 面向模型的表面多了一个工具：`tasks_flow_review`。`src/index.ts` 里的公告点名了它，公告可见性门禁现在数的是十个工具。
 - 评审者始终不回答的卡片按被拒的卡片对待，于是它的工作被退回一次——走的是真实拒绝走的那条路。
@@ -58,4 +58,5 @@ Status: implemented
 
 ## 必要验证
 
-- `packages/dsh-tasks-flow/tests/auto-review.spec.ts` 在真实 git 仓库上跑真实的看板：批准会把分支合回去并完成卡片；评审者的简报点名分支、差异、运行结果和工具，且评审者会话被钉在 `read-only`；拒绝把工作退回一次，且就在工作发生的那次会话里，然后评审重来；第二次拒绝把卡片留在评审列并带上标签，且没有第二次返工；沉默的评审者不批准也不合并工作；对不欠评审的卡片给出的结论会被指名拒绝。
+- `packages/dsh-tasks-flow/tests/auto-review.spec.ts` 在真实 git 仓库上跑真实的看板：批准会在评审者会话结束后把分支合回去并完成卡片；评审者的简报点名分支、差异、运行结果和工具，且评审者会话被钉在 `read-only`；拒绝把工作退回一次，且就在工作发生的那次会话里，然后评审重来；第二次拒绝把卡片留在评审列并带上标签，且没有第二次返工；沉默的评审者不批准也不合并工作；以错误收场的评审会话是一个说得出来的状态，且不消耗返工；对不欠评审的卡片给出的结论、由并非评审者的会话给出的结论、以及同一轮的第二个结论都会被指名拒绝。
+- `packages/dsh-tasks-flow/tests/workflow-auto-review.spec.ts` 钉住结论**何时**成为事实：已记录的结论什么都不推动，卡片的检出目录活过评审者的决定、随那趟会话一起消失，而崩溃被看见而不是被遗忘。
