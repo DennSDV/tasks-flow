@@ -338,9 +338,11 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     task.reasoningEffort = normalizeTargetId(row.reasoningEffort)
     task.archivedAt = typeof row.archivedAt === 'number' && Number.isFinite(row.archivedAt) ? row.archivedAt : undefined
     task.permission = isTaskPermission(row.permission) ? row.permission as TaskPermission : undefined
-    // The kind of the card is repaired like the other optional fields: a name
-    // this build does not know clears the field, and the card then keeps the
-    // kind its position implies instead of losing the row.
+    // The kind of the card is repaired like the other optional fields: a blank
+    // or non-text value clears the field, and the card then keeps the kind its
+    // position implies instead of losing the row. A NAME this build does not
+    // know is kept as it was written: such a card is marked as a card of an
+    // unknown kind and waits for a human, so it never runs by accident.
     task.type = normalizeTaskType(row.type)
     // The triage priority is repaired like the other optional card settings: a
     // name this build does not know (and any value of the wrong type, since the

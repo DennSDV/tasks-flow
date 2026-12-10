@@ -28,7 +28,7 @@ import {
   filterLinkCandidates,
   linkCandidatePool,
 } from '../../core/link-candidates.ts'
-import { taskTypeOf } from '../../core/task-type.ts'
+import { typeKeyOf } from '../../core/task-type.ts'
 import type { TaskRecord, TaskStatus, TaskType } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import css from '../board.module.css'
@@ -157,7 +157,7 @@ export function LinkRelatedModal({ controller, card, onClose, phase = 'open' }: 
                 {candidates.map(task => (
                   <li key={task.id} className={css.pickRow} data-related-candidate={task.id}>
                     <span className={css.pickTitle} data-related-title><CardNumber task={task} />{task.title}</span>
-                    <span className={css.pickType}>{t(`type.${taskTypeOf(task)}` as TasksFlowKey)}</span>
+                    <span className={css.pickType}>{t(typeKeyOf(task) as TasksFlowKey)}</span>
                     <span className={css.statusBadge} data-status={task.status}>{t(STATUS_KEY[task.status])}</span>
                     {/* The archived marker: an archived card stays linkable —
                         the Host records a link that points at it — but the

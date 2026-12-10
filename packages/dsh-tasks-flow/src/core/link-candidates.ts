@@ -113,9 +113,13 @@ export function filterLinkCandidates(
   pool: readonly TaskRecord[],
   filter: LinkCandidateFilter,
 ): TaskRecord[] {
-  return pool.filter(task =>
-    matchesLinkQuery(task, filter.query)
-    && filter.statuses.includes(task.status)
-    && filter.types.includes(taskTypeOf(task))
-  )
+  return pool.filter(task => {
+    // A card of a kind this build does not know belongs to no kind filter, so
+    // it is not offered as a link target: this build cannot say what it is.
+    const kind = taskTypeOf(task)
+    return matchesLinkQuery(task, filter.query)
+      && filter.statuses.includes(task.status)
+      && kind !== undefined
+      && filter.types.includes(kind)
+  })
 }

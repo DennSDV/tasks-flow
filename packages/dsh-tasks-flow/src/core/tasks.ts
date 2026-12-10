@@ -41,15 +41,31 @@ export type TaskStatus = 'backlog' | 'todo' | 'running' | 'test' | 'review' | 'd
  *   once, and never owns a list of its own.
  * - `bug`: a standalone card that follows the board's shared workflow. It
  *   never hangs under anything and never owns anything.
+ * - `research`: a standalone root card whose result is an answer about the
+ *   project, not a change to it.
+ * - `experiment`: a standalone root card whose work is tried out and thrown
+ *   away: the answer it produces is what it leaves behind.
  *
  * The kind is chosen when the card is created and rides with it in the ledger,
  * so the board, the ledger and the agent tools all read the same kind of the
  * same card.
  */
-export type TaskType = 'feature' | 'task' | 'bug'
+export type TaskType = 'feature' | 'task' | 'bug' | 'research' | 'experiment'
+
+/**
+ * A kind name as it is STORED: a kind this build knows, or a kind a newer
+ * build wrote.
+ *
+ * The stored field stays a plain string on purpose. A card written by a build
+ * that knows a kind this build does not must keep the name it was written
+ * with: the board marks such a card as a card of an unknown kind (it does not
+ * run, and it waits for a human) instead of silently reading it as a feature
+ * and losing its run prompt and its run.
+ */
+export type StoredTaskType = TaskType | (string & {})
 
 /** Every card kind this build knows. */
-export const ALL_TASK_TYPES: readonly TaskType[] = ['feature', 'task', 'bug']
+export const ALL_TASK_TYPES: readonly TaskType[] = ['feature', 'task', 'bug', 'research', 'experiment']
 
 /** Whether an unknown value names a card kind this build knows. */
 export function isTaskType(value: unknown): value is TaskType {
@@ -57,12 +73,21 @@ export function isTaskType(value: unknown): value is TaskType {
 }
 
 /**
- * Repair a persisted card kind: only a known kind survives, so a hand-edited
- * ledger degrades to the kind the card's position implies instead of carrying
- * a value no rule can read.
+ * Repair a persisted card kind.
+ *
+ * A known kind survives as it is, and a kind this build does not know survives
+ * TOO — under the name it was written with, so the card keeps its mark and
+ * the board can say "unknown kind" instead of degrading the card into the
+ * kind its position implies. A value that is not a kind at all (a number, an
+ * object, a blank string) loses itself: it says nothing about the card.
+ *
+ * @param value - the persisted kind.
+ * @returns the kind the card keeps, or undefined when the value names none.
  */
-export function normalizeTaskType(value: unknown): TaskType | undefined {
-  return isTaskType(value) ? value : undefined
+export function normalizeTaskType(value: unknown): StoredTaskType | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed === '' ? undefined : trimmed
 }
 
 /**
@@ -938,8 +963,12 @@ export interface TaskRecord {
    * Absent on a card written before the field existed: such a card keeps the
    * kind its position implies (a root card is a feature, a card under one is a
    * task), so the ledger migration can stamp the kind on every row.
+   *
+   * A card may also carry a kind THIS BUILD DOES NOT KNOW: the name is kept
+   * as it is written, so the card is marked as a card of an unknown kind
+   * instead of being degraded into the kind its position implies.
    */
-  type?: TaskType
+  type?: StoredTaskType
   /**
    * The number of this card inside its project.
    *
@@ -1265,10 +1294,11 @@ export interface NewTaskInput {
    */
   reportResults?: boolean
   /**
-   * The kind of card to create: `feature` or `bug` for a root card, `task`
-   * for a card created under a feature. Absent means the kind the position
-   * implies (a root card is a feature, a card under a feature is a task); the
-   * create use case refuses a kind its position does not allow.
+   * The kind of card to create: `feature`, `bug`, `research` or `experiment`
+   * for a root card, `task` for a card created under a feature. Absent means
+   * the kind the position implies (a root card is a feature, a card under a
+   * feature is a task); the create use case refuses a kind its position does
+   * not allow.
    */
   type?: TaskType
   /**
@@ -1537,8 +1567,9 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     // so a card without it keeps the prompt it always had.
     ...(input.reportResults === true ? { reportResults: true } : {}),
     // The kind of the card rides with it: a feature owns a list of tasks, a
-    // task is a leaf under one, a bug stands on its own. A card created
-    // without a stated kind keeps the kind its position implies.
+    // task is a leaf under one, and a defect, a research card and an
+    // experiment card stand on their own. A card created without a stated kind
+    // keeps the kind its position implies.
     ...(input.type === undefined ? {} : { type: input.type }),
     // The number is minted by the create use case and carried through as is:
     // it is immutable, so nothing on this path may derive or normalize it.

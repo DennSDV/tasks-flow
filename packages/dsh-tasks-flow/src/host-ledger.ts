@@ -39,7 +39,7 @@ import { applyReorderTask } from './core/use-cases/task-order.ts'
 import { applyApprovePhase, applyReturnToWork } from './core/use-cases/task-phase.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { applyTagInheritance } from './core/tag-inheritance.ts'
-import { withoutFeatureRunPrompts } from './core/task-type.ts'
+import { taskTypeOf, unknownTypeOf, withoutFeatureRunPrompts } from './core/task-type.ts'
 import { TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS, TASKS_FLOW_SCHEMA_VERSION, TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowSchedulerSnapshot } from './protocol.ts'
 import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation, type TaskPermission } from './core/handover.ts'
 import { collectCardLaunchContext, isCardLaunchTrigger, type CardLaunchContext } from './core/launch-context.ts'
@@ -1987,6 +1987,22 @@ export class HostTaskLedger {
     const [participant] = cascadeTargets(before, root.id)
     if (participant === undefined || participant.archivedAt !== undefined) return { runs: [], committed: false }
     if (hasOpenExecution(participant)) return { runs: [], committed: false }
+    // Fail closed on a kind this build does not know. The card states a kind
+    // no rule of this build can read, so no rule of this build may run it:
+    // the card keeps its unknown kind (that is the mark the board shows), it
+    // does not run, and it waits for a human to say what it is. A scheduled
+    // occurrence has nobody to answer, so it is skipped like an already
+    // running card, without spending the rule's run budget.
+    const kind = taskTypeOf(participant)
+    if (kind === undefined) {
+      const unknown = unknownTypeOf(participant) ?? 'unknown'
+      if (progress !== undefined) {
+        this.document.scheduler.error = `scheduled run refused for task ${participant.id}: unknown card kind ${unknown}`
+        this.skipOccurrence(root.id, 'launch-failed', now)
+        return { runs: [], committed: true }
+      }
+      throw new Error(`unknown card kind: ${unknown}`)
+    }
     // The gate is consulted on the card that would actually run, before the
     // document is touched: a decision to hand the run over is not a mutation
     // the ledger has to roll back.

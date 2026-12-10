@@ -7,7 +7,7 @@
 import { useMemo, useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import { DEFAULT_SUBTASK_DEPTH, buildLineageIndex, checkParentLink } from '../../core/subtask.ts'
-import { canOwnChildren, taskTypeOf } from '../../core/task-type.ts'
+import { canOwnChildren, isStandaloneType, taskTypeOf } from '../../core/task-type.ts'
 import { hasOpenExecution, type TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
@@ -54,8 +54,11 @@ export function LinkSubtaskModal({ controller, parent, onClose, phase = 'open' }
       && !hasOpenExecution(task)
       && task.parentId === undefined
       && task.id !== parent.id
-      // A bug stands on its own: it never becomes a task of a feature.
-      && taskTypeOf(task) !== 'bug'
+      // A standalone kind stands on its own: it never becomes a task of a
+      // feature. A card of a kind this build does not know is not offered
+      // either: the Host refuses to move it.
+      && !isStandaloneType(taskTypeOf(task))
+      && taskTypeOf(task) !== undefined
       && checkParentLink(tasks, task.id, parent.id, limit, lineage).ok,
     )
   }, [tasks, parent, limit])

@@ -7,8 +7,8 @@
 import { DEFAULT_SUBTASK_DEPTH, SUBTASK_DEPTH_MAX, checkParentLink, normalizeSubtaskDepth, type ParentLinkRejection } from '../subtask.ts'
 import { cardScopeOf, freeCardNumber } from '../card-number.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
-import { canOwnChildren, taskTypeOf } from '../task-type.ts'
-import type { TaskRecord } from '../tasks.ts'
+import { canOwnChildren, isStandaloneType, taskTypeOf } from '../task-type.ts'
+import type { TaskRecord, TaskType } from '../tasks.ts'
 
 /** Result of a parent-link transition. */
 export interface SetParentResult {
@@ -28,6 +28,20 @@ const REJECTION_TEXT: Record<ParentLinkRejection, string> = {
   'self-parent': 'a task cannot be its own parent',
   'cycle': 'a task cannot be attached under its own subtask',
   'depth-exceeded': 'subtask depth limit exceeded',
+}
+
+/**
+ * The refusal a standalone card gets when it is moved.
+ *
+ * A standalone kind stands on its own: the move would rewrite the kind of the
+ * card, and the kind is what the card IS.
+ * @param kind - the standalone kind of the card.
+ * @returns the refusal text.
+ */
+function standaloneRefusal(kind: TaskType): string {
+  if (kind === 'bug') return 'a bug is standalone'
+  if (kind === 'research') return 'a research card is standalone'
+  return 'an experiment card is standalone'
 }
 
 /**
@@ -57,9 +71,14 @@ export function applySetParent(
   if (task.executions.some(execution => execution.endedAt === undefined)) {
     return { tasks, applied: false, error: 'running task cannot be re-parented' }
   }
- // The shape of the tree is decided by the kinds, not by the link alone: a
- // feature owns a list of tasks, a task is a leaf, a bug stands on its own.
+  // The shape of the tree is decided by the kinds, not by the link alone: a
+  // feature owns a list of tasks, a task is a leaf, a standalone kind stands on
+  // its own.
   const kind = taskTypeOf(task)
+  // A card of a kind this build does not know is never moved: the move would
+  // rewrite a kind nobody can read, and the card waits for a human to say what
+  // it is.
+  if (kind === undefined) return { tasks, applied: false, error: 'the card kind is unknown' }
   // The lineage gate runs first: a cycle, a self-link, an unknown or archived
   // parent and the depth limit are about the shape of the tree itself, so
   // they are reported before the kind rules are even consulted.
@@ -68,13 +87,14 @@ export function applySetParent(
     return { tasks, applied: false, error: REJECTION_TEXT[structural.reason ?? 'unknown-task'] }
   }
   if (parentId === null || parentId === '') {
-    // Detaching a bug is refused: a bug stands on its own and never had a
-    // parent to begin with.
-    if (kind === 'bug') return { tasks, applied: false, error: 'a bug is standalone' }
+    // Detaching a standalone card is refused: it stands on its own and never
+    // had a parent to begin with.
+    if (isStandaloneType(kind)) return { tasks, applied: false, error: standaloneRefusal(kind) }
   } else {
-    // A bug stands on its own: it never hangs under anything, and a card that
-    // owns a list of tasks cannot become one of another feature's tasks.
-    if (kind === 'bug') return { tasks, applied: false, error: 'a bug is standalone' }
+    // A standalone kind stands on its own: it never hangs under anything, and
+    // a card that owns a list of tasks cannot become one of another feature's
+    // tasks.
+    if (isStandaloneType(kind)) return { tasks, applied: false, error: standaloneRefusal(kind) }
     if (tasks.some(candidate => candidate.parentId === id)) {
       return { tasks, applied: false, error: 'a card that owns tasks cannot hang under a feature' }
     }
@@ -94,8 +114,10 @@ export function applySetParent(
   // The kind follows the position: a card that joins a feature becomes one of
   // its tasks, and a card that returns to the root becomes a feature. The
   // create path follows the same rule, so the two paths cannot disagree. A
-  // bug never reaches this point: it stands on its own and every path that
-  // would move it was refused above.
+  // standalone kind never reaches this point: it stands on its own and every
+  // path that would move it was refused above — and a card of an unknown kind
+  // was refused as well, so the rewrite never overwrites a kind it cannot
+  // read.
   let linked = tasks.map(candidate => candidate.id === id
     ? {
         ...candidate,

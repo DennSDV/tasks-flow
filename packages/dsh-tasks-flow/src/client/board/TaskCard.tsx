@@ -21,7 +21,7 @@ import type { DragEvent } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
-import { taskTypeOf } from '../../core/task-type.ts'
+import { taskTypeOf, typeKeyOf } from '../../core/task-type.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { cardLabels, cardOutcome, cardNumberTitle, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
@@ -346,10 +346,12 @@ function TaskCardInner({
   // The kind of the card, stated on the card itself: a feature owns a list of
   // tasks, a task is its leaf, a bug stands on its own. A task already says
   // so with its lineage badge, so only the other two kinds add a badge here.
+  // A card of a kind this build does not know is badged as such: it is not
+  // read as a feature, because it is not one.
   const cardKind = taskTypeOf(task)
   const typeBadge = !isSubtask && (
-    <span className={css.cardTypeBadge} data-dsh-part="card-type" data-type={cardKind}>
-      {t(`type.${cardKind}` as TasksFlowKey)}
+    <span className={css.cardTypeBadge} data-dsh-part="card-type" data-type={cardKind ?? 'unknown'}>
+      {t(typeKeyOf(task) as TasksFlowKey)}
     </span>
   )
   // The roll-up of the direct children: the row reads "tasks 9/1/12" — to do,

@@ -15,7 +15,7 @@ import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/subtask.ts'
-import { canOwnChildren, carriesRunPrompt, featureCardOf, taskTypeOf } from '../../core/task-type.ts'
+import { canOwnChildren, carriesRunPrompt, featureCardOf, taskTypeOf, typeHintKeyOf, typeKeyOf } from '../../core/task-type.ts'
 import { relatedCardsOf } from '../../core/related.ts'
 import type { FeatureSpendReport, SpendKinds } from '../../core/feature-spend.ts'
 import { durationParts, type DurationUnit } from '../../core/duration-format.ts'
@@ -872,7 +872,7 @@ function OwnedTasksSection({ controller, task, pending, archived, snapshot }: {
       {/* The kind of the card, stated on the card: a feature owns a list of
           tasks, a task is its leaf, a bug stands on its own. */}
       <p className={css.detailText} data-dsh-part="card-type">
-        {t('detail.type')}: {t(`type.${taskTypeOf(task)}` as TasksFlowKey)}
+        {t('detail.type')}: {t(typeKeyOf(task) as TasksFlowKey)}
       </p>
       {children.length === 0
         ? <p className={css.detailText}>{t('detail.subtasks.empty')}</p>
@@ -974,12 +974,12 @@ function RelatedSection({ controller, task, pending, archived, snapshot }: {
       {/* The kind of the card, stated on the card: a feature owns a list of
           tasks, a task is its leaf, a bug stands on its own. */}
       <p className={css.detailText} data-dsh-part="card-type">
-        {t('detail.type')}: {t(`type.${taskTypeOf(task)}` as TasksFlowKey)}
+        {t('detail.type')}: {t(typeKeyOf(task) as TasksFlowKey)}
       </p>
       {/* What the kind of the card means for it: a task runs once and owns no
           task of its own, a bug stands on its own. */}
       <p className={css.detailText}>
-        {t((taskTypeOf(task) === 'bug' ? 'new.typeBugHint' : 'new.typeTaskHint') as TasksFlowKey)}
+        {t(typeHintKeyOf(task) as TasksFlowKey)}
       </p>
       <p className={css.detailText}>{t('detail.related.note')}</p>
       {related.length === 0

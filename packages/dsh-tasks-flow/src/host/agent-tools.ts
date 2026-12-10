@@ -41,7 +41,7 @@ import {
   type TaskType,
   type TagInheritanceMode,
 } from '../core/tasks.ts'
-import { carriesRunPrompt, taskTypeOf } from '../core/task-type.ts'
+import { carriesRunPrompt, taskTypeOf, unknownTypeOf } from '../core/task-type.ts'
 import type { SetSchedulePatch } from '../core/use-cases/task-schedule.ts'
 import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
 import type { TasksFlowAction, TasksFlowSnapshot } from '../protocol.ts'
@@ -254,6 +254,10 @@ function taskSummary(
     // The kind of the card: a feature owns a list of tasks, a task is a leaf
     // under one, a bug stands on its own and shares the board's workflow.
     type: taskTypeOf(task),
+    // A card whose kind THIS BUILD DOES NOT KNOW is reported under the name
+    // it claims, never under a kind of this build: the card does not run and
+    // waits for a human, and the model has to see that it is the case.
+    ...(unknownTypeOf(task) === undefined ? {} : { unknownType: unknownTypeOf(task) }),
     description: task.description,
     ...(task.parentId === undefined ? {} : { parentId: task.parentId }),
     ...(subtaskCount === 0 ? {} : { subtaskCount }),

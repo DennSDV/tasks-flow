@@ -8,8 +8,20 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { canOwnChildren, childTaskType, isStandaloneType, taskTypeOf } from '../src/core/task-type.ts'
-import { ALL_STATUSES, createTask, type TaskRecord } from '../src/core/tasks.ts'
+import {
+  allowedTaskTypes,
+  canOwnChildren,
+  childTaskType,
+  CHILD_TASK_TYPES,
+  isAllowedTaskType,
+  isStandaloneType,
+  ROOT_TASK_TYPES,
+  taskTypeOf,
+  typeKeyOf,
+  unknownTypeOf,
+} from '../src/core/task-type.ts'
+import { nextRunAtMs } from '../src/core/schedule.ts'
+import { ALL_STATUSES, ALL_TASK_TYPES, createTask, withSchedule, type TaskRecord, type TaskType } from '../src/core/tasks.ts'
 import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
 import { applySetParent } from '../src/core/use-cases/task-parent.ts'
 import { HostTaskLedger, stampTaskTypes } from '../src/host-ledger.ts'
@@ -34,19 +46,23 @@ describe('the kinds of a card', () => {
   })
 
   it('user sees that only a feature owns a list of tasks', () => {
-    // Given the three kinds the board knows
-    const kinds = ['feature', 'task', 'bug'] as const
+    // Given the five kinds the board knows
+    const kinds = ['feature', 'task', 'bug', 'research', 'experiment'] as const
 
     // When the user asks which of them may own children
     // Then only the feature may, and only the feature produces a task child
-    expect(kinds).toHaveLength(3)
+    expect(kinds).toHaveLength(5)
     expect(canOwnChildren('feature')).toBe(true)
     expect(canOwnChildren('task')).toBe(false)
     expect(canOwnChildren('bug')).toBe(false)
+    expect(canOwnChildren('research')).toBe(false)
+    expect(canOwnChildren('experiment')).toBe(false)
     expect(childTaskType('feature')).toBe('task')
     expect(childTaskType('task')).toBeUndefined()
     expect(childTaskType('bug')).toBeUndefined()
     expect(isStandaloneType('bug')).toBe(true)
+    expect(isStandaloneType('research')).toBe(true)
+    expect(isStandaloneType('experiment')).toBe(true)
     expect(isStandaloneType('feature')).toBe(false)
   })
 
@@ -203,7 +219,7 @@ describe('moving a card into and out of a tree', () => {
 })
 
 describe('the kind on the wire and in the ledger', () => {
-  it('user creating a card through the wire is accepted for the three kinds and refused for anything else', () => {
+  it('user creating a card through the wire is accepted for every kind the build knows and refused for anything else', () => {
     // Given the create action on the wire
     const action = (type: string) => ({
       requestId: `create-${type}`,
@@ -211,7 +227,7 @@ describe('the kind on the wire and in the ledger', () => {
     })
 
     // When the operator creates a card of each kind through the wire
-    const accepted = (['feature', 'task', 'bug'] as const).map(type => parseActionEnvelope(action(type)))
+    const accepted = ALL_TASK_TYPES.map(type => parseActionEnvelope(action(type)))
 
     // Then each kind passes the wire gate
     expect(accepted.every(envelope => envelope !== undefined)).toBe(true)
@@ -306,5 +322,144 @@ describe('the kind on the wire and in the ledger', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('a card of a kind this build does not know', () => {
+  it('user running a card of an unknown kind sees the run refused and the card left alone', () => {
+    // Given a card in the registry that states a kind this build does not know
+    const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-unknown-kind-'))
+    try {
+      const ledger = new HostTaskLedger(root, () => NOW)
+      ledger.applyRequest('import', {
+        kind: 'import',
+        sourceId: 'browser',
+        tasks: [task('epic', { type: 'epic' })],
+      })
+
+      // When the operator runs that card
+      expect(() => ledger.applyRequest('run', { kind: 'run', taskId: 'epic' })).toThrow('unknown card kind: epic')
+
+      // Then the card keeps the kind it was written with, opens no run and waits for a human
+      const card = ledger.state().tasks.find(entry => entry.id === 'epic')
+      expect(card?.type).toBe('epic')
+      expect(card?.executions).toHaveLength(0)
+      expect(card?.status).toBe('todo')
+      ledger.dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('user whose scheduled card of an unknown kind comes due sees the occurrence skipped', () => {
+    // Given a scheduled card of a kind this build does not know
+    const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-unknown-schedule-'))
+    try {
+      const ledger = new HostTaskLedger(root, () => NOW)
+      const due = nextRunAtMs('* * * * *', NOW)!
+      const scheduled = withSchedule(task('epic', { type: 'epic' }), {
+        enabled: true, cron: '* * * * *', nextRunAt: due, lastTriggeredAt: undefined,
+      }, NOW)
+      ledger.applyRequest('import', { kind: 'import', sourceId: 'browser', tasks: [scheduled] })
+
+      // When the occurrence comes due
+      const opened = ledger.openScheduled('epic', due)
+
+      // Then nothing ran, the rule says why and its budget is untouched
+      expect(opened).toEqual([])
+      expect(ledger.state().scheduler.error).toContain('unknown card kind epic')
+      const card = ledger.state().tasks.find(entry => entry.id === 'epic')
+      expect(card?.executions).toHaveLength(0)
+      expect(card?.schedule?.runCount).toBe(0)
+      ledger.dispose()
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('user reading a card of an unknown kind sees it marked instead of a feature', () => {
+    // Given a card that states a kind this build does not know
+    const card = task('epic', { type: 'epic' })
+
+    // When the board reads the kind of that card
+    // Then it has none of the known kinds, keeps the name it was written with and is marked as unknown
+    expect(taskTypeOf(card)).toBeUndefined()
+    expect(unknownTypeOf(card)).toBe('epic')
+    expect(typeKeyOf(card)).toBe('type.unknown')
+  })
+
+  it('user moving a card of an unknown kind is refused because the kind cannot be read', () => {
+    // Given a feature and a card of a kind this build does not know
+    const tasks = [task('f', { type: 'feature' }), task('epic', { type: 'epic' })]
+
+    // When the user links that card under the feature
+    const moved = applySetParent(tasks, 'epic', 'f', NOW)
+
+    // Then the move is refused and the card stays where it was
+    expect(moved.applied).toBe(false)
+    expect(moved.error).toContain('the card kind is unknown')
+    expect(moved.tasks.find(entry => entry.id === 'epic')?.parentId).toBeUndefined()
+  })
+
+  it('user moving a research card under a feature is refused because a research card stands alone', () => {
+    // Given a feature and a research card
+    const tasks = [task('f', { type: 'feature' }), task('r', { type: 'research' })]
+
+    // When the user links the research card under the feature
+    const moved = applySetParent(tasks, 'r', 'f', NOW)
+
+    // Then the move is refused and the research card stays standalone
+    expect(moved.applied).toBe(false)
+    expect(moved.error).toContain('a research card is standalone')
+    expect(moved.tasks.find(entry => entry.id === 'r')?.parentId).toBeUndefined()
+  })
+
+  it('user moving an experiment card under a feature is refused because an experiment card stands alone', () => {
+    // Given a feature and an experiment card
+    const tasks = [task('f', { type: 'feature' }), task('e', { type: 'experiment' })]
+
+    // When the user links the experiment card under the feature
+    const moved = applySetParent(tasks, 'e', 'f', NOW)
+
+    // Then the move is refused and the experiment card stays standalone
+    expect(moved.applied).toBe(false)
+    expect(moved.error).toContain('an experiment card is standalone')
+    expect(moved.tasks.find(entry => entry.id === 'e')?.parentId).toBeUndefined()
+  })
+
+  it('user creating a card of an unknown kind is refused because no rule of this build can read it', () => {
+    // Given the board with no card on it
+    const board: TaskRecord[] = []
+
+    // When the operator asks for a card of a kind this build does not know
+    const created = applyCreateTask(board, { title: 'x', description: '', prompt: 'p', type: 'epic' as unknown as TaskType }, NOW, 'x')
+
+    // Then the ledger is untouched and the refusal names the rule
+    expect(created.task).toBeUndefined()
+    expect(created.error).toContain('unknown card kind')
+  })
+
+  it('user reading a root card written before the kinds existed still sees a feature', () => {
+    // Given a card that states no kind at all
+    const card = task('root')
+
+    // When the board reads the kind of that card
+    // Then it is the feature its position implies: a card without a kind is an old record, not an unknown one
+    expect(taskTypeOf(card)).toBe('feature')
+    expect(unknownTypeOf(card)).toBeUndefined()
+  })
+
+  it('user creating a card sees the set of kinds the position allows', () => {
+    // Given the kinds the board knows
+    // When the user asks which kinds a root card and a card under a feature may have
+    // Then a root card is one of the four root kinds and a card under a feature is a task and nothing else
+    expect(ALL_TASK_TYPES).toEqual(['feature', 'task', 'bug', 'research', 'experiment'])
+    expect(ROOT_TASK_TYPES).toEqual(['feature', 'bug', 'research', 'experiment'])
+    expect(CHILD_TASK_TYPES).toEqual(['task'])
+    expect(allowedTaskTypes(false)).toEqual(ROOT_TASK_TYPES)
+    expect(allowedTaskTypes(true)).toEqual(['task'])
+    expect(isAllowedTaskType('research', false)).toBe(true)
+    expect(isAllowedTaskType('research', true)).toBe(false)
+    expect(isAllowedTaskType('task', false)).toBe(false)
   })
 })

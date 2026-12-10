@@ -1,7 +1,7 @@
 /**
  * Card kinds and the shape of the tree they form.
  *
- * Three kinds exist:
+ * Five kinds exist:
  *
  * - `feature`: a root card that owns a list of tasks. It is the container the
  *   old "Task" entity became.
@@ -9,24 +9,74 @@
  *   once, and never owns a list of its own.
  * - `bug`: a standalone card. It hangs under nothing and owns nothing, and it
  *   follows the same workflow and the same board columns as every other card.
+ * - `research`: a standalone root card whose result is an answer about the
+ *   project rather than a change to it.
+ * - `experiment`: a standalone root card whose work is tried out and thrown
+ *   away; the answer it produces is what it leaves behind.
  *
  * This module is the single source of the shape rules. The create and the
  * parent-link use cases, the board UI and the agent tools all ask it, so no
  * surface can accept a tree the others refuse.
+ *
+ * Two rules live here that the rest of the board depends on:
+ *
+ * - **the position decides the set of allowed kinds** (root: four kinds, under
+ *   a feature: one), not the kind alone; and
+ * - **a kind this build does not know is not a kind at all**: such a card is
+ *   marked and waits for a human instead of being degraded into the kind its
+ *   position implies.
  */
 import { ancestorChain, buildLineageIndex } from './subtask.ts'
-import type { TaskRecord, TaskType } from './tasks.ts'
+import { isTaskType, type TaskRecord, type TaskType } from './tasks.ts'
 
 /**
  * The kind a card really has.
  *
  * A card written before the kind existed carries no field; its position
  * decides: a card without a parent is a feature, a card under one is a task.
+ *
+ * A card that states a kind THIS BUILD DOES NOT KNOW has no kind at all: the
+ * answer is undefined. Such a card is not degraded into the kind its position
+ * implies — a root card of an unknown kind would lose its run prompt and its
+ * run — it stays a card of an unknown kind, and the board marks it and waits
+ * for a human (see {@link unknownTypeOf}).
+ *
  * @param task - the card to read.
- * @returns the effective kind of the card.
+ * @returns the effective kind of the card, or undefined when the card states a
+ *   kind this build does not know.
  */
-export function taskTypeOf(task: TaskRecord): TaskType {
-  return task.type ?? (task.parentId === undefined ? 'feature' : 'task')
+export function taskTypeOf(task: TaskRecord): TaskType | undefined {
+  if (task.type !== undefined) return isTaskType(task.type) ? task.type : undefined
+  return task.parentId === undefined ? 'feature' : 'task'
+}
+
+/**
+ * The name of the kind a card states that this build does not know.
+ *
+ * The name is kept as it was written: it is what the human has to read to
+ * know what the card claims to be.
+ *
+ * @param task - the card to read.
+ * @returns the unknown kind name, or undefined when the card states a kind
+ *   this build knows or states none at all.
+ */
+export function unknownTypeOf(task: TaskRecord): string | undefined {
+  if (task.type === undefined) return undefined
+  return isTaskType(task.type) ? undefined : task.type
+}
+
+/**
+ * Whether the card states a kind this build does not know.
+ *
+ * Such a card is refused by every rule that depends on the kind: it does not
+ * run, it is not re-parented, and the board shows it as a card of an unknown
+ * kind.
+ *
+ * @param task - the card to read.
+ * @returns whether the card states an unknown kind.
+ */
+export function hasUnknownType(task: TaskRecord): boolean {
+  return unknownTypeOf(task) !== undefined
 }
 
 /**
@@ -50,11 +100,13 @@ export function featureCardOf(tasks: readonly TaskRecord[], card: TaskRecord): T
 /**
  * Whether a card of this kind may own children.
  *
- * Only a feature owns a list; a task is a leaf and a bug stands alone.
+ * Only a feature owns a list; a task is a leaf and a standalone kind stands
+ * alone. A card of an unknown kind owns nothing either: this build does not
+ * know what that card is, so it does not let it hold a list.
  * @param type - the kind to ask about.
  * @returns whether children may hang under such a card.
  */
-export function canOwnChildren(type: TaskType): boolean {
+export function canOwnChildren(type: TaskType | undefined): boolean {
   return type === 'feature'
 }
 
@@ -65,25 +117,33 @@ export function canOwnChildren(type: TaskType): boolean {
  * @param type - the kind of the parent.
  * @returns the kind of its children, or undefined when it owns none.
  */
-export function childTaskType(type: TaskType): TaskType | undefined {
+export function childTaskType(type: TaskType | undefined): TaskType | undefined {
   return type === 'feature' ? 'task' : undefined
 }
 
 /**
  * Whether the kind is standalone: it hangs under nothing and owns nothing.
+ *
+ * A defect, a research card and an experiment card all stand on their own: a
+ * card of such a kind is never re-parented, because the move would rewrite its
+ * kind and the kind is what the card IS.
  * @param type - the kind to ask about.
  * @returns whether the card is standalone.
  */
-export function isStandaloneType(type: TaskType): boolean {
-  return type === 'bug'
+export function isStandaloneType(type: TaskType | undefined): boolean {
+  return type === 'bug' || type === 'research' || type === 'experiment'
 }
 
 /**
  * Whether a card of this kind carries a run prompt.
  *
  * A feature is a container: it is not run on its own, it only runs the tasks
- * inside it, so it has no run prompt of its own. A task and a bug are run on
- * their own and carry one.
+ * inside it, so it has no run prompt of its own. A task, a defect and the
+ * other root kinds are run on their own and carry one.
+ *
+ * A card of an unknown kind keeps its prompt: this build does not know
+ * whether the card is a container, and it never throws away the work of a
+ * card it cannot read.
  *
  * This is the one rule every surface asks: the create form, the edit form and
  * the detail view do not offer the field for a feature, and the create and
@@ -91,7 +151,7 @@ export function isStandaloneType(type: TaskType): boolean {
  * @param type - the kind to ask about.
  * @returns whether the kind has a run prompt.
  */
-export function carriesRunPrompt(type: TaskType): boolean {
+export function carriesRunPrompt(type: TaskType | undefined): boolean {
   return type !== 'feature'
 }
 
@@ -119,12 +179,71 @@ export function withoutFeatureRunPrompts(tasks: readonly TaskRecord[]): readonly
 /**
  * The kinds a card may be created as.
  *
- * A root card is a feature or a bug; a card under a feature is a task. The
- * list is what the create dialog offers and what the agent tool accepts.
+ * A root card is a feature, a defect, a research card or an experiment card;
+ * a card under a feature is a task. The list is what the create dialog offers
+ * and what the agent tool accepts.
  */
-export const ROOT_TASK_TYPES: readonly TaskType[] = ['feature', 'bug']
+export const ROOT_TASK_TYPES: readonly TaskType[] = ['feature', 'bug', 'research', 'experiment']
 
 /**
  * The kinds a card may be created as when it hangs under a parent.
  */
 export const CHILD_TASK_TYPES: readonly TaskType[] = ['task']
+
+/**
+ * The kinds a card may have at the given position.
+ *
+ * The position decides the SET of allowed kinds, not the kind itself: a root
+ * card may be any of the four root kinds, and a card under a feature may be a
+ * task and nothing else.
+ *
+ * @param hasParent - whether the card hangs under a parent.
+ * @returns the kinds allowed at that position.
+ */
+export function allowedTaskTypes(hasParent: boolean): readonly TaskType[] {
+  return hasParent ? CHILD_TASK_TYPES : ROOT_TASK_TYPES
+}
+
+/**
+ * Whether a kind is one this build allows at the given position.
+ *
+ * @param type - the kind to ask about.
+ * @param hasParent - whether the card hangs under a parent.
+ * @returns whether the kind is allowed there.
+ */
+export function isAllowedTaskType(type: TaskType, hasParent: boolean): boolean {
+  return allowedTaskTypes(hasParent).includes(type)
+}
+
+/**
+ * The locale key the board paints the kind of a card with.
+ *
+ * A card of an unknown kind has no kind of its own: the board says so with
+ * the "unknown kind" label rather than with the label of some other kind.
+ *
+ * @param task - the card to read.
+ * @returns the locale key of the card's kind.
+ */
+export function typeKeyOf(task: TaskRecord): string {
+  const kind = taskTypeOf(task)
+  return kind === undefined ? 'type.unknown' : `type.${kind}`
+}
+
+/**
+ * The locale key of the sentence that explains what the kind of a card means.
+ *
+ * Every kind gets its own sentence: a card that shows the sentence of another
+ * kind is told something false about itself.
+ *
+ * @param task - the card to read.
+ * @returns the locale key of the card's kind explanation.
+ */
+export function typeHintKeyOf(task: TaskRecord): string {
+  const kind = taskTypeOf(task)
+  if (kind === undefined) return 'new.typeUnknownHint'
+  if (kind === 'feature') return 'new.typeFeatureHint'
+  if (kind === 'bug') return 'new.typeBugHint'
+  if (kind === 'research') return 'new.typeResearchHint'
+  if (kind === 'experiment') return 'new.typeExperimentHint'
+  return 'new.typeTaskHint'
+}

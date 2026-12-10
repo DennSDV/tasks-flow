@@ -9,8 +9,8 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, type CardDefaults } from '../card-defaults.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
-import { canOwnChildren, carriesRunPrompt, childTaskType, taskTypeOf } from '../task-type.ts'
-import { createTask, isTaskPermission, normalizeTargetId, normalizeTaskPriority, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
+import { canOwnChildren, carriesRunPrompt, childTaskType, isAllowedTaskType, taskTypeOf } from '../task-type.ts'
+import { createTask, isTaskPermission, isTaskType, normalizeTargetId, normalizeTaskPriority, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
 
 /** Result of a create transition: the new task (when accepted) + the next ledger. */
 export interface CreateTaskResult {
@@ -54,9 +54,11 @@ export function applyCreateTask(
   if (input.title.trim() === '') return { task: undefined, tasks, error: 'title is required' }
   const limit = normalizeSubtaskDepth(maxSubtaskDepth)
   let parent: TaskRecord | undefined
-  // The kind of the new card is decided here, in one place: a card under a
-  // feature is a task, a root card is a feature or a bug. The caller may state
-  // the kind, but never a kind its position does not allow.
+  // The kind of the new card is decided here, in one place: the position
+  // decides the SET of kinds a card may have (a root card is a feature, a
+  // defect, a research card or an experiment card; a card under a feature is a
+  // task). The caller may state the kind, but never a kind its position does
+  // not allow.
   let type: TaskType
   if (input.parentId !== undefined) {
     parent = tasks.find(task => task.id === input.parentId)
@@ -78,10 +80,17 @@ export function applyCreateTask(
       return { task: undefined, tasks, error: 'a card under a feature must be a task' }
     }
   } else {
-    // A root card is a feature or a bug. A task without a feature above it
-    // would be a leaf with no owner, so it is refused here.
-    type = input.type ?? 'feature'
-    if (type !== 'feature' && type !== 'bug') {
+    // A root card is a feature, a defect, a research card or an experiment
+    // card — the position decides the SET of kinds a root card may have. A
+    // task without a feature above it would be a leaf with no owner, so it is
+    // refused here, and a kind this build does not know is refused too: no
+    // rule of this build can read it, so no rule of this build may store it.
+    const requested: unknown = input.type
+    if (requested !== undefined && !isTaskType(requested)) {
+      return { task: undefined, tasks, error: 'unknown card kind' }
+    }
+    type = requested ?? 'feature'
+    if (!isAllowedTaskType(type, false)) {
       return { task: undefined, tasks, error: 'a task must hang under a feature' }
     }
   }
