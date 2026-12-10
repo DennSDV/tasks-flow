@@ -26,7 +26,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => { root.unmount() })
   document.body.replaceChildren()
   globalThis.localStorage?.removeItem('dsh.tasksFlow.sourceGroupFolds.v1')
-  globalThis.localStorage?.removeItem('dsh.tasksFlow.subtaskGroupFolds.v1')
+  globalThis.localStorage?.removeItem('dsh.tasksFlow.subtaskGroupFolds.v2')
 })
 
 function task(id: string, overrides: Partial<TaskRecord> = {}): TaskRecord {
@@ -151,7 +151,7 @@ function openRowMenu(container: HTMLElement): void {
 /**
  * Open one status group of the task list, the way the operator does: the
  * group header carries the disclosure, and a group nobody opened starts
- * folded except the To Do queue.
+ * folded only in the settled column.
  */
 function expandGroup(container: HTMLElement, status: string): void {
   const toggle = container.querySelector(`[data-subtask-group="${status}"] button[aria-expanded]`)
@@ -466,39 +466,41 @@ describe('task description hint in the feature list', () => {
 })
 
 describe('subtask status groups', () => {
-  it('user opening a parent sees its subtasks grouped by status in the board column order', () => {
-    // Given a root whose subtasks sit in four different columns
+  it('user opening a parent sees its subtasks grouped by status in the order of the work', () => {
+    // Given a root whose subtasks sit in five different columns
     const parent = task('parent')
     const todo = task('todo-child', { parentId: 'parent' })
     const running = task('running-child', { parentId: 'parent', status: 'running' })
     const done = task('done-child', { parentId: 'parent', status: 'done' })
     const review = task('review-child', { parentId: 'parent', status: 'review' })
-    const { controller } = fakeController([parent, todo, running, done, review])
+    const test = task('test-child', { parentId: 'parent', status: 'test' })
+    const { controller } = fakeController([parent, todo, running, done, review, test])
 
     // When the user opens the parent detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
 
-    // And opens the groups that start folded, the way the operator does
-    expandGroup(container, 'running')
+    // And opens the settled group, the one that starts folded
     expandGroup(container, 'done')
-    expandGroup(container, 'review')
 
-    // Then the subtasks are grouped by status, in the board's own column order
+    // Then the subtasks are grouped by status, the work in flight first and
+    // the settled one last
     const groups = [...container.querySelectorAll('[data-subtask-group]')]
     expect(groups.map(group => group.getAttribute('data-subtask-group')))
-      .toEqual(['todo', 'running', 'review', 'done'])
+      .toEqual(['running', 'review', 'test', 'todo', 'done'])
 
     // And every group holds only the subtasks of its own status
-    expect(groups[0]?.textContent).toContain('todo-child')
-    expect(groups[0]?.textContent).not.toContain('running-child')
-    expect(groups[1]?.textContent).toContain('running-child')
-    expect(groups[1]?.textContent).not.toContain('review-child')
-    expect(groups[2]?.textContent).toContain('review-child')
-    expect(groups[2]?.textContent).not.toContain('done-child')
-    expect(groups[3]?.textContent).toContain('done-child')
+    expect(groups[0]?.textContent).toContain('running-child')
+    expect(groups[0]?.textContent).not.toContain('review-child')
+    expect(groups[1]?.textContent).toContain('review-child')
+    expect(groups[1]?.textContent).not.toContain('test-child')
+    expect(groups[2]?.textContent).toContain('test-child')
+    expect(groups[2]?.textContent).not.toContain('todo-child')
+    expect(groups[3]?.textContent).toContain('todo-child')
+    expect(groups[3]?.textContent).not.toContain('done-child')
+    expect(groups[4]?.textContent).toContain('done-child')
   })
 
-  it('user opening a parent sees only the todo list open, every other list folded away', () => {
+  it('user opening a parent sees every list open but the settled one', () => {
     // Given a root whose subtasks sit in three different columns
     const parent = task('parent')
     const todo = task('todo-child', { parentId: 'parent' })
@@ -509,20 +511,38 @@ describe('subtask status groups', () => {
     // When the user opens the parent detail
     const container = render(<TaskDetail controller={controller} task={parent} />)
 
-    // Then the queue the operator works from shows its members
-    const todoGroup = container.querySelector('[data-subtask-group="todo"]')
-    expect(todoGroup?.querySelectorAll('li')).toHaveLength(1)
-    expect(todoGroup?.textContent).toContain('todo-child')
-
-    // And every other list starts folded, offering to open with one click
-    for (const status of ['running', 'done']) {
+    // Then the work in flight and the queue show their members
+    for (const status of ['running', 'todo']) {
       const group = container.querySelector(`[data-subtask-group="${status}"]`)
-      expect(group?.querySelectorAll('li')).toHaveLength(0)
-      expect(group?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false')
+      expect(group?.querySelectorAll('li')).toHaveLength(1)
+      expect(group?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true')
     }
+    expect(container.querySelector('[data-subtask-group="todo"]')?.textContent).toContain('todo-child')
+    expect(container.querySelector('[data-subtask-group="running"]')?.textContent).toContain('running-child')
+
+    // And the settled list starts folded, offering to open with one click
+    const settled = container.querySelector('[data-subtask-group="done"]')
+    expect(settled?.querySelectorAll('li')).toHaveLength(0)
+    expect(settled?.querySelector('button[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false')
 
     // And the count of a folded list still tells how much it holds
-    expect(container.querySelector('[data-subtask-group="done"]')?.textContent).toContain('1')
+    expect(settled?.textContent).toContain('1')
+  })
+
+  it('user reading the groups sees the cards of a group in the order they came in', () => {
+    // Given a root whose two running subtasks were created in a known order
+    const parent = task('parent')
+    const first = task('first-running', { parentId: 'parent', status: 'running' })
+    const second = task('second-running', { parentId: 'parent', status: 'running' })
+    const { controller } = fakeController([parent, first, second])
+
+    // When the user opens the parent detail
+    const container = render(<TaskDetail controller={controller} task={parent} />)
+    const running = container.querySelector('[data-subtask-group="running"]')
+
+    // Then the cards of the group keep the order the ledger holds them in
+    expect([...(running?.querySelectorAll('li') ?? [])].map(row => row.querySelector('button')?.textContent))
+      .toEqual(['first-running', 'second-running'])
   })
 
   it('user folding a status group hides its subtasks and unfolding shows them again', () => {

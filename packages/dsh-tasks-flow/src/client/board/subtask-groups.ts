@@ -10,7 +10,7 @@
  *
  * @module @local/dsh-tasks-flow/client/board/subtask-groups
  */
-import { ALL_STATUSES, ALL_TASK_PRIORITIES, type TaskPriority, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { ALL_TASK_PRIORITIES, type TaskPriority, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 
 /** One group of subtasks that share a status. */
 export interface SubtaskGroup {
@@ -40,8 +40,23 @@ export function subtaskCompletionTime(task: TaskRecord): number {
 }
 
 /**
- * Group subtasks by status, in the board's own column order: planning and
- * running first, the settled columns last. Empty groups are omitted.
+ * The order the status groups of a task list are drawn in: the work in flight
+ * first (In Progress, Review, Test), then the queue (To Do), then the settled
+ * one (Done). The Backlog parking column, where a card waits before it is
+ * even planned, keeps the tail of the list: it never pushes the groups the
+ * reader works with down.
+ *
+ * The order of the groups is a presentation decision; the order of the cards
+ * inside a group is a fact of the ledger and does not depend on it.
+ */
+export const SUBTASK_GROUP_ORDER: readonly TaskStatus[] = [
+  'running', 'review', 'test', 'todo', 'done', 'backlog',
+]
+
+/**
+ * Group subtasks by status, in the order the task list draws them: the work
+ * in flight first, the queue next, the settled one last. Empty groups are
+ * omitted.
  *
  * The `done` group is ordered by completion time, newest first, so the
  * subtask that finished last is the one the reader sees at the top. Every
@@ -59,7 +74,7 @@ export function groupSubtasks(children: readonly TaskRecord[]): SubtaskGroup[] {
     if (list === undefined) byStatus.set(child.status, [child])
     else list.push(child)
   }
-  return ALL_STATUSES
+  return SUBTASK_GROUP_ORDER
     .filter(status => byStatus.has(status))
     .map(status => {
       const items = byStatus.get(status) ?? []
@@ -112,8 +127,15 @@ export function sortByPriority(items: readonly TaskRecord[]): TaskRecord[] {
     .map(entry => entry.item)
 }
 
-/** Browser storage key of the subtask group fold preference. */
-export const SUBTASK_GROUP_FOLDS_KEY = 'dsh.tasksFlow.subtaskGroupFolds.v1'
+/**
+ * Browser storage key of the subtask group fold preference.
+ *
+ * The second version: the first one stored the choices made under the old
+ * scheme, where every group but the queue started folded. Those entries were
+ * mostly the old default rather than a choice of the operator, and they would
+ * keep the lists collapsed against the new scheme, so they are left behind.
+ */
+export const SUBTASK_GROUP_FOLDS_KEY = 'dsh.tasksFlow.subtaskGroupFolds.v2'
 
 /** Fold overrides, keyed by card and status. */
 export type SubtaskGroupFolds = Readonly<Record<string, boolean>>
@@ -128,7 +150,7 @@ export function subtaskGroupFoldKey(cardId: string, status: TaskStatus): string 
 
 /**
  * Read explicit overrides; malformed or unavailable storage falls back to the
- * defaults (only the `todo` group open).
+ * defaults (every list open but the settled one).
  */
 export function readSubtaskGroupFolds(storage: Pick<Storage, 'getItem'> | undefined): SubtaskGroupFolds {
   try {
@@ -158,13 +180,12 @@ export function writeSubtaskGroupFolds(storage: Pick<Storage, 'setItem'> | undef
 /**
  * Whether a group is folded.
  *
- * A group nobody touched is folded away, except the `todo` group: it is the
- * queue the operator works from, so it stays open and shows its members. Every
- * other list — the running one, the settled ones — starts closed and opens
- * with one click, so the feature's task list reads as the work that is still
- * to be done rather than as a wall of finished cards. An explicit choice in
- * the browser always wins over this default.
+ * A group nobody touched shows its members: the task list opens on the work
+ * in flight and on the queue, so the reader sees the state of the feature
+ * without a click. The settled group (`done`) is the one exception: it starts
+ * folded, because the finished work is history and the list of it is long.
+ * An explicit choice in the browser always wins over this default.
  */
 export function isSubtaskGroupFolded(folds: SubtaskGroupFolds, cardId: string, status: TaskStatus): boolean {
-  return folds[subtaskGroupFoldKey(cardId, status)] ?? status !== 'todo'
+  return folds[subtaskGroupFoldKey(cardId, status)] ?? status === 'done'
 }
