@@ -22,6 +22,8 @@ import { cardTimeline, groupByRecency, readCompactColumns, RECENCY_KEY, writeCom
 import { readHiddenColumns, toggleHiddenColumn, visibleColumns, writeHiddenColumns } from './column-visibility.ts'
 import { matchesProjectSelection, readSelectedProjects, resolveSelectedProjects, writeSelectedProjects } from './project-selection.ts'
 import { GROUPED_COLUMNS, reorderableTogether, type DropEdge } from './column-order.ts'
+import { settledAt } from './settled-cards.ts'
+import { isUnreadCard, firstLookBaseline, markCardSeen, readSeenCards, writeSeenCards, type SeenCards } from './seen-cards.ts'
 import { TaskCard } from './TaskCard.tsx'
 import { TaskDetail } from './TaskDetail.tsx'
 import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupView } from './source-group.ts'
@@ -118,7 +120,7 @@ export function matchesTagFilter(task: TaskRecord, selected: readonly string[]):
  * re-renders only when its own task changes — not when a sibling card status,
  * the filter, or the selection moves.
  */
-const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
+const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, unread, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
   task: TaskRecord
   controller: BoardController
   pending: boolean
@@ -131,6 +133,8 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, tim
   subtasksTodo: number
   subtasksDone: number
   subtasksRunning: number
+  /** The card settled and the operator has not opened it yet. */
+  unread: boolean
   onDragStartCard: (taskId: string) => void
   onDragEndCard: () => void
   onDragOverCard: (taskId: string) => boolean
@@ -151,6 +155,7 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, tim
       subtasksTodo={subtasksTodo}
       subtasksDone={subtasksDone}
       subtasksRunning={subtasksRunning}
+      unread={unread}
       onDragStartCard={onDragStartCard}
       onDragEndCard={onDragEndCard}
       onDragOverCard={onDragOverCard}
@@ -178,6 +183,9 @@ export const COLUMN_FOLD_THRESHOLD = 30
 
 /** Column key of the archive view in the fold-open set. */
 const ARCHIVE_COLUMN = 'archived'
+
+/** Fold scope of the settled column: one list, one fold. */
+const SETTLED_FOLD_SCOPE = 'done:settled'
 
 /**
  * Board component; subscribes to the controller snapshot.
@@ -217,6 +225,11 @@ export function TasksFlow({ controller, configuration }: {
   const [sourceFolds, setSourceFolds] = useState(() => readSourceGroupFolds(globalThis.localStorage))
   // Grouped columns whose folded "earlier" group the user expanded this visit.
   const [unfolded, setUnfolded] = useState<string[]>([])
+  // What the operator has already seen of the settled column: a card that
+  // finished after the board's first look and was not opened yet wears a
+  // mark. The state is the browser's own (like the folds and the visible
+  // columns): the ledger knows nothing about who looked at what.
+  const [seen, setSeen] = useState<SeenCards>(() => readSeenCards(globalThis.localStorage))
   const [showNew, setShowNew] = useState(false)
   const [showTagManager, setShowTagManager] = useState(false)
   // The column picker: a modal over the board that says which columns are on
@@ -252,6 +265,36 @@ export function TasksFlow({ controller, configuration }: {
   const detailPresence = usePresence(selected !== undefined)
   const lastDetail = useRef<TaskRecord | undefined>(undefined)
   useEffect(() => { if (selected !== undefined) lastDetail.current = selected }, [selected])
+  /**
+   * The first look at the board writes down the newest settlement: everything
+   * that finished before it is history, and history is not marked. The
+   * baseline never moves afterwards, so a card that finishes later is new to
+   * the operator. An empty board has no first look yet, so the baseline waits
+   * for the first board that holds cards.
+   */
+  useEffect(() => {
+    setSeen(current => {
+      if (current.baseline !== undefined) return current
+      const baseline = firstLookBaseline(snapshot.tasks)
+      if (baseline === undefined) return current
+      const next: SeenCards = { ...current, baseline }
+      writeSeenCards(globalThis.localStorage, next)
+      return next
+    })
+  }, [snapshot.tasks])
+  /**
+   * Opening a card is what the operator does with it: the card's own
+   * settlement becomes seen, and the mark goes away.
+   */
+  useEffect(() => {
+    if (selected === undefined) return
+    setSeen(current => {
+      const next = markCardSeen(current, selected)
+      if (next === current) return current
+      writeSeenCards(globalThis.localStorage, next)
+      return next
+    })
+  }, [selected])
   const detailTask = selected ?? lastDetail.current
   const newTaskPresence = usePresence(showNew)
   const tagManagerPresence = usePresence(showTagManager)
@@ -441,6 +484,7 @@ export function TasksFlow({ controller, configuration }: {
       subtasksTodo={subtaskRollup.get(task.id)?.todo ?? 0}
       subtasksDone={subtaskRollup.get(task.id)?.done ?? 0}
       subtasksRunning={subtaskRollup.get(task.id)?.running ?? 0}
+      unread={isUnreadCard(task, seen)}
       onDragStartCard={onDragStartCard}
       onDragEndCard={onDragEndCard}
       onDragOverCard={onDragOverCard}
@@ -450,9 +494,18 @@ export function TasksFlow({ controller, configuration }: {
   /**
    * Recency groups nested inside one source group. The fold key includes the
    * source, so expanding one repository's earlier cards opens no other group's.
+   *
+   * The instant a card is ordered and bucketed by is the column's own: a
+   * settled column orders by the settlement, the archive by the archive time.
    */
-  const renderRecencyGroups = (foldScope: string, tasks: TaskRecord[], compact: boolean, archived: boolean) => {
-    const buckets = groupByRecency(tasks, task => cardTimeline(task, archived).at, now, timeZone)
+  const renderRecencyGroups = (
+    foldScope: string,
+    tasks: TaskRecord[],
+    compact: boolean,
+    archived: boolean,
+    at: (task: TaskRecord) => number,
+  ) => {
+    const buckets = groupByRecency(tasks, at, now, timeZone)
     const foldable = !searchActive && tasks.length > COLUMN_FOLD_THRESHOLD && buckets.length > 1
     const open = unfolded.includes(foldScope)
     return buckets.map(bucket => {
@@ -512,7 +565,7 @@ export function TasksFlow({ controller, configuration }: {
             </button>
           </div>
           {!folded && (recency
-            ? renderRecencyGroups(foldKey, bucket.items, compact, archived)
+            ? renderRecencyGroups(foldKey, bucket.items, compact, archived, task => cardTimeline(task, archived).at)
             : bucket.items.map(task => renderCard(task, compact)))}
         </div>
       )
@@ -526,6 +579,14 @@ export function TasksFlow({ controller, configuration }: {
    * defect card mixed into the cards of the other kinds.
    */
   const renderColumnBands = (view: SourceGroupView, tasks: TaskRecord[], compact: boolean, archived: boolean) => {
+    // The settled column is one list, ordered by the settlement, newest
+    // first: the history of what finished is one story, and the reader scans
+    // it from the newest card down. Neither the provider's source groups nor
+    // the bug band split it — a block of their own would put an older card
+    // above a newer one, and the kind of a card is on the card itself.
+    if (view === 'done') {
+      return renderRecencyGroups(SETTLED_FOLD_SCOPE, tasks, compact, false, settledAt)
+    }
     const bands = splitColumnBands(tasks)
     return (
       <>

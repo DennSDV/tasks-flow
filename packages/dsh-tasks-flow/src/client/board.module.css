@@ -353,6 +353,26 @@
 .card[data-drop='before']::after { top: 0; }
 .card[data-drop='after']::after { bottom: 0; }
 
+/* The mark of a settled card whose result nobody read yet: a green dot in the
+   card's top right corner. It sits in the card's own right padding, so it
+   never covers the title, and it takes no pointer, so the click that opens
+   the card still opens it. */
+.card > .cardUnread {
+  position: absolute;
+  top: 6px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dsw-alias-state-success-primary);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.card[data-compact] > .cardUnread {
+  top: 4px;
+}
+
 .cardOpen {
   position: absolute;
   inset: 0;

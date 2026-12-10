@@ -11,6 +11,7 @@
  * @module @local/dsh-tasks-flow/client/board/subtask-groups
  */
 import { ALL_TASK_PRIORITIES, type TaskPriority, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { settledAt } from './settled-cards.ts'
 
 /** One group of subtasks that share a status. */
 export interface SubtaskGroup {
@@ -24,19 +25,14 @@ export interface SubtaskGroup {
  * The instant a card was completed: the settlement of its latest finished
  * run, or the moment the card last changed when it never ran.
  *
- * A card moved to `done` by hand has no run to settle, so its own last change
- * is the moment it was finished. Reading the newest settlement rather than
- * the newest execution keeps an open run from hiding the run that finished
- * before it.
+ * The rule itself lives in `settled-cards.ts`, because the board's settled
+ * column orders by the same instant; this is the same fact under the name the
+ * subtask list knows it by.
  * @param task - the card.
  * @returns the completion instant (ms epoch).
  */
 export function subtaskCompletionTime(task: TaskRecord): number {
-  let latest = Number.NEGATIVE_INFINITY
-  for (const execution of task.executions) {
-    if (execution.endedAt !== undefined && execution.endedAt > latest) latest = execution.endedAt
-  }
-  return latest === Number.NEGATIVE_INFINITY ? task.updatedAt : latest
+  return settledAt(task)
 }
 
 /**

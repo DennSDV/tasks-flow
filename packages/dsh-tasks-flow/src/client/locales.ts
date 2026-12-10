@@ -622,6 +622,8 @@ export const zh = {
   'card.result.cancelled': '最近取消',
   'card.declared': '手动结算',
   'card.declaredHint': '卡片所在列与最近一次执行结果不一致：该列由人工移动或外部系统（如 Issue 关闭）设置，而不是这次执行的结算。',
+  'card.unread': '未查看',
+  'card.unreadHint': '这张卡片已经结算，但还没有人打开看过它的结果。',
   'card.openSession': '打开最近执行的会话',
   // 会话提示：光标停在卡片上的会话图标上时，浮层实时显示这一会话此刻的状态。
   'card.sessionHint.title': '会话 {id}',
@@ -1351,6 +1353,8 @@ export const en: Record<keyof typeof zh, string> = {
   'card.result.cancelled': 'last cancelled',
   'card.declared': 'set by hand',
   'card.declaredHint': 'The column disagrees with the latest run: it was set by a manual move or an external system (such as a closed issue), not by that run settling.',
+  'card.unread': 'not read yet',
+  'card.unreadHint': 'This card has settled, and nobody has opened it to read the result yet.',
   'card.openSession': 'Open the latest execution session',
   // The session hint: the pointer resting on the card's session mark opens a
   // bubble that follows that session live.

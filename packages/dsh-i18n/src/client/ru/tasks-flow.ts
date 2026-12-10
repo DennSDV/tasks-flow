@@ -101,6 +101,8 @@ export const ru: Record<string, string> = {
   'card.result.cancelled': 'последний запуск отменён',
   'card.declared': 'задано вручную',
   'card.declaredHint': 'Колонка не совпадает с последним запуском: её задали вручную или внешняя система (например, закрытый issue), а не завершение этого запуска.',
+  'card.unread': 'не просмотрено',
+  'card.unreadHint': 'Карточка завершена, но её результат ещё никто не открывал.',
   'card.openSession': 'Открыть сессию последнего запуска',
   'card.sessionHint.title': 'Сессия {id}',
   'card.sessionHint.connecting': 'Подключение к сессии…',

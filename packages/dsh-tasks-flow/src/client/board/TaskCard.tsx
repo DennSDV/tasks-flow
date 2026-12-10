@@ -165,6 +165,7 @@ function TaskCardInner({
   subtasksTodo = 0,
   subtasksDone = 0,
   subtasksRunning = 0,
+  unread = false,
   onDragStartCard,
   onDragEndCard,
   onDragOverCard,
@@ -190,6 +191,11 @@ function TaskCardInner({
   subtasksDone?: number
   /** Direct subtasks currently running, for the roll-up badge. */
   subtasksRunning?: number
+  /**
+   * The card settled and the operator has not opened it yet: the card wears
+   * the mark of a result nobody read.
+   */
+  unread?: boolean
   /** The drag started on this card; the board remembers which card is dragged. */
   onDragStartCard?: (taskId: string) => void
   /** The drag ended; the board forgets the dragged card. */
@@ -256,6 +262,7 @@ function TaskCardInner({
     !archived && busy ? t('detail.result.running') : '',
     !archived && !busy && resultText !== '' ? resultText : '',
     outcome.declared ? t('card.declared') : '',
+    unread ? t('card.unread') : '',
     subtasksRunning > 0 ? t('card.subtasksRunning', { count: String(subtasksRunning) }) : '',
     ...labels.map(label => t(label.hint)),
     tagNames.length > 0 ? t('card.tagsLabel', { tags: tagNames.join(', ') }) : '',
@@ -269,6 +276,7 @@ function TaskCardInner({
     cardNumberTitle(task, summary),
     timeline.key === undefined ? '' : t(timeline.key, { time: formatHostTimestamp(timeline.at, timeZone) }),
     outcome.declared ? t('card.declaredHint') : '',
+    unread ? t('card.unreadHint') : '',
   ].filter(Boolean).join('\n')
 
   // The status rail is one reserved row in every state: a label while a run is
@@ -561,6 +569,10 @@ function TaskCardInner({
         </>
       )}
       <TaskHint hint={sessionHint.hint} onKeepOpen={sessionHint.keepOpen} onClose={sessionHint.close} />
+      {/* The mark of a result nobody read yet: a dot in the card's top right
+          corner, in the card's own padding so it never covers the title. It
+          takes no pointer, so the click that opens the card still opens it. */}
+      {unread && <span className={css.cardUnread} data-dsh-part="card-unread" aria-hidden="true" />}
     </article>
   )
 }

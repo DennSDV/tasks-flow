@@ -18,8 +18,9 @@ import type { TaskRecord } from '../src/core/tasks.ts'
 const roots: Root[] = []
 
 beforeEach(() => {
-  // These legacy row/density cases inspect done cards, not source-fold defaults.
-  globalThis.localStorage?.setItem('dsh.tasksFlow.sourceGroupFolds.v1', JSON.stringify({ 'done:local': false }))
+  // The marks of unread results are the browser's own state: every case here
+  // starts from a browser that has not looked at the board yet.
+  globalThis.localStorage?.removeItem('dsh.tasksFlow.seenCards.v1')
 })
 
 afterEach(() => {
@@ -28,7 +29,7 @@ afterEach(() => {
   }
   document.body.replaceChildren()
   document.documentElement.removeAttribute('data-dsh-tasks-flow-active')
-  globalThis.localStorage?.removeItem('dsh.tasksFlow.sourceGroupFolds.v1')
+  globalThis.localStorage?.removeItem('dsh.tasksFlow.seenCards.v1')
 })
 
 function task(overrides: Partial<TaskRecord> = {}): TaskRecord {
