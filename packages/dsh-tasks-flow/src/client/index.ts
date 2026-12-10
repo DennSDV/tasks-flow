@@ -33,6 +33,7 @@ import { LocalStorageTaskStore } from '../core/store.ts'
 import { hasOpenExecution } from '../core/tasks.ts'
 import { claimTasksFlowApply, releaseTasksFlowApply } from './apply-guard.ts'
 import { registerTasksFlowPanel } from './native-panel.tsx'
+import { createSessionLiveSource } from './board/session-live.tsx'
 import { TasksFlowSettingsCard, TasksFlowSettingsCardController, type TasksFlowSettings } from './TasksFlowSettingsCard.tsx'
 import { en, zh, setRuntimeTranslate, type TasksFlowKey } from './locales.ts'
 import { HttpTasksFlowHostTransport } from './host-api.ts'
@@ -425,7 +426,17 @@ export function apply(ctx: ClientContext): void {
     // panel selection is reconciled back into the controller so the board's own
     // view state follows the user clicking another panel row.
     try {
-      disposers.push(registerTasksFlowPanel(ctx, controller, settingsCard.configuration()))
+      // The live state of the sessions the board watches: the card's session
+      // mark opens a hint that follows its session. The channel is the Session
+      // Remote's own follow stream, read passively, and it opens only while a
+      // pointer rests on a mark.
+      const sessionLive = createSessionLiveSource((request, signal) => {
+        const namespace = (ctx.get('remote') as Partial<ClientRemote>).session
+        const follow = namespace?.follow
+        if (typeof follow !== 'function') throw new Error('the session follow channel is unavailable')
+        return follow(request, signal)
+      })
+      disposers.push(registerTasksFlowPanel(ctx, controller, settingsCard.configuration(), sessionLive))
       const layoutFace = ctx.get('layout') as { panelInfo?: { subscribe(listener: () => void): () => void; getSnapshot(): { activePanelId: unknown } } } | undefined
       if (layoutFace?.panelInfo !== undefined) {
         const sync = (): void => {

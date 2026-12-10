@@ -31,6 +31,11 @@ import { dropEdgeOf, type DropEdge } from './column-order.ts'
 import { IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
 import { markdownExcerpt, markdownToPlainText } from './task-markdown.tsx'
+import { useSessionLiveSource, useSessionLiveState, type SessionLiveState } from './session-live.tsx'
+import { TaskHint, useTaskHint } from './task-hint.tsx'
+
+/** The longest live text the session hint shows; the bubble is 320px wide. */
+const SESSION_HINT_MAX_CHARS = 160
 
 /**
  * Built formatters, keyed by time zone ('' = the browser's own). Constructing
@@ -105,6 +110,33 @@ export function formatCardTime(ms: number, timeZone?: string, now: number = Date
   }
 }
 
+/**
+ * The text of the session hint: what the session does right now and, under it,
+ * the text the session writes.
+ *
+ * The bubble is a plain-text block, so the lines are joined with newlines; the
+ * live text is cut at its end, because the newest words are the ones the
+ * operator is missing.
+ * @param state - the session's live state.
+ * @param sessionId - the watched session.
+ * @param timeZone - Host IANA zone; absent uses the browser zone.
+ * @returns the hint's text.
+ */
+export function sessionHintText(state: SessionLiveState, sessionId: string, timeZone?: string): string {
+  const lines = [t('card.sessionHint.title', { id: sessionId })]
+  if (state.status === 'connecting') lines.push(t('card.sessionHint.connecting'))
+  else if (state.status === 'writing') lines.push(t('card.sessionHint.writing'))
+  else if (state.status === 'tool') lines.push(t('card.sessionHint.tool', { name: state.tool }))
+  else if (state.status === 'offline') lines.push(t('card.sessionHint.offline'))
+  else if (state.updatedAt > 0) lines.push(t('card.sessionHint.idle', { time: formatHostTimestamp(state.updatedAt, timeZone) }))
+  else lines.push(t('card.sessionHint.quiet'))
+  const text = state.text.trim()
+  if (text !== '') {
+    lines.push(text.length > SESSION_HINT_MAX_CHARS ? `…${text.slice(-SESSION_HINT_MAX_CHARS)}` : text)
+  }
+  return lines.join('\n')
+}
+
 function TaskCardInner({
   task,
   controller,
@@ -174,6 +206,14 @@ function TaskCardInner({
   const timeline = cardTimeline(task, archived)
   const resultText = latest?.result !== undefined ? t(RESULT_KEY[latest.result]) : ''
   const sessionId = latest?.sessionId
+  // The session mark says nothing about what its session does right now, so a
+  // pointer resting on it opens a hint that follows that session live. The
+  // session is watched only while the pointer rests there: an unwatched card
+  // holds no channel.
+  const sessionSource = useSessionLiveSource()
+  const [sessionWatched, setSessionWatched] = useState(false)
+  const sessionLive = useSessionLiveState(sessionSource, sessionId, sessionWatched)
+  const sessionHint = useTaskHint(sessionId === undefined ? '' : sessionHintText(sessionLive, sessionId, timeZone))
   const tagNames = (task.tags ?? []).map(tag => tag.name)
   // Computed marks: the card says what it waits for, without storing a field
   // that could drift away from the state it names.
@@ -238,11 +278,20 @@ function TaskCardInner({
       title={t('card.openSession')}
       aria-label={t('card.openSession')}
       onClick={() => { onOpenSession(sessionId) }}
+      onMouseEnter={event => { setSessionWatched(true); sessionHint.hover(event.currentTarget) }}
+      onMouseLeave={() => { setSessionWatched(false); sessionHint.leave() }}
+      onFocus={event => { setSessionWatched(true); sessionHint.focus(event.currentTarget) }}
+      onBlur={() => { setSessionWatched(false); sessionHint.leave() }}
     >
       <IconSession size={14} />
     </button>
   ) : (
-    <span className={css.cardSession} title={sessionId}>
+    <span
+      className={css.cardSession}
+      title={sessionId}
+      onMouseEnter={event => { setSessionWatched(true); sessionHint.hover(event.currentTarget) }}
+      onMouseLeave={() => { setSessionWatched(false); sessionHint.leave() }}
+    >
       <IconSession size={12} />
     </span>
   ))
@@ -461,6 +510,7 @@ function TaskCardInner({
           </span>
         </>
       )}
+      <TaskHint hint={sessionHint.hint} />
     </article>
   )
 }

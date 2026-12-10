@@ -581,6 +581,14 @@ export const zh = {
   'card.declared': '手动结算',
   'card.declaredHint': '卡片所在列与最近一次执行结果不一致：该列由人工移动或外部系统（如 Issue 关闭）设置，而不是这次执行的结算。',
   'card.openSession': '打开最近执行的会话',
+  // 会话提示：光标停在卡片上的会话图标上时，浮层实时显示这一会话此刻的状态。
+  'card.sessionHint.title': '会话 {id}',
+  'card.sessionHint.connecting': '正在连接会话…',
+  'card.sessionHint.writing': '正在生成回复',
+  'card.sessionHint.tool': '正在执行工具：{name}',
+  'card.sessionHint.idle': '最近活动：{time}',
+  'card.sessionHint.quiet': '会话此刻没有动作',
+  'card.sessionHint.offline': '会话通道不可用',
   'card.tagsLabel': '标签 {tags}',
   // 计算出来的状态标记：它不是标签，也不是存起来的字段，而是从卡片已有的
   // 状态推出来的——合并冲突还没解决时，卡片自己说明这一点。
@@ -1249,6 +1257,15 @@ export const en: Record<keyof typeof zh, string> = {
   'card.declared': 'set by hand',
   'card.declaredHint': 'The column disagrees with the latest run: it was set by a manual move or an external system (such as a closed issue), not by that run settling.',
   'card.openSession': 'Open the latest execution session',
+  // The session hint: the pointer resting on the card's session mark opens a
+  // bubble that follows that session live.
+  'card.sessionHint.title': 'Session {id}',
+  'card.sessionHint.connecting': 'Connecting to the session…',
+  'card.sessionHint.writing': 'Writing a reply',
+  'card.sessionHint.tool': 'Running the tool: {name}',
+  'card.sessionHint.idle': 'Last activity: {time}',
+  'card.sessionHint.quiet': 'The session is doing nothing right now',
+  'card.sessionHint.offline': 'The live session channel is unavailable',
   'card.tagsLabel': 'labels {tags}',
   // A computed state mark: not a tag and not a stored field, but derived from
   // what the card already holds — a card whose merge conflicted says so.

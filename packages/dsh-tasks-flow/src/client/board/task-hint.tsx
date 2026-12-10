@@ -123,6 +123,11 @@ export interface TaskHintTrigger {
  * for half a second before the bubble opens, so a passing pointer leaves
  * nothing behind; the keyboard opens it at once, because a focus is already a
  * deliberate act.
+ *
+ * The text is read at the moment the bubble opens, not at the moment the
+ * pointer arrives: a live hint (the state of the session behind the card's
+ * session mark) changes under the pointer, and an open bubble keeps up with
+ * it.
  * @param text - the description the bubble shows; empty means no bubble at all.
  * @param delayMs - how long the pointer must rest before the bubble opens.
  * @returns the hint's state and the handlers the trigger calls.
@@ -130,6 +135,12 @@ export interface TaskHintTrigger {
 export function useTaskHint(text: string, delayMs: number = HINT_OPEN_DELAY_MS): TaskHintTrigger {
   const [hint, setHint] = useState<TaskHintState | undefined>(undefined)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  // The newest text this trigger would show. A live hint (the session state
+  // behind the session mark) changes while the pointer rests on the trigger,
+  // so the bubble opens with the text of the moment it opens and keeps up with
+  // it afterwards.
+  const newest = useRef(text)
+  newest.current = text
 
   /** Drop the pending opening, if any. */
   const cancel = useCallback((): void => {
@@ -146,20 +157,30 @@ export function useTaskHint(text: string, delayMs: number = HINT_OPEN_DELAY_MS):
 
   /** Open the bubble on the trigger right away. */
   const focus = useCallback((node: Element | null): void => {
-    if (text === '' || node === null) return
+    if (node === null) return
+    const value = newest.current
+    if (value === '') return
     cancel()
-    setHint({ anchor: taskAnchorOf(node), text })
-  }, [cancel, text])
+    setHint({ anchor: taskAnchorOf(node), text: value })
+  }, [cancel])
 
   /** Open the bubble once the pointer has rested on the trigger. */
   const hover = useCallback((node: Element | null): void => {
-    if (text === '' || node === null) return
+    if (node === null) return
     cancel()
     timer.current = setTimeout(() => {
       timer.current = undefined
-      setHint({ anchor: taskAnchorOf(node), text })
+      const value = newest.current
+      if (value === '') return
+      setHint({ anchor: taskAnchorOf(node), text: value })
     }, delayMs)
-  }, [cancel, delayMs, text])
+  }, [cancel, delayMs])
+
+  // An open bubble follows the text it shows: a live hint changes under the
+  // pointer, and the bubble is the only surface that carries that change.
+  useEffect(() => {
+    setHint(current => current === undefined || current.text === text ? current : { ...current, text })
+  }, [text])
 
   // A pending opening must not survive the trigger's own unmount.
   useEffect(() => cancel, [cancel])

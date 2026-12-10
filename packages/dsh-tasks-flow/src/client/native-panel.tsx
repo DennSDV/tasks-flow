@@ -24,6 +24,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { TASKS_FLOW_PANEL_ID, type BoardController } from '../core/controller.ts'
 import { TasksFlow } from './board/TasksFlow.tsx'
+import { SessionLiveProvider, type SessionLiveSource } from './board/session-live.tsx'
 import { seatsFromRenderSlot, TasksFlowSeatsProvider, type SlotRenderBinding } from './seats.tsx'
 import type { TasksFlowConfigurationFace } from './TasksFlowSettingsCard.tsx'
 import { t } from './locales.ts'
@@ -76,7 +77,7 @@ export function TasksFlowPanelIcon({ size }: { size: number; active: boolean }):
  * @param props - the framework main-slot share plus this entry's injected face.
  * @returns the board page.
  */
-export function TasksFlowPanel({ controller, renderSlot, configuration }: {
+export function TasksFlowPanel({ controller, renderSlot, configuration, sessionLive }: {
   controller: BoardController
   /** Child-slot renderer the registration declares (detail, card decoration, new-card section). */
   renderSlot?: SlotRenderBinding
@@ -87,12 +88,20 @@ export function TasksFlowPanel({ controller, renderSlot, configuration }: {
    * of one configuration.
    */
   configuration?: TasksFlowConfigurationFace
+  /**
+   * The live state of the sessions the board watches. The card's session mark
+   * opens a hint that follows its session through this source; without it the
+   * board keeps its mark, and the hint simply never opens.
+   */
+  sessionLive?: SessionLiveSource
 }): ReactNode {
   const seats = useMemo(() => seatsFromRenderSlot(renderSlot), [renderSlot])
   return (
     <div className={css.panel} data-dsh-tasks-flow-view="" data-dsh-plugin="tasks-flow">
       <TasksFlowSeatsProvider value={seats}>
-        <TasksFlow controller={controller} configuration={configuration} />
+        <SessionLiveProvider source={sessionLive}>
+          <TasksFlow controller={controller} configuration={configuration} />
+        </SessionLiveProvider>
       </TasksFlowSeatsProvider>
     </div>
   )
@@ -103,6 +112,8 @@ interface PanelFace {
   controller: BoardController
   /** The board's configuration surface (the Host's configuration document). */
   configuration: TasksFlowConfigurationFace
+  /** The live state of the sessions the board watches. */
+  sessionLive: SessionLiveSource | undefined
 }
 
 /**
@@ -117,12 +128,14 @@ interface PanelFace {
  * @param configuration - the board's configuration surface (the Host's
  * configuration document for this plugin), handed to the page so its
  * configuration window edits the very document the settings card edits.
+ * @param sessionLive - the live state of the sessions the board watches.
  * @returns disposer releasing both registrations.
  */
 export function registerTasksFlowPanel(
   ctx: ClientContext,
   controller: BoardController,
   configuration: TasksFlowConfigurationFace,
+  sessionLive?: SessionLiveSource,
 ): () => void {
   const slots = ctx.slots as {
     inject(key: string, callback: () => () => void): () => void
@@ -149,7 +162,7 @@ export function registerTasksFlowPanel(
       'tasks-flow.card.decoration': { kind: 'list', scope: 'root' },
       'tasks-flow.compose.section': { kind: 'list', scope: 'root' },
     },
-    inject: (): PanelFace => ({ controller, configuration }),
+    inject: (): PanelFace => ({ controller, configuration, sessionLive }),
   }, TasksFlowPanel as never)))
 
   return () => {
