@@ -972,6 +972,96 @@ describe('tasks_flow_report', () => {
     const get = await call(live, 'tasks_flow_get', { taskId })
     expect((get.task as { runResults?: unknown }).runResults).toBeUndefined()
   })
+
+  it('user recording only the short outcome is allowed and reads it back', async () => {
+    // Given a plain card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the model records what is now true, without a full report
+    const recorded = await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      result: 'the report tool now stores the outcome',
+    })
+
+    // Then the record is on the card
+    expect(recorded.ok).toBe(true)
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const results = (get.task as { runResults?: Array<{ result?: string; summary?: string }> }).runResults ?? []
+    expect(results).toHaveLength(1)
+    expect(results[0]?.result).toBe('the report tool now stores the outcome')
+    expect(results[0]?.summary).toBeUndefined()
+  })
+
+  it('user recording neither the short outcome nor a report is refused', async () => {
+    // Given a plain card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the model records a record that says nothing
+    const refused = await call(live, 'tasks_flow_report', { taskId, action: 'record', result: '   ' })
+
+    // Then the refusal asks for an outcome and the card holds no result
+    expect(refused.ok).toBe(false)
+    expect(refused.code).toBe('summary-required')
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    expect((get.task as { runResults?: unknown }).runResults).toBeUndefined()
+  })
+
+  it('user raising a question leaves it on the card and traces it in the record', async () => {
+    // Given a plain card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the model records a run that left a question for a human
+    const recorded = await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      result: 'the report tool now stores the outcome',
+      openQuestions: ['which of the two report formats is the standard one?'],
+    })
+
+    // Then the card carries the question and the record traces what it raised
+    expect(recorded.ok).toBe(true)
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const card = get.task as {
+      openQuestions?: Array<{ id: string; text: string; status: string }>
+      runResults?: Array<{ raisedQuestions?: string[] }>
+    }
+    expect(card.openQuestions).toHaveLength(1)
+    expect(card.openQuestions?.[0]?.text).toBe('which of the two report formats is the standard one?')
+    expect(card.openQuestions?.[0]?.status).toBe('open')
+    expect(card.runResults?.[0]?.raisedQuestions).toEqual(['which of the two report formats is the standard one?'])
+  })
+
+  it('user closing a question closes it on the card', async () => {
+    // Given a card whose run raised a question
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      result: 'the report tool now stores the outcome',
+      openQuestions: ['which of the two report formats is the standard one?'],
+    })
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const card = get.task as { openQuestions?: Array<{ id: string }> }
+    const questionId = card.openQuestions?.[0]?.id as string
+
+    // When the model closes that question
+    const closed = await call(live, 'tasks_flow_report', { taskId, action: 'resolve-question', questionId })
+
+    // Then the question is closed on the card
+    expect(closed.ok).toBe(true)
+    const after = await call(live, 'tasks_flow_get', { taskId })
+    const questions = (after.task as { openQuestions?: Array<{ status: string }> }).openQuestions ?? []
+    expect(questions[0]?.status).toBe('resolved')
+  })
 })
 
 

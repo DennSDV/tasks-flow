@@ -350,6 +350,14 @@ export type TasksFlowAction =
   | { kind: 'report-result'; taskId: string; operation: 'update'; resultId: string; patch: RunResultTextPatch }
   | { kind: 'report-result'; taskId: string; operation: 'delete'; resultId: string }
   | { kind: 'report-result'; taskId: string; operation: 'clear' }
+  /**
+   * Close one open question of the card by its id.
+   *
+   * The questions live on the card, so this write touches the card's list of
+   * open questions and nothing else: the history of the runs is not rewritten
+   * by it.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'resolve-question'; questionId: string }
   /** Ledger-wide label management; see core/use-cases/task-tag.ts. */
   | { kind: 'rename-tag'; from: string; to: string }
   | { kind: 'delete-tag'; name: string }
@@ -577,6 +585,10 @@ function importedTask(value: unknown): TaskRecord | undefined {
     // does not lose them on the way in. The records are normalized by
     // `parseLedger` above, exactly like every other stored record.
     ...(task.runResults === undefined ? {} : { runResults: task.runResults }),
+    // The open questions ride the import with the run results: they are the
+    // card's own history of what its runs left for a human, so a browser
+    // backup that carries them does not lose them on the way in.
+    ...(task.openQuestions === undefined ? {} : { openQuestions: task.openQuestions }),
     // The isolation record is NOT carried by the import: it names the paths of
     // the Host's own filesystem, and a browser document may not point the Host
     // at a checkout or a repository of its own choosing. The card keeps the
@@ -756,9 +768,18 @@ function isStringList(value: unknown): boolean {
 }
 
 /**
+ * Whether a text carries nothing: it is absent, or it is a string of blanks.
+ * @param value - the value to read.
+ * @returns true when the text says nothing.
+ */
+function isBlankText(value: unknown): boolean {
+  return typeof value !== 'string' || value.trim() === ''
+}
+
+/**
  * Gate a run-result action from the wire.
  *
- * The action is a closed set of four operations, and each operation carries
+ * The action is a closed set of five operations, and each operation carries
  * exactly its own keys: an unknown key is refused rather than dropped, so a
  * caller that meant something else is told instead of believing it landed.
  * The facts of a run (the writing time, the prompt snapshot, the execution
@@ -771,10 +792,17 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     if (!exactKeys(action, ['kind', 'taskId', 'operation', 'record'])) return undefined
     const entry = record(action.record)
     if (entry === undefined) return undefined
-    if (!exactKeys(entry, ['resultId', 'summary', 'steps', 'files', 'commits', 'prompt', 'executionId', 'sessionId'])) return undefined
+    if (!exactKeys(entry, ['resultId', 'result', 'summary', 'steps', 'files', 'commits', 'openQuestions', 'resolvedQuestions', 'prompt', 'executionId', 'sessionId'])) return undefined
     if (typeof entry.resultId !== 'string' || entry.resultId.trim() === '' || entry.resultId.length > 128) return undefined
-    if (typeof entry.summary !== 'string') return undefined
+    // A record lives on its short outcome OR on its full report: one of the
+    // two must be there, and neither may be a non-string.
+    if (!optionalString(entry.result)) return undefined
+    if (!optionalString(entry.summary)) return undefined
+    if (isBlankText(entry.result) && isBlankText(entry.summary)) return undefined
     for (const key of ['steps', 'files', 'commits'] as const) {
+      if (entry[key] !== undefined && !isStringList(entry[key])) return undefined
+    }
+    for (const key of ['openQuestions', 'resolvedQuestions'] as const) {
       if (entry[key] !== undefined && !isStringList(entry[key])) return undefined
     }
     for (const key of ['prompt', 'executionId', 'sessionId'] as const) {
@@ -793,7 +821,8 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     const patch = record(action.patch)
     if (patch === undefined) return undefined
     // The facts of the run are not part of an edit: an edit rewrites the text.
-    if (!exactKeys(patch, ['summary', 'steps', 'files', 'commits'])) return undefined
+    if (!exactKeys(patch, ['result', 'summary', 'steps', 'files', 'commits'])) return undefined
+    if (!optionalString(patch.result)) return undefined
     if (!optionalString(patch.summary)) return undefined
     for (const key of ['steps', 'files', 'commits'] as const) {
       if (patch[key] !== undefined && !isStringList(patch[key])) return undefined
@@ -814,6 +843,11 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
   if (action.operation === 'clear') {
     if (!exactKeys(action, ['kind', 'taskId', 'operation'])) return undefined
     return { kind: 'report-result', taskId, operation: 'clear' }
+  }
+  if (action.operation === 'resolve-question') {
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId'])) return undefined
+    if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
+    return { kind: 'report-result', taskId, operation: 'resolve-question', questionId: action.questionId }
   }
   return undefined
 }

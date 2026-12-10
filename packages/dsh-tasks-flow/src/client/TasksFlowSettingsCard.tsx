@@ -281,6 +281,16 @@ export interface TasksFlowSettings {
    */
   runResultSummaryMaxLength?: number
   /**
+   * Longest short outcome one run result may carry; -1 means no limit, 0
+   * means the outcome is not stored at all.
+   */
+  runResultResultMaxLength?: number
+  /**
+   * Longest open question one run result may carry; -1 means no limit, 0
+   * means the questions are not stored at all.
+   */
+  runResultQuestionMaxLength?: number
+  /**
    * Longest step one run result may carry; -1 means no limit, 0 means the
    * steps are not stored at all.
    */
@@ -300,6 +310,11 @@ export interface TasksFlowSettings {
    * means the prompt snapshot is not stored at all.
    */
   runResultPromptMaxLength?: number
+  /**
+   * Longest prompt snapshot the Host writes into a run result; -1 means no
+   * limit, 0 means no snapshot is written.
+   */
+  runResultPromptSnapshotMaxLength?: number
   /**
    * Longest closing summary one execution may carry; -1 means no limit, 0
    * means no closing summary is recorded at all.
@@ -341,6 +356,10 @@ export interface TasksFlowSettingsCardState extends CardShell {
   branchIsolationBaseBranch: CardFieldState
   /** The run-result summary length limit field. */
   runResultSummaryMaxLength: CardFieldState
+  /** The run-result short outcome length limit field. */
+  runResultResultMaxLength: CardFieldState
+  /** The open-question length limit field. */
+  runResultQuestionMaxLength: CardFieldState
   /** The run-result step length limit field. */
   runResultStepMaxLength: CardFieldState
   /** The run-result file path length limit field. */
@@ -349,6 +368,8 @@ export interface TasksFlowSettingsCardState extends CardShell {
   runResultCommitMaxLength: CardFieldState
   /** The run-result prompt snapshot length limit field. */
   runResultPromptMaxLength: CardFieldState
+  /** The Host-written prompt snapshot length limit field. */
+  runResultPromptSnapshotMaxLength: CardFieldState
   /** The closing execution summary length limit field. */
   executionSummaryMaxLength: CardFieldState
   /**
@@ -436,10 +457,13 @@ export class TasksFlowSettingsCardController {
       // value is no limit, 0 is not stored at all), so the fields accept every
       // whole number from the floor upwards.
       textLengthField('runResultSummaryMaxLength'),
+      textLengthField('runResultResultMaxLength'),
+      textLengthField('runResultQuestionMaxLength'),
       textLengthField('runResultStepMaxLength'),
       textLengthField('runResultFileMaxLength'),
       textLengthField('runResultCommitMaxLength'),
       textLengthField('runResultPromptMaxLength'),
+      textLengthField('runResultPromptSnapshotMaxLength'),
       textLengthField('executionSummaryMaxLength'),
     ])
     this.store = this.form.bind(() => this.projection())
@@ -464,10 +488,13 @@ export class TasksFlowSettingsCardController {
       cardLaunchInstruction: this.form.field('cardLaunchInstruction'),
       branchIsolationBaseBranch: this.form.field('branchIsolationBaseBranch'),
       runResultSummaryMaxLength: this.form.field('runResultSummaryMaxLength'),
+      runResultResultMaxLength: this.form.field('runResultResultMaxLength'),
+      runResultQuestionMaxLength: this.form.field('runResultQuestionMaxLength'),
       runResultStepMaxLength: this.form.field('runResultStepMaxLength'),
       runResultFileMaxLength: this.form.field('runResultFileMaxLength'),
       runResultCommitMaxLength: this.form.field('runResultCommitMaxLength'),
       runResultPromptMaxLength: this.form.field('runResultPromptMaxLength'),
+      runResultPromptSnapshotMaxLength: this.form.field('runResultPromptSnapshotMaxLength'),
       executionSummaryMaxLength: this.form.field('executionSummaryMaxLength'),
       ...(this.presets === undefined ? {} : { presets: this.presets }),
     }

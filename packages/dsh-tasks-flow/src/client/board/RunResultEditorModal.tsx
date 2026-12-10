@@ -52,7 +52,7 @@ function moveStep(steps: readonly string[], index: number, offset: number): stri
 
 /** Modal editor of one recorded run result. */
 export function RunResultEditorModal({ controller, taskId, record, phase = 'open', onClose }: RunResultEditorModalProps) {
-  const [summary, setSummary] = useState(record.summary)
+  const [summary, setSummary] = useState(record.summary ?? '')
   const [steps, setSteps] = useState<string[]>([...record.steps])
   const [error, setError] = useState<string | undefined>(undefined)
   const [pending, setPending] = useState(false)

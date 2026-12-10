@@ -29,6 +29,7 @@
 import { useId, useMemo, useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import type { RunResultRecord, TaskRecord } from '../../core/tasks.ts'
+import { runResultOutcome } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { FoldSection } from './FoldSection.tsx'
@@ -133,7 +134,8 @@ function RunResultRow({
   const filesPresence = usePresence(filesOpen)
   const editorPresence = usePresence(editorOpen)
   const bodyId = useId()
-  const preview = useMemo(() => headLines(record.summary, SUMMARY_PREVIEW_LINES), [record.summary])
+  const outcome = useMemo(() => runResultOutcome(record) ?? '', [record])
+  const preview = useMemo(() => headLines(outcome, SUMMARY_PREVIEW_LINES), [outcome])
   const prompt = record.prompt?.trim() ?? ''
   // The counters are the way into the files and the commits. A run that
   // touched neither has nothing to open, so it shows no counters at all.
@@ -153,7 +155,7 @@ function RunResultRow({
       </button>
       {presence.mounted && (
         <div className={css.runResultBody} id={bodyId} data-state={presence.phase}>
-          <p className={css.runResultSummary}>{record.summary}</p>
+          <p className={css.runResultSummary}>{outcome}</p>
           {record.steps.length > 0 && (
             <ol className={css.runResultSteps}>
               {record.steps.map((step, index) => <li key={`${record.id}-step-${index}`}>{step}</li>)}

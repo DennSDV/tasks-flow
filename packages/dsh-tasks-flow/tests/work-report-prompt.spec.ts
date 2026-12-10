@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Workspace } from '@deepseek-ai/dsh-workspace/types'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
-import { DEFAULT_WORK_REPORT_INSTRUCTION, WORK_REPORT_CARD_ID_TOKEN, WORK_REPORT_PARTS, workReportSection } from '../src/core/work-report.ts'
+import { DEFAULT_WORK_REPORT_INSTRUCTION, WORK_REPORT_CARD_ID_TOKEN, workReportSection } from '../src/core/work-report.ts'
 import { HostExecutionRunner, promptText } from '../src/host-runner.ts'
 
 const NOW = new Date(2026, 7, 16, 10, 0, 30).getTime()
@@ -77,8 +77,28 @@ describe('the work report of a card run', () => {
     // Then the prompt asks for one report, written with the board's report tool
     const text = String(prompts[0].content[0].text)
     expect(text).toContain('tasks_flow_report')
-    expect(text).toContain("action: 'record'")
-    expect(text).toContain("taskId: 'task-a'")
+    expect(text).toContain("action:'record'")
+    expect(text).toContain("taskId:'task-a'")
+  })
+
+  it('operator running a card sees a report instruction three times shorter than it was', () => {
+    // Given the length of the instruction the board used before the report was
+    // reshaped: 1198 characters of four-part report wording
+    const previousLength = 1198
+
+    // When the instruction in use is read
+    const instruction = DEFAULT_WORK_REPORT_INSTRUCTION
+
+    // Then the new one is about a third of the old one
+    expect(instruction.length).toBe(407)
+    expect(instruction.length).toBeLessThan(previousLength / 2)
+    // And it says what a record must carry
+    expect(instruction).toContain('result')
+    expect(instruction).toContain('openQuestions')
+    // And it no longer asks for the four-part report of the old wording
+    expect(instruction).not.toContain('four parts')
+    expect(instruction).not.toContain('name that place')
+    expect(instruction).not.toContain('Write it once')
   })
 
   it('operator running a card is told what the report has to state', async () => {
@@ -89,14 +109,13 @@ describe('the work report of a card run', () => {
     })
     // When the card runs
     await runner.launch(card(), {})
-    // Then the prompt names the four parts of the report, in order
+    // Then the prompt names the short outcome and the open questions
     const text = String(prompts[0].content[0].text)
-    const positions = WORK_REPORT_PARTS.map(part => text.indexOf(part))
-    expect(positions.every(position => position >= 0)).toBe(true)
-    expect([...positions].sort((left, right) => left - right)).toEqual(positions)
+    expect(text).toContain("result:'")
+    expect(text).toContain("openQuestions:[")
   })
 
-  it('operator running a card is told where the report lands and to name that place', async () => {
+  it('operator running a card is told where the report lands', async () => {
     // Given a board whose report tool is registered
     const { gateway, prompts } = recordingGateway()
     const runner = new HostExecutionRunner(gateway, undefined, workspaceRegistry(), undefined, undefined, {
@@ -104,11 +123,9 @@ describe('the work report of a card run', () => {
     })
     // When the card runs
     await runner.launch(card(), {})
-    // Then the prompt names the card's run results as the place, and asks for it
-    // in the final answer
+    // Then the prompt names the card the report is written on
     const text = String(prompts[0].content[0].text)
-    expect(text).toContain('run results of card task-a')
-    expect(text).toContain('in your final answer name where the report is')
+    expect(text).toContain("taskId:'task-a'")
   })
 
   it('operator running a card on a deployment without the report tool gets the prompt it had', async () => {
@@ -134,7 +151,7 @@ describe('the work report of a card run', () => {
     await runner.launch(card({ reportResults: true }), {})
     // Then the prompt carries the board's one report instruction and no second one
     const text = String(prompts[0].content[0].text)
-    expect(countOf(text, "tasks_flow_report({ action: 'record', taskId: 'task-a'")).toBe(1)
+    expect(countOf(text, "tasks_flow_report({ action:'record', taskId:'task-a'")).toBe(1)
     expect(text).not.toContain('Result report (this card asks for one)')
   })
 
@@ -159,7 +176,7 @@ describe('the work report of a card run', () => {
     const text = promptText(card(), { workReport: target })
     // Then the report section closes the prompt, after the card body
     expect(text.endsWith(workReportSection(target))).toBe(true)
-    expect(text.indexOf('do the work')).toBeLessThan(text.indexOf('Work report'))
+    expect(text.indexOf('do the work')).toBeLessThan(text.indexOf('tasks_flow_report'))
   })
 
   it('operator running a card on a board that cannot store a report reads no report section', () => {
@@ -199,7 +216,7 @@ describe('the work report of a card run', () => {
     // Then the prompt carries the board's own wording, which is what a board
     // nobody configured has always said
     const text = String(prompts[0].content[0].text)
-    expect(text).toContain(DEFAULT_WORK_REPORT_INSTRUCTION.split('\n')[0]!)
+    expect(text).toContain(DEFAULT_WORK_REPORT_INSTRUCTION.split('\n')[0]!.split(WORK_REPORT_CARD_ID_TOKEN).join('task-a'))
   })
 
   it('operator reading the report section sees the card id in every place the instruction names it', () => {

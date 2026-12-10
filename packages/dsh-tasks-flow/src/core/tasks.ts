@@ -13,7 +13,7 @@ import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
 import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
 import { effectiveOutcome, failureAnswered, phaseColumn, reportMissing, REPORT_MISSING_ERROR_CODE } from './card-phase.ts'
-import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
+import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
  * Task lifecycle status, one per kanban column.
@@ -161,8 +161,30 @@ export interface RunResultRecord {
   id: string
   /** When the record was written (ms epoch). */
   createdAt: number
-  /** Short summary of what the run did. */
-  summary: string
+  /**
+   * Short outcome of the run, in the words of what became true after it.
+   *
+   * This is what a person reads first: one or two sentences, no report
+   * boilerplate. A record may carry it alone (a new record needs nothing
+   * else) or next to the full {@link RunResultRecord.summary}.
+   */
+  result?: string
+  /**
+   * The questions this run raised and left for a human to decide.
+   *
+   * The questions themselves live on the card (`CardOpenQuestion`), so they
+   * outlive the record that raised them; this list is the record's own trace
+   * of what it raised.
+   */
+  raisedQuestions?: string[]
+  /**
+   * The full report text of the run.
+   *
+   * New records do not need it; records written before the short outcome
+   * existed carry it alone, and their visible outcome falls back to its first
+   * line.
+   */
+  summary?: string
   /** The main steps the run took. */
   steps: string[]
   /** The files the run changed (paths). */
@@ -185,6 +207,10 @@ export const RUN_RESULT_STEPS_LIMIT = 50
 export const RUN_RESULT_FILES_LIMIT = 200
 /** How many commits one run result may carry. */
 export const RUN_RESULT_COMMITS_LIMIT = 100
+/** How many questions one run result may raise. */
+export const RUN_RESULT_RAISED_QUESTIONS_LIMIT = 20
+/** How many open questions one card may carry. */
+export const CARD_OPEN_QUESTIONS_LIMIT = 100
 
 /**
  * Bound a prompt snapshot at a line boundary: the cut never leaves half a
@@ -240,7 +266,7 @@ function normalizeRunResultList(value: unknown, limit: number, maxLength: number
  *
  * The history of a card's runs is worth keeping, so a hand-edited or
  * half-written entry loses ITSELF rather than the card that carries it: an
- * entry without a usable summary is dropped, and every other entry of the same
+ * entry without a usable outcome is dropped, and every other entry of the same
  * card survives untouched. A value that is not a list — and a list that
  * repairs to nothing — leaves the card without the field, exactly like a card
  * written before the field existed.
@@ -249,8 +275,12 @@ function normalizeRunResultList(value: unknown, limit: number, maxLength: number
  * own); the LENGTHS and the per-record list sizes are bounded, so one entry
  * cannot grow the ledger without limit. The lengths are the board's
  * configured ones (`core/text-limits.ts`): a length of zero says the text is
- * not stored at all, and a record whose summary is not stored therefore loses
- * itself, exactly as a record without a summary does.
+ * not stored at all, and a record whose outcome is not stored therefore loses
+ * itself, exactly as a record without an outcome does.
+ *
+ * A record is ALIVE when it carries a non-empty short outcome OR a non-empty
+ * full report: a new record may say only what became true, an old record
+ * says only what it always said, and neither loses its text here.
  */
 export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits = DEFAULT_TEXT_LIMITS): RunResultRecord[] | undefined {
   if (!Array.isArray(value)) return undefined
@@ -258,11 +288,16 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
   for (const entry of value) {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
     const row = entry as Record<string, unknown>
-    // The summary is the one thing a record cannot do without: without it the
-    // entry says nothing, so it is dropped on its own.
-    if (typeof row.summary !== 'string') continue
-    const summary = boundTextLength(row.summary.trim(), limits.runResultSummaryMaxLength)
-    if (summary === undefined || summary === '') continue
+    // The outcome is the one thing a record cannot do without: without a short
+    // outcome and without a full report the entry says nothing, so it is
+    // dropped on its own.
+    const summary = typeof row.summary === 'string'
+      ? boundTextLength(row.summary.trim(), limits.runResultSummaryMaxLength)
+      : undefined
+    const result = typeof row.result === 'string'
+      ? boundTextLength(row.result.trim(), limits.runResultResultMaxLength)
+      : undefined
+    if ((summary === undefined || summary === '') && (result === undefined || result === '')) continue
     const createdAt = typeof row.createdAt === 'number' && Number.isFinite(row.createdAt) ? row.createdAt : 0
     // A record without a usable id keeps a derived one instead of losing the
     // summary it does carry; the derivation is stable, so the id does not
@@ -273,6 +308,10 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
     const prompt = typeof row.prompt === 'string' && row.prompt.trim() !== ''
       ? truncateRunResultPrompt(row.prompt, limits.runResultPromptMaxLength)
       : undefined
+    // The questions this run raised are a list of short strings, repaired the
+    // same way the steps are: blanks dropped, repeats dropped, every entry
+    // bounded, the list itself capped.
+    const raisedQuestions = normalizeRunResultList(row.raisedQuestions, RUN_RESULT_RAISED_QUESTIONS_LIMIT, limits.runResultQuestionMaxLength)
     const executionId = typeof row.executionId === 'string' && row.executionId.trim() !== ''
       ? row.executionId.trim()
       : undefined
@@ -283,10 +322,12 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
     results.push({
       id,
       createdAt,
-      summary,
+      ...(result === undefined || result === '' ? {} : { result }),
+      ...(summary === undefined || summary === '' ? {} : { summary }),
       steps: normalizeRunResultList(row.steps, RUN_RESULT_STEPS_LIMIT, limits.runResultStepMaxLength),
       files: normalizeRunResultList(row.files, RUN_RESULT_FILES_LIMIT, limits.runResultFileMaxLength),
       commits: normalizeRunResultList(row.commits, RUN_RESULT_COMMITS_LIMIT, limits.runResultCommitMaxLength),
+      ...(raisedQuestions.length === 0 ? {} : { raisedQuestions }),
       ...(prompt === undefined ? {} : { prompt }),
       ...(executionId === undefined ? {} : { executionId }),
       ...(sessionId === undefined ? {} : { sessionId }),
@@ -294,6 +335,102 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
     })
   }
   return results.length === 0 ? undefined : results
+}
+
+/**
+ * One question a run left for a human to decide.
+ *
+ * The questions live on the card rather than on the record that raised them:
+ * a question accumulates across the runs of one card, it must not die with a
+ * record that is deleted or cleared, and it has a life of its own — it can be
+ * closed, and (later) escalated into a card of its own.
+ */
+export interface CardOpenQuestion {
+  /** Stable id of the question within its card. */
+  id: string
+  /** The text of the question. */
+  text: string
+  /** When the question was raised (ms epoch). */
+  raisedAt: number
+  /** The record that raised the question. */
+  raisedByResultId?: string
+  /** The state of the question. */
+  status: 'open' | 'escalated' | 'resolved'
+  /** The card the question was escalated into. */
+  escalatedCardId?: string
+  /** When the question was closed (ms epoch). */
+  resolvedAt?: number
+}
+
+/**
+ * Repair the open questions one card carries.
+ *
+ * The list follows the rules of the card's other lists: blank text is
+ * dropped, repeats are dropped (the first one wins), every text is bounded by
+ * the configured limit, and the list itself is capped. A question without a
+ * usable text loses ITSELF: the card that carries it survives.
+ *
+ * A question without a usable id keeps a derived one, so it stays addressable
+ * — the derivation is stable, so the id does not change between two loads of
+ * the same document.
+ * @param value - the persisted list.
+ * @param limit - the configured length limit of one question's text.
+ * @returns the repaired questions, or undefined when none survive.
+ */
+export function normalizeOpenQuestions(value: unknown, limit: number = DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH): CardOpenQuestion[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const questions: CardOpenQuestion[] = []
+  const seen = new Set<string>()
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+    const row = entry as Record<string, unknown>
+    if (typeof row.text !== 'string') continue
+    const text = boundTextLength(row.text.trim(), limit)
+    if (text === undefined || text === '' || seen.has(text)) continue
+    seen.add(text)
+    const raisedAt = typeof row.raisedAt === 'number' && Number.isFinite(row.raisedAt) ? row.raisedAt : 0
+    const id = typeof row.id === 'string' && row.id.trim() !== ''
+      ? row.id.trim()
+      : `open-question-${String(raisedAt)}-${String(questions.length + 1)}`
+    const status = row.status === 'escalated' || row.status === 'resolved' ? row.status : 'open'
+    const raisedByResultId = typeof row.raisedByResultId === 'string' && row.raisedByResultId.trim() !== ''
+      ? row.raisedByResultId.trim()
+      : undefined
+    const escalatedCardId = typeof row.escalatedCardId === 'string' && row.escalatedCardId.trim() !== ''
+      ? row.escalatedCardId.trim()
+      : undefined
+    const resolvedAt = typeof row.resolvedAt === 'number' && Number.isFinite(row.resolvedAt) ? row.resolvedAt : undefined
+    questions.push({
+      id,
+      raisedAt,
+      text,
+      status,
+      ...(raisedByResultId === undefined ? {} : { raisedByResultId }),
+      ...(escalatedCardId === undefined ? {} : { escalatedCardId }),
+      ...(resolvedAt === undefined ? {} : { resolvedAt }),
+    })
+    if (questions.length >= CARD_OPEN_QUESTIONS_LIMIT) break
+  }
+  return questions.length === 0 ? undefined : questions
+}
+
+/**
+ * The outcome a reader sees for one record.
+ *
+ * A record that carries a short outcome shows it. A record written before the
+ * short outcome existed shows the first line of its full report instead, so
+ * the visible part of a record is never empty.
+ * @param record - the record to read.
+ * @returns the visible outcome, or undefined when the record says nothing.
+ */
+export function runResultOutcome(record: Pick<RunResultRecord, 'result' | 'summary'>): string | undefined {
+  const result = record.result?.trim()
+  if (result !== undefined && result !== '') return result
+  const summary = record.summary?.trim()
+  if (summary === undefined || summary === '') return undefined
+  const firstLine = summary.split('\n').find(line => line.trim() !== '')
+  const trimmed = firstLine?.trim() ?? ''
+  return trimmed === '' ? undefined : trimmed
 }
 
 /**
@@ -363,6 +500,19 @@ export interface ExecutionRecord {
   promptSnapshot?: string
   /** Title captured alongside {@link promptSnapshot} when the run opened. */
   titleSnapshot?: string
+  /**
+   * The assembled prompt this run was actually given, captured when the run
+   * opened.
+   *
+   * The card's own prompt is only one section of what a run receives: the
+   * board adds the isolation note, the launch context and the work-report
+   * instruction. This field is the whole of it, and the run result the model
+   * writes carries a bounded copy of it — the Host writes that copy, so the
+   * model spends no tokens on an echo of its own prompt.
+   *
+   * Absent on executions recorded before the assembled prompt was captured.
+   */
+  assembledPrompt?: string
   /**
    * Cascade run group shared by the parent execution and every descendant
    * execution one run request opened. Absent on a plain single-task run.
@@ -979,6 +1129,17 @@ export interface TaskRecord {
    * under the content gate (`canEditTaskContent`) that guards the prompt.
    */
   runResults?: RunResultRecord[]
+  /**
+   * The questions this card's runs raised and left for a human to decide.
+   *
+   * The questions live on the card, not on the record that raised them: a
+   * question accumulates across the runs of one card, it outlives a record
+   * that is deleted or cleared, and it can be closed or escalated on its own.
+   *
+   * Additive and absent on every card written before the field existed, so an
+   * old card behaves exactly as it did.
+   */
+  openQuestions?: CardOpenQuestion[]
   /**
    * What the operator wrote down on this card by hand.
    *

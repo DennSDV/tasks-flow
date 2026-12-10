@@ -80,10 +80,13 @@ function cardState(trustForwardedProxy = ''): TasksFlowSettingsCardState {
     cardLaunchInstruction: field,
     branchIsolationBaseBranch: field,
     runResultSummaryMaxLength: field,
+    runResultResultMaxLength: field,
+    runResultQuestionMaxLength: field,
     runResultStepMaxLength: field,
     runResultFileMaxLength: field,
     runResultCommitMaxLength: field,
     runResultPromptMaxLength: field,
+    runResultPromptSnapshotMaxLength: field,
     executionSummaryMaxLength: field,
   }
 }

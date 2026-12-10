@@ -1,14 +1,15 @@
 /**
- * The rules of one card's run-result history.
+ * The rules of one card's run-result history and of the questions it carries.
  *
  * A card keeps what its runs produced (see `RunResultRecord` in
- * `src/core/tasks.ts`). This module is the ONE place that decides what a
- * report action does to that history: what a record must carry, how its text
- * is bounded, which facts of the run may never be rewritten, and when the
- * card refuses the write altogether. The Host ledger, the wire gate and the
- * agent tool all go through these rules, so no surface can decide them twice.
+ * `src/core/tasks.ts`) and the questions those runs left for a human. This
+ * module is the ONE place that decides what a report action does to them: what
+ * a record must carry, how its text is bounded, which facts of the run may
+ * never be rewritten, which questions a run raises or closes, and when the card
+ * refuses the write altogether. The Host ledger, the wire gate and the agent
+ * tool all go through these rules, so no surface can decide them twice.
  *
- * Two facts shape every rule here:
+ * Three facts shape every rule here:
  *
  * - A result is written while the run is still OPEN, so the history is NOT
  *   frozen card content: the write is legal under an open execution, which is
@@ -18,16 +19,21 @@
  *   given, the execution and the session it belongs to) are what the history
  *   is evidence OF. An edit rewrites the TEXT of a record; it never rewrites
  *   those facts, and a request that tries to is refused by name.
+ * - The questions live on the CARD, not on the record: a question accumulates
+ *   across the runs of one card and must not die with a record that is deleted
+ *   or cleared. A record only carries the trace of the questions it raised.
  *
  * The module is pure: it rewrites the list of cards it is given and answers
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
-import { normalizeRunResults, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, normalizeOpenQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
 export interface RunResultTextPatch {
-  /** What the run produced. */
+  /** The short outcome of the run: what became true after it. */
+  result?: string
+  /** The full report text of the run. */
   summary?: string
   /** The main steps the run took. */
   steps?: string[]
@@ -41,14 +47,25 @@ export interface RunResultTextPatch {
 export interface RunResultRecordInput {
   /** The id the new record takes; the caller mints it, so it can be reported back. */
   resultId: string
-  /** What the run produced; the one field a record cannot do without. */
-  summary: string
+  /** The short outcome of the run: what became true after it. */
+  result?: string
+  /** The full report text of the run. */
+  summary?: string
   /** The main steps the run took. */
   steps?: string[]
   /** The files the run changed. */
   files?: string[]
   /** The commits the run produced. */
   commits?: string[]
+  /**
+   * The questions this run leaves for a human to decide.
+   *
+   * They are appended to the card's own list of open questions (repeats are
+   * dropped by text), and the record keeps the trace of what it raised.
+   */
+  openQuestions?: string[]
+  /** The ids of the card's open questions this run closes. */
+  resolvedQuestions?: string[]
   /** A snapshot of the prompt the run was given. */
   prompt?: string
   /** The execution this result belongs to. */
@@ -63,6 +80,8 @@ export type ReportResultAction =
   | { kind: 'report-result'; taskId: string; operation: 'update'; resultId: string; patch: RunResultTextPatch }
   | { kind: 'report-result'; taskId: string; operation: 'delete'; resultId: string }
   | { kind: 'report-result'; taskId: string; operation: 'clear' }
+  | { kind: 'report-result'; taskId: string; operation: 'resolve-question'; questionId: string }
+  | { kind: 'report-result'; taskId: string; operation: 'attach-prompt'; resultId: string; prompt: string }
 
 /** The outcome of one report action. */
 export interface ReportResultOutcome {
@@ -74,20 +93,24 @@ export interface ReportResultOutcome {
   error?: string
   /** The record the action produced or addressed. */
   resultId?: string
+  /** The question the action produced or addressed. */
+  questionId?: string
 }
 
 /** Refusal: the card this board does not know. */
 const REFUSED_NO_CARD = 'task not found'
 /** Refusal: an archived card is immutable as a whole. */
 const REFUSED_ARCHIVED = 'archived task is read-only'
-/** Refusal: a record without a summary says nothing. */
-const REFUSED_NO_SUMMARY = 'a run result needs a summary'
+/** Refusal: a record without an outcome and without a summary says nothing. */
+const REFUSED_NO_SUMMARY = 'a run result needs an outcome or a summary'
 /** Refusal: no record with that id on this card. */
 const REFUSED_NO_RESULT = 'this card holds no run result with that id'
 /** Refusal: the id already names a record of this card. */
 const REFUSED_DUPLICATE = 'this card already holds a run result with that id'
 /** Refusal: an edit tried to rewrite a fact of the run. */
 const REFUSED_FACT = 'the facts of a run are never rewritten by hand'
+/** Refusal: the card holds no open question with that id. */
+const REFUSED_NO_QUESTION = 'this card holds no open question with that id'
 
 /**
  * The keys that hold a fact of the run. A record may CARRY the prompt, the
@@ -135,6 +158,65 @@ function withFields(task: TaskRecord, fields: Partial<TaskRecord>): TaskRecord {
 }
 
 /**
+ * The questions of a card, with the given ones appended.
+ *
+ * A question the card already carries (the same text) is not added twice: the
+ * question is one thing that several runs may mention. The appended question
+ * gets a stable id derived from the record that raised it, so the id does not
+ * change between two loads of the same document.
+ * @param existing - the questions the card carries.
+ * @param raised - the texts the run raised.
+ * @param resultId - the id of the record that raised them.
+ * @param now - the clock instant (ms epoch) the questions are stamped with.
+ * @returns the questions of the card after the run.
+ */
+function appendQuestions(
+  existing: readonly CardOpenQuestion[],
+  raised: readonly string[],
+  resultId: string,
+  now: number,
+): CardOpenQuestion[] {
+  const questions = [...existing]
+  const seen = new Set(existing.map(question => question.text))
+  for (const raw of raised) {
+    const body = raw.trim()
+    if (body === '' || seen.has(body)) continue
+    seen.add(body)
+    questions.push({
+      id: `open-question-${resultId}-${String(questions.length + 1)}`,
+      text: body,
+      raisedAt: now,
+      raisedByResultId: resultId,
+      status: 'open',
+    })
+  }
+  return questions
+}
+
+/**
+ * The questions of a card, with the given ones closed.
+ *
+ * A question that is not on the card is left alone: closing is by id, and an
+ * unknown id costs nothing. A closed question keeps its text and remembers
+ * when it was closed.
+ * @param existing - the questions the card carries.
+ * @param resolved - the ids to close.
+ * @param now - the clock instant (ms epoch) the closure is stamped with.
+ * @returns the questions of the card after the closure.
+ */
+function closeQuestions(
+  existing: readonly CardOpenQuestion[],
+  resolved: readonly string[],
+  now: number,
+): CardOpenQuestion[] {
+  if (resolved.length === 0) return [...existing]
+  const ids = new Set(resolved.map(id => id.trim()).filter(id => id !== ''))
+  return existing.map(question => (ids.has(question.id) && question.status !== 'resolved'
+    ? { ...question, status: 'resolved' as const, resolvedAt: now }
+    : question))
+}
+
+/**
  * Apply one report action to the ledger.
  *
  * The card must exist and must not be archived; every other rule belongs to
@@ -142,6 +224,10 @@ function withFields(task: TaskRecord, fields: Partial<TaskRecord>): TaskRecord {
  * appended at the END (the order is the order the runs happened in), an edit
  * replaces one entry in place, a delete removes one entry, and a clear leaves
  * the card without the field at all - exactly like a card that never had one.
+ *
+ * The questions are a list of their own: a record raises them, and closing one
+ * is an operation of its own. Neither the delete nor the clear touches them:
+ * they are different entities.
  *
  * @param tasks - the current cards.
  * @param action - the report action to apply.
@@ -157,7 +243,8 @@ export function applyReportResult(
 ): ReportResultOutcome {
   const task = tasks.find(item => item.id === action.taskId)
   if (task === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
-  // An archived card is immutable as a whole: the history is part of it.
+  // An archived card is immutable as a whole: the history and the questions
+  // are part of it.
   if (task.archivedAt !== undefined) return { tasks, applied: false, error: REFUSED_ARCHIVED }
   switch (action.operation) {
     case 'record':
@@ -168,6 +255,10 @@ export function applyReportResult(
       return deleteResult(tasks, task, action.resultId, now)
     case 'clear':
       return clearResults(tasks, task, now)
+    case 'resolve-question':
+      return resolveQuestion(tasks, task, action.questionId, now)
+    case 'attach-prompt':
+      return attachPrompt(tasks, task, action.resultId, action.prompt, now, limits)
     default:
       return { tasks, applied: false, error: 'unknown run result operation' }
   }
@@ -178,8 +269,12 @@ export function applyReportResult(
  *
  * The record goes through the same repair pass every stored record goes
  * through (`normalizeRunResults`), so the bounds of one record are decided in
- * one place: the summary is trimmed and bounded, the lists lose blanks and
- * repeats, and the prompt snapshot is cut at a line boundary.
+ * one place: the outcome and the summary are trimmed and bounded, the lists
+ * lose blanks and repeats, and the prompt snapshot is cut at a line boundary.
+ *
+ * The questions the run raises go to the card's own list, and the questions it
+ * closes are closed there too: the record itself only keeps the trace of what
+ * it raised.
  */
 function recordResult(
   tasks: readonly TaskRecord[],
@@ -192,28 +287,44 @@ function recordResult(
   if (fact !== undefined) return { tasks, applied: false, error: REFUSED_FACT }
   const id = text(input.resultId)
   if (id === '') return { tasks, applied: false, error: 'a run result needs an id' }
+  const result = text(input.result)
   const summary = text(input.summary)
-  if (summary === '') return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
+  if (result === '' && summary === '') return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
   const history = task.runResults ?? []
   if (history.some(entry => entry.id === id)) {
     return { tasks, applied: false, error: REFUSED_DUPLICATE }
   }
+  const raised = textList(input.openQuestions).map(entry => entry.trim()).filter(entry => entry !== '')
+    .slice(0, RUN_RESULT_RAISED_QUESTIONS_LIMIT)
   const candidate: RunResultRecord = {
     id,
     createdAt: now,
-    summary,
+    ...(result === '' ? {} : { result }),
+    ...(summary === '' ? {} : { summary }),
     steps: textList(input.steps),
     files: textList(input.files),
     commits: textList(input.commits),
+    ...(raised.length === 0 ? {} : { raisedQuestions: raised }),
     ...(text(input.prompt) === '' ? {} : { prompt: text(input.prompt) }),
     ...(text(input.executionId) === '' ? {} : { executionId: text(input.executionId) }),
     ...(text(input.sessionId) === '' ? {} : { sessionId: text(input.sessionId) }),
   }
   const [record] = normalizeRunResults([candidate], limits) ?? []
   if (record === undefined) return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
+  // The questions of the card are repaired the way every stored list of the
+  // board is repaired: a question without a usable text loses itself.
+  const questions = normalizeOpenQuestions(closeQuestions(
+    appendQuestions(task.openQuestions ?? [], raised, record.id, now),
+    textList(input.resolvedQuestions),
+    now,
+  ), limits.runResultQuestionMaxLength) ?? []
   return {
     tasks: tasks.map(item => (item.id === task.id
-      ? withFields(item, { runResults: [...history, record], updatedAt: now })
+      ? withFields(item, {
+        runResults: [...history, record],
+        ...(questions.length === 0 ? {} : { openQuestions: questions }),
+        updatedAt: now,
+      })
       : item)),
     applied: true,
     resultId: record.id,
@@ -223,9 +334,10 @@ function recordResult(
 /**
  * Rewrite the text of one record.
  *
- * Only the summary and the three lists change. The writing time, the prompt
- * snapshot, the execution and the session are facts of the run: they stay
- * exactly as they were, and an edit that names one of them is refused.
+ * Only the outcome, the summary and the three lists change. The writing time,
+ * the prompt snapshot, the execution and the session are facts of the run:
+ * they stay exactly as they were, and an edit that names one of them is
+ * refused.
  */
 function updateResult(
   tasks: readonly TaskRecord[],
@@ -241,11 +353,17 @@ function updateResult(
   const index = history.findIndex(entry => entry.id === text(resultId))
   if (index < 0) return { tasks, applied: false, error: REFUSED_NO_RESULT }
   const current = history[index] as RunResultRecord
+  const result = patch.result === undefined ? current.result : text(patch.result)
   const summary = patch.summary === undefined ? current.summary : text(patch.summary)
-  if (summary === '') return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
+  // A record lives on its outcome or on its report: an edit that leaves it
+  // with neither costs the record its life, so it is refused.
+  if ((result ?? '') === '' && (summary ?? '') === '') {
+    return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
+  }
   const candidate: RunResultRecord = {
     ...current,
-    summary,
+    ...(patch.result === undefined ? {} : { result }),
+    ...(patch.summary === undefined ? {} : { summary }),
     steps: patch.steps === undefined ? current.steps : textList(patch.steps),
     files: patch.files === undefined ? current.files : textList(patch.files),
     commits: patch.commits === undefined ? current.commits : textList(patch.commits),
@@ -267,7 +385,8 @@ function updateResult(
  * Remove one record from the card's history.
  *
  * The last record leaves the card without the field at all, exactly like a
- * card that never recorded anything.
+ * card that never recorded anything. The card's questions stay where they are:
+ * a question outlives the record that raised it.
  */
 function deleteResult(
   tasks: readonly TaskRecord[],
@@ -294,7 +413,8 @@ function deleteResult(
  * Empty the card's history.
  *
  * Clearing is idempotent: a card that holds nothing is already in the state
- * the clear asks for, so it is accepted and left alone.
+ * the clear asks for, so it is accepted and left alone. The card's questions
+ * are not part of the history and stay where they are.
  */
 function clearResults(
   tasks: readonly TaskRecord[],
@@ -309,5 +429,91 @@ function clearResults(
       return withFields(rest, { updatedAt: now })
     }),
     applied: true,
+  }
+}
+
+/**
+ * Attach the Host's own snapshot of the run's prompt to one record.
+ *
+ * The Host composes the prompt of every run, so the snapshot of what the run
+ * was asked to do is the Host's to write — the model spends no tokens on an
+ * echo of it. A record that already carries a prompt keeps it: a snapshot the
+ * model brought is never overwritten.
+ *
+ * This is the Host's operation alone: the wire gate and the agent tool do not
+ * expose it, so a model cannot rewrite the facts of a run.
+ *
+ * @param tasks - the current cards.
+ * @param task - the card that carries the record.
+ * @param resultId - the id of the record the snapshot belongs to.
+ * @param prompt - the assembled prompt of the run.
+ * @param now - the clock instant (ms epoch).
+ * @param limits - the board's configured text-length limits.
+ * @returns the rewritten cards, or the refusal.
+ */
+function attachPrompt(
+  tasks: readonly TaskRecord[],
+  task: TaskRecord,
+  resultId: string,
+  prompt: string,
+  now: number,
+  limits: TasksFlowTextLimits,
+): ReportResultOutcome {
+  const history = task.runResults ?? []
+  const index = history.findIndex(entry => entry.id === text(resultId))
+  if (index < 0) return { tasks, applied: false, error: REFUSED_NO_RESULT }
+  const current = history[index] as RunResultRecord
+  // A snapshot the model brought is never overwritten.
+  if (current.prompt !== undefined && current.prompt !== '') {
+    return { tasks, applied: true, resultId: current.id }
+  }
+  const snapshot = truncateRunResultPrompt(prompt, limits.runResultPromptSnapshotMaxLength)
+  // A limit of zero says the snapshot is not stored at all: the record keeps
+  // the facts it has, and the prompt stays on the execution itself.
+  if (snapshot === undefined) {
+    return {
+      tasks: tasks.map(item => (item.id === task.id ? withFields(item, { updatedAt: now }) : item)),
+      applied: true,
+      resultId: current.id,
+    }
+  }
+  if (snapshot === '') {
+    return { tasks, applied: false, error: 'the run prompt snapshot is not stored' }
+  }
+  const candidate: RunResultRecord = { ...current, prompt: snapshot }
+  const [record] = normalizeRunResults([candidate], limits) ?? []
+  if (record === undefined) return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
+  const next = [...history]
+  next[index] = record
+  return {
+    tasks: tasks.map(item => (item.id === task.id ? withFields(item, { runResults: next, updatedAt: now }) : item)),
+    applied: true,
+    resultId: record.id,
+  }
+}
+
+/**
+ * Close one open question of the card.
+ *
+ * The question keeps its text and remembers when it was closed; a question
+ * that is not on the card is refused by name, so a caller knows its id names
+ * nothing.
+ */
+function resolveQuestion(
+  tasks: readonly TaskRecord[],
+  task: TaskRecord,
+  questionId: string,
+  now: number,
+): ReportResultOutcome {
+  const id = text(questionId)
+  if (id === '') return { tasks, applied: false, error: REFUSED_NO_QUESTION }
+  const questions = task.openQuestions ?? []
+  const found = questions.find(question => question.id === id)
+  if (found === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
+  const next = closeQuestions(questions, [id], now)
+  return {
+    tasks: tasks.map(item => (item.id === task.id ? withFields(item, { openQuestions: next, updatedAt: now }) : item)),
+    applied: true,
+    questionId: id,
   }
 }

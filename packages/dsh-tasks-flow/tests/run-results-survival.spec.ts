@@ -52,7 +52,7 @@ function cardOnDisk(live: WorkflowScenario): TaskRecord {
  * @returns the summary of every result, in the order the card holds them.
  */
 function summariesOf(record: TaskRecord): string[] {
-  return (record.runResults ?? []).map(result => result.summary)
+  return (record.runResults ?? []).map(result => result.summary ?? '')
 }
 
 describe('the run results of a card', () => {

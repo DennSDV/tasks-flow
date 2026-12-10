@@ -46,8 +46,22 @@ export const DEFAULT_RUN_RESULT_STEP_MAX_LENGTH = 1000
 export const DEFAULT_RUN_RESULT_FILE_MAX_LENGTH = 500
 /** Default longest commit reference of one run result (characters). */
 export const DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH = 200
+/** Default longest short outcome of one run result (characters). */
+export const DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH = 400
+/** Default longest question one run result raised (characters). */
+export const DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH = 500
 /** Default longest prompt snapshot of one run result (characters; 64 KiB). */
 export const DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH = 64 * 1024
+/**
+ * Default longest prompt snapshot the Host writes into a run result
+ * (characters; 8 KiB).
+ *
+ * The snapshot in the record answers "what was this run asked to do", so it
+ * needs the head of the assembled prompt, not all of it: the run's own
+ * `promptSnapshot` keeps the full text. The limit is separate from the
+ * record's prompt limit so an operator can widen either side on its own.
+ */
+export const DEFAULT_RUN_RESULT_PROMPT_SNAPSHOT_MAX_LENGTH = 8 * 1024
 /** Default longest closing summary of one execution (characters). */
 export const DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH = 4000
 
@@ -66,8 +80,14 @@ export interface TasksFlowTextLimits {
   runResultFileMaxLength: number
   /** Longest commit reference of one run result. */
   runResultCommitMaxLength: number
+  /** Longest short outcome of one run result. */
+  runResultResultMaxLength: number
+  /** Longest question one run result raised. */
+  runResultQuestionMaxLength: number
   /** Longest prompt snapshot of one run result. */
   runResultPromptMaxLength: number
+  /** Longest prompt snapshot the Host writes into a run result. */
+  runResultPromptSnapshotMaxLength: number
   /** Longest closing summary of one execution. */
   executionSummaryMaxLength: number
 }
@@ -78,7 +98,10 @@ export const DEFAULT_TEXT_LIMITS: TasksFlowTextLimits = {
   runResultStepMaxLength: DEFAULT_RUN_RESULT_STEP_MAX_LENGTH,
   runResultFileMaxLength: DEFAULT_RUN_RESULT_FILE_MAX_LENGTH,
   runResultCommitMaxLength: DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
+  runResultResultMaxLength: DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH,
+  runResultQuestionMaxLength: DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH,
   runResultPromptMaxLength: DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH,
+  runResultPromptSnapshotMaxLength: DEFAULT_RUN_RESULT_PROMPT_SNAPSHOT_MAX_LENGTH,
   executionSummaryMaxLength: DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH,
 }
 
@@ -131,7 +154,10 @@ export function resolveTextLimits(raw: Partial<TasksFlowTextLimits> | undefined)
     runResultStepMaxLength: normalizeTextLength(raw?.runResultStepMaxLength, DEFAULT_RUN_RESULT_STEP_MAX_LENGTH),
     runResultFileMaxLength: normalizeTextLength(raw?.runResultFileMaxLength, DEFAULT_RUN_RESULT_FILE_MAX_LENGTH),
     runResultCommitMaxLength: normalizeTextLength(raw?.runResultCommitMaxLength, DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH),
+    runResultResultMaxLength: normalizeTextLength(raw?.runResultResultMaxLength, DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH),
+    runResultQuestionMaxLength: normalizeTextLength(raw?.runResultQuestionMaxLength, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH),
     runResultPromptMaxLength: normalizeTextLength(raw?.runResultPromptMaxLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH),
+    runResultPromptSnapshotMaxLength: normalizeTextLength(raw?.runResultPromptSnapshotMaxLength, DEFAULT_RUN_RESULT_PROMPT_SNAPSHOT_MAX_LENGTH),
     executionSummaryMaxLength: normalizeTextLength(raw?.executionSummaryMaxLength, DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH),
   }
 }

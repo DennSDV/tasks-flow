@@ -23,9 +23,11 @@
  * - the run results are merged BY ID: a record is kept when either side has
  *   it, and the incoming side's text wins for a record both sides carry (the
  *   newer snapshot knows the newer wording);
- * - the executions are merged by id as well, so a snapshot that was taken
- *   before a run settled cannot drop that run;
- * - the isolation record is the incoming one, and the one the board holds when
+* - the executions are merged by id as well, so a snapshot that was taken
+*   before a run settled cannot drop that run;
+ * - the open questions are merged by id as well, so a snapshot that was taken
+ *   before a question was raised cannot drop it;
+* - the isolation record is the incoming one, and the one the board holds when
  *   the incoming snapshot carries none: the board never forgets where a card's
  *   work happened;
  * - the number of a card is immutable: the board's own number wins.
@@ -33,7 +35,7 @@
 import type { CardIsolation } from './branch-isolation.ts'
 import type { ReviewVerdict } from './review-verdict.ts'
 import type { VerificationVerdict } from './verification-verdict.ts'
-import type { ExecutionRecord, RunResultRecord, TaskRecord } from './tasks.ts'
+import type { CardOpenQuestion, ExecutionRecord, RunResultRecord, TaskRecord } from './tasks.ts'
 
 /**
  * The record of one run that went further than the other.
@@ -94,6 +96,30 @@ export function mergeRunResults(
 }
 
 /**
+ * The open questions of one card, merged by question id.
+ *
+ * A question is kept when either side holds it, and the incoming side wins
+ * for a question both sides carry: the newer snapshot knows whether the
+ * question was closed in the meantime. The order is the order the questions
+ * were raised in.
+ *
+ * @param existing - the questions the board holds.
+ * @param incoming - the questions of the incoming snapshot.
+ * @returns the merged questions, or undefined when neither side holds one.
+ */
+export function mergeOpenQuestions(
+  existing: readonly CardOpenQuestion[] | undefined,
+  incoming: readonly CardOpenQuestion[] | undefined,
+): CardOpenQuestion[] | undefined {
+  if (existing === undefined && incoming === undefined) return undefined
+  const byId = new Map<string, CardOpenQuestion>()
+  for (const entry of [...(existing ?? []), ...(incoming ?? [])]) {
+    byId.set(entry.id, entry)
+  }
+  return [...byId.values()].sort((x, y) => x.raisedAt - y.raisedAt)
+}
+
+/**
  * The isolation record of one card.
  *
  * The incoming record wins when it carries one; otherwise the record the board
@@ -147,6 +173,7 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   // The number is minted once and never changes: the board's own number wins.
   const number = existing.number ?? incoming.number
   const runResults = mergeRunResults(existing.runResults, incoming.runResults)
+  const openQuestions = mergeOpenQuestions(existing.openQuestions, incoming.openQuestions)
   const isolation = mergeIsolation(existing.isolation, incoming.isolation)
   const phaseReview = mergePhaseVerdict<ReviewVerdict>(existing.phaseReview, incoming.phaseReview)
   const phaseVerification = mergePhaseVerdict<VerificationVerdict>(existing.phaseVerification, incoming.phaseVerification)
@@ -160,6 +187,8 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   // without results must not carry an empty one.
   if (runResults === undefined) delete merged.runResults
   else merged.runResults = runResults
+  if (openQuestions === undefined) delete merged.openQuestions
+  else merged.openQuestions = openQuestions
   if (isolation === undefined) delete merged.isolation
   else merged.isolation = isolation
   if (phaseReview === undefined) delete merged.phaseReview

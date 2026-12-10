@@ -24,20 +24,6 @@
 import { escapeProvenanceDelimiter } from './provenance.ts'
 
 /**
- * The parts every work report states, in this order.
- *
- * They are the four things a reader of the card needs to know what came out of
- * the run: what was done, what was changed, what came of it, and what did not
- * go as planned.
- */
-export const WORK_REPORT_PARTS: readonly string[] = [
-  'the tasks you performed',
-  'the changes you made',
-  'the results you obtained',
-  'the important deviations or problems you hit',
-]
-
-/**
  * The token the work-report template carries where the card's own id belongs.
  *
  * The operator edits the template in the board's configuration window, and the
@@ -64,25 +50,25 @@ export interface WorkReportTarget {
  * Render the built-in work-report instruction: the template a board nobody
  * configured runs with.
  *
- * The section states what the report must contain, names the tool that writes
- * it and the card it lands on, and asks the run to name that place in its final
- * answer. The report is asked for even when the work could not be finished:
- * the deviations part is where that is said, and a report that says nothing
- * happened is still the truth the next reader needs.
+ * The section names the tool that writes the report, the card it lands on and
+ * the three things the report carries: the short outcome of the run, the
+ * questions a human still has to decide, and the trail of the work for the
+ * next run.
+ *
+ * The wording is deliberately short: it lands in the context of every run of
+ * every card that asks for a report, and the detail it used to carry — the
+ * four parts of a report, where the report lives, that it is written once —
+ * belongs to the report tool's own description, which the model reads anyway.
  * @returns the template text.
  */
 export function defaultWorkReportInstruction(): string {
-  const parts = WORK_REPORT_PARTS.map((part, index) => `${index + 1}. ${part}`)
   return [
-    'Work report (required before you finish this run):',
-    `When the work is done, write ONE report of the work on task card ${WORK_REPORT_CARD_ID_TOKEN} with the tool tasks_flow_report:`,
-    `tasks_flow_report({ action: 'record', taskId: '${WORK_REPORT_CARD_ID_TOKEN}', summary: '<the report>', steps: ['<the main steps, in order>'], files: ['<the files you changed>'], commits: ['<the commits you made>'] })`,
-    'The report must state, in this order:',
-    ...parts,
-    `Report what happened, not what was planned: a part with nothing to report says so plainly ("none"). If the work could not be finished, the last part says what stopped it — the report is written either way.`,
-    `The report is stored on the card itself: it lands in the run results of card ${WORK_REPORT_CARD_ID_TOKEN}, where every later reader of that card finds it. The tool reports the id of the result it wrote, so in your final answer name where the report is: the card id and that result id.`,
-    `Write the report once. If it has to be corrected afterwards, rewrite that same result with tasks_flow_report({ action: 'update', resultId, summary, steps, files, commits }) instead of adding a second one.`,
-  ].join('\n')
+    'Report this run on card ' + WORK_REPORT_CARD_ID_TOKEN + " with tasks_flow_report({ action:'record', taskId:'" + WORK_REPORT_CARD_ID_TOKEN + "',",
+    "result:'<one or two sentences: what is now true>', openQuestions:['<still open, needs a human decision>'],",
+    'steps:[], files:[], commits:[] }).',
+    'result is written for a person who did not see the work. openQuestions: only what a human must decide;',
+    'empty if none. steps/files/commits are the trail for the next run.',
+ ].join('\n')
 }
 
 /**

@@ -170,8 +170,10 @@ export function normalizeReviewVerdict(value: unknown): ReviewVerdict | undefine
 
 /** One recorded run result, as a reviewer reads it. */
 export interface ReviewRunResult {
-  /** What the run reported it produced. */
-  summary: string
+  /** The short outcome of the run. */
+  result?: string
+  /** The full report text of the run. */
+  summary?: string
   /** The main steps the run took. */
   steps?: readonly string[]
   /** The files the run changed. */
@@ -258,7 +260,10 @@ export function reviewPromptSection(brief: ReviewBrief): string {
   if (brief.runResults !== undefined && brief.runResults.length > 0) {
     lines.push('What the run reported it produced:')
     for (const result of brief.runResults) {
-      lines.push(`- ${result.summary}`)
+      const outcome = result.result?.trim() !== undefined && result.result.trim() !== ''
+        ? result.result.trim()
+        : result.summary?.split('\n').find(line => line.trim() !== '')?.trim() ?? ''
+      if (outcome !== '') lines.push(`- ${outcome}`)
       for (const step of result.steps ?? []) lines.push(`  - step: ${step}`)
       for (const file of result.files ?? []) lines.push(`  - file: ${file}`)
       for (const commit of result.commits ?? []) lines.push(`  - commit: ${commit}`)

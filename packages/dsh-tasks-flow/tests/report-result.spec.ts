@@ -133,7 +133,7 @@ describe('the run-result rules of a card', () => {
 
     // Then the summary is bounded and every list holds one copy of each entry
     const record = outcome.tasks[0]?.runResults?.[0]
-    expect(record?.summary.length).toBe(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH)
+    expect(record?.summary?.length).toBe(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH)
     expect(record?.steps).toEqual(['first', 'second'])
     expect(record?.files).toEqual(['a.ts'])
     expect(record?.commits).toEqual(['c1'])

@@ -1432,6 +1432,12 @@ export class TasksFlowHostService {
           this.onBoardSession?.(id)
           this.ledger.attachSession(opened.task.id, opened.execution.id, id)
         },
+        // The Host owns the snapshot of what this run was asked to do: the
+        // assembled prompt is kept on the execution, and the run result the
+        // model writes carries a bounded copy of it.
+        onPrompt: (prompt) => {
+          this.ledger.attachPrompt(opened.task.id, opened.execution.id, prompt)
+        },
       })
       if (attached === undefined) this.ledger.attachSession(opened.task.id, opened.execution.id, sessionId)
     } catch (error) {
@@ -1907,7 +1913,8 @@ export class TasksFlowHostService {
     const results = task.runResults ?? []
     if (results.length > 0) {
       brief.runResults = results.map(result => ({
-        summary: result.summary,
+        ...(result.result === undefined ? {} : { result: result.result }),
+        ...(result.summary === undefined ? {} : { summary: result.summary }),
         ...(result.steps === undefined ? {} : { steps: result.steps }),
         ...(result.files === undefined ? {} : { files: result.files }),
         ...(result.commits === undefined ? {} : { commits: result.commits }),

@@ -7,7 +7,7 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { isTaskRecord, parseLedger } from './core/store.ts'
 import { continuationSince, effectiveOutcome } from './core/card-phase.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { canMoveManually, hasOpenExecution, lastRunFailed, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
+import { canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
   ancestorChain,
@@ -1193,6 +1193,9 @@ export class HostTaskLedger {
     const task = this.document.tasks.find(item => item.id === taskId)
     const execution = task?.executions.find(entry => entry.id === executionId)
     if (task === undefined || execution === undefined || execution.endedAt !== undefined) return
+    // The Host writes the snapshot of the run's prompt into the record the
+    // model wrote, so the card shows what this run was asked to do.
+    if (this.attachRunSnapshot(taskId, executionId, now)) this.commit()
     const groupId = execution.runGroupId
     if (groupId === undefined) {
       this.document.tasks = this.document.tasks.map(item => item.id === taskId
@@ -1297,6 +1300,49 @@ export class HostTaskLedger {
     return changed
   }
 
+  /**
+   * Write the Host's snapshot of the run's prompt into the record of that run.
+   *
+   * The Host composes the prompt of every run and keeps it on the execution;
+   * the run result the model wrote carries a bounded copy of it, so a reader
+   * of the card sees what the run was asked to do without the model having
+   * spent a token on an echo.
+   *
+   * The record of the run is the one that names the execution, or — the usual
+   * case, because the model does not always know the execution id — the
+   * newest one written no earlier than the run started. A record that already
+   * carries a prompt keeps it.
+   *
+   * @param taskId - the card the run belongs to.
+   * @param executionId - the run the snapshot belongs to.
+   * @param now - the clock instant (ms epoch).
+   * @returns whether the document changed.
+   */
+  private attachRunSnapshot(taskId: string, executionId: string, now: number): boolean {
+    const task = this.document.tasks.find(item => item.id === taskId)
+    const execution = task?.executions.find(entry => entry.id === executionId)
+    if (task === undefined || execution === undefined) return false
+    const prompt = execution.assembledPrompt
+    if (prompt === undefined || prompt === '') return false
+    const history = task.runResults ?? []
+    const named = history.filter(entry => entry.executionId === executionId)
+    const candidates = named.length > 0
+      ? named
+      : history.filter(entry => entry.executionId === undefined && entry.createdAt >= execution.startedAt)
+    const record = candidates[candidates.length - 1]
+    if (record === undefined) return false
+    const outcome = applyReportResult(this.document.tasks, {
+      kind: 'report-result',
+      taskId,
+      operation: 'attach-prompt',
+      resultId: record.id,
+      prompt,
+    }, now, this.textLimits())
+    if (!outcome.applied) return false
+    this.document.tasks = [...outcome.tasks]
+    return true
+  }
+
   attachSession(taskId: string, executionId: string, sessionId: string): void {
     const now = this.now()
     const task = this.document.tasks.find(item => item.id === taskId)
@@ -1308,6 +1354,30 @@ export class HostTaskLedger {
       ...item,
       updatedAt: now,
       executions: item.executions.map(entry => entry.id === executionId ? { ...entry, sessionId } : entry),
+    })
+    this.commit()
+  }
+
+  /**
+   * Keep the assembled prompt of a run on its execution record.
+   *
+   * The Host composes the prompt of every run, and the model spends no tokens
+   * on an echo of it: the snapshot of what the run was asked to do is the
+   * Host's own. This is where that snapshot is kept, so the run result the
+   * model writes can carry a bounded copy of it when the run closes.
+   *
+   * @param taskId - the card the run belongs to.
+   * @param executionId - the run the prompt belongs to.
+   * @param prompt - the assembled prompt of that run.
+   */
+  attachPrompt(taskId: string, executionId: string, prompt: string): void {
+    const now = this.now()
+    const task = this.document.tasks.find(item => item.id === taskId)
+    if (task?.executions.find(entry => entry.id === executionId) === undefined) return
+    this.document.tasks = this.document.tasks.map(item => item.id !== taskId ? item : {
+      ...item,
+      updatedAt: now,
+      executions: item.executions.map(entry => entry.id === executionId ? { ...entry, assembledPrompt: prompt } : entry),
     })
     this.commit()
   }
@@ -1527,6 +1597,14 @@ export class HostTaskLedger {
         const result = applyReportResult(this.document.tasks, action, now, this.textLimits())
         if (!result.applied) throw new Error(result.error ?? 'run result refused')
         this.document.tasks = [...result.tasks]
+        // A report that arrives while the run is still open gets the Host's
+        // snapshot of that run's prompt right away; a report that arrives after
+        // the run closed is settled by the settlement path.
+        if (action.operation === 'record') {
+          const task = this.document.tasks.find(item => item.id === action.taskId)
+          const execution = task?.executions.find(entry => entry.endedAt === undefined)
+          if (execution !== undefined && this.attachRunSnapshot(action.taskId, execution.id, now)) this.commit()
+        }
         // A report that arrived after the run was closed cures the failure it
         // caused: the run that was recorded as failed for want of its report
         // earned the success, and the card follows the rules of a successful
@@ -2275,10 +2353,15 @@ export class HostTaskLedger {
         // The run results are repaired on their own, like the executions: a
         // hand-edited entry loses itself and the card that carries it survives.
         const runResults = normalizeRunResults(task.runResults, this.textLimits())
+        // The open questions of the card are repaired the same way: a question
+        // without a usable text loses itself, and the card that carries it
+        // survives.
+        const openQuestions = normalizeOpenQuestions(task.openQuestions, this.textLimits().runResultQuestionMaxLength)
         return {
           ...task,
           executions: retainRecentExecutions(task.executions),
           ...(runResults === undefined ? {} : { runResults }),
+          ...(openQuestions === undefined ? {} : { openQuestions }),
         }
       })),
       this.now(),

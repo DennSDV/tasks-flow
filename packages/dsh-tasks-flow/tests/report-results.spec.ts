@@ -138,12 +138,13 @@ describe('the report request in the execution prompt', () => {
     const composed = promptText(card({ reportResults: true }), { workReport: { cardId: 'task-expected' } })
 
     // When the run prompt is composed
-    // Then the prompt names the report tool, the card it lands on and the four
+    // Then the prompt names the report tool, the card it lands on and the
     // things the report carries
-    expect(composed).toContain('Work report')
+    expect(composed).toContain('Report this run on card')
     expect(composed).toContain('tasks_flow_report')
-    expect(composed).toContain("taskId: 'task-expected'")
-    expect(composed).toContain('summary')
+    expect(composed).toContain("taskId:'task-expected'")
+    expect(composed).toContain('result')
+    expect(composed).toContain('openQuestions')
     expect(composed).toContain('steps')
     expect(composed).toContain('files')
     expect(composed).toContain('commits')
@@ -155,7 +156,7 @@ describe('the report request in the execution prompt', () => {
 
     // When the run prompt is composed
     // Then the prompt carries exactly one report instruction, the board's own
-    expect(countOf(composed, "tasks_flow_report({ action: 'record', taskId: 'task-expected'")).toBe(1)
+    expect(countOf(composed, "tasks_flow_report({ action:'record', taskId:'task-expected'")).toBe(1)
     expect(composed).not.toContain('Result report (this card asks for one)')
   })
 
@@ -175,7 +176,7 @@ describe('the report request in the execution prompt', () => {
 
     // When the run prompt is composed
     // Then the prompt carries the board's one report instruction
-    expect(countOf(composed, "tasks_flow_report({ action: 'record', taskId: 'task-expected'")).toBe(1)
+    expect(countOf(composed, "tasks_flow_report({ action:'record', taskId:'task-expected'")).toBe(1)
   })
 
   it('operator running a card without the request gets the prompt it always had', () => {
@@ -210,7 +211,7 @@ describe('the report request in the execution prompt', () => {
     const body = composed.indexOf('Fix the login button styles')
     const expectation = composed.indexOf('Expected result')
     const launch = composed.indexOf('This run was started from a task card')
-    const report = composed.indexOf('Work report')
+    const report = composed.indexOf('Report this run on card')
     expect(body).toBeLessThan(expectation)
     expect(expectation).toBeLessThan(launch)
     expect(launch).toBeLessThan(report)

@@ -109,7 +109,7 @@ describe('the run results a card keeps', () => {
     const [repaired] = normalizeRunResults([overlong]) ?? []
 
     // Then the summary and every list are bounded in length and in count
-    expect(repaired?.summary.length).toBe(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH)
+    expect(repaired?.summary?.length).toBe(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH)
     expect(repaired?.steps).toHaveLength(RUN_RESULT_STEPS_LIMIT)
     expect(repaired?.steps[0].length).toBe(DEFAULT_RUN_RESULT_STEP_MAX_LENGTH)
     expect(repaired?.files).toHaveLength(RUN_RESULT_FILES_LIMIT)

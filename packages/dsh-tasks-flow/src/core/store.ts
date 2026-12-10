@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -113,6 +113,7 @@ function isTaskRecordShape(value: unknown): value is Omit<TaskRecord, 'status'> 
     if (entry.frozenAt !== undefined && typeof entry.frozenAt !== 'number') return false
     if (entry.promptSnapshot !== undefined && typeof entry.promptSnapshot !== 'string') return false
     if (entry.titleSnapshot !== undefined && typeof entry.titleSnapshot !== 'string') return false
+    if (entry.assembledPrompt !== undefined && typeof entry.assembledPrompt !== 'string') return false
     // An external-outcome marker is optional in BOTH directions: a ledger
     // written before the field existed carries none, and a non-boolean value
     // is dropped by the repair below rather than trusted as provenance.
@@ -399,6 +400,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // broken entry loses itself, and a list that repairs to nothing clears the
     // field instead of dropping the task row.
     task.runResults = normalizeRunResults(row.runResults, limits)
+    // The open questions of the card are repaired the same way: a broken
+    // question loses itself, and a list that repairs to nothing clears the
+    // field instead of dropping the task row.
+    task.openQuestions = normalizeOpenQuestions(row.openQuestions, limits.runResultQuestionMaxLength)
     // The comments of the operator are repaired entry by entry, like the run
     // results: a broken entry loses itself, and a list that repairs to nothing
     // clears the field instead of dropping the task row.

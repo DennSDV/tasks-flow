@@ -91,7 +91,7 @@ function cardOnDisk(live: WorkflowScenario): TaskRecord {
  * @returns сводка каждого результата в порядке, в котором карточка их держит.
  */
 function summariesOf(record: TaskRecord): string[] {
-  return (record.runResults ?? []).map(result => result.summary)
+  return (record.runResults ?? []).map(result => result.summary ?? '')
 }
 
 /**

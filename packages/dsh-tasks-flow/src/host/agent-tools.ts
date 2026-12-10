@@ -29,6 +29,7 @@ import {
 import {
   TAG_INHERITANCE_MODES,
   TASK_PERMISSIONS,
+  type CardOpenQuestion,
   type ExecutionRecord,
   type NewTaskInput,
   type RunResultRecord,
@@ -336,6 +337,9 @@ function taskDetail(
     executions: task.executions.slice(-10).map(executionView),
     // What the card's runs produced: the history the report tool writes.
     ...(task.runResults === undefined ? {} : { runResults: task.runResults.map(runResultView) }),
+    // The questions the card's runs left for a human: the model closes them by
+    // their id, so it has to see them.
+    ...(task.openQuestions === undefined ? {} : { openQuestions: task.openQuestions.map(openQuestionView) }),
   }
 }
 
@@ -786,7 +790,9 @@ function runResultView(result: RunResultRecord): Record<string, unknown> {
   return {
     id: result.id,
     createdAt: result.createdAt,
-    summary: result.summary,
+    ...(result.result === undefined ? {} : { result: result.result }),
+    ...(result.raisedQuestions === undefined ? {} : { raisedQuestions: result.raisedQuestions }),
+    ...(result.summary === undefined ? {} : { summary: result.summary }),
     steps: result.steps,
     files: result.files,
     commits: result.commits,
@@ -794,6 +800,22 @@ function runResultView(result: RunResultRecord): Record<string, unknown> {
     ...(result.executionId === undefined ? {} : { executionId: result.executionId }),
     ...(result.sessionId === undefined ? {} : { sessionId: result.sessionId }),
     ...(result.editedAt === undefined ? {} : { editedAt: result.editedAt }),
+  }
+}
+
+/**
+ * One open question of a card, as the model reads it back: the question, the
+ * state it is in and the record that raised it.
+ */
+function openQuestionView(question: CardOpenQuestion): Record<string, unknown> {
+  return {
+    id: question.id,
+    text: question.text,
+    raisedAt: question.raisedAt,
+    status: question.status,
+    ...(question.raisedByResultId === undefined ? {} : { raisedByResultId: question.raisedByResultId }),
+    ...(question.escalatedCardId === undefined ? {} : { escalatedCardId: question.escalatedCardId }),
+    ...(question.resolvedAt === undefined ? {} : { resolvedAt: question.resolvedAt }),
   }
 }
 
@@ -823,6 +845,8 @@ function reportRefusal(message: string): Json {
       ? 'task-not-found'
       : message.startsWith('this card holds no run result')
         ? 'result-not-found'
+        : message.startsWith('this card holds no open question')
+          ? 'question-not-found'
         : message.startsWith('this card already holds')
           ? 'duplicate-result'
           : message.startsWith('the facts of a run')
@@ -846,9 +870,10 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
     name: 'tasks_flow_report',
     description: [
       TASKS_FLOW_BOARD_SCOPE,
-      'Record what your work on a board card produced: a summary of what was done, the steps you took, the files you changed and the commits you made. The result is stored on the card itself, so the next reader of that card sees what came out of the run.',
-      'Actions: record appends one result to the card history; update rewrites the TEXT of one result (summary, steps, files and commits only - the prompt snapshot, the writing time and the execution binding are facts of the run and never change); delete removes one result; clear empties the whole history.',
-      'The summary is required; steps, files, commits, prompt, executionId and sessionId are optional. The tool reports the id of every result it records, and that id is what update and delete address.',
+      'Record what your run on a board card produced: what is now true (result), the steps, files and commits of the work, and the questions a human still has to decide (openQuestions). The result is stored on the card itself, so the next reader of that card sees what came out of the run.',
+      'Write what happened, not what was planned: result is read by a person who did not see the work.',
+      'Actions: record appends one result to the card history; update rewrites the TEXT of one result (result, summary, steps, files and commits only - the prompt snapshot, the writing time and the execution binding are facts of the run and never change); delete removes one result; clear empties the whole history; resolve-question closes one open question of the card by its id.',
+      'A record needs a result or a summary; the other fields are optional. The tool reports the id of every result it records, and that id is what update and delete address.',
       'A card id this board does not know is refused by name. Report a foreign card through the board that owns it, never as a copy here.',
       'The result field is NOT frozen: a result may be written while the run is still open, which is exactly when you should write it. An archived card refuses every report action, because a card is immutable once it is archived.',
       'Nothing is recorded automatically: a run that never calls this tool leaves no result on the card.',
@@ -858,7 +883,7 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       action: {
         type: 'string',
         required: true,
-        enum: ['record', 'update', 'delete', 'clear'],
+        enum: ['record', 'update', 'delete', 'clear', 'resolve-question'],
         description: 'What to do with the run results of the card.',
       },
       resultId: {
@@ -867,11 +892,29 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       },
       summary: {
         type: 'string',
-        description: 'What the run produced (required for record; the rewritten text for update).',
+        description: 'The full report text of the run (record; the rewritten text for update).',
+      },
+      result: {
+        type: 'string',
+        description: 'What is now true after the run, in one or two sentences (record; the rewritten text for update).',
       },
       steps: { type: 'array', items: { type: 'string' }, description: 'The main steps of the work.' },
       files: { type: 'array', items: { type: 'string' }, description: 'The files the work changed.' },
       commits: { type: 'array', items: { type: 'string' }, description: 'The commits the work produced.' },
+      openQuestions: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'The questions this run leaves for a human to decide (record); they stay open on the card until somebody closes them.',
+      },
+      resolvedQuestions: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'The ids of the card open questions this run closes (record).',
+      },
+      questionId: {
+        type: 'string',
+        description: 'Which open question of the card to close (required for resolve-question).',
+      },
       prompt: { type: 'string', description: 'A snapshot of the prompt the run was given (record only).' },
       executionId: { type: 'string', description: 'The execution this result belongs to (record only).' },
       sessionId: { type: 'string', description: 'The session this result belongs to (record only).' },
@@ -885,8 +928,11 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       let action: TasksFlowAction
       let resultId: string | undefined
       if (operation === 'record') {
+        const result = typeof args.result === 'string' ? args.result.trim() : ''
         const summary = typeof args.summary === 'string' ? args.summary.trim() : ''
-        if (summary === '') return refused('summary-required', 'record needs a summary saying what the run produced')
+        if (result === '' && summary === '') {
+          return refused('summary-required', 'record needs a result saying what is now true after the run')
+        }
         // The id is minted here, so the tool can hand it back to the model:
         // update and delete address a record by this id.
         resultId = crypto.randomUUID()
@@ -896,10 +942,13 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
           operation: 'record',
           record: {
             resultId,
-            summary,
+            ...(result === '' ? {} : { result }),
+            ...(summary === '' ? {} : { summary }),
             ...(args.steps === undefined ? {} : { steps: args.steps }),
             ...(args.files === undefined ? {} : { files: args.files }),
             ...(args.commits === undefined ? {} : { commits: args.commits }),
+            ...(args.openQuestions === undefined ? {} : { openQuestions: args.openQuestions }),
+            ...(args.resolvedQuestions === undefined ? {} : { resolvedQuestions: args.resolvedQuestions }),
             ...(args.prompt === undefined ? {} : { prompt: args.prompt }),
             ...(args.executionId === undefined ? {} : { executionId: args.executionId }),
             ...(args.sessionId === undefined ? {} : { sessionId: args.sessionId }),
@@ -920,13 +969,14 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
             + fact + ' belongs to the run itself, and only record writes it')
         }
         const patch = {
+          ...(args.result === undefined ? {} : { result: args.result }),
           ...(args.summary === undefined ? {} : { summary: args.summary }),
           ...(args.steps === undefined ? {} : { steps: args.steps }),
           ...(args.files === undefined ? {} : { files: args.files }),
           ...(args.commits === undefined ? {} : { commits: args.commits }),
         }
         if (Object.keys(patch).length === 0) {
-          return refused('nothing-to-change', 'update needs a summary, steps, files or commits to rewrite')
+          return refused('nothing-to-change', 'update needs a result, summary, steps, files or commits to rewrite')
         }
         resultId = id
         action = { kind: 'report-result', taskId: args.taskId, operation: 'update', resultId: id, patch }
@@ -935,6 +985,10 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
         if (id === '') return refused('result-required', 'delete needs the resultId of the result it removes')
         resultId = id
         action = { kind: 'report-result', taskId: args.taskId, operation: 'delete', resultId: id }
+      } else if (operation === 'resolve-question') {
+        const questionId = typeof args.questionId === 'string' ? args.questionId.trim() : ''
+        if (questionId === '') return refused('question-required', 'resolve-question needs the questionId of the question it closes')
+        action = { kind: 'report-result', taskId: args.taskId, operation: 'resolve-question', questionId }
       } else {
         action = { kind: 'report-result', taskId: args.taskId, operation: 'clear' }
       }
@@ -948,6 +1002,14 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
           ...(resultId === undefined ? {} : { resultId }),
           // The whole history, so the model reads back what the card holds.
           results: (task.runResults ?? []).map(runResultView),
+          // The open questions of the card, so the model reads back what it
+          // raised and what is still waiting for a human.
+          openQuestions: (task.openQuestions ?? []).map(question => ({
+            id: question.id,
+            text: question.text,
+            status: question.status,
+            raisedAt: question.raisedAt,
+          })),
           task: taskSummary(task, snapshot.tasks, snapshot.sessionDefaultPermission, host),
         })
       } catch (error) {

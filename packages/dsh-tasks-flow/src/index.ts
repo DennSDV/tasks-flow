@@ -48,6 +48,9 @@ import {
   DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
   DEFAULT_RUN_RESULT_FILE_MAX_LENGTH,
   DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_PROMPT_SNAPSHOT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH,
   DEFAULT_RUN_RESULT_STEP_MAX_LENGTH,
   DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH,
   TEXT_LENGTH_MIN,
@@ -241,11 +244,33 @@ export interface Config {
    */
   runResultCommitMaxLength?: Volatile<number>
   /**
+   * Longest short outcome one run result may carry (volatile, default 400).
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  runResultResultMaxLength?: Volatile<number>
+  /**
+   * Longest question one run result may carry (volatile, default 500).
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  runResultQuestionMaxLength?: Volatile<number>
+  /**
    * Longest prompt snapshot one run result may carry (volatile, default 64 KiB).
    *
    * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
    */
   runResultPromptMaxLength?: Volatile<number>
+  /**
+   * Longest prompt snapshot the Host writes into a run result (volatile, default
+   * 8 KiB).
+   *
+   * The Host composes the prompt of a run and writes the snapshot of it into
+   * the run's record; the full text stays on the execution itself.
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  runResultPromptSnapshotMaxLength?: Volatile<number>
   /**
    * Longest closing summary one execution may carry (volatile, default 4000).
    *
@@ -315,8 +340,14 @@ export interface ConfigInput {
   runResultFileMaxLength?: number
   /** Longest commit reference one run result may carry; -1 = no limit, 0 = not stored. */
   runResultCommitMaxLength?: number
+  /** Longest short outcome one run result may carry; -1 = no limit, 0 = not stored. */
+  runResultResultMaxLength?: number
+  /** Longest question one run result may carry; -1 = no limit, 0 = not stored. */
+  runResultQuestionMaxLength?: number
   /** Longest prompt snapshot one run result may carry; -1 = no limit, 0 = not stored. */
   runResultPromptMaxLength?: number
+  /** Longest prompt snapshot the Host writes into a run result; -1 = no limit, 0 = not stored. */
+  runResultPromptSnapshotMaxLength?: number
   /** Longest closing summary one execution may carry; -1 = no limit, 0 = not stored. */
   executionSummaryMaxLength?: number
   /** Branch an isolated card's branch is merged back into; blank = the repository's current branch. */
@@ -345,7 +376,10 @@ export const Config: z<ConfigInput, Config> = z.object({
   runResultStepMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_STEP_MAX_LENGTH).volatile(),
   runResultFileMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_FILE_MAX_LENGTH).volatile(),
   runResultCommitMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH).volatile(),
+  runResultResultMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH).volatile(),
+  runResultQuestionMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH).volatile(),
   runResultPromptMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH).volatile(),
+  runResultPromptSnapshotMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_PROMPT_SNAPSHOT_MAX_LENGTH).volatile(),
   executionSummaryMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH).volatile(),
   branchIsolationBaseBranch: z.string().default('').volatile(),
 })
@@ -738,7 +772,10 @@ function applyImpl(ctx: Context, config?: Config): void {
     runResultStepMaxLength: readConfigField(config?.runResultStepMaxLength, DEFAULT_RUN_RESULT_STEP_MAX_LENGTH),
     runResultFileMaxLength: readConfigField(config?.runResultFileMaxLength, DEFAULT_RUN_RESULT_FILE_MAX_LENGTH),
     runResultCommitMaxLength: readConfigField(config?.runResultCommitMaxLength, DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH),
+    runResultResultMaxLength: readConfigField(config?.runResultResultMaxLength, DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH),
+    runResultQuestionMaxLength: readConfigField(config?.runResultQuestionMaxLength, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH),
     runResultPromptMaxLength: readConfigField(config?.runResultPromptMaxLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH),
+    runResultPromptSnapshotMaxLength: readConfigField(config?.runResultPromptSnapshotMaxLength, DEFAULT_RUN_RESULT_PROMPT_SNAPSHOT_MAX_LENGTH),
     executionSummaryMaxLength: readConfigField(config?.executionSummaryMaxLength, DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH),
   })
   /**

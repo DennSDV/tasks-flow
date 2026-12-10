@@ -433,6 +433,28 @@ export function TasksFlowSettingsBody({
           onReset={() => { actions.resetField('runResultSummaryMaxLength') }}
         />
         <ValueField
+          id="settings-tasks-flow-run-result-result-max-length"
+          label={t('settings.runResultResultMaxLength')}
+          hint={t('settings.runResultResultMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultResultMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultResultMaxLength}
+          onEdit={(text) => { actions.edit('runResultResultMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultResultMaxLength') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-run-result-question-max-length"
+          label={t('settings.runResultQuestionMaxLength')}
+          hint={t('settings.runResultQuestionMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultQuestionMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultQuestionMaxLength}
+          onEdit={(text) => { actions.edit('runResultQuestionMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultQuestionMaxLength') }}
+        />
+        <ValueField
           id="settings-tasks-flow-run-result-step-max-length"
           label={t('settings.runResultStepMaxLength')}
           hint={t('settings.runResultStepMaxLengthHintBrief')}
@@ -475,6 +497,17 @@ export function TasksFlowSettingsBody({
           {...state.runResultPromptMaxLength}
           onEdit={(text) => { actions.edit('runResultPromptMaxLength', text) }}
           onReset={() => { actions.resetField('runResultPromptMaxLength') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-run-result-prompt-snapshot-max-length"
+          label={t('settings.runResultPromptSnapshotMaxLength')}
+          hint={t('settings.runResultPromptSnapshotMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultPromptSnapshotMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultPromptSnapshotMaxLength}
+          onEdit={(text) => { actions.edit('runResultPromptSnapshotMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultPromptSnapshotMaxLength') }}
         />
         <ValueField
           id="settings-tasks-flow-execution-summary-max-length"

@@ -88,8 +88,8 @@ async function call(board: Board, name: string, args: Record<string, unknown> = 
 }
 
 /** The summaries of the results a card holds, in the order it holds them. */
-function summariesOf(card: { runResults?: Array<{ summary: string }> } | undefined): string[] {
-  return (card?.runResults ?? []).map(record => record.summary)
+function summariesOf(card: { runResults?: Array<{ summary?: string }> } | undefined): string[] {
+  return (card?.runResults ?? []).map(record => record.summary ?? '')
 }
 
 /**

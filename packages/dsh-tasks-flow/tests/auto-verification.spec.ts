@@ -235,7 +235,7 @@ function card(live: Scenario): {
     merge: { status: string; commit?: string }
     verification?: { status: string; reason: string; failedChecks: string[]; revert?: { status: string; commit?: string; message?: string } }
   }
-  runResults?: Array<{ summary: string; steps?: string[] }>
+  runResults?: Array<{ summary?: string; steps?: string[] }>
 } {
   const record = live.ledger.getTask('card-1')
   if (record === undefined) throw new Error('the board holds no card')

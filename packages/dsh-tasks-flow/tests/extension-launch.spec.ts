@@ -267,7 +267,7 @@ describe('a launch nobody intercepts', () => {
     // nothing injected in front of any of them
     expect(creates).toEqual([{ workspaceId: 'workspace-fixture' }])
     expect(prompts).toEqual([{ sessionId: 'session-1', text: cardRunPrompt('card'), mode: 'queue' }])
-    expect(recordOf(host, 'card')).toEqual({ sessionId: 'session-1', startedAt: NOW, initiatedBy: 'session-operator', promptSnapshot: 'do the work', titleSnapshot: 'Card' })
+    expect(recordOf(host, 'card')).toEqual({ sessionId: 'session-1', startedAt: NOW, initiatedBy: 'session-operator', promptSnapshot: 'do the work', titleSnapshot: 'Card', assembledPrompt: cardRunPrompt('card') })
     expect(host.ledger.getTask('card')?.status).toBe('running')
     expect(host.ledger.getTask('card')?.updatedAt).toBe(NOW)
     host.dispose()

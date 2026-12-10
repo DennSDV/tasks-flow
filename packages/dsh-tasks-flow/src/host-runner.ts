@@ -712,6 +712,14 @@ export class HostExecutionRunner {
     cwd?: string
     onSession?: (sessionId: string) => void
     /**
+     * Called with the assembled prompt of this run, once it is composed.
+     *
+     * The Host — not the model — owns the snapshot of what a run was asked to
+     * do: the caller keeps it on the execution, and the run result the model
+     * writes carries a bounded copy of it.
+     */
+    onPrompt?: (prompt: string) => void
+    /**
      * The host model catalog, read ONCE per execution by the caller. The card's
      * pinned reasoning effort is sent only when this catalog declares it for the
      * route the execution runs at. Absent means "no capability evidence": an
@@ -788,7 +796,7 @@ export class HostExecutionRunner {
         // at the gate without its binding.
         options.onSession?.(reused)
         await this.assertReusedPreset(reused, mode)
-        await this.pinAndPrompt(reused, task, permission, promptContext, options.catalog)
+        await this.pinAndPrompt(reused, task, permission, promptContext, options.catalog, options.onPrompt)
       } catch (error) {
         throw new SessionLaunchError(reused, error)
       }
@@ -815,7 +823,7 @@ export class HostExecutionRunner {
     options.onSession?.(sessionId)
     try {
       await this.invoke('session', 'rename', { sessionId, title: options.sessionTitle ?? task.title })
-      await this.pinAndPrompt(sessionId, task, permission, promptContext, options.catalog)
+      await this.pinAndPrompt(sessionId, task, permission, promptContext, options.catalog, options.onPrompt)
     } catch (error) {
       throw new SessionLaunchError(sessionId, error)
     }
@@ -930,6 +938,7 @@ export class HostExecutionRunner {
     permission: TaskPermission | undefined,
     context: PromptContext = {},
     catalog?: ModelCatalogView,
+    onPrompt?: (prompt: string) => void,
   ): Promise<void> {
     if (permission !== undefined) {
       if (this.commands === undefined) throw new Error('permission command dispatcher is unavailable')
@@ -1017,12 +1026,16 @@ export class HostExecutionRunner {
       ...(launchInstruction === '' ? {} : { cardLaunchInstruction: launchInstruction }),
       ...(resolved.files.length === 0 ? {} : { files: resolved.files }),
     }
+    const prompt = promptText(task, promptContext)
+    // The Host owns the snapshot of what this run was asked to do: the caller
+    // keeps it on the execution, and the run result carries a bounded copy.
+    onPrompt?.(prompt)
     await this.invoke('session', 'prompt', {
       sessionId,
       requestId: 'tasks-flow-' + crypto.randomUUID(),
       mode: 'queue' as const,
       content: [
-        { type: 'text' as const, text: promptText(task, promptContext) },
+        { type: 'text' as const, text: prompt },
         ...resolved.images,
       ],
     })
