@@ -29,6 +29,22 @@ import { splitColumnBands } from './bug-band.ts'
 export const NEW_PROJECT_VALUE = '__dsh_new_project__'
 
 /**
+ * The columns whose cards the hide-tasks switch never folds away.
+ *
+ * A card that already moves through the workflow is the card the operator has
+ * to watch: it is being worked on (`running`), or it waits in a stage a person
+ * takes by hand (`test`, `review`). Those cards stay on the board while the
+ * switch is on, in their own column. The other columns keep the hiding
+ * behaviour: a card that was never started, or that already finished, is
+ * exactly what the switch is there to fold away.
+ *
+ * The check reads the card's column and not its gates: a manual test or review
+ * stage parks the card in that very column, while an automatic stage moves the
+ * card on by itself, so one column test covers both modes.
+ */
+export const WORKING_STATUSES: readonly TaskStatus[] = ['running', 'test', 'review']
+
+/**
  * Collect every string leaf of an opaque extension payload. The board does not
  * interpret provider data, but a provider's identifiers and labels should stay
  * searchable from the board's own filter, so the leaf strings join the haystack.
@@ -263,13 +279,13 @@ export function TasksFlow({ controller, configuration }: {
   const hasSubtasks = subtaskCounts.size > 0
   const searchActive = filter.trim() !== '' || tagFilter.length > 0
   const hidingSubtasks = hideSubtasks && !searchActive
-  // A task that is already running stays on the board even while the board
-  // hides tasks: work in flight is exactly what the operator has to watch, and
-  // its own column (In Progress) is where it stands. Every other task keeps
+  // A task that already moves through the workflow stays on the board even
+  // while the board hides tasks: work in flight is exactly what the operator
+  // has to watch, and its own column is where it stands. Every other task keeps
   // the hiding behaviour.
   const visible = onBoard.filter(task =>
     (projectId === '' || task.workspaceId === projectId)
-    && (!hidingSubtasks || task.parentId === undefined || task.status === 'running')
+    && (!hidingSubtasks || task.parentId === undefined || WORKING_STATUSES.includes(task.status))
     && matchesFilter(task, filter)
     && matchesTagFilter(task, tagFilter),
   )

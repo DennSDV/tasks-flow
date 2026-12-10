@@ -822,8 +822,10 @@ describe('board subtask filter', () => {
     // Then the subtask cards stay collapsed into the parent badge
     expect(container.textContent).toContain('parent')
     expect(container.textContent).not.toContain('child-done')
-    // And the running child is the one exception: work in flight stays on the
+    // And the running child is one exception: work in flight stays on the
     // board, standing in the running column, so the operator still sees it.
+    // The Test and Review columns are the other two, and their cards are
+    // covered by tests/hide-tasks-working.spec.tsx.
     expect(container.textContent).toContain('child-running')
     const runningColumn = container.querySelector('section[data-status="running"]')
     expect(runningColumn?.textContent).toContain('child-running')
