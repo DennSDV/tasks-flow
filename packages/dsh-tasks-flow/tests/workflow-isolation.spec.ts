@@ -92,6 +92,23 @@ function baseCommitOf(live: WorkflowScenario): string {
 }
 
 /**
+ * Коммит, который доска слила внутрь каталога карточки.
+ *
+ * Пока идёт слияние в каталоге карточки, `MERGE_HEAD` называет коммит, который
+ * вливается: так видно, что базовая ветка слилась ВНУТРЬ ветки карточки, а не
+ * наоборот.
+ *
+ * @param live - сценарий.
+ * @param checkout - каталог карточки.
+ * @returns коммит сливаемой ветки или undefined, когда слияния нет.
+ */
+function mergeHeadIn(live: WorkflowScenario, checkout: string): string | undefined {
+  const head = live.repository.git(checkout, ['rev-parse', 'MERGE_HEAD'])
+  if (head.code !== 0) return undefined
+  return head.stdout.trim()
+}
+
+/**
  * Сессия, в которой доска разрешает конфликт слияния.
  *
  * Разрешение конфликта — сессия самой доски, и она единственная, кроме
@@ -181,6 +198,7 @@ describe('the isolated checkout of a card', () => {
     // самый файл после того, как ветка карточки была заведена
     live.repository.writeFile(live.repository.repo, 'base.txt', 'the operator wrote this\n')
     live.repository.commitAll(live.repository.repo, 'the operator writes the base file')
+    const baseCommit = baseCommitOf(live)
 
     // When: прогон кончается и ветка карточки сливается обратно
     await respond(live, work.sessionId, 'completed', { text: 'the card wrote the base file' })
@@ -188,20 +206,23 @@ describe('the isolated checkout of a card', () => {
     // Then: доска слила базовую ветку ВНУТРЬ каталога карточки и открыла там
     // сессию разрешения конфликта
     const resolution = conflictSession(live, work.sessionId)
-
-    // When: модель разрешает конфликт в каталоге карточки
     const checkout = cardCheckout(live)
     if (checkout === undefined) throw new Error('the isolated card has no checkout')
+    const mergedInward = mergeHeadIn(live, checkout)
+
+    // When: модель разрешает конфликт в каталоге карточки
     live.repository.writeFile(checkout, 'base.txt', 'resolved by the card\n')
     live.repository.commitAll(checkout, 'the conflict is resolved')
     await respond(live, resolution, 'completed', { text: 'the conflict is resolved' })
 
-    // Then: конфликт разрешён в каталоге карточки, а разрешённый файл стоит в
-    // базовой ветке — ветку карточки слили обратно после разрешения
+    // Then: конфликт разрешён в каталоге карточки, базовая ветка была слита
+    // внутрь него, а разрешённый файл стоит в базовой ветке — ветку карточки
+    // слили обратно после разрешения
     expect({
       resolvedIn: live.host.creates.find(create => create.sessionId === resolution)?.cwd,
+      mergedInward,
       baseFile: live.repository.readOn('main', 'base.txt'),
-    }).toEqual({ resolvedIn: checkout, baseFile: 'resolved by the card\n' })
+    }).toEqual({ resolvedIn: checkout, mergedInward: baseCommit, baseFile: 'resolved by the card\n' })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees the merge aborted without touching the base branch', async () => {
