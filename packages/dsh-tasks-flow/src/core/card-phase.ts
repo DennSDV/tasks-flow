@@ -425,3 +425,64 @@ export function continuationSince(task: TaskRecord): number | undefined {
 export function awaitingContinuation(task: TaskRecord): boolean {
   return continuationSince(task) !== undefined
 }
+
+/**
+ * Whether a run ended because the operator stopped its turn.
+ *
+ * A turn the operator interrupted is not a failure of the work: the operator
+ * took the conversation back, and the conversation usually goes on. The board
+ * reads the interruption from the failure the run recorded — the runner writes
+ * the kind of the turn end into the error text (`agent turn ended without
+ * completing: aborted`) — so a run that carries that word was stopped by a
+ * person and not broken by the environment.
+ *
+ * @param execution - the run that ended.
+ * @returns whether the operator interrupted the run.
+ */
+export function runWasInterrupted(execution: ExecutionRecord): boolean {
+  const error = execution.error
+  if (typeof error !== 'string') return false
+  return /(^|\s|:)aborted(\s|$)/.test(error)
+}
+
+/**
+ * The instant a card waits for the session of its interrupted run to move on.
+ *
+ * The operator stopped the turn a card's run was in and went on with the same
+ * conversation: the work was taken back, not lost. The card must not keep the
+ * error state of a run the conversation already took — it goes back to work,
+ * the badge counts the new step, and the run settles on the turn that follows.
+ *
+ * A card waits for that conversation when all of this holds:
+ *
+ * - it is on the board and holds no open execution (the board may not open a
+ *   second run on a card that is already running);
+ * - it waits in the running column — a failed run moves no column, so the card
+ *   is still at work;
+ * - its last run settled, failed, and was interrupted by the operator: a run
+ *   that broke on its own is a failure the operator has to answer, and the
+ *   board leaves that failure alone;
+ * - that run happened in a session that is still there to continue;
+ * - nobody answered the failure yet: a comment written after it already sends
+ *   the card back to work, and that path is the one the board watches.
+ *
+ * The instant the board waits for is the moment the run ended: everything the
+ * session says after it is the continuation.
+ *
+ * @param task - the card whose column and runs are read.
+ * @returns the instant the card started waiting, or undefined when it does
+ * not wait at all.
+ */
+export function interruptedRunSince(task: TaskRecord): number | undefined {
+  if (task.archivedAt !== undefined) return undefined
+  if (task.status !== 'running') return undefined
+  if (task.executions.some(execution => execution.endedAt === undefined)) return undefined
+  const latest = task.executions.at(-1)
+  if (latest === undefined || latest.sessionId === undefined || latest.endedAt === undefined) return undefined
+  if (latest.result !== 'failed') return undefined
+  if (!runWasInterrupted(latest)) return undefined
+  // A card that already waits for its conversation to continue is watched by
+  // that path: the operator answered the failure with a comment.
+  if (continuationSince(task) !== undefined) return undefined
+  return latest.endedAt
+}

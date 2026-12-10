@@ -20,6 +20,7 @@ import { continuationSince, effectiveOutcome, reportMissing, REPORT_MISSING_ERRO
 import { cardLabels } from '../src/client/board/card-view.ts'
 import { createTask, settleExecution, type ExecutionRecord, type TaskRecord } from '../src/core/tasks.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
+import { resumeInterruptedRun } from '../src/host-resume.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 
@@ -467,6 +468,78 @@ describe('the conversation the operator went on with', () => {
     // Then the card took one step: the second report finds the card already at work
     expect(ledger.getTask('card-1')?.executions).toHaveLength(2)
     service.dispose()
+    ledger.dispose()
+  })
+})
+
+describe('the run the operator interrupted and went on with', () => {
+  /** A board whose card keeps the failure of an interrupted run. */
+  function boardWithInterruptedRun(error: string): HostTaskLedger {
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.saveTaskRecord(card({
+      id: 'card-1',
+      status: 'running',
+      executions: [settledRun({ result: 'failed', error })],
+    }))
+    return ledger
+  }
+
+  it('operator whose conversation went on sees the card at work again', () => {
+    // Given a card whose run the operator interrupted
+    const ledger = boardWithInterruptedRun('agent turn ended without completing: aborted')
+
+    // When the conversation the work happened in moves on
+    const executionId = resumeInterruptedRun(ledger, 'session-a', NOW + 1_000)
+
+    // Then the card took its run back: it is at work and the error is gone
+    const task = ledger.getTask('card-1')
+    expect(task?.executions[1]?.id).toBe(executionId)
+    expect(task?.status).toBe('running')
+    expect(task?.executions).toHaveLength(2)
+    expect(task?.executions[1].sessionId).toBe('session-a')
+    expect(cardLabels(task as TaskRecord).map(label => label.key)).not.toContain('card.label.runFailed')
+    ledger.dispose()
+  })
+
+  it('operator whose run broke on its own sees the card keep its failure', () => {
+    // Given a card whose run failed for a reason of its own
+    const ledger = boardWithInterruptedRun('agent turn ended with an error: rate limit')
+
+    // When the conversation the work happened in moves on
+    const executionId = resumeInterruptedRun(ledger, 'session-a', NOW + 1_000)
+
+    // Then the card keeps the failure: nobody answered it yet
+    const task = ledger.getTask('card-1')
+    expect(executionId).toBeUndefined()
+    expect(task?.executions).toHaveLength(1)
+    expect(cardLabels(task as TaskRecord).map(label => label.key)).toContain('card.label.runFailed')
+    ledger.dispose()
+  })
+
+  it('operator whose conversation did not move on yet sees the card keep its failure', () => {
+    // Given a card whose run the operator interrupted
+    const ledger = boardWithInterruptedRun('agent turn ended without completing: aborted')
+
+    // When only what happened before the run ended is reported
+    const executionId = resumeInterruptedRun(ledger, 'session-a', NOW - 2_000)
+
+    // Then the card keeps the step it has
+    expect(executionId).toBeUndefined()
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    ledger.dispose()
+  })
+
+  it('operator whose other conversation moved on sees the card keep its failure', () => {
+    // Given a card whose run the operator interrupted
+    const ledger = boardWithInterruptedRun('agent turn ended without completing: aborted')
+
+    // When a session the card knows nothing about moves on
+    const executionId = resumeInterruptedRun(ledger, 'session-b', NOW + 1_000)
+
+    // Then the card keeps the step it has
+    expect(executionId).toBeUndefined()
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
     ledger.dispose()
   })
 })

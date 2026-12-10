@@ -21,6 +21,7 @@ import { TasksFlowHostService, type HostTimerFace } from './host-service.ts'
 import { HostSpendLedger } from './host-spend.ts'
 import { recoverBoardSpend } from './host-spend-recovery.ts'
 import { createOwnerPeer } from './host-runner.ts'
+import { resumeInterruptedRun, sessionEventIsWork } from './host-resume.ts'
 import { parseTaskDraft, TaskParseError } from './host-ai.ts'
 import { TASK_PERMISSIONS, isTaskPermission, type TaskPermission } from './core/tasks.ts'
 import { LEGACY_AGENT_TEAMS_TOOL, DEFAULT_SUBTASK_DEPTH, SUBTASK_DEPTH_MAX, SUBTASK_DEPTH_MIN } from './core/subtask.ts'
@@ -843,6 +844,12 @@ function applyImpl(ctx: Context, config?: Config): void {
     // belongs to: the board records it as one, so the card goes back to work
     // and its badge counts the step.
     boardHost?.observeSessionActivity(session.id, event.time)
+    // A run the operator interrupted and then went on with is not a failed
+    // run: the conversation took the work back, so the card goes back to work
+    // and the error state of the interrupted run is gone.
+    if (boardHost !== undefined && sessionEventIsWork(event.type)) {
+      resumeInterruptedRun(boardHost.ledger, session.id, event.time)
+    }
   })
   // The board's own attachment storage. It is the board's service, not the
   // deployment's: the bytes of a card's attachments live under the board's
