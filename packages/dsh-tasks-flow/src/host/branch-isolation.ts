@@ -34,6 +34,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync }
 import { dirname, join, resolve } from 'node:path'
 import {
   attachWorktree,
+  addDetachedWorktree,
   addWorktree,
   abortMerge,
   branchExists,
@@ -49,7 +50,8 @@ import {
   repositoryRootOf,
   resetBranchTo,
   removeWorktreeForce,
-  revertMergeCommit,
+  revertMergeInCheckout,
+  updateRef,
   worktreeExists,
   type GitRunner,
 } from './git-branch.ts'
@@ -89,6 +91,24 @@ export interface IsolationPreparation {
  */
 export function worktreePathFor(repositoryRoot: string, cardId: string): string {
   return join(repositoryRoot, ...WORKTREE_DIRECTORY.split('/'), cardId)
+}
+
+/**
+ * The path of a TEMPORARY checkout of the repository.
+ *
+ * The board needs a checkout of its own for the work it does in the operator's
+ * repository but not in the operator's checkout: the merge of a card branch
+ * back, the rollback of that merge and the checkout a tester works in. The
+ * checkout lives inside the repository, next to the card's own checkout, so it
+ * sees the project's `node_modules` and it stays hidden from the operator's
+ * `git status` by the same local exclude file.
+ *
+ * @param repositoryRoot - the repository the checkout is made from.
+ * @param name - the name of the checkout inside the board's directory.
+ * @returns the absolute path of the checkout.
+ */
+export function temporaryCheckoutPathFor(repositoryRoot: string, name: string): string {
+  return join(repositoryRoot, ...WORKTREE_DIRECTORY.split('/'), name)
 }
 
 /**
@@ -339,11 +359,18 @@ export function settleCardIsolation(
 /**
  * Merge the card's branch back into the base branch.
  *
- * The checkout is removed only when the merge concluded: a merged branch and a
- * branch with nothing to merge leave the checkout behind, and every other
- * outcome (a conflict, a refused merge, a failed one) keeps it, because that
- * is where a conflict can still be resolved and where the operator looks at
- * what the run produced.
+ * The merge runs in a TEMPORARY checkout of the base branch and the branch
+ * itself is moved with `git update-ref`: the operator's checkout is not read,
+ * not written and not removed while the work of the card travels into the base
+ * branch. A run that works in the operator's checkout at the same time — the
+ * operator's own session, another card — therefore never sees its files
+ * change under its feet.
+ *
+ * The checkout of the card is removed only when the merge concluded: a merged
+ * branch and a branch with nothing to merge leave the checkout behind, and
+ * every other outcome (a conflict, a refused merge, a failed one) keeps it,
+ * because that is where a conflict can still be resolved and where the
+ * operator looks at what the run produced.
  *
  * @param git - the git runner.
  * @param isolation - the isolation the run worked under.
@@ -355,11 +382,14 @@ export function mergeCardBranch(
   isolation: CardIsolation,
   options: { cardId: string; title: string },
 ): CardIsolation {
+  const worktreePath = temporaryCheckoutPathFor(isolation.repositoryRoot, `merge-${options.cardId}`)
+  clearStaleCheckout(git, isolation.repositoryRoot, worktreePath)
   const attempt = mergeBranchInto(git, {
     repositoryRoot: isolation.repositoryRoot,
     branch: isolation.branch,
     baseBranch: isolation.baseBranch,
     message: mergeMessageFor(options.cardId, options.title, isolation.branch, isolation.baseBranch),
+    worktreePath,
   })
   const outcome: BranchMergeOutcome = {
     status: attempt.status,
@@ -503,11 +533,14 @@ export function revertCommitMessageFor(cardId: string, title: string, mergeCommi
 /**
  * Roll the merge of a card back after the project test failed.
  *
- * The rollback is the board's own work and it happens in the operator's
- * checkout, because that is where the merge landed. It is a REVERT COMMIT and
- * not a reset: the merge stays in the history, the card's branch stays where it
- * is, and the base branch is one commit further along with the tree it had
- * before the merge.
+ * The rollback is the board's own work and it happens in a TEMPORARY checkout
+ * of the base branch: the tree is brought back there, the revert commit is
+ * written there, and the base branch is then moved onto that commit with
+ * `git update-ref`. The operator's checkout is not touched by any of it.
+ *
+ * It is a REVERT COMMIT and not a reset: the merge stays in the history, the
+ * card's branch stays where it is, and the base branch is one commit further
+ * along with the tree it had before the merge.
  *
  * The rollback is refused when the project moved on since the merge: the board
  * only touches a project that still stands exactly where the merge left it,
@@ -531,20 +564,142 @@ export function revertCardMerge(
       message: 'the card was merged without a merge commit, so there is nothing to roll back',
     }
   }
-  const attempt = revertMergeCommit(git, {
-    repositoryRoot: isolation.repositoryRoot,
-    mergeCommit,
-    message: revertCommitMessageFor(options.cardId, options.title, mergeCommit),
-  })
-  if (attempt.status === 'reverted') {
+  const baseCommit = commitOfRef(git, isolation.repositoryRoot, isolation.baseBranch)
+  if (baseCommit === undefined) {
     return {
-      status: 'reverted',
-      ...(attempt.commit === undefined ? {} : { commit: attempt.commit }),
-      ...(attempt.message === undefined ? {} : { message: attempt.message }),
+      status: 'refused',
+      message: `the branch ${isolation.baseBranch} does not exist, so the merge could not be rolled back`,
     }
   }
-  return {
-    status: 'refused',
-    ...(attempt.message === undefined ? {} : { message: attempt.message }),
+  if (baseCommit !== mergeCommit) {
+    return {
+      status: 'refused',
+      message: `the project moved on since the merge: ${isolation.baseBranch} is at ${baseCommit}, but the merge was ${mergeCommit}`,
+    }
+  }
+  const worktreePath = temporaryCheckoutPathFor(isolation.repositoryRoot, `revert-${options.cardId}`)
+  clearStaleCheckout(git, isolation.repositoryRoot, worktreePath)
+  const added = addDetachedWorktree(git, {
+    repositoryRoot: isolation.repositoryRoot,
+    path: worktreePath,
+    commit: mergeCommit,
+  })
+  if (added.code !== 0) {
+    return {
+      status: 'refused',
+      message: `the temporary checkout for the rollback could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
+    }
+  }
+  try {
+    const attempt = revertMergeInCheckout(git, {
+      cwd: worktreePath,
+      mergeCommit,
+      message: revertCommitMessageFor(options.cardId, options.title, mergeCommit),
+    })
+    if (attempt.status !== 'reverted' || attempt.commit === undefined) {
+      return {
+        status: 'refused',
+        ...(attempt.message === undefined ? {} : { message: attempt.message }),
+      }
+    }
+    const moved = updateRef(
+      git,
+      isolation.repositoryRoot,
+      `refs/heads/${isolation.baseBranch}`,
+      attempt.commit,
+      mergeCommit,
+    )
+    if (moved.code !== 0) {
+      return {
+        status: 'refused',
+        message: `the branch ${isolation.baseBranch} could not be moved to the rollback commit: ${moved.stderr.trim() || moved.stdout.trim()}`,
+      }
+    }
+    return {
+      status: 'reverted',
+      commit: attempt.commit,
+      ...(attempt.message === undefined ? {} : { message: attempt.message }),
+    }
+  } finally {
+    removeWorktreeForce(git, isolation.repositoryRoot, worktreePath)
+    pruneWorktrees(git, isolation.repositoryRoot)
+  }
+}
+
+/**
+ * The path of the temporary checkout a tester works in.
+ *
+ * @param repositoryRoot - the repository the checkout is made from.
+ * @param cardId - the card the checkout belongs to.
+ * @returns the absolute path of the checkout.
+ */
+export function verificationCheckoutPathFor(repositoryRoot: string, cardId: string): string {
+  return temporaryCheckoutPathFor(repositoryRoot, `test-${cardId}`)
+}
+
+/**
+ * Open the temporary checkout a tester works in.
+ *
+ * The tester judges the PROJECT after the merge, so it needs a checkout that
+ * holds the base branch with the merged work in it — but not the operator's
+ * checkout: the gates of a project write build artifacts, and a tester that
+ * worked in the operator's checkout would write them into the files the
+ * operator is looking at.
+ *
+ * The checkout is a detached worktree at the tip of the base branch, and it
+ * lives only as long as the test does.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation whose merge is being tested.
+ * @param options - the card the checkout belongs to.
+ * @returns the path of the checkout, or why there is none.
+ */
+export function createVerificationCheckout(
+  git: GitRunner,
+  isolation: CardIsolation,
+  options: { cardId: string },
+): { path: string } | { error: string } {
+  const baseCommit = commitOfRef(git, isolation.repositoryRoot, isolation.baseBranch)
+  if (baseCommit === undefined) {
+    return { error: `the branch ${isolation.baseBranch} does not exist, so the project could not be checked out for the test` }
+  }
+  const path = verificationCheckoutPathFor(isolation.repositoryRoot, options.cardId)
+  clearStaleCheckout(git, isolation.repositoryRoot, path)
+  const added = addDetachedWorktree(git, {
+    repositoryRoot: isolation.repositoryRoot,
+    path,
+    commit: baseCommit,
+  })
+  if (added.code !== 0) {
+    return {
+      error: `the temporary checkout of ${isolation.baseBranch} could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
+    }
+  }
+  return { path }
+}
+
+/**
+ * Close the temporary checkout a tester worked in.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation whose checkout is closed.
+ * @param options - the card the checkout belongs to.
+ */
+export function removeVerificationCheckout(
+  git: GitRunner,
+  isolation: CardIsolation,
+  options: { cardId: string },
+): void {
+  const path = verificationCheckoutPathFor(isolation.repositoryRoot, options.cardId)
+  if (worktreeExists(git, isolation.repositoryRoot, path)) {
+    removeWorktreeForce(git, isolation.repositoryRoot, path)
+  }
+  pruneWorktrees(git, isolation.repositoryRoot)
+  if (!existsSync(path)) return
+  try {
+    rmSync(path, { recursive: true, force: true })
+  } catch {
+    // A directory that cannot be removed is reported by git itself: the
+    // checkout stays registered until the next prune.
   }
 }

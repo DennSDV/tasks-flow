@@ -11,7 +11,7 @@
  * real git) with a scripted DSH host, so every rule these tests certify is
  * the rule the board actually applies.
  */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -226,7 +226,9 @@ describe('a card whose work the board reviews', () => {
     expect(card(live).isolation?.merge.status).toBe('merged')
     expect(card(live).isolation?.review?.status).toBe('approved')
     expect(card(live).status).toBe('done')
-    expect(readFileSync(join(live.repo, 'widget.txt'), 'utf8')).toBe('the work of the card\n')
+    // And the work of the card is in the base branch, not in the checkout of the operator
+    expect(git(live.repo, ['show', 'refs/heads/main:widget.txt']).stdout).toBe('the work of the card\n')
+    expect(existsSync(join(live.repo, 'widget.txt'))).toBe(false)
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 

@@ -207,8 +207,9 @@ describe('a card whose merge collided', () => {
     const card = ledger.getTask('card-1')
     expect(card?.isolation?.merge.status).toBe('merged')
     expect(card?.status).toBe('done')
-    expect(readFileSync(join(sandbox.repo, 'shared.txt'), 'utf8')).toBe('resolved by the model\n')
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
+    expect(git(sandbox.repo, ['show', 'refs/heads/main:shared.txt']).stdout).toBe('resolved by the model\n')
+    // And the operator's own checkout was not touched by the merge
+    expect(readFileSync(join(sandbox.repo, 'shared.txt'), 'utf8')).toBe('from the base branch\n')
     // And the card's branch is gone: it reached `done`
     expect(branchExists(git, sandbox.repo, card?.isolation?.branch ?? '')).toBe(false)
     expect(existsSync(checkout)).toBe(false)
@@ -251,7 +252,6 @@ describe('a card whose merge collided', () => {
     // Then the main branch is exactly as it was
     expect(git(sandbox.repo, ['rev-parse', 'HEAD']).stdout.trim()).toBe(mainBefore)
     expect(readFileSync(join(sandbox.repo, 'shared.txt'), 'utf8')).toBe('from the base branch\n')
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
     // And the card waits in the review column with the conflict on it
     const card = ledger.getTask('card-1')
     expect(card?.status).toBe('review')

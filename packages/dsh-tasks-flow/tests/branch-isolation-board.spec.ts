@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { TypertGateway } from '@deepseek-ai/dsh-api-gateway'
@@ -7,7 +7,7 @@ import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
-import { createGitRunner, isCleanCheckout } from '../src/host/git-branch.ts'
+import { createGitRunner } from '../src/host/git-branch.ts'
 
 const git = createGitRunner()
 
@@ -171,9 +171,10 @@ describe('a card that runs in an isolated branch', () => {
     const card = ledger.getTask('card-1')
     expect(card?.status).toBe('done')
     expect(card?.isolation?.merge.status).toBe('merged')
-    expect(readFileSync(join(sandbox.repo, 'feature.txt'), 'utf8')).toBe('the work\n')
+    expect(git(sandbox.repo, ['show', 'refs/heads/main:feature.txt']).stdout).toBe('the work\n')
     expect(existsSync(checkout)).toBe(false)
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
+    // And the operator's own checkout was not touched by the merge
+    expect(existsSync(join(sandbox.repo, 'feature.txt'))).toBe(false)
     service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 

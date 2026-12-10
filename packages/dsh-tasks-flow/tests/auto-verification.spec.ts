@@ -16,9 +16,9 @@
  * real git) with a scripted DSH host, so every rule these tests certify is
  * the rule the board actually applies.
  */
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
@@ -198,6 +198,36 @@ function testerSession(live: Scenario): { sessionId: string; cwd?: string } | un
   return live.host.creates[1]
 }
 
+/**
+ * Reads a checkout the way a fingerprint reads it: every file it holds, with
+ * its content.
+ *
+ * The board's own directory is skipped: it belongs to the board, not to the
+ * project, and it changes whenever a card gets a checkout.
+ *
+ * @param root - the checkout to read.
+ * @returns the fingerprint of the checkout: the path of every file and its
+ * content.
+ */
+function snapshotOfCheckout(root: string): Record<string, string> {
+  const snapshot: Record<string, string> = {}
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name)
+      const key = relative(root, path).replace(/\\/g, '/')
+      if (key.startsWith('.git') || key.startsWith('.dsh-tasks-flow')) continue
+      if (entry.isDirectory()) {
+        walk(path)
+        continue
+      }
+      if (!entry.isFile()) continue
+      snapshot[key] = readFileSync(path).toString('base64')
+    }
+  }
+  walk(root)
+  return snapshot
+}
+
 /** The card as the board holds it right now. */
 function card(live: Scenario): {
   status?: string
@@ -213,7 +243,7 @@ function card(live: Scenario): {
 }
 
 describe('a card whose merge the board tests in the project', () => {
-  it('operator sees the tester run in the project itself, on the base branch', async () => {
+  it('operator sees the tester run in a temporary checkout of the base branch', async () => {
     // Given a card that owes an automatic project test and a run that did the work
     const live = scenario()
     await workOnTheCard(live)
@@ -223,11 +253,17 @@ describe('a card whose merge the board tests in the project', () => {
     expect(card(live).isolation?.merge.status).toBe('merged')
     expect(card(live).status).toBe('test')
 
-    // And a SEPARATE session opened in the PROJECT, not in the card's checkout
+    // And a SEPARATE session opened in a TEMPORARY checkout of the base
+    // branch, not in the card's checkout and not in the operator's checkout
     expect(live.host.creates).toHaveLength(2)
     const tester = testerSession(live)
     expect(tester?.sessionId).not.toBe(live.host.creates[0].sessionId)
-    expect(tester?.cwd?.replace(/\\/g, '/')).toBe(live.repo.replace(/\\/g, '/'))
+    const testerCwd = String(tester?.cwd ?? '').replace(/\\/g, '/')
+    expect(testerCwd).not.toBe(live.repo.replace(/\\/g, '/'))
+    expect(testerCwd).toContain('test-card-1')
+    expect(existsSync(testerCwd)).toBe(true)
+    // And the checkout holds the merged work
+    expect(git(testerCwd, ['rev-parse', 'HEAD']).stdout.trim()).toBe(card(live).isolation?.merge.commit)
 
     // And it is told which gates to run and how to deliver the verdict
     const brief = live.host.prompts.find(prompt => prompt.sessionId === tester?.sessionId)
@@ -236,6 +272,39 @@ describe('a card whose merge the board tests in the project', () => {
     expect(brief?.text).toContain('tasks_flow_verify')
     // And it may not change the project
     expect(brief?.text).toContain('Do not edit the source files')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the operator checkout stay byte-identical through the whole workflow', async () => {
+    // Given a card that owes an automatic project test and a run that did the work
+    const live = scenario()
+    const before = snapshotOfCheckout(live.repo)
+
+    // When the card runs, the branch is merged back and the tester works
+    await workOnTheCard(live)
+    const tester = testerSession(live)
+    const during = snapshotOfCheckout(live.repo)
+
+    // Then the operator's checkout holds exactly the same files, byte for byte
+    expect(during).toEqual(before)
+    expect(tester?.sessionId ?? '').toContain('fake-session')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the operator checkout stay byte-identical when a red test rolls the merge back', async () => {
+    // Given a card that owes an automatic project test
+    const live = scenario()
+    const before = snapshotOfCheckout(live.repo)
+
+    // When the card runs, the branch is merged back and the tester reports a broken build
+    await workOnTheCard(live)
+    await verify(live, false, 'the build is broken', ['build'])
+
+    // Then the rollback went through in a temporary checkout
+    expect(card(live).isolation?.verification?.revert?.status).toBe('reverted')
+
+    // And the operator's checkout holds exactly the same files, byte for byte
+    expect(snapshotOfCheckout(live.repo)).toEqual(before)
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
@@ -252,6 +321,8 @@ describe('a card whose merge the board tests in the project', () => {
     expect(answer.outcome).toBe('passed')
     expect(card(live).isolation?.verification?.status).toBe('passed')
     expect(card(live).status).toBe('done')
+    // And the temporary checkout of the tester is gone
+    expect(existsSync(String(testerSession(live)?.cwd ?? ''))).toBe(false)
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 

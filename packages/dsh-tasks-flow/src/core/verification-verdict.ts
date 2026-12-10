@@ -221,7 +221,12 @@ export interface VerificationBrief {
   taskId: string
   /** The card's title. */
   title: string
-  /** The project checkout the tester works in. */
+  /**
+   * The project checkout the tester works in.
+   *
+   * It is a TEMPORARY checkout of the base branch: it holds the merged work,
+   * and the operator's own checkout is not the place the test runs in.
+   */
   projectRoot: string
   /** The branch the work was merged into. */
   baseBranch?: string
@@ -253,7 +258,7 @@ export function verificationPromptSection(brief: VerificationBrief): string {
     lines.push(`The work of this card was merged into ${brief.baseBranch}${brief.mergeCommit === undefined ? '' : ` as commit ${brief.mergeCommit}`}.`)
   }
   lines.push('')
-  lines.push(`Work in the project checkout at ${brief.projectRoot}. That is the real project checkout, with the merged work already in it - not a copy of it and not the card's own folder.`)
+  lines.push(`Work in the temporary checkout of the project at ${brief.projectRoot}. It holds ${brief.baseBranch === undefined ? 'the project' : brief.baseBranch} with the merged work already in it. It is a checkout of its own: the checkout the operator works in is not yours and must stay untouched.`)
   lines.push('')
   lines.push('Run these gates, one after another, in that directory:')
   for (const gate of gates) {

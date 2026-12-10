@@ -69,6 +69,20 @@ function commitAllIn(root: string, message: string): void {
 }
 
 /**
+ * Reads a file out of a branch: after a merge the branch carries the work of
+ * the card, the operator's checkout does not.
+ *
+ * @param repo - the repository the branch lives in.
+ * @param branch - the branch to read from.
+ * @param path - the path of the file inside the branch.
+ * @returns the content of the file, or undefined when the branch has none.
+ */
+function fileInBranch(repo: string, branch: string, path: string): string | undefined {
+  const shown = git(repo, ['show', `refs/heads/${branch}:${path}`])
+  return shown.code === 0 ? shown.stdout : undefined
+}
+
+/**
  * A git runner that remembers whether a path existed at the moment a command
  * ran. It is how the tests watch the checkout's lifetime: the merge must find
  * the folder still there.
@@ -173,8 +187,11 @@ describe('a merge that collided', () => {
     // Then the board merges the card's branch back into the main branch
     const finished = finishConflictResolution(git, conflicted, { cardId: 'card-b', title: 'Card B' })
     expect(finished.merge.status).toBe('merged')
-    expect(readFileSync(join(sandbox.repo, 'shared.txt'), 'utf8')).toBe('resolved\n')
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
+    // And the resolved content is in the branch
+    expect(fileInBranch(sandbox.repo, 'main', 'shared.txt')).toBe('resolved\n')
+    // And the operator's own checkout still holds exactly the files it held
+    // before: the merge moved the branch, it did not touch the checkout
+    expect(existsSync(join(sandbox.repo, 'shared.txt'))).toBe(false)
     // And the folder is closed after the merge concluded
     expect(existsSync(second.worktreePath)).toBe(false)
   }, GIT_TEST_TIMEOUT_MS)
@@ -196,8 +213,7 @@ describe('a merge that collided', () => {
 
     // Then the main branch is exactly as it was and the conflict markers are gone
     expect(headCommitOf(git, sandbox.repo)).toBe(mainBefore)
-    expect(readFileSync(join(sandbox.repo, 'shared.txt'), 'utf8')).toBe('from card A\n')
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
+    expect(fileInBranch(sandbox.repo, 'main', 'shared.txt')).toBe('from card A\n')
     expect(readFileSync(join(second.worktreePath, 'shared.txt'), 'utf8')).not.toContain('<<<<<<<')
     // And the branch of the card is still there for the operator
     expect(branchExists(git, sandbox.repo, second.branch)).toBe(true)

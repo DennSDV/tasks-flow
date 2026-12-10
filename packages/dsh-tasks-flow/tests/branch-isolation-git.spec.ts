@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+﻿import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -240,6 +240,11 @@ describe('commitAll', () => {
 })
 
 describe('mergeBranchInto', () => {
+  /** The content of a file in a branch, read straight from git. */
+  function fileInBranch(repo: string, branch: string, path: string): string {
+    return git(repo, ['show', `refs/heads/${branch}:${path}`]).stdout
+  }
+
   it('operator merges the isolated branch back into the main branch', () => {
     // Given an isolated branch that changed a file
     const sandbox = createRepository()
@@ -261,6 +266,7 @@ describe('mergeBranchInto', () => {
       branch: 'feature',
       baseBranch: 'main',
       message: 'merge the feature branch',
+      worktreePath: join(sandbox.root, 'wt-merge'),
     })
 
     // Then the merge is reported with its merge commit
@@ -269,7 +275,7 @@ describe('mergeBranchInto', () => {
     expect(attempt.commit ?? '').toMatch(/^[0-9a-f]{40}$/)
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator finds the merged content in the base checkout after the merge', () => {
+  it('operator sees the merged content in the branch and no file of it in the checkout', () => {
     // Given an isolated branch that changed a file
     const sandbox = createRepository()
     writeFile(sandbox.repo, 'base.txt', 'base\n')
@@ -290,14 +296,19 @@ describe('mergeBranchInto', () => {
       branch: 'feature',
       baseBranch: 'main',
       message: 'merge the feature branch',
+      worktreePath: join(sandbox.root, 'wt-merge'),
     })
 
-    // Then the merged content is present in the base checkout
-    expect(readFileSync(join(sandbox.repo, 'feature.txt'), 'utf8')).toBe('feature\n')
+    // Then the work of the branch is in the base branch
+    expect(fileInBranch(sandbox.repo, 'main', 'feature.txt')).toBe('feature\n')
+
+    // And the checkout of the operator holds none of it and lost nothing either
+    expect(existsSync(join(sandbox.repo, 'feature.txt'))).toBe(false)
+    expect(readFileSync(join(sandbox.repo, 'base.txt'), 'utf8')).toBe('base\n')
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator skips the merge when the base checkout has uncommitted changes', () => {
-    // Given a branch with new commits and a dirty base checkout
+  it('operator merges even when the checkout holds uncommitted changes', () => {
+    // Given a branch with new commits and a dirty checkout
     const sandbox = createRepository()
     writeFile(sandbox.repo, 'base.txt', 'base\n')
     commitAll(git, sandbox.repo, 'add base file')
@@ -318,35 +329,53 @@ describe('mergeBranchInto', () => {
       branch: 'feature',
       baseBranch: 'main',
       message: 'merge the feature branch',
+      worktreePath: join(sandbox.root, 'wt-merge'),
     })
 
-    // Then the merge is skipped because of the uncommitted changes
-    expect(attempt.status).toBe('skipped')
-    expect(attempt.message ?? '').toContain('uncommitted changes')
+    // Then the merge went through
+    expect(attempt.status).toBe('merged')
+    expect(fileInBranch(sandbox.repo, 'main', 'feature.txt')).toBe('feature\n')
+
+    // And the uncommitted change of the operator is exactly where it was
+    expect(readFileSync(join(sandbox.repo, 'base.txt'), 'utf8')).toBe('dirty\n')
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator skips the merge when the base branch is not the checked out branch', () => {
-    // Given a repository checked out on another branch
+  it('operator merges into a branch that is not the checked out one', () => {
+    // Given a repository that is checked out on another branch
     const sandbox = createRepository()
     writeFile(sandbox.repo, 'base.txt', 'base\n')
     commitAll(git, sandbox.repo, 'add base file')
+    const sideCommit = headCommitOf(git, sandbox.repo)
     git(sandbox.repo, ['checkout', '-b', 'side'])
+    const worktreePath = join(sandbox.root, 'wt-feature')
+    addWorktree(git, {
+      repositoryRoot: sandbox.repo,
+      path: worktreePath,
+      branch: 'feature',
+      baseCommit: sideCommit ?? '',
+    })
+    writeFile(worktreePath, 'feature.txt', 'feature\n')
+    commitAll(git, worktreePath, 'add feature file')
 
     // When the merge into main is attempted
     const attempt = mergeBranchInto(git, {
       repositoryRoot: sandbox.repo,
-      branch: 'main',
+      branch: 'feature',
       baseBranch: 'main',
-      message: 'merge the main branch',
+      message: 'merge the feature branch',
+      worktreePath: join(sandbox.root, 'wt-merge'),
     })
 
-    // Then the merge is skipped and both branch names are named
-    expect(attempt.status).toBe('skipped')
-    expect(attempt.message ?? '').toContain('main')
-    expect(attempt.message ?? '').toContain('side')
+    // Then the merge went through into the branch that is not checked out
+    expect(attempt.status).toBe('merged')
+    expect(fileInBranch(sandbox.repo, 'main', 'feature.txt')).toBe('feature\n')
+
+    // And the checked out branch of the operator stayed where it was
+    expect(currentBranchOf(git, sandbox.repo)).toBe('side')
+    expect(headCommitOf(git, sandbox.repo)).toBe(sideCommit)
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator reports the conflict and leaves the base checkout clean', () => {
+  it('operator reports the conflict and leaves the base branch as it was', () => {
     // Given a branch and the base branch that changed the same line
     const sandbox = createRepository()
     writeFile(sandbox.repo, 'shared.txt', 'base line\n')
@@ -362,6 +391,7 @@ describe('mergeBranchInto', () => {
     commitAll(git, worktreePath, 'change the shared line')
     writeFile(sandbox.repo, 'shared.txt', 'main line\n')
     commitAll(git, sandbox.repo, 'change the shared line on main')
+    const mainCommit = headCommitOf(git, sandbox.repo)
 
     // When the merge is attempted
     const attempt = mergeBranchInto(git, {
@@ -369,16 +399,18 @@ describe('mergeBranchInto', () => {
       branch: 'feature',
       baseBranch: 'main',
       message: 'merge the feature branch',
+      worktreePath: join(sandbox.root, 'wt-merge'),
     })
 
     // Then the conflict is reported with the conflicted file
     expect(attempt.status).toBe('conflict')
     expect(attempt.conflicts ?? []).toContain('shared.txt')
 
-    // And the base checkout is clean and holds no merge state
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
-    expect(existsSync(join(sandbox.repo, '.git', 'MERGE_HEAD'))).toBe(false)
+    // And the base branch and the checkout of the operator are exactly as they were
+    expect(headCommitOf(git, sandbox.repo)).toBe(mainCommit)
+    expect(fileInBranch(sandbox.repo, 'main', 'shared.txt')).toBe('main line\n')
     expect(readFileSync(join(sandbox.repo, 'shared.txt'), 'utf8')).toBe('main line\n')
+    expect(existsSync(join(sandbox.repo, '.git', 'MERGE_HEAD'))).toBe(false)
   }, GIT_TEST_TIMEOUT_MS)
 
   it('operator reports no changes when the branch has no new commit', () => {
@@ -394,9 +426,40 @@ describe('mergeBranchInto', () => {
       branch: 'feature',
       baseBranch: 'main',
       message: 'merge the feature branch',
+      worktreePath: join(sandbox.root, 'wt-merge'),
     })
 
     // Then the attempt reports that there is nothing to merge
     expect(attempt.status).toBe('no-changes')
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the temporary checkout of the merge removed again', () => {
+    // Given an isolated branch that changed a file
+    const sandbox = createRepository()
+    writeFile(sandbox.repo, 'base.txt', 'base\n')
+    commitAll(git, sandbox.repo, 'add base file')
+    const worktreePath = join(sandbox.root, 'wt-feature')
+    addWorktree(git, {
+      repositoryRoot: sandbox.repo,
+      path: worktreePath,
+      branch: 'feature',
+      baseCommit: headCommitOf(git, sandbox.repo) ?? '',
+    })
+    writeFile(worktreePath, 'feature.txt', 'feature\n')
+    commitAll(git, worktreePath, 'add feature file')
+    const mergeCheckout = join(sandbox.root, 'wt-merge')
+
+    // When the branch is merged into the main branch
+    mergeBranchInto(git, {
+      repositoryRoot: sandbox.repo,
+      branch: 'feature',
+      baseBranch: 'main',
+      message: 'merge the feature branch',
+      worktreePath: mergeCheckout,
+    })
+
+    // Then the temporary checkout is gone and the card checkout stays
+    expect(existsSync(mergeCheckout)).toBe(false)
+    expect(worktreeExists(git, sandbox.repo, worktreePath)).toBe(true)
   }, GIT_TEST_TIMEOUT_MS)
 })

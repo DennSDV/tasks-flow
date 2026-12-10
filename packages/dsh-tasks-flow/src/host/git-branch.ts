@@ -191,6 +191,28 @@ export function addWorktree(
 }
 
 /**
+ * Creates a worktree at `path` that checks out `commit` in a DETACHED HEAD
+ * state.
+ *
+ * A detached worktree is what the board uses for the work it does in the
+ * operator's repository but not in the operator's checkout: the merge of a card
+ * branch back, the rollback of that merge and the checkout a tester works in.
+ * The branch itself is never checked out there — it usually IS checked out in
+ * the operator's own checkout, and git refuses to check one branch out twice.
+ *
+ * @param git - the git runner.
+ * @param options - the repository, the path of the checkout and the commit it
+ * starts at.
+ * @returns the result of the command that created the checkout.
+ */
+export function addDetachedWorktree(
+  git: GitRunner,
+  options: { repositoryRoot: string; path: string; commit: string },
+): GitResult {
+  return git(options.repositoryRoot, ['worktree', 'add', '--detach', options.path, options.commit])
+}
+
+/**
  * Creates a worktree at `path` that checks out the EXISTING branch `branch`.
  *
  * The branch is not created and not moved: the worktree continues the branch
@@ -239,6 +261,61 @@ export function branchIsMergedInto(git: GitRunner, cwd: string, branch: string, 
 /** Points `branch` at `commit` (the branch must not be checked out anywhere). */
 export function resetBranchTo(git: GitRunner, cwd: string, branch: string, commit: string): GitResult {
   return git(cwd, ['branch', '-f', branch, commit])
+}
+
+/**
+ * Moves a ref to a commit.
+ *
+ * `update-ref` is the only way to move a branch that IS checked out somewhere:
+ * `git branch -f` refuses it, and the board moves the base branch while the
+ * operator's own checkout sits on it. The move itself touches no file: the
+ * working tree of the checkout that holds the branch stays exactly as it was,
+ * and only the branch moves on.
+ *
+ * The old value is passed along when the caller knows it: git then refuses the
+ * move if somebody moved the ref in the meantime, so two cards that merge at
+ * the same time cannot overwrite each other.
+ *
+ * @param git - the git runner.
+ * @param cwd - the directory the command runs in.
+ * @param ref - the full ref to move, e.g. `refs/heads/main`.
+ * @param newCommit - the commit the ref points at afterwards.
+ * @param oldCommit - the commit the ref is expected to point at right now.
+ * @returns the result of the command that moved the ref.
+ */
+export function updateRef(
+  git: GitRunner,
+  cwd: string,
+  ref: string,
+  newCommit: string,
+  oldCommit?: string,
+): GitResult {
+  const args = ['update-ref', ref, newCommit]
+  if (oldCommit !== undefined) args.push(oldCommit)
+  return git(cwd, args)
+}
+
+/**
+ * Brings the INDEX of a checkout in line with a commit, leaving its files
+ * alone.
+ *
+ * A branch that moved on leaves the checkout that holds it with an index that
+ * belongs to the old commit: git then reports changes that were staged by
+ * nobody. The index is brought along with the branch, so the checkout reports
+ * the truth — the files on disk differ from the branch, and nothing is staged.
+ *
+ * @param git - the git runner.
+ * @param cwd - the checkout whose index is aligned.
+ * @param commit - the commit the index is aligned with.
+ * @returns the result of the command that aligned the index.
+ */
+export function alignIndexWith(git: GitRunner, cwd: string, commit: string): GitResult {
+  return git(cwd, ['read-tree', '--reset', commit])
+}
+
+/** Whether a merge is in progress in the checkout at `cwd`. */
+export function mergeInProgress(git: GitRunner, cwd: string): boolean {
+  return git(cwd, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).code === 0
 }
 
 /**
@@ -318,7 +395,7 @@ export interface RevertAttempt {
 }
 
 /**
- * Roll a merge back with a REVERT COMMIT.
+ * Roll a merge back with a REVERT COMMIT, inside the checkout at `cwd`.
  *
  * The tree of the checkout is brought back to the tree the first parent of the
  * merge carried, and that tree is committed ON TOP of the merge. The merge
@@ -331,56 +408,56 @@ export interface RevertAttempt {
  * merged work still existed. A revert keeps the merge, keeps the card's branch
  * untouched and leaves the base branch one commit further along.
  *
- * The rollback only happens when the project still stands exactly where the
+ * The rollback only happens when the checkout still stands exactly where the
  * merge left it: `HEAD` must be the merge commit itself. Somebody else may
- * have committed into the project since, and a rollback then would throw away
- * their work as well — so the board refuses and says so instead.
+ * have committed into it since, and a rollback then would throw away their work
+ * as well — so the board refuses and says so instead.
  *
  * @param git - the git runner.
  * @param options - the checkout, the merge commit and the message of the
  * revert commit.
  * @returns what the rollback produced.
  */
-export function revertMergeCommit(
+export function revertMergeInCheckout(
   git: GitRunner,
-  options: { repositoryRoot: string; mergeCommit: string; message: string },
+  options: { cwd: string; mergeCommit: string; message: string },
 ): RevertAttempt {
-  const { repositoryRoot, mergeCommit, message } = options
-  const head = headCommitOf(git, repositoryRoot)
+  const { cwd, mergeCommit, message } = options
+  const head = headCommitOf(git, cwd)
   if (head === undefined) {
-    return { status: 'failed', message: 'the project checkout holds no commit, so there is nothing to roll back' }
+    return { status: 'failed', message: 'the checkout holds no commit, so there is nothing to roll back' }
   }
   if (head !== mergeCommit) {
     return {
       status: 'refused',
-      message: `the project moved on since the merge: HEAD is ${head}, but the merge was ${mergeCommit}`,
+      message: `the checkout moved on since the merge: HEAD is ${head}, but the merge was ${mergeCommit}`,
     }
   }
-  if (!isCleanCheckout(git, repositoryRoot)) {
+  if (!isCleanCheckout(git, cwd)) {
     return {
       status: 'refused',
-      message: 'the working tree of the project checkout has uncommitted changes, so the board did not touch it',
+      message: 'the working tree of the checkout has uncommitted changes, so the board did not touch it',
     }
   }
-  const parent = commitOfRef(git, repositoryRoot, `${mergeCommit}^`)
+  const parent = commitOfRef(git, cwd, `${mergeCommit}^`)
   if (parent === undefined) {
     return { status: 'failed', message: `the first parent of the merge commit ${mergeCommit} could not be read` }
   }
-  const read = git(repositoryRoot, ['read-tree', '--reset', '-u', parent])
+  const read = git(cwd, ['read-tree', '--reset', '-u', parent])
   if (read.code !== 0) {
     return {
       status: 'failed',
-      message: `the tree of the project could not be brought back to ${parent}: ${read.stderr.trim() || read.stdout.trim()}`,
+      message: `the tree of the checkout could not be brought back to ${parent}: ${read.stderr.trim() || read.stdout.trim()}`,
     }
   }
-  const committed = git(repositoryRoot, ['commit', '--allow-empty', '-m', message])
+  const committed = git(cwd, ['commit', '--allow-empty', '-m', message])
   if (committed.code !== 0) {
     return {
       status: 'failed',
       message: `the rollback could not be committed: ${committed.stderr.trim() || committed.stdout.trim()}`,
     }
   }
-  const commit = headCommitOf(git, repositoryRoot)
+  const commit = headCommitOf(git, cwd)
   return commit === undefined
     ? { status: 'reverted', message: committed.stdout.trim() }
     : { status: 'reverted', commit }
@@ -415,42 +492,53 @@ function conflictedFiles(git: GitRunner, cwd: string): string[] {
 }
 
 /**
- * Merges `branch` into `baseBranch` in the checkout at `repositoryRoot`.
+ * Merges `branch` into `baseBranch` WITHOUT touching the operator's checkout.
  *
- * The attempt never throws: it reports what happened. A checkout that is not
- * on the base branch, a dirty working tree and a branch that does not exist
- * are all refusals (`skipped`), a branch with nothing new is `no-changes`, a
- * merge that collides is `conflict` (the checkout is left exactly as it was),
- * and any other failure is `failed`.
+ * The merge runs in a TEMPORARY worktree of the base branch: a checkout of its
+ * own, created for this one merge and removed again right after. The branch
+ * itself is then moved with `git update-ref`, which changes a ref and nothing
+ * else — no file of the operator's checkout is read, written or removed while
+ * the work of a card is merged back.
+ *
+ * That is the whole point of the arrangement: a run that works in the
+ * operator's checkout at the same time (another card, the operator's own
+ * session) must not see the files of its checkout change under its feet.
+ *
+ * The attempt never throws: it reports what happened. A repository that is not
+ * a repository and a branch that does not exist are refusals (`skipped`), a
+ * branch with nothing new is `no-changes`, a merge that collides is `conflict`
+ * (the collision is undone inside the temporary worktree and the base branch
+ * stays exactly where it was), and any other failure is `failed`.
+ *
+ * @param git - the git runner.
+ * @param options - the repository, the branch to merge, the branch to merge it
+ * into, the message of the merge commit and the path of the temporary
+ * checkout the merge runs in.
+ * @returns what the merge produced.
  */
 export function mergeBranchInto(
   git: GitRunner,
-  options: { repositoryRoot: string; branch: string; baseBranch: string; message: string },
+  options: {
+    repositoryRoot: string
+    branch: string
+    baseBranch: string
+    message: string
+    worktreePath: string
+  },
 ): MergeAttempt {
-  const { repositoryRoot, branch, baseBranch, message } = options
+  const { repositoryRoot, branch, baseBranch, message, worktreePath } = options
 
   const root = repositoryRootOf(git, repositoryRoot)
   if (root === undefined) {
     return {
       status: 'skipped',
-      message: `merge skipped: ${repositoryRoot} is not a git repository (expected branch ${baseBranch}, no branch checked out)`,
+      message: `merge skipped: ${repositoryRoot} is not a git repository (no branch ${baseBranch} could be merged into)`,
     }
   }
 
-  const current = currentBranchOf(git, repositoryRoot)
-  if (current !== baseBranch) {
-    const actual = current === undefined ? 'no branch checked out' : `branch ${current}`
-    return {
-      status: 'skipped',
-      message: `merge skipped: expected branch ${baseBranch}, but the base checkout has ${actual}`,
-    }
-  }
-
-  if (!isCleanCheckout(git, repositoryRoot)) {
-    return {
-      status: 'skipped',
-      message: `merge skipped: the working tree of the base checkout has uncommitted changes`,
-    }
+  const baseCommit = commitOfRef(git, repositoryRoot, baseBranch)
+  if (baseCommit === undefined) {
+    return { status: 'skipped', message: `merge skipped: branch ${baseBranch} does not exist` }
   }
 
   if (!branchExists(git, repositoryRoot, branch)) {
@@ -465,30 +553,55 @@ export function mergeBranchInto(
     }
   }
 
-  const merge = git(repositoryRoot, ['merge', '--no-ff', '-m', message, branch])
-  if (merge.code === 0) {
-    const commit = headCommitOf(git, repositoryRoot)
-    return commit === undefined ? { status: 'merged', message: merge.stdout.trim() } : { status: 'merged', commit }
+  const added = addDetachedWorktree(git, { repositoryRoot, path: worktreePath, commit: baseCommit })
+  if (added.code !== 0) {
+    return {
+      status: 'failed',
+      message: `the temporary checkout of ${baseBranch} could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
+    }
   }
 
-  const conflicts = conflictedFiles(git, repositoryRoot)
-  if (conflicts.length > 0) {
-    const abort = git(repositoryRoot, ['merge', '--abort'])
-    if (abort.code === 0) {
+  try {
+    const attempt = mergeIntoCheckout(git, { cwd: worktreePath, branch, message })
+    if (attempt.status === 'conflict') {
+      const abort = abortMerge(git, worktreePath)
+      const detail = abort.code === 0
+        ? ''
+        : `; the abort failed: ${abort.stderr.trim() || 'git merge --abort failed'}`
       return {
         status: 'conflict',
-        conflicts,
-        message: `merge of ${branch} into ${baseBranch} conflicted and was aborted`,
+        ...(attempt.conflicts === undefined ? {} : { conflicts: attempt.conflicts }),
+        message: `merge of ${branch} into ${baseBranch} conflicted and was aborted${detail}`,
       }
     }
-    return {
-      status: 'conflict',
-      conflicts,
-      message: `merge of ${branch} into ${baseBranch} conflicted; the abort failed: ${abort.stderr.trim() || 'git merge --abort failed'}`,
+    if (attempt.status !== 'merged') {
+      return attempt
     }
+    const commit = headCommitOf(git, worktreePath)
+    if (commit === undefined) {
+      return { status: 'failed', message: 'the temporary checkout holds no commit after the merge' }
+    }
+    // The state of the operator's checkout is read BEFORE the branch moves:
+    // afterwards the checkout is no longer clean, and the index is aligned with
+    // the branch only when there was nothing of the operator's own in it.
+    const operatorOnBase = currentBranchOf(git, repositoryRoot) === baseBranch
+    const operatorClean = operatorOnBase && isCleanCheckout(git, repositoryRoot)
+    const operatorMerging = operatorOnBase && mergeInProgress(git, repositoryRoot)
+    const moved = updateRef(git, repositoryRoot, `refs/heads/${baseBranch}`, commit, baseCommit)
+    if (moved.code !== 0) {
+      return {
+        status: 'failed',
+        message: `the branch ${baseBranch} could not be moved to the merge commit: ${moved.stderr.trim() || moved.stdout.trim()}`,
+      }
+    }
+    if (operatorClean && !operatorMerging) {
+      alignIndexWith(git, repositoryRoot, commit)
+    }
+    return { status: 'merged', commit, ...(attempt.message === undefined ? {} : { message: attempt.message }) }
+  } finally {
+    removeWorktreeForce(git, repositoryRoot, worktreePath)
+    pruneWorktrees(git, repositoryRoot)
   }
-
-  return { status: 'failed', message: merge.stderr.trim() || merge.stdout.trim() || 'git merge failed' }
 }
 
 /**
@@ -496,10 +609,11 @@ export function mergeBranchInto(
  * place.
  *
  * This is the mirror image of {@link mergeBranchInto}: there the merge runs in
- * the operator's checkout and a conflict is ABORTED, so the base branch stays
- * untouched. Here the merge runs in the card's own checkout and a conflict is
- * LEFT in place, because the conflict is what the model has to resolve: the
- * files carry the conflict markers, and the model reads and rewrites them.
+ * a temporary checkout of the base branch and a conflict is ABORTED, so the
+ * base branch stays untouched. Here the merge runs in the card's own checkout
+ * and a conflict is LEFT in place, because the conflict is what the model has
+ * to resolve: the files carry the conflict markers, and the model reads and
+ * rewrites them.
  *
  * @param git - the git runner.
  * @param options - the checkout to merge in, the branch to merge, and the

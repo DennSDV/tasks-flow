@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+﻿import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -234,21 +234,44 @@ describe('committing the work of a run', () => {
   })
 })
 
-/** The answers of a base checkout that is ready to be merged into. */
+/** The temporary checkout the merge of the card branch runs in. */
+const MERGE_CHECKOUT = '/tmp/merge-card-1'
+
+/** The answers of a repository that can hand out an isolated checkout. */
 function mergeEnvironment(overrides: Record<string, Answer> = {}): ScriptedGit {
   return scriptedGit((_cwd, args) => {
     const key = args.join(' ')
     const pinned = pinnedAnswer(overrides, key)
     if (pinned !== undefined) return pinned
     if (key === 'rev-parse --show-toplevel') return { stdout: '/repo\n' }
+    if (key === 'rev-parse --verify main^{commit}') return { stdout: 'abc1234\n' }
     if (key === 'symbolic-ref --quiet --short HEAD') return { stdout: 'main\n' }
     if (key === 'status --porcelain') return { stdout: '' }
+    if (key === 'rev-parse --verify --quiet MERGE_HEAD') return { code: 1 }
     if (key.startsWith('show-ref')) return { code: 0 }
     if (key === 'log --format=%H main..feature') return { stdout: 'abc1234\n' }
+    if (key.startsWith('worktree add')) return { code: 0 }
     if (key.startsWith('merge --no-ff')) return { stdout: 'merged\n' }
     if (key === 'rev-parse HEAD') return { stdout: 'def5678\n' }
     return {}
   })
+}
+
+/** The options every merge of the card branch is attempted with. */
+function mergeOptions(): {
+  repositoryRoot: string
+  branch: string
+  baseBranch: string
+  message: string
+  worktreePath: string
+} {
+  return {
+    repositoryRoot: '/repo',
+    branch: 'feature',
+    baseBranch: 'main',
+    message: 'merge the card branch',
+    worktreePath: MERGE_CHECKOUT,
+  }
 }
 
 describe('merging a card branch back', () => {
@@ -257,67 +280,23 @@ describe('merging a card branch back', () => {
     const { run } = mergeEnvironment({ 'rev-parse --show-toplevel': { code: 1 } })
 
     // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
+    const attempt = mergeBranchInto(run, mergeOptions())
 
     // Then the merge is skipped and the reason names the missing repository
     expect(attempt.status).toBe('skipped')
     expect(attempt.message).toContain('is not a git repository')
   })
 
-  it('operator sees the merge skipped when the base checkout sits on another branch', () => {
-    // Given a base checkout that is on another branch
-    const { run } = mergeEnvironment({ 'symbolic-ref --quiet --short HEAD': { stdout: 'feature\n' } })
+  it('operator sees the merge skipped when the base branch does not exist', () => {
+    // Given a repository that knows no such branch
+    const { run } = mergeEnvironment({ 'rev-parse --verify main^{commit}': { code: 1 } })
 
     // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
+    const attempt = mergeBranchInto(run, mergeOptions())
 
-    // Then the merge is skipped and the reason names the branch it found
+    // Then the merge is skipped and the reason names the missing branch
     expect(attempt.status).toBe('skipped')
-    expect(attempt.message).toContain('the base checkout has branch feature')
-  })
-
-  it('operator sees the merge skipped when the base checkout has no branch', () => {
-    // Given a base checkout in a detached HEAD state
-    const { run } = mergeEnvironment({ 'symbolic-ref --quiet --short HEAD': { code: 1 } })
-
-    // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
-
-    // Then the merge is skipped and the reason says that no branch is checked out
-    expect(attempt.status).toBe('skipped')
-    expect(attempt.message).toContain('no branch checked out')
-  })
-
-  it('operator sees the merge skipped when the base checkout carries uncommitted changes', () => {
-    // Given a base checkout with changes the operator did not commit
-    const { run } = mergeEnvironment({ 'status --porcelain': { stdout: ' M file.txt\n' } })
-
-    // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
-
-    // Then the merge is skipped instead of touching the operator's work
-    expect(attempt.status).toBe('skipped')
-    expect(attempt.message).toContain('uncommitted changes')
+    expect(attempt.message).toContain('does not exist')
   })
 
   it('operator sees the merge skipped when the card branch does not exist', () => {
@@ -325,12 +304,7 @@ describe('merging a card branch back', () => {
     const { run } = mergeEnvironment({ 'show-ref --verify --quiet refs/heads/feature': { code: 1 } })
 
     // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
+    const attempt = mergeBranchInto(run, mergeOptions())
 
     // Then the merge is skipped and the reason names the missing branch
     expect(attempt.status).toBe('skipped')
@@ -342,12 +316,7 @@ describe('merging a card branch back', () => {
     const { run } = mergeEnvironment({ 'log --format=%H main..feature': { stdout: '' } })
 
     // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
+    const attempt = mergeBranchInto(run, mergeOptions())
 
     // Then the board says that there was nothing to merge
     expect(attempt.status).toBe('no-changes')
@@ -358,38 +327,76 @@ describe('merging a card branch back', () => {
     const { run } = mergeEnvironment()
 
     // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
+    const attempt = mergeBranchInto(run, mergeOptions())
 
     // Then the merge is reported with the commit it produced
     expect(attempt.status).toBe('merged')
     expect(attempt.commit).toBe('def5678')
   })
 
+  it('operator sees the merge run in a temporary checkout and the branch moved with update-ref', () => {
+    // Given a base checkout that can take the card branch
+    const { run, calls } = mergeEnvironment()
+
+    // When the card branch is merged back
+    mergeBranchInto(run, mergeOptions())
+
+    // Then the merge ran in the temporary checkout, never in the operator's one
+    expect(calls.some(call => call.startsWith(`${MERGE_CHECKOUT} merge --no-ff`))).toBe(true)
+    expect(calls.some(call => call.startsWith('/repo merge'))).toBe(false)
+
+    // And the branch itself was moved with update-ref
+    expect(calls.some(call => call === '/repo update-ref refs/heads/main def5678 abc1234')).toBe(true)
+
+    // And the temporary checkout was removed again
+    expect(calls.some(call => call.includes('worktree remove --force'))).toBe(true)
+  })
+
+  it('operator sees the index of a clean checkout aligned with the branch that moved', () => {
+    // Given a clean checkout of the base branch
+    const { run, calls } = mergeEnvironment()
+
+    // When the card branch is merged back
+    mergeBranchInto(run, mergeOptions())
+
+    // Then the index follows the branch, without a single file being written
+    expect(calls.some(call => call === '/repo read-tree --reset def5678')).toBe(true)
+    expect(calls.some(call => call.includes('read-tree --reset -u'))).toBe(false)
+  })
+
+  it('operator sees a checkout with uncommitted changes left alone', () => {
+    // Given a base checkout with changes the operator did not commit
+    const { run, calls } = mergeEnvironment({ 'status --porcelain': { stdout: ' M file.txt\n' } })
+
+    // When the card branch is merged back
+    const attempt = mergeBranchInto(run, mergeOptions())
+
+    // Then the merge goes through
+    expect(attempt.status).toBe('merged')
+
+    // And the index of the operator is not touched at all
+    expect(calls.some(call => call.includes('read-tree'))).toBe(false)
+  })
+
   it('operator sees the conflicting paths reported and the merge aborted', () => {
     // Given a merge that collides on one file
-    const { run } = mergeEnvironment({
+    const { run, calls } = mergeEnvironment({
       'merge --no-ff -m merge the card branch feature': { code: 1, stderr: 'CONFLICT\n' },
       'diff --name-only --diff-filter=U': { stdout: 'src/file.txt\n' },
       'merge --abort': { code: 0 },
     })
 
     // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
+    const attempt = mergeBranchInto(run, mergeOptions())
 
     // Then the conflict is reported with its path and the merge was undone
     expect(attempt.status).toBe('conflict')
     expect(attempt.conflicts).toEqual(['src/file.txt'])
     expect(attempt.message).toContain('was aborted')
+
+    // And the abort ran in the temporary checkout, never in the operator's one
+    expect(calls.some(call => call === `${MERGE_CHECKOUT} merge --abort`)).toBe(true)
+    expect(calls.some(call => call === '/repo merge --abort')).toBe(false)
   })
 
   it('operator sees the failure of the abort reported next to the conflict', () => {
@@ -401,12 +408,7 @@ describe('merging a card branch back', () => {
     })
 
     // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
+    const attempt = mergeBranchInto(run, mergeOptions())
 
     // Then the conflict is reported and so is the failed abort
     expect(attempt.status).toBe('conflict')
@@ -422,298 +424,36 @@ describe('merging a card branch back', () => {
     })
 
     // When the card branch is merged back
-    const attempt = mergeBranchInto(run, {
-      repositoryRoot: '/repo',
-      branch: 'feature',
-      baseBranch: 'main',
-      message: 'merge the card branch',
-    })
+    const attempt = mergeBranchInto(run, mergeOptions())
 
     // Then the failure is reported with git's own words
     expect(attempt.status).toBe('failed')
     expect(attempt.message).toBe('the merge was refused')
   })
-})
 
-/** The card the isolation tests work with. */
-const CARD = { cardId: 'card-1', title: 'Do the thing' }
+  it('operator sees a temporary checkout that cannot be created reported as failed', () => {
+    // Given a git that refuses to create the temporary checkout
+    const { run } = mergeEnvironment({ 'worktree add --detach': { code: 1, stderr: 'the path is taken' } })
 
-/** The branch the card's run works on. */
-const CARD_BRANCH = 'tasks-flow/do-the-thing-card-1'
+    // When the card branch is merged back
+    const attempt = mergeBranchInto(run, mergeOptions())
 
-/**
- * The answers of a repository that can hand out an isolated checkout.
- *
- * @param repo - the repository root the answers speak about.
- * @param overrides - the answers that differ from the default ones.
- * @returns the scripted git.
- */
-function prepareEnvironment(repo: string, overrides: Record<string, Answer> = {}): ScriptedGit {
-  const worktreePath = worktreePathFor(repo, CARD.cardId)
-  return scriptedGit((cwd, args) => {
-    const key = args.join(' ')
-    const pinned = pinnedAnswer(overrides, key)
-    if (pinned !== undefined) return pinned
-    if (key === 'rev-parse --show-toplevel') return { stdout: `${repo}\n` }
-    if (key === 'symbolic-ref --quiet --short HEAD') return { stdout: 'main\n' }
-    if (key === 'rev-parse --verify main^{commit}') return { stdout: 'abc1234\n' }
-    if (key === 'rev-parse HEAD') return { stdout: cwd === worktreePath ? 'abc1234\n' : 'abc1234\n' }
-    if (key.startsWith('show-ref')) return { code: 1 }
-    if (key === 'worktree list --porcelain') return { stdout: '' }
-    if (key.startsWith('worktree add')) return { code: 0 }
-    if (key === 'worktree prune') return { code: 0 }
-    if (key.startsWith('merge-base --is-ancestor')) return { code: 1 }
-    return {}
-  })
-}
-
-describe('preparing the isolated checkout', () => {
-  it('operator sees a card prepared on its own branch inside the project', () => {
-    // Given a repository that holds no git directory of its own
-    const repo = createTempRoot()
-    const { run } = prepareEnvironment(repo)
-
-    // When the card's isolated checkout is prepared
-    const preparation = prepareCardIsolation(run, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-      workspacePath: repo,
-    })
-
-    // Then the card gets its own branch and its own checkout inside the project
-    const isolation = preparation.isolation
-    if (isolation === undefined) throw new Error('the isolated checkout was not prepared')
-    expect(isolation.branch).toBe(CARD_BRANCH)
-    expect(isolation.worktreePath).toBe(worktreePathFor(repo, CARD.cardId))
-    expect(isolation.baseBranch).toBe('main')
-    expect(isolation.merge.status).toBe('pending')
-    expect(preparation.reason).toBeUndefined()
+    // Then the failure is reported with git's own words
+    expect(attempt.status).toBe('failed')
+    expect(attempt.message).toContain('could not be created')
   })
 
-  it('operator sees the board directory hidden in the local exclude list', () => {
-    // Given a checkout that borrows the git directory of another one
-    const repo = createTempRoot()
-    const admin = join(repo, 'admin')
-    writeFileSync(join(repo, '.git'), 'gitdir: admin\n', 'utf8')
-    const { run } = prepareEnvironment(repo)
-
-    // When the card's isolated checkout is prepared
-    prepareCardIsolation(run, { cardId: CARD.cardId, title: CARD.title, workspacePath: repo })
-
-    // Then the board's directory is hidden from the operator's checkout
-    const excludeFile = join(admin, 'info', 'exclude')
-    expect(existsSync(excludeFile)).toBe(true)
-    expect(readFileSync(excludeFile, 'utf8')).toContain('/.dsh-tasks-flow/worktrees/')
-  })
-
-  it('operator sees a checkout that names no git directory left alone', () => {
-    // Given a `.git` file that names no git directory
-    const repo = createTempRoot()
-    writeFileSync(join(repo, '.git'), 'this is not a git directory pointer\n', 'utf8')
-    const { run } = prepareEnvironment(repo)
-
-    // When the card's isolated checkout is prepared
-    const preparation = prepareCardIsolation(run, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-      workspacePath: repo,
+  it('operator sees a branch that moved on reported as failed', () => {
+    // Given a branch that somebody else moved while the merge ran
+    const { run } = mergeEnvironment({
+      'update-ref refs/heads/main def5678 abc1234': { code: 1, stderr: 'cannot lock ref' },
     })
 
-    // Then the run still happens, and nothing was written to hide the directory
-    expect(preparation.isolation?.branch).toBe(CARD_BRANCH)
-    expect(existsSync(join(repo, 'admin'))).toBe(false)
-  })
+    // When the card branch is merged back
+    const attempt = mergeBranchInto(run, mergeOptions())
 
-  it('operator sees the run continue when the exclude list cannot be written', () => {
-    // Given a repository whose exclude path is a directory
-    const repo = createTempRoot()
-    mkdirSync(join(repo, '.git', 'info', 'exclude'), { recursive: true })
-    const { run } = prepareEnvironment(repo)
-
-    // When the card's isolated checkout is prepared
-    const preparation = prepareCardIsolation(run, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-      workspacePath: repo,
-    })
-
-    // Then the run is prepared anyway; only the hiding of the directory is lost
-    expect(preparation.isolation?.branch).toBe(CARD_BRANCH)
-    expect(existsSync(join(repo, '.git', 'info', 'exclude'))).toBe(true)
-  })
-
-  it('operator sees the run refused when the base branch holds no commit', () => {
-    // Given a repository without a single commit
-    const repo = createTempRoot()
-    const { run } = prepareEnvironment(repo, {
-      'rev-parse --verify main^{commit}': { code: 1 },
-      'rev-parse HEAD': { code: 1 },
-    })
-
-    // When the card's isolated checkout is prepared
-    const preparation = prepareCardIsolation(run, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-      workspacePath: repo,
-    })
-
-    // Then the board says that there is nothing to branch from
-    expect(preparation.isolation).toBeUndefined()
-    expect(preparation.reason).toContain('no commit on branch main')
-  })
-
-  it('operator sees the run refused when the card branch cannot be reset', () => {
-    // Given a card branch that is checked out somewhere else
-    const repo = createTempRoot()
-    const { run } = prepareEnvironment(repo, {
-      'show-ref --verify --quiet refs/heads/tasks-flow/do-the-thing-card-1': { code: 0 },
-      'merge-base --is-ancestor tasks-flow/do-the-thing-card-1 main': { code: 0 },
-      'branch -f tasks-flow/do-the-thing-card-1 abc1234': { code: 1, stderr: 'the branch is checked out' },
-    })
-
-    // When the card's isolated checkout is prepared
-    const preparation = prepareCardIsolation(run, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-      workspacePath: repo,
-    })
-
-    // Then the board says that the branch could not be reset
-    expect(preparation.isolation).toBeUndefined()
-    expect(preparation.reason).toContain('could not be reset onto main')
-  })
-
-  it('operator sees the run refused when the checkout cannot be created', () => {
-    // Given a git that refuses to add the worktree
-    const repo = createTempRoot()
-    const { run } = prepareEnvironment(repo, {
-      'worktree add -b tasks-flow/do-the-thing-card-1': { code: 1, stderr: 'the path already exists' },
-    })
-
-    // When the card's isolated checkout is prepared
-    const preparation = prepareCardIsolation(run, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-      workspacePath: repo,
-    })
-
-    // Then the board says that the checkout could not be created
-    expect(preparation.isolation).toBeUndefined()
-    expect(preparation.reason).toContain('could not be created')
-  })
-
-  it('operator sees the run refused when the checkout holds no commit', () => {
-    // Given a worktree that was added but holds no commit
-    const repo = createTempRoot()
-    const worktreePath = worktreePathFor(repo, CARD.cardId)
-    const { run } = scriptedGit((cwd, args) => {
-      const key = args.join(' ')
-      if (key === 'rev-parse --show-toplevel') return { stdout: `${repo}\n` }
-      if (key === 'symbolic-ref --quiet --short HEAD') return { stdout: 'main\n' }
-      if (key === 'rev-parse --verify main^{commit}') return { stdout: 'abc1234\n' }
-      if (key === 'rev-parse HEAD') return cwd === worktreePath ? { code: 1 } : { stdout: 'abc1234\n' }
-      if (key.startsWith('show-ref')) return { code: 1 }
-      if (key === 'worktree list --porcelain') return { stdout: '' }
-      if (key.startsWith('worktree add')) return { code: 0 }
-      return {}
-    })
-
-    // When the card's isolated checkout is prepared
-    const preparation = prepareCardIsolation(run, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-      workspacePath: repo,
-    })
-
-    // Then the board says that the checkout holds no commit
-    expect(preparation.isolation).toBeUndefined()
-    expect(preparation.reason).toContain('holds no commit')
-  })
-
-  it('operator sees the checkout of an interrupted run removed before the next one', () => {
-    // Given the checkout a previous run left behind
-    const repo = createTempRoot()
-    const worktreePath = worktreePathFor(repo, CARD.cardId)
-    mkdirSync(worktreePath, { recursive: true })
-    writeFileSync(join(worktreePath, 'leftover.txt'), 'work of the interrupted run\n', 'utf8')
-    const { run, calls } = prepareEnvironment(repo, {
-      'worktree list --porcelain': { stdout: `worktree ${worktreePath}\n` },
-    })
-
-    // When the card's isolated checkout is prepared again
-    const preparation = prepareCardIsolation(run, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-      workspacePath: repo,
-    })
-
-    // Then the stale checkout is gone and the new one is prepared
-    expect(preparation.isolation?.branch).toBe(CARD_BRANCH)
-    expect(existsSync(worktreePath)).toBe(false)
-    expect(calls.some(call => call.includes('worktree remove --force'))).toBe(true)
-  })
-})
-
-describe('settling the isolated checkout', () => {
-  it('operator sees the run reported as failed when the leftovers cannot be committed', () => {
-    // Given an isolated checkout whose work cannot be staged
-    const repo = createTempRoot()
-    const isolation = {
-      branch: CARD_BRANCH,
-      worktreePath: worktreePathFor(repo, CARD.cardId),
-      repositoryRoot: repo,
-      baseBranch: 'main',
-      baseCommit: 'abc1234',
-      merge: { status: 'pending' as const },
-    }
-    const { run } = scriptedGit((_cwd, args) => {
-      if (args[0] === 'add') return { code: 1, stderr: 'the index is locked' }
-      return {}
-    })
-
-    // When the run is settled
-    const settled = settleCardIsolation(run, isolation, {
-      cardId: CARD.cardId,
-      title: CARD.title,
-    })
-
-    // Then the card says that the work could not be committed
-    expect(settled.merge.status).toBe('failed')
-    expect(settled.merge.message).toContain('could not be committed')
-  })
-})
-
-describe('the stored isolation record', () => {
-  it('operator sees the isolation modes of this build named', () => {
-    // Given the mode names a stored configuration may carry
-    const stored = ['off', 'worktree', 'clone']
-
-    // When the stored names are asked about
-    const known = stored.map(name => isBranchIsolationMode(name))
-
-    // Then the two modes of this build are recognized and the third one is not
-    expect(known).toEqual([true, true, false])
-  })
-
-  it('operator sees a stored record keep only the paths it can trust', () => {
-    // Given a record whose conflict list mixes paths with rubbish
-    // When the record is read
-    const record = normalizeCardIsolation({
-      branch: CARD_BRANCH,
-      worktreePath: '/repo/.dsh-tasks-flow/worktrees/card-1',
-      repositoryRoot: '/repo',
-      baseBranch: 'main',
-      baseCommit: 'abc1234',
-      merge: {
-        status: 'conflict',
-        conflicts: ['src/file.txt', 42, '   ', 'src/other.txt'],
-        message: 'the merge conflicted',
-      },
-    })
-
-    // Then only the readable conflict paths and the message survive
-    expect(record?.merge.status).toBe('conflict')
-    expect(record?.merge.conflicts).toEqual(['src/file.txt', 'src/other.txt'])
-    expect(record?.merge.message).toBe('the merge conflicted')
+    // Then the failure is reported with git's own words
+    expect(attempt.status).toBe('failed')
+    expect(attempt.message).toContain('could not be moved')
   })
 })

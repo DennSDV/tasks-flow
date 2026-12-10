@@ -21,13 +21,13 @@ Status: implemented
 
 **请求不是卡片内容。** `isolationMode` 说的是这张卡的**下一次**运行在哪里干活，而不是那一次运行被要求做什么，因此它是与 `needTest` / `needReview` 同类的卡片设置：运行开着时依然可改，也不属于 `TASK_FROZEN_FIELDS`。它也不是隔离记录：`TaskRecord.isolation` 是某一次运行的**结果**（分支、检出目录、合并结果），由 Host 写入。
 
-**隔离是真的 git，由 host 驱动。** `src/host/git-branch.ts` 是管道层（`git worktree add`、`git worktree remove`、`git merge`、`git rev-parse`、`git diff --diff-filter=U`），`src/host/branch-isolation.ts` 是生命周期：`prepareCardIsolation` 开出分支与检出目录，`settleCardIsolation` 收掉它们并把分支合并回来。这件事归 host 半区，因为只有 host 知道卡片的工作区路径，也只有 host 能创建在那份目录里干活的会话。
+**隔离是真的 git，由 host 驱动。** `src/host/git-branch.ts` 是管道层（`git worktree add`、`git worktree remove`、`git merge`、`git update-ref`、`git read-tree --reset`、`git rev-parse`、`git diff --diff-filter=U`），`src/host/branch-isolation.ts` 是生命周期：`prepareCardIsolation` 开出分支与检出目录，`settleCardIsolation` 收掉它们并把分支合并回来。这件事归 host 半区，因为只有 host 知道卡片的工作区路径，也只有 host 能创建在那份目录里干活的会话。
 
 **检出目录在项目之内。** 卡片的检出目录是 `<仓库>/.dsh-tasks-flow/worktrees/<cardId>`——在仓库里面，不在仓库旁边。项目树之外的检出目录看不见项目的 `node_modules`，因此在那种目录里的运行连它被要求修改的代码都构建不了、测试不了。目录本身通过向仓库本地的 `.git/info/exclude` 追加 `/.dsh-tasks-flow/worktrees/` 对操作者的检出隐藏；这个文件永不提交，也绝不碰项目共享的忽略规则。
 
 **会话在检出目录里干活，而不是在工作区里。** runner 创建会话时把 `cwd` 设成检出目录，而不是把 `workspaceId` 设成工作区：DSH 的会话 API 把两者视为互斥，而在工作区里干活的会话会让整个机制失效。卡片的 Prompt 因此多出一段（`isolationPromptSection`），点名检出目录、分支、基准分支，以及模型必须遵守的规矩：它不提交也不推送，不做合并，把分支原样留给看板合并回来。复用的会话保留它已有的目录，因此它永远不会被搬进检出目录。
 
-**合并发生在运行结束时。** 看板在结算执行的那个地方结算隔离：检出目录里剩下的未提交工作先被提交到卡片自己的分支上，分支被合并进基准分支，检出目录在合并结束之后才被移除并清理。欠着自动评审的卡片不会在运行结束时拿到那次合并：合并等评审的结论，检出目录继续留在原处，直到合并结束。结果落在卡片上，即 `TaskRecord.isolation.merge`（`pending` / `merged` / `no-changes` / `conflict` / `skipped` / `failed`），并带上合并提交；冲突的情形还带上冲突路径清单。冲突的合并绝不强推：合并被中止，基准分支保持原样，卡片的分支被保留，操作者被告知哪些路径冲突了。合并本身、合并的条件以及冲突的解决由[隔离合并生命周期](../bug-fix/2026-12-09-task-board-isolation-merge-lifecycle.md)拥有：只有成功的运行才被合并回去，冲突由模型在卡片自己的检出目录里解决，卡片分支只在卡片到达 `done` 时删除。
+**合并发生在运行结束时，而且从不碰运维的检出。** 看板在结算执行的那个地方结算隔离：检出目录里剩下的未提交工作先被提交到卡片自己的分支上，分支被合并进基准分支，检出目录在合并结束之后才被移除并清理。这次合并本身跑在基准分支的一份**临时 detached worktree** 里（`merge-<cardId>`），随后基准分支用 `git update-ref refs/heads/<base> <new> <old>` 挪到合并提交上——旧值就是一道闸，两张同时合并的卡片因此不会互相覆盖。`git branch -f` 做不到这件事：git 拒绝移动在某处被检出的分支，而运维的检出通常正拿着基准分支。当运维的检出是干净的、停在基准分支上、并且自己没在合并中时，它的索引会被对齐到新的提交（`git read-tree --reset`，不带 `-u`），于是那份检出的任何文件都不被读、不被写、不被删：合并进来的工作在**分支**里可见，不在运维的文件里。欠着自动评审的卡片不会在运行结束时拿到那次合并：合并等评审的结论，检出目录继续留在原处，直到合并结束。结果落在卡片上，即 `TaskRecord.isolation.merge`（`pending` / `merged` / `no-changes` / `conflict` / `skipped` / `failed`），并带上合并提交；冲突的情形还带上冲突路径清单。冲突的合并绝不强推：合并被中止（就在那份临时 worktree 里），基准分支保持原样，卡片的分支被保留，操作者被告知哪些路径冲突了。合并本身、合并的条件以及冲突的解决由[隔离合并生命周期](../bug-fix/2026-12-09-task-board-isolation-merge-lifecycle.md)拥有：只有成功的运行才被合并回去，冲突由模型在卡片自己的检出目录里解决，卡片分支只在卡片到达 `done` 时删除。
 
 **卡片分支由卡片推导。** `branchNameFor` 给每张卡片一条自己的分支（`tasks-flow/<slug>-<cardId>`），因此同一个项目的两张卡片从不共用分支。一张卡片再次运行时，它从基准分支此刻的状态出发：若该卡片早先的分支已被合并回来，就把它重置到基准提交上；否则继续既有分支。
 

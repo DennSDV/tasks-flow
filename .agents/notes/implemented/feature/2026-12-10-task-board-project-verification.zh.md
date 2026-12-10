@@ -12,7 +12,7 @@ Status: implemented
 
 用户要求做这次检查，几条要求决定了下面每一个决策：
 
-- 测试者必须**在项目里**、在基线分支上干活，而不是在卡片的目录里——要保持好用的正是项目；
+- 测试者必须**在项目的一份检出里**、在基线分支上干活，而不是在卡片的目录里，也不是在运维自己的检出里——要保持好用的正是项目，而运维正在看的文件不能在他脚下被换掉；
 - 结论必须是**结构化的**——绿灯或红灯加上是什么挂了，通过工具读进来，和评审者完全一样；
 - 红灯必须撤销这次合并，但**不能毁掉历史**；
 - 红灯**不得**触发自动返工：由人来决定。
@@ -21,7 +21,7 @@ Status: implemented
 
 **测试在合并之后、在项目里开始。** `src/host-service.ts` 里的 `maybeStartVerification` 在 `isolation.merge.status === 'merged'` 时触发——工作已经进了基线分支，问题这才成立——而且只在卡片以看板的模式欠这次测试时（`needTest === true` 且 `needTestMode === 'auto'`，见 `testOwed`）。所有能完成合并的地方都会调用它：冲突解决后的延迟结算（`applyDeferredSettlement`）、普通结算（`settleAndNotify`）以及自动评审的批准路径（`mergeApprovedCard`）。
 
-**测试者是项目本身里的独立会话。** `startVerification` 造出一份 `TaskRecord`：就是那张卡片，只是提示词换成了 `verificationPromptSection(brief)`，而属于「工作」的东西全被去掉：期望结果、报告要求、handover 包裹、freeze、会话复用、附件和标签提示。随后它以指向 `isolation.repositoryRoot`（运维自己在基线分支上的检出）的 `cwd` 启动，权限是 `workspace-write`——因为项目的门禁要写自己的产物（构建输出、覆盖率报告）。简报明令禁止改源文件、提交、合并、切分支和推送：产物没问题，改项目有问题。
+**测试者是项目的一份临时检出里的独立会话。** `startVerification` 造出一份 `TaskRecord`：就是那张卡片，只是提示词换成了 `verificationPromptSection(brief)`，而属于「工作」的东西全被去掉：期望结果、报告要求、handover 包裹、freeze、会话复用、附件和标签提示。随后它以指向基线分支的一份临时 detached worktree（`src/host/branch-isolation.ts` 里的 `createVerificationCheckout`，`<仓库>/.dsh-tasks-flow/worktrees/test-<cardId>`）的 `cwd` 启动，**不是**运维自己的检出——运维那份必须保持字节一致——权限是 `workspace-write`——因为项目的门禁要写自己的产物（构建输出、覆盖率报告）。简报明令禁止改源文件、提交、合并、切分支和推送：产物没问题，改项目有问题。这份检出只活到测试结束：结论落下时删掉它，卡片走到 `done` 时也删掉。
 
 运行器的 `cwd` 选项（`src/host-runner.ts`）让这件事成为可能；评审阶段为了卡片自己的副本已经需要它。
 
@@ -33,9 +33,9 @@ Status: implemented
 
 **绿灯完成卡片。** 项目带着卡片的工作还好用，于是卡片变成 `done`（`completeVerifiedCard`），它的副本被关闭，它的分支也随之消失——和每一张走到 `done` 的卡片一样。
 
-**红灯用一次回滚提交撤销这次合并。** 这里和 `reset --hard` 的差别是刻意的：合并留在历史里，而它上面新加的一个提交把基线分支的文件树带回合并之前。`src/host/git-branch.ts` 里的 `revertMergeCommit` 解析出 `<mergeCommit>^`，把这个文件树写进检出（`git read-tree --reset -u`），再提交（`git commit --allow-empty`）。于是 `git log` 里同时看得到那次合并和撤销它的回滚——「工作被合进来过、后来又被撤销」这件事本身就是项目历史的一部分，而 reset 会把它藏起来。
+**红灯用一次回滚提交撤销这次合并。** 这里和 `reset --hard` 的差别是刻意的：合并留在历史里，而它上面新加的一个提交把基线分支的文件树带回合并之前。`src/host/git-branch.ts` 里的 `revertMergeInCheckout` 解析出 `<mergeCommit>^`，把这个文件树写进检出（`git read-tree --reset -u`），再提交（`git commit --allow-empty`）。于是 `git log` 里同时看得到那次合并和撤销它的回滚——「工作被合进来过、后来又被撤销」这件事本身就是项目历史的一部分，而 reset 会把它藏起来。
 
-**回滚发生在运维的检出里，而且只在没人动过时才做。** 基线分支住在 `isolation.repositoryRoot`，回滚就跑在那里。它前面有两道闸（`src/host/branch-isolation.ts` 里的 `revertCardMerge`）：文件树必须干净，且 `HEAD` 必须仍然是那次合并的提交。如果合并之后别人又落了一个提交，回滚就被**拒绝**（`refused`）——看板不去动项目，卡片留在测试列，理由写进卡片的报告历史（「the merge was NOT rolled back: the base branch has moved on since the merge」）。否则回滚会连别人的工作一起扔掉。
+**回滚发生在基线分支的一份临时检出里，而且只在没人动过时才做。** 回滚跑在一份位于那次合并提交上的 detached worktree 里（`src/host/branch-isolation.ts` 里的 `revertCardMerge`），文件树在那里被带回、回滚提交也在那里写下；随后基线分支用 `git update-ref` 挪到那个提交上，并带上那次合并作为旧值，因此中途被谁挪过的引用不会被覆盖。运维的检出既不被读也不被写。回滚前面有两道闸：基线分支必须仍然停在那次合并的提交上，而这份临时检出必须仍然停在合并留下的状态。如果合并之后别人又落了一个提交，回滚就被**拒绝**（`refused`）——看板不去动项目，卡片留在测试列，理由写进卡片的报告历史（「the merge was NOT rolled back: the base branch has moved on since the merge」）。否则回滚会连别人的工作一起扔掉。
 
 **红灯让卡片留在测试列，带上标签，不返工。** `keepCardInTest` 把卡片放回 `test`，`cardLabels`（`src/client/board/card-view.ts`）显示可计算的标签「测试失败」（zh: 测试失败、en: test failed、ru: тест завален）。没有自动返工，也没有第二轮（`MAX_VERIFICATION_ROUNDS = 1`）：弄坏了项目的合并得由人决定。卡片的分支留着——工作没被扔掉，决定的人正好能看它。
 

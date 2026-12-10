@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   prepareCardIsolation,
@@ -64,6 +64,48 @@ function writeFile(root: string, relativePath: string, content: string): string 
 function commitAllIn(root: string, message: string): void {
   git(root, ['add', '-A'])
   git(root, ['commit', '-m', message])
+}
+
+/**
+ * Reads a file out of a branch, the way the work of a card is seen after the
+ * merge: the branch carries it, the operator's checkout does not.
+ *
+ * @param repo - the repository the branch lives in.
+ * @param branch - the branch to read from.
+ * @param path - the path of the file inside the branch.
+ * @returns the content of the file, or undefined when the branch has none.
+ */
+function fileInBranch(repo: string, branch: string, path: string): string | undefined {
+  const shown = git(repo, ['show', `refs/heads/${branch}:${path}`])
+  return shown.code === 0 ? shown.stdout : undefined
+}
+
+/**
+ * The fingerprint of the files a checkout holds.
+ *
+ * The board's own directory and the git directory are skipped: they belong to
+ * git and to the board, and both of them change while a card runs.
+ *
+ * @param root - the checkout to read.
+ * @returns the path of every file and its content.
+ */
+function filesOf(root: string): Record<string, string> {
+  const fingerprint: Record<string, string> = {}
+  const walk = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name)
+      const key = relative(root, path).replace(/\\/g, '/')
+      if (key.startsWith('.git') || key.startsWith('.dsh-tasks-flow')) continue
+      if (entry.isDirectory()) {
+        walk(path)
+        continue
+      }
+      if (!entry.isFile()) continue
+      fingerprint[key] = readFileSync(path).toString('base64')
+    }
+  }
+  walk(root)
+  return fingerprint
 }
 
 describe('prepareCardIsolation', () => {
@@ -139,9 +181,28 @@ describe('settleCardIsolation', () => {
     // Then the change is in the main branch and the checkout is gone
     expect(settled.merge.status).toBe('merged')
     expect(settled.merge.commit).toBe(headCommitOf(git, sandbox.repo))
-    expect(readFileSync(join(sandbox.repo, 'feature.txt'), 'utf8')).toBe('the work\n')
+    expect(fileInBranch(sandbox.repo, 'main', 'feature.txt')).toBe('the work\n')
     expect(existsSync(isolation.worktreePath)).toBe(false)
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
+    // And the operator's own checkout still holds exactly the files it held
+    // before: the merge moved the branch, it did not touch the checkout
+    expect(existsSync(join(sandbox.repo, 'feature.txt'))).toBe(false)
+    expect(readFileSync(join(sandbox.repo, 'base.txt'), 'utf8')).toBe('base\n')
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the checkout of the operator byte-identical through the whole card', () => {
+    // Given a repository with one commit
+    const sandbox = createRepository()
+    const before = filesOf(sandbox.repo)
+
+    // When a card runs in its own checkout and its work is merged back
+    const prepared = prepareCardIsolation(git, { cardId: 'card-1', title: 'Add the widget', workspacePath: sandbox.repo })
+    const isolation = prepared.isolation!
+    writeFile(isolation.worktreePath, 'feature.txt', 'the work\n')
+    commitAllIn(isolation.worktreePath, 'the work of the card')
+    settleCardIsolation(git, isolation, { cardId: 'card-1', title: 'Add the widget' })
+
+    // Then the operator's checkout holds exactly the same files, byte for byte
+    expect(filesOf(sandbox.repo)).toEqual(before)
   }, GIT_TEST_TIMEOUT_MS)
 
   it('operator sees the unfinished work of the run kept and merged back', () => {
@@ -156,8 +217,9 @@ describe('settleCardIsolation', () => {
 
     // Then the change is committed on the card's branch and merged back
     expect(settled.merge.status).toBe('merged')
-    expect(readFileSync(join(sandbox.repo, 'scratch.txt'), 'utf8')).toBe('half done\n')
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
+    expect(fileInBranch(sandbox.repo, 'main', 'scratch.txt')).toBe('half done\n')
+    // And the operator's checkout does not hold it
+    expect(existsSync(join(sandbox.repo, 'scratch.txt'))).toBe(false)
   }, GIT_TEST_TIMEOUT_MS)
 
   it('operator sees a conflicting merge reported and the main branch left as it was', () => {
@@ -176,10 +238,10 @@ describe('settleCardIsolation', () => {
     expect(settledFirst.merge.status).toBe('merged')
     expect(settledSecond.merge.status).toBe('conflict')
     expect(settledSecond.merge.conflicts).toContain('shared.txt')
-    // And the main branch keeps the first card's content and stays clean: the
-    // conflicted merge was aborted, so no half-merged state is left behind
-    expect(readFileSync(join(sandbox.repo, 'shared.txt'), 'utf8')).toBe('from card A\n')
-    expect(isCleanCheckout(git, sandbox.repo)).toBe(true)
+    // And the main branch keeps the first card's content: the conflicted merge
+    // was aborted inside the temporary checkout, so no half-merged state is
+    // left behind
+    expect(fileInBranch(sandbox.repo, 'main', 'shared.txt')).toBe('from card A\n')
   }, GIT_TEST_TIMEOUT_MS)
 
   it('operator sees two cards of one project worked on at the same time', () => {
@@ -203,8 +265,8 @@ describe('settleCardIsolation', () => {
     const settledSecond = settleCardIsolation(git, second, { cardId: 'card-b', title: 'Card B' })
     expect(settledFirst.merge.status).toBe('merged')
     expect(settledSecond.merge.status).toBe('merged')
-    expect(readFileSync(join(sandbox.repo, 'a.txt'), 'utf8')).toBe('work of A\n')
-    expect(readFileSync(join(sandbox.repo, 'b.txt'), 'utf8')).toBe('work of B\n')
+    expect(fileInBranch(sandbox.repo, 'main', 'a.txt')).toBe('work of A\n')
+    expect(fileInBranch(sandbox.repo, 'main', 'b.txt')).toBe('work of B\n')
   }, GIT_TEST_TIMEOUT_MS)
 
   it('operator sees a card that runs again start from the base branch', () => {

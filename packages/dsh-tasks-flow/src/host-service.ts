@@ -8,10 +8,12 @@ import { HostTaskLedger, type LedgerRuntimeView, type OpenedRun, type OpenExecut
 import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
 import {
   abortCardMerge,
+  createVerificationCheckout,
   deleteCardBranch,
   finishConflictResolution,
   prepareCardIsolation,
   prepareConflictResolution,
+  removeVerificationCheckout,
   revertCardMerge,
   settleCardIsolation,
 } from './host/branch-isolation.ts'
@@ -188,6 +190,8 @@ interface VerificationState {
   sessionId?: string
   /** When the tester session was opened. */
   startedAt?: number
+  /** The temporary checkout of the project the tester works in. */
+  worktreePath?: string
 }
 
 /**
@@ -2051,10 +2055,16 @@ export class TasksFlowHostService {
   /**
    * Start the project test of a card.
    *
-   * The tester is a SEPARATE session in the PROJECT itself: not in the card's
-   * own checkout, and not in a copy of the project. It never saw the work
-   * being written, it may not change a source file, and it is told what to
-   * run: the project's own gates, one after another.
+   * The tester is a SEPARATE session in a TEMPORARY CHECKOUT of the project:
+   * not in the card's own checkout, and not in the operator's checkout either.
+   * The checkout holds the base branch with the merged work already in it, and
+   * it lives only as long as the test does. The operator's checkout is never
+   * written to — not by the gates, which produce build artifacts, and not by
+   * the tester itself.
+   *
+   * The tester never saw the work being written, it may not change a source
+   * file, and it is told what to run: the project's own gates, one after
+   * another.
    *
    * A tester that cannot be opened is a tester that says nothing, and silence
    * is never a pass: the card then waits in the test column for a person.
@@ -2064,7 +2074,18 @@ export class TasksFlowHostService {
    * @param isolation - the isolation whose merge is being tested.
    */
   private async startVerification(taskId: string, task: TaskRecord, isolation: CardIsolation): Promise<void> {
-    const brief = this.verificationBrief(task, isolation)
+    const checkout = createVerificationCheckout(this.git, isolation, { cardId: taskId })
+    if ('error' in checkout) {
+      safeConsoleError('[dsh-tasks-flow] the tester session could not be started: ' + checkout.error)
+      await this.applyVerificationVerdict(taskId, {
+        status: 'silent',
+        reason: checkout.error,
+        failedChecks: [],
+        checkedAt: this.now(),
+      })
+      return
+    }
+    const brief = this.verificationBrief(task, isolation, checkout.path)
     // The tester reads the project; it does not continue the card's work. The
     // card's own prompt, its expected result and its report request belong to
     // the work, not to the test, and the handover bundle belongs to the run
@@ -2075,7 +2096,7 @@ export class TasksFlowHostService {
       expectedResult: undefined,
       reportResults: false,
       // The gates of this project write their own artifacts (a build output,
-      // a coverage report), so the tester needs to write inside the project —
+      // a coverage report), so the tester needs to write inside the checkout —
       // but nothing else: the brief forbids changing a source file.
       permission: 'workspace-write',
       handover: undefined,
@@ -2090,9 +2111,9 @@ export class TasksFlowHostService {
     try {
       const sessionId = await this.runner.launch(tester, {
         sessionTitle: 'Test of ' + title,
-        cwd: isolation.repositoryRoot,
+        cwd: checkout.path,
       })
-      this.verifications.set(taskId, { sessionId, startedAt: this.now() })
+      this.verifications.set(taskId, { sessionId, startedAt: this.now(), worktreePath: checkout.path })
       this.writeVerificationVerdict(taskId, {
         status: 'pending',
         reason: '',
@@ -2103,6 +2124,7 @@ export class TasksFlowHostService {
     } catch (error) {
       const reason = 'the tester session could not be started: ' + (error instanceof Error ? error.message : String(error))
       safeConsoleError('[dsh-tasks-flow] ' + reason)
+      removeVerificationCheckout(this.git, isolation, { cardId: taskId })
       await this.applyVerificationVerdict(taskId, {
         status: 'silent',
         reason,
@@ -2117,13 +2139,14 @@ export class TasksFlowHostService {
    *
    * @param task - the card under test.
    * @param isolation - the isolation whose merge is being tested.
+   * @param projectRoot - the temporary checkout the tester works in.
    * @returns the brief.
    */
-  private verificationBrief(task: TaskRecord, isolation: CardIsolation): VerificationBrief {
+  private verificationBrief(task: TaskRecord, isolation: CardIsolation, projectRoot: string): VerificationBrief {
     return {
       taskId: task.id,
       title: task.title,
-      projectRoot: isolation.repositoryRoot,
+      projectRoot,
       baseBranch: isolation.baseBranch,
       ...(isolation.merge.commit === undefined ? {} : { mergeCommit: isolation.merge.commit }),
     }
@@ -2162,27 +2185,43 @@ export class TasksFlowHostService {
    */
   private async applyVerificationVerdict(taskId: string, verdict: VerificationVerdict): Promise<VerificationOutcome> {
     this.verifications.delete(taskId)
-    if (verdict.status === 'passed') {
+    try {
+      if (verdict.status === 'passed') {
+        this.writeVerificationVerdict(taskId, verdict)
+        this.completeVerifiedCard(taskId)
+        return 'passed'
+      }
+      if (verdict.status === 'failed') {
+        const task = this.ledger.getTask(taskId)
+        const isolation = task?.isolation
+        const revert: RevertOutcome = isolation === undefined || task === undefined
+          ? { status: 'not-needed', message: 'the card carries no merge to roll back' }
+          : revertCardMerge(this.git, isolation, { cardId: taskId, title: task.title })
+        this.writeVerificationVerdict(taskId, { ...verdict, revert })
+        this.reportVerificationFailure(taskId, verdict, revert)
+        this.keepCardInTest(taskId)
+        return 'failed'
+      }
+      // Silence: the tester said nothing, so the project was not tested. The
+      // card waits for a person — it is not completed and nothing is rolled back.
       this.writeVerificationVerdict(taskId, verdict)
-      this.completeVerifiedCard(taskId)
-      return 'passed'
-    }
-    if (verdict.status === 'failed') {
-      const task = this.ledger.getTask(taskId)
-      const isolation = task?.isolation
-      const revert: RevertOutcome = isolation === undefined || task === undefined
-        ? { status: 'not-needed', message: 'the card carries no merge to roll back' }
-        : revertCardMerge(this.git, isolation, { cardId: taskId, title: task.title })
-      this.writeVerificationVerdict(taskId, { ...verdict, revert })
-      this.reportVerificationFailure(taskId, verdict, revert)
       this.keepCardInTest(taskId)
-      return 'failed'
+      return 'needs-human'
+    } finally {
+      // The checkout the tester worked in lives only as long as the test.
+      this.closeVerificationCheckout(taskId)
     }
-    // Silence: the tester said nothing, so the project was not tested. The
-    // card waits for a person — it is not completed and nothing is rolled back.
-    this.writeVerificationVerdict(taskId, verdict)
-    this.keepCardInTest(taskId)
-    return 'needs-human'
+  }
+
+  /**
+   * Close the temporary checkout a tester worked in.
+   *
+   * @param taskId - the card the checkout belongs to.
+   */
+  private closeVerificationCheckout(taskId: string): void {
+    const isolation = this.ledger.getTask(taskId)?.isolation
+    if (isolation === undefined) return
+    removeVerificationCheckout(this.git, isolation, { cardId: taskId })
   }
 
   /**
@@ -2402,6 +2441,9 @@ export class TasksFlowHostService {
     if (!deleteCardBranch(this.git, isolation)) {
       safeConsoleError('[dsh-tasks-flow] the branch ' + isolation.branch + ' of the done card ' + taskId + ' could not be deleted')
     }
+    // A card that is done has no tester left: the checkout a tester worked in
+    // goes with it.
+    removeVerificationCheckout(this.git, isolation, { cardId: taskId })
   }
 
   /**
