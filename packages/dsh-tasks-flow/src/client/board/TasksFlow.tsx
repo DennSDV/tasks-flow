@@ -597,7 +597,7 @@ export function TasksFlow({ controller, configuration }: {
                   setShowProjectPicker(true)
                 }}
               >
-                {shownProjectIds.length >= knownProjectIds.length && knownProjectIds.length > 0
+                {knownProjectIds.length === 0 || shownProjectIds.length >= knownProjectIds.length
                   ? t('board.projectAll')
                   : t('board.projectsSelected', { count: String(shownProjectIds.length) })}
               </button>
