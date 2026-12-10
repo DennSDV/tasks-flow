@@ -16,7 +16,7 @@ Status: implemented
 
 **客户端路由采用文档相对形式，共享常量改为派生而非重复。** 各插件浏览器半区提交的同源路由一律去掉前导斜杠，与官方客户端一致。`dsh-task-board` 保留宿主用于注册路由的根绝对 `TASK_BOARD_API_PREFIX`，并在 `src/client/host-api.ts` 派生 `CLIENT_API_PREFIX = TASK_BOARD_API_PREFIX.slice(1)`，两侧因此无法漂移。`dsh-skill-explorer` 的 `contract.spec.ts` 漂移门禁在把相对字面量还原为根绝对路径后再与宿主 `ROUTES` 表比对，并额外断言不会重新引入 `'/api/` 根绝对字面量。在源站根目录下相对路径与绝对路径解析出同一 pathname，故此处行为不变；带前缀时二者是「到达路由」与「错过路由」的区别。
 
-**执行只有在取得「turn 已完成」的正面证据时才算成功。** `nonCompletedTurnEnd` 对任何非 `completed` 返回其原因 kind，对无法解析的载荷返回 `unknown`；`inspect` 对两者都报告 `failed`，并保留 `error` 原因原有的 `agent turn ended with an error` 文案。五处错误夹具已更正为 `completed`。
+**执行只有在取得「turn 已完成」的正面证据时才算成功。** `nonCompletedTurnEnd` 对任何非 `completed` 返回其原因 kind，对无法解析的载荷返回 `unknown`；`inspect` 对两者都报告 `failed`，并保留 `error` 原因原有的 `agent turn ended with an error` 文案。五处错误夹具已更正为 `completed`。这条规则依然成立；执行它的判据如今住在 `src/core/turn-verdict.ts` 里，那个模块读的是运行的整个 turn 历史，而不是单个事件——见[搬走它的记录](2026-12-11-task-board-requeued-run-keeps-its-verdict.md)。
 
 **复用分支通过「读取」而非「新建」来断言钉住的 preset。** 新建分支经由 `session/create` 的 `agentPreset` 断言钉住值。复用分支不得调用该方法——那会创建或重新收养本应只是被继续的会话，这既违反本包自己的规则（「复用时重新应用钉住的 permission/model 再入队 Prompt，不重命名、不新建」），也被 `tests/host-runner.spec.ts` 断言（`reuse must not call session/...`）。因此 `assertReusedPreset` 通过 `session/projections` 读取记录值——该文档化读取不解析任何 Agent——并在不匹配或无法读取时 fail closed。`projections` 的请求走 `request` wire 键，且已登记进测试 fake 的 `wireArgsKeys` 表，漂移的封装无法蒙混通过。
 

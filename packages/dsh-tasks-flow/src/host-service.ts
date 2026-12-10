@@ -730,6 +730,10 @@ export class TasksFlowHostService {
       ...(options.workReportInstruction === undefined ? {} : { workReportInstruction: options.workReportInstruction }),
       ...(options.cardLaunchInstruction === undefined ? {} : { cardLaunchInstruction: options.cardLaunchInstruction }),
       ...(options.textLimits === undefined ? {} : { textLimits: options.textLimits }),
+      // The runner measures the grace of a held failure against the board's
+      // own clock, so a deployment that names one decides when a recoverable
+      // failure becomes the run's verdict.
+      now: () => this.now(),
     })
     this.workspaceRegistry = options.workspaceRegistry
     this.timers = options.timers ?? PROCESS_TIMERS

@@ -3,6 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import type { Workspace } from '@deepseek-ai/dsh-workspace/types'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { MISSING_WORKSPACE_REASON } from '../src/core/workspace-target.ts'
+import { TURN_FAILURE_GRACE_MS } from '../src/core/turn-verdict.ts'
 import { fixtureWorkspaces } from './workspace-fixture.ts'
 import { HostExecutionRunner, SessionLaunchError, createOwnerPeer, type GatewayPeer } from '../src/host-runner.ts'
 
@@ -750,6 +751,81 @@ describe('HostExecutionRunner', () => {
 
     // Then unreadable evidence is never treated as success
     expect(result).toEqual({ outcome: 'failed', error: 'agent turn ended without completing: unknown' })
+  })
+
+  it('operator sees a run survive the provider failure the host re-queued', async () => {
+    // Given a session whose turn failed on a provider limit, whose prompt the
+    // host re-queued, and whose next turn completed the work
+    const gateway = {
+      invoke: fakeInvoke(async (request: GatewayRequest) => {
+        if (request.method === 'list') return { items: [{ sessionId: 'session-a', running: false }] }
+        if (request.method === 'page') {
+          const payload = request.args.request as { beforeSeq?: number }
+          return payload.beforeSeq === undefined
+            ? {
+                records: [
+                  sessionEvent('agent/inbox/spliced', 20, 3_000, { inserted: [{ source: { kind: 'retry' } }] }),
+                  sessionEvent('turn/start', 21, 3_010, {}),
+                ],
+                hasMore: true,
+              }
+            : {
+                records: [
+                  sessionEvent('turn/end', 18, 2_000, { reason: { kind: 'error', error: { message: 'provider is busy', code: 'RATE_LIMIT', status: 429 } } }),
+                  sessionEvent('turn/start', 5, 1_000, {}),
+                ],
+                hasMore: false,
+              }
+        }
+        throw new Error('unexpected gateway call')
+      }),
+      stream: fakeStream(async () => ({
+        async *[Symbol.asyncIterator]() {
+          yield snapshot([sessionEvent('turn/end', 40, 9_000, { reason: { kind: 'completed' } })], 40, true)
+        },
+      })),
+    }
+
+    // When the host inspects that execution
+    const result = await new HostExecutionRunner(gateway).inspect('session-a', 1_000)
+
+    // Then the run succeeded: the work the re-queued turn did is the work the
+    // run did, and the failed turn does not close it
+    expect(result).toEqual({ outcome: 'succeeded' })
+  })
+
+  it('operator sees a recoverable provider failure held and then reported with its cause', async () => {
+    // Given a session whose turn failed on a provider limit and whose prompt
+    // nothing has re-queued yet, and a board clock the deployment named
+    let clock = 10_000
+    const failure = sessionEvent('turn/end', 18, 2_000, {
+      reason: { kind: 'error', error: { message: 'provider is busy', code: 'RATE_LIMIT', status: 429 } },
+    })
+    const gateway = {
+      invoke: fakeInvoke(async (request: GatewayRequest) => {
+        if (request.method === 'list') return { items: [{ sessionId: 'session-a', running: false }] }
+        if (request.method === 'page') return { records: [failure], hasMore: false }
+        throw new Error('unexpected gateway call')
+      }),
+      stream: fakeStream(async () => ({
+        async *[Symbol.asyncIterator]() {
+          yield snapshot([failure], 18, false)
+        },
+      })),
+    }
+    const runner = new HostExecutionRunner(gateway, undefined, undefined, undefined, undefined, { now: () => clock })
+
+    // When the host inspects that execution inside the grace
+    const held = await runner.inspect('session-a', 1_000)
+
+    // Then the run waits instead of failing: the host re-queues such a prompt
+    // on its own, and the run must not close before it could
+    expect(held).toEqual({ outcome: 'pending', reason: 'grace' })
+
+    // And when the grace passes, the failure is the verdict and names the cause
+    clock = 2_000 + TURN_FAILURE_GRACE_MS
+    const settled = await runner.inspect('session-a', 1_000)
+    expect(settled).toEqual({ outcome: 'failed', error: 'agent turn ended with an error: RATE_LIMIT (429): provider is busy' })
   })
 })
 

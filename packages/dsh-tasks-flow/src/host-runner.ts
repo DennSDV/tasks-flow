@@ -20,6 +20,7 @@ import {
 } from './host/attachments.ts'
 import { executionSummaryOf } from './core/execution-summary.ts'
 import type { TasksFlowTextLimits } from './core/text-limits.ts'
+import { turnVerdictOf, type TurnEvent } from './core/turn-verdict.ts'
 import { cardLaunchContextSection, type CardLaunchContext } from './core/launch-context.ts'
 import { escapeProvenanceDelimiter } from './core/provenance.ts'
 import { workReportSection, type WorkReportTarget } from './core/work-report.ts'
@@ -530,29 +531,6 @@ function tagPromptPreamble(task: TaskRecord): string | undefined {
 }
 
 /**
- * Why a `turn/end` did not complete successfully, or undefined when it did.
- *
- * The harness treats exactly `completed` as success (`headless` maps the turn
- * reason to its exit code, `subagent/projection` records `lastTurnCompleted`,
- * and `max-tokens` is a ceiling, not a result). A tasks-flow execution is a
- * SUCCESS only on positive evidence of a completed turn; every other reason —
- * and an unreadable one — must be reported, or the board stamps a failed run
- * as `succeeded` and a schedule dies silently (issue #1708). `interrupted` is
- * the reason a restart produces: `interruptedTurnClosers` synthesizes it for a
- * log whose tail turn never ended, which is exactly an aborted resume.
- * @param data - the `turn/end` event payload.
- * @returns the reason kind when it is not `completed`, else undefined.
- */
-function nonCompletedTurnEnd(data: unknown): string | undefined {
-  if (typeof data !== 'object' || data === null) return 'unknown'
-  const reason = (data as { reason?: unknown }).reason
-  if (typeof reason !== 'object' || reason === null) return 'unknown'
-  const kind = (reason as { kind?: unknown }).kind
-  if (typeof kind !== 'string') return 'unknown'
-  return kind === 'completed' ? undefined : kind
-}
-
-/**
  * Wire-argument layout of the 0.1.2-alpha.2 descriptor tables; the gateway's
  * assertExactArguments (@deepseek-ai/dsh-api-gateway/lib/index.js) throws
  * arguments-invalid on any extra or missing args key.
@@ -618,6 +596,14 @@ export interface TasksFlowRuntimeFaces {
    * limit in force when it ends. Absent means the board's own defaults.
    */
   textLimits?: () => TasksFlowTextLimits
+  /**
+   * The clock the board reads the current instant from.
+   *
+   * The runner holds a failure for a grace period before it becomes the run's
+   * verdict (see `core/turn-verdict.ts`), and the hold is measured against
+   * this clock. Absent means the host clock.
+   */
+  now?: () => number
 }
 
 export class HostExecutionRunner {
@@ -627,6 +613,16 @@ export class HostExecutionRunner {
    * trust everything at or below it and examine only newer records.
    */
   private readonly scanMemos = new Map<string, number>()
+  /**
+   * The failure a run is held on, per session.
+   *
+   * A turn that ended with a named cause is held for a grace period before it
+   * becomes the run's verdict: the session may pick the work up again (a model
+   * switch, a retry), and that shows up as a new event. While the session
+   * stays quiet the board must not walk its history again — the hold already
+   * knows the verdict and the instant it comes due.
+   */
+  private readonly failureHolds = new Map<string, { newestSeq: number | undefined; until: number; error: string }>()
   private readonly unavailableAttempts: number
   private readonly unavailableBackoffMs: number
   /**
@@ -1131,6 +1127,7 @@ export class HostExecutionRunner {
     const summary = items.find(item => item.sessionId === sessionId)
     if (summary === undefined) {
       this.scanMemos.delete(sessionId)
+      this.failureHolds.delete(sessionId)
       return { outcome: 'cancelled', error: 'execution session no longer exists' }
     }
     if (summary.running && options.whileRunning !== true) return { outcome: 'pending' }
@@ -1153,6 +1150,22 @@ export class HostExecutionRunner {
     const openingEvents = opening.records.map(record => ({ event: recordEvent(record) }))
     const newestSeq = openingEvents.reduce<number | undefined>((newest, entry) => newest === undefined ? entry.event.seq : Math.max(newest, entry.event.seq), undefined)
     const scannedThrough = this.scanMemos.get(sessionId)
+    // A held failure is decided without walking the history again: the session
+    // has not moved since the hold was taken, so the only thing left to learn
+    // is whether the grace has passed. A session that moved dropped the hold:
+    // the run went on, and its new turn is the verdict. The hold is read
+    // BEFORE the memo, because a session that stood still is exactly the case
+    // the memo short-circuits.
+    const hold = this.failureHolds.get(sessionId)
+    if (hold !== undefined) {
+      if (hold.newestSeq !== newestSeq) {
+        this.failureHolds.delete(sessionId)
+      } else if (this.now() >= hold.until) {
+        this.failureHolds.delete(sessionId)
+        this.scanMemos.delete(sessionId)
+        return { outcome: 'failed', error: hold.error }
+      }
+    }
     if (newestSeq !== undefined && scannedThrough === newestSeq) return { outcome: 'pending' }
     // The memo is not only "nothing changed": it is the seq up to which a
     // COMPLETE walk already proved this execution has no completed turn. A
@@ -1196,14 +1209,30 @@ export class HostExecutionRunner {
     if (!reachedExecutionBoundary) {
       return { outcome: 'pending', unreadable: true, reason: 'history scan did not reach the execution start within ' + HISTORY_PAGE_LIMIT + ' pages' }
     }
-    const turnEnd = events
-      .filter(entry => entry.event.type === 'turn/end' && (startedAt <= 0 || entry.event.time >= startedAt))
-      .sort((a, b) => a.event.seq - b.event.seq)[0]
-    if (turnEnd === undefined) {
+    const verdict = turnVerdictOf(events.map(entry => entry.event) as TurnEvent[], {
+      startedAt,
+      now: this.now(),
+      teammate: options.whileRunning === true,
+    })
+    if (verdict.verdict === 'held') {
+      // The failure is held: the session may still pick the work up, and the
+      // hold says when the failure becomes the verdict if it does not. The
+      // memo keeps the next poll from walking the history again — the hold
+      // already knows the verdict and the instant it comes due.
+      this.failureHolds.set(sessionId, { newestSeq, until: verdict.until, error: verdict.error })
       if (newestSeq !== undefined) this.scanMemos.set(sessionId, newestSeq)
-      return { outcome: 'pending' }
+      return { outcome: 'pending', reason: 'grace' }
+    }
+    if (verdict.verdict === 'pending') {
+      // The session went on: the run is not over, and the board waits for the
+      // session to say more. The memo covers the poll that waits: the next
+      // event of the session moves the log on, and the walk runs again.
+      if (newestSeq !== undefined) this.scanMemos.set(sessionId, newestSeq)
+      if (verdict.reason === 'no-turn-end') return { outcome: 'pending' }
+      return { outcome: 'pending', reason: verdict.reason }
     }
     this.scanMemos.delete(sessionId)
+    this.failureHolds.delete(sessionId)
     // What the run left behind rides the verdict the caller settles with, for a
     // success and a failure alike: the events are in hand here, and no later
     // reader can recover them once the session is gone. A run with no assistant
@@ -1211,15 +1240,19 @@ export class HostExecutionRunner {
     // verdict alone.
     const closing = executionSummaryOf(events.map(entry => entry.event), startedAt, this.faces.textLimits?.().executionSummaryMaxLength)
     const carried = closing === undefined ? {} : { summary: closing }
-    const reason = nonCompletedTurnEnd(turnEnd.event.data)
-    // The turn is the ONLY verdict: an execution is a single plain turn, so a
-    // completed turn end is a success and nothing else has to be read.
-    if (reason === undefined) return { outcome: 'succeeded' as const, ...carried }
-    // `error` keeps its historical wording; every other non-completed reason
-    // (aborted / blocked / max-tokens / interrupted) now reports instead of
-    // silently counting as success.
-    return reason === 'error'
-      ? { outcome: 'failed', error: 'agent turn ended with an error', ...carried }
-      : { outcome: 'failed', error: 'agent turn ended without completing: ' + reason, ...carried }
+    if (verdict.verdict === 'succeeded') return { outcome: 'succeeded' as const, ...carried }
+    return { outcome: 'failed', error: verdict.error, ...carried }
+  }
+
+  /**
+   * The current instant, in epoch milliseconds.
+   *
+   * The board's own clock when the deployment named one, the host clock
+   * otherwise. It is the clock the grace of a held failure is measured
+   * against.
+   * @returns the current instant.
+   */
+  private now(): number {
+    return this.faces.now?.() ?? Date.now()
   }
 }
