@@ -3,18 +3,21 @@
  *
  * A column is not a journal of what happened to a card: it is the place the
  * card waits for the phase it is in right now. The phase is read from the
- * card's own gates and from the state of its merge, and the order of the
- * phases is fixed: review, then merge, then test.
+ * card's own gates, from its test result and from the state of its merge, and
+ * the order of the phases is fixed: review, then the test of the synchronized
+ * branch, then the merge.
  *
  * The case here fixes the simplest end of that order: a card that owes no
- * phase at all finishes on its own.
+ * phase at all finishes on its own, and a card that owes an automatic review
+ * and an automatic test walks them without a tester session — the board runs
+ * the test script itself.
  *
  * The scenario runs against the REAL board (real ledger, real host service,
  * real git) with a scripted DSH host.
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cardLabels } from '../src/client/board/card-view.ts'
-import { card, cleanup, endTheReview, endTheTest, operatorCheckout, review, scenario, verificationSession, verify, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
+import { card, cleanup, endTheReview, operatorCheckout, review, scenario, waitForCard, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
 import { REPOSITORY_TEST_TIMEOUT_MS } from './harness/repository.ts'
 
 /** The scenarios that are still open; every one of them is closed again. */
@@ -48,15 +51,17 @@ describe('the column a card waits in', () => {
     expect(card(live).executions.at(-1)?.result).toBe('succeeded')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees a card without isolation reach done on its own with automatic review and test', async () => {
+  it('operator sees a card without isolation reach done on its own with automatic review and a green board test', async () => {
     // Given a card that runs in the project's own checkout and owes an
-    // automatic review and an automatic project test
+    // automatic review and an automatic test, with a board test script that
+    // reports green
     const live = scenario({
       isolationMode: 'off',
       needReview: true,
       needReviewMode: 'auto',
       needTest: true,
       needTestMode: 'auto',
+      boardTest: { command: 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT, JSON.stringify({ checks: [{ name: \'board\', status: \'passed\' }] }))"' },
     })
     open.push(live)
 
@@ -74,26 +79,26 @@ describe('the column a card waits in', () => {
     await review(live, true, 'the widget does what the card asked')
     await endTheReview(live)
 
-    // Then the approval is the card's own verdict, and the automatic tester
-    // opened in the card's workspace: the card waits in the test column
+    // Then the board runs its own test script — no tester session is opened:
+    // the only sessions of the scenario are the work and the review. The
+    // green test lands while the card still shows the review column, and the
+    // card then goes straight to done.
+    const sessions = live.host.creates.map(create => create.sessionId)
+    expect(sessions).toHaveLength(2)
+    expect(sessions).toContain(card(live).executions.at(-1)?.sessionId)
+    expect(sessions).toContain(card(live).phaseReview?.sessionId)
+    // The reviewer's verdict survives as the card's own verdict
     expect(card(live).phaseReview?.status).toBe('approved')
-    expect(card(live).status).toBe('test')
-    expect(card(live).phaseVerification?.status).toBe('pending')
-    expect(cardLabels(card(live)).map(mark => mark.key)).toContain('card.label.testRunning')
-    // And the tester works in a checkout of its own, not in the copy the
-    // operator looks at: the gates of a project write their artifacts
-    const testerLaunch = live.host.creates.find(create => create.sessionId === verificationSession(live))
-    expect(testerLaunch?.cwd).toContain('test-' + live.cardId)
-    expect(testerLaunch?.cwd).not.toBe(operatorCheckout(live))
 
-    // When the tester passes the project and its session ends
-    await verify(live, true, 'every gate passed')
-    await endTheTest(live)
+    // When the board's test script reports green
+    const settled = await waitForCard(live, task => task.status === 'done')
 
-    // Then the card reached done on its own, with both phase verdicts on it
-    expect(card(live).status).toBe('done')
-    expect(card(live).phaseReview?.status).toBe('approved')
-    expect(card(live).phaseVerification?.status).toBe('passed')
-    expect(card(live).isolation).toBeUndefined()
+    // Then the card reached done on its own, with the test result on it and
+    // the operator's checkout left alone
+    expect(settled.status).toBe('done')
+    expect(settled.phaseReview?.status).toBe('approved')
+    expect(settled.testResult?.outcome).toBe('passed')
+    expect(settled.isolation).toBeUndefined()
+    expect(operatorCheckout(live)).toBe(live.repository.repo)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })

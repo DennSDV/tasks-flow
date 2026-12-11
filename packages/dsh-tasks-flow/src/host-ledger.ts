@@ -47,7 +47,6 @@ import { collectCardLaunchContext, isCardLaunchTrigger, type CardLaunchContext }
 import type { TasksFlowLaunchDecision, TasksFlowLaunchHandler, TasksFlowLaunchTrigger } from './core/extension.ts'
 import type { CardIsolation } from './core/branch-isolation.ts'
 import type { ReviewVerdict } from './core/review-verdict.ts'
-import type { VerificationVerdict } from './core/verification-verdict.ts'
 
 interface PersistedScheduler extends TasksFlowSchedulerSnapshot {
   importedSources?: string[]
@@ -1449,24 +1448,6 @@ export class HostTaskLedger {
       ...item,
       updatedAt: now,
       phaseReview: verdict,
-    })
-    this.commit()
-  }
-
-  /**
-   * Write the verdict of a card's automatic project test onto the card itself.
-   *
-   * The twin of {@link HostTaskLedger.setPhaseReview} for the test stage.
-   * @param taskId - the card under test.
-   * @param verdict - the verdict to store.
-   */
-  setPhaseVerification(taskId: string, verdict: VerificationVerdict): void {
-    const now = this.now()
-    if (!this.document.tasks.some(item => item.id === taskId)) return
-    this.document.tasks = this.document.tasks.map(item => item.id !== taskId ? item : {
-      ...item,
-      updatedAt: now,
-      phaseVerification: verdict,
     })
     this.commit()
   }

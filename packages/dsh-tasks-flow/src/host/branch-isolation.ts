@@ -15,7 +15,8 @@
  * - **resolve** — after a merge collided. The base branch is merged INTO the
  *   card's branch inside the card's own checkout (the model cannot write into
  *   the operator's checkout), the model resolves the conflict there and
- *   commits it, and the board merges the card's branch back afterwards.
+ *   commits it, and the board goes on with the stages that follow the
+ *   synchronization: the test, and only then the merge back.
  *
  * The checkout lives INSIDE the repository (`.dsh-tasks-flow/worktrees/<card>`)
  * on purpose: a checkout outside the project tree cannot see the project's
@@ -50,8 +51,6 @@ import {
   repositoryRootOf,
   resetBranchTo,
   removeWorktreeForce,
-  revertMergeInCheckout,
-  updateRef,
   worktreeExists,
   type GitRunner,
 } from './git-branch.ts'
@@ -61,7 +60,6 @@ import {
   type BranchMergeOutcome,
   type CardIsolation,
 } from '../core/branch-isolation.ts'
-import type { RevertOutcome } from '../core/verification-verdict.ts'
 
 /**
  * The directory the board keeps its isolated checkouts in, relative to the
@@ -98,10 +96,10 @@ export function worktreePathFor(repositoryRoot: string, cardId: string): string 
  *
  * The board needs a checkout of its own for the work it does in the operator's
  * repository but not in the operator's checkout: the merge of a card branch
- * back, the rollback of that merge and the checkout a tester works in. The
- * checkout lives inside the repository, next to the card's own checkout, so it
- * sees the project's `node_modules` and it stays hidden from the operator's
- * `git status` by the same local exclude file.
+ * back and the checkout a board test runs in. The checkout lives inside the
+ * repository, next to the card's own checkout, so it sees the project's
+ * `node_modules` and it stays hidden from the operator's `git status` by the
+ * same local exclude file.
  *
  * @param repositoryRoot - the repository the checkout is made from.
  * @param name - the name of the checkout inside the board's directory.
@@ -367,13 +365,14 @@ export function settleCardIsolation(
     }
   }
   if (options.defer === true) {
-    // The work is on the card's branch and the merge waits: the review has to
-    // approve the work before it may reach the base branch.
+    // The work is on the card's branch and the merge waits: the stages that
+    // come before it — the review, the synchronization with the base branch
+    // and the test of the synchronized branch — have to pass first.
     return {
       ...isolation,
       merge: {
         status: 'pending',
-        message: `the merge of ${isolation.branch} into ${isolation.baseBranch} waits for the review of the work`,
+        message: `the merge of ${isolation.branch} into ${isolation.baseBranch} waits for the stages that come before it: the review, the synchronization with the base branch and the test`,
       },
     }
   }
@@ -429,19 +428,21 @@ export function mergeCardBranch(
 }
 
 /**
- * Prepare the resolution of a conflicted merge.
+ * Synchronize the card's branch with the base branch.
  *
- * The direction of the merge is reversed here: the base branch is merged INTO
- * the card's branch, inside the card's own checkout. The model cannot write
- * into the operator's checkout, so this is the only place a conflict can be
- * resolved at all. A merge that conflicts is LEFT in place — the files carry
- * the conflict markers the model has to read — and a merge that comes out
- * clean means there is nothing to resolve.
+ * The stage comes after the review and before the test: the base branch is
+ * merged INTO the card's branch, inside the card's own checkout, so the branch
+ * is tested exactly as it would land. The direction is the reverse of the
+ * final merge because the model cannot write into the operator's checkout —
+ * and it is also the way a collision is set up for resolution, whichever
+ * stage produced it: a merge that conflicts is LEFT in place, the files
+ * carrying the conflict markers the model has to read, while a merge that
+ * comes out clean means the branch now carries the base entirely.
  *
  * @param git - the git runner.
- * @param isolation - the isolation whose merge conflicted.
+ * @param isolation - the isolation whose branch is synchronized.
  * @param options - the card and the title the merge message names.
- * @returns what the reverse merge produced.
+ * @returns what the synchronization merge produced.
  */
 export function prepareConflictResolution(
   git: GitRunner,
@@ -465,36 +466,30 @@ export function prepareConflictResolution(
 }
 
 /**
- * Finish the resolution of a conflicted merge: commit what the model resolved
- * and merge the card's branch back into the base branch.
+ * Commit what the model resolved in the card's own checkout.
  *
  * The commit is the safety net: a model that resolved the conflict but did not
  * commit it still gets its work into the branch, and a model that resolved
  * nothing leaves the merge in progress, which is reported as an unresolved
- * conflict instead of being merged through.
+ * conflict. Nothing is merged into the base branch here: the board goes on
+ * with the stages that follow the synchronization — the test first, and only
+ * a green test lets the merge be attempted.
  *
  * @param git - the git runner.
  * @param isolation - the isolation the conflict was resolved in.
- * @param options - the card and the title the merge message names.
- * @returns the isolation with the outcome of the merge.
+ * @param options - the card and the title the commit message names.
+ * @returns whether the branch now holds the resolved work.
  */
-export function finishConflictResolution(
+export function commitConflictResolution(
   git: GitRunner,
   isolation: CardIsolation,
   options: { cardId: string; title: string },
-): CardIsolation {
+): { resolved: boolean; message?: string } {
   const committed = commitAll(git, isolation.worktreePath, leftoverCommitMessageFor(options.cardId, options.title))
   if (committed.committed !== true && committed.message !== 'nothing to commit') {
-    return {
-      ...isolation,
-      merge: {
-        status: 'conflict',
-        ...(isolation.merge.conflicts === undefined ? {} : { conflicts: isolation.merge.conflicts }),
-        message: `the conflict could not be resolved and committed: ${committed.message ?? 'unknown error'}`,
-      },
-    }
+    return { resolved: false, message: `the conflict could not be resolved and committed: ${committed.message ?? 'unknown error'}` }
   }
-  return mergeCardBranch(git, isolation, options)
+  return { resolved: true }
 }
 
 /**
@@ -543,216 +538,20 @@ export function deleteCardBranch(git: GitRunner, isolation: CardIsolation): bool
 }
 
 /**
- * The message the rollback commit of a failed project test carries.
+ * The path of the temporary checkout a board test runs in.
  *
- * @param cardId - the card whose merge is rolled back.
- * @param title - the card's title.
- * @param mergeCommit - the commit the merge produced.
- * @returns the commit message.
- */
-export function revertCommitMessageFor(cardId: string, title: string, mergeCommit: string): string {
-  return `tasks-flow: roll back the merge of card ${cardId} (${title})\n\nThe project test failed after commit ${mergeCommit} was merged in, so the tree is brought back to the state it had before that merge. The merge stays in the history; the card's branch is untouched.`
-}
-
-/**
- * Roll the merge of a card back after the project test failed.
- *
- * The rollback is the board's own work and it happens in a TEMPORARY checkout
- * of the base branch: the tree is brought back there, the revert commit is
- * written there, and the base branch is then moved onto that commit with
- * `git update-ref`. The operator's checkout is not touched by any of it.
- *
- * It is a REVERT COMMIT and not a reset: the merge stays in the history, the
- * card's branch stays where it is, and the base branch is one commit further
- * along with the tree it had before the merge.
- *
- * The rollback is refused when the project moved on since the merge: the board
- * only touches a project that still stands exactly where the merge left it,
- * because a rollback over somebody else's later commit would throw their work
- * away as well.
- *
- * @param git - the git runner.
- * @param isolation - the isolation whose merge is rolled back.
- * @param options - the card and the title the message names.
- * @returns what the board did.
- */
-export function revertCardMerge(
-  git: GitRunner,
-  isolation: CardIsolation,
-  options: { cardId: string; title: string },
-): RevertOutcome {
-  const mergeCommit = isolation.merge.commit
-  if (mergeCommit === undefined || mergeCommit.trim() === '') {
-    return {
-      status: 'not-needed',
-      message: 'the card was merged without a merge commit, so there is nothing to roll back',
-    }
-  }
-  const baseCommit = commitOfRef(git, isolation.repositoryRoot, isolation.baseBranch)
-  if (baseCommit === undefined) {
-    return {
-      status: 'refused',
-      message: `the branch ${isolation.baseBranch} does not exist, so the merge could not be rolled back`,
-    }
-  }
-  if (baseCommit !== mergeCommit) {
-    return {
-      status: 'refused',
-      message: `the project moved on since the merge: ${isolation.baseBranch} is at ${baseCommit}, but the merge was ${mergeCommit}`,
-    }
-  }
-  const worktreePath = temporaryCheckoutPathFor(isolation.repositoryRoot, `revert-${options.cardId}`)
-  clearStaleCheckout(git, isolation.repositoryRoot, worktreePath)
-  const added = addDetachedWorktree(git, {
-    repositoryRoot: isolation.repositoryRoot,
-    path: worktreePath,
-    commit: mergeCommit,
-  })
-  if (added.code !== 0) {
-    return {
-      status: 'refused',
-      message: `the temporary checkout for the rollback could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
-    }
-  }
-  try {
-    const attempt = revertMergeInCheckout(git, {
-      cwd: worktreePath,
-      mergeCommit,
-      message: revertCommitMessageFor(options.cardId, options.title, mergeCommit),
-    })
-    if (attempt.status !== 'reverted' || attempt.commit === undefined) {
-      return {
-        status: 'refused',
-        ...(attempt.message === undefined ? {} : { message: attempt.message }),
-      }
-    }
-    const moved = updateRef(
-      git,
-      isolation.repositoryRoot,
-      `refs/heads/${isolation.baseBranch}`,
-      attempt.commit,
-      mergeCommit,
-    )
-    if (moved.code !== 0) {
-      return {
-        status: 'refused',
-        message: `the branch ${isolation.baseBranch} could not be moved to the rollback commit: ${moved.stderr.trim() || moved.stdout.trim()}`,
-      }
-    }
-    return {
-      status: 'reverted',
-      commit: attempt.commit,
-      ...(attempt.message === undefined ? {} : { message: attempt.message }),
-    }
-  } finally {
-    removeWorktreeForce(git, isolation.repositoryRoot, worktreePath)
-    pruneWorktrees(git, isolation.repositoryRoot)
-  }
-}
-
-/**
- * The path of the temporary checkout a tester works in.
+ * The checkout is the board's own: it holds the tree the test judges — the
+ * tip of the card's branch, or the workspace HEAD for a card that ran without
+ * isolation — it lives inside the repository so the test sees the project's
+ * `node_modules`, and it is removed the moment the script ends. The
+ * operator's working copy never feels any of it.
  *
  * @param repositoryRoot - the repository the checkout is made from.
  * @param cardId - the card the checkout belongs to.
  * @returns the absolute path of the checkout.
  */
-export function verificationCheckoutPathFor(repositoryRoot: string, cardId: string): string {
+export function testCheckoutPathFor(repositoryRoot: string, cardId: string): string {
   return temporaryCheckoutPathFor(repositoryRoot, `test-${cardId}`)
-}
-
-/**
- * The path of the temporary checkout a tester works in, for a card that ran
- * without isolation.
- *
- * @param repositoryRoot - the repository the workspace belongs to.
- * @param cardId - the card the checkout belongs to.
- * @returns the absolute path of the checkout.
- */
-export function workspaceVerificationCheckoutPathFor(repositoryRoot: string, cardId: string): string {
-  return temporaryCheckoutPathFor(repositoryRoot, `test-${cardId}`)
-}
-
-/**
- * Open the temporary checkout a tester of a card WITHOUT isolation works in.
- *
- * A card without isolation worked in the operator's own checkout, so its work
- * is already committed there. The tester still judges the project with that
- * work in it — but in a checkout of its own: the gates of a project write
- * build artifacts, and a tester that worked in the operator's checkout would
- * write them into the files the operator is looking at.
- *
- * The checkout is a detached worktree at the commit the workspace holds, so it
- * carries the card's work with it.
- *
- * @param git - the git runner.
- * @param workspacePath - the workspace the card worked in.
- * @param options - the card the checkout belongs to.
- * @returns the path of the checkout, or why there is none.
- */
-export function createWorkspaceVerificationCheckout(
-  git: GitRunner,
-  workspacePath: string,
-  options: { cardId: string },
-): { path: string } | { error: string } {
-  const repositoryRoot = repositoryRootOf(git, workspacePath)
-  if (repositoryRoot === undefined) {
-    return { error: 'the card\'s workspace is not a git repository, so the project could not be checked out for the test' }
-  }
-  const commit = headCommitOf(git, workspacePath)
-  if (commit === undefined) {
-    return { error: 'the card\'s workspace has no commit to check out for the test' }
-  }
-  const path = workspaceVerificationCheckoutPathFor(repositoryRoot, options.cardId)
-  clearStaleCheckout(git, repositoryRoot, path)
-  const added = addDetachedWorktree(git, { repositoryRoot, path, commit })
-  if (added.code !== 0) {
-    return {
-      error: `the temporary checkout of the card's workspace could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
-    }
-  }
-  return { path }
-}
-
-/**
- * Open the temporary checkout a tester works in.
- *
- * The tester judges the PROJECT after the merge, so it needs a checkout that
- * holds the base branch with the merged work in it — but not the operator's
- * checkout: the gates of a project write build artifacts, and a tester that
- * worked in the operator's checkout would write them into the files the
- * operator is looking at.
- *
- * The checkout is a detached worktree at the tip of the base branch, and it
- * lives only as long as the test does.
- *
- * @param git - the git runner.
- * @param isolation - the isolation whose merge is being tested.
- * @param options - the card the checkout belongs to.
- * @returns the path of the checkout, or why there is none.
- */
-export function createVerificationCheckout(
-  git: GitRunner,
-  isolation: CardIsolation,
-  options: { cardId: string },
-): { path: string } | { error: string } {
-  const baseCommit = commitOfRef(git, isolation.repositoryRoot, isolation.baseBranch)
-  if (baseCommit === undefined) {
-    return { error: `the branch ${isolation.baseBranch} does not exist, so the project could not be checked out for the test` }
-  }
-  const path = verificationCheckoutPathFor(isolation.repositoryRoot, options.cardId)
-  clearStaleCheckout(git, isolation.repositoryRoot, path)
-  const added = addDetachedWorktree(git, {
-    repositoryRoot: isolation.repositoryRoot,
-    path,
-    commit: baseCommit,
-  })
-  if (added.code !== 0) {
-    return {
-      error: `the temporary checkout of ${isolation.baseBranch} could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
-    }
-  }
-  return { path }
 }
 
 /**
@@ -781,7 +580,7 @@ export function createCardTestCheckout(
   if (commit === undefined) {
     return { error: `the branch ${isolation.branch} does not exist, so the card could not be checked out for the test` }
   }
-  const path = verificationCheckoutPathFor(isolation.repositoryRoot, options.cardId)
+  const path = testCheckoutPathFor(isolation.repositoryRoot, options.cardId)
   clearStaleCheckout(git, isolation.repositoryRoot, path)
   const added = addDetachedWorktree(git, { repositoryRoot: isolation.repositoryRoot, path, commit })
   if (added.code !== 0) {
@@ -819,7 +618,7 @@ export function createWorkspaceTestCheckout(
   if (commit === undefined) {
     return { error: 'the card\'s workspace has no commit to check out for the test' }
   }
-  const path = workspaceVerificationCheckoutPathFor(repositoryRoot, options.cardId)
+  const path = testCheckoutPathFor(repositoryRoot, options.cardId)
   clearStaleCheckout(git, repositoryRoot, path)
   const added = addDetachedWorktree(git, { repositoryRoot, path, commit })
   if (added.code !== 0) {
@@ -830,32 +629,6 @@ export function createWorkspaceTestCheckout(
   return { path, commit, repositoryRoot }
 }
 
-
-/**
- * Close the temporary checkout a tester worked in.
- *
- * @param git - the git runner.
- * @param isolation - the isolation whose checkout is closed.
- * @param options - the card the checkout belongs to.
- */
-export function removeVerificationCheckout(
-  git: GitRunner,
-  isolation: CardIsolation,
-  options: { cardId: string },
-): void {
-  const path = verificationCheckoutPathFor(isolation.repositoryRoot, options.cardId)
-  if (worktreeExists(git, isolation.repositoryRoot, path)) {
-    removeWorktreeForce(git, isolation.repositoryRoot, path)
-  }
-  pruneWorktrees(git, isolation.repositoryRoot)
-  if (!existsSync(path)) return
-  try {
-    rmSync(path, { recursive: true, force: true })
-  } catch {
-    // A directory that cannot be removed is reported by git itself: the
-    // checkout stays registered until the next prune.
-  }
-}
 
 /**
  * Close the temporary checkout a board test ran in.

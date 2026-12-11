@@ -34,7 +34,6 @@
  */
 import type { CardIsolation } from './branch-isolation.ts'
 import type { ReviewVerdict } from './review-verdict.ts'
-import type { VerificationVerdict } from './verification-verdict.ts'
 import type { CardOpenQuestion, ExecutionRecord, RunResultRecord, TaskRecord } from './tasks.ts'
 
 /**
@@ -176,7 +175,6 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   const openQuestions = mergeOpenQuestions(existing.openQuestions, incoming.openQuestions)
   const isolation = mergeIsolation(existing.isolation, incoming.isolation)
   const phaseReview = mergePhaseVerdict<ReviewVerdict>(existing.phaseReview, incoming.phaseReview)
-  const phaseVerification = mergePhaseVerdict<VerificationVerdict>(existing.phaseVerification, incoming.phaseVerification)
   const merged: TaskRecord = {
     ...existing,
     ...incoming,
@@ -193,7 +191,5 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   else merged.isolation = isolation
   if (phaseReview === undefined) delete merged.phaseReview
   else merged.phaseReview = phaseReview
-  if (phaseVerification === undefined) delete merged.phaseVerification
-  else merged.phaseVerification = phaseVerification
   return merged
 }

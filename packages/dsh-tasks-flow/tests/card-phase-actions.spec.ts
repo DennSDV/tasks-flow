@@ -140,28 +140,32 @@ describe('the phase a card waits for a person in', () => {
 })
 
 describe('the confirmation of the phase', () => {
-  it('operator confirming a review finds the card waiting for the test it owes', () => {
+  it('operator confirming a review finds the card waiting under the test column', () => {
     // Given a card that owes a manual review and a test
     const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual', needTest: true, needTestMode: 'manual' })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)
 
-    // Then the card waits for the test that comes after the merge
+    // Then the card moves under the test column's name: past an approved
+    // review the branch is synchronized and tested before any merge, and the
+    // board runs the stages from there
     expect(result.applied).toBe(true)
     expect(result.phase).toBe('review')
     expect(result.tasks[0].status).toBe('test')
   })
 
-  it('operator confirming a review of a card that owes no test finds the card done', () => {
+  it('operator confirming a review of a card that owes no test finds the board carrying the branch', () => {
     // Given a card that owes a manual review only
     const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual' })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)
 
-    // Then the card is done: the operator never picked the column
-    expect(result.tasks[0].status).toBe('done')
+    // Then the card stands under the test column's name while its merge is
+    // still owed: the pure rule reads the merge state the card has, and the
+    // Host's pipeline settles the card to done once the branch gets through
+    expect(result.tasks[0].status).toBe('test')
   })
 
   it('operator confirming a review leaves the verdict of the operator on the card', () => {
@@ -176,16 +180,31 @@ describe('the confirmation of the phase', () => {
     expect(result.tasks[0].isolation?.review?.reviewedAt).toBe(NOW + 100)
   })
 
-  it('operator confirming a test finds the card done', () => {
-    // Given a card that owes a manual test
+  it('operator confirming a test finds the card done when the merge got through', () => {
+    // Given a card whose test the operator takes and whose merge the Host
+    // carried through before this transition
     const tasks = [isolated({ status: 'merged' }, { status: 'test', needTest: true, needTestMode: 'manual' })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)
 
-    // Then the card is done and the verdict is on it
+    // Then the card is done: the tested tree stands in the base branch
     expect(result.tasks[0].status).toBe('done')
-    expect(result.tasks[0].isolation?.verification?.status).toBe('passed')
+    expect(result.tasks[0].isolation?.merge.status).toBe('merged')
+  })
+
+  it('operator confirming a test finds the card still waiting when the merge collided', () => {
+    // Given a card whose test the operator takes but whose merge the Host
+    // could not carry through: it collided
+    const tasks = [isolated({ status: 'conflict' }, { status: 'test', needTest: true, needTestMode: 'manual' })]
+
+    // When the operator confirms the phase
+    const result = applyApprovePhase(tasks, 't1', NOW + 100)
+
+    // Then the confirmation is spent but the card keeps waiting: the work is
+    // not in the base branch, and a person has to look at the collision
+    expect(result.applied).toBe(true)
+    expect(result.tasks[0].status).toBe('test')
   })
 
   it('operator confirming a failed run finds the card closed', () => {

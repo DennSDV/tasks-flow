@@ -4,7 +4,9 @@
  * A column is not a journal of what happened to a card: it is the place the
  * card waits for the phase it is in right now. The phase is read from the
  * card's own gates and from the state of its merge, and the order of the
- * phases is fixed: **review, then merge, then test**.
+ * phases is fixed: **review, then the synchronization of the card branch
+ * with the base branch, then the test ON that branch, and only then the
+ * merge** — the base branch only ever receives a tree that has passed.
  *
  * The rule is one pure function, so every surface that has to name the column
  * of a card (the settlement of a run, the board, a test) reads the same
@@ -13,7 +15,7 @@
 import type { BranchMergeStatus } from './branch-isolation.ts'
 import { mergeForbidden } from './card-kind.ts'
 import { reviewIsConcluded, type ReviewVerdict } from './review-verdict.ts'
-import { verificationIsConcluded, type VerificationVerdict } from './verification-verdict.ts'
+import { testModeFromLegacy, type TestMode } from './test-gate.ts'
 import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
 
 /**
@@ -33,17 +35,20 @@ export function reviewVerdictOf(task: TaskRecord): ReviewVerdict | undefined {
 }
 
 /**
- * The project-test verdict a card carries, wherever it lives.
+ * The test gate a card's board test runs under.
  *
- * The twin of {@link reviewVerdictOf} for the test stage: an isolated card
- * carries the verdict on its isolation record (the test judges the merge),
- * a card without isolation carries it on the card itself.
+ * A card that names a mode asks for it; a card written before the gate
+ * existed carries the old pair of fields (`needTest` / `needTestMode`), and
+ * the migration rules of {@link testModeFromLegacy} speak for it. Every
+ * surface that has to know whether a test is owed and who takes it reads the
+ * answer through here, so the column, the stages and the board cannot
+ * disagree about the same card.
  *
- * @param task - the card whose verdict is read.
- * @returns the verdict, or undefined when the card was never tested.
+ * @param task - the card whose gate is read.
+ * @returns the mode of the card's test stage.
  */
-export function verificationVerdictOf(task: TaskRecord): VerificationVerdict | undefined {
-  return task.isolation?.verification ?? task.phaseVerification
+export function testModeOf(task: TaskRecord): TestMode {
+  return task.testMode ?? testModeFromLegacy({ needTest: task.needTest, needTestMode: task.needTestMode })
 }
 
 /**
@@ -84,7 +89,7 @@ export function stageIsManual(task: TaskRecord, stage: 'review' | 'test'): boole
   if (stage === 'review') {
     return task.needReview === true && (task.needReviewMode ?? DEFAULT_GATE_MODE) === 'manual'
   }
-  return task.needTest === true && (task.needTestMode ?? DEFAULT_GATE_MODE) === 'manual'
+  return testModeOf(task) === 'manual'
 }
 
 /**
@@ -132,9 +137,11 @@ export function failureAnswered(task: TaskRecord): boolean {
  *
  * - A card in the review column waits for a person, unless an automatic
  *   reviewer is still looking at the work — that is the board's own business.
- * - A card in the test column waits for a person, unless the tester is still
- *   running the gates of the project, or has delivered its verdict and is
- *   still alive — the board applies that verdict at the end of the session.
+ * - A card in the test column waits for a person: the board test is an
+ *   awaited run of the project's own script, not a session, so a card that
+ *   stands in this column has either passed every automatic stage the board
+ *   owns and waits for the merge's outcome to be judged, or its gate is
+ *   manual and a confirmation is what moves it on.
  * - A card in the running column whose last run did not come through waits for
  *   a person: a failed run moves no column, so the card stays where the
  *   runner left it and nobody decided what happens next. A failure the
@@ -161,12 +168,10 @@ export function humanPhaseOf(task: TaskRecord): HumanPhase | undefined {
     return 'review'
   }
   if (task.status === 'test') {
-    // The same holds for a tester that is still running the project's gates,
-    // and for one that delivered its verdict and is still running: the board
-    // applies that verdict at the end of the session, so the test is still the
-    // board's own business and a person has nothing to confirm yet.
-    const verification = verificationVerdictOf(task)
-    if (verification !== undefined && !verificationIsConcluded(verification.status)) return undefined
+    // The test stage has no session of its own any more: the board runs the
+    // project's script as an awaited child process inside its own flow, and
+    // when that flow parks the card here the decision is a human one — a red
+    // test, a missing report, a manual gate, or a merge that collided.
     return 'test'
   }
   if (task.status === 'running' && lastRunUnfinished(task) && !failureAnswered(task)) return 'failed-run'
@@ -182,8 +187,9 @@ export function humanPhaseOf(task: TaskRecord): HumanPhase | undefined {
  * because a failed run moves no card and leaves the decision to a person.
  *
  * It answers no for a stage the board takes by itself: an automatic reviewer
- * or an automatic tester is on the card, and a button that confirmed their
- * work would only invite a person to sign for a verdict that is not theirs.
+ * is on the card, or the card is waiting for the board's own test run — a
+ * button that confirmed their work would only invite a person to sign for a
+ * verdict that is not theirs.
  *
  * @param task - the card whose phase is derived.
  * @returns the phase to confirm, or undefined when the card waits for nobody.
@@ -218,16 +224,9 @@ export function mergeIsThrough(mergeStatus: BranchMergeStatus | undefined): bool
  *
  * The rule, in the order the phases happen:
  *
- * - **The merge is through** (`merged`, or nothing to merge): the card's work
- *   is in the base branch, so the review it owed is behind it and only the
- *   test stage can still hold the card — `test`, or `done` when no test is
- *   owed or when the project test that was owed PASSED.
- * - **A review is owed and the merge has not happened**: the review comes
- *   before the merge, so the card waits in the review column — whether the
- *   board takes that review or the operator does.
- * - **The merge did not go through** (`conflict`, `failed`): the work is not
- *   in the base branch, so the card is not finished and the decision is a
- *   human one; it waits in the review column with the conflict on it.
+ * - **The merge is through** (`merged`, or nothing to merge): the tested tree
+ *   stands in the base branch — the board merges a branch only after its test
+ *   came out green — so the card is done.
  * - **The work was discarded** (`discarded`): the card's work was never meant
  *   to reach the base branch and never will, so there is nothing to review
  *   and nothing to test — the card is done.
@@ -236,17 +235,30 @@ export function mergeIsThrough(mergeStatus: BranchMergeStatus | undefined): bool
  *   column.
  * - **The KIND of the card forbids the merge** (`research`, `experiment`):
  *   such a card has no merge phase at all — its work is thrown away on
- *   purpose, so there is no diff to review and no merged project to test, and
+ *   purpose, so there is no diff to review and no branch to test, and
  *   the card is done.
- * - **Everything else** (a merge still to come, or no merge at all because the
- *   card ran without isolation): no review is owed, the merge happens right
- *   away, and the card then waits for the test stage or is done.
+ * - **A review is owed and it has not been approved**: the review comes before
+ *   the synchronization, the test and the merge, so the card waits in the
+ *   review column — whether the board takes that review or the operator does.
+ * - **Past the review, with isolation**: the card waits in the test column.
+ *   The synchronization of the branch with the base, the test of that branch,
+ *   and the merge itself all happen under this column's name: a pending merge
+ *   means the board is still driving those stages (or the card waits for a
+ *   manual confirmation), a conflict or a failed merge means a human has to
+ *   look at the collision, and only a through merge moves the card out.
+ * - **Past the review, without isolation** (a card that ran in the project
+ *   directly, or was never run): there is nothing to synchronize or merge;
+ *   the card waits for its test stage — until the board's script came out
+ *   green or a person confirmed a manual gate — and is done otherwise.
  *
  * The gate *modes* do not change the column. `auto` and `manual` say who
  * takes the stage — the board or the operator — while the column says where
  * the card waits for it. A manual stage therefore leaves the card in the
  * column of that stage until a human confirms it, exactly like an automatic
- * one; what differs is who moves the card on.
+ * one; what differs is who moves the card on. The `off` mode owes no test at
+ * all: an isolated card still rides the synchronization and the merge (the
+ * board drives them at once and the card lands in `done`), a card without
+ * isolation is done the moment its review is behind it.
  *
  * @param task - the card whose column is derived.
  * @param mergeStatus - the state of the card's merge, or undefined when the
@@ -254,18 +266,9 @@ export function mergeIsThrough(mergeStatus: BranchMergeStatus | undefined): bool
  * @returns the column the card waits in.
  */
 export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | undefined): TaskStatus {
-  // The merge is through: the review the card owed is behind it, and only the
-  // test stage can still hold the card.
-  if (mergeIsThrough(mergeStatus)) {
-    if (task.needTest !== true) return 'done'
-    // The test stage is over only when the project test PASSED and the card
-    // was closed by that verdict: a failed test (and a test that never gave a
-    // verdict) leaves the card in the test column, because a person still has
-    // to decide what happens next. A card that is worked on again leaves the
-    // test stage behind it — its isolation is fresh, so it has no verdict.
-    const verification = verificationVerdictOf(task)
-    return verification?.status === 'passed' && task.status === 'done' ? 'done' : 'test'
-  }
+  // The merge is through: the work — and only a tree whose test came out
+  // green ever gets merged — stands in the base branch, and the card is done.
+  if (mergeIsThrough(mergeStatus)) return 'done'
   // The work of this card was thrown away on purpose: it never reached the
   // base branch and never will, so the review and the project test have
   // nothing to judge. The card is done.
@@ -278,27 +281,20 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
   // so the card waits for nothing and is done. The work of such a card is
   // thrown away, and what it produced is what it says.
   if (mergeForbidden(task.type)) return 'done'
-  // The review comes before the merge, so it holds the card whoever takes it.
-  if (task.needReview === true) {
-    // A card without isolation has no merge to wait for: an APPROVED review
-    // is the whole of this stage, and once it stands the card moves on to the
-    // test or to done instead of parking in the review column. Any other
-    // verdict (a rejection, a silence, a crash, or no verdict at all) still
-    // leaves the card here, for the rework round or for a person.
-    if (task.isolation === undefined && reviewVerdictOf(task)?.status === 'approved') {
-      if (task.needTest !== true) return 'done'
-      const verification = verificationVerdictOf(task)
-      return verification?.status === 'passed' && task.status === 'done' ? 'done' : 'test'
-    }
-    return 'review'
-  }
-  // A merge that collided or failed is not merged: the work is not in the base
-  // branch, so the card waits for a human, with the conflict on it.
-  if (mergeStatus === 'conflict' || mergeStatus === 'failed') return 'review'
-  // No review is owed and the merge is either still to come or not applicable:
-  // the merge happens right away, and the card then waits for the test stage
-  // or is done.
-  return task.needTest === true ? 'test' : 'done'
+  // The review comes before the synchronization, the test and the merge, so
+  // it holds the card whoever takes it: only an APPROVED verdict lets the
+  // card go on — a rejection, a silence, a crash, or no verdict at all keep
+  // it here, for the rework round or for a person.
+  if (task.needReview === true && reviewVerdictOf(task)?.status !== 'approved') return 'review'
+  // Past the review an isolated card belongs to the test column: the
+  // synchronization of its branch, the test of that branch and the merge all
+  // answer under this column's name — a merge that collided or failed waits
+  // for a human here, with the conflict on it.
+  if (task.isolation !== undefined || mergeStatus !== undefined) return 'test'
+  // A card without isolation has nothing to synchronize or merge: it waits
+  // for its test stage, or it is done when none is owed or the board's
+  // script came out green.
+  return testModeOf(task) !== 'off' && task.testResult?.outcome !== 'passed' ? 'test' : 'done'
 }
 
 /**

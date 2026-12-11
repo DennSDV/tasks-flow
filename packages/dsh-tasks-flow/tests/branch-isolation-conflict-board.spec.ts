@@ -216,7 +216,7 @@ describe('a card whose merge collided', () => {
     service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator sees the main branch untouched and the card waiting in review when the model fails', async () => {
+  it('operator sees the main branch untouched and the card waiting in test when the model fails', async () => {
     // Given a card that runs in its own checkout, and a base branch that moved on
     const sandbox = createRepository()
     const { gateway, creates, state } = boardGateway({ runFails: false, resolutionFails: true })
@@ -252,9 +252,11 @@ describe('a card whose merge collided', () => {
     // Then the main branch is exactly as it was
     expect(git(sandbox.repo, ['rev-parse', 'HEAD']).stdout.trim()).toBe(mainBefore)
     expect(readFileSync(join(sandbox.repo, 'shared.txt'), 'utf8')).toBe('from the base branch\n')
-    // And the card waits in the review column with the conflict on it
+    // And the card waits in the test column with the conflict on it: the
+    // synchronization of its branch did not come through, so the merge waits
+    // there for a person, never reaching done
     const card = ledger.getTask('card-1')
-    expect(card?.status).toBe('review')
+    expect(card?.status).toBe('test')
     expect(card?.isolation?.merge.status).toBe('conflict')
     // And its branch is kept for the operator, with the folder it works in
     expect(branchExists(git, sandbox.repo, card?.isolation?.branch ?? '')).toBe(true)

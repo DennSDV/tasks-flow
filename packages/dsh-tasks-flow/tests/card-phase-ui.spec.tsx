@@ -150,10 +150,11 @@ describe('the computed marks of a card', () => {
   })
 
   it('user sees a card whose test failed marked as a failed test', () => {
-    // Given a card in the test column whose test failed
+    // Given a card in the test column whose board test came out red before any merge
     const task = card({
       status: 'test',
-      isolation: { ...mergedIsolation(), verification: { status: 'failed', reason: 'the build broke', failedChecks: ['build'], checkedAt: 5_000 } },
+      isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+      testResult: { outcome: 'failed', checks: [{ name: 'build', status: 'failed' }], attempt: 1 },
     })
 
     // When the marks of the card are derived

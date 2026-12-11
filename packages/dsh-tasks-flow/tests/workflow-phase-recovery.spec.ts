@@ -1,46 +1,53 @@
 /**
  * The phases of a card that the board has to finish, whatever happened to them.
  *
- * Two things can leave a card standing in the Test column with nothing behind
- * it:
+ * Two things can leave a card standing with a phase nobody is carrying:
  *
- * - the work of the card brought NO changes, so the merge had nothing to
- *   bring — the card is in the Test column, but the tester was never started,
- *   because the board asked the merge for a commit that a merge with nothing
- *   to bring does not have;
+ * - the work of the card brought NO changes, so the synchronization had
+ *   nothing to bring and the final merge has nothing to carry — the card is in
+ *   the Test column all the same, because a card that owes a test is tested
+ *   whatever the merge will one day say;
  * - the Host RESTARTED while a phase session was running: the phase lives on
  *   the card, the session lives in the board's memory, and a board that came
- *   back empty knew neither of them — the card waited for a verdict that
- *   nobody was going to deliver.
+ *   back empty knew neither of them — the card waited for a reviewer, or for a
+ *   conflict resolution that nobody was going to deliver.
  *
  * The contract these cases fix:
  *
- * - a merge with nothing to bring is a merge all the same, so the project is
- *   tested exactly as it is after any other merge;
- * - a phase whose session is gone ends in a state the card NAMES: the tester
- *   said nothing (a silence), the reviewer did not finish (a crash);
+ * - a card whose work changed nothing is still synchronized and tested: a
+ *   green board test closes it exactly like any other;
+ * - a review whose session is gone ends in a state the card NAMES: the
+ *   reviewer did not finish (a crash);
  * - a phase whose session SURVIVED the restart keeps waiting: the board does
- *   not conclude a phase on the strength of its own lost memory.
+ *   not conclude a phase on the strength of its own lost memory;
+ * - a conflict resolution the restart lost leaves the card waiting with the
+ *   conflict it carries: the board never guesses a resolution, and the base
+ *   branch is untouched.
  *
  * The scenario runs against the REAL board (real ledger, real host service,
- * real git) with a scripted DSH host.
+ * real git) with a scripted DSH host. The board's test is a real child
+ * process, so cases wait for it with `waitForCard`.
  */
+import { existsSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cardLabels } from '../src/client/board/card-view.ts'
-import { reviewVerdictOf, verificationVerdictOf } from '../src/core/card-phase.ts'
+import { reviewVerdictOf } from '../src/core/card-phase.ts'
 import {
   apply,
   card,
+  cardCheckout,
   cleanup,
-  endTheTest,
+  lastOpenedSession,
   poll,
+  readOn,
   respond,
   restart,
   reviewSession,
   scenario,
   settle,
-  verificationSession,
-  verify,
+  startTheCardRun,
+  waitForCard,
+  waitForHost,
   workOnTheCard,
   type WorkflowScenario,
 } from './harness/workflow.ts'
@@ -53,12 +60,20 @@ afterEach(() => {
   for (const live of open.splice(0)) cleanup(live)
 })
 
+/** The board's test script that reports green. */
+const GREEN_COMMAND = 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT, JSON.stringify({ checks: [{ name: \'board\', status: \'passed\' }] }))"'
+
 /**
- * A scenario with one card that owes an automatic test of the project.
+ * A scenario with one card that owes an automatic test the board runs itself.
  * @returns the scenario.
  */
 function testedCard(): WorkflowScenario {
-  const live = scenario({ isolationMode: 'worktree', needTest: true, needTestMode: 'auto' })
+  const live = scenario({
+    isolationMode: 'worktree',
+    needTest: true,
+    needTestMode: 'auto',
+    boardTest: { command: GREEN_COMMAND },
+  })
   open.push(live)
   return live
 }
@@ -91,64 +106,27 @@ async function changeNothing(live: WorkflowScenario): Promise<void> {
 }
 
 describe('when a card reaches the test phase', () => {
-  it('operator sees the tester started even when the merge had nothing to bring', async () => {
+  it('operator sees a card whose work changed nothing synchronized, tested and closed by a green test', async () => {
     // Given a card whose work changed nothing
     const live = testedCard()
 
     // When that work ended
     await changeNothing(live)
 
-    // Then the merge is a merge with nothing to bring, and the card waits in the
-    // test column
-    expect(card(live).isolation?.merge.status).toBe('no-changes')
-    expect(card(live).status).toBe('test')
-    // And the tester got a session of its own: a card that reached the test
-    // phase always gets a tester
-    expect(live.host.creates).toHaveLength(2)
-    expect(verificationVerdictOf(card(live))?.status).toBe('pending')
-    expect(verificationVerdictOf(card(live))?.sessionId).toBe(verificationSession(live))
-  }, REPOSITORY_TEST_TIMEOUT_MS)
-
-  it('operator sees a tester that reports a green verdict close a card whose work changed nothing', async () => {
-    // Given a card whose work changed nothing and whose tester is running
-    const live = testedCard()
-    await changeNothing(live)
-
-    // When the tester reports that every gate of the project passed and its
-    // session ends
-    const answer = await verify(live, true, 'every gate of the project passed')
-    await endTheTest(live)
-
-    // Then the card is done: the project works, and the work of the card was
-    // never in it
-    expect(answer.ok).toBe(true)
-    expect(verificationVerdictOf(card(live))?.status).toBe('passed')
-    expect(card(live).status).toBe('done')
+    // Then the card waits in the test column with its merge still pending:
+    // the stages come in order, and the merge speaks only after the test
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    // And the board ran its own test in a checkout of the branch: no tester
+    // session was ever opened
+    const settled = await waitForCard(live, task => task.status === 'done')
+    expect(settled.testResult?.outcome).toBe('passed')
+    expect(live.host.creates).toHaveLength(1)
+    // A merge with nothing to bring is a concluded merge all the same
+    expect(settled.isolation?.merge.status === 'merged' || settled.isolation?.merge.status === 'no-changes').toBe(true)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })
 
 describe('when a Host restart loses the session of a phase', () => {
-  it('operator sees the test phase end in a silence the card names', async () => {
-    // Given a card whose tester session the host lost
-    const live = testedCard()
-    await workOnTheCard(live)
-    const tester = verificationSession(live)
-    live.host.sessions.delete(tester)
-
-    // When the board restarts
-    restart(live)
-    await poll(live)
-
-    // Then the phase ends in a silence instead of waiting for ever: the card
-    // stays in the test column for a person, and it says that the test said
-    // nothing
-    expect(verificationVerdictOf(card(live))?.status).toBe('silent')
-    expect(card(live).status).toBe('test')
-    expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.testSilent')
-    // And the silence is recorded against the very session that was lost
-    expect(verificationVerdictOf(card(live))?.sessionId).toBe(tester)
-  }, REPOSITORY_TEST_TIMEOUT_MS)
-
   it('operator sees the review phase end in a crash the card names', async () => {
     // Given a card whose reviewer session the host lost
     const live = reviewedCard()
@@ -160,8 +138,9 @@ describe('when a Host restart loses the session of a phase', () => {
     restart(live)
     await poll(live)
 
-    // Then the round is recorded as a crash: the work is neither merged nor
-    // sent back, and the card waits in the review column for a person
+    // Then the round is recorded as a crash: the work is neither synchronized
+    // nor tested nor merged, and the card waits in the review column for a
+    // person
     expect(reviewVerdictOf(card(live))?.status).toBe('crashed')
     expect(card(live).status).toBe('review')
     expect(card(live).isolation?.merge.status).toBe('pending')
@@ -170,11 +149,11 @@ describe('when a Host restart loses the session of a phase', () => {
     expect(reviewVerdictOf(card(live))?.sessionId).toBe(reviewer)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees a phase whose session survived the restart keep waiting', async () => {
-    // Given a card whose tester session is still alive
-    const live = testedCard()
+  it('operator sees a review whose session survived the restart keep waiting', async () => {
+    // Given a card whose reviewer session is still alive
+    const live = reviewedCard()
     await workOnTheCard(live)
-    const tester = verificationSession(live)
+    const reviewer = reviewSession(live)
 
     // When the board restarts
     restart(live)
@@ -182,27 +161,47 @@ describe('when a Host restart loses the session of a phase', () => {
 
     // Then the phase is still open: the board watches the session again instead
     // of concluding the phase on the strength of its own lost memory
-    expect(verificationVerdictOf(card(live))?.status).toBe('pending')
-    expect(verificationVerdictOf(card(live))?.sessionId).toBe(tester)
-    expect(card(live).status).toBe('test')
-    expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.testRunning')
+    expect(reviewVerdictOf(card(live))?.status).toBe('pending')
+    expect(reviewVerdictOf(card(live))?.sessionId).toBe(reviewer)
+    expect(card(live).status).toBe('review')
+    expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.reviewRunning')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees a recorded verdict survive the restart and be applied when the tester session ends', async () => {
-    // Given a card whose tester delivered its verdict and is still alive
+  it('operator sees a lost conflict resolution leave the card waiting with its conflict', async () => {
+    // Given a card whose synchronization collided with a base branch that
+    // moved, and whose resolution session the host then lost
     const live = testedCard()
-    await workOnTheCard(live)
-    const tester = verificationSession(live)
-    await verify(live, true, 'every gate of the project passed')
+    const work = await startTheCardRun(live, {
+      file: 'base.txt',
+      content: 'the card line\n',
+      message: 'the card changes the shared file',
+    })
+    live.repository.writeFile(live.repository.repo, 'base.txt', 'the operator line\n')
+    live.repository.commitAll(live.repository.repo, 'the operator changes the shared file')
+    await respond(live, work.sessionId, 'completed', { text: 'the shared file is changed' })
+    await waitForCard(live, task => task.isolation?.sync?.status === 'conflict')
+    // The resolution session has to be truly up before it is lost
+    await waitForHost(live, () =>
+      live.host.creates.length === 2 && (live.host.sessions.get(lastOpenedSession(live) ?? '')?.running ?? false),
+    { timeoutMs: 40_000 })
+    await settle()
+    const resolution = lastOpenedSession(live)
+    live.host.sessions.delete(resolution)
 
-    // When the board restarts and the tester session then ends
+    // When the board restarts
     restart(live)
     await poll(live)
-    await respond(live, tester, 'completed', { text: 'the test is over' })
 
-    // Then the verdict the board read back off the card is applied: the card is
-    // done and its branch is gone
-    expect(verificationVerdictOf(card(live))?.status).toBe('passed')
-    expect(card(live).status).toBe('done')
+    // Then the card still waits in the test column with the conflict it
+    // carries: the board does not guess a resolution, and the base branch is
+    // untouched
+    const waiting = card(live)
+    expect(waiting.status).toBe('test')
+    expect(waiting.isolation?.sync?.status).toBe('conflict')
+    expect(waiting.isolation?.merge.status).toBe('pending')
+    expect(readOn(live, 'main', 'base.txt')).toBe('the operator line\n')
+    expect(cardLabels(waiting).map(label => label.key)).toContain('card.label.mergeConflict')
+    // And the card's own checkout is still on disk for a person to inspect
+    expect(existsSync(cardCheckout(live) ?? '')).toBe(true)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })

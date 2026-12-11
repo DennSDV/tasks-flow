@@ -5,7 +5,6 @@
  * unit-testable in isolation.
  */
 import type { ReviewVerdict } from './review-verdict.ts'
-import type { VerificationVerdict } from './verification-verdict.ts'
 import type { TestCheck, TestOutcome } from './test-report.ts'
 import type { TestMode } from './test-gate.ts'
 import type { FreezeSnapshot } from './freeze-snapshot.ts'
@@ -1298,16 +1297,6 @@ export interface TaskRecord {
    * verdict never closes the phase of work it did not judge.
    */
   phaseReview?: ReviewVerdict
-  /**
-   * The verdict of the automatic project test of a card that ran WITHOUT
-   * isolation, when the card was tested at all.
-   *
-   * The same rule as {@link TaskRecord.phaseReview}: the test judges the
-   * project the card's work already stands in, so it needs no branch and no
-   * isolation record — only a carrier for its verdict. Written by the Host
-   * and cleared on the next launch.
-   */
-  phaseVerification?: VerificationVerdict
 }
 
 /**
@@ -1812,7 +1801,7 @@ export function startExecution(
   // earlier run must never close this run's review or test. An isolated
   // card's fresh isolation record already carries no verdict. The record of
   // what the board's own test run found belongs to the work it judged too.
-  const { phaseReview: _phaseReview, phaseVerification: _phaseVerification, testResult: _testResult, ...rest } = task
+  const { phaseReview: _phaseReview, testResult: _testResult, ...rest } = task
   return {
     task: {
       ...rest,
@@ -1828,9 +1817,10 @@ export function startExecution(
  * The column a card waits in, derived from the card's own gates and from the
  * state of its merge.
  *
- * The rule itself lives in `src/core/card-phase.ts`: review, then merge, then
- * test. This is the shortcut for a surface that has the card in hand and
- * wants the column of its current phase.
+ * The rule itself lives in `src/core/card-phase.ts`: review, then the test of
+ * the branch synchronized with the base, then the merge that carries the
+ * tested tree. This is the shortcut for a surface that has the card in hand
+ * and wants the column of its current phase.
  *
  * @param task - the card whose column is derived.
  * @returns the column the card waits in.
@@ -1846,9 +1836,9 @@ export function phaseColumnOfTask(task: TaskRecord): TaskStatus {
  * the column never becomes a second, independent piece of state.
  *
  * The column is the place the card waits for its current phase: review, then
- * merge, then test. A card that owes a review waits in the review column even
- * when it also owes a test, and a manual stage leaves the card in the column
- * of that stage until a human takes it.
+ * the test of the branch, then the merge. A card that owes a review waits in
+ * the review column even when it also owes a test, and a manual stage leaves
+ * the card in the column of that stage until a human takes it.
  *
  * A card whose phase is `done` and that carries an armed schedule returns to
  * the queue instead of closing: the rule is due again.
@@ -1856,9 +1846,10 @@ export function phaseColumnOfTask(task: TaskRecord): TaskStatus {
  * A FAILED run moves the card nowhere: it stays where it was, which for a run
  * the runner owns is the `running` column. The work is not finished — it is
  * being fixed — and the operator decides what happens next.
- @param task - the card being settled.
- @param outcome - the settled outcome.
- @returns the status the card shows afterwards.
+ *
+ * @param task - the card being settled.
+ * @param outcome - the settled outcome.
+ * @returns the status the card shows afterwards.
  */
 export function settledStatus(task: TaskRecord, outcome: ExecutionOutcome): TaskStatus {
   if (outcome === 'succeeded') {

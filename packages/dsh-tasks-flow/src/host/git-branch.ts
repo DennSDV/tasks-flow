@@ -196,7 +196,7 @@ export function addWorktree(
  *
  * A detached worktree is what the board uses for the work it does in the
  * operator's repository but not in the operator's checkout: the merge of a card
- * branch back, the rollback of that merge and the checkout a tester works in.
+ * branch into the base branch and the checkout the board's test run works in.
  * The branch itself is never checked out there — it usually IS checked out in
  * the operator's own checkout, and git refuses to check one branch out twice.
  *
@@ -377,90 +377,6 @@ export function commitAll(
   return commit === undefined
     ? { committed: true, message: committed.stdout.trim() }
     : { committed: true, commit }
-}
-
-/** What a rollback of a merge produced. */
-export interface RevertAttempt {
-  /**
-   * - `reverted` — the tree was brought back and a revert commit was written.
-   * - `refused` — the board did not touch the project: it had moved on since
-   *   the merge, or it carried uncommitted changes.
-   * - `failed` — the rollback itself did not go through.
-   */
-  status: 'reverted' | 'refused' | 'failed'
-  /** The commit the rollback produced, when it produced one. */
-  commit?: string
-  /** Why the rollback was refused or failed, in one line. */
-  message?: string
-}
-
-/**
- * Roll a merge back with a REVERT COMMIT, inside the checkout at `cwd`.
- *
- * The tree of the checkout is brought back to the tree the first parent of the
- * merge carried, and that tree is committed ON TOP of the merge. The merge
- * itself stays in the history: the rollback is a fact about what happened, not
- * an erasure of it, and the person who reads the card afterwards sees both the
- * merge and the rollback that undid it.
- *
- * This is deliberately NOT `reset --hard`: a reset would move the branch and
- * lose the merge, and the card's branch would then be the only place the
- * merged work still existed. A revert keeps the merge, keeps the card's branch
- * untouched and leaves the base branch one commit further along.
- *
- * The rollback only happens when the checkout still stands exactly where the
- * merge left it: `HEAD` must be the merge commit itself. Somebody else may
- * have committed into it since, and a rollback then would throw away their work
- * as well — so the board refuses and says so instead.
- *
- * @param git - the git runner.
- * @param options - the checkout, the merge commit and the message of the
- * revert commit.
- * @returns what the rollback produced.
- */
-export function revertMergeInCheckout(
-  git: GitRunner,
-  options: { cwd: string; mergeCommit: string; message: string },
-): RevertAttempt {
-  const { cwd, mergeCommit, message } = options
-  const head = headCommitOf(git, cwd)
-  if (head === undefined) {
-    return { status: 'failed', message: 'the checkout holds no commit, so there is nothing to roll back' }
-  }
-  if (head !== mergeCommit) {
-    return {
-      status: 'refused',
-      message: `the checkout moved on since the merge: HEAD is ${head}, but the merge was ${mergeCommit}`,
-    }
-  }
-  if (!isCleanCheckout(git, cwd)) {
-    return {
-      status: 'refused',
-      message: 'the working tree of the checkout has uncommitted changes, so the board did not touch it',
-    }
-  }
-  const parent = commitOfRef(git, cwd, `${mergeCommit}^`)
-  if (parent === undefined) {
-    return { status: 'failed', message: `the first parent of the merge commit ${mergeCommit} could not be read` }
-  }
-  const read = git(cwd, ['read-tree', '--reset', '-u', parent])
-  if (read.code !== 0) {
-    return {
-      status: 'failed',
-      message: `the tree of the checkout could not be brought back to ${parent}: ${read.stderr.trim() || read.stdout.trim()}`,
-    }
-  }
-  const committed = git(cwd, ['commit', '--allow-empty', '-m', message])
-  if (committed.code !== 0) {
-    return {
-      status: 'failed',
-      message: `the rollback could not be committed: ${committed.stderr.trim() || committed.stdout.trim()}`,
-    }
-  }
-  const commit = headCommitOf(git, cwd)
-  return commit === undefined
-    ? { status: 'reverted', message: committed.stdout.trim() }
-    : { status: 'reverted', commit }
 }
 
 /** The commits `head` has that `base` does not, newest first; empty when there are none. */

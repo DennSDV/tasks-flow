@@ -349,7 +349,7 @@ describe('the run that stopped to ask the operator something', () => {
     ]
 
     // When the board reads the verdict of a session whose contract is to
-    // settle whatever it says (a reviewer, a tester, a conflict resolution)
+    // settle whatever it says (a reviewer, a conflict resolution)
     const verdict = turnVerdictOf(events, { startedAt: 0, now: 2_500 })
 
     // Then the completed turn is the verdict: its silence is not an approval,

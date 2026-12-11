@@ -4,8 +4,9 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   abortCardMerge,
+  commitConflictResolution,
   deleteCardBranch,
-  finishConflictResolution,
+  mergeCardBranch,
   prepareCardIsolation,
   prepareConflictResolution,
   settleCardIsolation,
@@ -180,14 +181,22 @@ describe('a merge that collided', () => {
     expect(prepared.conflicts).toContain('shared.txt')
     expect(readFileSync(join(second.worktreePath, 'shared.txt'), 'utf8')).toContain('<<<<<<<')
 
-    // When the model resolves the conflict and commits it in that folder
+    // When the model resolves the conflict in the card's own checkout and the
+    // board commits it there: nothing reaches the base branch at this step, the
+    // card's branch only comes to carry the resolved work.
     writeFile(second.worktreePath, 'shared.txt', 'resolved\n')
-    commitAllIn(second.worktreePath, 'resolve the merge conflict')
+    const committed = commitConflictResolution(git, conflicted, { cardId: 'card-b', title: 'Card B' })
+    expect(committed.resolved).toBe(true)
+    // And the card's branch now holds the resolved content, while the main
+    // branch is still exactly what the first card left in it
+    expect(fileInBranch(sandbox.repo, second.branch, 'shared.txt')).toBe('resolved\n')
+    expect(fileInBranch(sandbox.repo, 'main', 'shared.txt')).toBe('from card A\n')
 
-    // Then the board merges the card's branch back into the main branch
-    const finished = finishConflictResolution(git, conflicted, { cardId: 'card-b', title: 'Card B' })
-    expect(finished.merge.status).toBe('merged')
-    // And the resolved content is in the branch
+    // When the board goes on with the synchronized branch and merges it back
+    const merged = mergeCardBranch(git, conflicted, { cardId: 'card-b', title: 'Card B' })
+
+    // Then the merge got through and carried the resolved content into main
+    expect(merged.merge.status).toBe('merged')
     expect(fileInBranch(sandbox.repo, 'main', 'shared.txt')).toBe('resolved\n')
     // And the operator's own checkout still holds exactly the files it held
     // before: the merge moved the branch, it did not touch the checkout

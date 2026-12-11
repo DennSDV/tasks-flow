@@ -23,7 +23,7 @@
  *   (`awaiting-user`); the turn the answer opens is the run's own work, and
  *   what THAT turn earns is what the run earns. A question that is not
  *   answered yet never turns a card red. A session whose contract is to settle
- *   whatever it says (a reviewer, a tester, a conflict resolution) does not
+ *   whatever it says (a reviewer, a conflict resolution) does not
  *   wait: its silence is not an approval, and a question is not a verdict.
  * - **The run's turn failed and the host re-queued the prompt** → the turn
  *   that followed the re-queue is the run's real outcome: the same prompt ran

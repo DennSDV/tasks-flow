@@ -3,8 +3,9 @@
  *
  * A workflow scenario is a whole card's life: the card is created, it runs in
  * its own checkout, the run reports what it produced, the board reviews the
- * work, the branch is merged back, the project is tested, and the card ends
- * in `done`. Writing that story again in every case file would drown the
+ * work, the branch is synchronized with the base branch, the test judges that
+ * branch, the tested branch is merged back, and the card ends in `done`.
+ * Writing that story again in every case file would drown the
  * case itself in setup, so it lives here — ONCE — and every case file states
  * only what is specific to its case.
  *
@@ -30,8 +31,9 @@ import { TasksFlowHostService } from '../../src/host-service.ts'
 import { buildTasksFlowTools } from '../../src/host/agent-tools.ts'
 import type { TasksFlowWorkspaceRegistry } from '../../src/host-runner.ts'
 import { PowerInhibitor } from '../../src/power-inhibitor.ts'
+import type { BoardTestSettings } from '../../src/host/test-runner.ts'
 import type { CardIsolationMode } from '../../src/core/branch-isolation.ts'
-import { reviewVerdictOf, verificationVerdictOf } from '../../src/core/card-phase.ts'
+import { reviewVerdictOf } from '../../src/core/card-phase.ts'
 import { expectedResultRequired } from '../../src/core/card-kind.ts'
 import type { GateMode, TaskRecord, TaskType } from '../../src/core/tasks.ts'
 import type { TasksFlowAction } from '../../src/protocol.ts'
@@ -50,9 +52,24 @@ import { createTestSandbox, type TestSandbox } from './sandbox.ts'
  */
 let requestCounter = 0
 
+/**
+ * The board's test script as a scenario states it.
+ *
+ * The command runs in the temporary checkout of the test, and the script
+ * writes its report to the path named by the environment variable
+ * `TASKS_FLOW_TEST_REPORT`; the report decides whether the test is green.
+ */
+export interface ScenarioBoardTest {
+  /** The command the board runs; empty means the board has no test. */
+  command: string
+  /** Where the script writes its report, relative to the checkout root. */
+  reportPath?: string
+  /** How long the board waits for the script, in minutes. */
+  timeoutMinutes?: number
+}
+
 /** How a card of a scenario is built. */
-export interface WorkflowScenarioOptions {
-  /** The card's id; every helper of the stand addresses the card by it. */
+export interface WorkflowScenarioOptions {  /** The card's id; every helper of the stand addresses the card by it. */
   cardId?: string
   /** The card's title. */
   title?: string
@@ -74,6 +91,13 @@ export interface WorkflowScenarioOptions {
   needTestMode?: GateMode
   /** Whether the card asks its run to write down what it produced. */
   reportResults?: boolean
+  /**
+   * The board's own test script: the command the board runs in a temporary
+   * checkout, the path of the report it writes there, and the bound in
+   * minutes. Absent means a board with no test at all: every test outcome is
+   * then `not-configured`, and nothing is spawned.
+   */
+  boardTest?: ScenarioBoardTest
   /** The workspace the card runs in; the project's own checkout. */
   workspaceId?: string
   /**
@@ -114,6 +138,26 @@ export interface WorkflowScenario {
   readonly clock: TestClock
   /** The workspace the card runs in. */
   readonly workspaceId: string
+  /** The board's test script the scenario was built with, when it has one. */
+  readonly boardTest?: ScenarioBoardTest
+}
+
+/**
+ * The board-test settings a scenario runs with.
+ *
+ * A scenario that states no command gets a board with no test: the outcome of
+ * any test stage is then `not-configured` and no process is ever spawned.
+ *
+ * @param boardTest - the script as the scenario states it.
+ * @returns the settings the board reads for its test.
+ */
+function boardTestSettingsFor(boardTest: ScenarioBoardTest | undefined): BoardTestSettings {
+  if (boardTest === undefined) return { command: '', reportPath: '', timeoutMinutes: 1 }
+  return {
+    command: boardTest.command,
+    reportPath: boardTest.reportPath ?? 'board-test-report.json',
+    timeoutMinutes: boardTest.timeoutMinutes ?? 1,
+  }
 }
 
 /**
@@ -160,12 +204,14 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
     sessionDefaultPermission: 'read-only',
   })
   const workspaceId = options.workspaceId ?? 'workspace-1'
+  const boardTest = options.boardTest
   const service = new TasksFlowHostService(host.gateway, {
     ledger,
     timers,
     now: () => clock.now(),
     commandDispatcher: commands,
     workspaceRegistry: workspaceOn(repository.repo, workspaceId),
+    boardTestSettings: () => boardTestSettingsFor(boardTest),
     // The hold of the machine against sleep is never wanted in a test, and the
     // inhibitor is told a platform it cannot serve, so no process is ever
     // spawned for it.
@@ -185,6 +231,7 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
     timers,
     clock,
     workspaceId,
+    boardTest,
   }
   live.ledger.applyRequest('seed-card', {
     kind: 'create',
@@ -217,10 +264,11 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
  * Restart the board over the same ledger, the way a Host restart does.
  *
  * The ledger is the board's PERSISTENT store: it holds the cards, their runs
- * and the phase they are in. The phase SESSIONS — the reviewer and the tester
- * — live in the board's own memory, and a restart loses them. A scenario that
- * restarts the board therefore keeps every card and loses exactly the thing a
- * restart loses: the memory of the session that has to deliver the verdict.
+ * and the phase they are in. The phase SESSIONS — the reviewer and the
+ * conflict resolution — live in the board's own memory, and a restart loses
+ * them. A scenario that restarts the board therefore keeps every card and
+ * loses exactly the thing a restart loses: the memory of the session that has
+ * to finish its work.
  *
  * The DSH host is NOT restarted: the scripted host keeps its sessions, so a
  * scenario decides for itself whether the session of a phase survived.
@@ -241,6 +289,7 @@ export function restart(live: WorkflowScenario): WorkflowScenario {
     now: () => live.clock.now(),
     commandDispatcher: live.commands,
     workspaceRegistry: workspaceOn(live.repository.repo, live.workspaceId),
+    boardTestSettings: () => boardTestSettingsFor(live.boardTest),
     power: new PowerInhibitor({ platform: 'linux' }),
     sessionDefaultPermission: 'read-only',
   })
@@ -329,6 +378,71 @@ export async function respond(
 ): Promise<void> {
   live.host.respond(sessionId, outcome, options)
   await poll(live)
+}
+
+/**
+ * Wait for the board to bring the card to a state it can reach on its own.
+ *
+ * Most of the board's work needs no waiting: sessions are ended by the case
+ * and the board reads them on a poll it controls. The board's OWN TEST is the
+ * exception — it is a real child process, and its verdict lands when the
+ * operating system says the script ended, which no controlled clock can
+ * advance. This helper waits for that: it polls the board the way its timer
+ * does, lets the event loop run, and fails loudly when the card never reaches
+ * the state the case asked for.
+ *
+ * @param live - the scenario.
+ * @param predicate - the state the card has to reach.
+ * @param options.timeoutMs - how long to wait before the case gives up.
+ * @returns the card in the state the case asked for.
+ */
+export async function waitForCard(
+  live: WorkflowScenario,
+  predicate: (task: TaskRecord) => boolean,
+  options: { timeoutMs?: number } = {},
+): Promise<TaskRecord> {
+  const limit = options.timeoutMs ?? 60_000
+  const startedAt = Date.now()
+  for (;;) {
+    await poll(live)
+    const task = card(live)
+    if (predicate(task)) return task
+    if (Date.now() - startedAt >= limit) {
+      throw new Error('the board did not bring the card to the expected state within ' + limit + ' ms')
+    }
+    await new Promise<void>(resolveTick => { setTimeout(resolveTick, 10) })
+  }
+}
+
+/**
+ * Wait for the board's scripted host to reach a state a phase session must be
+ * in before the case touches it.
+ *
+ * A phase session (the conflict resolution) is launched asynchronously: the
+ * card's state can already show the collision while the session has not been
+ * created, and it is created before its prompt has been queued. Ending it
+ * before the prompt lands leaves a session that runs forever, so a case that
+ * means to answer a resolution must first see it truly up.
+ *
+ * @param live - the scenario.
+ * @param predicate - the host state the case waits for.
+ * @param options.timeoutMs - how long to wait before the case gives up.
+ */
+export async function waitForHost(
+  live: WorkflowScenario,
+  predicate: () => boolean,
+  options: { timeoutMs?: number } = {},
+): Promise<void> {
+  const limit = options.timeoutMs ?? 60_000
+  const startedAt = Date.now()
+  for (;;) {
+    await poll(live)
+    if (predicate()) return
+    if (Date.now() - startedAt >= limit) {
+      throw new Error('the board did not bring its host to the expected state within ' + limit + ' ms')
+    }
+    await new Promise<void>(resolveTick => { setTimeout(resolveTick, 10) })
+  }
 }
 
 /**
@@ -457,18 +571,6 @@ export function reviewSession(live: WorkflowScenario): string {
 }
 
 /**
- * The session of the automatic project test the card is under.
- *
- * @param live - the scenario.
- * @returns the id of the tester session the card's verdict belongs to.
- */
-export function verificationSession(live: WorkflowScenario): string {
-  const sessionId = verificationVerdictOf(card(live))?.sessionId
-  if (sessionId === undefined) throw new Error('the card carries no tester session')
-  return sessionId
-}
-
-/**
  * End the session of the automatic review, and let the board read that it ended.
  *
  * This is the moment a recorded verdict becomes the card's verdict: the board
@@ -486,40 +588,19 @@ export async function endTheReview(
 }
 
 /**
- * Deliver the verdict of the project test, the way a tester session does.
+ * The session the board opened last, whatever phase opened it.
+ *
+ * The board launches its phase sessions one after another, so a case that has
+ * just watched a phase start reads the newest session of the scripted host and
+ * answers it the way the phase's model would.
  *
  * @param live - the scenario.
- * @param passed - whether every gate of the project passed.
- * @param reason - what the tester found.
- * @param failedChecks - the names of the gates that failed.
- * @returns what the board answered.
+ * @returns the id of the most recently created session.
  */
-export async function verify(
-  live: WorkflowScenario,
-  passed: boolean,
-  reason: string,
-  failedChecks: string[] = [],
-): Promise<Record<string, unknown>> {
-  const tool = buildTasksFlowTools(live.service).find(candidate => candidate.name === 'tasks_flow_verify')
-  if (tool === undefined) throw new Error('the board declares no test tool')
-  return await tool.execute({ taskId: live.cardId, passed, reason, failedChecks }, {} as never) as Record<string, unknown>
-}
-
-/**
- * End the session of the automatic project test, and let the board read that it ended.
- *
- * This is the moment a recorded verdict becomes the card's verdict: the board
- * applies it when the tester is gone, so a case that wants the verdict to be
- * carried out has to call this helper after the tester has spoken.
- *
- * @param live - the scenario.
- * @param outcome - how the tester session ends: `completed`, `error` or `aborted`.
- */
-export async function endTheTest(
-  live: WorkflowScenario,
-  outcome: FakeTurnOutcome = 'completed',
-): Promise<void> {
-  await respond(live, verificationSession(live), outcome, { text: 'the test is over' })
+export function lastOpenedSession(live: WorkflowScenario): string {
+  const create = live.host.creates.at(-1)
+  if (create === undefined) throw new Error('the board opened no session')
+  return create.sessionId
 }
 
 /**
@@ -534,6 +615,39 @@ export function cleanup(live: WorkflowScenario): void {
   live.service.dispose()
   live.repository.cleanup()
   live.sandbox.cleanup()
+}
+
+/**
+ * A file of a branch, read from the repository of the scenario.
+ *
+ * The tree of the BRANCH is what the board is judged on, not the tree of
+ * whichever checkout happens to sit on it — the operator's working copy may
+ * hold anything while the pipeline works in its own temporary checkouts.
+ *
+ * @param live - the scenario.
+ * @param branch - the branch to read from.
+ * @param relativePath - the path of the file, relative to the repository root.
+ * @returns the content of the file, or undefined when the branch has none.
+ */
+export function readOn(live: WorkflowScenario, branch: string, relativePath: string): string | undefined {
+  return live.repository.readOn(branch, relativePath)
+}
+
+/**
+ * The tree a branch or a commit holds.
+ *
+ * Two references carrying the same tree hash carry the same files, which is
+ * the exact claim a case makes when it says the base branch got THE tree the
+ * test judged.
+ *
+ * @param live - the scenario.
+ * @param rev - the branch or commit whose tree is read.
+ * @returns the tree hash of the reference.
+ */
+export function treeOf(live: WorkflowScenario, rev: string): string {
+  const shown = live.repository.git(live.repository.repo, ['rev-parse', rev + '^{tree}'])
+  if (shown.code !== 0) throw new Error('the repository holds no ' + rev)
+  return shown.stdout.trim()
 }
 
 /**

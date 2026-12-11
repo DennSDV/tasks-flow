@@ -17,7 +17,6 @@
  * The prompt section is model-visible text and therefore English only.
  */
 import { normalizeReviewVerdict, type ReviewVerdict } from './review-verdict.ts'
-import { normalizeVerificationVerdict, type VerificationVerdict } from './verification-verdict.ts'
 
 /** How a card's run is isolated. */
 export type BranchIsolationMode = 'off' | 'worktree'
@@ -121,15 +120,17 @@ export interface CardIsolation {
    */
   review?: ReviewVerdict
   /**
-   * The verdict of the project test that follows the merge, when the card was
-   * tested at all.
+   * The outcome of the last attempt to bring the BASE branch into this card's
+   * branch — the synchronization that runs after the review and before the
+   * test, so the branch is tested exactly as it would land.
    *
-   * The test happens AFTER the merge: the work is already in the base branch,
-   * and the question is whether the PROJECT still works with it there. The
-   * verdict is the board's own record of that answer, and of what the board
-   * did about it — a rollback is a revert commit the person reads about.
+   * `merged` means the card's branch carries the base branch entirely and the
+   * board may test and merge it; `conflict` means the model was asked to
+   * resolve the collision in the card's own checkout and had not finished;
+   * `failed` means the synchronization could not even be attempted. An absent
+   * field means the board never synchronized this branch.
    */
-  verification?: VerificationVerdict
+  sync?: BranchMergeOutcome
 }
 
 /** The closed set of merge outcomes a stored record may carry. */
@@ -316,6 +317,32 @@ function normalizeMerge(source: Record<string, unknown>): BranchMergeOutcome {
 }
 
 /**
+ * Read the outcome of the last base-into-card synchronization.
+ *
+ * The record is optional: a card that was never synchronized has none. A
+ * stored record whose shape cannot be read is dropped rather than repaired —
+ * the board will simply synchronize the branch again, which is idempotent.
+ *
+ * @param source - the stored isolation record.
+ * @returns the synchronization outcome, or undefined when there is none.
+ */
+function normalizeSync(source: Record<string, unknown>): BranchMergeOutcome | undefined {
+  const raw = source.sync
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const record = raw as Record<string, unknown>
+  const status = record.status
+  if (typeof status !== 'string' || !(MERGE_STATUSES as readonly string[]).includes(status)) return undefined
+  const sync: BranchMergeOutcome = { status: status as BranchMergeStatus }
+  const commit = optionalString(record, 'commit')
+  if (commit !== undefined && COMMIT_ID_PATTERN.test(commit)) sync.commit = commit
+  const message = optionalString(record, 'message')
+  if (message !== undefined) sync.message = message
+  const conflicts = normalizeConflicts(record)
+  if (conflicts !== undefined) sync.conflicts = conflicts
+  return sync
+}
+
+/**
  * Normalize a stored isolation record.
  *
  * The normalization is strict about the facts the board cannot invent: a
@@ -350,7 +377,7 @@ export function normalizeCardIsolation(value: unknown): CardIsolation | undefine
     return undefined
   }
   const review = normalizeReviewVerdict(source.review)
-  const verification = normalizeVerificationVerdict(source.verification)
+  const sync = normalizeSync(source)
   return {
     branch,
     worktreePath,
@@ -359,7 +386,7 @@ export function normalizeCardIsolation(value: unknown): CardIsolation | undefine
     baseCommit,
     merge: normalizeMerge(source),
     ...(review === undefined ? {} : { review }),
-    ...(verification === undefined ? {} : { verification }),
+    ...(sync === undefined ? {} : { sync }),
   }
 }
 

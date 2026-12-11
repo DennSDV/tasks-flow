@@ -450,8 +450,8 @@ export const zh = {
   'detail.gates.mode.manual': '手动',
   'detail.gates.needTestMode': '测试阶段由谁推进',
   'detail.gates.needReviewMode': '评审阶段由谁推进',
-  'detail.gates.needTestHint': '勾上后，这张卡的工作在运行成功后还要过一道测试（顺序是：评审 → 合并 → 测试）：卡片会等在「测试中」列，选「自动」时看板自己把它往前推，选「手动」时由你确认后把它移走。',
-  'detail.gates.needReviewHint': '勾上后，这张卡的工作在运行成功后还要过一道评审（顺序是：评审 → 合并 → 测试）：卡片会等在「评审中」列，选「自动」时看板自己把它往前推，选「手动」时由你确认后把它移走。',
+  'detail.gates.needTestHint': '勾上后，这张卡的工作在运行成功后还要过一道测试（顺序是：评审 → 测试分支 → 合并）：卡片会等在「测试中」列，选「自动」时看板自己把它往前推，选「手动」时由你确认后把它移走。',
+  'detail.gates.needReviewHint': '勾上后，这张卡的工作在运行成功后还要过一道评审（顺序是：评审 → 测试分支 → 合并）：卡片会等在「评审中」列，选「自动」时看板自己把它往前推，选「手动」时由你确认后把它移走。',
   'detail.gates.hintShort': '运行成功后：卡片等在该阶段列，自动＝看板自己往前推，手动＝你确认后移走',
   // 卡片现在等谁：阶段与它的两个动作。确认按钮确认的是「此刻的阶段」，
   // 卡片接下来去哪里由卡片自己的设置决定，操作者不必想该把它拖到哪一列。
@@ -702,16 +702,10 @@ export const zh = {
   'card.label.reviewApprovedHint': '评审会话判定这份改动可以合并，卡片分支已并回基础分支。',
   // 合并之后的项目验证：卡片自己说明合并之后项目是否还好用；验证变红时说明
   // 合并已被回滚，等人来决定下一步。
-  'card.label.testRunning': '验证中',
-  'card.label.testRunningHint': '独立会话正在项目本身里跑项目的门禁，还没有给出结论。',
-  'card.label.testRecorded': '验证结论待生效',
-  'card.label.testRecordedHint': '验证会话已经给出结论，但还没有结束：看板在它结束后才应用这个结论，在此之前临时检出目录仍归验证会话使用，卡片也不会被关闭。',
   'card.label.testFailed': '测试失败',
-  'card.label.testFailedHint': '合并之后项目的门禁没过：合并已用一次回滚提交撤销，卡片留在测试列等人决定，不会自动返工。',
-  'card.label.testSilent': '验证未表态',
-  'card.label.testSilentHint': '验证会话结束时没有给出结论——沉默不算通过：卡片按未通过处理。',
-  'card.label.testPassed': '验证通过',
-  'card.label.testPassedHint': '合并之后项目的门禁全过：项目带着这份改动仍然正常，卡片已完成。',
+  'card.label.testFailedHint': '卡片分支上的项目门禁没有通过：基础分支没有被改动，卡片留在测试列等待人来决定，不会自动返工。',
+  'card.label.testPassed': '测试通过',
+  'card.label.testPassedHint': '与基础分支同步后的分支上项目的门禁全部通过：合并把这份被测过的树带进基础分支，卡片已完成。',
   'card.time.started': '已运行 {time}',
   'card.time.settled': '结算于 {time}',
   'card.time.archived': '归档于 {time}',
@@ -1218,8 +1212,8 @@ export const en: Record<keyof typeof zh, string> = {
   'detail.gates.mode.manual': 'Manual',
   'detail.gates.needTestMode': 'Who takes the test stage',
   'detail.gates.needReviewMode': 'Who takes the review stage',
-  'detail.gates.needTestHint': 'When this is on, the work of this card waits for a test stage after a successful run (the order is review, then merge, then test): the card waits in the Test column, Auto moves it on by itself, and Manual leaves that move to you.',
-  'detail.gates.needReviewHint': 'When this is on, the work of this card waits for a review stage after a successful run (the order is review, then merge, then test): the card waits in the Review column, Auto moves it on by itself, and Manual leaves that move to you.',
+  'detail.gates.needTestHint': 'When this is on, the work of this card waits for a test stage after a successful run (the order is review, then the test of the branch, then the merge): the card waits in the Test column, Auto moves it on by itself, and Manual leaves that move to you.',
+  'detail.gates.needReviewHint': 'When this is on, the work of this card waits for a review stage after a successful run (the order is review, then the test of the branch, then the merge): the card waits in the Review column, Auto moves it on by itself, and Manual leaves that move to you.',
   'detail.gates.hintShort': 'After a successful run: the card waits in the stage column, Auto moves it on by itself, Manual leaves the move to you',
   // Who the card waits for: the phase and its two moves. The confirm button
   // confirms the phase the card is in RIGHT NOW; where the card goes next is
@@ -1482,16 +1476,10 @@ export const en: Record<keyof typeof zh, string> = {
   // The project test that follows the merge: the card says whether the
   // project still works with the merged work in it. A red test says the merge
   // was rolled back and a person decides.
-  'card.label.testRunning': 'under test',
-  'card.label.testRunningHint': 'A separate session is running the gates of the project itself and has not given its verdict yet.',
-  'card.label.testRecorded': 'test verdict waits for the session',
-  'card.label.testRecordedHint': 'The test session gave its verdict and is still running: the board applies the verdict when that session ends, and until then the temporary checkout stays with the tester and the card is not closed.',
   'card.label.testFailed': 'test failed',
-  'card.label.testFailedHint': 'The gates of the project failed after the merge: the merge was rolled back with a revert commit, the card stays in the test column for a human to decide, and nothing is reworked automatically.',
-  'card.label.testSilent': 'test silent',
-  'card.label.testSilentHint': 'The test session ended without a verdict — silence is never a pass, so the card is treated as failed.',
+  'card.label.testFailedHint': 'The gates of the project failed on the card\'s own branch: the base branch is untouched, the card stays in the test column for a human to decide, and nothing is reworked automatically.',
   'card.label.testPassed': 'test passed',
-  'card.label.testPassedHint': 'Every gate of the project passed after the merge: the project still works with the merged work in it, and the card is done.',
+  'card.label.testPassedHint': 'Every gate of the project passed on the branch synchronized with the base: the merge carries that tested tree into the base branch, and the card is done.',
   'card.time.started': 'Running {time}',
   'card.time.settled': 'Settled {time}',
   'card.time.archived': 'Archived {time}',

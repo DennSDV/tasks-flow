@@ -283,8 +283,9 @@ describe('the isolated checkout of a card', () => {
     const resolution = conflictSession(live, work.sessionId)
     await respond(live, resolution, 'error', { text: 'the conflict was not resolved' })
 
-    // Then: карточка ждёт человека в колонке ревью
-    expect(card(live).status).toBe('review')
+    // Then: карточка ждёт человека в колонке теста — конфликт синхронизации
+    // оставил её неслитой, и дальше «Теста» она не идёт
+    expect(card(live).status).toBe('test')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees the card branch kept after an unresolved conflict', async () => {

@@ -10,7 +10,7 @@
  */
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
-import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewVerdictOf, verificationVerdictOf } from '../../core/card-phase.ts'
+import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewVerdictOf } from '../../core/card-phase.ts'
 import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
@@ -180,7 +180,7 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   if (latest !== undefined && latest.errorCode === REPORT_MISSING_ERROR_CODE && reportMissing(task, latest)) {
     labels.push({ key: 'card.label.reportMissing', hint: 'card.label.reportMissingHint' })
   }
-  if (task.status === 'review' && task.isolation?.merge.status === 'conflict') {
+  if (task.status === 'test' && (task.isolation?.merge.status === 'conflict' || task.isolation?.sync?.status === 'conflict')) {
     labels.push({ key: 'card.label.mergeConflict', hint: 'card.label.mergeConflictHint' })
   }
   // The verdict of the automatic review is the card's own history, so the
@@ -208,23 +208,14 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
       labels.push({ key: 'card.label.reviewApproved', hint: 'card.label.reviewApprovedHint' })
     }
   }
-  // The verdict of the project test is the card's own history as well: the
-  // card says whether the project still works after the merge, and a test that
-  // failed says so plainly — the merge was rolled back and a person decides.
-  const verification = verificationVerdictOf(task)
-  if (verification !== undefined) {
-    if (verification.status === 'pending') {
-      labels.push({ key: 'card.label.testRunning', hint: 'card.label.testRunningHint' })
-    } else if (verification.status === 'recorded') {
-      // The tester spoke and its session is still open: the card does not claim
-      // the verdict is carried out yet, it says that the decision waits for the
-      // test session to end.
-      labels.push({ key: 'card.label.testRecorded', hint: 'card.label.testRecordedHint' })
-    } else if (verification.status === 'failed' && task.status === 'test') {
+  // The board's test is a script run over the card's synchronized branch: the
+  // card says what that run produced. A red run says so plainly — the base
+  // branch is untouched and a person decides; there is no automatic repair.
+  const test = task.testResult
+  if (test !== undefined) {
+    if (test.outcome === 'failed' && task.status === 'test') {
       labels.push({ key: 'card.label.testFailed', hint: 'card.label.testFailedHint' })
-    } else if (verification.status === 'silent') {
-      labels.push({ key: 'card.label.testSilent', hint: 'card.label.testSilentHint' })
-    } else if (verification.status === 'passed') {
+    } else if (test.outcome === 'passed') {
       labels.push({ key: 'card.label.testPassed', hint: 'card.label.testPassedHint' })
     }
   }

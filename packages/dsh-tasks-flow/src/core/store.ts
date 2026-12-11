@@ -27,7 +27,6 @@ import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
 import { normalizeCardIsolation, isCardIsolationMode } from './branch-isolation.ts'
 import { normalizeReviewVerdict } from './review-verdict.ts'
-import { normalizeVerificationVerdict } from './verification-verdict.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
 import { isCardNumber } from './card-number.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
@@ -128,11 +127,15 @@ function isTaskRecordShape(value: unknown): value is Omit<TaskRecord, 'status'> 
  * Drop the fields of retired features from one loaded row.
  *
  * A ledger written by an older build may still carry them: `goalRun` and
- * `skipVerification` on a card, and the acceptance block on an execution. They
- * are removed field by field rather than rejected — an old row always loads,
- * every other field is untouched, and the next commit persists the row without
- * them, so a removed option never survives a load and no new value is ever
- * written for it.
+ * `skipVerification` on a card, the verdict of the tester session that used to
+ * run after the merge (`verification` on a card, and its twin
+ * `phaseVerification`), and the acceptance block on an execution. They are
+ * removed field by field rather than rejected — an old row always loads, every
+ * other field is untouched, and the next commit persists the row without them,
+ * so a removed option never survives a load and no new value is ever written
+ * for it. (The `verification` of an ISOLATED card needs no entry here: it sat
+ * on the isolation record, which normalizes to its known fields and drops the
+ * rest.)
  * @param value - the parsed row (a card or one execution record).
  * @returns a copy without the retired fields.
  */
@@ -141,6 +144,7 @@ function withoutRetiredFields<T extends object>(value: T): T {
   delete kept.goalRun
   delete kept.skipVerification
   delete kept.verification
+  delete kept.phaseVerification
   return kept as T
 }
 
@@ -437,12 +441,13 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // a mode this build does not know clears the request instead of dropping
     // the task row, and the card then runs the plain way.
     task.isolationMode = isCardIsolationMode(row.isolationMode) ? row.isolationMode : undefined
-    // The phase verdicts of a card without isolation are repaired like the
-    // verdicts on an isolation record: only a known state with a real reason,
+    // The review verdict of a card without isolation is repaired like the
+    // verdict on an isolation record: only a known state with a real reason,
     // round and instant survives, and a malformed one clears the field
-    // instead of dropping the task row.
+    // instead of dropping the task row. The project test left the verdict
+    // model behind: what the board's own test run found is the only test
+    // state a card carries, on `testResult`.
     task.phaseReview = normalizeReviewVerdict(row.phaseReview)
-    task.phaseVerification = normalizeVerificationVerdict(row.phaseVerification)
     task.hidden = row.hidden === true ? true : undefined
     tasks.push(task)
   }

@@ -47,7 +47,7 @@ import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
 import type { TasksFlowAction, TasksFlowSnapshot } from '../protocol.ts'
 import type { TasksFlowLaunchTrigger } from '../core/extension.ts'
 import type { ReviewVerdictAnswer } from '../core/review-verdict.ts'
-import type { VerificationVerdictAnswer } from '../core/verification-verdict.ts'
+
 
 /**
  * The narrow Host face the tools need. TasksFlowHostService satisfies it
@@ -76,14 +76,6 @@ export interface TasksFlowToolHost {
    * the card's checkout, and an approval merges the branch and removes it.
    */
   recordReviewVerdict?(taskId: string, verdict: { approved: boolean; reason: string }): Promise<ReviewVerdictAnswer> | ReviewVerdictAnswer
-  /**
-   * Deliver the verdict of the project test (optional).
-   *
-   * The test tool exists only because the Host owns the test: the verdict
-   * decides whether the card is done or whether the merge is rolled back, so
-   * it is decided by the Host service and not by the tool.
-   */
-  recordVerificationVerdict?(taskId: string, verdict: { passed: boolean; reason: string; failedChecks: string[] }): Promise<VerificationVerdictAnswer> | VerificationVerdictAnswer
 }
 
 /**
@@ -111,7 +103,6 @@ export const TASKS_FLOW_TOOL_NAMES = [
   'tasks_flow_schedule',
   'tasks_flow_report',
   'tasks_flow_review',
-  'tasks_flow_verify',
 ] as const
 
 /** Unconstrained JSON value the tools return (their output schema is the JSON node). */
@@ -402,7 +393,6 @@ export function buildTasksFlowTools(host: TasksFlowToolHost): ToolDefinition[] {
     buildScheduleTool(host),
     buildReportTool(host),
     buildReviewTool(host),
-    buildVerifyTool(host),
   ]
 }
 
@@ -448,67 +438,6 @@ function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
       if (reason === '') return refused('reason-required', 'a review verdict needs a reason saying what the reviewer found')
       const answer = await host.recordReviewVerdict(args.taskId, { approved: args.approved === true, reason })
       if (!answer.ok) return refused('review-refused', answer.message ?? 'the verdict was refused')
-      return json({
-        ok: true,
-        verdict: answer.verdict,
-        outcome: answer.outcome,
-        ...(answer.message === undefined ? {} : { message: answer.message }),
-      })
-    },
-  })
-}
-
-/**
- * The tool that carries the verdict of the project test.
- *
- * The verdict is STRUCTURAL: it is this call and nothing else. A tester that
- * only writes what it thinks in the conversation has not delivered a verdict,
- * and the board reads such a test as a failure — silence is never a pass.
- *
- * The tool itself decides nothing: the Host owns the test, so it records the
- * verdict here and applies it — completing the card, or rolling the merge back
- * and handing the card to a person — when the tester session ENDS. Applying it
- * at the call would take the temporary checkout of the project away from a
- * session still reading it and let the card claim a test that is still running.
- */
-function buildVerifyTool(host: TasksFlowToolHost): ToolDefinition {
-  return defineTool({
-    name: 'tasks_flow_verify',
-    description: [
-      TASKS_FLOW_BOARD_SCOPE,
-      'Deliver the verdict of the project test that follows a merge: passed (true when every gate of the project passed, false when at least one failed), reason (what failed, in one or two sentences) and failedChecks (the names of the gates that failed).',
-      'Call this tool ONCE, when your test is done. The tool call IS the verdict: a test that ends without it is not a pass, and the merge is rolled back instead.',
-      'The board applies your verdict when YOUR SESSION ENDS, not when you call: until the session is over the card keeps waiting in the test phase and its checkout stays yours. Call the tool, say what you found, and finish.',
-      'Only the session the board opened as the tester can deliver a verdict: a card that is not under test, and a test that already spoke, are both refused.',
-      'You are testing the project, not fixing it: do not edit the source files of the project, do not commit, do not merge, do not switch branches and do not push anything to a remote.',
-      'A failed test makes the board roll the merge back with a revert commit and hands the card to a person; there is no automatic repair of a red test.',
-      'A card id this board does not know is refused by name. Test a foreign card through the board that owns it.',
-    ].join(' '),
-    parameters: {
-      taskId: { type: 'string', required: true, description: 'The card whose merge was tested.' },
-      passed: { type: 'boolean', required: true, description: 'True when every gate of the project passed, false when at least one failed.' },
-      reason: { type: 'string', required: true, description: 'What the test found (one or two sentences).' },
-      failedChecks: { type: 'array', items: { type: 'string' }, description: 'The names of the gates that failed (typecheck, test, build, docs:check, test:standards, i18n:check, emoji:check).' },
-    },
-    output: { schema: { type: 'json' }, render: renderJson },
-    async execute(args) {
-      if (!host.snapshot().tasks.some(task => task.id === args.taskId)) return unknownCard(args.taskId)
-      if (host.recordVerificationVerdict === undefined) {
-        return refused('verification-unavailable', 'this board does not run project tests')
-      }
-      const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
-      if (reason === '') return refused('reason-required', 'a test verdict needs a reason saying what failed')
-      const failedChecks: string[] = []
-      if (Array.isArray(args.failedChecks)) {
-        for (const entry of args.failedChecks) {
-          if (typeof entry !== 'string') continue
-          const trimmed = entry.trim()
-          if (trimmed === '' || failedChecks.includes(trimmed)) continue
-          failedChecks.push(trimmed)
-        }
-      }
-      const answer = await host.recordVerificationVerdict(args.taskId, { passed: args.passed === true, reason, failedChecks })
-      if (!answer.ok) return refused('verification-refused', answer.message ?? 'the verdict was refused')
       return json({
         ok: true,
         verdict: answer.verdict,
@@ -634,7 +563,7 @@ function buildManageTool(host: TasksFlowToolHost): ToolDefinition {
       'move-backlog, move-todo, move-running, move-test, move-review and move-done are the manual column moves and cover every column; a card the runner is executing (one with an open execution) cannot be moved.',
       'A manual move writes the card column only and never fabricates an execution record, so the card reports a declaration rather than evidence of a run: done declares work finished outside a Host-run execution — human work, an external system, a decision made elsewhere — and running says the work is under way without a tracked session. Use tasks_flow_run when the work should actually run in a session here.',
       'A failed run never moves the card: there is no failed column. A card whose run failed stays in the running column, because the work is not finished — it is being fixed — and only a human decides what happens next.',
-      'The column of a card that just ran successfully is derived from its phase, in this order: review, then merge, then test. A card whose review is required waits in the review column, a card whose merge is through and that still owes a test waits in the test column, and a card with nothing left to do lands in the done column. A stage a human owns is not skipped: the card waits in the column of that stage until the human confirms it.',
+      'The column of a card that just ran successfully is derived from its phase, in this order: review, then the test of the branch, then the merge. A card whose review is required waits in the review column; a card past its review whose work is not yet in the base branch waits in the test column, where the board synchronizes the branch with the base, runs the project test on it, and merges only a branch the test found green; a card whose merge is through lands in the done column. A stage a human owns is not skipped: the card waits in the column of that stage until the human confirms it.',
       'record-external-outcome is the record-backed version of move-done: use it when YOU, or another agent outside this Host, actually finished the card with your own model, so the terminal column and the run history both derive from one execution record. It takes result (succeeded or failed) and initiatedBy (who completed it, for example your own agent name) plus an optional summary, and it is refused while the card still has an open execution: the Host stays the only authority over a run it is executing. It cannot record running or cancelled — those remain Host-only. A failed verdict leaves the card where it is, exactly like a failed run does. A parent card that dispatched its subtasks uses it once, at the end, to backfill every subtask card with the conclusion it reached; the Host records an inherited verdict on a subtask the parent never wrote back, so the write-back is what keeps each subtask conclusion its own.',
       'settle force-closes the open execution of a card the board can no longer observe (a stuck running card) and records it cancelled with the caller as the reason, so the card returns to the todo column and can be run again.',
       'archive takes the whole subtask tree off the board and is refused while any member has an unsettled execution; restore brings the task, its ancestors and its subtree back; delete removes one card and is refused while it still has subtasks (detach or delete them first) or while it runs.',

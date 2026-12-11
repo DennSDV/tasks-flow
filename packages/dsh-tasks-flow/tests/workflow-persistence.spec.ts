@@ -25,7 +25,7 @@
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cardLabels } from '../src/client/board/card-view.ts'
-import { reviewVerdictOf, verificationVerdictOf } from '../src/core/card-phase.ts'
+import { reviewVerdictOf } from '../src/core/card-phase.ts'
 import type { TaskRecord } from '../src/core/tasks.ts'
 import { parseActionEnvelope, TASKS_FLOW_SCHEMA_VERSION } from '../src/protocol.ts'
 import {
@@ -36,6 +36,7 @@ import {
   restart,
   review,
   scenario,
+  waitForCard,
   workOnTheCard,
   type WorkflowScenario,
 } from './harness/workflow.ts'
@@ -50,6 +51,11 @@ afterEach(() => {
 
 /**
  * Сценарий с одной карточкой, у которой заданы оба гейта фазового воркфлоу.
+ *
+ * Тест доски у такого сценария красный: скрипт пишет отчёт с провалившейся
+ * проверкой, поэтому после одобренного ревью карточка останавливается в
+ * «Тесте» — ровно там, где перезапуск Host её и застаёт.
+ *
  * @returns сценарий.
  */
 function gatedCard(): WorkflowScenario {
@@ -61,6 +67,9 @@ function gatedCard(): WorkflowScenario {
     needReviewMode: 'auto',
     needTest: true,
     needTestMode: 'auto',
+    boardTest: {
+      command: 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT, JSON.stringify({ checks: [{ name: \'board\', status: \'failed\' }] }))"',
+    },
   })
   open.push(live)
   return live
@@ -383,28 +392,25 @@ describe('the phase session a Host restart loses', () => {
     ).toEqual({ verdict: 'crashed', named: true })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees a tester session lost across a Host restart end in a silence', async () => {
-    // Given: карточка, чья работа уже слита и чья сессия тестировщика потеряна
+  it('operator sees a card whose test came out red wait in the test column across a Host restart', async () => {
+    // Given: карточка, чей тест доски красный и чья ветка не слита
     const live = gatedCard()
     await workOnTheCard(live)
     await review(live, true, 'the widget does what the card asked')
     await endTheReview(live)
-    const tester = verificationVerdictOf(card(live))?.sessionId
-    if (tester === undefined) throw new Error('the card carries no tester session')
-    live.host.sessions.delete(tester)
+    const waiting = await waitForCard(live, task => task.testResult?.outcome === 'failed')
 
     // When: Host перезапускается поверх того же файла реестра
     restart(live)
     await poll(live)
 
-    // Then: фаза кончилась молчанием с меткой, а не вечным ожиданием
-    expect(
-      {
-        verdict: verificationVerdictOf(card(live))?.status,
-        named: cardLabels(card(live)).some(label => label.key === 'card.label.testSilent'),
-      },
-      'known defect: a phase session lost across a Host restart leaves the card pending for ever',
-    ).toEqual({ verdict: 'silent', named: true })
+    // Then: карточка остаётся там же, где ждала: тест красный, слияния нет,
+    // красная метка на месте — ни шага назад, ни шага вперёд сам собой
+    expect(card(live).status).toBe('test')
+    expect(card(live).testResult?.outcome).toBe('failed')
+    expect(waiting.isolation?.merge.status).toBe('pending')
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    expect(cardLabels(card(live)).some(label => label.key === 'card.label.testFailed')).toBe(true)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees a phase session that survived the Host restart keep waiting', async () => {

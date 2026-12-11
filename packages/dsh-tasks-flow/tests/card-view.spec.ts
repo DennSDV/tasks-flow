@@ -108,13 +108,16 @@ describe('Given settled cards grouped by recency', () => {
 
 describe('Given a card whose merge conflicted', () => {
   it('user sees the card marked as waiting for a person while the conflict is on it', () => {
-    // Given a card in review whose merge conflicted, and cards in other states
-    const conflicted = { ...base, status: 'review' as const, isolation: { branch: 'b', worktreePath: 'w', repositoryRoot: 'r', baseBranch: 'main', baseCommit: 'c', merge: { status: 'conflict' as const } } }
+    // Given a card parked in the test column with its merge conflicted, and
+    // cards in other states: under the review-then-sync-then-test order a
+    // conflicted synchronization waits in `test`, not `review`
+    const conflicted = { ...base, status: 'test' as const, isolation: { branch: 'b', worktreePath: 'w', repositoryRoot: 'r', baseBranch: 'main', baseCommit: 'c', merge: { status: 'conflict' as const } } }
     const merged = { ...conflicted, isolation: { ...conflicted.isolation, merge: { status: 'merged' as const } } }
     const running = { ...conflicted, status: 'running' as const }
     // When the marks of each card are derived
     const marks = [conflicted, merged, running].map(card => cardLabels(card).map(label => label.key))
-    // Then only the card that waits in review with an unresolved conflict carries the mark
+    // Then only the card that waits in the test column with an unresolved
+    // conflict carries the mark
     expect(marks).toEqual([['card.label.mergeConflict'], [], []])
   })
 })
