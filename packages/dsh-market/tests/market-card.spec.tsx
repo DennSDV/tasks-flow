@@ -141,7 +141,7 @@ export function cardProps(
 const REMOTE = {
   items: {
     skin: [
-      { id: 'whale-song', name: '鲸吟', nameEn: 'Whale Song', author: 'dsh-web', rank: 1, preview: { light: 'a.png' }, description: '深海', repo: 'https://github.com/zhu1090093659/dsh-web/tree/dev/packages/skins/skin-center/skins/whale-song' },
+      { id: 'whale-song', name: '鲸吟', nameEn: 'Whale Song', author: 'dsh-web', rank: 1, preview: { light: 'a.png' }, description: '深海', repo: 'https://github.com/DennSDV/tasks-flow/tree/dev/packages/skins/skin-center/skins/whale-song' },
     ],
     pet: [
       { id: 'whale-girl', displayName: '鲸鱼娘（原版）', author: '', rank: 1, previews: ['idle.gif'] },
@@ -191,8 +191,8 @@ describe('MarketCard', () => {
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
     const skinName = screen.getByRole('link', { name: /鲸吟/ })
     // Then the skin name and the repository label carry the skin's declared repository
-    expect(skinName.getAttribute('href')).toBe('https://github.com/zhu1090093659/dsh-web/tree/dev/packages/skins/skin-center/skins/whale-song')
-    expect(screen.getByRole('link', { name: /源码仓库/ }).getAttribute('href')).toBe('https://github.com/zhu1090093659/dsh-web/tree/dev/packages/skins/skin-center/skins/whale-song')
+    expect(skinName.getAttribute('href')).toBe('https://github.com/DennSDV/tasks-flow/tree/dev/packages/skins/skin-center/skins/whale-song')
+    expect(screen.getByRole('link', { name: /源码仓库/ }).getAttribute('href')).toBe('https://github.com/DennSDV/tasks-flow/tree/dev/packages/skins/skin-center/skins/whale-song')
     // When the user opens the plugins tab
     fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
     // Then the plugin name carries the plugin's declared repository

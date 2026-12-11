@@ -330,8 +330,8 @@ dsh plugin --profile web add @linxin666/dsh-remote-bridge@latest
 ### 从仓库安装
 
 ```sh
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm install && pnpm -r build
 dsh plugin --profile web add link:$(pwd)/packages/dsh-remote-bridge
 ```

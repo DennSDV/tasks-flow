@@ -66,8 +66,8 @@ Install the family aggregate package `@linxin666/dsh-web-all` (all plugins and s
 dsh plugin --profile web add @linxin666/dsh-remote-web-ui@latest
 
 # Or from the repository (development loop)
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm install && pnpm -r build
 dsh plugin --profile web add link:$(pwd)/packages/dsh-remote-web-ui
 ```
@@ -148,7 +148,7 @@ Then set the printed URL as 公网地址. The QR link is built from it, and the 
 Work from this repository (no sibling checkout needed):
 
 ```sh
-cd dsh-web
+cd tasks-flow
 export NPM_TOKEN='<token>'   # only if private @deepseek-ai auth is still required
 pnpm install
 pnpm --filter @linxin666/dsh-remote-web-ui run build

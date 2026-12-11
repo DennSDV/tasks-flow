@@ -118,8 +118,8 @@ dsh plugin --profile web add @local/dsh-tasks-flow@latest
 For local development:
 
 ```sh
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm install
 pnpm build
 dsh plugin --profile web add link:$(pwd)/packages/dsh-tasks-flow

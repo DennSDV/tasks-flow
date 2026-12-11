@@ -66,8 +66,8 @@
 dsh plugin --profile web add @linxin666/dsh-remote-web-ui@latest
 
 # 或从仓库（开发循环）
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm install && pnpm -r build
 dsh plugin --profile web add link:$(pwd)/packages/dsh-remote-web-ui
 ```
@@ -148,7 +148,7 @@ cloudflared tunnel --url http://127.0.0.1:3080
 在本仓库内工作（无需 DSH 源码 checkout）：
 
 ```sh
-cd dsh-web
+cd tasks-flow
 export NPM_TOKEN='<token>'   # 仅当仍需私有 @deepseek-ai 认证时
 pnpm install
 pnpm --filter @linxin666/dsh-remote-web-ui run build

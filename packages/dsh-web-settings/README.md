@@ -35,8 +35,8 @@ dsh plugin --profile web add @linxin666/dsh-client-ui-web-ui-settings@latest
 ### From the repository (development)
 
 ```sh
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm install && pnpm -r build
 dsh plugin --profile web add link:$(pwd)/packages/dsh-web-settings
 ```
@@ -86,7 +86,7 @@ The registration moved to the first-level `settings.section` slot (a list slot a
 2. Reinstall the profile dependencies (`pnpm install`), and on Windows recreate stale `node_modules/@linxin666/*` junction links (`cmd /c rmdir <link>` then `cmd /c mklink /J <link> <target>`).
 3. Restart `dsh web`.
 
-See [issue #513](https://github.com/zhu1090093659/dsh-web/issues/513).
+See upstream issue #513.
 
 ## Known limitations
 

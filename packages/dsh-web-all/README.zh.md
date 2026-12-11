@@ -51,8 +51,8 @@ dsh web
 ### 从仓库安装（开发调试）
 
 ```sh
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm run deps:install && pnpm build
 node scripts/link-profile.mjs
 dsh plugin --profile web add link:$(pwd)/packages/dsh-web-all
@@ -76,7 +76,7 @@ dsh plugin --profile web add link:$(pwd)/packages/dsh-web-all
 2. 重装 profile 依赖（`pnpm install`），并按上文「手工升级」重建陈旧的 `node_modules/@linxin666/*` 链接。
 3. 重启 `dsh web`。
 
-参见 [issue #513](https://github.com/zhu1090093659/dsh-web/issues/513)。
+参见上游 issue #513。
 
 ## 已知限制
 

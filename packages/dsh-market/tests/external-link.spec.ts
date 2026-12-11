@@ -48,10 +48,10 @@ describe('createExternalLinkOpener', () => {
     const openExternal = createExternalLinkOpener(ctx, url => { fallbacks.push(url) })
 
     // When the operator opens the repository link
-    openExternal('https://github.com/zhu1090093659/dsh-web')
+    openExternal('https://github.com/DennSDV/tasks-flow')
 
     // Then the fallback new tab received the URL and the sidebar stayed closed
-    expect(fallbacks).toEqual(['https://github.com/zhu1090093659/dsh-web'])
+    expect(fallbacks).toEqual(['https://github.com/DennSDV/tasks-flow'])
     expect(opened).toEqual([])
   })
 

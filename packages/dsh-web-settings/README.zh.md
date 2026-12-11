@@ -35,8 +35,8 @@ dsh plugin --profile web add @linxin666/dsh-client-ui-web-ui-settings@latest
 ### 从仓库安装（开发调试）
 
 ```sh
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm install && pnpm -r build
 dsh plugin --profile web add link:$(pwd)/packages/dsh-web-settings
 ```
@@ -86,7 +86,7 @@ reverse_proxy 127.0.0.1:3080 {
 2. 重装 profile 依赖（`pnpm install`）；Windows 下重建陈旧的 `node_modules/@linxin666/*` junction 链接（先 `cmd /c rmdir <链接>` 再 `cmd /c mklink /J <链接> <目标>`）。
 3. 重启 `dsh web`。
 
-参见 [issue #513](https://github.com/zhu1090093659/dsh-web/issues/513)。
+参见上游 issue #513。
 
 ## 已知限制
 

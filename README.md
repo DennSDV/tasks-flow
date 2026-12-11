@@ -9,17 +9,17 @@ dsh-web 是面向 DeepSeek Harness（DSH）Web GUI、DeepSeek 网页版与官方
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/v/release/zhu1090093659/dsh-web?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/github/v/release/DennSDV/tasks-flow?style=flat-square" alt="Version">
   &nbsp;
-  <img src="https://img.shields.io/github/stars/zhu1090093659/dsh-web?style=flat-square" alt="Stars">
+  <img src="https://img.shields.io/github/stars/DennSDV/tasks-flow?style=flat-square" alt="Stars">
   &nbsp;
-  <img src="https://img.shields.io/github/forks/zhu1090093659/dsh-web?style=flat-square" alt="Forks">
+  <img src="https://img.shields.io/github/forks/DennSDV/tasks-flow?style=flat-square" alt="Forks">
   &nbsp;
   <a href="https://www.npmjs.com/package/@linxin666/dsh-web-all"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdsh-market.com%2Fapi%2Fnpm-badge%2Fversion&style=flat-square&label=npm" alt="npm"></a>
   &nbsp;
   <a href="https://www.npmjs.com/package/@linxin666/dsh-web-all"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdsh-market.com%2Fapi%2Fnpm-badge%2Ftotal&style=flat-square" alt="downloads"></a>
   &nbsp;
-  <a href="https://dshfind.com/zh/plugins/zhu1090093659/dsh-web?ref=badge"><img src="https://dshfind.com/api/badge/zhu1090093659/dsh-web?metric=downloads&amp;lang=zh" alt="dshfind"></a>
+  <a href="https://dshfind.com/zh/plugins/DennSDV/tasks-flow?ref=badge"><img src="https://dshfind.com/api/badge/DennSDV/tasks-flow?metric=downloads&amp;lang=zh" alt="dshfind"></a>
   &nbsp;
   <a href="https://dsh-market.com"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdsh-market.com%2Fapi%2Ftelemetry%2Fbadge%2Fusers&style=flat-square&label=users" alt="users"></a>
   &nbsp;
@@ -233,8 +233,8 @@ dsh-web 通过官方 profile 机制挂载到 `dsh web`，零修改侵入官方�
 仓库根目录声明了标准 `dsh.bundle` 装配清单，支持直接通过仓库地址安装，无需手动克隆代码与构建：
 
 ```sh
-dsh plugin --profile web add github:zhu1090093659/dsh-web
-# 或使用完整 git 地址：dsh plugin --profile web add git+https://github.com/zhu1090093659/dsh-web.git
+dsh plugin --profile web add github:DennSDV/tasks-flow
+# 或使用完整 git 地址：dsh plugin --profile web add git+https://github.com/DennSDV/tasks-flow.git
 ```
 
 该方式与直接从 npm 安装聚合包效果等价，二者择其一即可。请勿同时通过两种方式安装，以免出现 entry id 冲突。
@@ -245,8 +245,8 @@ dsh plugin --profile web add github:zhu1090093659/dsh-web
 
 ```sh
 # 1. 克隆源码仓库
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 
 # 2. 安装项目依赖（自动对齐宿主 @deepseek-ai SDK 软链）并构建全包
 pnpm run deps:install
@@ -443,7 +443,7 @@ dsh-web 针对主流操作系统、现代化浏览器及网络拓扑进行了深
 
 <img src="docs/community-center.jpg" alt="DeepSeek Harness DSH Web 用户与开发者交流群二维码" width="240">
 
-也可以通过 [Discord 社区](https://discord.gg/6v4gm9u4S) 进行交流，或前往 [GitHub Issues](https://github.com/zhu1090093659/dsh-web/issues) 提交缺陷报告与功能需求。
+也可以通过 [Discord 社区](https://discord.gg/6v4gm9u4S) 进行交流，或前往 [GitHub Issues](https://github.com/DennSDV/tasks-flow/issues) 提交缺陷报告与功能需求。
 
 
 ### 关键词索引（Keywords & Topics）
@@ -504,12 +504,12 @@ dsh-web 针对主流操作系统、现代化浏览器及网络拓扑进行了深
 
 **宠物**
 
-- **ouo-neko** — Pessimist0906，MIT（贡献记录见 [PR #1118](https://github.com/zhu1090093659/dsh-web/pull/1118) 与 dsh-pet [THIRD_PARTY_NOTICES.md](https://github.com/zhu1090093659/dsh-pet/blob/main/THIRD_PARTY_NOTICES.md)）
+- **ouo-neko** — Pessimist0906，MIT（贡献记录见 上游 PR #1118 与 dsh-pet [THIRD_PARTY_NOTICES.md](https://github.com/zhu1090093659/dsh-pet/blob/main/THIRD_PARTY_NOTICES.md)）
 - **whale / whale-refined** — 基于 DeepSeek wordmark 衍生的鲸鱼挂件（MIT / BSD-3-Clause；材料与声明见 dsh-pet THIRD_PARTY_NOTICES.md）
 - **miku** — 立绘素材 涂山苏苏，MIT；角色「初音未来」的名称、形象与肖像权归 Crypton Future Media, INC.（Piapro Character License）
-- **jyn（女仆鲸鱼娘）** — 11726，MIT（贡献记录见 [PR #1362](https://github.com/zhu1090093659/dsh-web/pull/1362)）
-- **doro（朵拉）** — stushansusu，MIT（贡献记录见 [PR #1630](https://github.com/zhu1090093659/dsh-web/pull/1630)）；角色「doro」是《胜利女神：妮姬》桃乐丝（Dorothy）的非官方同人二创／梗衍生形象，角色及相关权利归 SHIFT UP 所有，素材仅限个人非商业使用，与官方无关（详见 [THIRD_PARTY_NOTICES.md](https://github.com/zhu1090093659/dsh-pet/blob/main/THIRD_PARTY_NOTICES.md)）
-- **blue-throated-bee-eater（蓝喉蜂虎）** — 本仓库原创（dsh-web，Apache-2.0；贡献记录见 [PR #1402](https://github.com/zhu1090093659/dsh-web/pull/1402)）
+- **jyn（女仆鲸鱼娘）** — 11726，MIT（贡献记录见 上游 PR #1362）
+- **doro（朵拉）** — stushansusu，MIT（贡献记录见 上游 PR #1630）；角色「doro」是《胜利女神：妮姬》桃乐丝（Dorothy）的非官方同人二创／梗衍生形象，角色及相关权利归 SHIFT UP 所有，素材仅限个人非商业使用，与官方无关（详见 [THIRD_PARTY_NOTICES.md](https://github.com/zhu1090093659/dsh-pet/blob/main/THIRD_PARTY_NOTICES.md)）
+- **blue-throated-bee-eater（蓝喉蜂虎）** — 本仓库原创（dsh-web，Apache-2.0；贡献记录见 上游 PR #1402）
 - **starry-doll（星夜人偶）** — Theater-ahyeon，CC BY-NC-SA 4.0（仅限非商业使用）
 
 </details>
@@ -659,7 +659,7 @@ dsh-web 针对主流操作系统、现代化浏览器及网络拓扑进行了深
   <a href="https://github.com/RINGOLINK"><img src="https://github.com/RINGOLINK.png?size=64" width="48" height="48" alt="RINGOLINK" title="RINGOLINK" /></a>
 </p>
 <p align="center">
-  <sub><a href="https://github.com/zhu1090093659/dsh-web/graphs/contributors">查看全部贡献者</a></sub>
+  <sub><a href="https://github.com/DennSDV/tasks-flow/graphs/contributors">查看全部贡献者</a></sub>
 </p>
 <!-- CONTRIBUTORS:END -->
 
@@ -667,6 +667,6 @@ dsh-web 针对主流操作系统、现代化浏览器及网络拓扑进行了深
 
 **喜欢这个项目？点个 Star。**
 
-[报告 Bug](https://github.com/zhu1090093659/dsh-web/issues) · [请求功能](https://github.com/zhu1090093659/dsh-web/issues) · [查看 Releases](https://github.com/zhu1090093659/dsh-web/releases)
+[报告 Bug](https://github.com/DennSDV/tasks-flow/issues) · [请求功能](https://github.com/DennSDV/tasks-flow/issues) · [查看 Releases](https://github.com/DennSDV/tasks-flow/releases)
 
 </div>

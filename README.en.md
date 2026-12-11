@@ -9,17 +9,17 @@ dsh-web is an all-in-one modular plugin ecosystem and AI agent workbench for Dee
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/github/v/release/zhu1090093659/dsh-web?style=flat-square" alt="Version">
+  <img src="https://img.shields.io/github/v/release/DennSDV/tasks-flow?style=flat-square" alt="Version">
   &nbsp;
-  <img src="https://img.shields.io/github/stars/zhu1090093659/dsh-web?style=flat-square" alt="Stars">
+  <img src="https://img.shields.io/github/stars/DennSDV/tasks-flow?style=flat-square" alt="Stars">
   &nbsp;
-  <img src="https://img.shields.io/github/forks/zhu1090093659/dsh-web?style=flat-square" alt="Forks">
+  <img src="https://img.shields.io/github/forks/DennSDV/tasks-flow?style=flat-square" alt="Forks">
   &nbsp;
   <a href="https://www.npmjs.com/package/@linxin666/dsh-web-all"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdsh-market.com%2Fapi%2Fnpm-badge%2Fversion&style=flat-square&label=npm" alt="npm"></a>
   &nbsp;
   <a href="https://www.npmjs.com/package/@linxin666/dsh-web-all"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdsh-market.com%2Fapi%2Fnpm-badge%2Ftotal&style=flat-square" alt="downloads"></a>
   &nbsp;
-  <a href="https://dshfind.com/zh/plugins/zhu1090093659/dsh-web?ref=badge"><img src="https://dshfind.com/api/badge/zhu1090093659/dsh-web?metric=downloads&amp;lang=zh" alt="dshfind"></a>
+  <a href="https://dshfind.com/zh/plugins/DennSDV/tasks-flow?ref=badge"><img src="https://dshfind.com/api/badge/DennSDV/tasks-flow?metric=downloads&amp;lang=zh" alt="dshfind"></a>
   &nbsp;
   <a href="https://dsh-market.com"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdsh-market.com%2Fapi%2Ftelemetry%2Fbadge%2Fusers&style=flat-square&label=users" alt="users"></a>
   &nbsp;
@@ -233,8 +233,8 @@ The classic Blue Fantasy theme serves as the built-in default skin: rich indigo 
 The repository root includes a standard `dsh.bundle` manifest, allowing installation directly from git without cloning or manual building:
 
 ```sh
-dsh plugin --profile web add github:zhu1090093659/dsh-web
-# Equivalent: dsh plugin --profile web add git+https://github.com/zhu1090093659/dsh-web.git
+dsh plugin --profile web add github:DennSDV/tasks-flow
+# Equivalent: dsh plugin --profile web add git+https://github.com/DennSDV/tasks-flow.git
 ```
 
 This approach is equivalent to installing the npm aggregate package. Use either method, but do not install both simultaneously to prevent conflicting entry IDs.
@@ -245,8 +245,8 @@ For plugin development and debugging, build from source using Node.js >= 24.22.3
 
 ```sh
 # 1. Clone the repository
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 
 # 2. Install dependencies (automatically pins @deepseek-ai SDK to host tree) and build all packages
 pnpm run deps:install
@@ -443,7 +443,7 @@ Scan the QR code to join the "DSH Web" QQ community:
 
 <img src="docs/community-center.jpg" alt="DeepSeek Harness DSH Web Community QR Code" width="240">
 
-You can also join our [Discord community](https://discord.gg/6v4gm9u4S), or submit bug reports and feature requests directly via [GitHub Issues](https://github.com/zhu1090093659/dsh-web/issues).
+You can also join our [Discord community](https://discord.gg/6v4gm9u4S), or submit bug reports and feature requests directly via [GitHub Issues](https://github.com/DennSDV/tasks-flow/issues).
 
 
 ### Keywords and Topics Index
@@ -504,12 +504,12 @@ Licensed under [Apache-2.0](LICENSE). Imported third-party code must retain orig
 
 **Pets**
 
-- **ouo-neko** — Pessimist0906, MIT (contribution record in [PR #1118](https://github.com/zhu1090093659/dsh-web/pull/1118) and dsh-pet [THIRD_PARTY_NOTICES.md](https://github.com/zhu1090093659/dsh-pet/blob/main/THIRD_PARTY_NOTICES.md))
+- **ouo-neko** — Pessimist0906, MIT (contribution record in upstream PR #1118 and dsh-pet [THIRD_PARTY_NOTICES.md](https://github.com/zhu1090093659/dsh-pet/blob/main/THIRD_PARTY_NOTICES.md))
 - **whale / whale-refined** — whale ornaments derived from the DeepSeek wordmark (MIT / BSD-3-Clause; materials and statements in dsh-pet THIRD_PARTY_NOTICES.md)
 - **miku** — artwork by stushansusu (涂山苏苏), MIT; the "Hatsune Miku" name, likeness and portrait rights belong to Crypton Future Media, INC. (Piapro Character License)
-- **jyn (女仆鲸鱼娘)** — 11726, MIT (contribution record in [PR #1362](https://github.com/zhu1090093659/dsh-web/pull/1362))
-- **doro (朵拉)** — stushansusu, MIT (contribution record in [PR #1630](https://github.com/zhu1090093659/dsh-web/pull/1630)); the "doro" character is an unofficial fan-made meme derivative of Dorothy from *Goddess of Victory: Nikke* — the character and all related rights belong to SHIFT UP, the assets are personal non-commercial use only, and this is not affiliated with the official work (see [THIRD_PARTY_NOTICES.md](https://github.com/zhu1090093659/dsh-pet/blob/main/THIRD_PARTY_NOTICES.md))
-- **blue-throated-bee-eater (蓝喉蜂虎)** — original to this repository (dsh-web, Apache-2.0; contribution record in [PR #1402](https://github.com/zhu1090093659/dsh-web/pull/1402))
+- **jyn (女仆鲸鱼娘)** — 11726, MIT (contribution record in upstream PR #1362)
+- **doro (朵拉)** — stushansusu, MIT (contribution record in upstream PR #1630); the "doro" character is an unofficial fan-made meme derivative of Dorothy from *Goddess of Victory: Nikke* — the character and all related rights belong to SHIFT UP, the assets are personal non-commercial use only, and this is not affiliated with the official work (see [THIRD_PARTY_NOTICES.md](https://github.com/zhu1090093659/dsh-pet/blob/main/THIRD_PARTY_NOTICES.md))
+- **blue-throated-bee-eater (蓝喉蜂虎)** — original to this repository (dsh-web, Apache-2.0; contribution record in upstream PR #1402)
 - **starry-doll (星夜人偶)** — Theater-ahyeon, CC BY-NC-SA 4.0 (non-commercial use only)
 
 </details>
@@ -659,7 +659,7 @@ Licensed under [Apache-2.0](LICENSE). Imported third-party code must retain orig
   <a href="https://github.com/RINGOLINK"><img src="https://github.com/RINGOLINK.png?size=64" width="48" height="48" alt="RINGOLINK" title="RINGOLINK" /></a>
 </p>
 <p align="center">
-  <sub><a href="https://github.com/zhu1090093659/dsh-web/graphs/contributors">View all contributors</a></sub>
+  <sub><a href="https://github.com/DennSDV/tasks-flow/graphs/contributors">View all contributors</a></sub>
 </p>
 <!-- CONTRIBUTORS:END -->
 
@@ -667,6 +667,6 @@ Licensed under [Apache-2.0](LICENSE). Imported third-party code must retain orig
 
 **If you like it, give us a star.**
 
-[Report Bug](https://github.com/zhu1090093659/dsh-web/issues) · [Request Feature](https://github.com/zhu1090093659/dsh-web/issues) · [View Releases](https://github.com/zhu1090093659/dsh-web/releases)
+[Report Bug](https://github.com/DennSDV/tasks-flow/issues) · [Request Feature](https://github.com/DennSDV/tasks-flow/issues) · [View Releases](https://github.com/DennSDV/tasks-flow/releases)
 
 </div>

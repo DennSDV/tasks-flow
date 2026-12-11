@@ -54,15 +54,15 @@
 
 ```sh
 # 打标签（多个逗号分隔）
-gh issue edit <n> -R zhu1090093659/dsh-web --add-label "bug,good first issue"
+gh issue edit <n> -R DennSDV/tasks-flow --add-label "bug,good first issue"
 
 # 关闭并说明（completed / not_planned）
-gh api -X PATCH repos/zhu1090093659/dsh-web/issues/<n> \
+gh api -X PATCH repos/DennSDV/tasks-flow/issues/<n> \
   -f state=closed -f state_reason=completed
-gh issue comment <n> -R zhu1090093659/dsh-web --body "说明"
+gh issue comment <n> -R DennSDV/tasks-flow --body "说明"
 
 # 列出待分类的 Open Issue
-gh issue list -R zhu1090093659/dsh-web --state open \
+gh issue list -R DennSDV/tasks-flow --state open \
   --json number,title,labels --jq '.[] | select(.labels|length==0)'
 ```
 

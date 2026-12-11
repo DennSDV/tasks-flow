@@ -40,7 +40,7 @@ const FAMILY_PACKAGES = [
 const FAMILY_EPOCH = '2026-01-01'
 /** Below npm's 18-month range clamp; npmmirror rejects windows wider than about a year. */
 const RANGE_WINDOW_DAYS = 365
-const REPO = 'zhu1090093659/dsh-web'
+const REPO = 'DennSDV/tasks-flow'
 const TTL_MS = 60 * 60 * 1000
 const GITHUB_TTL_MS = 6 * 60 * 60 * 1000
 const BADGE_CACHE = { 'cache-control': 'public, max-age=1800' }

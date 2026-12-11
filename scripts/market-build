@@ -52,6 +52,15 @@ const LOCKFILE = 'market-inputs.lock.json'
 /** The submodule declarations those lockfile entries resolve against. */
 const GITMODULES = '.gitmodules'
 /**
+ * The canonical repository of this checkout. A community entry that names a
+ * package this repository carries points here, not at the tree of whichever
+ * repository authored the index entry: the code a reader is sent to must be
+ * the code that is published under the package name.
+ */
+const CANONICAL_REPO = 'https://github.com/DennSDV/tasks-flow'
+/** The branch this repository integrates on. */
+const CANONICAL_BRANCH = 'dev'
+/**
  * Content sources. The skin, pet and preset assets live in their own
  * repositories (dsh-skins, dsh-pet, dsh-presets) since the family split;
  * scripts/market-fetch-inputs.mjs materializes the pinned gitlinks into
@@ -364,6 +373,7 @@ function scanPlugins() {
   if (!fs.existsSync(PLUGINS_FILE)) return []
   const raw = readJson(PLUGINS_FILE, 'community.json')
   if (!Array.isArray(raw)) throw new Error('community.json must be an array')
+  const inRepo = inRepoPackageDirs()
   const plugins = []
   for (let i = 0; i < raw.length; i++) {
     const p = raw[i]
@@ -379,11 +389,35 @@ function scanPlugins() {
     if (p.descriptionEn) item.descriptionEn = p.descriptionEn
     if (p.repo) item.repo = p.repo
     if (p.npm) item.npm = p.npm
+    if (p.npm && inRepo.has(p.npm)) {
+      item.repo = `${CANONICAL_REPO}/tree/${CANONICAL_BRANCH}/${inRepo.get(p.npm)}`
+    }
     item.category = typeof p.category === 'string' && p.category ? p.category : 'other'
     if (typeof p.subcategory === 'string' && p.subcategory) item.subcategory = p.subcategory
     plugins.push({ item })
   }
   return plugins
+}
+
+/**
+ * Map every package name this repository carries to its directory. The
+ * community index is written in the community repository and names a package
+ * this repository publishes; the manifest must send a reader to the code
+ * that actually ships under that package name.
+ */
+function inRepoPackageDirs() {
+  const dirs = new Map()
+  const packagesDir = path.join(ROOT, 'packages')
+  if (!fs.existsSync(packagesDir)) return dirs
+  for (const name of fs.readdirSync(packagesDir)) {
+    const manifest = path.join(packagesDir, name, 'package.json')
+    if (!fs.existsSync(manifest)) continue
+    const pkg = readJson(manifest, 'package.json')
+    if (pkg && typeof pkg.name === 'string' && pkg.name) {
+      dirs.set(pkg.name, `packages/${name}`)
+    }
+  }
+  return dirs
 }
 
 /** --- editor picks --------------------------------------------------------- */

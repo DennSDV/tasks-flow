@@ -70,7 +70,7 @@ function fixture({ push }) {
 }
 
 function runGuard(cwd) {
-  return spawnSync('bash', [slashy(GUARD), 'origin', 'https://github.com/zhu1090093659/dsh-web.git'], { cwd: slashy(cwd), encoding: 'utf8' })
+  return spawnSync('bash', [slashy(GUARD), 'origin', 'https://github.com/DennSDV/tasks-flow.git'], { cwd: slashy(cwd), encoding: 'utf8' })
 }
 
 test('blocks a push whose gitlink pins a commit the satellite remote does not have', () => {

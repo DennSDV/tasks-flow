@@ -655,7 +655,7 @@
     "plugins/@dsh-web/network/client.js": "cb3221e9731f12742451e8e99ca1006ad1d2a201552607f139118e27dbc58d2f",
     "plugins/@dsh-web/plugin-install/client.js": "bd68cbc4eaab3ac4bc21c0684ebade282d8a0f298ab430ecc4f11e7c43492fda",
     "plugins/@dsh-web/runtime/client.js": "a20f67fff3809880b461d8258c5b442f85a9c91efc5cee5462614938cb3dc296",
-    "plugins/@dsh-web/star/client.js": "6e7a44832f1d8c88cf9b044b8720c8b64f24777edae13e17442d4fd7d000972e",
+    "plugins/@dsh-web/star/client.js": "f76ea7ae45f25b25420b3d56ec885e80e5fbc56dcee64fe5c775f3058847c14e",
     "plugins/@dsh-web/terminal/client.js": "d28805c5a30140478238e5be61937cd5e539aee029339375b5fb7da87657d454",
     "plugins/@dsh-web/tryon/client.js": "58b37a2ab8699bba0b414a66f804dcd123f1ad552b21d44be189fce7f4053acd",
     "plugins/@linxin666/dsh-client-ui-skin-center/client.js": "4654148a08c0cd19abfb4100176625561df7ead94c3c71aaec8985342c0aeabe",

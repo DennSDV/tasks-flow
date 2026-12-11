@@ -17,7 +17,7 @@
 - **行 id 属于 loader 的全局 id 空间**：同一 id 只挂载一个插件，后来者胜且**不报错**；官方
   bundle（`@deepseek-ai/dsh-base` / `dsh-web-app` 等）已占用其中一批 id，独立包不得复用，
   重叠会让官方行被静默丢弃、其宿主 UI 一并消失
-  （[#1794](https://github.com/zhu1090093659/dsh-web/issues/1794)）。行的 `name` 必须恰好等于
+  （上游 issue #1794）。行的 `name` 必须恰好等于
   包名：官方 `dsh-client-modules` 只把浏览器半区挂在说明符等于包名的那一行上（聚合家族行的
   子路径 `name` 只挂 host 半区）。独立行改名时聚合行 id 与家族子路径不得跟着动，用聚合清单的
   `familyIds:` 映射解耦（见 [dsh-web-all/AGENTS.md](dsh-web-all/AGENTS.md)）。官方行 id 名册快照
@@ -41,7 +41,7 @@
   会把这个段装进用户 profile，且 profile 副本优先于宿主加载，于是预发布范围就成了用户没
   点过的版本开关：`^0.2.2-rc.1` 等于 `>=0.2.2-rc.1 <0.3.0-0`，下一个 rc 照样满足，
   宿主 0.2.2-rc.1 上装进 rc.2 会让 `sessionProjections` 注册失败、`agent-loop` 无法激活
-  并拖垮整套插件（[#1966](https://github.com/zhu1090093659/dsh-web/issues/1966)，门禁
+  并拖垮整套插件（上游 issue #1966，门禁
   `scripts/family-host-dependencies.test.mjs`）。`@deepseek-ai/schemastery` /
   `@deepseek-ai/cordis` 是普通库，不受此限。
 - **共享构建预设**：所有 tsdown 包 import `shared/tsdown.client.ts`，禁止复制到

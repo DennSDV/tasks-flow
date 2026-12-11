@@ -1143,7 +1143,7 @@
   }
 
   // ---------- 右上角 GitHub 仓库按钮（仓库 + Star 数） ----------
-  var GITHUB_REPO = 'zhu1090093659/dsh-web'
+  var GITHUB_REPO = 'DennSDV/tasks-flow'
   function formatStars(n) {
     if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'
     return String(n)

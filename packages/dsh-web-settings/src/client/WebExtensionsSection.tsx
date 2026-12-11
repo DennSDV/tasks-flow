@@ -23,7 +23,7 @@ export type WebExtensionsSectionProps =
   & { extensions: WebUiExtensions }
 
 /** The repository the heading's link opens. */
-export const REPOSITORY_URL = 'https://github.com/zhu1090093659/dsh-web'
+export const REPOSITORY_URL = 'https://github.com/DennSDV/tasks-flow'
 
 /** Length of the page slide; it matches `.extensionPage` in web-ui-settings.module.css. */
 const PAGE_MOTION_MS = 250

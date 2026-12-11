@@ -51,8 +51,8 @@ dsh web
 ### From the repository (development)
 
 ```sh
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm run deps:install && pnpm build
 node scripts/link-profile.mjs
 dsh plugin --profile web add link:$(pwd)/packages/dsh-web-all
@@ -76,7 +76,7 @@ The group moved to a first-level `settings.section` registration in 0.1.18 and s
 2. Reinstall the profile dependencies (`pnpm install`) and recreate the stale `node_modules/@linxin666/*` links as described in Manual upgrade above.
 3. Restart `dsh web`.
 
-See [issue #513](https://github.com/zhu1090093659/dsh-web/issues/513).
+See upstream issue #513.
 
 ## Known limitations
 

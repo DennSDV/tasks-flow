@@ -77,8 +77,8 @@ dsh plugin --profile web add @linxin666/dsh-client-ui-skill-explorer@latest
 ### 从仓库（开发）
 
 ```sh
-git clone https://github.com/zhu1090093659/dsh-web.git
-cd dsh-web
+git clone https://github.com/DennSDV/tasks-flow.git
+cd tasks-flow
 pnpm install
 pnpm -r build
 dsh plugin --profile web add link:$(pwd)/packages/dsh-skill-explorer

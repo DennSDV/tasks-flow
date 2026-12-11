@@ -63,8 +63,8 @@
 
 ```sh
 # 手动请求审查
-gh pr edit <n> -R zhu1090093659/dsh-web --add-reviewer Aa728848
+gh pr edit <n> -R DennSDV/tasks-flow --add-reviewer Aa728848
 
 # 查看某 PR 的变更文件
-gh api repos/zhu1090093659/dsh-web/pulls/<n>/files --jq '.[].filename'
+gh api repos/DennSDV/tasks-flow/pulls/<n>/files --jq '.[].filename'
 ```
