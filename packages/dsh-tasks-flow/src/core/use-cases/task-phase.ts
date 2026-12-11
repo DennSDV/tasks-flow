@@ -12,10 +12,11 @@
  * the columns: where the card goes next is decided by the card's own gates,
  * not by the column the operator would have dragged it into.
  */
-import { confirmPhaseOf, type HumanPhase, phaseColumn } from '../card-phase.ts'
+import { confirmPhaseOf, testWaitsForHuman, type HumanPhase, phaseColumn } from '../card-phase.ts'
 import type { CardIsolation } from '../branch-isolation.ts'
 import { MAX_COMMENT_LENGTH, type TaskComment, type TaskRecord, type TaskStatus } from '../tasks.ts'
 import { hasOpenExecution } from '../tasks.ts'
+import { failedTestChecks, testFailurePromptSection, type TestCheck } from '../test-report.ts'
 
 /** The longest comment a card keeps. */
 export { MAX_COMMENT_LENGTH }
@@ -30,8 +31,30 @@ const REFUSED_RUNNING = 'a running card cannot be confirmed'
 const REFUSED_NO_PHASE = 'this card is not waiting for a person'
 /** Refusal: a comment without a word says nothing. */
 const REFUSED_NO_COMMENT = 'a comment needs a text'
+/** Refusal: the card waits in another column, so there is nothing to decide. */
+const REFUSED_NOT_IN_TEST = 'this card is not waiting for a person in the test column'
 
-/** The outcome of one phase action. */
+/**
+ * The instruction a rework run carries when the board's own test found
+ * something.
+ *
+ * The section names the checks that failed and the tail of the script's
+ * output: those are the two things the agent cannot know by itself. A test
+ * that reported nothing at all still gets an instruction — the run has to
+ * learn that the board's script did not pass.
+ *
+ * @param card - the card whose test result is read.
+ * @returns the instruction text.
+ */
+export function testReworkInstructions(card: TaskRecord): string {
+  const section = testFailurePromptSection(card.testResult ?? {})
+  if (section !== '') return section
+  return 'The board ran the project test script on this card and it did not pass. Run the test yourself, find out what it complains about and fix it.'
+}
+
+/**
+ * The outcome of a phase action.
+ */
 export interface PhaseActionResult {
   /** The next ledger; the input reference when the action was refused. */
   tasks: readonly TaskRecord[]
@@ -41,6 +64,20 @@ export interface PhaseActionResult {
   error?: string
   /** The phase the action confirmed; absent when it was refused. */
   phase?: HumanPhase
+}
+
+/**
+ * The outcome of the two moves a person has on a card that waits in the test
+ * column.
+ *
+ * It carries one thing the plain phase result does not: the instructions the
+ * rework run carries, which are built out of what the board's own test found.
+ */
+export interface TestPhaseResult extends PhaseActionResult {
+  /** The instructions the rework run carries; absent when the action was refused. */
+  instructions?: string
+  /** The checks a person accepted as they are; absent when none were accepted. */
+  acceptedChecks?: TestCheck[]
 }
 
 /**
@@ -93,6 +130,7 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
   let status: TaskStatus
   let isolation = card.isolation
   let phaseReview = card.phaseReview
+  let testConfirmed = card.testConfirmed
   if (phase === 'review') {
     const verdict = {
       status: 'approved' as const,
@@ -113,14 +151,17 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
     // The confirmation IS the human passing of the test stage; there is no
     // verdict to record any more. A card without isolation has no merge to
     // answer for and closes here; an isolated card closes only when the
-    // merge the Host attempted before this transition got through.
+    // merge the Host attempted before this transition got through. The mark
+    // that the stage is behind the card is written either way: a card
+    // without isolation would otherwise open its test stage again by itself.
     status = card.isolation === undefined ? 'done' : phaseColumn(card, card.isolation.merge.status)
+    testConfirmed = true
   } else {
     // A failed run: the operator accepts what the run left behind.
     status = 'done'
   }
   const next = tasks.map(item => item.id === id
-    ? { ...item, status, isolation, phaseReview, updatedAt: now }
+    ? { ...item, status, isolation, phaseReview, testConfirmed, updatedAt: now }
     : item)
   return { tasks: next, applied: true, phase }
 }
@@ -165,8 +206,90 @@ export function applyReturnToWork(
   // A card that has run before goes back to work; a card that never ran goes
   // back to the queue, because there is nothing to continue.
   const status: TaskStatus = card.executions.length > 0 ? 'running' : 'todo'
+  // A person who sends the card back to work ends the streak of automatic
+  // fixes: the fixes a person ordered are not the fixes the board may spend
+  // by itself, so the counter starts again at zero.
   const next = tasks.map(item => item.id === id
-    ? { ...item, status, comments: [...(item.comments ?? []), record], updatedAt: now }
+    ? { ...item, status, comments: [...(item.comments ?? []), record], testAutoFixSpent: 0, updatedAt: now }
     : item)
   return { tasks: next, applied: true }
+}
+
+/**
+ * Send a card whose board test came out red back to work.
+ *
+ * The move is the person's answer to a red test: the card goes back to work
+ * with the red checks and the tail of the script's output in the prompt of
+ * the run that opens, and the counter of spent automatic fixes starts again at
+ * zero — the fixes a person ordered are not the fixes the board may spend by
+ * itself.
+ *
+ * Only a card that really waits for a person in the test column may be sent
+ * back this way: the board's own automatic fix is a move of the board, and a
+ * card the board is still testing is nobody's to send back.
+ *
+ * @param tasks - the current cards.
+ * @param id - the card that goes back to work.
+ * @param now - the clock instant (ms epoch).
+ * @returns the rewritten cards and the instructions the run carries.
+ */
+export function applyTestRework(tasks: readonly TaskRecord[], id: string, now: number): TestPhaseResult {
+  const card = tasks.find(item => item.id === id)
+  if (card === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
+  if (card.archivedAt !== undefined) return { tasks, applied: false, error: REFUSED_ARCHIVED }
+  if (hasOpenExecution(card)) return { tasks, applied: false, error: REFUSED_RUNNING }
+  if (!testWaitsForHuman(card)) return { tasks, applied: false, error: REFUSED_NOT_IN_TEST }
+  const instructions = testReworkInstructions(card)
+  // The card goes back to work: it has run before, so it continues its own
+  // conversation rather than waiting in the queue.
+  const status: TaskStatus = card.executions.length > 0 ? 'running' : 'todo'
+  // The work of the card moved, so the branch is no longer synchronized with
+  // the base branch: the next cycle synchronizes it again. The verdict of the
+  // review that judged the OLD work goes with it: the cycle starts at the
+  // review again, so the new work is judged before it is tested again.
+  const isolation = card.isolation === undefined ? undefined : { ...card.isolation, sync: undefined, review: undefined }
+  const next = tasks.map(item => item.id === id
+    ? { ...item, status, isolation, testAutoFixSpent: 0, updatedAt: now }
+    : item)
+  return { tasks: next, applied: true, instructions }
+}
+
+/**
+ * Accept the board's own test as it is.
+ *
+ * The move is the person's answer to a red test: an isolated card is merged
+ * into the base branch even though its test was red, and a card without
+ * isolation is closed. The card keeps the mark that a person took the result
+ * as it is, and the red checks that person looked at.
+ *
+ * @param tasks - the current cards.
+ * @param id - the card whose test is accepted.
+ * @param now - the clock instant (ms epoch).
+ * @returns the rewritten cards and the checks that were accepted.
+ */
+export function applyTestAccept(tasks: readonly TaskRecord[], id: string, now: number): TestPhaseResult {
+  const card = tasks.find(item => item.id === id)
+  if (card === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
+  if (card.archivedAt !== undefined) return { tasks, applied: false, error: REFUSED_ARCHIVED }
+  if (hasOpenExecution(card)) return { tasks, applied: false, error: REFUSED_RUNNING }
+  if (!testWaitsForHuman(card)) return { tasks, applied: false, error: REFUSED_NOT_IN_TEST }
+  const result = card.testResult
+  const red = result === undefined ? [] : failedTestChecks(result.checks ?? [])
+  const accepted = result === undefined ? undefined : { ...result, acceptedByHuman: true, acceptedChecks: red }
+  // The card without isolation has no merge to answer for and closes here; an
+  // isolated card closes only when the merge the Host carried out before this
+  // transition got through.
+  const status: TaskStatus = card.isolation === undefined
+    ? 'done'
+    : phaseColumn({ ...card, testConfirmed: true }, card.isolation.merge.status)
+  const next = tasks.map(item => item.id === id
+    ? {
+      ...item,
+      status,
+      testConfirmed: true,
+      ...(accepted === undefined ? {} : { testResult: accepted }),
+      updatedAt: now,
+    }
+    : item)
+  return { tasks: next, applied: true, acceptedChecks: red }
 }

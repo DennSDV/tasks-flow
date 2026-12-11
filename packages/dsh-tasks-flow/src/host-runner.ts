@@ -7,7 +7,7 @@ import { LEGACY_AGENT_TEAMS_REASON, TASKS_FLOW_PRESET_ID } from './core/subtask.
 import { MISSING_WORKSPACE_REASON, mostRecentWorkspaceId, resolveExecutionWorkspaceId } from './core/workspace-target.ts'
 import { declaredRoute, normalizeReasoningEffort, resolveReasoningEffort, type ReasoningRoute } from './core/reasoning-effort.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
-import type { ExecutionSummary, TaskPermission, TaskRecord } from './core/tasks.ts'
+import type { ExecutionSummary, ReworkOrigin, TaskPermission, TaskRecord } from './core/tasks.ts'
 import type { TaskAttachment } from './core/attachment.ts'
 import {
   assertRouteAcceptsImages,
@@ -259,12 +259,18 @@ export interface PromptContext {
    */
   schedule?: { triggeredAt: number; timeZone: string; mode: 'cron' | 'once'; cron?: string }
   /**
-   * Rework provenance: the instructions a reviewer sent the previous run back
-   * with. Present exactly when this execution continues the card's own session
-   * to redo work, so the agent reads why it is being asked again instead of
+   * Rework provenance: the instructions the previous run was sent back with.
+   * Present exactly when this execution continues the card's own session to
+   * redo work, so the agent reads why it is being asked again instead of
    * seeing the card body a second time with no explanation.
+   *
+   * The origin says WHO sent the work back: a reviewer, the board's own test
+   * or a person. The wording follows it, so a run the board started by itself
+   * is never told that a human reviewer sent it back. The continuation flag
+   * says whether the run really continues the earlier conversation or opens a
+   * fresh one.
    */
-  rework?: { instructions: string }
+  rework?: { instructions: string; origin?: ReworkOrigin; continued?: boolean }
   /**
    * The card's attached files, resolved to readable host paths for THIS
    * execution. Present exactly when the card carries files: the section is a
@@ -362,11 +368,27 @@ function schedulePromptPreamble(context: PromptContext): string | undefined {
  * agent must not guess — that the earlier work is the starting point, and what
  * the reviewer actually wants changed — and marks the instruction block with a
  * delimiter pair, so reviewer text cannot pass for board text.
+ *
+ * The wording follows the origin of the rework: a run the board started by
+ * itself after its own test came out red is never told that a human reviewer
+ * sent it back, and a run that opens a fresh conversation is never told that it
+ * continues an earlier one.
  */
 function reworkPromptPreamble(context: PromptContext): string | undefined {
   const rework = context.rework
   if (rework === undefined) return undefined
-  return `This run is a rework in the same session: the previous attempt was sent back by a human reviewer. Continue from the work that is already done instead of starting over. REWORK INSTRUCTIONS BEGIN\n${escapeProvenanceDelimiter(rework.instructions)}\nREWORK INSTRUCTIONS END`
+  const origin = rework.origin ?? 'review'
+  const continued = rework.continued !== false
+  if (origin === 'review') {
+    return `This run is a rework in the same session: the previous attempt was sent back by a human reviewer. Continue from the work that is already done instead of starting over. REWORK INSTRUCTIONS BEGIN\n${escapeProvenanceDelimiter(rework.instructions)}\nREWORK INSTRUCTIONS END`
+  }
+  const opening = origin === 'test'
+    ? 'The board ran the project test script on this card and it did not pass.'
+    : 'A person sent this card back to work: the project test script did not pass.'
+  const continuation = continued
+    ? 'This run is a rework in the same session: continue from the work that is already done instead of starting over.'
+    : 'This run starts a fresh conversation: read the card and the repository before you change anything.'
+  return `${opening} ${continuation} REWORK INSTRUCTIONS BEGIN\n${escapeProvenanceDelimiter(rework.instructions)}\nREWORK INSTRUCTIONS END`
 }
 
 /**

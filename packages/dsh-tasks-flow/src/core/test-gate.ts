@@ -18,6 +18,7 @@
  *
  * Pure: no cordis, no filesystem, no git.
  */
+import type { TestOutcome } from './test-report.ts'
 
 /** How the board takes the card's test stage. */
 export type TestMode = 'off' | 'manual' | 'auto'
@@ -132,4 +133,97 @@ export function migrateTestGate(row: { testMode?: unknown; testAutoFix?: unknown
   const mode = normalizeTestMode(row.testMode) ?? testModeFromLegacy(row)
   if (mode !== 'auto') return { testMode: mode }
   return { testMode: mode, testAutoFix: normalizeTestAutoFix(row.testAutoFix) ?? DEFAULT_TEST_AUTO_FIX }
+}
+
+/**
+ * Read the counter of spent automatic fixes out of a stored value.
+ *
+ * The counter counts the automatic fixes a card has spent IN A ROW: it starts
+ * at zero, grows with every automatic rework the board spends, and is reset by
+ * a person who sends the card back to work. Only a whole number that is not
+ * negative is a counter.
+ *
+ * @param value - the stored value.
+ * @returns the counter, or undefined when the value is not one.
+ */
+export function normalizeAutoFixSpent(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isInteger(value)) return undefined
+  if (value < 0) return undefined
+  return value
+}
+
+/**
+ * The number of automatic fixes a card may still spend on a red test.
+ *
+ * Only the `auto` mode spends anything: the other modes carry no budget at
+ * all, and a card that names no budget in the `auto` mode starts with none.
+ *
+ * @param task - the card whose budget is read.
+ * @returns the number of fixes the card may still spend.
+ */
+export function autoFixBudget(task: { testMode?: TestMode; testAutoFix?: number; needTest?: unknown; needTestMode?: unknown }): number {
+  const mode = normalizeTestMode(task.testMode) ?? testModeFromLegacy(task)
+  if (mode !== 'auto') return 0
+  return normalizeTestAutoFix(task.testAutoFix) ?? DEFAULT_TEST_AUTO_FIX
+}
+
+/**
+ * Why the board decided what it decided about a red test.
+ *
+ * - `red-test` — the test was red and the card may still spend an automatic
+ *   fix on it.
+ * - `exhausted` — the test was red and the card has spent every fix it had.
+ * - `no-report` — no report was received: the card waits for a person.
+ * - `not-configured` — the board has no test command: the card waits for a
+ *   person.
+ * - `timeout` — the script ran past its timeout: the card waits for a person.
+ * - `passed` — the test was green: there is nothing to fix.
+ * - `not-auto` — the card's gate is not the automatic one: a person decides.
+ */
+export type AutoFixReason = 'red-test' | 'exhausted' | 'no-report' | 'not-configured' | 'timeout' | 'passed' | 'not-auto'
+
+/**
+ * What the board does with the result of its own test.
+ *
+ * The decision is one pure function of the card's gate, of the counter of
+ * spent fixes and of what the test found, so the board, the browser and the
+ * tests read the same answer.
+ */
+export interface AutoFixDecision {
+  /** Whether the board may start an automatic rework run of its own. */
+  rework: boolean
+  /** Why the board decided this way. */
+  reason: AutoFixReason
+  /** The number of automatic fixes the card has already spent. */
+  spent: number
+  /** The number of automatic fixes the card may spend. */
+  budget: number
+}
+
+/**
+ * Decide what the board does with the result of the test it just ran.
+ *
+ * The rules are the rules of the design:
+ *
+ * - a RED test is the only thing an automatic fix is spent on;
+ * - a missing report, a board without a test command and a timed-out script
+ *   are NOT red tests: the card waits for a person in every one of them, and
+ *   no automatic fix is ever spent on them;
+ * - the automatic fixes of a card are spent IN A ROW: once the card has spent
+ *   every fix its gate allows, the next red test waits for a person.
+ *
+ * @param input - the gate of the card, the counter of spent fixes and what the
+ *   test found.
+ * @returns the decision.
+ */
+export function decideAutoFix(input: { mode: TestMode; budget: number; spent: number; outcome: TestOutcome }): AutoFixDecision {
+  const spent = Math.max(0, input.spent)
+  const budget = Math.max(0, input.budget)
+  if (input.outcome === 'no-report') return { rework: false, reason: 'no-report', spent, budget }
+  if (input.outcome === 'not-configured') return { rework: false, reason: 'not-configured', spent, budget }
+  if (input.outcome === 'timeout') return { rework: false, reason: 'timeout', spent, budget }
+  if (input.outcome === 'passed') return { rework: false, reason: 'passed', spent, budget }
+  if (input.mode !== 'auto') return { rework: false, reason: 'not-auto', spent, budget }
+  if (spent >= budget) return { rework: false, reason: 'exhausted', spent, budget }
+  return { rework: true, reason: 'red-test', spent, budget }
 }

@@ -7,7 +7,7 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { isTaskRecord, parseLedger } from './core/store.ts'
 import { continuationSince, effectiveOutcome } from './core/card-phase.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord, type CardTestResult } from './core/tasks.ts'
+import { canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ReworkOrigin, type ScheduleMode, type ScheduleStopReason, type TaskRecord, type CardTestResult } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
   ancestorChain,
@@ -37,7 +37,7 @@ import { relatedCardsOf } from './core/related.ts'
 import { assignMissingNumbers, cardNumberConflicts, hasUniqueCardNumbers } from './core/card-number.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
-import { applyApprovePhase, applyReturnToWork } from './core/use-cases/task-phase.ts'
+import { applyApprovePhase, applyReturnToWork, applyTestAccept, applyTestRework } from './core/use-cases/task-phase.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { applyTagInheritance } from './core/tag-inheritance.ts'
 import { taskTypeOf, unknownTypeOf, withoutFeatureRunPrompts } from './core/task-type.ts'
@@ -1501,6 +1501,9 @@ export class HostTaskLedger {
       ...item,
       updatedAt: now,
       testResult: result,
+      // The number of the attempt lives on the card: a run wipes the test
+      // result, and the counter of attempts must survive that.
+      testAttempt: result.attempt,
     })
     this.commit()
   }
@@ -1730,6 +1733,44 @@ export class HostTaskLedger {
         this.document.tasks = [...result.tasks]
         break
       }
+      case 'test-rework': {
+        // The person sends a card with a red test back to work. The run that
+        // opens carries the red checks and the tail of the script's output, and
+        // the counter of spent automatic fixes starts again at zero.
+        const task = this.document.tasks.find(item => item.id === action.taskId)
+        if (task?.archivedAt !== undefined) throw new Error('archived task is read-only')
+        if (task === undefined || hasOpenExecution(task)) throw new Error('task is already running or missing')
+        const result = applyTestRework(this.document.tasks, action.taskId, now)
+        if (!result.applied) throw new Error(result.error ?? 'card not returned')
+        this.document.tasks = [...result.tasks]
+        // The run is opened AFTER the write that sent the card back to work:
+        // the card is at work before the run starts, so the run opens on a card
+        // that already carries the reset counter.
+        const instructions = result.instructions ?? ''
+        const rework = this.reworkInput(task, instructions, 'operator')
+        const started = this.startRun(
+          task,
+          now,
+          initiator,
+          false,
+          undefined,
+          rework,
+          'manual',
+        )
+        runs = started.runs
+        startCommitted = started.committed
+        break
+      }
+      case 'test-accept': {
+        // The person takes the board's test as it is. The merge of an isolated
+        // card is the Host's work and happens BEFORE this write (see the Host
+        // service), so the card never claims an acceptance the repository has
+        // not carried out.
+        const result = applyTestAccept(this.document.tasks, action.taskId, now)
+        if (!result.applied) throw new Error(result.error ?? 'test not accepted')
+        this.document.tasks = [...result.tasks]
+        break
+      }
       case 'archive': {
         if (this.subtreeHasOpenExecution(action.taskId)) throw new Error('running task cannot be archived')
         const result = applyArchiveTask(this.document.tasks, action.taskId, now, this.maxSubtaskDepth)
@@ -1870,7 +1911,7 @@ export class HostTaskLedger {
         // already holds; the ledger alone decides whether that conversation
         // exists, so the run can never be opened with instructions no session
         // ever saw.
-        const rework = action.kind === 'rework' ? this.reworkInput(task, action.instructions) : undefined
+        const rework = action.kind === 'rework' ? this.reworkInput(task, action.instructions, action.origin) : undefined
         // The confirmation gate judges the RESOLVED binding: a subtask that
         // inherits an elevated permission from its parent is exactly as
         // unconfirmed as the parent would be without its own stamp.
@@ -1969,13 +2010,21 @@ export class HostTaskLedger {
    * rework asks for.
    * @param task - the card being reworked.
    * @param instructions - the reviewer's instructions, already validated.
+   * @param origin - who sent the work back.
    * @returns the block recorded on the opened execution.
    */
-  private reworkInput(task: TaskRecord, instructions: string): ExecutionRework {
+  private reworkInput(task: TaskRecord, instructions: string, origin: ReworkOrigin = 'review'): ExecutionRework {
     if (task.executions.length === 0) throw new Error('task ' + task.id + ' has never executed; there is no run to rework')
     const settled = [...task.executions].reverse().find(entry => entry.endedAt !== undefined && entry.sessionId !== undefined)
-    if (settled?.sessionId === undefined) throw new Error('task ' + task.id + ' records no execution session to continue')
-    return { instructions }
+    // A rework a REVIEWER ordered continues one conversation: the reviewer read
+    // that conversation, and a run in a fresh one would answer nothing. A rework
+    // the board's own test or a person ordered is an ordinary new run of the
+    // card: it may continue the conversation when it is still there, and start
+    // a fresh one when it is not.
+    if (settled?.sessionId === undefined && origin === 'review') {
+      throw new Error('task ' + task.id + ' records no execution session to continue')
+    }
+    return { instructions, ...(origin === 'review' ? {} : { origin }) }
   }
 
   /** Whether a task or any of its subtasks still has an open execution. */

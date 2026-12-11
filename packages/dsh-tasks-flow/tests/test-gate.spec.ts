@@ -13,8 +13,11 @@
 import { describe, expect, it } from 'vitest'
 import { parseLedger } from '../src/core/store.ts'
 import {
+  autoFixBudget,
+  decideAutoFix,
   DEFAULT_TEST_AUTO_FIX,
   migrateTestGate,
+  normalizeAutoFixSpent,
   normalizeTestAutoFix,
   normalizeTestMode,
   normalizeTestTimeoutMinutes,
@@ -260,6 +263,118 @@ describe('the gate and the report together', () => {
     expect(task.testMode).toBe('auto')
     expect(task.needTest).toBe(true)
     expect(task.needTestMode).toBe('auto')
+  })
+})
+
+describe('the budget of automatic fixes', () => {
+  it('a card in the automatic mode spends the number of fixes it names', () => {
+    // Given a card that may spend two automatic fixes
+    const task = card({ testMode: 'auto', testAutoFix: 2 })
+
+    // When the budget is read
+    const budget = autoFixBudget(task)
+
+    // Then the budget is that number
+    expect(budget).toBe(2)
+  })
+
+  it('a card in another mode spends nothing', () => {
+    // Given a card that asks for a manual test
+    const task = card({ testMode: 'manual', testAutoFix: 2 })
+
+    // When the budget is read
+    const budget = autoFixBudget(task)
+
+    // Then the budget is nothing: a person decides there
+    expect(budget).toBe(0)
+  })
+
+  it('a card that names no budget spends none', () => {
+    // Given a card in the automatic mode that names no budget
+    const task = card({ testMode: 'auto' })
+
+    // When the budget is read
+    const budget = autoFixBudget(task)
+
+    // Then the budget is the default: none
+    expect(budget).toBe(DEFAULT_TEST_AUTO_FIX)
+  })
+
+  it('a counter that is not a whole number is no counter', () => {
+    // Given stored values of the counter
+    // When they are read
+    // Then only a whole number that is not negative is a counter
+    expect(normalizeAutoFixSpent(3)).toBe(3)
+    expect(normalizeAutoFixSpent(0)).toBe(0)
+    expect(normalizeAutoFixSpent(-1)).toBeUndefined()
+    expect(normalizeAutoFixSpent(1.5)).toBeUndefined()
+    expect(normalizeAutoFixSpent('1')).toBeUndefined()
+    expect(normalizeAutoFixSpent(undefined)).toBeUndefined()
+  })
+})
+
+describe('the decision about a red test', () => {
+  it('a red test the card may still fix is fixed', () => {
+    // Given a red test of a card that has not spent its fixes yet
+    const decision = decideAutoFix({ mode: 'auto', budget: 2, spent: 0, outcome: 'failed' })
+
+    // Then the board may start a rework of its own
+    expect(decision.rework).toBe(true)
+    expect(decision.reason).toBe('red-test')
+  })
+
+  it('a red test the card cannot fix any more waits for a person', () => {
+    // Given a red test of a card that spent every fix it had
+    const decision = decideAutoFix({ mode: 'auto', budget: 2, spent: 2, outcome: 'failed' })
+
+    // Then the board starts nothing
+    expect(decision.rework).toBe(false)
+    expect(decision.reason).toBe('exhausted')
+  })
+
+  it('a missing report is never fixed', () => {
+    // Given a test whose report never arrived
+    const decision = decideAutoFix({ mode: 'auto', budget: 2, spent: 0, outcome: 'no-report' })
+
+    // Then the board starts nothing: the card waits for a person
+    expect(decision.rework).toBe(false)
+    expect(decision.reason).toBe('no-report')
+  })
+
+  it('a board without a test command is never fixed', () => {
+    // Given a test that was never configured
+    const decision = decideAutoFix({ mode: 'auto', budget: 2, spent: 0, outcome: 'not-configured' })
+
+    // Then the board starts nothing: the card waits for a person
+    expect(decision.rework).toBe(false)
+    expect(decision.reason).toBe('not-configured')
+  })
+
+  it('a script that ran out of time is never fixed', () => {
+    // Given a test that timed out
+    const decision = decideAutoFix({ mode: 'auto', budget: 2, spent: 0, outcome: 'timeout' })
+
+    // Then the board starts nothing: the card waits for a person
+    expect(decision.rework).toBe(false)
+    expect(decision.reason).toBe('timeout')
+  })
+
+  it('a green test is never fixed', () => {
+    // Given a green test
+    const decision = decideAutoFix({ mode: 'auto', budget: 2, spent: 0, outcome: 'passed' })
+
+    // Then the board starts nothing
+    expect(decision.rework).toBe(false)
+    expect(decision.reason).toBe('passed')
+  })
+
+  it('a red test of a card a person judges is never fixed by the board', () => {
+    // Given a red test of a card whose gate is manual
+    const decision = decideAutoFix({ mode: 'manual', budget: 2, spent: 0, outcome: 'failed' })
+
+    // Then the board starts nothing: a person decides
+    expect(decision.rework).toBe(false)
+    expect(decision.reason).toBe('not-auto')
   })
 })
 

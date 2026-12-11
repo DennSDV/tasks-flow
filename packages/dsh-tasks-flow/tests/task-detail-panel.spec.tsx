@@ -411,9 +411,9 @@ describe('folded execution column', () => {
     // two workflow gates (they say which stage the card waits for after the
     // run), so the run-mode switch stays folded.
     const boxes = [...right.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    expect(boxes).toHaveLength(3)
+    expect(boxes).toHaveLength(2)
     expect(boxes[0]!.closest('label')?.textContent).toContain(t('new.reportResults'))
-    expect(right.textContent).toContain(t('detail.gates.needTest'))
+    expect(right.textContent).toContain(t('detail.gates.testMode'))
     expect(right.textContent).toContain(t('detail.gates.needReview'))
     expect(right.textContent).not.toContain(t('exec.hint'))
     expect(right.textContent).not.toContain(t('exec.reuseSessionHint'))
@@ -473,7 +473,7 @@ describe('folded execution column', () => {
     // surface, the session-reuse switch and the isolation request inside this
     // fold; the retired team-run option is not one of them.
     const boxes = [...rightColumn(container).querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    expect(boxes).toHaveLength(5)
+    expect(boxes).toHaveLength(4)
     const foldBody = document.getElementById(header.getAttribute('aria-controls') ?? '') as HTMLElement
     const reuse = foldBody.querySelector<HTMLInputElement>('input[type="checkbox"]')
     expect(reuse?.closest('label')?.textContent).toContain(t('exec.reuseSession'))

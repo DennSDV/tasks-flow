@@ -183,7 +183,11 @@ describe('the confirmation of the phase', () => {
   it('operator confirming a test finds the card done when the merge got through', () => {
     // Given a card whose test the operator takes and whose merge the Host
     // carried through before this transition
-    const tasks = [isolated({ status: 'merged' }, { status: 'test', needTest: true, needTestMode: 'manual' })]
+    const tasks = [isolated({ status: 'merged' }, {
+      status: 'test',
+      testMode: 'manual',
+      testResult: { outcome: 'failed', checks: [{ name: 'unit', status: 'failed' }] },
+    })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)

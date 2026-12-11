@@ -40,8 +40,10 @@ import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
-import { isTaskPermission, normalizeTargetId, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
-import { confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewVerdictOf, testModeOf, type HumanPhase } from './core/card-phase.ts'
+import { hasOpenExecution, isTaskPermission, normalizeTargetId, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
+import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
+import { testReworkInstructions } from './core/use-cases/task-phase.ts'
 import { isolationRequired, mergeForbidden } from './core/card-kind.ts'
 import { taskTypeOf } from './core/task-type.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
@@ -379,6 +381,15 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
    */
   'approve-phase': true,
   'return-to-work': true,
+  /**
+   * Send a card with a red test back to work, or take the red test as it is.
+   *
+   * Both are the operator's own answers to a test the board cannot fix by
+   * itself, and both go through the board's own rules: the card's column, its
+   * gates and the merge of its branch decide what happens next.
+   */
+  'test-rework': true,
+  'test-accept': true,
   'rename-tag': true,
   'delete-tag': true,
   'extension-action': true,
@@ -1226,6 +1237,13 @@ export class TasksFlowHostService {
     if (action.kind === 'approve-phase') {
       return this.applyPhaseApproval(requestId, action, initiator)
     }
+    // Taking a red test as it is is the second board action that has work to do
+    // before it commits: an isolated card is merged into the base branch even
+    // though its test was red, and the card may not claim the acceptance before
+    // the repository has carried the merge out.
+    if (action.kind === 'test-accept') {
+      return this.applyTestAcceptance(requestId, action, initiator)
+    }
     // The answer to a write is a read like any other — it crosses the same wire
     // (the HTTP action route and the remote bridge's board.apply) — so it leaves
     // through the same projection as snapshot().
@@ -1270,6 +1288,36 @@ export class TasksFlowHostService {
   }
 
   /**
+   * Take the board's own test of a card as it is.
+   *
+   * The acceptance is the operator's verdict on a red test, and the merge of an
+   * isolated card is the board's own work: it happens BEFORE the card claims
+   * the acceptance, so a merge that did not go through leaves the card in the
+   * test column instead of lying about the base branch. A card without
+   * isolation has no branch to merge: it closes, and it keeps the mark that a
+   * person took the result as it is, together with the red checks that person
+   * looked at.
+   *
+   * @param requestId - the id of the request.
+   * @param action - the acceptance.
+   * @param initiator - who accepted.
+   * @returns the snapshot after the acceptance.
+   */
+  private async applyTestAcceptance(
+    requestId: string,
+    action: Extract<TasksFlowAction, { kind: 'test-accept' }>,
+    initiator?: string,
+  ): Promise<TasksFlowSnapshot> {
+    const card = this.ledger.getTask(action.taskId)
+    if (card === undefined) throw new Error('task not found')
+    if (!testWaitsForHuman(card)) throw new Error('this card is not waiting for a person in the test column')
+    await this.mergeTestConfirmedCard(action.taskId, card)
+    const snapshot = projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator))
+    this.closeIsolationOfDoneCard(action.taskId)
+    return snapshot
+  }
+
+  /**
    * Apply one board-owned action with every gate intact. Provider capability
    * calls and the same-origin wire both land here, so the two surfaces can
    * never disagree about a card.
@@ -1289,7 +1337,7 @@ export class TasksFlowHostService {
       throw new Error('attachments must be applied through the verified attachment action route')
     }
     const before = this.statusMap()
-    if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework') this.assertSpendCap()
+    if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework' || action.kind === 'test-rework') this.assertSpendCap()
     const result = this.ledger.applyRequest(requestId, this.withInheritedWorkspace(action, initiator), initiator, trigger)
     if (result.runs !== undefined) this.dispatchRuns(result.runs)
     // A committed write that can move a rule moves the nearest trigger;
@@ -1410,7 +1458,14 @@ export class TasksFlowHostService {
         reuseSessionId = forcedPreset === undefined ? await this.reuseSessionFor(opened.task) : undefined
       } else {
         if (forcedPreset !== undefined) throw new Error(REWORK_SESSION_REASON)
-        reuseSessionId = await this.reworkSessionFor(opened.task)
+        // A rework a REVIEWER ordered continues one conversation — the one the
+        // reviewer read — and fails when that conversation is gone. A rework the
+        // board's own test or a person ordered is an ordinary new run of the
+        // card: it continues the conversation while it is still there, and
+        // opens a fresh one when it is not.
+        reuseSessionId = rework.origin === undefined || rework.origin === 'review'
+          ? await this.reworkSessionFor(opened.task)
+          : await this.optionalReworkSessionFor(opened.task)
       }
       // A cron-triggered run additionally states its own firing instant and
       // rule zone, so a scheduled job can resolve "today" without guessing.
@@ -1434,7 +1489,9 @@ export class TasksFlowHostService {
           })),
         }),
         ...(schedule === undefined ? {} : { schedule }),
-        ...(rework === undefined ? {} : { rework }),
+        ...(rework === undefined
+          ? {}
+          : { rework: { ...rework, continued: reuseSessionId !== undefined } }),
       }
       const promptContext = Object.keys(contextParts).length === 0 ? undefined : contextParts
       // Freeze this run group's model catalog BEFORE the session is prompted: a
@@ -2218,7 +2275,13 @@ export class TasksFlowHostService {
           const result = await this.runBoardTest(taskId)
           if (result !== undefined && result.outcome === 'passed') {
             safeConsoleError('[dsh-tasks-flow] the board test of card ' + taskId + ' came out green; the card is done')
+          } else if (await this.maybeAutoFix(taskId, result)) {
+            return
           }
+        } else if (mode === 'manual' && (retest || task.testResult === undefined)) {
+          // The MANUAL mode runs the script all the same: the person judges the
+          // report the board shows, not a report nobody produced.
+          await this.runBoardTest(taskId)
         }
         this.savePhaseStatus(taskId)
         return
@@ -2260,7 +2323,10 @@ export class TasksFlowHostService {
         forced = true
       }
       if (mode === 'manual') {
-        // The person judges the synchronized branch; the pipeline waits.
+        // The person judges the synchronized branch; the pipeline waits. The
+        // board runs the script all the same, so the person sees what it found
+        // instead of a card with nothing on it.
+        if (retest || this.ledger.getTask(taskId)?.testResult === undefined) await this.runBoardTest(taskId)
         this.savePhaseStatus(taskId)
         return
       }
@@ -2270,7 +2336,9 @@ export class TasksFlowHostService {
           const result = await this.runBoardTest(taskId)
           if (result === undefined || result.outcome !== 'passed') {
             // Red, silent, not configured or timed out: the base branch stays
-            // untouched and the card waits in the test column.
+            // untouched and the card waits in the test column — unless the card
+            // has an automatic fix left, which the board spends by itself.
+            if (await this.maybeAutoFix(taskId, result)) return
             this.savePhaseStatus(taskId)
             return
           }
@@ -2676,18 +2744,100 @@ export class TasksFlowHostService {
     const workspacePath = isolation === undefined
       ? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
       : undefined
-    const attempt = (task.testResult?.attempt ?? 0) + 1
-    const result = await runCardTest({
-      git: this.git,
-      cardId: taskId,
-      settings: this.boardTestSettings(),
-      ...(isolation === undefined ? {} : { isolation }),
-      ...(workspacePath === undefined ? {} : { workspacePath }),
-      attempt,
-      now: () => this.now(),
-    })
+    // The number of the attempt lives on the card: a run wipes the test result,
+    // and the counter of attempts must survive that.
+    const attempt = Math.max(task.testAttempt ?? 0, task.testResult?.attempt ?? 0) + 1
+    // While the board's own script is at work, the card waits for nobody: the
+    // moves of a person would only sign for a verdict that is not theirs.
+    this.setTestRunning(taskId, true)
+    let result: CardTestResult
+    try {
+      result = await runCardTest({
+        git: this.git,
+        cardId: taskId,
+        settings: this.boardTestSettings(),
+        ...(isolation === undefined ? {} : { isolation }),
+        ...(workspacePath === undefined ? {} : { workspacePath }),
+        attempt,
+        now: () => this.now(),
+      })
+    } finally {
+      this.setTestRunning(taskId, false)
+    }
     this.ledger.setTestResult(taskId, result)
     return result
+  }
+
+  /**
+   * Say on the card whether the board's own script is at work on it right now.
+   *
+   * The mark is what makes the buttons of the test stage inactive while the
+   * script runs: the card waits for nobody then, and the board is on it.
+   *
+   * @param taskId - the card under test.
+   * @param running - whether the script is running.
+   */
+  private setTestRunning(taskId: string, running: boolean): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    if ((task.testRunning === true) === running) return
+    this.ledger.saveTaskRecord({ ...task, testRunning: running, updatedAt: this.now() })
+  }
+
+  /**
+   * Spend one automatic fix on a red test, when the card has one left.
+   *
+   * The board's own budget of fixes belongs to the card: the counter of spent
+   * fixes lives on the card itself and counts the fixes the board spent IN A
+   * ROW. A person who sends the card back to work ends that streak, so the
+   * counter starts again at zero for the fixes a person ordered.
+   *
+   * Only a RED test may be fixed by the board. A report that never arrived, a
+   * board without a test command and a script that timed out are not failures
+   * of the work: the card waits for a person, and no fix is spent on it.
+   *
+   * The fix is an ordinary new run of the card: the red checks and the tail of
+   * the script's output go to the agent in a separate prompt section. The cycle
+   * starts again at the review when the run settles, so the work is judged
+   * again before it is tested again.
+   *
+   * The board does not spend a fix on a card that is busy or that already waits
+   * for a person: a card with an open run is the board's own business, and a
+   * card that waits for a person is answered by that person.
+   *
+   * @param taskId - the card whose test came out red.
+   * @param result - what the test found.
+   * @returns whether a fix was started.
+   */
+  private async maybeAutoFix(taskId: string, result: CardTestResult | undefined): Promise<boolean> {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return false
+    const decision = decideAutoFix({
+      mode: testModeOf(task),
+      budget: autoFixBudget(task),
+      spent: normalizeAutoFixSpent(task.testAutoFixSpent) ?? 0,
+      outcome: result?.outcome ?? 'no-report',
+    })
+    if (!decision.rework) return false
+    if (hasOpenExecution(task)) return false
+    const instructions = testReworkInstructions({ ...task, testResult: result })
+    // The fix is spent on the card: the counter of spent fixes grows by one,
+    // the branch is no longer synchronized with the base branch, because the
+    // work of the card moved again, and the verdict of the review that judged
+    // the old work goes with it — the cycle starts at the review again.
+    const spent = (normalizeAutoFixSpent(task.testAutoFixSpent) ?? 0) + 1
+    const isolation = task.isolation === undefined ? undefined : { ...task.isolation, sync: undefined, review: undefined }
+    this.ledger.saveTaskRecord({ ...task, isolation, testAutoFixSpent: spent, updatedAt: this.now() })
+    try {
+      this.applyBoardAction(crypto.randomUUID(), { kind: 'rework', taskId, instructions, origin: 'test' })
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] the automatic fix of card ' + taskId + ' could not be started: '
+        + (error instanceof Error ? error.message : String(error)))
+      return false
+    }
+    safeConsoleError('[dsh-tasks-flow] the board test of card ' + taskId + ' came out red; the board starts fix '
+      + spent + ' of ' + decision.budget)
+    return true
   }
 
   /**
@@ -3036,6 +3186,28 @@ export class TasksFlowHostService {
     throw new Error(decision.archivedSessionId === undefined
       ? REWORK_SESSION_REASON
       : reworkArchivedReason(decision.archivedSessionId))
+  }
+
+  /**
+   * The session a rework continues, when there is one to continue.
+   *
+   * A rework that the board's own test or a person ordered is an ordinary new
+   * run of the card: it continues the card's conversation while that
+   * conversation is still there, and opens a fresh one when it is not. The
+   * refusal of {@link reworkSessionFor} is therefore not a failure here — it
+   * only means the run starts from the card itself.
+   *
+   * @param task - the card being reworked.
+   * @returns the session id this rework continues in, or undefined for a fresh one.
+   */
+  private async optionalReworkSessionFor(task: TaskRecord): Promise<string | undefined> {
+    try {
+      return await this.reworkSessionFor(task)
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] the conversation of card ' + task.id + ' is gone; the rework starts a fresh one: '
+        + (error instanceof Error ? error.message : String(error)))
+      return undefined
+    }
   }
 
   /** Reuse the session list this poll already fetched: one list RPC per tick, not 1 + E. */

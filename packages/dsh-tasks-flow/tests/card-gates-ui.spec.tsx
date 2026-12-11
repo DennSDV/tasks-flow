@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 /**
- * The card's two workflow gates in the operator's own surface: the opened
- * card carries the Test and the Review gate in the run settings of the right
- * column, each with the switch that says whether the stage applies and the
- * picker that says who takes it.
+ * The card's gates in the operator's own surface: the opened card carries the
+ * test mode and the review gate in the run settings of the right column.
+ *
+ * The test gate is ONE mode — no test, a manual confirmation or the board's
+ * own test — and the automatic mode carries a budget of automatic fixes the
+ * board may spend by itself.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -92,8 +94,24 @@ function gatePicker(container: HTMLElement, name: string): HTMLSelectElement {
   return picker
 }
 
+/** The budget of automatic fixes, found by its accessible name. */
+function autoFixField(container: HTMLElement): HTMLInputElement {
+  const field = container.querySelector<HTMLInputElement>(`input[aria-label="${t('detail.gates.testAutoFix')}"]`)
+  if (field === null) throw new Error('no automatic fix field')
+  return field
+}
+
+/** Change a select the way the browser does. */
+async function pick(container: HTMLElement, picker: HTMLSelectElement, value: string): Promise<void> {
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set
+    setter?.call(picker, value)
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+
 describe('the card gates in the opened card', () => {
-  it('user opening a card finds both gates in the run settings of the right column', () => {
+  it('user opening a card finds the test mode and the review gate in the run settings of the right column', () => {
     // Given a card with no gate
     const container = render(<TaskDetail controller={controllerFake()} task={card()} />)
 
@@ -102,26 +120,40 @@ describe('the card gates in the opened card', () => {
 
     // Then both gates sit in the right column, next to the launch parameters
     const column = container.querySelector('[data-detail-column="execution"]') as HTMLElement
-    expect(column.contains(gateSwitch(container, t('detail.gates.needTest')))).toBe(true)
+    expect(column.contains(gatePicker(container, t('detail.gates.testMode')))).toBe(true)
     expect(column.contains(gateSwitch(container, t('detail.gates.needReview')))).toBe(true)
     expect(column.textContent).toContain(t('detail.gates.title'))
   })
 
-  it('user opening a card with the Test gate on sees the switch pressed and the mode it picked', () => {
-    // Given a card whose Test gate is on and automatic
+  it('user opening a card finds the test mode it named and the budget of automatic fixes it allows', () => {
+    // Given a card whose test is automatic and may spend two fixes
     const container = render(
-      <TaskDetail controller={controllerFake()} task={card({ needTest: true, needTestMode: 'auto' })} />,
+      <TaskDetail controller={controllerFake()} task={card({ testMode: 'auto', testAutoFix: 2 })} />,
     )
 
     // When the user opens the card and the defaults region
     openDefaultsForTasks(container)
 
-    // Then the Test switch is pressed and the picker shows Auto
-    expect(gateSwitch(container, t('detail.gates.needTest')).checked).toBe(true)
-    expect(gatePicker(container, t('detail.gates.needTestMode')).value).toBe('auto')
+    // Then the picker shows the mode and the budget field shows the number
+    expect(gatePicker(container, t('detail.gates.testMode')).value).toBe('auto')
+    expect(autoFixField(container).value).toBe('2')
     // And the Review gate is untouched
     expect(gateSwitch(container, t('detail.gates.needReview')).checked).toBe(false)
     expect(gatePicker(container, t('detail.gates.needReviewMode')).value).toBe('manual')
+  })
+
+  it('user opening a card whose test is off sees no budget of automatic fixes', () => {
+    // Given a card whose test is off
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({ testMode: 'off' })} />,
+    )
+
+    // When the user opens the card and the defaults region
+    openDefaultsForTasks(container)
+
+    // Then the mode reads "off" and the budget is not on the surface
+    expect(gatePicker(container, t('detail.gates.testMode')).value).toBe('off')
+    expect(container.querySelector(`input[aria-label="${t('detail.gates.testAutoFix')}"]`)).toBeNull()
   })
 
   it('user turning a gate on saves it on the card right away', async () => {
@@ -146,15 +178,25 @@ describe('the card gates in the opened card', () => {
 
     // When the user picks Auto for the Review gate
     openDefaultsForTasks(container)
-    const picker = gatePicker(container, t('detail.gates.needReviewMode'))
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set
-      setter?.call(picker, 'auto')
-      picker.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await pick(container, gatePicker(container, t('detail.gates.needReviewMode')), 'auto')
 
     // Then the patch carries that mode, and only that mode
     expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ needReviewMode: 'auto' }))
+  })
+
+  it('user picking the automatic test mode saves it on the card right away', async () => {
+    // Given a card whose test is off
+    const updateTask = vi.fn(async () => true)
+    const container = render(
+      <TaskDetail controller={controllerFake(updateTask)} task={card({ testMode: 'off' })} />,
+    )
+
+    // When the user picks the automatic mode
+    openDefaultsForTasks(container)
+    await pick(container, gatePicker(container, t('detail.gates.testMode')), 'auto')
+
+    // Then the patch carries that mode
+    expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ testMode: 'auto' }))
   })
 
   it('user opening an archived card sees no gate at all', () => {
@@ -163,6 +205,6 @@ describe('the card gates in the opened card', () => {
 
     // When the user opens the card
     // Then there is no switch to press: the archived card is read-only
-    expect([...container.querySelectorAll('label')].some(label => label.textContent?.includes(t('detail.gates.needTest')))).toBe(false)
+    expect(container.querySelector(`select[aria-label="${t('detail.gates.testMode')}"]`)).toBeNull()
   })
 })

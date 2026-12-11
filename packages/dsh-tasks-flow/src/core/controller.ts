@@ -24,7 +24,7 @@ import { applySetParent } from './use-cases/task-parent.ts'
 import { applySetRelated } from './use-cases/task-related.ts'
 import { applyDeleteTag, applyRenameTag } from './use-cases/task-tag.ts'
 import { applyReorderTask, type CardOrderPosition } from './use-cases/task-order.ts'
-import { applyApprovePhase, applyReturnToWork } from './use-cases/task-phase.ts'
+import { applyApprovePhase, applyReturnToWork, applyTestAccept, applyTestRework } from './use-cases/task-phase.ts'
 import { applyReportResult, type RunResultTextPatch } from './use-cases/task-result.ts'
 import { applyUpdateTask, type TaskUpdatePatch } from './use-cases/task-update.ts'
 import { DEFAULT_SUBTASK_DEPTH } from './subtask.ts'
@@ -703,6 +703,50 @@ export class BoardController {
       return true
     }
     return await this.commitRemote({ kind: 'return-to-work', taskId: id, comment }, id)
+  }
+
+  /**
+   * Send a card whose board test came out red back to work.
+   *
+   * The move is the person's answer to a red test: the card goes back to work
+   * with the red checks and the tail of the script's output in the prompt of
+   * the run that opens, and the counter of spent automatic fixes starts again
+   * at zero.
+   *
+   * @param id - the card that goes back to work.
+   * @returns whether the card was returned.
+   */
+  async testRework(id: string): Promise<boolean> {
+    if (this.deps.transport === undefined) {
+      const result = applyTestRework(this.tasks, id, this.now())
+      if (!result.applied) return false
+      this.tasks = [...result.tasks]
+      this.persistAndNotify()
+      return true
+    }
+    return await this.commitRemote({ kind: 'test-rework', taskId: id }, id)
+  }
+
+  /**
+   * Take the board's own test of a card as it is.
+   *
+   * An isolated card is merged into the base branch even though its test was
+   * red, and a card without isolation is closed. The card keeps the mark that
+   * a person took the result as it is, together with the red checks that
+   * person looked at.
+   *
+   * @param id - the card whose test is accepted.
+   * @returns whether the test was accepted.
+   */
+  async testAccept(id: string): Promise<boolean> {
+    if (this.deps.transport === undefined) {
+      const result = applyTestAccept(this.tasks, id, this.now())
+      if (!result.applied) return false
+      this.tasks = [...result.tasks]
+      this.persistAndNotify()
+      return true
+    }
+    return await this.commitRemote({ kind: 'test-accept', taskId: id }, id)
   }
 
   /**

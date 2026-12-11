@@ -444,15 +444,38 @@ export const zh = {
   'detail.executionSettings': '执行设置',
   'detail.reportResultsLocked': '本次运行尚未结束，卡片内容已锁定：报告要求要等运行结束后才能改。',
   'detail.gates.title': '测试与评审',
-  'detail.gates.needTest': '需要测试',
   'detail.gates.needReview': '需要评审',
   'detail.gates.mode.auto': '自动',
   'detail.gates.mode.manual': '手动',
-  'detail.gates.needTestMode': '测试阶段由谁推进',
+  'detail.gates.testMode': '测试模式',
+  'detail.gates.testMode.off': '不测',
+  'detail.gates.testMode.manual': '手动确认',
+  'detail.gates.testMode.auto': '自动',
+  'detail.gates.testAutoFix': '自动修复次数',
+  'detail.gates.testModeHint': '「不测」＝卡片跑完就结束；「手动确认」＝看板跑脚本，但卡片等人确认；「自动」＝看板自己往前推，红色测试最多自动修复若干次（0 到 20），次数用尽后卡片等人决定。',
   'detail.gates.needReviewMode': '评审阶段由谁推进',
-  'detail.gates.needTestHint': '勾上后，这张卡的工作在运行成功后还要过一道测试（顺序是：评审 → 测试分支 → 合并）：卡片会等在「测试中」列，选「自动」时看板自己把它往前推，选「手动」时由你确认后把它移走。',
-  'detail.gates.needReviewHint': '勾上后，这张卡的工作在运行成功后还要过一道评审（顺序是：评审 → 测试分支 → 合并）：卡片会等在「评审中」列，选「自动」时看板自己把它往前推，选「手动」时由你确认后把它移走。',
+  'detail.gates.needReviewHint': '勾上后，这张卡的工作在运行成功后还要过一道评审（顺序是：评审 → 同步分支 → 测试 → 合并）：卡片会等在「评审中」列，选「自动」时看板自己把它往前推，选「手动」时由你确认后把它移走。',
   'detail.gates.hintShort': '运行成功后：卡片等在该阶段列，自动＝看板自己往前推，手动＝你确认后移走',
+  // 看板自己跑的测试在卡片上留下的结果：结论、命令、返回码、时长、每个
+  // 检查项的状态和说明、输出尾巴、提交、这是第几次尝试，以及「人已接受」。
+  'detail.test.title': '测试结果',
+  'detail.test.outcome': '结论',
+  'detail.test.outcome.passed': '通过',
+  'detail.test.outcome.failed': '未通过',
+  'detail.test.outcome.no-report': '未收到报告',
+  'detail.test.outcome.not-configured': '未配置测试',
+  'detail.test.outcome.timeout': '超时',
+  'detail.test.command': '命令',
+  'detail.test.exitCode': '返回码',
+  'detail.test.duration': '耗时',
+  'detail.test.durationValue': '{ms} 毫秒',
+  'detail.test.commit': '提交',
+  'detail.test.attempt': '第几次尝试',
+  'detail.test.acceptedByHuman': '已由人接受为现状',
+  'detail.test.check.passed': '通过',
+  'detail.test.check.failed': '未通过',
+  'detail.test.check.skipped': '跳过',
+  'detail.test.outputTail': '输出尾部',
   // 卡片现在等谁：阶段与它的两个动作。确认按钮确认的是「此刻的阶段」，
   // 卡片接下来去哪里由卡片自己的设置决定，操作者不必想该把它拖到哪一列。
   'detail.phase.title': '当前阶段',
@@ -465,6 +488,12 @@ export const zh = {
   'detail.phase.comment': '退回说明',
   'detail.phase.commentRequired': '退回需要写一句说明。',
   'detail.phase.return': '退回工作',
+  // 测试列里人的两个动作：把卡片退回工作（红色检查项和脚本输出尾巴
+  // 进入新运行的提示词），或者接受红色的现状。
+  'detail.phase.testRework': '退回工作',
+  'detail.phase.testReworkHint': '把卡片退回工作：红色检查项和脚本输出的尾巴进入新运行的提示词，自动修复次数重新从零开始。',
+  'detail.phase.testAccept': '接受',
+  'detail.phase.testAcceptHint': '接受测试的现状：有隔离的卡片照样合并，没有隔离的卡片直接完成，卡片留下「已由人接受」的记录和红色检查项清单。',
   // 合并的结果：分支、基础分支、提交和状态，都是看板自己写下的事实。
   'detail.merge.title': '合并结果',
   'detail.merge.status': '状态',
@@ -682,6 +711,8 @@ export const zh = {
   // 状态推出来的——合并冲突还没解决时，卡片自己说明这一点。
   'card.label.mergeConflict': '合并冲突',
   'card.label.mergeConflictHint': '这张卡片的分支合并与基础分支冲突，模型没能解决：基础分支没有被改动，等待人来处理。',
+  'card.label.baseConflict': '与基础分支冲突',
+  'card.label.baseConflictHint': '这张卡片的分支和基础分支没法自动同步：基础分支没有被改动，等待人来处理。',
   'card.label.runFailed': '运行失败',
   'card.label.runFailedHint': '这张卡片的最后一次运行没有成功：卡片留在「进行中」列，由人来决定是重跑、退回工作还是确认关闭。',
   // 缺少结果的运行：卡片要求保存执行结果，而这一轮没有写下任何结果，
@@ -700,12 +731,20 @@ export const zh = {
   'card.label.reviewCrashedHint': '评审会话没有正常结束，也没有留下结论：看板记录下了这次中断，它不算通过。',
   'card.label.reviewApproved': '评审通过',
   'card.label.reviewApprovedHint': '评审会话判定这份改动可以合并，卡片分支已并回基础分支。',
-  // 合并之后的项目验证：卡片自己说明合并之后项目是否还好用；验证变红时说明
-  // 合并已被回滚，等人来决定下一步。
-  'card.label.testFailed': '测试失败',
-  'card.label.testFailedHint': '卡片分支上的项目门禁没有通过：基础分支没有被改动，卡片留在测试列等待人来决定，不会自动返工。',
+  // 看板自己跑的测试在卡片上留下的状态：脚本还在跑、红色、报告没到、
+  // 没配置测试、脚本超时，以及通过。
+  'card.label.testRunning': '测试进行中',
+  'card.label.testRunningHint': '看板正在这张卡片上跑项目的测试脚本，此刻卡片不等任何人。',
+  'card.label.testFailed': '测试未通过',
+  'card.label.testFailedHint': '项目测试脚本在这张卡片上没通过：基础分支没有被改动，卡片留在测试列等待人来决定。',
   'card.label.testPassed': '测试通过',
   'card.label.testPassedHint': '与基础分支同步后的分支上项目的门禁全部通过：合并把这份被测过的树带进基础分支，卡片已完成。',
+  'card.label.reportNotReceived': '未收到报告',
+  'card.label.reportNotReceivedHint': '项目的测试脚本跑完了，但没有留下报告：脚本自己说了算，看板不知道测试的结果，卡片等待人来决定。',
+  'card.label.testNotConfigured': '未配置测试',
+  'card.label.testNotConfiguredHint': '看板没有配置项目的测试命令，因此没有测试可跑：卡片等待人来决定。',
+  'card.label.testTimedOut': '测试超时',
+  'card.label.testTimedOutHint': '项目的测试脚本跑超时被中止：卡片等待人来决定。',
   'card.time.started': '已运行 {time}',
   'card.time.settled': '结算于 {time}',
   'card.time.archived': '归档于 {time}',
@@ -1206,15 +1245,39 @@ export const en: Record<keyof typeof zh, string> = {
   'detail.executionSettings': 'Execution Settings',
   'detail.reportResultsLocked': 'The run is still open, so the card content is locked: the report request can be changed once the run settles.',
   'detail.gates.title': 'Test and review',
-  'detail.gates.needTest': 'Needs test',
   'detail.gates.needReview': 'Needs review',
   'detail.gates.mode.auto': 'Auto',
   'detail.gates.mode.manual': 'Manual',
-  'detail.gates.needTestMode': 'Who takes the test stage',
+  'detail.gates.testMode': 'Test mode',
+  'detail.gates.testMode.off': 'No test',
+  'detail.gates.testMode.manual': 'Manual confirmation',
+  'detail.gates.testMode.auto': 'Auto',
+  'detail.gates.testAutoFix': 'Automatic fixes',
+  'detail.gates.testModeHint': 'No test: the card is done once its run succeeds. Manual confirmation: the board runs the script, but the card waits for you. Auto: the board moves the card on by itself and spends at most this many automatic fixes (0 to 20) on a red test; when they are spent, the card waits for you.',
   'detail.gates.needReviewMode': 'Who takes the review stage',
-  'detail.gates.needTestHint': 'When this is on, the work of this card waits for a test stage after a successful run (the order is review, then the test of the branch, then the merge): the card waits in the Test column, Auto moves it on by itself, and Manual leaves that move to you.',
-  'detail.gates.needReviewHint': 'When this is on, the work of this card waits for a review stage after a successful run (the order is review, then the test of the branch, then the merge): the card waits in the Review column, Auto moves it on by itself, and Manual leaves that move to you.',
+  'detail.gates.needReviewHint': 'When this is on, the work of this card waits for a review stage after a successful run (the order is review, then synchronizing the branch, then the test, then the merge): the card waits in the Review column, Auto moves it on by itself, and Manual leaves that move to you.',
   'detail.gates.hintShort': 'After a successful run: the card waits in the stage column, Auto moves it on by itself, Manual leaves the move to you',
+  // What the board's own test left on the card: the outcome, the command, the
+  // exit code, the duration, every check with its status and what it said, the
+  // tail of the output, the commit, the attempt number and the human mark.
+  'detail.test.title': 'Test result',
+  'detail.test.outcome': 'Outcome',
+  'detail.test.outcome.passed': 'Passed',
+  'detail.test.outcome.failed': 'Failed',
+  'detail.test.outcome.no-report': 'No report received',
+  'detail.test.outcome.not-configured': 'Test not configured',
+  'detail.test.outcome.timeout': 'Timed out',
+  'detail.test.command': 'Command',
+  'detail.test.exitCode': 'Exit code',
+  'detail.test.duration': 'Duration',
+  'detail.test.durationValue': '{ms} ms',
+  'detail.test.commit': 'Commit',
+  'detail.test.attempt': 'Attempt',
+  'detail.test.acceptedByHuman': 'Accepted by a person as it is',
+  'detail.test.check.passed': 'Passed',
+  'detail.test.check.failed': 'Failed',
+  'detail.test.check.skipped': 'Skipped',
+  'detail.test.outputTail': 'Output tail',
   // Who the card waits for: the phase and its two moves. The confirm button
   // confirms the phase the card is in RIGHT NOW; where the card goes next is
   // the card's own business, so nobody has to think about which column to
@@ -1229,6 +1292,12 @@ export const en: Record<keyof typeof zh, string> = {
   'detail.phase.comment': 'Comment',
   'detail.phase.commentRequired': 'Sending a card back to work needs a comment.',
   'detail.phase.return': 'Return to work',
+  // The two moves a person has on a card whose test the board cannot fix by
+  // itself: send the card back to work, or take the red test as it is.
+  'detail.phase.testRework': 'Send to work',
+  'detail.phase.testReworkHint': 'Sends the card back to work: the red checks and the tail of the script output go into the prompt of the run that opens, and the count of spent automatic fixes starts again at zero.',
+  'detail.phase.testAccept': 'Accept',
+  'detail.phase.testAcceptHint': 'Accepts the test as it is: an isolated card is merged anyway, a card without isolation is closed, and the card keeps the mark that a person took it as it is together with the red checks.',
   // The outcome of the merge: branch, base branch, commit and status are
   // facts the board wrote down itself.
   'detail.merge.title': 'Merge outcome',
@@ -1454,6 +1523,8 @@ export const en: Record<keyof typeof zh, string> = {
   // what the card already holds — a card whose merge conflicted says so.
   'card.label.mergeConflict': 'merge conflict',
   'card.label.mergeConflictHint': 'This card\'s branch merge collided with the base branch and the model could not resolve it: the base branch is untouched and a human decides.',
+  'card.label.baseConflict': 'conflict with the base branch',
+  'card.label.baseConflictHint': 'This card\'s branch could not be synchronized with the base branch on its own: the base branch is untouched and a human decides.',
   'card.label.runFailed': 'run failed',
   'card.label.runFailedHint': 'The last run of this card did not succeed: the card stays in the Running column, and a person decides whether to run it again, send it back to work, or confirm it closed.',
   // A run that left no result behind: the card asked for its result to be
@@ -1476,10 +1547,18 @@ export const en: Record<keyof typeof zh, string> = {
   // The project test that follows the merge: the card says whether the
   // project still works with the merged work in it. A red test says the merge
   // was rolled back and a person decides.
+  'card.label.testRunning': 'test running',
+  'card.label.testRunningHint': 'The board is running the project test script on this card, and the card waits for nobody right now.',
   'card.label.testFailed': 'test failed',
-  'card.label.testFailedHint': 'The gates of the project failed on the card\'s own branch: the base branch is untouched, the card stays in the test column for a human to decide, and nothing is reworked automatically.',
+  'card.label.testFailedHint': 'The project test script did not pass on this card: the base branch is untouched and the card stays in the test column for a person to decide.',
   'card.label.testPassed': 'test passed',
   'card.label.testPassedHint': 'Every gate of the project passed on the branch synchronized with the base: the merge carries that tested tree into the base branch, and the card is done.',
+  'card.label.reportNotReceived': 'no report received',
+  'card.label.reportNotReceivedHint': 'The project test script finished but left no report behind: the script alone knows whether the change works, the board does not, and the card waits for a person to decide.',
+  'card.label.testNotConfigured': 'test not configured',
+  'card.label.testNotConfiguredHint': 'The board has no test command for the project, so there is no test to run: the card waits for a person to decide.',
+  'card.label.testTimedOut': 'test timed out',
+  'card.label.testTimedOutHint': 'The project test script ran out of time and was stopped: the card waits for a person to decide.',
   'card.time.started': 'Running {time}',
   'card.time.settled': 'Settled {time}',
   'card.time.archived': 'Archived {time}',

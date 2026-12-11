@@ -263,7 +263,7 @@ describe('the synchronization conflict', () => {
     expect(blocked.status).toBe('test')
     expect(blocked.isolation?.merge.status).toBe('pending')
     expect(readOn(live, 'main', 'base.txt')).toBe('the operator line\n')
-    expect(cardLabels(blocked).map(mark => mark.key)).toContain('card.label.mergeConflict')
+    expect(cardLabels(blocked).map(mark => mark.key)).toContain('card.label.baseConflict')
     // Сессия разрешения открывается асинхронно: сначала надо дождаться, пока
     // она действительно поднята, иначе ответ придёт до её регистрации
     await waitForHost(live, () =>
@@ -324,7 +324,7 @@ describe('the synchronization conflict', () => {
     expect(waiting.status).toBe('test')
     expect(waiting.isolation?.merge.status).toBe('pending')
     expect(readOn(live, 'main', 'base.txt')).toBe('the operator line\n')
-    expect(cardLabels(waiting).map(mark => mark.key)).toContain('card.label.mergeConflict')
+    expect(cardLabels(waiting).map(mark => mark.key)).toContain('card.label.baseConflict')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })
 

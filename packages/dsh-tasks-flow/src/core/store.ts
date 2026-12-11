@@ -30,7 +30,7 @@ import { normalizeReviewVerdict } from './review-verdict.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
 import { isCardNumber } from './card-number.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
-import { migrateTestGate } from './test-gate.ts'
+import { migrateTestGate, normalizeAutoFixSpent } from './test-gate.ts'
 import { isTestCheckStatus, isTestOutcome, type TestCheck } from './test-report.ts'
 
 /** Persistence seam for the task ledger. */
@@ -391,6 +391,16 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
       task.testMode = gate.testMode
       task.testAutoFix = gate.testAutoFix
     }
+    // The counter of spent automatic fixes and the attempt of the test are
+    // repaired like the other optional card fields: a value that is not one
+    // clears the field instead of costing the card its row. The flag that says
+    // the board's test is running right now is repaired the same way.
+    task.testAutoFixSpent = normalizeAutoFixSpent(row.testAutoFixSpent)
+    task.testAttempt = typeof row.testAttempt === 'number' && Number.isInteger(row.testAttempt) && row.testAttempt >= 0
+      ? row.testAttempt
+      : undefined
+    task.testRunning = typeof row.testRunning === 'boolean' ? row.testRunning : undefined
+    task.testConfirmed = typeof row.testConfirmed === 'boolean' ? row.testConfirmed : undefined
     // The record of what the board's own test run found is repaired like the
     // other optional fields: a malformed record from a hand-edited document
     // clears the field instead of dropping the task row.
@@ -520,12 +530,15 @@ function normalizeCardTestResult(value: unknown): CardTestResult | undefined {
   if (!isTestOutcome(record.outcome)) return undefined
   const checks = normalizeTestChecks(record.checks)
   if (record.checks !== undefined && checks === undefined) return undefined
+  const acceptedChecks = normalizeTestChecks(record.acceptedChecks)
+  if (record.acceptedChecks !== undefined && acceptedChecks === undefined) return undefined
   return {
     outcome: record.outcome,
     ...(typeof record.command === 'string' ? { command: record.command } : {}),
     ...(typeof record.exitCode === 'number' && Number.isFinite(record.exitCode) ? { exitCode: record.exitCode } : {}),
     ...(typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) ? { durationMs: record.durationMs } : {}),
     ...(checks === undefined ? {} : { checks }),
+    ...(acceptedChecks === undefined ? {} : { acceptedChecks }),
     ...(typeof record.outputTail === 'string' ? { outputTail: record.outputTail } : {}),
     ...(typeof record.commit === 'string' ? { commit: record.commit } : {}),
     ...(typeof record.attempt === 'number' && Number.isInteger(record.attempt) ? { attempt: record.attempt } : {}),

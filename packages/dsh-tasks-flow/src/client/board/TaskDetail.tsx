@@ -10,7 +10,8 @@ import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
 import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
-import { confirmPhaseOf, humanPhaseOf } from '../../core/card-phase.ts'
+import { confirmPhaseOf, humanPhaseOf, testModeOf, testWaitsForHuman } from '../../core/card-phase.ts'
+import { DEFAULT_TEST_AUTO_FIX, TEST_AUTO_FIX_MAX, TEST_AUTO_FIX_MIN, type TestMode } from '../../core/test-gate.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/subtask.ts'
@@ -108,6 +109,9 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
   // down), so it follows the content gate: a card with an open run cannot
   // change it, and an archived card has no settings block at all.
   const contentLocked = !canEditTaskContent(task)
+  // The test gate of the card: the mode it names, or the mode its own history
+  // speaks for (a card written before the gate existed).
+  const testMode = testModeOf(task)
   return (
     <section className={css.detailSection}>
       <h4>{t('detail.executionSettings')}</h4>
@@ -216,6 +220,11 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
           the operator by hand (manual). They are card settings rather than
           card content — they say what happens AFTER a run, not what the run
           is asked to do — so they stay editable while a run is open.
+          The test gate is ONE mode: no test at all, the board's test with a
+          person judging it, or the board's test with a budget of automatic
+          fixes the board may spend by itself. The budget is a number from zero
+          to twenty, and it counts the fixes spent IN A ROW: a person who sends
+          the card back to work starts the count again.
           A card whose kind forbids the merge has no gates at all: its work
           never reaches the base branch, so there is no diff to review and no
           merged project to test — there is nothing to judge. */}
@@ -223,26 +232,33 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
         <div className={css.gateBlock} data-dsh-part="card-gates">
           <span className={css.gateTitle}>{t('detail.gates.title')}</span>
           <div className={css.gateRow}>
-            <label className={css.scheduleToggle} title={t('detail.gates.needTestHint')}>
-              <input
-                type="checkbox"
-                checked={task.needTest === true}
-                disabled={pending}
-                onChange={event => { controller.updateTask(task.id, { needTest: event.target.checked }) }}
-              />
-              <span>{t('detail.gates.needTest')}</span>
-            </label>
+            <span className={css.gateLabel}>{t('detail.gates.testMode')}</span>
             <select
               className={css.schedulePreset}
-              value={task.needTestMode ?? DEFAULT_GATE_MODE}
+              value={testMode}
               disabled={pending}
-              aria-label={t('detail.gates.needTestMode')}
-              onChange={event => { controller.updateTask(task.id, { needTestMode: event.target.value as GateMode }) }}
+              aria-label={t('detail.gates.testMode')}
+              onChange={event => { controller.updateTask(task.id, { testMode: event.target.value as TestMode }) }}
             >
-              <option value="auto">{t('detail.gates.mode.auto')}</option>
-              <option value="manual">{t('detail.gates.mode.manual')}</option>
+              <option value="off">{t('detail.gates.testMode.off')}</option>
+              <option value="manual">{t('detail.gates.testMode.manual')}</option>
+              <option value="auto">{t('detail.gates.testMode.auto')}</option>
             </select>
+            {testMode === 'auto' && (
+              <input
+                className={css.input}
+                type="number"
+                min={TEST_AUTO_FIX_MIN}
+                max={TEST_AUTO_FIX_MAX}
+                step={1}
+                value={task.testAutoFix ?? DEFAULT_TEST_AUTO_FIX}
+                disabled={pending}
+                aria-label={t('detail.gates.testAutoFix')}
+                onChange={event => { controller.updateTask(task.id, { testAutoFix: Number(event.target.value) }) }}
+              />
+            )}
           </div>
+          <p className={css.detailMeta}>{t('detail.gates.testModeHint')}</p>
           <div className={css.gateRow}>
             <label className={css.scheduleToggle} title={t('detail.gates.needReviewHint')}>
               <input
@@ -1206,6 +1222,89 @@ function MergeOutcomeSection({ task }: { task: TaskRecord }) {
 }
 
 /**
+ * What the board's own test found on this card.
+ *
+ * The report is a fact about the card, and the person who decides what happens
+ * to it has to see it: the outcome, the command that ran, the code it ended
+ * with, how long it took, every check with its status and what it said, the
+ * tail of the output and the commit the script judged.
+ *
+ * A red check is shown the moment it is known: the card does not hide the
+ * reason behind a summary line. A skipped check and a non-zero exit code are
+ * shown too — neither of them makes the test red, and both of them are facts
+ * the person decides with.
+ *
+ * @param task - the card whose test report is shown.
+ */
+function TestReportSection({ task }: { task: TaskRecord }) {
+  const result = task.testResult
+  if (result === undefined) return null
+  const checks = result.checks ?? []
+  return (
+    <section className={css.detailSection} data-dsh-part="test-report">
+      <h4>{t('detail.test.title')}</h4>
+      <dl className={css.mergeGrid}>
+        <dt>{t('detail.test.outcome')}</dt>
+        <dd data-dsh-part="test-outcome">{t(`detail.test.outcome.${result.outcome}` as TasksFlowKey)}</dd>
+        {result.command !== undefined && (
+          <>
+            <dt>{t('detail.test.command')}</dt>
+            <dd><code data-dsh-part="test-command">{result.command}</code></dd>
+          </>
+        )}
+        {result.exitCode !== undefined && (
+          <>
+            <dt>{t('detail.test.exitCode')}</dt>
+            <dd data-dsh-part="test-exit-code">{result.exitCode}</dd>
+          </>
+        )}
+        {result.durationMs !== undefined && (
+          <>
+            <dt>{t('detail.test.duration')}</dt>
+            <dd data-dsh-part="test-duration">{t('detail.test.durationValue', { ms: result.durationMs })}</dd>
+          </>
+        )}
+        {result.commit !== undefined && (
+          <>
+            <dt>{t('detail.test.commit')}</dt>
+            <dd><code data-dsh-part="test-commit">{result.commit}</code></dd>
+          </>
+        )}
+        {result.attempt !== undefined && (
+          <>
+            <dt>{t('detail.test.attempt')}</dt>
+            <dd data-dsh-part="test-attempt">{result.attempt}</dd>
+          </>
+        )}
+      </dl>
+      {result.acceptedByHuman === true && (
+        <p className={css.detailMeta} data-dsh-part="test-accepted">{t('detail.test.acceptedByHuman')}</p>
+      )}
+      {checks.length > 0 && (
+        <ul className={css.commentList} data-dsh-part="test-checks">
+          {checks.map(check => (
+            <li key={check.name} className={css.commentRow} data-dsh-part={`test-check-${check.status}`}>
+              <span className={css.commentMeta}>{t(`detail.test.check.${check.status}` as TasksFlowKey)}</span>
+              <span className={css.commentText}>
+                {check.name}
+                {check.message !== undefined && ` — ${check.message}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {result.outputTail !== undefined && result.outputTail !== '' && (
+        <>
+          <p className={css.detailMeta}>{t('detail.test.outputTail')}</p>
+          <pre className={css.detailMeta} data-dsh-part="test-output">{result.outputTail}</pre>
+        </>
+      )}
+      {result.error !== undefined && <p className={css.formError}>{result.error}</p>}
+    </section>
+  )
+}
+
+/**
  * The phase the card waits in, and the two moves a person has there.
  *
  * The confirm button confirms the phase the card is in RIGHT NOW: where the
@@ -1282,6 +1381,15 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
   // advanced returns to the Running column. A card in the queue is left alone:
   // it is not at work, and the queue is where a card that never ran waits.
   const canSendBack = waiting !== undefined || (task.executions.length > 0 && task.status !== 'todo')
+  // The two moves a person has on a card that stands in the TEST column: send
+  // it back to work, or take the red test as it is. They belong to that column
+  // only — a card that waits in another column has no such question to answer.
+  //
+  // They are inactive while the card waits for nobody: the board's own script
+  // is at work on it, or the board may still fix a red test by itself. A
+  // disabled control says that the answer is not the person's to give yet.
+  const inTestColumn = task.status === 'test'
+  const testAnswerable = testWaitsForHuman(task)
   if (archived || (waiting === undefined && comments.length === 0 && !canSendBack)) return null
 
   return (
@@ -1308,6 +1416,38 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
           )}
           {confirmable === undefined && <p className={css.detailMeta}>{t('detail.phase.autoHint')}</p>}
         </>
+      )}
+      {/* The two moves of the test column: send the card back to work with
+          the red checks and the tail of the script's output in the prompt of
+          the run that opens, or take the red test as it is — an isolated card
+          is merged anyway, a card without isolation is closed, and the card
+          keeps the mark that a person took it as it is.
+          Both buttons are inactive while the card waits for nobody: the
+          board's own script is at work on it, or the board may still fix a red
+          test by itself. */}
+      {inTestColumn && (
+        <div className={css.gateRow} data-dsh-part="test-actions">
+          <button
+            type="button"
+            className={css.ghostButton}
+            data-dsh-part="test-rework"
+            disabled={pending || !testAnswerable}
+            title={t('detail.phase.testReworkHint')}
+            onClick={() => { void controller.testRework(task.id) }}
+          >
+            {t('detail.phase.testRework')}
+          </button>
+          <button
+            type="button"
+            className={css.ghostButton}
+            data-dsh-part="test-accept"
+            disabled={pending || !testAnswerable}
+            title={t('detail.phase.testAcceptHint')}
+            onClick={() => { void controller.testAccept(task.id) }}
+          >
+            {t('detail.phase.testAccept')}
+          </button>
+        </div>
       )}
       {canSendBack && (
         <>
@@ -1733,6 +1873,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                 archived={archived}
                 timeZone={timeZone}
               />
+              <TestReportSection task={current} />
               <MergeOutcomeSection task={current} />
 
               {/* The folds read as one list. The defaults fold closes the

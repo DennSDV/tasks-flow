@@ -200,7 +200,7 @@ describe('when a Host restart loses the session of a phase', () => {
     expect(waiting.isolation?.sync?.status).toBe('conflict')
     expect(waiting.isolation?.merge.status).toBe('pending')
     expect(readOn(live, 'main', 'base.txt')).toBe('the operator line\n')
-    expect(cardLabels(waiting).map(label => label.key)).toContain('card.label.mergeConflict')
+    expect(cardLabels(waiting).map(label => label.key)).toContain('card.label.baseConflict')
     // And the card's own checkout is still on disk for a person to inspect
     expect(existsSync(cardCheckout(live) ?? '')).toBe(true)
   }, REPOSITORY_TEST_TIMEOUT_MS)

@@ -35,6 +35,7 @@ import type { BoardTestSettings } from '../../src/host/test-runner.ts'
 import type { CardIsolationMode } from '../../src/core/branch-isolation.ts'
 import { reviewVerdictOf } from '../../src/core/card-phase.ts'
 import { expectedResultRequired } from '../../src/core/card-kind.ts'
+import type { TestMode } from '../../src/core/test-gate.ts'
 import type { GateMode, TaskRecord, TaskType } from '../../src/core/tasks.ts'
 import type { TasksFlowAction } from '../../src/protocol.ts'
 import { FakeCommandDispatcher, FakeHost, type FakeTurnOutcome } from './fake-host.ts'
@@ -89,6 +90,14 @@ export interface WorkflowScenarioOptions {  /** The card's id; every helper of t
   needTest?: boolean
   /** Who takes the test stage: `auto` (the board) or `manual` (a human). */
   needTestMode?: GateMode
+  /**
+   * The test mode of the card: `off` (no test at all), `manual` (the board
+   * runs the script and a person judges it) or `auto` (the board takes the
+   * stage itself).
+   */
+  testMode?: TestMode
+  /** How many automatic fixes the board may spend on a red test. */
+  testAutoFix?: number
   /** Whether the card asks its run to write down what it produced. */
   reportResults?: boolean
   /**
@@ -254,6 +263,8 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
   if (options.needReviewMode !== undefined) gates.needReviewMode = options.needReviewMode
   if (options.needTest !== undefined) gates.needTest = options.needTest
   if (options.needTestMode !== undefined) gates.needTestMode = options.needTestMode
+  if (options.testMode !== undefined) gates.testMode = options.testMode
+  if (options.testAutoFix !== undefined) gates.testAutoFix = options.testAutoFix
   if (Object.keys(gates).length > 0) {
     live.ledger.applyRequest('seed-gates', { kind: 'update', taskId: cardId, patch: gates })
   }

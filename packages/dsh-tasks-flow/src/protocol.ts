@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ReworkOrigin, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -342,7 +342,7 @@ export type TasksFlowAction =
    * this run's additional input. Every run gate applies exactly as it does to
    * `rerun`, and the card's frozen content is never rewritten.
    */
-  | { kind: 'rework'; taskId: string; instructions: string }
+  | { kind: 'rework'; taskId: string; instructions: string; origin?: ReworkOrigin }
   | { kind: 'confirm-permission'; taskId: string }
   /**
    * Confirm the phase a card waits in.
@@ -360,6 +360,24 @@ export type TasksFlowAction =
    * next person — and the next run — reads what the operator wrote.
    */
   | { kind: 'return-to-work'; taskId: string; comment: string }
+  /**
+   * Send a card whose board test came out red back to work.
+   *
+   * The move is the person's answer to a red test: the card goes back to work
+   * with the red checks and the tail of the script's output in the prompt of
+   * the run that opens, and the counter of spent automatic fixes starts again
+   * at zero.
+   */
+  | { kind: 'test-rework'; taskId: string }
+  /**
+   * Accept the board's own test as it is.
+   *
+   * The move is the person's answer to a red test: an isolated card is merged
+   * into the base branch even though its test was red, and a card without
+   * isolation is closed. The card keeps the mark that a person took the
+   * result as it is, and the red checks that person looked at.
+   */
+  | { kind: 'test-accept'; taskId: string }
   | { kind: 'set-parent'; taskId: string; parentId: string | null }
   /**
    * Link one card to another as a logically related card, or unlink it again.
@@ -1134,6 +1152,8 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
     case 'settle':
     case 'run':
     case 'rerun':
+    case 'test-rework':
+    case 'test-accept':
       if (!exactKeys(action, ['kind', 'taskId'])) return undefined
       return taskId === undefined ? undefined : { requestId: envelope.requestId, action: action as TasksFlowAction }
     default:

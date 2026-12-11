@@ -15,7 +15,7 @@
 import type { BranchMergeStatus } from './branch-isolation.ts'
 import { mergeForbidden } from './card-kind.ts'
 import { reviewIsConcluded, type ReviewVerdict } from './review-verdict.ts'
-import { testModeFromLegacy, type TestMode } from './test-gate.ts'
+import { testModeFromLegacy, autoFixBudget, normalizeAutoFixSpent, type TestMode } from './test-gate.ts'
 import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
 
 /**
@@ -137,11 +137,12 @@ export function failureAnswered(task: TaskRecord): boolean {
  *
  * - A card in the review column waits for a person, unless an automatic
  *   reviewer is still looking at the work — that is the board's own business.
- * - A card in the test column waits for a person: the board test is an
- *   awaited run of the project's own script, not a session, so a card that
- *   stands in this column has either passed every automatic stage the board
- *   owns and waits for the merge's outcome to be judged, or its gate is
- *   manual and a confirmation is what moves it on.
+ * - A card in the test column waits for a person when the test stage has come
+ *   to a point where only a person can move it on: a red test the board may no
+ *   longer fix by itself, a report that never arrived, a board without a test
+ *   command, a script that timed out, a collision the model did not resolve,
+ *   and — in the manual mode — every report at all. While the board's own
+ *   script is running, the card waits for nobody: the board is on it.
  * - A card in the running column whose last run did not come through waits for
  *   a person: a failed run moves no column, so the card stays where the
  *   runner left it and nobody decided what happens next. A failure the
@@ -172,24 +173,85 @@ export function humanPhaseOf(task: TaskRecord): HumanPhase | undefined {
     // project's script as an awaited child process inside its own flow, and
     // when that flow parks the card here the decision is a human one — a red
     // test, a missing report, a manual gate, or a merge that collided.
-    return 'test'
+    return testWaitsForHuman(task) ? 'test' : undefined
   }
   if (task.status === 'running' && lastRunUnfinished(task) && !failureAnswered(task)) return 'failed-run'
   return undefined
 }
 
 /**
+ * Whether the board's own test script is running on this card right now.
+ *
+ * @param task - the card under test.
+ * @returns whether the board is testing the card at this moment.
+ */
+export function testIsRunning(task: TaskRecord): boolean {
+  return task.testRunning === true
+}
+
+/**
+ * Whether the card waits for a person in the test column.
+ *
+ * The rules of the stage:
+ *
+ * - **While the test runs, nobody is waited for.** The board's script is at
+ *   work, and the moves of a person would only sign for a verdict that is not
+ *   theirs.
+ * - **A collision the model did not resolve waits for a person**, in every
+ *   mode: the base branch and the card's branch meet in a conflict nobody
+ *   settled, and the merge that follows cannot be guessed.
+ * - **In the manual mode the card waits after every report.** The board runs
+ *   the script and shows what it found, and the card waits for a person either
+ *   way.
+ * - **In the automatic mode the card waits when the board cannot act by
+ *   itself**: a missing report, a board without a test command, a script that
+ *   timed out, and a red test the card has already spent every automatic fix
+ *   on. A red test the board may still fix is NOT waiting for anybody: the
+ *   board is about to spend a fix on it.
+ * - **A green test waits for nobody** in the automatic mode: the merge that
+ *   carries the tested tree into the base branch is the board's own work.
+ *
+ * @param task - the card in the test column.
+ * @returns whether a person is waited for.
+ */
+export function testWaitsForHuman(task: TaskRecord): boolean {
+  if (task.status !== 'test') return false
+  if (testIsRunning(task)) return false
+  const isolation = task.isolation
+  if (isolation !== undefined) {
+    if (isolation.merge.status === 'conflict' || isolation.merge.status === 'failed') return true
+    if (isolation.sync?.status === 'conflict' || isolation.sync?.status === 'failed') return true
+  }
+  const outcome = task.testResult?.outcome
+  const mode = testModeOf(task)
+  if (mode === 'manual') return outcome !== undefined
+  if (mode === 'off') return false
+  if (outcome === undefined) return false
+  if (outcome === 'passed') return false
+  if (outcome === 'failed') {
+    // The board may still spend an automatic fix on this red test: while it
+    // may, the card waits for nobody.
+    const spent = normalizeAutoFixSpent(task.testAutoFixSpent) ?? 0
+    return spent >= autoFixBudget(task)
+  }
+  return true
+}
+
+/**
  * The phase a person CONFIRMS on this card.
  *
  * The confirm button answers one question: "is this card waiting for me?".
- * It answers yes for a stage the operator takes by hand — the review or the
- * test the card's own gates left to a person — and for a run that failed,
- * because a failed run moves no card and leaves the decision to a person.
+ * It answers yes for a stage the operator takes by hand — the review — and
+ * for the test stage of a card that waits for a person, whatever the gate of
+ * the card says: in the manual mode the card waits after every report, and in
+ * the automatic mode it waits when the board cannot act by itself. It also
+ * answers yes for a run that failed, because a failed run moves no card and
+ * leaves the decision to a person.
  *
  * It answers no for a stage the board takes by itself: an automatic reviewer
- * is on the card, or the card is waiting for the board's own test run — a
- * button that confirmed their work would only invite a person to sign for a
- * verdict that is not theirs.
+ * is on the card, the board's own test script is running, or the card's test
+ * came out green — a button that confirmed their work would only invite a
+ * person to sign for a verdict that is not theirs.
  *
  * @param task - the card whose phase is derived.
  * @returns the phase to confirm, or undefined when the card waits for nobody.
@@ -198,6 +260,7 @@ export function confirmPhaseOf(task: TaskRecord): HumanPhase | undefined {
   const phase = humanPhaseOf(task)
   if (phase === undefined) return undefined
   if (phase === 'failed-run') return phase
+  if (phase === 'test') return phase
   return stageIsManual(task, phase) ? phase : undefined
 }
 
@@ -291,10 +354,18 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
   // answer under this column's name — a merge that collided or failed waits
   // for a human here, with the conflict on it.
   if (task.isolation !== undefined || mergeStatus !== undefined) return 'test'
-  // A card without isolation has nothing to synchronize or merge: it waits
-  // for its test stage, or it is done when none is owed or the board's
-  // script came out green.
-  return testModeOf(task) !== 'off' && task.testResult?.outcome !== 'passed' ? 'test' : 'done'
+  // A card without isolation has nothing to synchronize or merge: it waits for
+  // its test stage, and it is done when the stage is behind it. The MANUAL
+  // mode leaves that to a person: the board runs the script and shows what it
+  // found, and the card waits for a confirmation that never comes by itself.
+  // The AUTOMATIC mode closes the card on a green test of its own.
+  const mode = testModeOf(task)
+  if (mode === 'off') return 'done'
+  // A person who took the test stage as it is closed the card: the mark is
+  // what says the stage is behind the card, in every mode.
+  if (task.testConfirmed === true) return 'done'
+  if (mode === 'manual') return 'test'
+  return task.testResult?.outcome !== 'passed' ? 'test' : 'done'
 }
 
 /**

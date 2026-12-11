@@ -153,12 +153,25 @@ export interface ExecutionSummary {
 }
 
 /**
+ * Who sent the work back.
+ *
+ * The board knows three reasons a run continues in the card's own session:
+ * a reviewer rejected the work, the board's own test came out red, and a
+ * person sent the card back to work by hand. The reason decides what the run
+ * is told about itself, so a run the board started by itself is never told
+ * that a human reviewer sent it back.
+ */
+export type ReworkOrigin = 'review' | 'test' | 'operator'
+
+/**
  * Rework input recorded on the execution it opened: the reviewer's instructions
  * for redoing work in the card's own session.
  */
 export interface ExecutionRework {
   /** The rework instructions this run was given, as the reviewer wrote them. */
   instructions: string
+  /** Who sent the work back; absent means a reviewer did. */
+  origin?: ReworkOrigin
 }
 
 /**
@@ -167,10 +180,16 @@ export interface ExecutionRework {
  */
 export function normalizeExecutionRework(value: unknown): ExecutionRework | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const instructions = (value as { instructions?: unknown }).instructions
+  const raw = value as { instructions?: unknown; origin?: unknown }
+  const instructions = raw.instructions
   if (typeof instructions !== 'string') return undefined
   const trimmed = instructions.trim()
-  return trimmed === '' ? undefined : { instructions: trimmed }
+  if (trimmed === '') return undefined
+  const origin = raw.origin
+  return {
+    instructions: trimmed,
+    ...(origin === 'review' || origin === 'test' || origin === 'operator' ? { origin } : {}),
+  }
 }
 
 /**
@@ -926,6 +945,14 @@ export interface CardTestResult {
   durationMs?: number
   /** The checks of the report, when a report was received. */
   checks?: TestCheck[]
+  /**
+   * The checks a person accepted as they are.
+   *
+   * The list is written when a person presses "Accept" on a card whose test
+   * was red: the red checks are what the person looked at and took as they
+   * are, so the card keeps them next to the mark that says so.
+   */
+  acceptedChecks?: TestCheck[]
   /** The tail of the script's output, bounded. */
   outputTail?: string
   /** The commit the test ran on. */
@@ -1007,6 +1034,46 @@ export interface TaskRecord {
    * starts with none.
    */
   testAutoFix?: number
+  /**
+   * How many automatic fixes this card has already spent on a red test, IN A
+   * ROW.
+   *
+   * The counter belongs to the card and not to the test result: the result of a
+   * run belongs to the work that run judged, and a new run clears it, while
+   * the counter has to survive the runs the board spends on a red test.
+   *
+   * A person who sends the card back to work resets it: the fixes a person
+   * ordered are not the fixes the board may spend by itself.
+   *
+   * Absent means the card has spent none yet.
+   */
+  testAutoFixSpent?: number
+  /**
+   * Which attempt of the board's own test this card is on.
+   *
+   * The number counts the test runs of this card: the first test of a card is
+   * attempt one, and every later test raises it. It lives on the card for the
+   * same reason the counter of spent fixes does — a run of the card clears the
+   * test result, and the attempt the card is on must not be forgotten by that.
+   */
+  testAttempt?: number
+  /**
+   * Whether the board's own test script is running on this card right now.
+   *
+   * The flag is what tells a card that waits for a person apart from a card
+   * the board is still testing: while the script runs, nobody is waited for,
+   * and the moves of a person are not offered.
+   */
+  testRunning?: boolean
+  /**
+   * Whether a person confirmed the test stage of this card.
+   *
+   * A card without isolation has no merge and no synchronization: the test
+   * stage is the last thing it goes through, and in the manual mode only a
+   * person may close it. The mark is what says the stage is behind the card,
+   * so the column of the card does not open the test stage again by itself.
+   */
+  testConfirmed?: boolean
   /**
    * What the board's own test run found on this card.
    *

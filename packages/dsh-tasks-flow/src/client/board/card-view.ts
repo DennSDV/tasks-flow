@@ -10,7 +10,7 @@
  */
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
-import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewVerdictOf } from '../../core/card-phase.ts'
+import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewVerdictOf, testIsRunning } from '../../core/card-phase.ts'
 import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
@@ -180,8 +180,13 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   if (latest !== undefined && latest.errorCode === REPORT_MISSING_ERROR_CODE && reportMissing(task, latest)) {
     labels.push({ key: 'card.label.reportMissing', hint: 'card.label.reportMissingHint' })
   }
-  if (task.status === 'test' && (task.isolation?.merge.status === 'conflict' || task.isolation?.sync?.status === 'conflict')) {
+  if (task.status === 'test' && task.isolation?.merge.status === 'conflict') {
     labels.push({ key: 'card.label.mergeConflict', hint: 'card.label.mergeConflictHint' })
+  }
+  // The base branch and the card's branch meet in a collision nobody settled:
+  // the card waits in the test column with the collision named on it.
+  if (task.status === 'test' && (task.isolation?.sync?.status === 'conflict' || task.isolation?.sync?.status === 'failed')) {
+    labels.push({ key: 'card.label.baseConflict', hint: 'card.label.baseConflictHint' })
   }
   // The verdict of the automatic review is the card's own history, so the
   // card says what the reviewer decided: a review that is still running, a
@@ -210,13 +215,23 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   }
   // The board's test is a script run over the card's synchronized branch: the
   // card says what that run produced. A red run says so plainly — the base
-  // branch is untouched and a person decides; there is no automatic repair.
+  // branch is untouched and a person decides. The states the script can end in
+  // are told apart: a run that is still at work, a red run, a report that never
+  // arrived, a board with no test command and a script that ran out of time.
   const test = task.testResult
-  if (test !== undefined) {
-    if (test.outcome === 'failed' && task.status === 'test') {
+  if (testIsRunning(task)) {
+    labels.push({ key: 'card.label.testRunning', hint: 'card.label.testRunningHint' })
+  } else if (test !== undefined) {
+    if (test.outcome === 'failed') {
       labels.push({ key: 'card.label.testFailed', hint: 'card.label.testFailedHint' })
     } else if (test.outcome === 'passed') {
       labels.push({ key: 'card.label.testPassed', hint: 'card.label.testPassedHint' })
+    } else if (test.outcome === 'no-report') {
+      labels.push({ key: 'card.label.reportNotReceived', hint: 'card.label.reportNotReceivedHint' })
+    } else if (test.outcome === 'not-configured') {
+      labels.push({ key: 'card.label.testNotConfigured', hint: 'card.label.testNotConfiguredHint' })
+    } else if (test.outcome === 'timeout') {
+      labels.push({ key: 'card.label.testTimedOut', hint: 'card.label.testTimedOutHint' })
     }
   }
   return labels
