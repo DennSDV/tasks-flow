@@ -33,10 +33,7 @@ import { IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
 import { markdownExcerpt, markdownToPlainText } from './task-markdown.tsx'
 import { useSessionLiveSource, useSessionLiveState, type SessionLiveState } from './session-live.tsx'
-import { TaskHint, useTaskHint, type TaskHintContent } from './task-hint.tsx'
-
-/** The longest live text the session hint shows; the bubble is 320px wide. */
-const SESSION_HINT_MAX_CHARS = 160
+import { SessionWindow, useSessionWindow, type SessionWindowContent, type SessionWindowEntry } from './session-window.tsx'
 
 /**
  * Built formatters, keyed by time zone ('' = the browser's own). Constructing
@@ -112,44 +109,50 @@ export function formatCardTime(ms: number, timeZone?: string, now: number = Date
 }
 
 /**
- * The content of the session hint: the session's name in the pinned header,
- * what the session does right now under it, and the history of what it did.
+ * The content of the session window: the session's name in the pinned header,
+ * what the session does right now under it, and the session's own text — the
+ * reasoning, the tools it called and the answer it gave.
  *
- * The bubble is a plain-text block, so the lines are joined with newlines; the
- * live text is cut at its end, because the newest words are the ones the
- * operator is missing.
+ * The window has room for the whole text, so nothing is cut here: the answer
+ * the session writes right now is taken from the live text, which carries
+ * every word of it, and the older blocks come from the session's history.
  * @param state - the session's live state.
  * @param sessionId - the watched session.
  * @param timeZone - Host IANA zone; absent uses the browser zone.
- * @returns the hint's content.
+ * @returns the window's content.
  */
-export function sessionHintContent(state: SessionLiveState, sessionId: string, timeZone?: string): TaskHintContent {
+export function sessionWindowContent(state: SessionLiveState, sessionId: string, timeZone?: string): SessionWindowContent {
   const header = t('card.sessionHint.title', { id: sessionId })
-  const lines: string[] = []
-  if (state.status === 'connecting') lines.push(t('card.sessionHint.connecting'))
-  else if (state.status === 'writing') lines.push(t('card.sessionHint.writing'))
-  else if (state.status === 'tool') lines.push(t('card.sessionHint.tool', { name: state.tool }))
-  else if (state.status === 'offline') lines.push(t('card.sessionHint.offline'))
-  else if (state.updatedAt > 0) lines.push(t('card.sessionHint.idle', { time: formatHostTimestamp(state.updatedAt, timeZone) }))
-  else lines.push(t('card.sessionHint.quiet'))
-  // The history of the session: what it reasoned about, which tools it called
-  // and what it answered. A hint that showed only the current status forgot
+  let status: string
+  if (state.status === 'connecting') status = t('card.sessionHint.connecting')
+  else if (state.status === 'writing') status = t('card.sessionHint.writing')
+  else if (state.status === 'tool') status = t('card.sessionHint.tool', { name: state.tool })
+  else if (state.status === 'offline') status = t('card.sessionHint.offline')
+  else if (state.updatedAt > 0) status = t('card.sessionHint.idle', { time: formatHostTimestamp(state.updatedAt, timeZone) })
+  else status = t('card.sessionHint.quiet')
+  // The session's text: what it reasoned about, which tools it called and
+  // what it answered. A window that showed only the current status forgot
   // everything the session did a moment ago.
+  const entries: SessionWindowEntry[] = []
+  let newestAnswer = -1
   for (const line of state.history) {
-    const label = line.kind === 'reasoning'
-      ? t('card.sessionHint.reasoning')
-      : line.kind === 'tool' ? t('card.sessionHint.toolLine', { name: line.text }) : t('card.sessionHint.answer')
     const text = line.text.trim()
     if (text === '') continue
+    const label = line.kind === 'reasoning'
+      ? t('card.sessionHint.reasoning')
+      : line.kind === 'tool' ? t('card.sessionHint.toolLine', { name: text }) : t('card.sessionHint.answer')
+    if (line.kind === 'answer') newestAnswer = entries.length
     // A tool line already names the tool in its label, so it does not repeat
     // the name as its own text.
-    if (line.kind === 'tool') {
-      lines.push(label)
-      continue
-    }
-    lines.push(`${label}: ${text.length > SESSION_HINT_MAX_CHARS ? `…${text.slice(-SESSION_HINT_MAX_CHARS)}` : text}`)
+    entries.push({ kind: line.kind, label, text: line.kind === 'tool' ? '' : text })
   }
-  return { header, lines }
+  // The newest answer is shown whole: the live text carries every word of the
+  // answer the session writes now, while the history keeps a bounded copy of
+  // the older blocks.
+  if (newestAnswer >= 0 && state.text.trim() !== '') {
+    entries[newestAnswer] = { ...entries[newestAnswer], text: state.text.trim() }
+  }
+  return { header, status, entries }
 }
 
 function TaskCardInner({
@@ -234,18 +237,17 @@ function TaskCardInner({
   const sessionSource = useSessionLiveSource()
   const [sessionWatched, setSessionWatched] = useState(false)
   const sessionLive = useSessionLiveState(sessionSource, sessionId, sessionWatched)
-  // The bubble of the session: a pinned header with the session's name, a
-  // status line and the history of what the session did. The history makes the
-  // bubble scrollable, so the bubble takes the pointer — and the session
-  // stays watched while the bubble is open, so the history is still there
-  // when the operator scrolls it.
-  const sessionBubble = useMemo(
+  // The window of the session: a pinned header with the session's name, a
+  // status line and the session's own text. The text makes the window long,
+  // so the window takes the pointer — and the session stays watched while the
+  // window is open, so the text is still there when the operator scrolls it.
+  const sessionText = useMemo(
     () => sessionId === undefined
-      ? { header: '', lines: [] }
-      : sessionHintContent(sessionLive, sessionId, timeZone),
+      ? { header: '', status: '', entries: [] }
+      : sessionWindowContent(sessionLive, sessionId, timeZone),
     [sessionLive, sessionId, timeZone],
   )
-  const sessionHint = useTaskHint(sessionBubble, {
+  const sessionWindow = useSessionWindow(sessionText, {
     interactive: true,
     onClose: () => { setSessionWatched(false) },
   })
@@ -308,9 +310,9 @@ function TaskCardInner({
     </span>
   )
   // The session mark says nothing about what its session does right now, so a
-  // pointer resting on it opens a hint that follows that session live. The
+  // pointer resting on it opens a window that follows that session live. The
   // session is watched only while the pointer rests there or while its
-  // bubble is open: an unwatched card holds no channel.
+  // window is open: an unwatched card holds no channel.
   const sessionMark = sessionId !== undefined && (onOpenSession !== undefined ? (
     <button
       type="button"
@@ -318,10 +320,10 @@ function TaskCardInner({
       data-dsh-part="card-session"
       aria-label={t('card.openSession')}
       onClick={() => { onOpenSession(sessionId) }}
-      onMouseEnter={event => { setSessionWatched(true); sessionHint.hover(event.currentTarget) }}
-      onMouseLeave={() => { sessionHint.leave() }}
-      onFocus={event => { setSessionWatched(true); sessionHint.focus(event.currentTarget) }}
-      onBlur={() => { sessionHint.leave() }}
+      onMouseEnter={event => { setSessionWatched(true); sessionWindow.hover(event.currentTarget) }}
+      onMouseLeave={() => { sessionWindow.leave() }}
+      onFocus={event => { setSessionWatched(true); sessionWindow.focus(event.currentTarget) }}
+      onBlur={() => { sessionWindow.leave() }}
     >
       <IconSession size={14} />
     </button>
@@ -329,8 +331,8 @@ function TaskCardInner({
     <span
       className={css.cardSession}
       aria-label={t('card.openSession')}
-      onMouseEnter={event => { setSessionWatched(true); sessionHint.hover(event.currentTarget) }}
-      onMouseLeave={() => { sessionHint.leave() }}
+      onMouseEnter={event => { setSessionWatched(true); sessionWindow.hover(event.currentTarget) }}
+      onMouseLeave={() => { sessionWindow.leave() }}
     >
       <IconSession size={12} />
     </span>
@@ -568,7 +570,7 @@ function TaskCardInner({
           </span>
         </>
       )}
-      <TaskHint hint={sessionHint.hint} onKeepOpen={sessionHint.keepOpen} onClose={sessionHint.close} />
+      <SessionWindow state={sessionWindow.window} onKeepOpen={sessionWindow.keepOpen} onClose={sessionWindow.close} />
       {/* The mark of a result nobody read yet: a dot in the card's top right
           corner, in the card's own padding so it never covers the title. It
           takes no pointer, so the click that opens the card still opens it. */}

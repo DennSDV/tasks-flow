@@ -70,6 +70,8 @@ export function plainHintContent(text: string): TaskHintContent {
 export interface TaskHintAnchor {
   /** The element's left edge in viewport coordinates. */
   left: number
+  /** The element's right edge in viewport coordinates. */
+  right: number
   /** The element's top edge in viewport coordinates. */
   top: number
   /** The element's bottom edge in viewport coordinates. */
@@ -104,7 +106,7 @@ const INTERACTIVE_HINT_MAX_HEIGHT = 420
  */
 export function taskAnchorOf(node: Element): TaskHintAnchor {
   const rect = node.getBoundingClientRect()
-  return { left: rect.left, top: rect.top, bottom: rect.bottom }
+  return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom }
 }
 
 /**
@@ -175,6 +177,192 @@ export interface TaskHintTrigger {
   close: () => void
 }
 
+/** A floating surface of the board: what opens it and how it opens. */
+export interface HintSurface<S> {
+  /** The open surface (undefined while it is closed). */
+  readonly surface: S | undefined
+  /** The pointer reached the trigger: the surface opens after the delay. */
+  readonly hover: (node: Element | null) => void
+  /** The keyboard reached the trigger: the surface opens at once. */
+  readonly focus: (node: Element | null) => void
+  /** The pointer or the focus left the trigger: the surface closes. */
+  readonly leave: () => void
+  /** The pointer reached the surface itself: a pending close is dropped. */
+  readonly keepOpen: () => void
+  /** The pointer left the surface itself: the surface closes at once. */
+  readonly close: () => void
+}
+
+/** The open surface's own state: where it opened and what it shows. */
+interface HintSurfaceState<C, S> {
+  /** The trigger's box on the screen. */
+  readonly anchor: TaskHintAnchor
+  /** The element the surface opened from. */
+  readonly node: Element
+  /** The content the surface shows at this moment. */
+  readonly content: C
+  /** The surface's own state, built from the content. */
+  readonly value: S
+}
+
+/**
+ * The life every floating surface of the board shares.
+ *
+ * A surface opens when the pointer has rested on its trigger, it closes when
+ * the pointer leaves it, and an open surface keeps the newest content: a live
+ * surface (the session behind the card's session mark) changes under the
+ * pointer, and the operator reads it while it changes.
+ *
+ * The board's small bubble and the wide session window differ in what they
+ * look like and where they open — not in when they open. Both take their
+ * timing from here, so there is one implementation of "the pointer rests, the
+ * surface opens, the pointer leaves, the surface closes".
+ * @param content - the content the surface would show.
+ * @param build - how the content becomes the surface's own state; undefined
+ * means there is nothing to show, so no surface opens.
+ * @param options - the delay, the pointer behavior, the release and the
+ * comparison that tells whether the content changed.
+ * @returns the surface's state and the handlers its trigger calls.
+ */
+export function useHintSurface<C, S>(
+  content: C,
+  build: (anchor: TaskHintAnchor, node: Element, content: C) => S | undefined,
+  options: {
+    /** How long the pointer must rest before the surface opens. */
+    readonly delayMs?: number
+    /** Whether the surface takes the pointer and keeps itself open under it. */
+    readonly interactive?: boolean
+    /** The surface closed: the owner may stop what it did for the surface. */
+    readonly onClose?: () => void
+    /** Whether two contents are the same content (the default: identity). */
+    readonly isEqual?: (a: C, b: C) => boolean
+  } = {},
+): HintSurface<S> {
+  const delayMs = options.delayMs ?? HINT_OPEN_DELAY_MS
+  const interactive = options.interactive ?? false
+  const onClose = options.onClose
+  const isEqual = options.isEqual ?? ((a: C, b: C) => Object.is(a, b))
+  const [state, setState] = useState<HintSurfaceState<C, S> | undefined>(undefined)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const closer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const open = useRef(false)
+  // The newest content this surface would show. A live surface changes while
+  // the pointer rests on the trigger, so it opens with the content of the
+  // moment it opens and keeps up with it afterwards.
+  const newest = useRef(content)
+  newest.current = content
+  const buildRef = useRef(build)
+  buildRef.current = build
+
+  /** Drop the pending opening, if any. */
+  const cancel = useCallback((): void => {
+    if (timer.current === undefined) return
+    clearTimeout(timer.current)
+    timer.current = undefined
+  }, [])
+
+  /** Drop the pending closing, if any. */
+  const cancelClose = useCallback((): void => {
+    if (closer.current === undefined) return
+    clearTimeout(closer.current)
+    closer.current = undefined
+  }, [])
+
+  /**
+   * Tell the owner that the surface is gone. The owner may hold something open
+   * for the surface's sake (the live session channel), so the release happens
+   * even when the surface never opened: a pointer that left the trigger
+   * before the delay elapsed still ends the watch.
+   */
+  const release = useCallback((): void => {
+    open.current = false
+    setState(undefined)
+    onClose?.()
+  }, [onClose])
+
+  /** Close the surface and drop the pending opening. */
+  const close = useCallback((): void => {
+    cancel()
+    cancelClose()
+    release()
+  }, [cancel, cancelClose, release])
+
+  /** Close the surface once the pointer had its chance to reach it. */
+  const closeSoon = useCallback((): void => {
+    cancel()
+    if (!interactive) {
+      close()
+      return
+    }
+    if (!open.current) {
+      release()
+      return
+    }
+    cancelClose()
+    closer.current = setTimeout(() => {
+      closer.current = undefined
+      release()
+    }, HINT_CLOSE_DELAY_MS)
+  }, [cancel, cancelClose, close, interactive, release])
+
+  /** Open the surface on the trigger, with the content of this moment. */
+  const openOn = useCallback((node: Element): void => {
+    const anchor = taskAnchorOf(node)
+    const value = buildRef.current(anchor, node, newest.current)
+    if (value === undefined) return
+    open.current = true
+    setState({ anchor, node, content: newest.current, value })
+  }, [])
+
+  /** Open the surface on the trigger right away. */
+  const focus = useCallback((node: Element | null): void => {
+    if (node === null) return
+    cancel()
+    cancelClose()
+    openOn(node)
+  }, [cancel, cancelClose, openOn])
+
+  /** Open the surface once the pointer has rested on the trigger. */
+  const hover = useCallback((node: Element | null): void => {
+    if (node === null) return
+    cancel()
+    cancelClose()
+    timer.current = setTimeout(() => {
+      timer.current = undefined
+      openOn(node)
+    }, delayMs)
+  }, [cancel, cancelClose, delayMs, openOn])
+
+  // An open surface follows the content it shows: a live surface changes
+  // under the pointer, and the surface is the only place that carries it.
+  useEffect(() => {
+    setState(current => {
+      if (current === undefined) return current
+      if (isEqual(current.content, content)) return current
+      const value = buildRef.current(current.anchor, current.node, content)
+      if (value === undefined) return current
+      return { ...current, content, value }
+    })
+  }, [content, isEqual])
+
+  // A pending opening must not survive the trigger's own unmount.
+  useEffect(() => cancel, [cancel])
+
+  return { surface: state?.value, hover, focus, leave: closeSoon, keepOpen: cancelClose, close }
+}
+
+/**
+ * Whether two hint contents say the same thing. The comparison is by value,
+ * not by identity: the content of a live hint is rebuilt on every frame, and
+ * an unchanged hint must not repaint.
+ * @param a - one content.
+ * @param b - another content.
+ * @returns whether both contents are the same.
+ */
+function sameHintContent(a: TaskHintContent, b: TaskHintContent): boolean {
+  return a.header === b.header && a.lines.join('\n') === b.lines.join('\n')
+}
+
 /**
  * The hint of one task, driven by its own trigger element.
  *
@@ -201,109 +389,18 @@ export function useTaskHint(content: TaskHintContent, options: {
   /** The bubble closed: the owner may stop what it did for the bubble. */
   readonly onClose?: () => void
 } = {}): TaskHintTrigger {
-  const delayMs = options.delayMs ?? HINT_OPEN_DELAY_MS
   const interactive = options.interactive ?? false
-  const onClose = options.onClose
-  const [hint, setHint] = useState<TaskHintState | undefined>(undefined)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const closer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const open = useRef(false)
-  // The newest content this trigger would show. A live hint (the session state
-  // behind the session mark) changes while the pointer rests on the trigger,
-  // so the bubble opens with the content of the moment it opens and keeps up
-  // with it afterwards.
-  const newest = useRef(content)
-  newest.current = content
-
-  /** Drop the pending opening, if any. */
-  const cancel = useCallback((): void => {
-    if (timer.current === undefined) return
-    clearTimeout(timer.current)
-    timer.current = undefined
-  }, [])
-
-  /** Drop the pending closing, if any. */
-  const cancelClose = useCallback((): void => {
-    if (closer.current === undefined) return
-    clearTimeout(closer.current)
-    closer.current = undefined
-  }, [])
-
-  /**
-   * Tell the owner that the bubble is gone. The owner may hold something open
-   * for the bubble's sake (the live session channel), so the release happens
-   * even when the bubble never opened: a pointer that left the trigger before
-   * the delay elapsed still ends the watch.
-   */
-  const release = useCallback((): void => {
-    open.current = false
-    setHint(undefined)
-    onClose?.()
-  }, [onClose])
-
-  /** Close the bubble and drop the pending opening. */
-  const close = useCallback((): void => {
-    cancel()
-    cancelClose()
-    release()
-  }, [cancel, cancelClose, release])
-
-  /** Close the bubble once the pointer had its chance to reach it. */
-  const closeSoon = useCallback((): void => {
-    cancel()
-    if (!interactive) {
-      close()
-      return
-    }
-    if (!open.current) {
-      release()
-      return
-    }
-    cancelClose()
-    closer.current = setTimeout(() => {
-      closer.current = undefined
-      release()
-    }, HINT_CLOSE_DELAY_MS)
-  }, [cancel, cancelClose, close, interactive, release])
-
-  /** Open the bubble on the trigger right away. */
-  const focus = useCallback((node: Element | null): void => {
-    if (node === null) return
-    const value = newest.current
-    if (value.lines.length === 0 && value.header === '') return
-    cancel()
-    cancelClose()
-    open.current = true
-    setHint({ anchor: taskAnchorOf(node), content: value, interactive })
-  }, [cancel, cancelClose, interactive])
-
-  /** Open the bubble once the pointer has rested on the trigger. */
-  const hover = useCallback((node: Element | null): void => {
-    if (node === null) return
-    cancel()
-    cancelClose()
-    timer.current = setTimeout(() => {
-      timer.current = undefined
-      const value = newest.current
-      if (value.lines.length === 0 && value.header === '') return
-      open.current = true
-      setHint({ anchor: taskAnchorOf(node), content: value, interactive })
-    }, delayMs)
-  }, [cancel, cancelClose, delayMs, interactive])
-
-  // An open bubble follows the content it shows: a live hint changes under the
-  // pointer, and the bubble is the only surface that carries that change.
-  useEffect(() => {
-    setHint(current => {
-      if (current === undefined) return current
-      if (current.content.header === content.header
-        && current.content.lines.join('\n') === content.lines.join('\n')) return current
-      return { ...current, content }
-    })
-  }, [content])
-
-  // A pending opening must not survive the trigger's own unmount.
-  useEffect(() => cancel, [cancel])
-
-  return { hint, hover, focus, leave: closeSoon, keepOpen: cancelClose, close }
+  const surface = useHintSurface(content, (anchor, _node, value) => (
+    value.header === '' && value.lines.length === 0
+      ? undefined
+      : { anchor, content: value, interactive }
+  ), { ...options, isEqual: sameHintContent })
+  return {
+    hint: surface.surface,
+    hover: surface.hover,
+    focus: surface.focus,
+    leave: surface.leave,
+    keepOpen: surface.keepOpen,
+    close: surface.close,
+  }
 }

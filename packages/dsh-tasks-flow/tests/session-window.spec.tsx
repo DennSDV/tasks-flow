@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The session hint of a board card: the pointer resting on the card's session
- * mark opens a bubble that follows that session live, and the mark itself
- * keeps opening the session.
+ * The session window of a board card: the pointer resting on the card's
+ * session mark opens a wide window that follows that session live, and the
+ * mark itself keeps opening the session.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -15,6 +15,7 @@ import {
   type SessionLiveFollow,
   type SessionLiveState,
 } from '../src/client/board/session-live.tsx'
+import { SESSION_WINDOW_FALLBACK_WIDTH } from '../src/client/board/session-window.tsx'
 import { HINT_CLOSE_DELAY_MS, HINT_OPEN_DELAY_MS } from '../src/client/board/task-hint.tsx'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
@@ -185,6 +186,29 @@ const runningTask: TaskRecord = {
   executions: [openRun],
 }
 
+/** The window the card's session mark opened. */
+function openWindow(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[role="tooltip"]')
+}
+
+/**
+ * Give an element a box on the screen: the board's own layout is not there in
+ * a test, and the window measures the column it stands over.
+ */
+function boxOf(node: Element, left: number, top: number, width: number, height: number): void {
+  node.getBoundingClientRect = (): DOMRect => ({
+    left,
+    top,
+    width,
+    height,
+    right: left + width,
+    bottom: top + height,
+    x: left,
+    y: top,
+    toJSON: () => ({}),
+  })
+}
+
 /** Let the source deliver its pending frame and publish it. */
 async function deliver(): Promise<void> {
   await act(async () => { await Promise.resolve() })
@@ -242,7 +266,7 @@ describe('Given a watched session', () => {
 })
 
 describe('Given a card with a running session', () => {
-  it('operator sees the session mark open a bubble with the live state', async () => {
+  it('operator sees the session mark open a window with the live state', async () => {
     // Given a card whose session writes an answer.
     const channel = fakeChannel()
     const source = createSessionLiveSource(channel.follow)
@@ -257,14 +281,14 @@ describe('Given a card with a running session', () => {
     channel.push(textChunk('Живой ответ'))
     await deliver()
     act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
-    // Then the bubble names the session and shows what it writes.
-    const bubble = document.querySelector('[role="tooltip"]')
-    expect(bubble?.textContent).toContain('session-1')
-    expect(bubble?.textContent).toContain('Живой ответ')
-    expect(bubble?.textContent).toContain(t('card.sessionHint.writing'))
+    // Then the window names the session and shows what it writes.
+    const window = openWindow()
+    expect(window?.textContent).toContain('session-1')
+    expect(window?.textContent).toContain('Живой ответ')
+    expect(window?.textContent).toContain(t('card.sessionHint.writing'))
   })
 
-  it('operator sees the open bubble keep up with the session while it writes', async () => {
+  it('operator sees the open window keep up with the session while it writes', async () => {
     // Given a card whose session writes an answer.
     const channel = fakeChannel()
     const source = createSessionLiveSource(channel.follow)
@@ -278,14 +302,14 @@ describe('Given a card with a running session', () => {
     channel.push(textChunk('Первый'))
     await deliver()
     act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
-    // When the session writes more while the bubble is open.
+    // When the session writes more while the window is open.
     channel.push(textChunk('Первый и второй'))
     await deliver()
-    // Then the open bubble shows the newer text.
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('Первый и второй')
+    // Then the open window shows the newer text.
+    expect(openWindow()?.textContent).toContain('Первый и второй')
   })
 
-  it('operator sees the bubble close when the pointer leaves the mark', async () => {
+  it('operator sees the window close when the pointer leaves the mark', async () => {
     // Given a card whose session mark was hovered.
     const channel = fakeChannel()
     const source = createSessionLiveSource(channel.follow)
@@ -298,15 +322,15 @@ describe('Given a card with a running session', () => {
     act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     await deliver()
     act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain('session-1')
+    expect(openWindow()?.textContent).toContain('session-1')
     // When the pointer leaves the mark.
     act(() => { mark.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
-    // Then the bubble closes once the pointer had its chance to reach it.
+    // Then the window closes once the pointer had its chance to reach it.
     act(() => { vi.advanceTimersByTime(HINT_CLOSE_DELAY_MS + 50) })
-    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+    expect(openWindow()).toBeNull()
   })
 
-  it('operator sees the bubble stay open while the pointer reads it', async () => {
+  it('operator sees the window stay open while the pointer reads it', async () => {
     // Given a card whose session mark was hovered.
     const channel = fakeChannel()
     const source = createSessionLiveSource(channel.follow)
@@ -319,16 +343,16 @@ describe('Given a card with a running session', () => {
     act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     await deliver()
     act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
-    const bubble = document.querySelector<HTMLElement>('[role="tooltip"]')!
-    // When the pointer leaves the mark and reaches the bubble itself.
+    const window = openWindow()!
+    // When the pointer leaves the mark and reaches the window itself.
     act(() => { mark.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
-    act(() => { bubble.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    act(() => { window.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     act(() => { vi.advanceTimersByTime(HINT_CLOSE_DELAY_MS + 50) })
-    // Then the bubble is still there: its history can be scrolled.
-    expect(document.querySelector('[role="tooltip"]')).toBe(bubble)
+    // Then the window is still there: its text can be scrolled.
+    expect(openWindow()).toBe(window)
   })
 
-  it('operator sees the bubble carry the reasoning, the tool calls and the answer', async () => {
+  it('operator sees the window carry the reasoning, the tool calls and the answer', async () => {
     // Given a card whose session reasons, calls a tool and answers.
     const channel = fakeChannel()
     const source = createSessionLiveSource(channel.follow)
@@ -347,8 +371,8 @@ describe('Given a card with a running session', () => {
     channel.push(assistantMessage('Готово', 4_000))
     await deliver()
     act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
-    // Then the bubble names the reasoning, the tool and the answer.
-    const text = document.querySelector('[role="tooltip"]')?.textContent ?? ''
+    // Then the window names the reasoning, the tool and the answer.
+    const text = openWindow()?.textContent ?? ''
     expect(text).toContain(t('card.sessionHint.reasoning'))
     expect(text).toContain('Сначала подумаю')
     expect(text).toContain(t('card.sessionHint.toolLine', { name: 'bash' }))
@@ -356,6 +380,26 @@ describe('Given a card with a running session', () => {
     expect(text).not.toContain(`${t('card.sessionHint.toolLine', { name: 'bash' })}: bash`)
     expect(text).toContain(t('card.sessionHint.answer'))
     expect(text).toContain('Готово')
+  })
+
+  it('operator sees the window show the whole answer, not a cut of it', async () => {
+    // Given a card whose session writes a long answer.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    const answer = `Начало ответа ${'середина ответа '.repeat(40)}конец ответа`
+    // When the pointer rests on the mark and the session writes a long answer.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    channel.push(textChunk(answer))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the window carries every word of the answer.
+    expect(openWindow()?.textContent).toContain(answer)
   })
 
   it('operator sees the history keep its lines while the session keeps writing', async () => {
@@ -379,13 +423,13 @@ describe('Given a card with a running session', () => {
     } as unknown as SessionFollowFrame)
     channel.push(textChunk('Второй ответ'))
     await deliver()
-    // Then the bubble still carries the first answer and shows the second.
-    const text = document.querySelector('[role="tooltip"]')?.textContent ?? ''
+    // Then the window still carries the first answer and shows the second.
+    const text = openWindow()?.textContent ?? ''
     expect(text).toContain('Первый ответ')
     expect(text).toContain('Второй ответ')
   })
 
-  it('operator sees the bubble body scroll, so a long history can be read', async () => {
+  it('operator sees the window body scroll, so a long transcript can be read', async () => {
     // Given a card whose session writes a long answer.
     const channel = fakeChannel()
     const source = createSessionLiveSource(channel.follow)
@@ -400,9 +444,56 @@ describe('Given a card with a running session', () => {
     channel.push(textChunk('Длинный ответ '.repeat(200)))
     await deliver()
     act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
-    // Then the bubble's body is a scrolling region.
-    const body = document.querySelector<HTMLElement>('[role="tooltip"]')!.querySelector<HTMLElement>('div:last-child')
-    expect(body?.className ?? '').toMatch(/taskHintScroll/)
+    // Then the window's body is a scrolling region.
+    const body = openWindow()!.querySelector<HTMLElement>('div:last-child')
+    expect(body?.className ?? '').toMatch(/sessionWindowBody/)
+  })
+
+  it('operator sees the window stand to the right of the mark and span two columns', async () => {
+    // Given a board whose first column holds the card.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <div data-dsh-part="column">
+          <div data-dsh-part="column">
+            <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+          </div>
+        </div>
+      </SessionLiveProvider>,
+    )
+    const columns = container.querySelectorAll<HTMLElement>('[data-dsh-part="column"]')
+    boxOf(columns[0], 60, 40, 200, 600)
+    boxOf(columns[1], 272, 40, 200, 600)
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    boxOf(mark, 240, 120, 20, 20)
+    // When the pointer rests on the mark.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the window opens right of the mark and is as wide as two columns.
+    const window = openWindow()!
+    expect(window.style.left).toBe('272px')
+    expect(window.style.width).toBe('412px')
+    expect(window.style.top).toBe('108px')
+  })
+
+  it('operator sees a wide window even when the board cannot be measured', async () => {
+    // Given a card that stands outside the board's columns.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    // When the pointer rests on the mark.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the window opens as a wide surface anyway.
+    expect(openWindow()?.style.width).toBe(`${SESSION_WINDOW_FALLBACK_WIDTH}px`)
   })
 
   it('operator sees the session mark still open the session, with the card unchanged', async () => {

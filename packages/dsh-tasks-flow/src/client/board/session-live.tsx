@@ -4,7 +4,7 @@
  * The card of a running task carries a session mark: the icon that opens the
  * execution session of the card's latest run. The mark itself says nothing
  * about what that session is doing right now, so a pointer resting on it opens
- * a hint that follows the session live: the answer it writes at this moment,
+ * a window that follows the session live: the answer it writes at this moment,
  * the tool it runs, the instant of its last activity.
  *
  * The channel is the Session Remote's own follow stream, read passively: the
@@ -24,18 +24,20 @@ import type { SessionFollowFrame, SessionFollowRequest } from '@deepseek-ai/dsh-
 export const LIVE_NOTIFY_MS = 120
 
 /**
- * How many lines of history the live state keeps. The hint is a glance, not a
- * transcript: the newest lines are the ones the operator is missing, so a long
- * session drops its oldest lines instead of growing without a bound.
+ * How many lines of history the live state keeps. The window that shows the
+ * session's text has room for a real transcript, so the history keeps more
+ * lines than a glance would need; it is still bounded, and the oldest lines
+ * are the ones dropped first: the newest lines are the ones the operator is
+ * missing.
  */
-export const LIVE_HISTORY_LINES = 8
+export const LIVE_HISTORY_LINES = 24
 
 /**
  * The longest one history line may be. A model answer can run to thousands of
- * characters; the bubble shows its tail, and the head of a long line is the
- * part the operator already read.
+ * characters; the window shows the line as it is, so the limit is the same
+ * one the live segment itself carries.
  */
-export const LIVE_HISTORY_LINE_CHARS = 400
+export const LIVE_HISTORY_LINE_CHARS = 4_000
 
 /** The raw text one segment may hold before its head is dropped. */
 const LIVE_SEGMENT_CHARS = 4_000
@@ -82,9 +84,9 @@ export interface SessionLiveState {
   readonly updatedAt: number
   /**
    * The recent activity of the session, oldest line first: its reasoning, the
-   * answer it writes and the tools it calls. A hint that showed only the
-   * current status line forgot everything the session did a moment ago, so the
-   * bubble keeps a short history instead.
+   * answer it writes and the tools it calls. A window that showed only the
+   * current status line forgot everything the session did a moment ago, so
+   * the window keeps a history instead.
    */
   readonly history: readonly SessionLiveLine[]
 }

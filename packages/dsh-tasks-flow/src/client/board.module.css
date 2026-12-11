@@ -627,6 +627,121 @@
   border-radius: 4px;
 }
 
+/* The session window: the wide surface that opens beside the card's session
+   mark. It spans two board columns, so the session's text is read in a
+   surface of its own and the column the mark sits in stays visible. Like the
+   bubble, it lives in the document body (the columns scroll and clip their
+   own content), it takes the pointer (its text is scrollable) and it is
+   dressed in the board's own tokens, so it looks like a part of the board. */
+.sessionWindow {
+  position: fixed;
+  z-index: 1400;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 16px);
+  max-height: min(70vh, 640px);
+  overflow: hidden;
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  box-shadow: var(--dsw-shadow-lv3);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  text-align: left;
+  pointer-events: auto;
+}
+
+/* The pinned header: it names the session and never scrolls away. */
+.sessionWindowHeader {
+  flex: none;
+  padding: 10px 14px;
+  background: var(--dsw-alias-bg-layer-2);
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The status line: what the session does right now, under its name. */
+.sessionWindowStatus {
+  flex: none;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The session's text: its own scrolling region, so a long transcript can be
+   read without the window growing past the screen. */
+.sessionWindowBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 14px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l3) var(--dsw-alias-interactive-bg-hover);
+}
+
+.sessionWindowBody::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sessionWindowBody::-webkit-scrollbar-track {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.sessionWindowBody::-webkit-scrollbar-thumb {
+  background: var(--dsw-alias-border-l3);
+  border-radius: 4px;
+}
+
+/* One block of the session's text: the reasoning, a tool it called, the
+   answer it gave. The label stands above the text, so a long answer keeps its
+   own kind readable. */
+.sessionWindowEntryReasoning,
+.sessionWindowEntryTool,
+.sessionWindowEntryAnswer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sessionWindowEntryLabel {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.sessionWindowEntryReasoning .sessionWindowEntryLabel {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.sessionWindowEntryTool .sessionWindowEntryLabel {
+  color: var(--dsw-alias-label-primary);
+}
+
+.sessionWindowEntryAnswer .sessionWindowEntryLabel {
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The text itself is shown whole: it keeps its own line breaks, and a long
+   word is broken rather than pushing the window wider. */
+.sessionWindowEntryText {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--dsw-alias-label-primary);
+}
+
 /* The meta line holds values that all have to stay readable — the stamp, the
    label/schedule/roll-up chips — so it wraps instead of squeezing the stamp
    down to an unreadable stub on a narrow column, and the stamp keeps its full
