@@ -400,7 +400,7 @@ export type TasksFlowAction =
    * and the run, the place the new card may live) live in
    * `core/use-cases/task-escalation.ts`.
    */
-  | { kind: 'escalate-question'; taskId: string; questionId: string; type: 'task' | 'bug' | 'feature' }
+  | { kind: 'escalate-question'; taskId: string; questionId: string; type: 'task' | 'bug' | 'feature' | 'research'; words?: string }
 
   /** Ledger-wide label management; see core/use-cases/task-tag.ts. */
   | { kind: 'rename-tag'; from: string; to: string }
@@ -1075,14 +1075,29 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
       return report === undefined ? undefined : { requestId: envelope.requestId, action: report }
     }
     case 'escalate-question': {
-      if (!exactKeys(action, ['kind', 'taskId', 'questionId', 'type'])) return undefined
+      if (!exactKeys(action, ['kind', 'taskId', 'questionId', 'type', 'words'])) return undefined
       if (taskId === undefined) return undefined
       if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
       // The kind of the new card is a closed set: the escalation offers a
-      // task, a defect and a feature, and a kind this build does not know is
-      // refused rather than stored.
-      if (action.type !== 'task' && action.type !== 'bug' && action.type !== 'feature') return undefined
-      return { requestId: envelope.requestId, action: { kind: 'escalate-question', taskId, questionId: action.questionId, type: action.type } }
+      // task, a defect, a feature and a research card, and a kind this build
+      // does not know is refused rather than stored.
+      if (action.type !== 'task' && action.type !== 'bug' && action.type !== 'feature' && action.type !== 'research') return undefined
+      // The operator's own words are optional, and when they are there they
+      // shape the title and the prompt of the new card (the question itself
+      // stays in its description).
+      if (!optionalString(action.words)) return undefined
+      const words = typeof action.words === 'string' ? action.words.trim() : ''
+      if (words.length > TASKS_FLOW_MESSAGE_MAX_LENGTH) return undefined
+      return {
+        requestId: envelope.requestId,
+        action: {
+          kind: 'escalate-question',
+          taskId,
+          questionId: action.questionId,
+          type: action.type,
+          ...(words === '' ? {} : { words }),
+        },
+      }
     }
     case 'rework': {
       if (!exactKeys(action, ['kind', 'taskId', 'instructions'])) return undefined

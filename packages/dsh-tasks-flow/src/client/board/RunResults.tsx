@@ -40,6 +40,7 @@ import { PromptWindow } from './PromptWindow.tsx'
 import { RunResultEditorModal } from './RunResultEditorModal.tsx'
 import { RunResultEscalateModal } from './RunResultEscalateModal.tsx'
 import { RunResultFilesWindow } from './RunResultFilesWindow.tsx'
+import { cardNumberTitle, shortCardTitle } from './card-view.ts'
 import { formatHostTimestamp } from './TaskCard.tsx'
 
 /** Order the records are listed in. */
@@ -147,11 +148,15 @@ function RunResultQuestion({
       {question.status === 'escalated' && escalatedCard !== undefined && (
         <button
           type="button"
-          className={css.linkButton}
+          className={`${css.linkButton} ${css.runResultEscalatedLink}`}
           data-run-escalated-card={escalatedCard.id}
+          // The whole title stays on the link; the label itself is short, so
+          // the link never leaves the row it sits in.
+          title={cardNumberTitle(escalatedCard, escalatedCard.title)}
+          aria-label={`${t('detail.runResults.question.escalated.card')}: ${cardNumberTitle(escalatedCard, escalatedCard.title)}`}
           onClick={() => { onOpenEscalatedCard?.(escalatedCard.id) }}
         >
-          {t('detail.runResults.question.escalated.card')}: {escalatedCard.title}
+          {t('detail.runResults.question.escalated.card')}: {shortCardTitle(escalatedCard, escalatedCard.title)}
         </button>
       )}
       {editable && question.status === 'open' && (

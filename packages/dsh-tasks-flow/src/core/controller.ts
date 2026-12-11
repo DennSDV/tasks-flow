@@ -573,10 +573,13 @@ export class BoardController {
    * @param taskId - the card that holds the question.
    * @param questionId - the question to escalate.
    * @param type - the kind of the card the question becomes.
+   * @param words - the operator's own words; they shape the title and the
+   *   prompt of the new card (the question itself stays in its description).
    * @returns true when the authority accepted the escalation.
    */
-  async escalateOpenQuestion(taskId: string, questionId: string, type: EscalationCardType): Promise<boolean> {
-    const action = { kind: 'escalate-question', taskId, questionId, type } as const
+  async escalateOpenQuestion(taskId: string, questionId: string, type: EscalationCardType, words?: string): Promise<boolean> {
+    const own = words?.trim() ?? ''
+    const action = { kind: 'escalate-question', taskId, questionId, type, ...(own === '' ? {} : { words: own }) } as const
     if (this.deps.transport !== undefined) {
       return await this.commitRemote(action, taskId)
     }

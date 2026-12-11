@@ -2538,6 +2538,17 @@ button.priorityValue:hover:not(:disabled) {
   gap: 8px;
 }
 
+/* The link to the card an escalated question became: it names the card by its
+   number and a short head of its title, and it never grows past the row it
+   sits in, so a long title cannot push it out of the window. */
+.runResultEscalatedLink {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* What the escalation will do: the card creation itself belongs to the
    escalation step, so this surface only says what the action means. */
 .runResultQuestionNote {

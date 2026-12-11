@@ -7,11 +7,16 @@
  * confirmation — the result (the card that was created and the question that
  * now points at it) is on the card as soon as the write is confirmed.
  *
- * The window offers the three kinds a question may become — a task, a defect
- * and a feature — and it marks the one that has no place here: a task hangs
- * under a feature, so a question of a card that stands outside every feature
- * cannot become one. A defect and a feature stand at the root, because the
- * board's kinds own nothing but tasks.
+ * The window offers the four kinds a question may become — a task, a defect, a
+ * feature and a research card — and it marks the one that has no place here: a
+ * task hangs under a feature, so a question of a card that stands outside
+ * every feature cannot become one. A defect, a feature and a research card
+ * stand at the root, because the board's kinds own nothing but tasks.
+ *
+ * It also asks for the operator's own words: the text of the question goes
+ * into the description of the new card alone, and the title and the prompt of
+ * that card are built from what the operator writes here and from the kind
+ * they pick.
  *
  * The modal is portalled to the document body: it opens above a card, and a
  * card that is being hovered carries a transform, which would make a fixed
@@ -29,7 +34,7 @@ import { ModalShell } from './TaskForm.tsx'
 import type { OverlayPhase } from './overlay.tsx'
 
 /** The kinds a question may be escalated into. */
-export const ESCALATION_TYPES: readonly EscalationCardType[] = ['task', 'bug', 'feature']
+export const ESCALATION_TYPES: readonly EscalationCardType[] = ['task', 'bug', 'feature', 'research']
 
 /** The escalation window's props. */
 export interface RunResultEscalateModalProps {
@@ -62,6 +67,7 @@ export function RunResultEscalateModal({
   // and without such a feature the task kind has no place on the board.
   const featureId = escalationFeatureId(tasks, task)
   const [kind, setKind] = useState<EscalationCardType>(featureId === undefined ? 'bug' : 'task')
+  const [words, setWords] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
 
@@ -75,7 +81,7 @@ export function RunResultEscalateModal({
   const submit = async (): Promise<void> => {
     setPending(true)
     setError(undefined)
-    const written = await controller.escalateOpenQuestion(task.id, question.id, kind)
+    const written = await controller.escalateOpenQuestion(task.id, question.id, kind, words)
     setPending(false)
     if (!written) {
       setError(controller.getSnapshot().transportError ?? t('detail.runResults.question.escalate.failed'))
@@ -98,6 +104,18 @@ export function RunResultEscalateModal({
       <p className={css.detailText} data-run-escalate-question={question.id}>
         {question.text}
       </p>
+      <label className={css.field}>
+        <span className={css.fieldLabel}>{t('detail.runResults.question.escalate.words')}</span>
+        <textarea
+          className={css.input}
+          rows={3}
+          value={words}
+          data-run-escalate-words=""
+          placeholder={t('detail.runResults.question.escalate.wordsPlaceholder')}
+          spellCheck={false}
+          onChange={event => { setWords(event.target.value); setError(undefined) }}
+        />
+      </label>
       <section className={css.field} data-dsh-part="escalation-type">
         <span className={css.fieldLabel}>{t('detail.runResults.question.escalate.kind')}</span>
         <div className={css.typeChoices} role="group" aria-label={t('detail.runResults.question.escalate.kind')}>

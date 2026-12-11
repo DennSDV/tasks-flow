@@ -88,8 +88,8 @@ function controllerFake(tasks: TaskRecord[] = []): { controller: BoardController
       resolved.push([taskId, questionId])
       return true
     }),
-    escalateOpenQuestion: vi.fn(async (taskId: string, questionId: string, type: string) => {
-      escalated.push([taskId, questionId, type])
+    escalateOpenQuestion: vi.fn(async (taskId: string, questionId: string, type: string, words?: string) => {
+      escalated.push([taskId, questionId, type, words ?? ''])
       return true
     }),
     isHostBacked: () => false,
@@ -231,9 +231,9 @@ describe('the open questions of the card', () => {
     if (escalate === null) throw new Error('the question has no escalate button')
     await act(async () => { escalate.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
-    // Then the window offers the three kinds a question may become
+    // Then the window offers the four kinds a question may become
     const kinds = [...document.body.querySelectorAll<HTMLElement>('[data-run-escalate-kind]')]
-    expect(kinds.map(kind => kind.getAttribute('data-run-escalate-kind'))).toEqual(['task', 'bug', 'feature'])
+    expect(kinds.map(kind => kind.getAttribute('data-run-escalate-kind'))).toEqual(['task', 'bug', 'feature', 'research'])
     // And the task kind is marked as the one with no place: this card hangs
     // under no feature
     expect(kinds[0]?.getAttribute('data-available')).toBe('false')
@@ -260,7 +260,83 @@ describe('the open questions of the card', () => {
     await act(async () => { submit.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
     // Then the board is asked to escalate that question of that card into that kind
-    expect(escalated).toEqual([['t1', 'question-1', 'bug']])
+    expect(escalated).toEqual([['t1', 'question-1', 'bug', '']])
+  })
+
+  it('operator writing their own words hands them to the board with the kind', async () => {
+    // Given a card with one open question
+    const { controller, escalated } = controllerFake()
+    const container = render(<TaskDetail controller={controller} task={card({ openQuestions: [question()] })} />)
+
+    // When the operator asks to escalate the question
+    const escalate = container.querySelector<HTMLButtonElement>('[data-run-question-escalate="question-1"]')
+    if (escalate === null) throw new Error('the question has no escalate button')
+    await act(async () => { escalate.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // And writes their own words into the window
+    const words = document.body.querySelector<HTMLTextAreaElement>('[data-run-escalate-words]')
+    if (words === null) throw new Error('the window asks for no words of the operator')
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
+    await act(async () => {
+      setter?.call(words, 'decide which format the board prints')
+      words.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // And confirms it
+    const submit = document.body.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (submit === null) throw new Error('the window has no submit button')
+    await act(async () => { submit.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the board is asked to escalate with those words
+    // (the card hangs under no feature, so the window starts with a defect)
+    expect(escalated).toEqual([['t1', 'question-1', 'bug', 'decide which format the board prints']])
+  })
+
+  it('operator choosing the research kind asks the board to escalate the question into it', async () => {
+    // Given a card with one open question
+    const { controller, escalated } = controllerFake()
+    const container = render(<TaskDetail controller={controller} task={card({ openQuestions: [question()] })} />)
+
+    // When the operator asks to escalate the question
+    const escalate = container.querySelector<HTMLButtonElement>('[data-run-question-escalate="question-1"]')
+    if (escalate === null) throw new Error('the question has no escalate button')
+    await act(async () => { escalate.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // And picks the research kind: the question needs to be studied first
+    const kind = document.body.querySelector<HTMLButtonElement>('[data-run-escalate-kind="research"]')
+    if (kind === null) throw new Error('the window offers no research kind')
+    expect(kind.disabled).toBe(false)
+    await act(async () => { kind.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // And confirms it
+    const submit = document.body.querySelector<HTMLButtonElement>('button[type="submit"]')
+    if (submit === null) throw new Error('the window has no submit button')
+    await act(async () => { submit.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the board is asked to escalate that question of that card into a research card
+    expect(escalated).toEqual([['t1', 'question-1', 'research', '']])
+  })
+
+  it('operator reading an escalated question sees a short link to the card that took it over', () => {
+    // Given a card whose question became a card with a very long title
+    const longTitle = 'decide which report format the board prints and which one it keeps for the archive'
+    const escalatedCard = { ...card({ id: 't2', title: longTitle, number: 42 }) }
+    const { controller } = controllerFake([escalatedCard])
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ status: 'escalated', escalatedCardId: 't2' })] })}
+    />)
+
+    // When the operator reads the question
+    const link = container.querySelector<HTMLButtonElement>('[data-run-escalated-card="t2"]')
+    if (link === null) throw new Error('the escalated question has no link to its card')
+
+    // Then the link names the card by its number and a short head of its title
+    expect(link.textContent).toContain('#42')
+    expect(link.textContent).not.toContain(longTitle)
+    expect(link.textContent).toContain('…')
+    // And the whole title stays on the link itself
+    expect(link.getAttribute('title')).toBe(`#42 ${longTitle}`)
   })
 
   it('operator reading an archived card finds no control that would change it', () => {

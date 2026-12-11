@@ -50,6 +50,31 @@ export function cardNumberMark(task: Pick<TaskRecord, 'number'>): string | undef
   return typeof task.number === 'number' ? cardNumberLabel(task.number) : undefined
 }
 
+/** The longest title a link that names a card shows on its own. */
+export const SHORT_CARD_TITLE_MAX_LENGTH = 32
+
+/**
+ * The short label of a link that names a card.
+ *
+ * A link that names a card has to stay inside the surface it sits in: a title
+ * is as long as its author made it, so the label is the card's number plus a
+ * head of its title cut with an ellipsis. The whole title stays on the link
+ * itself (its tooltip and its accessible name), so nothing is lost — the
+ * label only has to say WHICH card it is.
+ * @param task - the card the link names.
+ * @param title - the title of that card.
+ * @returns the short label of the link.
+ */
+export function shortCardTitle(
+  task: Pick<TaskRecord, 'number'>,
+  title: string,
+  maxLength: number = SHORT_CARD_TITLE_MAX_LENGTH,
+): string {
+  const flat = title.replace(/\s+/g, ' ').trim()
+  const head = flat.length <= maxLength ? flat : `${flat.slice(0, maxLength - 1).trimEnd()}…`
+  return cardNumberTitle(task, head)
+}
+
 export function splitTitleKind(summary: string): TitleParts {
   const match = KIND_PREFIX.exec(summary)
   if (match === null) return { text: summary }

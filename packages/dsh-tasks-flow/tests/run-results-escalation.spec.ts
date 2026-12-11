@@ -69,7 +69,26 @@ function sourceCard(extra: Partial<TaskRecord> = {}): TaskRecord {
 const NEW_CARD_ID = 'card-escalated'
 
 describe('the escalation of an open question', () => {
-  it('operator sees the question become a card whose title is the question itself', () => {
+  it('operator sees the question become a card whose title is their own words', () => {
+    // Given a card that carries one open question and the operator's own words
+    const tasks = [feature(), sourceCard()]
+
+    // When the question is escalated into a task with those words
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+      words: 'decide which report format the board prints',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then a card is born and its title is the first line of those words
+    expect(outcome.applied).toBe(true)
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    expect(created?.title).toBe('decide which report format the board prints')
+  })
+
+  it('operator sees the question in the description only: neither the prompt nor the expected result repeats it', () => {
     // Given a card that carries one open question
     const tasks = [feature(), sourceCard()]
 
@@ -81,10 +100,56 @@ describe('the escalation of an open question', () => {
       type: 'task',
     }, NOW, { id: NEW_CARD_ID })
 
-    // Then a card is born and its title is the text of the question
-    expect(outcome.applied).toBe(true)
+    // Then the description carries the question and the other fields do not
     const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
-    expect(created?.title).toBe('which of the two report formats is the standard one?')
+    expect(created?.description).toContain('which of the two report formats is the standard one?')
+    expect(created?.prompt).not.toContain('which of the two report formats is the standard one?')
+    expect(created?.expectedResult ?? '').not.toContain('which of the two report formats is the standard one?')
+  })
+
+  it('operator sees the prompt ask for what the kind of the new card asks for', () => {
+    // Given a card that carries one open question
+    const tasks = [feature(), sourceCard()]
+
+    // When the question is escalated into each kind
+    const instructionOf = (type: 'task' | 'bug' | 'feature' | 'research'): string => {
+      const outcome = applyEscalateQuestion(tasks, {
+        kind: 'escalate-question',
+        taskId: 'card-a',
+        questionId: 'question-1',
+        type,
+      }, NOW, { id: NEW_CARD_ID })
+      const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+      // A feature carries no run prompt of its own (the board drops it), so
+      // its instruction is appended to its description.
+      return type === 'feature' ? (created?.description ?? '') : (created?.prompt ?? '')
+    }
+
+    // Then the research card is asked to explain, the defect to fix, and a
+    // feature and a task to implement
+    expect(instructionOf('research')).toMatch(/^Explain /)
+    expect(instructionOf('bug')).toMatch(/^Fix /)
+    expect(instructionOf('feature')).toContain('Implement ')
+    expect(instructionOf('task')).toMatch(/^Implement /)
+  })
+
+  it('operator sees their own words carried into the prompt of the new card', () => {
+    // Given a card that carries one open question
+    const tasks = [feature(), sourceCard()]
+
+    // When the question is escalated into a defect with the operator's words
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'bug',
+      words: 'the second format is printed with a broken header',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the prompt says what to fix and carries those words
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    expect(created?.prompt).toMatch(/^Fix /)
+    expect(created?.prompt).toContain('the second format is printed with a broken header')
   })
 
   it('operator sees the description of the new card name the source card and the run', () => {
@@ -178,6 +243,30 @@ describe('the escalation of an open question', () => {
     expect(outcome.tasks.some(task => task.id === NEW_CARD_ID)).toBe(false)
   })
 
+  it('operator sees a research card created at the root, because a question that needs studying owns nothing', () => {
+    // Given a card that hangs under a feature
+    const tasks = [feature(), sourceCard()]
+
+    // When the question is escalated into a research card
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'research',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the new card stands at the root, and the question stays in its
+    // description: the prompt and the expected result are its own
+    expect(outcome.applied).toBe(true)
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    expect(created?.parentId).toBeUndefined()
+    expect(created?.type).toBe('research')
+    expect(created?.description).toContain('which of the two report formats is the standard one?')
+    expect(created?.prompt).toMatch(/^Explain /)
+    expect(created?.expectedResult ?? '').not.toContain('which of the two report formats is the standard one?')
+    expect((created?.expectedResult ?? '').length).toBeGreaterThan(0)
+  })
+
   it('operator sees an archived card refuse the escalation', () => {
     // Given an archived card that carries one open question
     const tasks = [feature(), sourceCard({ archivedAt: NOW - 100 })]
@@ -243,18 +332,21 @@ describe('the escalation of an open question', () => {
       }],
     })
 
-    // When the question is escalated through the registry
+    // When the question is escalated through the registry with the operator's words
     ledger.applyRequest('escalate', {
       kind: 'escalate-question',
       taskId: 'card-a',
       questionId: 'question-1',
       type: 'task',
+      words: 'decide which report format the board prints',
     })
 
     // Then the registry holds the new card and the question points at it
     const created = ledger.allTasks().filter(task => task.id !== 'feature-1' && task.id !== 'card-a')
     expect(created).toHaveLength(1)
-    expect(created[0]?.title).toBe('which of the two report formats is the standard one?')
+    expect(created[0]?.title).toBe('decide which report format the board prints')
+    expect(created[0]?.description).toContain('which of the two report formats is the standard one?')
+    expect(created[0]?.prompt).not.toContain('which of the two report formats is the standard one?')
     expect(created[0]?.parentId).toBe('feature-1')
     expect(ledger.getTask('card-a')?.openQuestions?.[0]?.status).toBe('escalated')
     expect(ledger.getTask('card-a')?.openQuestions?.[0]?.escalatedCardId).toBe(created[0]?.id)
@@ -279,5 +371,35 @@ describe('the escalation of an open question', () => {
     // Then the first passes the gate and the second does not
     expect(accepted?.action.kind).toBe('escalate-question')
     expect(refused).toBeUndefined()
+  })
+
+  it('operator sees the wire gate accept the research kind', () => {
+    // Given an escalation of a question into a research card
+    const accepted = parseActionEnvelope({
+      requestId: 'request-3',
+      action: { kind: 'escalate-question', taskId: 'card-a', questionId: 'question-1', type: 'research' },
+    })
+
+    // When the action is parsed
+    // Then it passes the gate with the kind the operator chose
+    expect(accepted?.action).toMatchObject({ kind: 'escalate-question', type: 'research' })
+  })
+
+  it('operator sees the wire gate carry their own words', () => {
+    // Given an escalation that carries the operator's words
+    const accepted = parseActionEnvelope({
+      requestId: 'request-4',
+      action: {
+        kind: 'escalate-question',
+        taskId: 'card-a',
+        questionId: 'question-1',
+        type: 'bug',
+        words: '  the header is broken  ',
+      },
+    })
+
+    // When the action is parsed
+    // Then the words pass the gate trimmed
+    expect(accepted?.action).toMatchObject({ kind: 'escalate-question', type: 'bug', words: 'the header is broken' })
   })
 })
