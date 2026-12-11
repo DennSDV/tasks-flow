@@ -449,6 +449,42 @@ export function awaitingContinuation(task: TaskRecord): boolean {
 }
 
 /**
+ * The instant a card waits for the operator to go on with its conversation.
+ *
+ * The conversation in which the work happened IS the work of the card: when the
+ * operator writes into that session again, the card takes another step of it.
+ * The card leaves the column it waits in — the `done` column included — and the
+ * error state of a run the conversation took back is gone.
+ *
+ * A card waits for that conversation when all of this holds:
+ *
+ * - it is on the board and holds no open execution (the board may not open a
+ *   second run on a card that is already running; a prompt the board sends for
+ *   a run of its own therefore never reads as a continuation);
+ * - its last run settled, and that run happened in a session that is still
+ *   there to continue.
+ *
+ * The instant the board waits for is the moment the run ended: everything the
+ * session says after it belongs to the continuation.
+ *
+ * @param task - the card whose column and runs are read.
+ * @returns the instant the card started waiting, or undefined when it does
+ * not wait at all.
+ */
+export function conversationSince(task: TaskRecord): number | undefined {
+  if (task.archivedAt !== undefined) return undefined
+  if (task.executions.some(execution => execution.endedAt === undefined)) return undefined
+  const latest = task.executions.at(-1)
+  if (latest === undefined || latest.sessionId === undefined || latest.endedAt === undefined) return undefined
+  // The work of an isolated card that already reached the base branch left its
+  // checkout behind when the merge closed: the conversation the work happened
+  // in can carry no work any more, so the card does not take another step.
+  const merge = task.isolation?.merge.status
+  if (merge === 'merged' || merge === 'no-changes' || merge === 'discarded') return undefined
+  return latest.endedAt
+}
+
+/**
  * Whether a run ended because the operator stopped its turn.
  *
  * A turn the operator interrupted is not a failure of the work: the operator

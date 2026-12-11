@@ -21,6 +21,7 @@ import { cardLabels } from '../src/client/board/card-view.ts'
 import { createTask, settleExecution, type ExecutionRecord, type TaskRecord } from '../src/core/tasks.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { resumeInterruptedRun } from '../src/host-resume.ts'
+import { sessionEventIsOperatorMessage } from '../src/host-continuation.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 
@@ -540,6 +541,164 @@ describe('the run the operator interrupted and went on with', () => {
     // Then the card keeps the step it has
     expect(executionId).toBeUndefined()
     expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    ledger.dispose()
+  })
+})
+
+describe('the operator going on with the conversation of a card', () => {
+  /** A board whose card waits in the Done column with its work behind it. */
+  function boardWithFinishedCard(overrides: Partial<TaskRecord> = {}): { ledger: HostTaskLedger; service: TasksFlowHostService } {
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()], ...overrides }))
+    const service = new TasksFlowHostService(
+      {
+        invoke: async () => ({}),
+        stream: async () => ({ async *[Symbol.asyncIterator]() {} }),
+      } as unknown as TypertGateway,
+      { ledger, power: new PowerInhibitor({ platform: 'linux' }) },
+    )
+    return { ledger, service }
+  }
+
+  it('operator whose card was finished sees the card back in the Running column', () => {
+    // Given a card whose work was finished by its last run
+    const { ledger, service } = boardWithFinishedCard()
+
+    // When the operator writes into the conversation the work happened in
+    service.observeOperatorMessage('session-a', NOW + 1_000)
+
+    // Then the card is back at work and the badge counts the new step
+    const task = ledger.getTask('card-1')
+    expect(task?.status).toBe('running')
+    expect(task?.executions).toHaveLength(2)
+    expect(task?.executions[1].sessionId).toBe('session-a')
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose card failed sees the card leave the error state', () => {
+    // Given a card whose last run failed and left it red in the Running column
+    const { ledger, service } = boardWithFinishedCard({
+      status: 'running',
+      executions: [settledRun({ result: 'failed', error: 'agent turn ended with an error: rate limit' })],
+    })
+
+    // When the operator writes into the conversation the work happened in
+    service.observeOperatorMessage('session-a', NOW + 1_000)
+
+    // Then the card is at work again and the failure is gone from it
+    const task = ledger.getTask('card-1')
+    expect(task?.status).toBe('running')
+    expect(cardLabels(task as TaskRecord).map(label => label.key)).not.toContain('card.label.runFailed')
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose card already runs sees no second step', () => {
+    // Given a card whose run is still open
+    const { ledger, service } = boardWithFinishedCard({
+      status: 'running',
+      executions: [settledRun({ endedAt: undefined, result: undefined })],
+    })
+
+    // When the operator writes into the conversation the work happens in
+    service.observeOperatorMessage('session-a', NOW + 1_000)
+
+    // Then the card keeps the step it has: a running card may not open a second
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose card was not answered yet sees no step', () => {
+    // Given a card whose last run ended a moment ago
+    const { ledger, service } = boardWithFinishedCard()
+
+    // When only what happened before the run ended is reported
+    service.observeOperatorMessage('session-a', NOW - 2_000)
+
+    // Then the card keeps the step it has
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose other conversation moved on sees no step', () => {
+    // Given a card whose work is finished
+    const { ledger, service } = boardWithFinishedCard()
+
+    // When a session the card knows nothing about moves on
+    service.observeOperatorMessage('session-b', NOW + 1_000)
+
+    // Then the card keeps the step it has
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose card work is already in the base branch sees no step', () => {
+    // Given a card whose work was merged and whose checkout is gone with it
+    const { ledger, service } = boardWithFinishedCard({
+      isolation: {
+        branch: 'card/card-1',
+        worktreePath: '/tmp/card-1',
+        repositoryRoot: '/tmp/repo',
+        baseBranch: 'main',
+        baseCommit: 'abc123',
+        merge: { status: 'merged', commit: 'def456' },
+      },
+    })
+
+    // When the operator writes into the conversation the work happened in
+    service.observeOperatorMessage('session-a', NOW + 1_000)
+
+    // Then the card takes no step: there is no checkout left to work in
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose own words are read sees the card take a step', () => {
+    // Given a card whose work is finished
+    const { ledger, service } = boardWithFinishedCard()
+
+    // When the session event of the operator's own words reaches the board
+    expect(sessionEventIsOperatorMessage('user/message', { source: { kind: 'user' } })).toBe(true)
+    service.observeOperatorMessage('session-a', NOW + 1_000)
+
+    // Then the card is back at work
+    expect(ledger.getTask('card-1')?.status).toBe('running')
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose message the harness injected sees no step', () => {
+    // Given a card whose work is finished
+    const { ledger, service } = boardWithFinishedCard()
+
+    // When a message the harness injected is mistaken for the operator's word
+    expect(sessionEventIsOperatorMessage('user/message', { source: { kind: 'runtime-context' } })).toBe(false)
+    expect(sessionEventIsOperatorMessage('assistant/message', { source: { kind: 'user' } })).toBe(false)
+    expect(sessionEventIsOperatorMessage('agent/inbox/spliced', { inserted: [{ source: { kind: 'agent-instructions' } }] })).toBe(false)
+
+    // Then the card keeps the step it has
+    expect(ledger.getTask('card-1')?.executions).toHaveLength(1)
+    service.dispose()
+    ledger.dispose()
+  })
+
+  it('operator whose word reached the session through the inbox sees the card take a step', () => {
+    // Given a card whose work is finished
+    const { ledger, service } = boardWithFinishedCard()
+
+    // When the operator's own word arrives spliced into the session
+    expect(sessionEventIsOperatorMessage('agent/inbox/spliced', { inserted: [{ source: { kind: 'user' } }] })).toBe(true)
+    service.observeOperatorMessage('session-a', NOW + 1_000)
+
+    // Then the card is back at work
+    expect(ledger.getTask('card-1')?.status).toBe('running')
+    service.dispose()
     ledger.dispose()
   })
 })

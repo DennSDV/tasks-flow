@@ -5,6 +5,7 @@ import { DEFAULT_SESSION_POLL_SECONDS, normalizeSessionPollSeconds, sessionPollM
 import { newestSettledSessionId, reusableSessionId } from './core/session-reuse.ts'
 import { LaunchAdmissionQueue, type QueuedLaunch } from './host/launch-admission.ts'
 import { HostTaskLedger, type LedgerRuntimeView, type OpenedRun, type OpenExecutionReference } from './host-ledger.ts'
+import { continueCardOnOperatorMessage } from './host-continuation.ts'
 import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
 import {
   abortCardMerge,
@@ -3021,6 +3022,29 @@ export class TasksFlowHostService {
     const before = this.statusMap()
     const executionId = this.ledger.continueSession(watched.taskId, sessionId, watched.since)
     if (executionId === undefined) return
+    this.emitStatusChanges(before)
+  }
+
+  /**
+   * Note that the operator went on with the conversation of a card.
+   *
+   * The conversation in which the work of a card happened IS the work of the
+   * card: the operator's own words in that session are a step of the card like
+   * any other. The card leaves the column it waits in — a card that was
+   * finished goes back to work — the badge counts the step, and the error
+   * state of the run the conversation took back is gone.
+   *
+   * The board learns about it from the session stream, so no poll of the
+   * session roster is needed: the moment the operator writes is the moment the
+   * card takes its next step.
+   *
+   * @param sessionId - the session the operator wrote into.
+   * @param time - the instant the operator wrote, in ms epoch.
+   */
+  observeOperatorMessage(sessionId: string, time: number): void {
+    const before = this.statusMap()
+    const opened = continueCardOnOperatorMessage(this.ledger, sessionId, time)
+    if (opened.length === 0) return
     this.emitStatusChanges(before)
   }
 

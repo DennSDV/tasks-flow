@@ -22,6 +22,7 @@ import { HostSpendLedger } from './host-spend.ts'
 import { recoverBoardSpend } from './host-spend-recovery.ts'
 import { createOwnerPeer } from './host-runner.ts'
 import { resumeInterruptedRun, sessionEventIsWork } from './host-resume.ts'
+import { sessionEventIsOperatorMessage } from './host-continuation.ts'
 import { parseTaskDraft, TaskParseError } from './host-ai.ts'
 import { TASK_PERMISSIONS, isTaskPermission, type TaskPermission } from './core/tasks.ts'
 import { LEGACY_AGENT_TEAMS_TOOL, DEFAULT_SUBTASK_DEPTH, SUBTASK_DEPTH_MAX, SUBTASK_DEPTH_MIN } from './core/subtask.ts'
@@ -881,6 +882,13 @@ function applyImpl(ctx: Context, config?: Config): void {
     // belongs to: the board records it as one, so the card goes back to work
     // and its badge counts the step.
     boardHost?.observeSessionActivity(session.id, event.time)
+    // The operator's own words in the conversation of a card are that step:
+    // the card leaves the column it waits in — a card that was finished goes
+    // back to work — and the error state of a run the conversation took back
+    // is gone.
+    if (boardHost !== undefined && sessionEventIsOperatorMessage(event.type, event.data)) {
+      boardHost.observeOperatorMessage(session.id, event.time)
+    }
     // A run the operator interrupted and then went on with is not a failed
     // run: the conversation took the work back, so the card goes back to work
     // and the error state of the interrupted run is gone.
