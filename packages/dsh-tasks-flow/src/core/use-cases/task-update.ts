@@ -14,6 +14,7 @@ import { cardScopeOf, freeCardNumber } from '../card-number.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { carriesRunPrompt, taskTypeOf } from '../task-type.ts'
+import { DEFAULT_TEST_AUTO_FIX, isTestMode, normalizeTestAutoFix, testModeFromLegacy, type TestMode } from '../test-gate.ts'
 import type { FreezeSnapshot } from '../freeze-snapshot.ts'
 import type { TaskHandoverInput } from '../handover.ts'
 
@@ -21,7 +22,7 @@ import type { TaskHandoverInput } from '../handover.ts'
  * Editable fields on a task (the update patch surface). `freeze` replaces the
  * continuation-card snapshot (restamping frozenAt); an explicit null clears it.
  */
-export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'reportResults' | 'needTest' | 'needTestMode' | 'needReview' | 'needReviewMode' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
+export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'reportResults' | 'needTest' | 'needTestMode' | 'testMode' | 'testAutoFix' | 'needReview' | 'needReviewMode' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
   freeze?: FreezeSnapshot & { redacted?: boolean } | null
   /** Replaces the handover bundle (restamping bundledAt); an explicit null clears it. */
   handover?: TaskHandoverInput | null
@@ -221,6 +222,27 @@ export function applyUpdateTask(
       const value = patch.needTestMode
       next.needTestMode = value === undefined ? task.needTestMode : isGateMode(value) ? value : task.needTestMode
     }
+    // The test gate of the card: the mode the board takes its test stage in,
+    // and the number of automatic fixes it may spend on a red test.
+    //
+    // The mode is the card's own gate, and the OLD pair of fields says the
+    // same thing in the old way. The two are kept in step: a patch that names
+    // the mode writes it, and the old pair is rewritten from it; a patch that
+    // names the old pair is read as the mode it means (the migration rules),
+    // and the mode is written from that. So a card written before the change
+    // and a card written after it mean the same thing to the board.
+    if (touchesTestGate(patch)) {
+      const mode = effectiveTestMode(task, patch)
+      next.testMode = mode
+      next.needTest = mode !== 'off'
+      next.needTestMode = mode === 'auto' ? 'auto' : 'manual'
+      // The number of automatic fixes is meaningful only in the automatic
+      // mode: the other modes carry none, so a card that leaves the automatic
+      // mode does not keep a counter nobody may spend.
+      next.testAutoFix = mode === 'auto'
+        ? (normalizeTestAutoFix(patch.testAutoFix) ?? normalizeTestAutoFix(task.testAutoFix) ?? DEFAULT_TEST_AUTO_FIX)
+        : undefined
+    }
     if ('needReview' in patch) {
       const value = patch.needReview
       next.needReview = value === undefined ? task.needReview : value === true
@@ -311,4 +333,55 @@ export function applyUpdateTask(
   // still carries a label its parent dropped.
   if ('tags' in patch || 'tagInheritance' in patch) return applyTagInheritance(patched, now)
   return patched
+}
+
+/**
+ * Whether a patch says anything about the card's test gate.
+ *
+ * The gate is one field now (`testMode`) and it used to be two (`needTest` and
+ * `needTestMode`), so a patch may touch it under either name.
+ *
+ * @param patch - the patch to read.
+ * @returns whether the patch names the test gate.
+ */
+function touchesTestGate(patch: TaskUpdatePatch): boolean {
+  return 'testMode' in patch || 'testAutoFix' in patch || 'needTest' in patch || 'needTestMode' in patch
+}
+
+/**
+ * The test mode a card ends up with.
+ *
+ * The gate is one field now (`testMode`) and it used to be two (`needTest` and
+ * `needTestMode`), so a patch may touch it under either name. The card's
+ * CURRENT mode is the base of every decision here, and the patch is applied
+ * on top of it:
+ *
+ * - a patch that names the mode decides it;
+ * - a patch that turns the old flag off asks for no test at all;
+ * - a patch that turns the old flag on asks for the manual mode, unless the
+ *   card was already automatic or the patch names the automatic mode.
+ *
+ * @param task - the card the patch is applied to.
+ * @param patch - the patch to read.
+ * @returns the mode the card ends up with.
+ */
+function effectiveTestMode(task: TaskRecord, patch: TaskUpdatePatch): TestMode {
+  const current = task.testMode ?? testModeFromLegacy({ needTest: task.needTest, needTestMode: task.needTestMode })
+  if ('testMode' in patch && isTestMode(patch.testMode)) return patch.testMode
+  if ('needTest' in patch) {
+    // An explicit undefined keeps the current flag: only a real false turns
+    // the stage off.
+    if (patch.needTest === undefined) return current
+    if (patch.needTest !== true) return 'off'
+    const named = 'needTestMode' in patch && isGateMode(patch.needTestMode) ? patch.needTestMode : undefined
+    if (named !== undefined) return named === 'auto' ? 'auto' : 'manual'
+    return current === 'auto' ? 'auto' : 'manual'
+  }
+  if ('needTestMode' in patch && isGateMode(patch.needTestMode)) {
+    if (patch.needTestMode === 'auto') return 'auto'
+    // The manual mode on a card that had no test at all is still a test: the
+    // operator named the mode, so the card asks for the stage.
+    return current === 'off' ? 'manual' : 'manual'
+  }
+  return current
 }

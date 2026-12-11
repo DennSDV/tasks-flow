@@ -28,6 +28,7 @@
  */
 import type { CardIsolationMode } from './branch-isolation.ts'
 import type { GateMode, TaskRecord } from './tasks.ts'
+import { testModeFromLegacy, type TestMode } from './test-gate.ts'
 
 /** The settings a task of a feature starts from; an absent one is not stated. */
 export interface FeatureTaskSettings {
@@ -45,6 +46,10 @@ export interface FeatureTaskSettings {
   needTest?: boolean
   /** Who takes the Test stage of those tasks. */
   needTestMode?: GateMode
+  /** How the board takes the test stage of those tasks. */
+  testMode?: TestMode
+  /** How many automatic fixes those tasks may spend on a red test. */
+  testAutoFix?: number
   /** Whether the tasks of this feature are reviewed before they count as finished. */
   needReview?: boolean
   /** Who takes the Review stage of those tasks. */
@@ -62,6 +67,13 @@ export interface FeatureTaskSettings {
  * @returns the settings the feature states; a setting it says nothing about is absent.
  */
 export function featureTaskSettings(feature: TaskRecord): FeatureTaskSettings {
+  // The test gate of the feature is read from the mode it names, and from the
+  // OLD pair of fields when it names none: a feature written before the gate
+  // was one field still states what it states.
+  const testMode = feature.testMode
+    ?? (feature.needTest === undefined && feature.needTestMode === undefined
+      ? undefined
+      : testModeFromLegacy({ needTest: feature.needTest, needTestMode: feature.needTestMode }))
   return {
     ...(feature.workspaceId === undefined ? {} : { workspaceId: feature.workspaceId }),
     ...(feature.mode === undefined ? {} : { mode: feature.mode }),
@@ -70,6 +82,8 @@ export function featureTaskSettings(feature: TaskRecord): FeatureTaskSettings {
     ...(feature.reportResults === undefined ? {} : { reportResults: feature.reportResults }),
     ...(feature.needTest === undefined ? {} : { needTest: feature.needTest }),
     ...(feature.needTestMode === undefined ? {} : { needTestMode: feature.needTestMode }),
+    ...(testMode === undefined ? {} : { testMode }),
+    ...(feature.testAutoFix === undefined ? {} : { testAutoFix: feature.testAutoFix }),
     ...(feature.needReview === undefined ? {} : { needReview: feature.needReview }),
     ...(feature.needReviewMode === undefined ? {} : { needReviewMode: feature.needReviewMode }),
     ...(feature.reuseSession === undefined ? {} : { reuseSession: feature.reuseSession }),

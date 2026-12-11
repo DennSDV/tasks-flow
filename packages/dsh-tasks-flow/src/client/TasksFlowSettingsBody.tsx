@@ -343,6 +343,54 @@ export function TasksFlowSettingsBody({
         />
       </PluginSettingsCard>
 
+      {/* The board's own test: the command that runs the project's test
+          script, where the script writes its report and how long the board
+          waits for it. These belong to the board — a card cannot name a
+          command, and the agent cannot change one. */}
+      <PluginSettingsCard
+        t={t}
+        density="nested"
+        titleKey="settings.testTopic"
+        descriptionKey="settings.testCardBrief"
+        descriptionTitleKey="settings.testCardHint"
+        defaultOpen={false}
+        hideFooter
+        state={nestedShell}
+        onSave={actions.save}
+        onDiscard={actions.discard}
+      >
+        <ValueField
+          id="settings-tasks-flow-test-command"
+          label={t('settings.testCommand')}
+          hint={t('settings.testCommandHintBrief')}
+          hintTitle={t('settings.testCommandHint')}
+          {...fieldProps}
+          {...state.testCommand}
+          onEdit={(text) => { actions.edit('testCommand', text) }}
+          onReset={() => { actions.resetField('testCommand') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-test-report-path"
+          label={t('settings.testReportPath')}
+          hint={t('settings.testReportPathHintBrief')}
+          hintTitle={t('settings.testReportPathHint')}
+          {...fieldProps}
+          {...state.testReportPath}
+          onEdit={(text) => { actions.edit('testReportPath', text) }}
+          onReset={() => { actions.resetField('testReportPath') }}
+        />
+        <ValueField
+          id="settings-tasks-flow-test-timeout-minutes"
+          label={t('settings.testTimeoutMinutes')}
+          hint={t('settings.testTimeoutMinutesHintBrief')}
+          hintTitle={t('settings.testTimeoutMinutesHint')}
+          {...fieldProps}
+          {...state.testTimeoutMinutes}
+          onEdit={(text) => { actions.edit('testTimeoutMinutes', text) }}
+          onReset={() => { actions.resetField('testTimeoutMinutes') }}
+        />
+      </PluginSettingsCard>
+
       {/* The work-report instruction: the text every card run this board
           starts ends its prompt with. The field shows the instruction in use
           — the operator's own wording, or the board's when the configuration

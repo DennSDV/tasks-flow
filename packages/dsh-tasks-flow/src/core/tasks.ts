@@ -6,6 +6,8 @@
  */
 import type { ReviewVerdict } from './review-verdict.ts'
 import type { VerificationVerdict } from './verification-verdict.ts'
+import type { TestCheck, TestOutcome } from './test-report.ts'
+import type { TestMode } from './test-gate.ts'
 import type { FreezeSnapshot } from './freeze-snapshot.ts'
 import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
@@ -905,6 +907,40 @@ export function collectKnownTags(tasks: readonly TaskRecord[]): TaskTag[] {
   return known
 }
 
+/**
+ * What the board's own test run found on a card.
+ *
+ * The record is written by the Host after the board ran the test script in a
+ * temporary checkout and read the report the script left behind. Every field
+ * is optional: a run that never started, a run that timed out and a run whose
+ * report was missing all leave a record that says what is known and nothing
+ * more.
+ */
+export interface CardTestResult {
+  /** How the run ended. */
+  outcome: TestOutcome
+  /** The command the board ran. */
+  command?: string
+  /** The exit code the script ended with, when it ended at all. */
+  exitCode?: number
+  /** How long the run took, in milliseconds. */
+  durationMs?: number
+  /** The checks of the report, when a report was received. */
+  checks?: TestCheck[]
+  /** The tail of the script's output, bounded. */
+  outputTail?: string
+  /** The commit the test ran on. */
+  commit?: string
+  /** Which attempt this was. */
+  attempt?: number
+  /** Whether a person accepted this result as it is. */
+  acceptedByHuman?: boolean
+  /** Why the run could not conclude, when it could not. */
+  error?: string
+  /** When the run ended. */
+  ranAt?: number
+}
+
 /** One task on the board. */
 export interface TaskRecord {
   /** Stable task id (uuid). */
@@ -941,8 +977,48 @@ export interface TaskRecord {
    * Who takes the Test stage of this card: `auto` (the board moves the card
    * into the Test column itself when a run succeeds) or `manual` (the operator
    * moves it by hand). Absent means `manual`.
+   *
+   * LEGACY: this pair of fields (`needTest` and `needTestMode`) is what the
+   * card's test gate was written as before the gate became the single field
+   * {@link TaskRecord.testMode}. They are still read (the migration of the old
+   * cards is built on them) and are kept in step with the new field, so a card
+   * written before the change and a card written after it mean the same thing.
    */
   needTestMode?: GateMode
+  /**
+   * How the board takes this card's test stage: `off` (no test stage at all),
+   * `manual` (the board runs the test script and the card waits for a person)
+   * or `auto` (the board runs the test script and may spend automatic fixes on
+   * a red test).
+   *
+   * This is the card's own gate; the test SCRIPT and the path of its report
+   * belong to the board (the deployment's configuration), so a card cannot
+   * change them.
+   *
+   * Absent on a card written before the field existed: such a card is migrated
+   * when the ledger is read (see `core/test-gate.ts`), and keeps the gate it
+   * was written with.
+   */
+  testMode?: TestMode
+  /**
+   * How many automatic fixes this card may spend on a red test (0..20).
+   *
+   * The number is meaningful only in the `auto` mode: the other modes carry
+   * none. Absent means the card has not spent one yet — the automatic mode
+   * starts with none.
+   */
+  testAutoFix?: number
+  /**
+   * What the board's own test run found on this card.
+   *
+   * The record is written by the Host when the board ran the test script and
+   * read its report: the outcome, the command, the exit code, the duration,
+   * the checks of the report, the tail of the script's output, the commit the
+   * test ran on and the number of the attempt.
+   *
+   * Additive and absent on every card written before the field existed.
+   */
+  testResult?: CardTestResult
   /**
    * Whether this card's work has to be reviewed before it counts as finished.
    * `true` says the card needs the Review stage, `false` says explicitly that
@@ -1305,6 +1381,17 @@ export interface NewTaskInput {
    */
   needTestMode?: GateMode
   /**
+   * How the board takes the test stage of the card to create: `off`, `manual`
+   * or `auto`. Absent means the gate the card's own feature states, and `off`
+   * when nothing states one.
+   */
+  testMode?: TestMode
+  /**
+   * How many automatic fixes the card to create may spend on a red test.
+   * Meaningful only together with the `auto` mode.
+   */
+  testAutoFix?: number
+  /**
    * Whether the card's work has to be reviewed before it counts as finished.
    * Absent means the card says nothing about it.
    */
@@ -1593,6 +1680,12 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     // written before the gates existed keeps saying nothing.
     ...(input.needTest === undefined ? {} : { needTest: input.needTest }),
     ...(input.needTestMode === undefined ? {} : { needTestMode: input.needTestMode }),
+    // The test gate of the card: the mode the board takes its test stage in,
+    // and the number of automatic fixes it may spend on a red test. The mode
+    // is stored only when it says something the legacy pair does not already
+    // say, so a card written before the gate existed keeps its old fields.
+    ...(input.testMode === undefined ? {} : { testMode: input.testMode }),
+    ...(input.testMode === 'auto' && input.testAutoFix !== undefined ? { testAutoFix: input.testAutoFix } : {}),
     ...(input.needReview === undefined ? {} : { needReview: input.needReview }),
     ...(input.needReviewMode === undefined ? {} : { needReviewMode: input.needReviewMode }),
     // The kind of the card rides with it: a feature owns a list of tasks, a
@@ -1717,8 +1810,9 @@ export function startExecution(
   // A fresh run starts its phases from nothing: the verdicts of a card
   // without isolation belong to the work they judged, so a verdict from an
   // earlier run must never close this run's review or test. An isolated
-  // card's fresh isolation record already carries no verdict.
-  const { phaseReview: _phaseReview, phaseVerification: _phaseVerification, ...rest } = task
+  // card's fresh isolation record already carries no verdict. The record of
+  // what the board's own test run found belongs to the work it judged too.
+  const { phaseReview: _phaseReview, phaseVerification: _phaseVerification, testResult: _testResult, ...rest } = task
   return {
     task: {
       ...rest,

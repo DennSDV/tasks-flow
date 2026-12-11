@@ -32,6 +32,8 @@ import { DEFAULT_SPEND_BUDGET_TOKENS } from './core/spend-budget.ts'
 import { DEFAULT_WORK_REPORT_INSTRUCTION } from './core/work-report.ts'
 import { DEFAULT_CARD_LAUNCH_INSTRUCTION } from './core/launch-context.ts'
 import { DEFAULT_SESSION_PERMISSION } from './core/handover.ts'
+import { DEFAULT_TEST_TIMEOUT_MINUTES, TEST_TIMEOUT_MAX_MINUTES, TEST_TIMEOUT_MIN_MINUTES, normalizeTestTimeoutMinutes } from './core/test-gate.ts'
+import type { BoardTestSettings } from './host/test-runner.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { buildTasksFlowTools, TASKS_FLOW_TOOL_NAMES } from './host/agent-tools.ts'
 import { declareDispatcherPreset } from './dispatcher-preset.ts'
@@ -286,6 +288,33 @@ export interface Config {
    * deployment setting: every card asks for its own isolation.
    */
   branchIsolationBaseBranch?: Volatile<string>
+  /**
+   * The command the board runs to test a card (volatile, default blank = the
+   * board has no test).
+   *
+   * The command belongs to the BOARD: the script lives in the repository, and
+   * the board knows only the command that runs it and where the script writes
+   * its report. It runs in the root of the temporary checkout the test runs in,
+   * so the script sees the project as the project is.
+   *
+   * A blank command means the board has no test at all — that is a state of
+   * the card, not a broken configuration.
+   */
+  testCommand?: Volatile<string>
+  /**
+   * Where the test script writes its report, relative to the root of the
+   * checkout the test runs in (volatile, default blank = the board reads no
+   * report).
+   *
+   * The absolute path of the file is handed to the script in the environment
+   * variable `TASKS_FLOW_TEST_REPORT`.
+   */
+  testReportPath?: Volatile<string>
+  /**
+   * How long the board waits for the test script before it stops it, in
+   * minutes (volatile, default 60).
+   */
+  testTimeoutMinutes?: Volatile<number>
 }
 
 /**
@@ -353,6 +382,12 @@ export interface ConfigInput {
   executionSummaryMaxLength?: number
   /** Branch an isolated card's branch is merged back into; blank = the repository's current branch. */
   branchIsolationBaseBranch?: string
+  /** Command the board runs to test a card; blank = the board has no test. */
+  testCommand?: string
+  /** Where the test script writes its report, relative to the checkout root; blank = no report is read. */
+  testReportPath?: string
+  /** How long the board waits for the test script, in minutes; default 60. */
+  testTimeoutMinutes?: number
 }
 
 export const Config: z<ConfigInput, Config> = z.object({
@@ -383,6 +418,9 @@ export const Config: z<ConfigInput, Config> = z.object({
   runResultPromptSnapshotMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_PROMPT_SNAPSHOT_MAX_LENGTH).volatile(),
   executionSummaryMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH).volatile(),
   branchIsolationBaseBranch: z.string().default('').volatile(),
+  testCommand: z.string().default('').volatile(),
+  testReportPath: z.string().default('').volatile(),
+  testTimeoutMinutes: z.number().min(TEST_TIMEOUT_MIN_MINUTES).max(TEST_TIMEOUT_MAX_MINUTES).step(1).default(DEFAULT_TEST_TIMEOUT_MINUTES).volatile(),
 })
 
 declare module '@deepseek-ai/cordis' {
@@ -793,6 +831,21 @@ function applyImpl(ctx: Context, config?: Config): void {
     return branch === '' ? undefined : branch
   }
 
+  /**
+   * The board's own test settings, read live: the settings card edits them in
+   * place, and an edit must reach the tests that start after it without a
+   * remount.
+   *
+   * A blank command means the board has no test at all: that is a state of
+   * the card, not a broken configuration.
+   */
+  const boardTestSettings = (): BoardTestSettings => ({
+    command: readConfigField(config?.testCommand, ''),
+    reportPath: readConfigField(config?.testReportPath, ''),
+    timeoutMinutes: normalizeTestTimeoutMinutes(readConfigField(config?.testTimeoutMinutes, DEFAULT_TEST_TIMEOUT_MINUTES))
+      ?? DEFAULT_TEST_TIMEOUT_MINUTES,
+  })
+
   // The catalog reader needs the service, and the service needs the reader;
   // the reader only runs after start(), so a late holder is enough.
   let hostForCatalog: TasksFlowHostService | undefined
@@ -931,6 +984,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     cardLaunchInstruction,
     textLimits,
     branchIsolationBaseBranch,
+    boardTestSettings,
     timers: resolveHostTimers(ctx),
     commandDispatcher: {
       async execute(sessionId, line, signal) {

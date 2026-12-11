@@ -11,6 +11,7 @@ import type { ModelCatalogView } from './core/model-catalog.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
 import { isCardNumber } from './core/card-number.ts'
 import { isCardIsolationMode } from './core/branch-isolation.ts'
+import { isTestMode, normalizeTestAutoFix } from './core/test-gate.ts'
 import type { FeatureSpendReport } from './core/feature-spend.ts'
 
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
@@ -500,6 +501,11 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   if (value.needReview !== undefined && typeof value.needReview !== 'boolean') return false
   if (value.needTestMode !== undefined && !isGateMode(value.needTestMode)) return false
   if (value.needReviewMode !== undefined && !isGateMode(value.needReviewMode)) return false
+  // The test gate of the card rides the import like the other card settings:
+  // the mode is a closed set of three names, and the number of automatic fixes
+  // is a whole number inside the supported range.
+  if (value.testMode !== undefined && !isTestMode(value.testMode)) return false
+  if (value.testAutoFix !== undefined && normalizeTestAutoFix(value.testAutoFix) === undefined) return false
   // The kind of the card rides the import: a name this build does not know is
   // refused here rather than repaired on the way in, because the shape of the
   // tree is decided by the kind.
@@ -642,6 +648,10 @@ function importedTask(value: unknown): TaskRecord | undefined {
     // and the prompt do.
     ...(task.needTest === undefined ? {} : { needTest: task.needTest }),
     ...(task.needTestMode === undefined ? {} : { needTestMode: task.needTestMode }),
+    // The test gate of the card rides the import like the other card
+    // settings: it says which stage the card waits for after its run.
+    ...(task.testMode === undefined ? {} : { testMode: task.testMode }),
+    ...(task.testAutoFix === undefined ? {} : { testAutoFix: task.testAutoFix }),
     ...(task.needReview === undefined ? {} : { needReview: task.needReview }),
     ...(task.needReviewMode === undefined ? {} : { needReviewMode: task.needReviewMode }),
     // The kind of the card rides the import: it says what shape the card
@@ -681,7 +691,7 @@ function handoverPayload(value: unknown): TaskHandoverInput | undefined {
 
 function createInput(value: unknown): value is NewTaskInput {
   const input = record(value)
-  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode', 'priority'])) return false
+  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode', 'priority', 'testMode', 'testAutoFix'])) return false
   if (input.parentId !== undefined && (typeof input.parentId !== 'string' || input.parentId.trim() === '')) return false
   if (typeof input.title !== 'string' || typeof input.description !== 'string' || typeof input.prompt !== 'string') return false
   // The expected result is free text like the prompt: the gate keeps a
@@ -708,6 +718,11 @@ function createInput(value: unknown): value is NewTaskInput {
   // at. Absent means "not ranked" - the card is created exactly as it was
   // before the creation surface offered the choice.
   if (input.priority !== undefined && !isTaskPriority(input.priority)) return false
+  // The test gate of the new card: the mode is a closed set of three names,
+  // and the number of automatic fixes is a whole number inside the supported
+  // range.
+  if (input.testMode !== undefined && !isTestMode(input.testMode)) return false
+  if (input.testAutoFix !== undefined && normalizeTestAutoFix(input.testAutoFix) === undefined) return false
   if (input.tags !== undefined && !isTaskTagList(input.tags)) return false
   // The inheritance mode is a closed set of three; an unknown name is refused
   // here rather than repaired into "inherit nothing".
@@ -736,7 +751,7 @@ function createInput(value: unknown): value is NewTaskInput {
 
 function updatePatch(value: unknown): boolean {
   const patch = record(value)
-  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'needReview', 'needReviewMode', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority', 'isolationMode'])) return false
+  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'testMode', 'testAutoFix', 'needReview', 'needReviewMode', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority', 'isolationMode'])) return false
   // The report request is a plain boolean: only a real boolean is accepted.
   if (patch.reportResults !== undefined && typeof patch.reportResults !== 'boolean') return false
   // The priority is a closed name this build knows; null clears it back to
@@ -749,6 +764,12 @@ function updatePatch(value: unknown): boolean {
   if (patch.needReview !== undefined && typeof patch.needReview !== 'boolean') return false
   if (patch.needTestMode !== undefined && !isGateMode(patch.needTestMode)) return false
   if (patch.needReviewMode !== undefined && !isGateMode(patch.needReviewMode)) return false
+  // The test gate of the card: the mode is a closed set of three names, and
+  // the number of automatic fixes is a whole number inside the supported
+  // range. A value this build does not know is refused here rather than
+  // stored and guessed at.
+  if (patch.testMode !== undefined && !isTestMode(patch.testMode)) return false
+  if (patch.testAutoFix !== undefined && normalizeTestAutoFix(patch.testAutoFix) === undefined) return false
   // The isolation request rides the wire like the other card settings: a
   // present value must be one of the two modes this build knows, and null
   // clears the request back to the default.

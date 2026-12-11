@@ -7,7 +7,7 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { isTaskRecord, parseLedger } from './core/store.ts'
 import { continuationSince, effectiveOutcome } from './core/card-phase.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord } from './core/tasks.ts'
+import { canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ScheduleMode, type ScheduleStopReason, type TaskRecord, type CardTestResult } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
   ancestorChain,
@@ -1471,10 +1471,30 @@ export class HostTaskLedger {
     this.commit()
   }
 
+  /**
+   * Write what the board's own test run found onto the card.
+   *
+   * The record belongs to the card: it says what the test found, and the next
+   * person to read the card reads it there. Only this field is written, so a
+   * settlement happening at the same moment cannot be overwritten by it.
+   *
+   * @param taskId - the card under test.
+   * @param result - what the test run found.
+   */
+  setTestResult(taskId: string, result: CardTestResult): void {
+    const now = this.now()
+    if (!this.document.tasks.some(item => item.id === taskId)) return
+    this.document.tasks = this.document.tasks.map(item => item.id !== taskId ? item : {
+      ...item,
+      updatedAt: now,
+      testResult: result,
+    })
+    this.commit()
+  }
+
   allTasks(): readonly TaskRecord[] {
     return this.document.tasks
   }
-
   getTask(id: string): TaskRecord | undefined {
     return this.document.tasks.find(item => item.id === id)
   }

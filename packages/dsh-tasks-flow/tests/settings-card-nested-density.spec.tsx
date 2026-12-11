@@ -36,6 +36,7 @@ function topicLabels(): string[] {
     zh['settings.enabledTopic'],
     zh['settings.cardDefaultsTitle'],
     zh['settings.branchIsolationTopic'],
+    zh['settings.testTopic'],
     zh['settings.workReportTopic'],
     zh['settings.cardLaunchTopic'],
     zh['settings.textLimitsTopic'],

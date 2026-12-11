@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type CardTestResult, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -31,6 +31,8 @@ import { normalizeVerificationVerdict } from './verification-verdict.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
 import { isCardNumber } from './card-number.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
+import { migrateTestGate } from './test-gate.ts'
+import { isTestCheckStatus, isTestOutcome, type TestCheck } from './test-report.ts'
 
 /** Persistence seam for the task ledger. */
 export interface TaskStore {
@@ -372,6 +374,23 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // back to the operator moving the card by hand.
     task.needTest = typeof row.needTest === 'boolean' ? row.needTest : undefined
     task.needTestMode = normalizeGateMode(row.needTestMode)
+    // The test gate of the card is MIGRATED, not repaired: a card written
+    // before the gate was one field says what it says through the old pair of
+    // fields, and the rules of the migration turn that into the mode the card
+    // asks for now. A card that already names a mode keeps it.
+    //
+    // A card that says NOTHING about the test stage keeps saying nothing: the
+    // mode is written only when the card states one, so a document that never
+    // mentioned the test stage does not grow a field it never had.
+    if (row.testMode !== undefined || row.needTest !== undefined || row.needTestMode !== undefined) {
+      const gate = migrateTestGate(row)
+      task.testMode = gate.testMode
+      task.testAutoFix = gate.testAutoFix
+    }
+    // The record of what the board's own test run found is repaired like the
+    // other optional fields: a malformed record from a hand-edited document
+    // clears the field instead of dropping the task row.
+    task.testResult = normalizeCardTestResult(row.testResult)
     task.needReview = typeof row.needReview === 'boolean' ? row.needReview : undefined
     task.needReviewMode = normalizeGateMode(row.needReviewMode)
     task.freeze = normalizeFreeze(row.freeze)
@@ -477,6 +496,63 @@ function normalizeInheritedTags(value: unknown): string[] | undefined {
     names.push(name)
   }
   return names.length === 0 ? undefined : names
+}
+
+/**
+ * Repair the record of what the board's own test run found on a card.
+ *
+ * Only a record with a known outcome survives: everything else in it is
+ * optional, and a malformed part is dropped instead of costing the card its
+ * whole record. A record that cannot be repaired at all clears the field, so
+ * the card itself survives.
+ *
+ * @param value - the stored value.
+ * @returns the repaired record, or undefined when the value is not one.
+ */
+function normalizeCardTestResult(value: unknown): CardTestResult | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  if (!isTestOutcome(record.outcome)) return undefined
+  const checks = normalizeTestChecks(record.checks)
+  if (record.checks !== undefined && checks === undefined) return undefined
+  return {
+    outcome: record.outcome,
+    ...(typeof record.command === 'string' ? { command: record.command } : {}),
+    ...(typeof record.exitCode === 'number' && Number.isFinite(record.exitCode) ? { exitCode: record.exitCode } : {}),
+    ...(typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) ? { durationMs: record.durationMs } : {}),
+    ...(checks === undefined ? {} : { checks }),
+    ...(typeof record.outputTail === 'string' ? { outputTail: record.outputTail } : {}),
+    ...(typeof record.commit === 'string' ? { commit: record.commit } : {}),
+    ...(typeof record.attempt === 'number' && Number.isInteger(record.attempt) ? { attempt: record.attempt } : {}),
+    ...(record.acceptedByHuman === true ? { acceptedByHuman: true } : {}),
+    ...(typeof record.error === 'string' ? { error: record.error } : {}),
+    ...(typeof record.ranAt === 'number' && Number.isFinite(record.ranAt) ? { ranAt: record.ranAt } : {}),
+  }
+}
+
+/**
+ * Repair the checks of a test result: a list of named checks with a known
+ * status each. A list that is not a list of such checks is dropped.
+ *
+ * @param value - the stored value.
+ * @returns the repaired checks, or undefined when the value is not a list of checks.
+ */
+function normalizeTestChecks(value: unknown): TestCheck[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const checks: TestCheck[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return undefined
+    const check = entry as Record<string, unknown>
+    if (typeof check.name !== 'string' || check.name.trim() === '') return undefined
+    if (!isTestCheckStatus(check.status)) return undefined
+    if (check.message !== undefined && typeof check.message !== 'string') return undefined
+    checks.push({
+      name: check.name.trim(),
+      status: check.status,
+      ...(typeof check.message === 'string' && check.message.trim() !== '' ? { message: check.message } : {}),
+    })
+  }
+  return checks
 }
 
 /** localStorage-backed store (the browser backend). */

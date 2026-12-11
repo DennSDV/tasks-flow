@@ -1535,3 +1535,42 @@ describe('the operator confirms the phase of a card', () => {
     service.dispose()
   })
 })
+
+describe('the board runs its own test on a card', () => {
+  /** A service whose gateway refuses every call: the board test opens no session. */
+  function serviceFor(ledger: HostTaskLedger, settings: { command: string, reportPath: string, timeoutMinutes: number }): TasksFlowHostService {
+    const { gateway } = makeGateway(() => { throw new Error('the board test must not call the gateway') })
+    return new TasksFlowHostService(gateway, {
+      ledger,
+      power: new PowerInhibitor({ platform: 'linux' }),
+      now: () => NOW,
+      workspaceRegistry: { list: () => [] } as unknown as TasksFlowWorkspaceRegistry,
+      boardTestSettings: () => settings,
+    })
+  }
+
+  it('operator finds the result of the board test on the card itself', async () => {
+    // Given a card on a board that has no test configured
+    const ledger = new HostTaskLedger(root(), () => NOW)
+    const service = serviceFor(ledger, { command: '', reportPath: 'report.json', timeoutMinutes: 1 })
+    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
+
+    // When the board runs its test
+    const result = await service.runBoardTest('card')
+
+    // Then the card says the test is not configured, and carries the record
+    expect(result?.outcome).toBe('not-configured')
+    expect(ledger.getTask('card')?.testResult?.outcome).toBe('not-configured')
+    service.dispose()
+  })
+
+  it('a card the board does not know gets no record at all', async () => {
+    const ledger = new HostTaskLedger(root(), () => NOW)
+    const service = serviceFor(ledger, { command: '', reportPath: 'report.json', timeoutMinutes: 1 })
+
+    const result = await service.runBoardTest('no-such-card')
+
+    expect(result).toBeUndefined()
+    service.dispose()
+  })
+})

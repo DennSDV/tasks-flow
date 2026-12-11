@@ -21,6 +21,7 @@ import {
   workspaceVerificationCheckoutPathFor,
 } from './host/branch-isolation.ts'
 import { createGitRunner, headCommitOf, pruneWorktrees, removeWorktreeForce, repositoryRootOf, worktreeExists, type GitRunner } from './host/git-branch.ts'
+import { boardTestSettingsOf, runCardTest, type BoardTestSettings } from './host/test-runner.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
@@ -54,7 +55,7 @@ import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
-import { isTaskPermission, normalizeTargetId, phaseColumnOfTask, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { isTaskPermission, normalizeTargetId, phaseColumnOfTask, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { confirmPhaseOf, mergeIsThrough, reviewVerdictOf, verificationVerdictOf } from './core/card-phase.ts'
 import { isolationRequired, mergeForbidden } from './core/card-kind.ts'
 import { taskTypeOf } from './core/task-type.ts'
@@ -549,6 +550,17 @@ export class TasksFlowHostService {
   private readonly branchIsolationBaseBranch: (() => string | undefined) | undefined
 
   /**
+   * Live reader of the board's own test settings: the command that runs the
+   * project's test script, where the script writes its report and how long
+   * the board waits for it.
+   *
+   * These settings belong to the BOARD, not to a card: the script lives in the
+   * repository, and the board knows only the command that runs it. Absent
+   * means the board has no test at all.
+   */
+  private readonly boardTestSettings: () => BoardTestSettings
+
+  /**
    * The git runner the isolation lifecycle uses. It is created once and lives
    * as long as the board does.
    */
@@ -714,6 +726,16 @@ export class TasksFlowHostService {
      */
     legacyAgentTeams?: () => boolean
     /**
+     * Live reader of the board's own test settings: the command that runs the
+     * project's test script, where the script writes its report and how long
+     * the board waits for it.
+     *
+     * These settings belong to the BOARD: a card cannot name a command, and
+     * the agent cannot change one. Absent means the board has no test at all,
+     * which is a state of the card and not a broken configuration.
+     */
+    boardTestSettings?: () => BoardTestSettings
+    /**
      * Whether the board's model-facing tools are registered right now. Read
      * at launch: a card run asks for a work report only when the board's
      * report tool can be called, so a deployment without a tool registry keeps
@@ -789,6 +811,7 @@ export class TasksFlowHostService {
     this.spendRevision = options.spendRevision
     this.recoverSpend = options.recoverSpend
     this.branchIsolationBaseBranch = options.branchIsolationBaseBranch
+    this.boardTestSettings = options.boardTestSettings ?? (() => boardTestSettingsOf())
     this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
     this.modelCatalog = options.modelCatalog ?? (async () => undefined)
@@ -2481,6 +2504,47 @@ export class TasksFlowHostService {
     const state = this.verifications.get(taskId)
     if (state?.sessionId !== undefined) return
     await this.startVerification(taskId, task, isolation)
+  }
+
+  /**
+   * Run the BOARD's own test on a card and write what it found onto the card.
+   *
+   * This is the board running the project's test script, not a model running
+   * anything: the script lives in the repository, the board knows only the
+   * command that runs it, and the report the script writes is the only thing
+   * that decides whether the test was red.
+   *
+   * The test runs in a temporary checkout — at the tip of the card's own
+   * branch for an isolated card, at the HEAD of the working copy for a card
+   * without isolation — and that checkout is gone when the run ends. The
+   * operator's own checkout is never written to.
+   *
+   * The result is written on the card: the outcome, the command, the exit
+   * code, the duration, the checks of the report, the tail of the output and
+   * the commit the test ran on.
+   *
+   * @param taskId - the card under test.
+   * @returns the record that was written on the card, or undefined when the card is unknown.
+   */
+  async runBoardTest(taskId: string): Promise<CardTestResult | undefined> {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return undefined
+    const isolation = task.isolation
+    const workspacePath = isolation === undefined
+      ? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
+      : undefined
+    const attempt = (task.testResult?.attempt ?? 0) + 1
+    const result = await runCardTest({
+      git: this.git,
+      cardId: taskId,
+      settings: this.boardTestSettings(),
+      ...(isolation === undefined ? {} : { isolation }),
+      ...(workspacePath === undefined ? {} : { workspacePath }),
+      attempt,
+      now: () => this.now(),
+    })
+    this.ledger.setTestResult(taskId, result)
+    return result
   }
 
   /**

@@ -19,6 +19,7 @@ import { isSubtaskDepthChoice } from '../core/subtask.ts'
 import { TEXT_LENGTH_MIN } from '../core/text-limits.ts'
 import { SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from '../core/poll-cadence.ts'
 import { RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from '../core/launch-width.ts'
+import { TEST_TIMEOUT_MAX_MINUTES, TEST_TIMEOUT_MIN_MINUTES } from '../core/test-gate.ts'
 import { PluginSettingsCard } from './PluginSettingsCard.tsx'
 import { TasksFlowSettingsBody } from './TasksFlowSettingsBody.tsx'
 import { CLIENT_API_PREFIX, useTasksFlowModelCatalog } from './settings-model-catalog.ts'
@@ -217,6 +218,49 @@ function branchIsolationBaseBranchField(): FieldSpec {
   }
 }
 
+/**
+ * The test-command field: the command the board runs to test a card, as free
+ * text. A blank draft clears the entry, which leaves the board without a test
+ * — a state of the card, not a broken configuration.
+ */
+function testCommandField(): FieldSpec {
+  return {
+    field: 'testCommand',
+    entry: 'type',
+    format: value => typeof value === 'string' ? value : '',
+    parse: (text) => {
+      const trimmed = text.trim()
+      return trimmed === '' ? { kind: 'clear' } : { kind: 'set', value: trimmed }
+    },
+  }
+}
+
+/**
+ * The report-path field: where the test script writes its report, relative to
+ * the root of the checkout the test runs in. A blank draft clears the entry,
+ * which leaves the board reading no report at all.
+ */
+function testReportPathField(): FieldSpec {
+  return {
+    field: 'testReportPath',
+    entry: 'type',
+    format: value => typeof value === 'string' ? value : '',
+    parse: (text) => {
+      const trimmed = text.trim()
+      return trimmed === '' ? { kind: 'clear' } : { kind: 'set', value: trimmed }
+    },
+  }
+}
+
+/**
+ * The timeout field: how long the board waits for the test script, in whole
+ * minutes. A draft outside the supported range blocks the save instead of
+ * staging a value the Host would clamp behind the user's back.
+ */
+function testTimeoutMinutesField(): FieldSpec {
+  return numberField('testTimeoutMinutes', { integer: true, min: TEST_TIMEOUT_MIN_MINUTES, max: TEST_TIMEOUT_MAX_MINUTES })
+}
+
 /** The tasks-flow fields this card edits (the namespace's full schema). */
 export interface TasksFlowSettings {
   /** Master switch for the plugin. */
@@ -274,6 +318,20 @@ export interface TasksFlowSettings {
    * into the repository's current branch.
    */
   branchIsolationBaseBranch?: string
+  /**
+   * The command the board runs to test a card, in the root of the temporary
+   * checkout the test runs in. Blank means the board has no test at all.
+   */
+  testCommand?: string
+  /**
+   * Where the test script writes its report, relative to the root of that
+   * checkout. Blank means the board reads no report.
+   */
+  testReportPath?: string
+  /**
+   * How long the board waits for the test script, in minutes; 60 by default.
+   */
+  testTimeoutMinutes?: number
   /**
    * Longest summary one run result may carry. -1 means no length limit, 0
    * means the summary is not stored at all, and a positive value is the
@@ -354,6 +412,12 @@ export interface TasksFlowSettingsCardState extends CardShell {
   cardLaunchInstruction: CardFieldState
   /** The merge-back branch field. */
   branchIsolationBaseBranch: CardFieldState
+  /** The test command field. */
+  testCommand: CardFieldState
+  /** The test report path field. */
+  testReportPath: CardFieldState
+  /** The test timeout field. */
+  testTimeoutMinutes: CardFieldState
   /** The run-result summary length limit field. */
   runResultSummaryMaxLength: CardFieldState
   /** The run-result short outcome length limit field. */
@@ -452,6 +516,12 @@ export class TasksFlowSettingsCardController {
       // The branch isolation: the branch an isolated card run's result
       // merges back into. The MODE is a card setting, not a deployment one.
       branchIsolationBaseBranchField(),
+      // The board's own test: the command that runs the project's test script,
+      // where the script writes its report, and how long the board waits for
+      // it. These belong to the board, not to a card.
+      testCommandField(),
+      testReportPathField(),
+      testTimeoutMinutesField(),
       // The text-length limits: how long each text the board stores may be.
       // The values themselves carry the two special readings (a negative
       // value is no limit, 0 is not stored at all), so the fields accept every
@@ -487,6 +557,9 @@ export class TasksFlowSettingsCardController {
       workReportInstruction: this.form.field('workReportInstruction'),
       cardLaunchInstruction: this.form.field('cardLaunchInstruction'),
       branchIsolationBaseBranch: this.form.field('branchIsolationBaseBranch'),
+      testCommand: this.form.field('testCommand'),
+      testReportPath: this.form.field('testReportPath'),
+      testTimeoutMinutes: this.form.field('testTimeoutMinutes'),
       runResultSummaryMaxLength: this.form.field('runResultSummaryMaxLength'),
       runResultResultMaxLength: this.form.field('runResultResultMaxLength'),
       runResultQuestionMaxLength: this.form.field('runResultQuestionMaxLength'),

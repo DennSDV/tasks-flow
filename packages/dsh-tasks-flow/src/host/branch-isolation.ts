@@ -756,6 +756,82 @@ export function createVerificationCheckout(
 }
 
 /**
+ * Open the temporary checkout the board tests an ISOLATED card in.
+ *
+ * The checkout holds the TIP of the card's own branch: the test judges the
+ * work of the card as it stands, before that work is merged anywhere. The
+ * branch itself is checked out in the card's own checkout, so this checkout is
+ * detached at the commit the branch points at — the same tree, without asking
+ * git for a second checkout of one branch.
+ *
+ * The checkout lives inside the repository, so the test sees the project's own
+ * `node_modules`, and it lives only as long as the test does.
+ *
+ * @param git - the git runner.
+ * @param isolation - the isolation of the card under test.
+ * @param options - the card the checkout belongs to.
+ * @returns the path of the checkout and the commit it holds, or why there is none.
+ */
+export function createCardTestCheckout(
+  git: GitRunner,
+  isolation: CardIsolation,
+  options: { cardId: string },
+): { path: string; commit: string; repositoryRoot: string } | { error: string } {
+  const commit = commitOfRef(git, isolation.repositoryRoot, isolation.branch)
+  if (commit === undefined) {
+    return { error: `the branch ${isolation.branch} does not exist, so the card could not be checked out for the test` }
+  }
+  const path = verificationCheckoutPathFor(isolation.repositoryRoot, options.cardId)
+  clearStaleCheckout(git, isolation.repositoryRoot, path)
+  const added = addDetachedWorktree(git, { repositoryRoot: isolation.repositoryRoot, path, commit })
+  if (added.code !== 0) {
+    return {
+      error: `the temporary checkout of ${isolation.branch} could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
+    }
+  }
+  return { path, commit, repositoryRoot: isolation.repositoryRoot }
+}
+
+
+/**
+ * Open the temporary checkout the board tests a card WITHOUT isolation in.
+ *
+ * Such a card worked in the operator's own checkout, so its work already
+ * stands there: the test runs on the HEAD of that working copy, in a checkout
+ * of its own, so the build artifacts the test writes never land in the files
+ * the operator is looking at.
+ *
+ * @param git - the git runner.
+ * @param workspacePath - the workspace the card worked in.
+ * @param options - the card the checkout belongs to.
+ * @returns the path of the checkout and the commit it holds, or why there is none.
+ */
+export function createWorkspaceTestCheckout(
+  git: GitRunner,
+  workspacePath: string,
+  options: { cardId: string },
+): { path: string; commit: string; repositoryRoot: string } | { error: string } {
+  const repositoryRoot = repositoryRootOf(git, workspacePath)
+  if (repositoryRoot === undefined) {
+    return { error: 'the card\'s workspace is not a git repository, so the project could not be checked out for the test' }
+  }
+  const commit = headCommitOf(git, workspacePath)
+  if (commit === undefined) {
+    return { error: 'the card\'s workspace has no commit to check out for the test' }
+  }
+  const path = workspaceVerificationCheckoutPathFor(repositoryRoot, options.cardId)
+  clearStaleCheckout(git, repositoryRoot, path)
+  const added = addDetachedWorktree(git, { repositoryRoot, path, commit })
+  if (added.code !== 0) {
+    return {
+      error: `the temporary checkout of the card's workspace could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
+    }
+  }
+  return { path, commit, repositoryRoot }
+}
+
+
+/**
  * Close the temporary checkout a tester worked in.
  *
  * @param git - the git runner.
@@ -772,6 +848,30 @@ export function removeVerificationCheckout(
     removeWorktreeForce(git, isolation.repositoryRoot, path)
   }
   pruneWorktrees(git, isolation.repositoryRoot)
+  if (!existsSync(path)) return
+  try {
+    rmSync(path, { recursive: true, force: true })
+  } catch {
+    // A directory that cannot be removed is reported by git itself: the
+    // checkout stays registered until the next prune.
+  }
+}
+
+/**
+ * Close the temporary checkout a board test ran in.
+ *
+ * The test checkout lives only as long as the test does: it is removed right
+ * after the script ended, whatever the script ended with.
+ *
+ * @param git - the git runner.
+ * @param repositoryRoot - the repository the checkout belongs to.
+ * @param path - the path of the checkout.
+ */
+export function removeTestCheckout(git: GitRunner, repositoryRoot: string, path: string): void {
+  if (worktreeExists(git, repositoryRoot, path)) {
+    removeWorktreeForce(git, repositoryRoot, path)
+  }
+  pruneWorktrees(git, repositoryRoot)
   if (!existsSync(path)) return
   try {
     rmSync(path, { recursive: true, force: true })

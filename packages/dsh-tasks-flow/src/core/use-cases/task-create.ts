@@ -10,6 +10,7 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { DEFAULT_SUBTASK_DEPTH, effectiveTaskPermission, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, typeDefaultsOf, type CardDefaults } from '../card-defaults.ts'
 import { featureTaskSettings } from '../feature-defaults.ts'
+import { testModeFromLegacy } from '../test-gate.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { canOwnChildren, carriesRunPrompt, childTaskType, isAllowedTaskType, taskTypeOf } from '../task-type.ts'
 import { createTask, isTaskPermission, isTaskType, normalizeTargetId, normalizeTaskPriority, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
@@ -134,6 +135,10 @@ export function applyCreateTask(
   // card, so they travel from the feature the way every other setting does.
   const needTest = input.needTest ?? featureSettings?.needTest
   const needTestMode = input.needTestMode ?? featureSettings?.needTestMode
+  // The test gate of the new card: what the caller states wins, then what the
+  // feature states, and a card that states nothing asks for no test at all.
+  const testMode = input.testMode ?? featureSettings?.testMode ?? testModeFromLegacy({ needTest, needTestMode })
+  const testAutoFix = input.testAutoFix ?? featureSettings?.testAutoFix
   const needReview = input.needReview ?? featureSettings?.needReview
   const needReviewMode = input.needReviewMode ?? featureSettings?.needReviewMode
   // The reuse of the previous run's session is a stated setting too: a task of
@@ -173,6 +178,10 @@ export function applyCreateTask(
     // through is the stage the feature set for it.
     ...(needTest === undefined ? {} : { needTest }),
     ...(needTestMode === undefined ? {} : { needTestMode }),
+    // The test gate travels with the card: the mode the board takes its test
+    // stage in, and the number of automatic fixes it may spend on a red test.
+    testMode,
+    ...(testMode === 'auto' && testAutoFix !== undefined ? { testAutoFix } : {}),
     ...(needReview === undefined ? {} : { needReview }),
     ...(needReviewMode === undefined ? {} : { needReviewMode }),
     // The isolation request of the kind: an experiment card always works in a
