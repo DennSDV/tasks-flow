@@ -35,3 +35,4 @@ Status: implemented
 
 - `packages/dsh-tasks-flow/tests/responsive-css.spec.ts` 钉住色带的缺席：卡片网格是单轨，`.card::before` 什么都不声明，没有规则匹配 `[data-tone=`，看板不声明 `--dsh-tb-card-stripe`；它同时钉住每个结果规则都没有 `background` 与字面颜色，而状态 token 仍然在。
 - `packages/dsh-tasks-flow/tests/compact-card.spec.tsx` 钉住运行标签仍然用文字报出上一次运行的结果，而卡片仍然把自己的结果带着作为数据。
+- 浏览器 bundle 就是操作者看到的那一面，所以检查到「被服务的字节」为止：重建浏览器 bundle（`pnpm --filter @local/dsh-tasks-flow bundle`，`lib/` 不提交），并确认宿主为这个包服务的那个 bundle 里没有 `--dsh-tb-card-stripe`，也没有 `[data-tone=` 规则。只查源码看不见陈旧 bundle 仍然带着的那条色条。
