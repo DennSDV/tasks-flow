@@ -117,14 +117,15 @@ describe('Given issue-synced cards', () => {
     expect(card.querySelector('[data-dsh-part="card-excerpt"]')?.textContent).toBe('Estimate is twice the real cost.')
     expect(card.textContent).not.toContain('提交前查重')
   })
-  it('user sees a done card whose last run failed labelled as set by hand, with a failure stripe', () => {
+  it('user sees a done card whose last run failed labelled as set by hand, in words', () => {
     // Given a card in Done whose latest execution failed (the issue closed upstream).
     const task: TaskRecord = { ...baseTask, status: 'done', executions: [settled('failed')] }
     // When the card renders.
     const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article')!
     const run = card.querySelector<HTMLElement>('[data-dsh-part="card-run"]')!
-    // Then the stripe and the run label report the failure and the manual column.
+    // Then the run label reports the failure and the manual column; the card
+    // paints no stripe of its own.
     expect(card.dataset.tone).toBe('failed')
     expect(run.textContent).toContain(t('card.result.failed'))
     expect(run.textContent).toContain(t('card.declared'))
@@ -162,7 +163,8 @@ describe('Given issue-synced cards', () => {
     // When it renders compact.
     const container = mount(<TaskCard task={task} pending={false} compact onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article')!
-    // Then only the title row and the meta row remain, and the tone still shows.
+    // Then only the title row and the meta row remain, and the outcome tone
+    // stays on the card as data of its own.
     expect(card.dataset.compact).toBe('true')
     expect(card.querySelector('[data-dsh-part="card-excerpt"]')).toBeNull()
     expect(card.querySelector('[data-dsh-part="tag-badge"]')).toBeNull()

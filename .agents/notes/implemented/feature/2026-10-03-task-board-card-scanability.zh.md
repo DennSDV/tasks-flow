@@ -10,9 +10,9 @@ Status: implemented
 
 ## Decision
 
-- **纯视图模型。** `packages/dsh-task-board/src/client/board/card-view.ts` 从任务记录推导出卡片展示的全部内容：`splitTitleKind`（方括号前缀 `[Bug]:` 变为徽章）、`cardOutcome`（色条色调与 `declared` 标记）、`cardTimeline`（该列显示哪个时刻）、`groupByRecency`（按 Host 日历分为今天 / 近 7 天 / 更早），以及按列保存的密度偏好（`dsh.taskBoard.compactColumns.v1`，已完成列默认紧凑）。这里不写账本。
+- **纯视图模型。** `packages/dsh-task-board/src/client/board/card-view.ts` 从任务记录推导出卡片展示的全部内容：`splitTitleKind`（方括号前缀 `[Bug]:` 变为徽章）、`cardOutcome`（结果色调与 `declared` 标记）、`cardTimeline`（该列显示哪个时刻）、`groupByRecency`（按 Host 日历分为今天 / 近 7 天 / 更早），以及按列保存的密度偏好（`dsh.taskBoard.compactColumns.v1`，已完成列默认紧凑）。这里不写账本。
 - **去掉模板的摘要。** `task-markdown.tsx` 中的 `markdownExcerpt` 丢弃标题、全是勾选项的列表、原始 HTML、分隔线与空字段占位，并优先取摘要类小节的正文。标题与占位词表放在 `src/core/issue-form.ts`，因为它是关于 Issue 表单的数据，不是界面文案。全部被丢弃时回退为完整纯文本。
-- **结果与时间。** 3px 左侧色条（`data-tone`）显示最近一次执行的结果。执行标签显示为「最近失败 · 1 次执行」。所在列与该次执行不一致时（失败后在已完成、成功后在已失败），再加「手动结算」并附说明 tooltip。时间标签按列显示开始时间（未结束的执行）、结算时间（已完成/已失败）、更新时间或归档时间，由 `formatCardTime` 按 Host 时区格式化。规划类卡片（待规划/待办）完全不戴时间标签：看板从不显示卡片的创建时间，两种密度都是如此，tooltip 里也不写创建日期。创建时刻仍然留在手里，作为该列排序卡片用的键，因此分组不变——去掉的只是时间戳。
+- **结果与时间。** 最近一次执行的结果由卡片的 `data-tone` 带着，并在结果的词里显示；卡片不再为它画任何彩色色带（见[卡片不再画自己的结果色带](../simplification/2026-12-11-task-board-card-paints-no-outcome-band.zh.md)）。执行标签显示为「最近失败 · 1 次执行」。所在列与该次执行不一致时（失败后在已完成、成功后在已失败），再加「手动结算」并附说明 tooltip。时间标签按列显示开始时间（未结束的执行）、结算时间（已完成/已失败）、更新时间或归档时间，由 `formatCardTime` 按 Host 时区格式化。规划类卡片（待规划/待办）完全不戴时间标签：看板从不显示卡片的创建时间，两种密度都是如此，tooltip 里也不写创建日期。创建时刻仍然留在手里，作为该列排序卡片用的键，因此分组不变——去掉的只是时间戳。
 - **article 加铺满按钮。** 卡片是承载拖拽源的 `article`。一个透明的 `button[data-dsh-part="card-open"]` 铺满卡片，作为键盘与读屏入口，其标签包含标题、执行状态、手动结算标记与标签。article 的点击处理器负责打开详情，但点击落在其他按钮或链接上时不处理。因此会话快捷按钮（`card-session`）和提供方链接各自独立生效。
 - **装饰并入 meta 行。** `task-board.card.decoration` 席位在 `.cardMeta` 内以行内徽章渲染。存储的 URL 为 http(s) 时，GitHub 徽章是在新标签页打开 Issue 的 `a`，否则是普通 `span`。席位契约（`{ task }` props、list 作用域）不变。
 - **长列。** 每个列头都有密度切换按钮。已完成、已失败与归档按时间分组，最新的在前。超过 30 张卡时最早一组折叠在展开按钮之后，文本或标签搜索期间从不折叠。

@@ -46,13 +46,12 @@
   --dsh-tb-ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* Card surface geometry. Every consumer below reads these in a grid or flex
-     track — the column rail, the card's stripe track, its content track and
-     each row's reserved slot height — so a card's alignment is a track
-     boundary rather than a per-element pixel nudge. Declared here because the
-     label filter row and the detail panel's label list are siblings of the
-     columns, not descendants of one. */
+     track — the column rail, the card's content track and each row's reserved
+     slot height — so a card's alignment is a track boundary rather than a
+     per-element pixel nudge. Declared here because the label filter row and
+     the detail panel's label list are siblings of the columns, not descendants
+     of one. */
   --dsh-tb-rail: 12px;
-  --dsh-tb-card-stripe: 3px;
   --dsh-tb-card-inset: 8px;
   --dsh-tb-card-row: 18px;
   --dsh-tb-card-gap: 6px;
@@ -174,8 +173,7 @@
 }
 
 /* The header's content box starts on the column rail, exactly where the first
-   card's left edge starts; the status dot is the header's own leading marker,
-   the counterpart of a card's outcome stripe. */
+   card's left edge starts; the status dot is the header's own leading marker. */
 .columnHeader {
   display: flex;
   align-items: center;
@@ -267,20 +265,19 @@
    badges keep their own tooltips, and the article's click handler opens the
    detail for any click that is not a quick action.
 
-   The card is a two-track grid: the outcome stripe owns the first track and
-   every piece of content the second. One placement rule below puts all
-   children on the content track, so the title row, excerpt, meta line, labels
-   and quick actions share one rail instead of each one being nudged into
-   place. */
+   The card is a one-track grid: every piece of content shares the single
+   track, so the title row, excerpt, meta line, labels and quick actions sit
+   on one rail instead of each one being nudged into place. The card paints
+   no stripe of its own: the outcome of the last run is read from its words,
+   not from a band of colour. */
 .card {
   position: relative;
   display: grid;
-  grid-template-columns: var(--dsh-tb-card-stripe) minmax(0, 1fr);
-  column-gap: var(--dsh-tb-card-inset);
+  grid-template-columns: minmax(0, 1fr);
   row-gap: var(--dsh-tb-card-gap);
   align-content: start;
   flex: none;
-  padding: 10px calc(var(--dsh-tb-card-stripe) + var(--dsh-tb-card-inset)) 10px 0;
+  padding: 10px var(--dsh-tb-card-inset);
   text-align: left;
   background: var(--dsw-alias-bg-base);
   border: 1px solid var(--dsw-alias-border-l2);
@@ -294,31 +291,10 @@
 
 /* One placement rule for every in-flow child: the card's content track. */
 .card > :not(.cardOpen) {
-  grid-column: 2;
   min-width: 0;
   position: relative;
   z-index: 1;
 }
-
-/* State stripe: the latest execution's outcome, readable while scanning a
-   column without reading the run count. It is the same token that declares the
-   card grid's first track, so the stripe and the content rail cannot drift.
-   No tone (never ran, archived) paints nothing. */
-.card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--dsh-tb-card-stripe);
-  background: transparent;
-  pointer-events: none;
-}
-
-.card[data-tone='running']::before { background: var(--dsw-alias-state-warn-primary); }
-.card[data-tone='succeeded']::before { background: var(--dsw-alias-state-success-primary); }
-.card[data-tone='failed']::before { background: var(--dsw-alias-state-error-primary); }
-.card[data-tone='cancelled']::before { background: var(--dsw-alias-label-tertiary); }
 
 .card:hover {
   box-shadow: var(--dsw-shadow-lv2);
@@ -338,7 +314,7 @@
 
 /* An isolated card wears a dashed frame: the frame says the card runs in a
    checkout of its own. Only the style of the line changes — the colour of the
-   frame, and with it the tone of the run on the rail, stays as it was. */
+   frame stays as it was. */
 .card[data-isolation='worktree'] {
   border-style: dashed;
 }
@@ -348,7 +324,7 @@
 .card[data-drop]::after {
   content: '';
   position: absolute;
-  left: var(--dsh-tb-card-stripe);
+  left: 0;
   right: 0;
   height: 2px;
   border-radius: 2px;
@@ -861,33 +837,28 @@
   text-underline-offset: 2px;
 }
 
-/* The detail panel's badge slot, on the card: the outcome's secondary surface
-   carries the outcome's primary colour as text, so running, succeeded, failed
-   and cancelled all read with one weight instead of a filled/unfilled mix. */
+/* The outcome of the last run, on the card: the word of the result in the
+   colour of its own state. The word carries no surface of its own — the card
+   paints no filled band of colour any more, so the outcome is read from the
+   word itself and from the run count beside it. */
 .cardResult {
   flex: none;
-  padding: 0 8px;
-  border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
   line-height: var(--dsh-tb-card-row);
   color: var(--dsw-alias-state-warn-primary);
-  background: var(--dsw-alias-state-warn-secondary);
 }
 
 .cardResult[data-result='succeeded'] {
   color: var(--dsw-alias-state-success-primary);
-  background: var(--dsw-alias-state-success-secondary);
 }
 
 .cardResult[data-result='failed'] {
   color: var(--dsw-alias-state-error-primary);
-  background: var(--dsw-alias-state-error-secondary);
 }
 
 .cardResult[data-result='cancelled'] {
   color: var(--dsw-alias-label-secondary);
-  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 /* The session mark keeps the row slot whether it is an action or an inert

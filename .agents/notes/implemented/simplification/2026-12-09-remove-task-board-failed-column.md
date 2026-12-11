@@ -24,13 +24,13 @@ The column therefore mixed two different statements, and the automated one was t
 
 - **Keep the column but stop the runner from writing it.** Rejected: the column would then hold only hand-moved cards, so it would still say "this work cannot be done" — the exact statement the operator reserves for a human — while the failure itself would have to live somewhere else. The board would carry a column whose only writer is the one writer who has no reason to write it.
 - **Move a failed card to `todo` instead of leaving it in `running`.** Rejected: `todo` is the queue of work nobody has started, and a card whose run just failed is work in flight — its error is being fixed right now. Putting it in `todo` would make the board claim the repair had not begun, which is the same kind of lie the failed column told.
-- **Keep the column as a filter or a view over the run history.** Rejected: the board already shows the run verdict — the card's left stripe, the result badge and the timeline all read `execution.result`. A second surface for the same fact is where the two meanings drifted apart in the first place.
+- **Keep the column as a filter or a view over the run history.** Rejected: the board already shows the run verdict — the word of the result on the card, the run count and the timeline all read `execution.result`. A second surface for the same fact is where the two meanings drifted apart in the first place.
 - **Rename the column (to "Error" or "Needs Fix") instead of removing it.** Rejected: a rename keeps the automation making the statement. The operator's rule is that the *run* does not decide the work is over; only the column's *existence* makes that decision disappear.
 
 ## Consequences
 
 - The board paints six columns, and the picker lists six with their counts.
-- A failed run is visible as a failed run — in the card's stripe, in its result badge and in its history — and leaves the card in `running`, so the operator sees a card at work with a red verdict on it rather than a card in a shelf.
+- A failed run is visible as a failed run — in the word of the result on the card and in its history — and leaves the card in `running`, so the operator sees a card at work with a red verdict on it rather than a card in a shelf.
 - The agent surface has no way to move a card into a column that does not exist; a model that asks for it gets the tool's own description saying so.
 - A ledger written by an older build loads without loss: the retired value becomes `running` or `todo` and the repair is written back, so the old spelling disappears from the file on the next save.
 - The scheduler serves a card whose last run failed, so a card on a cron rule is not parked forever by one bad run; a card whose run is still open, or which was parked in `running` by hand, still blocks its next occurrence.

@@ -217,19 +217,19 @@ describe('task board columns and cards share the panel visual contract', () => {
     expect(block('.cardGroupHeader')).toContain('padding: 4px 0 0')
   })
 
-  it('user sees every card element on one content track, because the card is a two-track grid', () => {
-    // Given the card and its outcome stripe
+  it('user sees every card element on one content track, because the card is a one-track grid', () => {
+    // Given the card and its paint rules
     const card = block('.card')
-    const stripe = block('.card::before')
 
-    // When a card paints its stripe, title row, excerpt, meta line, labels and actions
-    // Then the stripe owns the first track and one placement rule puts every
-    // child on the second, so no element can drift off the rail
-    expect(card).toContain('grid-template-columns: var(--dsh-tb-card-stripe) minmax(0, 1fr)')
-    expect(card).toContain('column-gap: var(--dsh-tb-card-inset)')
+    // When a card paints its title row, excerpt, meta line, labels and actions
+    // Then the card keeps one content track and paints no stripe of its own:
+    // the outcome of the last run is read from its words, not from a band of
+    // colour, so no coloured rail can stand on the left of the card
+    expect(card).toContain('grid-template-columns: minmax(0, 1fr)')
     expect(card).toContain('align-content: start')
-    expect(stripe).toContain('width: var(--dsh-tb-card-stripe)')
-    expect(block('.card > :not(.cardOpen)')).toContain('grid-column: 2')
+    expect(block('.card::before')).toBe('')
+    expect(css).not.toContain("[data-tone=")
+    expect(css).not.toContain('--dsh-tb-card-stripe')
     // Compact density changes the rhythm only; the track geometry stays.
     expect(block('.card[data-compact]')).not.toMatch(/(?:^|\s)gap:/)
   })
@@ -277,26 +277,24 @@ describe('task board columns and cards share the panel visual contract', () => {
     expect(block('.card[data-compact]')).toContain('row-gap: 2px')
   })
 
-  it('user scanning outcomes sees one filled badge slot per result, painted from tokens only', () => {
-    // Given the card's result badge and its lineage badge
+  it('user scanning outcomes sees the word of the result in the colour of its state, with no filled band', () => {
+    // Given the card's result word and its lineage badge
     const base = block('.cardResult')
     const succeeded = block(".cardResult[data-result='succeeded']")
     const failed = block(".cardResult[data-result='failed']")
     const cancelled = block(".cardResult[data-result='cancelled']")
 
     // When each outcome paints
-    // Then every outcome paints a surface of its own, read from the same state
-    // slots the detail panel's execution badge uses
+    // Then no outcome paints a surface of its own: the card carries no filled
+    // band of colour, only the word of the result in the colour of its state
     for (const rules of [base, succeeded, failed, cancelled]) {
-      expect(rules).toContain('background: var(--dsw-alias-')
-      expect(rules).not.toContain('background: transparent')
+      expect(rules).not.toContain('background')
       expect(rules).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
       expect(rules).not.toMatch(/\b(rgba?|hsla?|oklch|lab)\(/)
     }
-    expect(base).toContain('var(--dsw-alias-state-warn-secondary)')
     expect(base).toContain('var(--dsw-alias-state-warn-primary)')
-    expect(succeeded).toContain('var(--dsw-alias-state-success-secondary)')
-    expect(failed).toContain('var(--dsw-alias-state-error-secondary)')
+    expect(succeeded).toContain('var(--dsw-alias-state-success-primary)')
+    expect(failed).toContain('var(--dsw-alias-state-error-primary)')
     // The subtask breakdown paints each group in the colour of its own state.
     expect(block(".cardSubtaskGroup[data-status='todo']")).toContain('var(--dsw-alias-state-success-primary)')
     expect(block(".cardSubtaskGroup[data-status='running']")).toContain('var(--dsw-alias-state-warn-primary)')
