@@ -19,6 +19,14 @@
  * back to the tree it had before the merge. A reset would erase the evidence;
  * a revert keeps it.
  *
+ * A verdict is APPLIED when the tester session ends, not when the tool is
+ * called: while that session is alive the card carries its decision as
+ * `recorded`, and nothing about the project has changed yet — the card is not
+ * closed, the merge is not rolled back, and the temporary checkout the tester
+ * stands in is still there. Closing a card under a live tester would take the
+ * checkout away from a session that is still reading the project and let a card
+ * claim a result the board has not carried out.
+ *
  * This module owns the vocabulary of that verdict, the list of gates the
  * tester runs, and the wording of its brief. It is pure: no cordis, no
  * filesystem, no git. The Host half opens the tester session and performs the
@@ -26,6 +34,8 @@
  *
  * The brief is model-visible text and therefore English only.
  */
+
+import type { ExecutionOutcome } from './tasks.ts'
 
 /**
  * One gate of the project the tester runs.
@@ -87,19 +97,54 @@ export const SILENT_VERIFICATION_REASON = 'the tester session delivered no verdi
  * The state of a card's project test.
  *
  * - `pending` — a tester session is running the gates right now.
+ * - `recorded` — the tester delivered its verdict through the tool while its
+ *   session is still alive: `decision` says what it said, and the board applies
+ *   the verdict when that session ends. A recorded verdict is not yet a result.
  * - `passed` — every gate passed, so the project still works after the merge.
  * - `failed` — at least one gate failed, so the merge is rolled back.
  * - `silent` — the tester session ended without a verdict, which is never a
  *   pass.
  */
-export type VerificationVerdictStatus = 'pending' | 'passed' | 'failed' | 'silent'
+export type VerificationVerdictStatus = 'pending' | 'recorded' | 'passed' | 'failed' | 'silent'
 
 /** The closed set of test states a stored verdict may carry. */
-export const VERIFICATION_VERDICT_STATUSES: readonly VerificationVerdictStatus[] = ['pending', 'passed', 'failed', 'silent']
+export const VERIFICATION_VERDICT_STATUSES: readonly VerificationVerdictStatus[] = ['pending', 'recorded', 'passed', 'failed', 'silent']
+
+/**
+ * What a tester said, before the board has applied it.
+ *
+ * The decision is kept apart from the test state on purpose: `recorded` says
+ * the board is still waiting for the tester session to end, and `decision` says
+ * what the board will do when it does.
+ */
+export type VerificationDecision = 'passed' | 'failed'
+
+/** The closed set of decisions a recorded verdict may carry. */
+export const VERIFICATION_DECISIONS: readonly VerificationDecision[] = ['passed', 'failed']
+
+/**
+ * The test states that mean the test is OVER.
+ *
+ * `pending` and `recorded` are both a test still in the board's own hands: one
+ * is running the gates, the other is waiting for its tester to finish. Anything
+ * else has been applied, and an applied test is not applied twice.
+ */
+const CONCLUDED_VERIFICATION_STATUSES: readonly VerificationVerdictStatus[] = ['passed', 'failed', 'silent']
+
+/**
+ * Whether a project test has already been concluded.
+ * @param status - the state stored on the card.
+ * @returns whether the board treats this test as over.
+ */
+export function verificationIsConcluded(status: VerificationVerdictStatus): boolean {
+  return CONCLUDED_VERIFICATION_STATUSES.includes(status)
+}
 
 /**
  * What a test verdict led to.
  *
+ * - `recorded` — the verdict is written on the card and waits for the tester
+ *   session to end; the board has done nothing to the project yet.
  * - `passed` — the project works, and the card is done.
  * - `failed` — the project is broken by the merge, the merge was rolled back,
  *   and the card waits for a person.
@@ -107,7 +152,7 @@ export const VERIFICATION_VERDICT_STATUSES: readonly VerificationVerdictStatus[]
  *   nothing, or the rollback was refused because the project moved on), and a
  *   person decides.
  */
-export type VerificationOutcome = 'passed' | 'failed' | 'needs-human'
+export type VerificationOutcome = 'recorded' | 'passed' | 'failed' | 'needs-human'
 
 /**
  * What the board did about a failed test.
@@ -147,6 +192,8 @@ export interface VerificationVerdict {
   checkedAt: number
   /** The session the tester ran in, when one was opened. */
   sessionId?: string
+  /** What the tester said while its verdict waits for the session to end (set only on `recorded`). */
+  decision?: VerificationDecision
   /** What the board did about a failed test. */
   revert?: RevertOutcome
 }
@@ -193,12 +240,18 @@ export function normalizeVerificationVerdict(value: unknown): VerificationVerdic
   }
   const sessionId = source.sessionId
   const revert = normalizeRevertOutcome(source.revert)
+  // A decision belongs to a recorded verdict and to nothing else: any other
+  // status already carries its own answer, and a stored decision beside it
+  // would be a second, contradicting statement about the same test.
+  const decision = source.decision
+  const hasDecision = status === 'recorded' && (VERIFICATION_DECISIONS as readonly string[]).includes(String(decision))
   return {
     status: status as VerificationVerdictStatus,
     reason: source.reason,
     failedChecks,
     checkedAt,
     ...(typeof sessionId === 'string' && sessionId !== '' ? { sessionId } : {}),
+    ...(hasDecision ? { decision: decision as VerificationDecision } : {}),
     ...(revert === undefined ? {} : { revert }),
   }
 }
@@ -284,6 +337,69 @@ export function verificationPromptSection(brief: VerificationBrief): string {
   lines.push('')
   lines.push(`When you are done, call the tool tasks_flow_verify ONCE with taskId "${brief.taskId}", passed (true when every gate passed, false when at least one failed), reason (what failed, in one or two sentences) and failedChecks (the names of the gates that failed).`)
   lines.push('The tool call IS the verdict: a test that ends without it is not a pass, and the card will not be completed. Do not write the verdict as text.')
+  lines.push('The board applies your verdict when YOUR SESSION ENDS, not when you call the tool: until then the card is not closed, nothing is rolled back and this checkout stays yours to read. So call the tool, say what you found in one sentence, and finish the session — a test that keeps running after its verdict holds the card in the test phase.')
   lines.push('Do not repair anything: you are testing, not fixing. Do not edit the source files of the project, do not commit, do not merge, do not switch branches and do not push anything to a remote. The build and test artifacts the gates write are fine; a change to the project is not.')
   return lines.join('\n')
+}
+
+/** What the board writes when a tester session ended cleanly and said nothing. */
+export const SILENT_TESTER_REASON = 'the tester session ended without a verdict, so the project was not tested'
+
+/** What the board writes when a tester session ended WITHOUT FINISHING and said nothing. */
+export const UNFINISHED_TESTER_REASON = 'the tester session did not finish, so the project was not tested'
+
+/** What the board adds to a verdict whose session did not finish cleanly. */
+export const UNFINISHED_TESTER_NOTE = 'the tester session did not finish after it delivered this verdict'
+
+/**
+ * The verdict a project test gets when its tester session ends.
+ *
+ * The end of the session is the moment a verdict becomes real: until the tester
+ * is gone the temporary checkout is still in use, and closing the card would
+ * take it away from a session that is still reading the project.
+ *
+ * A session that recorded a decision gets that decision applied, even when it
+ * ended badly — the tester spoke, and the board does not invent a verdict it
+ * did not hear; the note says the session did not finish. A session that ended
+ * with nothing recorded leaves a silence, which is never a pass: the project
+ * was not tested, so a person decides.
+ *
+ * @param input - what the test holds when its session ends.
+ * @param input.recorded - the verdict the tester recorded through the tool,
+ * when it recorded one.
+ * @param input.outcome - how the session ended.
+ * @param input.endedAt - the instant the board read the end of the session.
+ * @param input.sessionId - the tester session itself.
+ * @returns the verdict to apply.
+ */
+export function verificationVerdictAtSessionEnd(input: {
+  recorded?: VerificationVerdict
+  outcome: ExecutionOutcome
+  endedAt: number
+  sessionId?: string
+}): VerificationVerdict {
+  const { recorded, outcome, endedAt } = input
+  const decision = recorded?.decision
+  const reason = recorded !== undefined && decision !== undefined
+    ? appendUnfinishedNote(recorded.reason, outcome)
+    : outcome === 'succeeded' ? SILENT_TESTER_REASON : UNFINISHED_TESTER_REASON
+  return {
+    status: decision ?? 'silent',
+    reason,
+    failedChecks: recorded?.failedChecks ?? [],
+    checkedAt: endedAt,
+    ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+  }
+}
+
+/**
+ * The reason of a verdict whose session ended.
+ * @param reason - what the tester itself said.
+ * @param outcome - how the session ended.
+ * @returns the reason to store.
+ */
+function appendUnfinishedNote(reason: string, outcome: ExecutionOutcome): string {
+  const finding = reason.trim()
+  if (outcome === 'succeeded' || finding.includes(UNFINISHED_TESTER_NOTE)) return finding
+  return `${finding} (${UNFINISHED_TESTER_NOTE})`
 }

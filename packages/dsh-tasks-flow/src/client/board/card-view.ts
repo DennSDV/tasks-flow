@@ -190,6 +190,11 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
   if (verification !== undefined) {
     if (verification.status === 'pending') {
       labels.push({ key: 'card.label.testRunning', hint: 'card.label.testRunningHint' })
+    } else if (verification.status === 'recorded') {
+      // The tester spoke and its session is still open: the card does not claim
+      // the verdict is carried out yet, it says that the decision waits for the
+      // test session to end.
+      labels.push({ key: 'card.label.testRecorded', hint: 'card.label.testRecordedHint' })
     } else if (verification.status === 'failed' && task.status === 'test') {
       labels.push({ key: 'card.label.testFailed', hint: 'card.label.testFailedHint' })
     } else if (verification.status === 'silent') {

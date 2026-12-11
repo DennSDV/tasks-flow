@@ -679,6 +679,8 @@ export const zh = {
   // 合并已被回滚，等人来决定下一步。
   'card.label.testRunning': '验证中',
   'card.label.testRunningHint': '独立会话正在项目本身里跑项目的门禁，还没有给出结论。',
+  'card.label.testRecorded': '验证结论待生效',
+  'card.label.testRecordedHint': '验证会话已经给出结论，但还没有结束：看板在它结束后才应用这个结论，在此之前临时检出目录仍归验证会话使用，卡片也不会被关闭。',
   'card.label.testFailed': '测试失败',
   'card.label.testFailedHint': '合并之后项目的门禁没过：合并已用一次回滚提交撤销，卡片留在测试列等人决定，不会自动返工。',
   'card.label.testSilent': '验证未表态',
@@ -1427,6 +1429,8 @@ export const en: Record<keyof typeof zh, string> = {
   // was rolled back and a person decides.
   'card.label.testRunning': 'under test',
   'card.label.testRunningHint': 'A separate session is running the gates of the project itself and has not given its verdict yet.',
+  'card.label.testRecorded': 'test verdict waits for the session',
+  'card.label.testRecordedHint': 'The test session gave its verdict and is still running: the board applies the verdict when that session ends, and until then the temporary checkout stays with the tester and the card is not closed.',
   'card.label.testFailed': 'test failed',
   'card.label.testFailedHint': 'The gates of the project failed after the merge: the merge was rolled back with a revert commit, the card stays in the test column for a human to decide, and nothing is reworked automatically.',
   'card.label.testSilent': 'test silent',

@@ -32,6 +32,7 @@ import {
   apply,
   card,
   cleanup,
+  endTheTest,
   poll,
   respond,
   restart,
@@ -113,8 +114,10 @@ describe('when a card reaches the test phase', () => {
     const live = testedCard()
     await changeNothing(live)
 
-    // When the tester reports that every gate of the project passed
+    // When the tester reports that every gate of the project passed and its
+    // session ends
     const answer = await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
 
     // Then the card is done: the project works, and the work of the card was
     // never in it
@@ -183,5 +186,23 @@ describe('when a Host restart loses the session of a phase', () => {
     expect(verificationVerdictOf(card(live))?.sessionId).toBe(tester)
     expect(card(live).status).toBe('test')
     expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.testRunning')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a recorded verdict survive the restart and be applied when the tester session ends', async () => {
+    // Given a card whose tester delivered its verdict and is still alive
+    const live = testedCard()
+    await workOnTheCard(live)
+    const tester = verificationSession(live)
+    await verify(live, true, 'every gate of the project passed')
+
+    // When the board restarts and the tester session then ends
+    restart(live)
+    await poll(live)
+    await respond(live, tester, 'completed', { text: 'the test is over' })
+
+    // Then the verdict the board read back off the card is applied: the card is
+    // done and its branch is gone
+    expect(verificationVerdictOf(card(live))?.status).toBe('passed')
+    expect(card(live).status).toBe('done')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })

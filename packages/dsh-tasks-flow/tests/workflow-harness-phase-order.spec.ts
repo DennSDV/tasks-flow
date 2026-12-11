@@ -14,7 +14,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cardLabels } from '../src/client/board/card-view.ts'
-import { card, cleanup, endTheReview, operatorCheckout, review, scenario, verificationSession, verify, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
+import { card, cleanup, endTheReview, endTheTest, operatorCheckout, review, scenario, verificationSession, verify, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
 import { REPOSITORY_TEST_TIMEOUT_MS } from './harness/repository.ts'
 
 /** The scenarios that are still open; every one of them is closed again. */
@@ -86,8 +86,9 @@ describe('the column a card waits in', () => {
     expect(testerLaunch?.cwd).toContain('test-' + live.cardId)
     expect(testerLaunch?.cwd).not.toBe(operatorCheckout(live))
 
-    // When the tester passes the project
+    // When the tester passes the project and its session ends
     await verify(live, true, 'every gate passed')
+    await endTheTest(live)
 
     // Then the card reached done on its own, with both phase verdicts on it
     expect(card(live).status).toBe('done')

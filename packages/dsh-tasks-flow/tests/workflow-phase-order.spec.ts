@@ -39,6 +39,7 @@ import {
   card,
   cleanup,
   endTheReview,
+  endTheTest,
   respond,
   review,
   scenario,
@@ -210,8 +211,9 @@ describe('the order of the phases', () => {
     await endTheReview(live)
     walk.push({ column: card(live).status, merge: card(live).isolation?.merge.status })
 
-    // And: тестировщик провёл проект
+    // And: тестировщик провёл проект и закончил сессию
     await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
     walk.push({ column: card(live).status, merge: card(live).isolation?.merge.status })
 
     // Then: карточка прошла фазы по порядку — ревью, потом слияние, потом тест
@@ -261,8 +263,9 @@ describe('the order of the phases', () => {
     await review(live, true, 'the widget does what the card asked')
     await endTheReview(live)
 
-    // And: тестировщик провёл проект
+    // And: тестировщик провёл проект и закончил сессию
     await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
 
     // Then: карточка дошла до «Готово» сама — авто-гейты работают и без изоляции
     expect(
@@ -284,8 +287,9 @@ describe('the order of the phases', () => {
     await review(live, true, 'the widget does what the card asked')
     await endTheReview(live)
 
-    // When: тестировщик завалил проект
+    // When: тестировщик завалил проект и закончил сессию
     await verify(live, false, 'the widget has no test', ['the unit test'])
+    await endTheTest(live)
 
     // Then: карточка остаётся в «Тесте» — решение принимает человек
     expect(card(live).status).toBe('test')
@@ -318,6 +322,7 @@ describe('the approval of the phase', () => {
     await review(live, true, 'the widget does what the card asked')
     await endTheReview(live)
     await verify(live, false, 'the widget has no test', ['the unit test'])
+    await endTheTest(live)
 
     // When: фаза карточки выведена
     const phases = { waiting: humanPhaseOf(card(live)), confirmable: confirmPhaseOf(card(live)) }
@@ -382,6 +387,7 @@ describe('the marks of the phase', () => {
     await review(live, true, 'the widget does what the card asked')
     await endTheReview(live)
     await verify(live, false, 'the widget has no test', ['the unit test'])
+    await endTheTest(live)
 
     // When: карточка посмотрена на доске
     const marks = cardLabels(card(live)).map(mark => mark.key)

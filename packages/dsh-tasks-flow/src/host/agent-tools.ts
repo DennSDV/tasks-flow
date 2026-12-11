@@ -465,9 +465,11 @@ function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
  * only writes what it thinks in the conversation has not delivered a verdict,
  * and the board reads such a test as a failure — silence is never a pass.
  *
- * The tool itself decides nothing: the Host owns the test, so it applies the
- * verdict (complete the card, or roll the merge back and hand the card to a
- * person) and reports what the verdict led to.
+ * The tool itself decides nothing: the Host owns the test, so it records the
+ * verdict here and applies it — completing the card, or rolling the merge back
+ * and handing the card to a person — when the tester session ENDS. Applying it
+ * at the call would take the temporary checkout of the project away from a
+ * session still reading it and let the card claim a test that is still running.
  */
 function buildVerifyTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
@@ -476,6 +478,8 @@ function buildVerifyTool(host: TasksFlowToolHost): ToolDefinition {
       TASKS_FLOW_BOARD_SCOPE,
       'Deliver the verdict of the project test that follows a merge: passed (true when every gate of the project passed, false when at least one failed), reason (what failed, in one or two sentences) and failedChecks (the names of the gates that failed).',
       'Call this tool ONCE, when your test is done. The tool call IS the verdict: a test that ends without it is not a pass, and the merge is rolled back instead.',
+      'The board applies your verdict when YOUR SESSION ENDS, not when you call: until the session is over the card keeps waiting in the test phase and its checkout stays yours. Call the tool, say what you found, and finish.',
+      'Only the session the board opened as the tester can deliver a verdict: a card that is not under test, and a test that already spoke, are both refused.',
       'You are testing the project, not fixing it: do not edit the source files of the project, do not commit, do not merge, do not switch branches and do not push anything to a remote.',
       'A failed test makes the board roll the merge back with a revert commit and hands the card to a person; there is no automatic repair of a red test.',
       'A card id this board does not know is refused by name. Test a foreign card through the board that owns it.',
@@ -509,6 +513,7 @@ function buildVerifyTool(host: TasksFlowToolHost): ToolDefinition {
         ok: true,
         verdict: answer.verdict,
         outcome: answer.outcome,
+        ...(answer.message === undefined ? {} : { message: answer.message }),
       })
     },
   })

@@ -9,9 +9,12 @@
  *
  * Вердикт структурный: его доставляет инструмент `tasks_flow_verify`.
  * Переписка вердиктом не считается, а молчание — это молчание, а не успех.
- * Зелёный вердикт закрывает карточку и удаляет её ветку; красный откатывает
- * само слияние реверт-коммитом и оставляет карточку человеку, без
- * автоисправления; чужой HEAD — это отказ от отката, а не откат.
+ * Вердикт ПРИМЕНЯЕТСЯ В КОНЦЕ СЕССИИ тестировщика, а не в момент вызова
+ * инструмента: пока сессия жива, вердикт только записан (`recorded`), карточка
+ * стоит в «Тесте» и временный чек-аут тестировщика на месте. Зелёный вердикт
+ * закрывает карточку и удаляет её ветку; красный откатывает само слияние
+ * реверт-коммитом и оставляет карточку человеку, без автоисправления; чужой
+ * HEAD — это отказ от отката, а не откат.
  *
  * Контракт, который закрепляют эти кейсы, — из
  * `docs/features/auto-verification.md`.
@@ -41,6 +44,7 @@ import {
   cardCheckout,
   cleanup,
   endTheReview,
+  endTheTest,
   operatorCheckout,
   poll,
   respond,
@@ -366,13 +370,100 @@ describe('the automatic project test of a card', () => {
     expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.testSilent')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees the card closed on a green verdict', async () => {
+  it('operator sees the tester keep its checkout after it delivered a green verdict', async () => {
+    // Given: карточка, чья работа уже слита, и её тестировщик
+    const live = testedCard()
+    await workOnTheCard(live)
+    const checkout = testerCheckout(live)
+
+    // When: тестировщик сообщил, что все гейты проекта прошли
+    await verify(live, true, 'every gate of the project passed')
+
+    // Then: сессия тестировщика ещё жива, поэтому её чек-аут на месте, карточка
+    // не закрыта, а вердикт только записан
+    expect(existsSync(checkout)).toBe(true)
+    expect(card(live).status).toBe('test')
+    expect(verificationVerdictOf(card(live))?.status).toBe('recorded')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the recorded verdict named on the card', async () => {
     // Given: карточка, чья работа уже слита, и её тестировщик
     const live = testedCard()
     await workOnTheCard(live)
 
     // When: тестировщик сообщил, что все гейты проекта прошли
     await verify(live, true, 'every gate of the project passed')
+
+    // Then: на карточке стоит метка «вердикт ждёт конца сессии», а не «тест пройден»
+    expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.testRecorded')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a card with a recorded verdict wait for nobody', async () => {
+    // Given: карточка, чья работа уже слита, и её тестировщик
+    const live = testedCard()
+    await workOnTheCard(live)
+
+    // When: тестировщик сообщил, что все гейты проекта прошли
+    await verify(live, true, 'every gate of the project passed')
+
+    // Then: человек ничего не подтверждает — вердикт применит доска, когда
+    // сессия закончится
+    expect(humanPhaseOf(card(live))).toBeUndefined()
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the tester told that the board applies its verdict when the session ends', async () => {
+    // Given: карточка, чья работа уже слита, и её тестировщик
+    const live = testedCard()
+    await workOnTheCard(live)
+
+    // When: тестировщик вынес вердикт
+    const answer = await verify(live, true, 'every gate of the project passed')
+
+    // Then: доска ответила, что вердикт записан и будет применён в конце сессии
+    expect(answer.ok).toBe(true)
+    expect(answer.outcome).toBe('recorded')
+    expect(String(answer.message)).toContain('when this test session ends')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a second verdict from the same test refused', async () => {
+    // Given: тестировщик, который уже вынес вердикт
+    const live = testedCard()
+    await workOnTheCard(live)
+    await verify(live, true, 'every gate of the project passed')
+
+    // When: тот же тестировщик выносит второй вердикт
+    const second = await verify(live, false, 'the build gate failed', ['build'])
+
+    // Then: доска отказала — второго вердикта у одной проверки нет
+    expect(second.ok).toBe(false)
+
+    // And: первый вердикт стоит и применяется, когда сессия закончилась
+    await endTheTest(live)
+    expect(verificationVerdictOf(card(live))?.status).toBe('passed')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a verdict delivered before a crash applied with the crash noted', async () => {
+    // Given: карточка, тестировщик которой вынес вердикт и затем упал
+    const live = testedCard()
+    await workOnTheCard(live)
+    await verify(live, true, 'every gate of the project passed')
+
+    // When: сессия тестировщика закончилась ошибкой
+    await endTheTest(live, 'error')
+
+    // Then: вердикт применён, а в причине сказано, что сессия не закончилась
+    expect(verificationVerdictOf(card(live))?.status).toBe('passed')
+    expect(verificationVerdictOf(card(live))?.reason).toContain('the tester session did not finish after it delivered this verdict')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the card closed on a green verdict', async () => {
+    // Given: карточка, чья работа уже слита, и её тестировщик
+    const live = testedCard()
+    await workOnTheCard(live)
+
+    // When: тестировщик сообщил, что все гейты проекта прошли, и его сессия закончилась
+    await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
 
     // Then: карточка закрыта — проект работает вместе с работой карточки
     expect(card(live).status).toBe('done')
@@ -383,8 +474,9 @@ describe('the automatic project test of a card', () => {
     const live = testedCard()
     await workOnTheCard(live)
 
-    // When: тестировщик сообщил, что все гейты проекта прошли
+    // When: тестировщик сообщил, что все гейты проекта прошли, и его сессия закончилась
     await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
 
     // Then: вердикт лежит на карточке
     expect(verificationVerdictOf(card(live))?.status).toBe('passed')
@@ -397,8 +489,9 @@ describe('the automatic project test of a card', () => {
     const branch = card(live).isolation?.branch
     if (branch === undefined) throw new Error('the isolated card has no branch')
 
-    // When: тестировщик сообщил, что все гейты проекта прошли
+    // When: тестировщик сообщил, что все гейты проекта прошли, и его сессия закончилась
     await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
 
     // Then: ветка карточки удалена вместе с ней
     expect(branchExists(live, branch)).toBe(false)
@@ -410,8 +503,9 @@ describe('the automatic project test of a card', () => {
     await workOnTheCard(live)
     const checkout = testerCheckout(live)
 
-    // When: тестировщик сообщил, что все гейты проекта прошли
+    // When: тестировщик сообщил, что все гейты проекта прошли, и его сессия закончилась
     await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
 
     // Then: временный чек-аут тестировщика снесён
     expect(existsSync(checkout)).toBe(false)
@@ -424,6 +518,7 @@ describe('the automatic project test of a card', () => {
 
     // When: тестировщик сообщил, что гейт проекта упал
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: доска откатила слияние реверт-коммитом
     expect(verificationVerdictOf(card(live))?.revert?.status).toBe('reverted')
@@ -436,6 +531,7 @@ describe('the automatic project test of a card', () => {
 
     // When: тестировщик сообщил, что гейт проекта упал
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: в базовой ветке снова дерево до слияния — работы карточки там нет
     expect(live.repository.readOn('main', 'widget.txt')).toBeUndefined()
@@ -450,6 +546,7 @@ describe('the automatic project test of a card', () => {
 
     // When: тестировщик сообщил, что гейт проекта упал
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: слияние осталось в истории — откат это коммит, а не сброс
     expect(baseLog(live)).toContain(mergeCommit)
@@ -462,6 +559,7 @@ describe('the automatic project test of a card', () => {
 
     // When: тестировщик сообщил, что гейт проекта упал
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: карточка осталась в «Тесте» — решение принимает человек
     expect(card(live).status).toBe('test')
@@ -474,6 +572,7 @@ describe('the automatic project test of a card', () => {
 
     // When: тестировщик сообщил, что гейт проекта упал
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: на карточке стоит метка «тест завален»
     expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.testFailed')
@@ -486,6 +585,7 @@ describe('the automatic project test of a card', () => {
 
     // When: тестировщик сообщил, что гейт проекта упал
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: доработки не было — автоисправление есть только у отклонённого ревью
     expect(workPrompts(live, work.sessionId)).toHaveLength(1)
@@ -500,6 +600,7 @@ describe('the automatic project test of a card', () => {
 
     // When: тестировщик сообщил, что гейт проекта упал
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: работа не выброшена — ветка карточки осталась на месте
     expect(branchExists(live, branch)).toBe(true)
@@ -513,6 +614,7 @@ describe('the automatic project test of a card', () => {
     // When: после слияния кто-то ещё уехал вперёд в базовой ветке
     someoneElseMovedTheProjectOn(live)
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: доска отказалась откатывать чужую работу
     expect(verificationVerdictOf(card(live))?.revert?.status).toBe('refused')
@@ -526,6 +628,7 @@ describe('the automatic project test of a card', () => {
     // When: после слияния кто-то ещё уехал вперёд в базовой ветке
     someoneElseMovedTheProjectOn(live)
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: работа карточки осталась в базовой ветке — её не выбросили
     expect(live.repository.readOn('main', 'widget.txt')).toBe('the work of the card\n')
@@ -539,6 +642,7 @@ describe('the automatic project test of a card', () => {
     // When: после слияния кто-то ещё уехал вперёд в базовой ветке
     someoneElseMovedTheProjectOn(live)
     await verify(live, false, 'the typecheck gate failed', ['typecheck'])
+    await endTheTest(live)
 
     // Then: причина отказа написана в отчёт карточки
     expect(card(live).runResults?.at(-1)?.summary).toContain('the merge was NOT rolled back')

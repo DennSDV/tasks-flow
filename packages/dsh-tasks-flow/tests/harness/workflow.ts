@@ -506,6 +506,23 @@ export async function verify(
 }
 
 /**
+ * End the session of the automatic project test, and let the board read that it ended.
+ *
+ * This is the moment a recorded verdict becomes the card's verdict: the board
+ * applies it when the tester is gone, so a case that wants the verdict to be
+ * carried out has to call this helper after the tester has spoken.
+ *
+ * @param live - the scenario.
+ * @param outcome - how the tester session ends: `completed`, `error` or `aborted`.
+ */
+export async function endTheTest(
+  live: WorkflowScenario,
+  outcome: FakeTurnOutcome = 'completed',
+): Promise<void> {
+  await respond(live, verificationSession(live), outcome, { text: 'the test is over' })
+}
+
+/**
  * Release the board and remove everything the scenario created.
  *
  * The board is disposed first, so its ledger gives the lock back and no

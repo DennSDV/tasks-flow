@@ -13,7 +13,7 @@
 import type { BranchMergeStatus } from './branch-isolation.ts'
 import { mergeForbidden } from './card-kind.ts'
 import { reviewIsConcluded, type ReviewVerdict } from './review-verdict.ts'
-import type { VerificationVerdict } from './verification-verdict.ts'
+import { verificationIsConcluded, type VerificationVerdict } from './verification-verdict.ts'
 import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
 
 /**
@@ -133,7 +133,8 @@ export function failureAnswered(task: TaskRecord): boolean {
  * - A card in the review column waits for a person, unless an automatic
  *   reviewer is still looking at the work — that is the board's own business.
  * - A card in the test column waits for a person, unless the tester is still
- *   running the gates of the project.
+ *   running the gates of the project, or has delivered its verdict and is
+ *   still alive — the board applies that verdict at the end of the session.
  * - A card in the running column whose last run did not come through waits for
  *   a person: a failed run moves no column, so the card stays where the
  *   runner left it and nobody decided what happens next. A failure the
@@ -160,8 +161,12 @@ export function humanPhaseOf(task: TaskRecord): HumanPhase | undefined {
     return 'review'
   }
   if (task.status === 'test') {
-    // The same holds for a tester that is still running the project's gates.
-    if (verificationVerdictOf(task)?.status === 'pending') return undefined
+    // The same holds for a tester that is still running the project's gates,
+    // and for one that delivered its verdict and is still running: the board
+    // applies that verdict at the end of the session, so the test is still the
+    // board's own business and a person has nothing to confirm yet.
+    const verification = verificationVerdictOf(task)
+    if (verification !== undefined && !verificationIsConcluded(verification.status)) return undefined
     return 'test'
   }
   if (task.status === 'running' && lastRunUnfinished(task) && !failureAnswered(task)) return 'failed-run'

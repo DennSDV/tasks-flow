@@ -38,13 +38,14 @@ import {
 } from './core/review-verdict.ts'
 import {
   SILENT_VERIFICATION_REASON,
+  verificationIsConcluded,
   verificationPromptSection,
+  verificationVerdictAtSessionEnd,
   type RevertOutcome,
   type VerificationBrief,
   type VerificationOutcome,
   type VerificationVerdict,
   type VerificationVerdictAnswer,
-  type VerificationVerdictStatus,
 } from './core/verification-verdict.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
@@ -219,8 +220,16 @@ interface ReviewState {
  *
  * A test is a session of the board's own: it runs in the project itself and it
  * delivers its verdict through the board's test tool. The state carries the
- * session the tester runs in, so the board can learn that the session ended
- * without a verdict.
+ * session the tester runs in, so the board can learn that the session ended —
+ * with or without a verdict.
+ *
+ * A delivered verdict is only RECORDED here: it becomes the card's verdict when
+ * the tester session ENDS, because until then that session is still standing in
+ * the temporary checkout of the project, and closing the card (or rolling the
+ * merge back) takes that checkout away from a tester that is still reading it.
+ * The state therefore stays in the map after the tool call, holding its session,
+ * so the poll can still see the session to its end — including a session that
+ * dies on the way.
  */
 interface VerificationState {
   /** The session the tester runs in; absent while the session is opened. */
@@ -229,6 +238,8 @@ interface VerificationState {
   startedAt?: number
   /** The temporary checkout of the project the tester works in. */
   worktreePath?: string
+  /** What the tester delivered through the tool, waiting for its session to end. */
+  recorded?: VerificationVerdict
 }
 
 /**
@@ -911,7 +922,9 @@ export class TasksFlowHostService {
   private reconcileVerificationPhase(task: TaskRecord): void {
     const verification = verificationVerdictOf(task)
     if (verification === undefined) return
-    if (verification.status !== 'pending') return
+    // A test that already concluded needs no session: its verdict is on the
+    // card, and the board applied what it says.
+    if (verificationIsConcluded(verification.status)) return
     if (this.verifications.has(task.id)) return
     if (verification.sessionId === undefined) {
       // The tester never got a session, so the project was never tested: the
@@ -928,10 +941,12 @@ export class TasksFlowHostService {
       return
     }
     // The tester is back under the board's eye: the roster poll reads its end,
-    // and a tester that is gone ends the phase as a silence.
+    // and a tester that is gone ends the phase — with the verdict it recorded,
+    // or as a silence when it recorded none.
     this.verifications.set(task.id, {
       sessionId: verification.sessionId,
       startedAt: verification.checkedAt,
+      ...(verification.status === 'recorded' ? { recorded: verification } : {}),
     })
   }
 
@@ -2455,8 +2470,12 @@ export class TasksFlowHostService {
     // handed to a person, and there is no automatic second round. A card that
     // is worked on again starts from a fresh isolation — or fresh phase
     // verdicts — so it has no verdict at all and is tested again.
-    const recorded = verificationVerdictOf(task)
-    if (recorded !== undefined && recorded.status !== 'pending') return
+    //
+    // A test whose verdict is only RECORDED is still open: its tester session
+    // is alive and the board is waiting for it to end, so no second tester is
+    // opened on top of the one that is still speaking.
+    const verdict = verificationVerdictOf(task)
+    if (verdict !== undefined && (verdict.status === 'recorded' || verificationIsConcluded(verdict.status))) return
     // A test that is already open is not opened twice.
     const state = this.verifications.get(taskId)
     if (state?.sessionId !== undefined) return
@@ -2748,6 +2767,15 @@ export class TasksFlowHostService {
    * the card's life, not a card edit, so it is decided here and not through
    * the generic action path.
    *
+   * Nothing is APPLIED here. The decision is written onto the card as
+   * `recorded` and kept in the test state, and {@link pollVerifications} applies
+   * it when the tester session ends — because that session is still standing in
+   * the temporary checkout of the project, and a pass closes the card and takes
+   * that checkout away from a tester that is still reading it.
+   *
+   * A verdict needs a live tester session to be recorded at all: a card's own
+   * work session is not the session that was asked to judge the project.
+   *
    * @param taskId - the card under test.
    * @param verdict - what the tester decided.
    * @returns the answer the tester session reads.
@@ -2757,26 +2785,35 @@ export class TasksFlowHostService {
     if (task === undefined) return { ok: false, message: 'task not found: ' + taskId }
     const state = this.verifications.get(taskId)
     if (state === undefined) return { ok: false, message: 'this card is not waiting for a test verdict' }
+    if (state.sessionId === undefined) {
+      return { ok: false, message: 'this card has no tester session running, so there is no project test to deliver a verdict to' }
+    }
     const reason = verdict.reason.trim()
     if (reason === '') return { ok: false, message: 'a test verdict needs a reason saying what failed' }
     const failedChecks = verdict.failedChecks.map(name => name.trim()).filter(name => name !== '')
-    const outcome = await this.applyVerificationVerdict(taskId, {
-      status: verdict.passed ? 'passed' : 'failed',
+    if (state.recorded !== undefined) {
+      const said = state.recorded.decision === 'passed' ? 'passed' : 'failed'
+      return {
+        ok: false,
+        message: 'this project test already delivered its verdict (' + said
+          + '); the board applies it when this session ends, and a second verdict from the same test is not read',
+      }
+    }
+    const recorded: VerificationVerdict = {
+      status: 'recorded',
+      decision: verdict.passed ? 'passed' : 'failed',
       reason,
       failedChecks,
       checkedAt: this.now(),
-      ...(state.sessionId === undefined ? {} : { sessionId: state.sessionId }),
-    })
-    const writtenTask = this.ledger.getTask(taskId)
-    const written = writtenTask === undefined ? undefined : verificationVerdictOf(writtenTask)
+      sessionId: state.sessionId,
+    }
+    this.writeVerificationVerdict(taskId, recorded)
+    state.recorded = recorded
     return {
       ok: true,
-      outcome,
-      verdict: {
-        status: (written?.status ?? (verdict.passed ? 'passed' : 'failed')) as VerificationVerdictStatus,
-        reason,
-        failedChecks,
-      },
+      outcome: 'recorded',
+      message: 'Your verdict is recorded on the card. The board applies it — completing the card, or rolling the merge back and handing the card to a person — when this test session ends, so finish the session now: while it runs the card stays in the test phase and its checkout stays yours to read.',
+      verdict: { status: recorded.status, reason: recorded.reason, failedChecks: recorded.failedChecks },
     }
   }
 
@@ -2799,10 +2836,14 @@ export class TasksFlowHostService {
   /**
    * Read the project tests that are in flight.
    *
-   * A test that delivered its verdict through the board's tool was already
-   * applied: the tool call does the work. What is left here is a tester
-   * session that ENDED without a verdict — and that is silence, which is never
-   * a pass.
+   * The end of the tester session is the moment a verdict becomes real: a test
+   * that recorded its verdict through the board's tool is applied HERE, when the
+   * session that delivered it is gone, and a session that ended with nothing
+   * recorded is silence — which is never a pass.
+   *
+   * A verdict delivered before the session died is still applied: the tester
+   * spoke, and the board does not invent a verdict it did not hear. The reason
+   * of such a verdict says the session did not finish.
    *
    * @param sessions - the roster the board just read.
    */
@@ -2821,8 +2862,10 @@ export class TasksFlowHostService {
         if (inspected.outcome === 'pending') {
           // A tester still running past its term has hung on a gate that will
           // never return: polling it would park the card in the test column for
-          // ever. The board concludes the test the way a tester that said
-          // nothing is concluded — a silence, which is never a pass.
+          // ever. The board concludes the test the way a tester that ended
+          // without finishing is concluded — a recorded verdict is still
+          // applied, and without one the test is a silence, which is never a
+          // pass.
           if (!this.phaseSessionExpired(verification.startedAt)) continue
           outcome = 'failed'
         } else {
@@ -2833,17 +2876,21 @@ export class TasksFlowHostService {
         continue
       }
       const current = this.ledger.getTask(taskId)
-      const recorded = current === undefined ? undefined : verificationVerdictOf(current)
-      if (recorded !== undefined && recorded.status !== 'pending') continue
-      await this.applyVerificationVerdict(taskId, {
-        status: 'silent',
-        reason: outcome === 'succeeded'
-          ? 'the tester session ended without a verdict, so the project was not tested'
-          : 'the tester session did not finish, so the project was not tested',
-        failedChecks: [],
-        checkedAt: this.now(),
+      const stored = current === undefined ? undefined : verificationVerdictOf(current)
+      // A test that is already concluded is not concluded twice: the operator
+      // can settle a card while its tester is still running, and the board's
+      // own action must not then undo what a human decided.
+      if (stored !== undefined && verificationIsConcluded(stored.status)) continue
+      // The recorded verdict is read back off the card when the board's memory
+      // lost it, so a card and its test cannot drift apart.
+      const recorded = verification.recorded
+        ?? (stored !== undefined && stored.status === 'recorded' ? stored : undefined)
+      await this.applyVerificationVerdict(taskId, verificationVerdictAtSessionEnd({
+        ...(recorded === undefined ? {} : { recorded }),
+        outcome,
+        endedAt: this.now(),
         sessionId: verification.sessionId,
-      })
+      }))
     }
   }
 

@@ -12,6 +12,11 @@
  * tree it had before the merge. The card then waits in the test column for a
  * person: there is no automatic rework for a red test.
  *
+ * A verdict is APPLIED when the tester session ends, not when the tool is
+ * called: while the session is alive the card only carries the decision as
+ * `recorded`, nothing is closed or rolled back, and the temporary checkout of
+ * the tester stays where it is.
+ *
  * The scenario runs against the REAL board (real ledger, real host service,
  * real git) with a scripted DSH host, so every rule these tests certify is
  * the rule the board actually applies.
@@ -199,6 +204,21 @@ function testerSession(live: Scenario): { sessionId: string; cwd?: string } | un
 }
 
 /**
+ * End the tester session and let the board read that it ended.
+ *
+ * This is the moment a recorded verdict is applied, so a case that wants the
+ * verdict carried out calls this after the tester has spoken.
+ *
+ * @param live - the scenario.
+ */
+async function endTheTest(live: Scenario): Promise<void> {
+  const tester = testerSession(live)
+  if (tester === undefined) throw new Error('the board opened no tester session')
+  live.host.respond(tester.sessionId, 'completed', { text: 'the test is over' })
+  await poll(live.service)
+}
+
+/**
  * Reads a checkout the way a fingerprint reads it: every file it holds, with
  * its content.
  *
@@ -296,9 +316,11 @@ describe('a card whose merge the board tests in the project', () => {
     const live = scenario()
     const before = snapshotOfCheckout(live.repo)
 
-    // When the card runs, the branch is merged back and the tester reports a broken build
+    // When the card runs, the branch is merged back, the tester reports a broken
+    // build and its session ends
     await workOnTheCard(live)
     await verify(live, false, 'the build is broken', ['build'])
+    await endTheTest(live)
 
     // Then the rollback went through in a temporary checkout
     expect(card(live).isolation?.verification?.revert?.status).toBe('reverted')
@@ -313,12 +335,15 @@ describe('a card whose merge the board tests in the project', () => {
     const live = scenario()
     await workOnTheCard(live)
 
-    // When the tester passes the project through the board's test tool
+    // When the tester passes the project through the board's test tool and its
+    // session ends
     const answer = await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
 
-    // Then the card is done: the project works with the merged work in it
+    // Then the verdict was recorded when it was delivered, and the card is done
+    // once the session ended: the project works with the merged work in it
     expect(answer.ok).toBe(true)
-    expect(answer.outcome).toBe('passed')
+    expect(answer.outcome).toBe('recorded')
     expect(card(live).isolation?.verification?.status).toBe('passed')
     expect(card(live).status).toBe('done')
     // And the temporary checkout of the tester is gone
@@ -333,12 +358,13 @@ describe('a card whose merge the board tests in the project', () => {
     const mergeCommit = card(live).isolation?.merge.commit
     expect(mergeCommit).toMatch(/^[0-9a-f]{7,40}$/)
 
-    // When the tester reports a failed gate
+    // When the tester reports a failed gate and its session ends
     const answer = await verify(live, false, 'the build is broken', ['build'])
+    await endTheTest(live)
 
     // Then the merge is rolled back with a commit ON TOP of it, not a reset
     expect(answer.ok).toBe(true)
-    expect(answer.outcome).toBe('failed')
+    expect(answer.outcome).toBe('recorded')
     const revert = card(live).isolation?.verification?.revert
     expect(revert?.status).toBe('reverted')
     expect(revert?.commit).toMatch(/^[0-9a-f]{7,40}$/)
@@ -356,8 +382,9 @@ describe('a card whose merge the board tests in the project', () => {
     const live = scenario()
     await workOnTheCard(live)
 
-    // When the tester reports a failed gate
+    // When the tester reports a failed gate and its session ends
     await verify(live, false, 'the build is broken', ['build'])
+    await endTheTest(live)
 
     // Then the card stays in the test column for a person, with a label that says it
     expect(card(live).status).toBe('test')
@@ -377,8 +404,9 @@ describe('a card whose merge the board tests in the project', () => {
     await workOnTheCard(live)
     const branch = live.ledger.getTask('card-1')!.isolation!.branch
 
-    // When the tester reports a failed gate
+    // When the tester reports a failed gate and its session ends
     await verify(live, false, 'the build is broken', ['build'])
+    await endTheTest(live)
 
     // Then the branch of the card is still there: the work is never thrown away
     expect(git(live.repo, ['show-ref', '--verify', '--quiet', 'refs/heads/' + branch]).code).toBe(0)
@@ -392,11 +420,12 @@ describe('a card whose merge the board tests in the project', () => {
     // And somebody else committed into the project after the merge
     git(live.repo, ['commit', '--allow-empty', '-m', 'somebody else landed a commit'])
 
-    // When the tester reports a failed gate
+    // When the tester reports a failed gate and its session ends
     const answer = await verify(live, false, 'the build is broken', ['build'])
+    await endTheTest(live)
 
     // Then the board did not touch the project and said why
-    expect(answer.outcome).toBe('failed')
+    expect(answer.outcome).toBe('recorded')
     const revert = card(live).isolation?.verification?.revert
     expect(revert?.status).toBe('refused')
     expect(revert?.message).toContain('moved on')

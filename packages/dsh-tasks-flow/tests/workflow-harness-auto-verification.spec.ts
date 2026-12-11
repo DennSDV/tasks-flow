@@ -7,7 +7,7 @@
  * structural: it arrives through the board's own test tool.
  *
  * The cases here fix the contract of that phase: the tester runs in the
- * project, and a green verdict closes the card.
+ * project, and a green verdict closes the card once the tester session ends.
  *
  * The scenario runs against the REAL board (real ledger, real host service,
  * real git) with a scripted DSH host.
@@ -15,7 +15,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { card, cleanup, scenario, verify, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
+import { card, cleanup, endTheTest, scenario, verify, workOnTheCard, type WorkflowScenario } from './harness/workflow.ts'
 import { REPOSITORY_TEST_TIMEOUT_MS } from './harness/repository.ts'
 
 /** The scenarios that are still open; every one of them is closed again. */
@@ -60,10 +60,11 @@ describe('the automatic project test of a card', () => {
     const live = testedCard()
     await workOnTheCard(live)
 
-    // When the tester reports that every gate passed
+    // When the tester reports that every gate passed and its session ends
     const answer = await verify(live, true, 'every gate of the project passed')
+    await endTheTest(live)
 
-    // Then the card is done
+    // Then the card is done: the verdict was applied when the session ended
     expect(answer.ok).toBe(true)
     expect(card(live).isolation?.verification?.status).toBe('passed')
     expect(card(live).status).toBe('done')

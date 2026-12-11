@@ -21,13 +21,13 @@ Status: implemented
 
 **测试在合并之后、在项目里开始。** `src/host-service.ts` 里的 `maybeStartVerification` 在 `isolation.merge.status === 'merged'` 时触发——工作已经进了基线分支，问题这才成立——而且只在卡片以看板的模式欠这次测试时（`needTest === true` 且 `needTestMode === 'auto'`，见 `testOwed`）。所有能完成合并的地方都会调用它：冲突解决后的延迟结算（`applyDeferredSettlement`）、普通结算（`settleAndNotify`）以及自动评审的批准路径（`mergeApprovedCard`）。
 
-**测试者是项目的一份临时检出里的独立会话。** `startVerification` 造出一份 `TaskRecord`：就是那张卡片，只是提示词换成了 `verificationPromptSection(brief)`，而属于「工作」的东西全被去掉：期望结果、报告要求、handover 包裹、freeze、会话复用、附件和标签提示。随后它以指向基线分支的一份临时 detached worktree（`src/host/branch-isolation.ts` 里的 `createVerificationCheckout`，`<仓库>/.dsh-tasks-flow/worktrees/test-<cardId>`）的 `cwd` 启动，**不是**运维自己的检出——运维那份必须保持字节一致——权限是 `workspace-write`——因为项目的门禁要写自己的产物（构建输出、覆盖率报告）。简报明令禁止改源文件、提交、合并、切分支和推送：产物没问题，改项目有问题。这份检出只活到测试结束：结论落下时删掉它，卡片走到 `done` 时也删掉。
+**测试者是项目的一份临时检出里的独立会话。** `startVerification` 造出一份 `TaskRecord`：就是那张卡片，只是提示词换成了 `verificationPromptSection(brief)`，而属于「工作」的东西全被去掉：期望结果、报告要求、handover 包裹、freeze、会话复用、附件和标签提示。随后它以指向基线分支的一份临时 detached worktree（`src/host/branch-isolation.ts` 里的 `createVerificationCheckout`，`<仓库>/.dsh-tasks-flow/worktrees/test-<cardId>`）的 `cwd` 启动，**不是**运维自己的检出——运维那份必须保持字节一致——权限是 `workspace-write`——因为项目的门禁要写自己的产物（构建输出、覆盖率报告）。简报明令禁止改源文件、提交、合并、切分支和推送：产物没问题，改项目有问题。这份检出只活到测试结束：结论被**施加**时删掉它，卡片走到 `done` 时也删掉。
 
 运行器的 `cwd` 选项（`src/host-runner.ts`）让这件事成为可能；评审阶段为了卡片自己的副本已经需要它。
 
 **门禁就是项目自己的门禁。** `src/core/verification-verdict.ts` 里的 `PROJECT_GATES` 点名了它们：`@local/dsh-tasks-flow` 包的 `typecheck`、`test`、`build`，然后是仓库根上的 `docs:check`、`test:standards`、`i18n:check`、`emoji:check`。测试者在简报里拿到这份清单，一个接一个地跑。
 
-**结论由新工具 `tasks_flow_verify` 送来。** 工具接受 `taskId`、`passed`、`reason` 和 `failedChecks`，并且它是项目测试收束的**唯一**途径：只在对话里写了话而没调用工具的测试者，等于没给结论。工具自己不决定任何事——它把结论交给 Host（`src/host-service.ts` 里的 `recordVerificationVerdict`），由 Host 施加结论并回答它导致了什么（`passed` / `failed` / `needs-human`）。它沿用同一文件里 `tasks_flow_review` 的形状。
+**结论由新工具 `tasks_flow_verify` 送来。** 工具接受 `taskId`、`passed`、`reason` 和 `failedChecks`，并且它是项目测试收束的**唯一**途径：只在对话里写了话而没调用工具的测试者，等于没给结论。工具自己不决定任何事——它把结论交给 Host（`src/host-service.ts` 里的 `recordVerificationVerdict`），由 Host **记录**它并回答 `recorded`；看板在测试者会话结束时施加结论，而它导致了什么（`passed` / `failed` / `needs-human`）是看板施加之后的内部结果。它沿用同一文件里 `tasks_flow_review` 的形状，而时机由[测试结论那份备注](../bug-fix/2026-12-11-task-board-test-verdict-applied-at-session-end.zh.md)拥有。
 
 **沉默不是通过。** 没有调用工具就结束的测试者会话被记为 `silent`（`pollVerifications`），连测试者都没能开起来的，同样记为 `silent`。沉默既不完成卡片，也不回滚任何东西：卡片等人。和评审阶段一样，等结论的卡片没有打开的执行，于是 `verificationInFlight` 让看板在测试者会话开着期间继续读名册。
 
@@ -39,7 +39,7 @@ Status: implemented
 
 **红灯让卡片留在测试列，带上标签，不返工。** `keepCardInTest` 把卡片放回 `test`，`cardLabels`（`src/client/board/card-view.ts`）显示可计算的标签「测试失败」（zh: 测试失败、en: test failed、ru: тест завален）。没有自动返工，也没有第二轮（`MAX_VERIFICATION_ROUNDS = 1`）：弄坏了项目的合并得由人决定。卡片的分支留着——工作没被扔掉，决定的人正好能看它。
 
-**结论长在卡片上。** `CardIsolation` 新增可选字段 `verification`（`src/core/verification-verdict.ts` 里的 `VerificationVerdict`：`status`、`reason`、`failedChecks`、`checkedAt`、`sessionId`、`revert`），经 `ledger.setIsolation` 写入，而它只碰这一个字段。字段是加法式的可选字段，所以账本 schema 版本仍是 18——评审结论已经立过同样的先例。`src/core/card-phase.ts` 的阶段规则会读它：合并之后，欠一次测试的卡片等在测试列，只有测试**通过**才到 `done`。
+**结论长在卡片上。** `CardIsolation` 新增可选字段 `verification`（`src/core/verification-verdict.ts` 里的 `VerificationVerdict`：`status`、`reason`、`failedChecks`、`checkedAt`、`sessionId`、`decision`、`revert`），经 `ledger.setIsolation` 写入，而它只碰这一个字段。字段是加法式的可选字段，所以账本 schema 版本仍是 18——评审结论已经立过同样的先例。`src/core/card-phase.ts` 的阶段规则会读它：合并之后，欠一次测试的卡片等在测试列，只有测试**通过**才到 `done`。
 
 **失败的那次测试写进卡片的报告历史。** `reportVerificationFailure` 在卡片上记一条 `report-result`：哪些门禁挂了、测试者说了什么、看板对这次合并做了什么（用哪个提交回滚了，或者拒绝了、为什么）。卡片自己的历史正是人读「发生了什么」的地方。
 
@@ -62,6 +62,7 @@ Status: implemented
 ## 后果
 
 - 带自动测试门禁的卡片在自己的分支与副本上一直待到测试收束；分支只随卡片进入 `done` 一同删除。
+- 结论在工具调用的那一刻被记录、在测试者会话结束时被施加，于是卡片不会宣称一个看板还没执行的结果；见[测试结论那份备注](../bug-fix/2026-12-11-task-board-test-verdict-applied-at-session-end.zh.md)。
 - 测试者会话开着期间，看板保持醒着（继续读名册），尽管这样的卡片并没有打开的执行。
 - 面向模型的表面多了一个工具：`tasks_flow_verify`。`src/index.ts` 里的公告点名了它，公告可见性门禁现在数的是十一个工具。
 - 红灯之后基线分支上多一个提交（那个回滚），压在合并之上；项目的历史里看得见合并和它的回滚。
