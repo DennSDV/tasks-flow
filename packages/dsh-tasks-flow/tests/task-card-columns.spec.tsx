@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
 /**
- * The board's "Hide tasks" switch and the working task it must not hide.
+ * The board's task (subtask) cards and the columns that paint them.
  *
- * The board hides the task cards of a feature by default, so a tree of dozens
- * of children does not turn a column into a wall. A task that already moves
- * through the workflow is the one card the operator has to watch: it is being
- * worked on (the In Progress column), or it waits in a stage a person takes by
- * hand (the Test and Review columns). Such a task stays on the board in its own
- * column even while the switch is on; every other task keeps the hiding
- * behaviour.
+ * A task card belongs to a feature's tree. The planning columns (Backlog and
+ * To Do) show the root cards only: a queue of waiting children would turn a
+ * column into a wall, and the parent card already counts them. The work
+ * columns (Running, Test, Review) show every card — that is where the operator
+ * watches the work — and the Done column shows them too, so the history of a
+ * feature keeps its children.
+ *
+ * The board has no switch for this: the rule is a property of the columns, so
+ * the header carries no button that could contradict it.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -78,14 +80,21 @@ function columnTitles(container: HTMLElement, status: string): string[] {
   return Array.from(column.querySelectorAll('article[data-dsh-part="card"]')).map(card => card.textContent ?? '')
 }
 
-/** A feature card and every child state the switch has an opinion about. */
+/** The number the column header paints. */
+function columnCount(container: HTMLElement, status: string): string {
+  const header = container.querySelector(`section[data-status="${status}"] header`)
+  return header?.querySelector('span:not([data-status])')?.textContent ?? ''
+}
+
+/** A feature card and a child card in every column of the board. */
 function boardTasks(): TaskRecord[] {
   return [
     task({ id: 'f1', title: 'Feature', status: 'todo' }),
+    task({ id: 'c-backlog', title: 'Waiting backlog task', status: 'backlog', parentId: 'f1' }),
+    task({ id: 'c-todo', title: 'Waiting task', status: 'todo', parentId: 'f1' }),
     task({ id: 'c-running', title: 'Running task', status: 'running', parentId: 'f1' }),
     task({ id: 'c-test', title: 'Tested task', status: 'test', parentId: 'f1' }),
     task({ id: 'c-review', title: 'Reviewed task', status: 'review', parentId: 'f1' }),
-    task({ id: 'c-todo', title: 'Waiting task', status: 'todo', parentId: 'f1' }),
     task({ id: 'c-done', title: 'Finished task', status: 'done', parentId: 'f1' }),
   ]
 }
@@ -101,52 +110,63 @@ async function renderBoard(): Promise<HTMLElement> {
   return container
 }
 
-describe('the board hide-tasks switch and the working task', () => {
-  it('operator keeps the running task visible in In Progress while the other tasks stay hidden', async () => {
-    // Given a feature card with a running task and a waiting task under it
+describe('the columns that paint task cards', () => {
+  it('operator sees no task card in the To Do column', async () => {
+    // Given a feature card with a waiting task under it
     const container = await renderBoard()
 
-    // When the board paints its columns with the switch on
+    // When the board paints its columns
+    // Then the To Do column holds the feature card only
+    expect(columnTitles(container, 'todo').join(' ')).toContain('Feature')
+    expect(columnTitles(container, 'todo').join(' ')).not.toContain('Waiting task')
+  })
+
+  it('operator sees no task card in the Backlog column', async () => {
+    // Given the same board
+    const container = await renderBoard()
+
+    // When the board paints its columns
+    // Then the Backlog column holds no task card
+    expect(columnTitles(container, 'backlog').join(' ')).not.toContain('Waiting backlog task')
+  })
+
+  it('operator keeps the working task visible in In Progress', async () => {
+    // Given the same board
+    const container = await renderBoard()
+
+    // When the board paints its columns
     // Then the running task stands in the In Progress column
     expect(columnTitles(container, 'running').join(' ')).toContain('Running task')
-
-    // And the waiting task is still hidden by the switch
-    expect(columnTitles(container, 'todo').join(' ')).not.toContain('Waiting task')
   })
 
   it('operator keeps the tasks waiting in Test and Review visible in their own columns', async () => {
     // Given the same board
     const container = await renderBoard()
 
-    // When the switch is on
+    // When the board paints its columns
     // Then a task waiting for a person in the test stage stays in Test
     expect(columnTitles(container, 'test').join(' ')).toContain('Tested task')
     // And a task waiting for a person in the review stage stays in Review
     expect(columnTitles(container, 'review').join(' ')).toContain('Reviewed task')
   })
 
-  it('operator keeps the finished task hidden while the switch is on', async () => {
+  it('operator sees the finished task in the Done column', async () => {
     // Given the same board
     const container = await renderBoard()
 
-    // When the switch is on
-    // Then a child that already finished stays folded away: the switch is
-    // exactly what keeps a long done column short
-    expect(columnTitles(container, 'done').join(' ')).not.toContain('Finished task')
+    // When the board paints its columns
+    // Then the settled column keeps the finished task: the history of a
+    // feature holds its children
+    expect(columnTitles(container, 'done').join(' ')).toContain('Finished task')
   })
 
-  it('operator turning the switch off sees every task again', async () => {
+  it('operator finds no show/hide switch in the board header', async () => {
     // Given the same board
     const container = await renderBoard()
 
-    // When the operator presses the hide-tasks switch
-    const toggle = container.querySelector('button[data-dsh-part="subtask-filter"]') as HTMLButtonElement
-    const pressedBefore = toggle.getAttribute('aria-pressed')
-    await act(async () => { toggle.click() })
-
-    // Then the waiting task joins the To Do column, and the switch says it is off
-    expect(columnTitles(container, 'todo').join(' ')).toContain('Waiting task')
-    expect(toggle.getAttribute('aria-pressed')).not.toBe(pressedBefore)
+    // When the board is on screen
+    // Then no button offers to show or hide the task cards
+    expect(container.querySelector('button[data-dsh-part="subtask-filter"]')).toBeNull()
   })
 
   it('operator sees the working tasks counted in their column headers', async () => {
@@ -154,15 +174,13 @@ describe('the board hide-tasks switch and the working task', () => {
     const container = await renderBoard()
 
     // When the column headers paint their counts
-    // Then every working column counts its task, and the To Do column counts
-    // only the feature card: the waiting child stays hidden
-    const countOf = (status: string): string => {
-      const column = container.querySelector(`section[data-status="${status}"] header`)
-      return column?.querySelector('span:not([data-status])')?.textContent ?? ''
-    }
-    expect(countOf('running')).toBe('1')
-    expect(countOf('test')).toBe('1')
-    expect(countOf('review')).toBe('1')
-    expect(countOf('todo')).toBe('1')
+    // Then every column counts the cards it really paints: the planning
+    // columns count the root cards only
+    expect(columnCount(container, 'backlog')).toBe('0')
+    expect(columnCount(container, 'todo')).toBe('1')
+    expect(columnCount(container, 'running')).toBe('1')
+    expect(columnCount(container, 'test')).toBe('1')
+    expect(columnCount(container, 'review')).toBe('1')
+    expect(columnCount(container, 'done')).toBe('1')
   })
 })

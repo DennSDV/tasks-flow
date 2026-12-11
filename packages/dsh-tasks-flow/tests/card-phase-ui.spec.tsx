@@ -171,7 +171,6 @@ describe('the computed marks of a card', () => {
     const container = render(
       <TaskCard
         task={task}
-        controller={controllerFake()}
         pending={false}
         onClick={() => {}}
       />,

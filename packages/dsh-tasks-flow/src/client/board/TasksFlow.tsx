@@ -30,20 +30,20 @@ import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGr
 import { splitColumnBands } from './bug-band.ts'
 
 /**
- * The columns whose cards the hide-tasks switch never folds away.
+ * The columns whose cards paint a task (subtask) card.
  *
- * A card that already moves through the workflow is the card the operator has
- * to watch: it is being worked on (`running`), or it waits in a stage a person
- * takes by hand (`test`, `review`). Those cards stay on the board while the
- * switch is on, in their own column. The other columns keep the hiding
- * behaviour: a card that was never started, or that already finished, is
- * exactly what the switch is there to fold away.
+ * A subtask card belongs to a feature's tree, and the planning columns
+ * (Backlog and To Do) show the root cards only: a queue of dozens of waiting
+ * children would turn a column into a wall. The work columns (Running, Test,
+ * Review) show every card — that is where the operator watches the work — and
+ * the Done column shows them too, so the history of a feature keeps its
+ * children.
  *
  * The check reads the card's column and not its gates: a manual test or review
  * stage parks the card in that very column, while an automatic stage moves the
  * card on by itself, so one column test covers both modes.
  */
-export const WORKING_STATUSES: readonly TaskStatus[] = ['running', 'test', 'review']
+export const SUBTASK_STATUSES: readonly TaskStatus[] = ['running', 'test', 'review', 'done']
 
 /**
  * Collect every string leaf of an opaque extension payload. The board does not
@@ -120,9 +120,8 @@ export function matchesTagFilter(task: TaskRecord, selected: readonly string[]):
  * re-renders only when its own task changes — not when a sibling card status,
  * the filter, or the selection moves.
  */
-const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, unread, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
+const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, unread, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
   task: TaskRecord
-  controller: BoardController
   pending: boolean
   timeZone?: string
   onOpen: (id: string) => void
@@ -144,7 +143,6 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, controller, pending, tim
   return (
     <TaskCard
       task={task}
-      controller={controller}
       pending={pending}
       timeZone={timeZone}
       onClick={onClick}
@@ -208,11 +206,6 @@ export function TasksFlow({ controller, configuration }: {
   )
   const [filter, setFilter] = useState('')
   const [tagFilter, setTagFilter] = useState<string[]>([])
-  // Subtask cards are real board cards, but a tree with dozens of children
-  // turns a column into a wall: the board starts from the parent cards only and
-  // the header switch reveals the flat view. A text or label filter re-enables
-  // them automatically, so searching a subtask title still finds it.
-  const [hideSubtasks, setHideSubtasks] = useState(true)
   // Density is a per-column browser preference: the long settled column starts
   // compact, and each column header toggles its own density.
   const [compactColumns, setCompactColumns] = useState<TaskStatus[]>(() => readCompactColumns(globalThis.localStorage))
@@ -329,13 +322,11 @@ export function TasksFlow({ controller, configuration }: {
     else rollup.todo += 1
     subtaskRollup.set(task.parentId, rollup)
   }
-  const hasSubtasks = subtaskCounts.size > 0
   const searchActive = filter.trim() !== '' || tagFilter.length > 0
-  const hidingSubtasks = hideSubtasks && !searchActive
-  // A task that already moves through the workflow stays on the board even
-  // while the board hides tasks: work in flight is exactly what the operator
-  // has to watch, and its own column is where it stands. Every other task keeps
-  // the hiding behaviour.
+  // A task card (a card under a feature) is painted by the columns that show
+  // tasks: the work columns and the settled one. The planning columns (Backlog
+  // and To Do) show the root cards only — a queue of waiting children would
+  // turn a column into a wall, and the parent card already counts them.
   const projects = snapshot.executionOptions.workspaces
   // The projects the board shows: the ones the operator ticked, resolved
   // against the projects the Host published.
@@ -345,7 +336,7 @@ export function TasksFlow({ controller, configuration }: {
   const knownProjects = new Set(knownProjectIds)
   const visible = onBoard.filter(task =>
     matchesProjectSelection(task.workspaceId, shownProjects, knownProjects)
-    && (!hidingSubtasks || task.parentId === undefined || WORKING_STATUSES.includes(task.status))
+    && (task.parentId === undefined || SUBTASK_STATUSES.includes(task.status))
     && matchesFilter(task, filter)
     && matchesTagFilter(task, tagFilter),
   )
@@ -473,7 +464,6 @@ export function TasksFlow({ controller, configuration }: {
     <MemoTaskCard
       key={task.id}
       task={task}
-      controller={controller}
       pending={snapshot.pendingTaskIds.includes(task.id)}
       timeZone={timeZone}
       onOpen={openTask}
@@ -672,19 +662,6 @@ export function TasksFlow({ controller, configuration }: {
             onChange={event => { setFilter(event.target.value) }}
             aria-label={t('board.search')}
           />
-          {hasSubtasks && (
-            <button
-              type="button"
-              className={css.ghostButton}
-              data-dsh-part="subtask-filter"
-              data-active={hidingSubtasks ? 'true' : undefined}
-              aria-pressed={hidingSubtasks}
-              title={t('board.subtaskFilterHint')}
-              onClick={() => { setHideSubtasks(value => !value) }}
-            >
-              {hidingSubtasks ? t('board.showSubtasks') : t('board.hideSubtasks')}
-            </button>
-          )}
           {/* The column picker: it says which of the board's columns are on
               screen. It sits with the other view switches, and it is hidden in
               the archive view, where the archive column is the only column

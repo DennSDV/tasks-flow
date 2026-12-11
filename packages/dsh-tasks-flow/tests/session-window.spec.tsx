@@ -18,7 +18,6 @@ import {
 import { SESSION_WINDOW_FALLBACK_WIDTH } from '../src/client/board/session-window.tsx'
 import { HINT_CLOSE_DELAY_MS, HINT_OPEN_DELAY_MS } from '../src/client/board/task-hint.tsx'
 import { t } from '../src/client/locales.ts'
-import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import type { ExecutionRecord, TaskRecord } from '../src/core/tasks.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -147,25 +146,6 @@ function assistantMessage(text: string, time = 3_000): SessionFollowFrame {
   } as unknown as SessionFollowFrame
 }
 
-/** A controller the card's own controls can act through. */
-function fakeController(tasks: TaskRecord[]): BoardController {
-  const state: ControllerSnapshot = {
-    tasks,
-    boardOpen: true,
-    archiveView: false,
-    selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [] },
-    pendingTaskIds: [],
-  }
-  return {
-    getSnapshot: () => state,
-    subscribe: () => () => {},
-    isHostBacked: () => false,
-    createTaskConfirmed: async () => undefined,
-    setRelated: async () => true,
-  } as unknown as BoardController
-}
-
 const openRun: ExecutionRecord = {
   id: 'e-open',
   sessionId: 'session-1',
@@ -272,7 +252,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -294,7 +274,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -315,7 +295,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -336,7 +316,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -358,7 +338,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -388,7 +368,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -408,7 +388,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -435,7 +415,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -457,7 +437,7 @@ describe('Given a card with a running session', () => {
       <SessionLiveProvider source={source}>
         <div data-dsh-part="column">
           <div data-dsh-part="column">
-            <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+            <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
           </div>
         </div>
       </SessionLiveProvider>,
@@ -484,7 +464,7 @@ describe('Given a card with a running session', () => {
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
       </SessionLiveProvider>,
     )
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
@@ -503,7 +483,7 @@ describe('Given a card with a running session', () => {
     const sessions: string[] = []
     const container = mount(
       <SessionLiveProvider source={source}>
-        <TaskCard task={runningTask} controller={fakeController([runningTask])} pending={false} onClick={() => {}} onOpenSession={id => { sessions.push(id) }} />
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={id => { sessions.push(id) }} />
       </SessionLiveProvider>,
     )
     const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!

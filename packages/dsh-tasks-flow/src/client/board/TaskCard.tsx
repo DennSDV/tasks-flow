@@ -18,7 +18,6 @@
  */
 import { memo, useMemo, useState } from 'react'
 import type { DragEvent } from 'react'
-import type { BoardController } from '../../core/controller.ts'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
 import { openQuestionCount } from '../../core/card-results.ts'
@@ -27,7 +26,6 @@ import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { cardLabels, cardOutcome, cardNumberTitle, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
 import { CardNumber } from './CardNumber.tsx'
-import { CreateBugButton } from './CreateBugControl.tsx'
 import { dropEdgeOf, type DropEdge } from './column-order.ts'
 import { IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
@@ -157,7 +155,6 @@ export function sessionWindowContent(state: SessionLiveState, sessionId: string,
 
 function TaskCardInner({
   task,
-  controller,
   pending,
   timeZone,
   onClick,
@@ -175,8 +172,6 @@ function TaskCardInner({
   onDropCard,
 }: {
   task: TaskRecord
-  /** The board controller: the card's own bug button creates through it. */
-  controller: BoardController
   pending: boolean
   timeZone?: string
   onClick: () => void
@@ -344,13 +339,6 @@ function TaskCardInner({
   const timeLabel = timeline.key === undefined
     ? undefined
     : <span className={css.cardTime} data-dsh-part="card-time">{t(timeline.key, { time: formatCardTime(timeline.at, timeZone) })}</span>
-  // A settled card (done) offers the bug button where the
-  // settlement stamp stood: the run is over, and a defect found in it is
-  // what the operator may want to record now.
-  const settled = !archived && task.status === 'done'
-  const bugButton = settled
-    ? <CreateBugButton controller={controller} source={task} />
-    : undefined
   const kindBadge = title.kind !== undefined && (
     <span className={css.cardKind} data-dsh-part="card-kind">{title.kind}</span>
   )
@@ -489,9 +477,8 @@ function TaskCardInner({
           {questionBadge}
           {/* A card with a tree of its own shows the counter; a card without
               one keeps whatever stamp its column wears — a planning card
-              wears none. A settled card offers the bug button in either
-              case. */}
-          {bugButton ?? (hasSubtasks ? undefined : timeLabel)}
+              wears none. */}
+          {hasSubtasks ? undefined : timeLabel}
           <span className={css.cardSpinnerSlot} aria-hidden="true">
             {!archived && (busy || pending) && <span className={css.cardSpinner} />}
           </span>
@@ -539,7 +526,7 @@ function TaskCardInner({
                 running column, so it counts as in progress: a hidden failing
                 tree cannot look green. */}
             {subtaskRollup}
-            {bugButton ?? timeLabel}
+            {timeLabel}
             {task.freeze !== undefined && (
               <span className={css.cardSchedule} title={task.freeze.goal}>{t('card.frozen')}</span>
             )}

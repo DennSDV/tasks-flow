@@ -382,7 +382,6 @@ describe('the open questions on the board tile', () => {
             question({ id: 'q3', status: 'resolved' }),
           ],
         })}
-        controller={controller}
         pending={false}
         onClick={() => {}}
       />,
@@ -402,7 +401,6 @@ describe('the open questions on the board tile', () => {
     const container = render(
       <TaskCard
         task={card({ openQuestions: [question({ status: 'resolved' })] })}
-        controller={controller}
         pending={false}
         onClick={() => {}}
       />,

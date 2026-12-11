@@ -1,19 +1,22 @@
 // @vitest-environment jsdom
 /**
- * The ReFix of a bug card: the button that stands where the settlement stamp
- * stood on a card that already IS a defect.
+ * The ReFix of a bug card: the button that asks a card which already IS a
+ * defect for the next attempt instead of a new report.
  *
  * A defect of a defect is the same defect, worked on again: the button writes
  * back into the card it stands on — its account of the defect and the run
  * prompt that carries that account — and sends the card back to To Do. No
  * second card is born out of one defect, and the fields the card carries
  * besides those two stay as they were.
+ *
+ * The board's own card of the done column wears no bug button, so the button
+ * is exercised here as the control it is: the label it carries follows the
+ * kind of the card it stands on.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
-import { refixDescriptionFrom, refixPromptFrom } from '../src/client/board/CreateBugControl.tsx'
+import { CreateBugButton, refixDescriptionFrom, refixPromptFrom } from '../src/client/board/CreateBugControl.tsx'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
@@ -61,7 +64,6 @@ function fakeController(tasks: TaskRecord[], extra: Partial<BoardController> = {
     getSnapshot: () => state,
     subscribe: () => () => {},
     isHostBacked: () => false,
-    closeBoard: () => {},
     toggleBoard: () => {},
     retryHostSync: async () => {},
     openTask: () => {},
@@ -74,22 +76,17 @@ function fakeController(tasks: TaskRecord[], extra: Partial<BoardController> = {
   } as unknown as BoardController
 }
 
-/** Mount the board and return its container. */
-async function mountBoard(controller: BoardController): Promise<HTMLElement> {
+/** Mount the bug button on a card and return its container. */
+function mountButton(controller: BoardController, source: TaskRecord): HTMLElement {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   roots.push(root)
-  await act(async () => { root.render(<TasksFlow controller={controller} />) })
+  act(() => { root.render(<CreateBugButton controller={controller} source={source} />) })
   return container
 }
 
-/** The card of one column, or undefined when the column holds none. */
-function cardOf(container: ParentNode, status: string): Element | undefined {
-  return container.querySelector(`section[data-status="${status}"] [data-dsh-part="card"]`) ?? undefined
-}
-
-/** The bug button of a card, if it wears one. */
+/** The bug button, if it wears one. */
 function bugButtonOf(container: ParentNode): HTMLButtonElement | null {
   return container.querySelector('[data-bug-create="trigger"]')
 }
@@ -97,20 +94,6 @@ function bugButtonOf(container: ParentNode): HTMLButtonElement | null {
 /** Click one element the way the browser reports it. */
 function click(node: Element): void {
   act(() => { node.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })) })
-}
-
-/**
- * Unfold a column's source group.
- *
- * The done column folds its cards by default, so a test that wants to read a
- * card of that column unfolds it first — exactly what the operator does.
- */
-function unfold(container: ParentNode, status: string): void {
-  const column = container.querySelector(`section[data-status="${status}"]`)
-  const toggle = column?.querySelector('[data-dsh-part="card-group-toggle"]')
-  if (toggle === null || toggle === undefined) return
-  if (toggle.getAttribute('aria-expanded') === 'true') return
-  click(toggle)
 }
 
 /** Type into a controlled field. */
@@ -177,21 +160,18 @@ describe('the ReFix of a bug card', () => {
     const updateTask = vi.fn<BoardController['updateTask']>(async () => true)
     const moveTask = vi.fn()
     const createTaskConfirmed = vi.fn<BoardController['createTaskConfirmed']>(async () => undefined)
-    const container = await mountBoard(fakeController(
-      [card({
-        id: 'bug-1',
-        type: 'bug',
-        status: 'done',
-        description: 'the stamp does not move',
-        prompt: '',
-        executions: [settledRun('e1', 1_000)],
-      })],
-      { updateTask, moveTask, createTaskConfirmed },
-    ))
+    const defect = card({
+      id: 'bug-1',
+      type: 'bug',
+      status: 'done',
+      description: 'the stamp does not move',
+      prompt: '',
+      executions: [settledRun('e1', 1_000)],
+    })
+    const container = mountButton(fakeController([defect], { updateTask, moveTask, createTaskConfirmed }), defect)
 
     // When the operator presses ReFix, amends the account and confirms
-    unfold(container, 'done')
-    click(bugButtonOf(cardOf(container, 'done') ?? container)!)
+    click(bugButtonOf(container)!)
     // The account the card already carries is in the field already
     expect(bugField().value).toBe('the stamp does not move')
     typeInto(noteField(), 'the row jumps')
@@ -211,22 +191,19 @@ describe('the ReFix of a bug card', () => {
   it('operator leaves the other fields of the defect as they were', async () => {
     // Given a settled defect card and a controller that records the writes
     const updateTask = vi.fn<BoardController['updateTask']>(async () => true)
-    const container = await mountBoard(fakeController(
-      [card({
-        id: 'bug-1',
-        type: 'bug',
-        status: 'done',
-        title: 'the stamp does not move',
-        description: 'the stamp does not move',
-        prompt: '',
-        executions: [settledRun('e1', 1_000)],
-      })],
-      { updateTask },
-    ))
+    const defect = card({
+      id: 'bug-1',
+      type: 'bug',
+      status: 'done',
+      title: 'the stamp does not move',
+      description: 'the stamp does not move',
+      prompt: '',
+      executions: [settledRun('e1', 1_000)],
+    })
+    const container = mountButton(fakeController([defect], { updateTask }), defect)
 
     // When the operator confirms a ReFix without changing anything
-    unfold(container, 'done')
-    click(bugButtonOf(cardOf(container, 'done') ?? container)!)
+    click(bugButtonOf(container)!)
     await act(async () => { bugSubmit().click() })
 
     // Then the write touches the account and the prompt, and nothing else
@@ -239,14 +216,11 @@ describe('the ReFix of a bug card', () => {
   it('operator sees no write from an empty account', async () => {
     // Given a settled defect card with no account and a controller that records the writes
     const updateTask = vi.fn<BoardController['updateTask']>(async () => true)
-    const container = await mountBoard(fakeController(
-      [card({ id: 'bug-1', type: 'bug', status: 'done', description: '', prompt: '', executions: [settledRun('e1', 1_000)] })],
-      { updateTask },
-    ))
+    const defect = card({ id: 'bug-1', type: 'bug', status: 'done', description: '', prompt: '', executions: [settledRun('e1', 1_000)] })
+    const container = mountButton(fakeController([defect], { updateTask }), defect)
 
     // When the operator confirms without saying anything
-    unfold(container, 'done')
-    click(bugButtonOf(cardOf(container, 'done') ?? container)!)
+    click(bugButtonOf(container)!)
     await act(async () => { bugSubmit().click() })
 
     // Then nothing is written and the dialog says why
@@ -254,19 +228,17 @@ describe('the ReFix of a bug card', () => {
     expect(document.body.querySelector('[role="dialog"]')?.textContent ?? '').toContain('Describe the defect or write what this attempt changes')
   })
 
-  it('operator sees the label of the next attempt on a defect', async () => {
+  it('operator sees the label of the next attempt on a defect, and + Bug on a task', () => {
     // Given a settled defect card and a settled task
-    const container = await mountBoard(fakeController([
-      card({ id: 'bug-1', type: 'bug', status: 'done', executions: [settledRun('e1', 1_000)] }),
-      card({ id: 'done-1', status: 'done', executions: [settledRun('e2', 2_000)] }),
-    ]))
+    const defect = card({ id: 'bug-1', type: 'bug', status: 'done', executions: [settledRun('e1', 1_000)] })
+    const task = card({ id: 'done-1', status: 'done', executions: [settledRun('e2', 2_000)] })
 
-    // When the board is on screen and the settled column is unfolded
-    unfold(container, 'done')
+    // When the button stands on each of them
+    const onDefect = mountButton(fakeController([defect]), defect)
+    const onTask = mountButton(fakeController([task]), task)
 
     // Then the defect offers the next attempt and the task offers to report one
-    const buttons = [...container.querySelectorAll('[data-bug-create="trigger"]')]
-    expect(buttons.map(button => button.textContent)).toContain(t('bug.create.refix'))
-    expect(buttons.map(button => button.textContent)).toContain(t('bug.create.button'))
+    expect(bugButtonOf(onDefect)?.textContent).toBe(t('bug.create.refix'))
+    expect(bugButtonOf(onTask)?.textContent).toBe(t('bug.create.button'))
   })
 })

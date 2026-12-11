@@ -1258,6 +1258,22 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | undefined>(undefined)
 
+  /**
+   * Confirm the phase of the card and close its window.
+   *
+   * The confirmation is the end of the operator's business with this card: the
+   * card goes where its own gates send it, so the window that only existed to
+   * show that phase has nothing left to say and closes.
+   *
+   * A write that failed keeps the window open: the operator still has to read
+   * why the confirmation did not reach the board.
+   */
+  const confirmPhase = useCallback((): void => {
+    void controller.approvePhase(task.id).then(() => {
+      if (controller.getSnapshot().transportError === undefined) controller.closeTask()
+    })
+  }, [controller, task.id])
+
   /** Send the card back to work with what the operator wrote. */
   const sendBack = useCallback((): void => {
     const text = comment.trim()
@@ -1299,7 +1315,7 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
               data-dsh-part="approve-phase"
               disabled={pending}
               title={t('detail.phase.approveHint')}
-              onClick={() => { void controller.approvePhase(task.id) }}
+              onClick={confirmPhase}
             >
               {t('detail.phase.approve')}
             </button>

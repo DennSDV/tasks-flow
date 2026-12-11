@@ -2,7 +2,7 @@
 /**
  * Subtask surfaces in the Web GUI: the detail block that lists a task's
  * subtasks and offers the add/link actions, the new-subtask form inheriting
- * the parent execution contract, and the board's hide-subtasks filter.
+ * the parent execution contract, and the board's task cards.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -826,7 +826,7 @@ describe('new subtask form with a stale parent target', () => {
   })
 })
 
-describe('board subtask filter', () => {
+describe('board task cards', () => {
   it('user opening a crowded board sees parent cards with a rolled-up child state', () => {
     // Given a board holding one parent and one done plus one running subtask
     const parent = task('parent')
@@ -839,16 +839,19 @@ describe('board subtask filter', () => {
     // When the user opens the board
     const container = render(<TasksFlow controller={controller} />)
 
-    // Then the subtask cards stay collapsed into the parent badge
+    // Then the parent card stands on the board
     expect(container.textContent).toContain('parent')
-    expect(container.textContent).not.toContain('child-done')
-    // And the running child is one exception: work in flight stays on the
-    // board, standing in the running column, so the operator still sees it.
+    // And the running child stays on the board, standing in the running
+    // column, so the operator still sees the work in flight.
     // The Test and Review columns are the other two, and their cards are
-    // covered by tests/hide-tasks-working.spec.tsx.
+    // covered by tests/task-card-columns.spec.tsx.
     expect(container.textContent).toContain('child-running')
     const runningColumn = container.querySelector('section[data-status="running"]')
     expect(runningColumn?.textContent).toContain('child-running')
+    // And the finished child stands in the settled column: the history of a
+    // feature keeps its children.
+    const doneColumn = container.querySelector('section[data-status="done"]')
+    expect(doneColumn?.textContent).toContain('child-done')
     // And the badge splits the direct subtasks by state: to do, in progress and
     // done. A child whose run failed stays in the running column, so it counts
     // as in progress there.
@@ -856,17 +859,43 @@ describe('board subtask filter', () => {
     expect([...badge?.querySelectorAll('[data-status]') ?? []].map(group =>
       `${group.getAttribute('data-status')}=${group.textContent}`,
     )).toEqual(['todo=0', 'running=1', 'done=1'])
-
-    // When the user reveals the subtasks
-    click(container, t('board.showSubtasks'))
-
-    // Then every card is listed flat
-    expect(container.textContent).toContain('child-done')
-    expect(container.textContent).toContain('child-running')
   })
 
-  it('user searching for a subtask title finds it although subtasks start hidden', () => {
-    // Given a board holding a parent and a subtask whose title is distinctive
+  it('user finds no switch that would show the hidden task cards', () => {
+    // Given a board holding a parent and a waiting subtask
+    const parent = task('parent')
+    const child = task('collect carbon factors', { parentId: 'parent' })
+    const { controller } = fakeController([parent, child])
+
+    // When the user opens the board
+    const container = render(<TasksFlow controller={controller} />)
+
+    // Then the header carries no button that offers to show them
+    expect(container.querySelector('button[data-dsh-part="subtask-filter"]')).toBeNull()
+  })
+
+  it('user searching for a task card finds it in the column that shows it', () => {
+    // Given a board holding a parent and a finished subtask
+    const parent = task('parent')
+    const child = task('collect carbon factors', { parentId: 'parent', status: 'done' })
+    const { controller } = fakeController([parent, child])
+    const container = render(<TasksFlow controller={controller} />)
+    const search = container.querySelector('input')
+    if (search === null) throw new Error('no search input')
+
+    // When the user types the subtask title into the board search
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      setter?.call(search, 'carbon')
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+    // Then the matching task card is found
+    expect(container.textContent).toContain('collect carbon factors')
+  })
+
+  it('user searching does not open a planning column to a task card', () => {
+    // Given a board holding a parent and a waiting subtask
     const parent = task('parent')
     const child = task('collect carbon factors', { parentId: 'parent' })
     const { controller } = fakeController([parent, child])
@@ -881,7 +910,9 @@ describe('board subtask filter', () => {
       search.dispatchEvent(new Event('input', { bubbles: true }))
     })
 
-    // Then the matching subtask is revealed by the filter itself
-    expect(container.textContent).toContain('collect carbon factors')
+    // Then the planning columns still hold no task card: the rule is a
+    // property of the column, and the search does not lift it
+    const todoColumn = container.querySelector('section[data-status="todo"]')
+    expect(todoColumn?.textContent).not.toContain('collect carbon factors')
   })
 })

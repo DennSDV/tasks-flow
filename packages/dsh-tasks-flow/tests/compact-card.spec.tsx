@@ -3,7 +3,6 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { formatCardTime, formatHostTimestamp, TaskCard } from '../src/client/board/TaskCard.tsx'
-import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import type { ExecutionRecord, TaskRecord } from '../src/core/tasks.ts'
 import { t } from '../src/client/locales.ts'
 
@@ -30,25 +29,6 @@ const titleOf = (card: Element) => card.querySelector('[data-dsh-part="card-titl
 
 const baseTask: TaskRecord = { id: 'card', title: 'Card', description: '', prompt: '', status: 'todo', createdAt: 0, updatedAt: 0, executions: [] }
 
-/** A controller the card's own controls (the bug button) can act through. */
-function fakeController(tasks: TaskRecord[]): BoardController {
-  const state: ControllerSnapshot = {
-    tasks,
-    boardOpen: true,
-    archiveView: false,
-    selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [] },
-    pendingTaskIds: [],
-  }
-  return {
-    getSnapshot: () => state,
-    subscribe: () => () => {},
-    isHostBacked: () => false,
-    createTaskConfirmed: async () => undefined,
-    setRelated: async () => true,
-  } as unknown as BoardController
-}
-
 describe('Given readable task cards across board views', () => {
   it.each(['backlog', 'todo', 'running', 'done', 'review', 'archived'] as const)(
     'user sees a %s card contains Markdown, then it exposes a clean summary and opens details',
@@ -63,7 +43,7 @@ describe('Given readable task cards across board views', () => {
       }
       let opened = 0
       // When the user sees its readable card.
-      const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} onClick={() => { opened += 1 }} />)
+      const container = mount(<TaskCard task={task} pending={false} onClick={() => { opened += 1 }} />)
       const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
       const open = card.querySelector<HTMLButtonElement>('button[data-dsh-part="card-open"]')!
       // Then the summary is readable and the source remains unchanged.
@@ -82,7 +62,7 @@ describe('Given readable task cards across board views', () => {
     // Given a nonempty title that parses as a thematic break.
     const task: TaskRecord = { ...baseTask, id: 'rule', title: '---' }
     // When its summary is rendered.
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} onClick={() => {}} />)
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     // Then the original title remains available instead of an empty card.
     expect(container.querySelector('button[data-dsh-part="card-open"]')?.getAttribute('aria-label')).toBe('---')
     expect(titleOf(container)).toBe('---')
@@ -92,7 +72,7 @@ describe('Given readable task cards across board views', () => {
     const task: TaskRecord = { ...baseTask, id: 'pending', title: 'Pending task' }
     let opened = false
     // When the user opens the pending summary by clicking the card body.
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={true} onClick={() => { opened = true }} />)
+    const container = mount(<TaskCard task={task} pending={true} onClick={() => { opened = true }} />)
     const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
     act(() => card.click())
     // Then viewing remains available, but dragging remains locked.
@@ -107,7 +87,7 @@ describe('Given a board card with a description', () => {
     // Given a card with a Markdown description.
     const task: TaskRecord = { ...baseTask, id: 'board', description: 'Fix the `login` form' }
     // When the card renders and the pointer enters it.
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} onClick={() => {}} />)
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
     act(() => { card.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 40, clientY: 60 })) })
     // Then no bubble opens on the board card: the description is previewed in
@@ -126,7 +106,7 @@ describe('Given issue-synced cards', () => {
       description: '### 提交前查重\n\n- [x] 我已搜索过 open/closed 的 Issue，确认本 Issue 没有重复。\n\n### 涉及插件\n\n其他\n\n### 摘要\n\nEstimate is twice the real cost.\n\n<img src="https://example.invalid/a.png" />\n\n### 补充信息\n\n_No response_',
     }
     // When the card renders.
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} onClick={() => {}} />)
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article')!
     // Then the type prefix becomes a badge and the excerpt is the summary section.
     expect(card.querySelector('[data-dsh-part="card-kind"]')?.textContent).toBe('Bug')
@@ -138,7 +118,7 @@ describe('Given issue-synced cards', () => {
     // Given a card in Done whose latest execution failed (the issue closed upstream).
     const task: TaskRecord = { ...baseTask, status: 'done', executions: [settled('failed')] }
     // When the card renders.
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} onClick={() => {}} />)
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article')!
     const run = card.querySelector<HTMLElement>('[data-dsh-part="card-run"]')!
     // Then the stripe and the run label report the failure and the manual column.
@@ -148,16 +128,16 @@ describe('Given issue-synced cards', () => {
     expect(run.title).toBe(t('card.declaredHint'))
     expect(card.querySelector('button[data-dsh-part="card-open"]')?.getAttribute('aria-label')).toContain(t('card.declared'))
   })
-  it('user sees a settled card offer the bug button, and its settlement date in the tooltip', () => {
+  it('user sees a settled card offer no bug button, and its settlement date in the stamp', () => {
     // Given a done card whose record was touched by a sync long after the run settled.
     const endedAt = Date.UTC(2025, 0, 2, 12, 0, 0)
     const task: TaskRecord = { ...baseTask, status: 'done', updatedAt: Date.UTC(2026, 0, 2), executions: [settled('succeeded', { endedAt })] }
     // When the card renders in the UTC Host zone.
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} timeZone="UTC" onClick={() => {}} />)
-    // Then the settlement stamp gave way to the bug button, and the tooltip
-    // still names the settlement date.
-    expect(container.querySelector('[data-bug-create="trigger"]')?.textContent).toBe(t('bug.create.button'))
-    expect(container.querySelector('[data-dsh-part="card-time"]')).toBe(null)
+    const container = mount(<TaskCard task={task} pending={false} timeZone="UTC" onClick={() => {}} />)
+    // Then the card wears no bug button, and the settlement stamp stands in
+    // its own place again.
+    expect(container.querySelector('[data-bug-create="trigger"]')).toBe(null)
+    expect(container.querySelector('[data-dsh-part="card-time"]')?.textContent).toBe(t('card.time.settled', { time: formatCardTime(endedAt, 'UTC') }))
     expect(container.querySelector<HTMLElement>('article')!.title).toContain(t('card.time.settled', { time: formatHostTimestamp(endedAt, 'UTC') }))
     expect(container.querySelector<HTMLElement>('article')!.dataset.tone).toBe('succeeded')
   })
@@ -166,7 +146,7 @@ describe('Given issue-synced cards', () => {
     const task: TaskRecord = { ...baseTask, status: 'done', executions: [settled('succeeded')] }
     const sessions: string[] = []
     let opened = 0
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} onClick={() => { opened += 1 }} onOpenSession={id => { sessions.push(id) }} />)
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => { opened += 1 }} onOpenSession={id => { sessions.push(id) }} />)
     // When the user clicks the session quick action.
     act(() => container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!.click())
     // Then the session opens and the detail stays closed.
@@ -177,7 +157,7 @@ describe('Given issue-synced cards', () => {
     // Given a tagged card with a description in a compact column.
     const task: TaskRecord = { ...baseTask, description: 'long body', tags: [{ name: 'usage' }], executions: [settled('succeeded')] }
     // When it renders compact.
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} compact onClick={() => {}} />)
+    const container = mount(<TaskCard task={task} pending={false} compact onClick={() => {}} />)
     const card = container.querySelector<HTMLElement>('article')!
     // Then only the title row and the meta row remain, and the tone still shows.
     expect(card.dataset.compact).toBe('true')
@@ -192,7 +172,6 @@ describe('Given issue-synced cards', () => {
     const container = mount(
       <TaskCard
         task={task}
-        controller={fakeController([task])}
         pending={false}
         compact
         subtaskCount={16}
@@ -215,7 +194,7 @@ describe('Given issue-synced cards', () => {
     const task: TaskRecord = { ...baseTask, id: 'leaf', status: 'todo' }
     // When it renders compact.
     const container = mount(
-      <TaskCard task={task} controller={fakeController([task])} pending={false} compact onClick={() => {}} />,
+      <TaskCard task={task} pending={false} compact onClick={() => {}} />,
     )
     const card = container.querySelector<HTMLElement>('article')!
     // Then the second row carries no created stamp and shows no counter.
@@ -228,7 +207,7 @@ describe('Given issue-synced cards', () => {
     const task: TaskRecord = { ...baseTask, id: 'planned', status: 'todo', createdAt: Date.UTC(2025, 0, 2, 12, 0, 0) }
     // When it renders in the full density.
     const container = mount(
-      <TaskCard task={task} controller={fakeController([task])} pending={false} timeZone="UTC" onClick={() => {}} />,
+      <TaskCard task={task} pending={false} timeZone="UTC" onClick={() => {}} />,
     )
     const card = container.querySelector<HTMLElement>('article')!
     // Then the card wears no time stamp at all.
@@ -283,7 +262,7 @@ describe('Given a card whose state changes', () => {
   it('user watching a card start, settle or archive sees the same rows, so the card never grows or shrinks', () => {
     // Given a card rendered in every state the board can show
     const rows = states.map(state => readCard(
-      <TaskCard task={state.task} controller={fakeController([state.task])} pending={state.pending ?? false} onClick={() => {}} />,
+      <TaskCard task={state.task} pending={state.pending ?? false} onClick={() => {}} />,
       card => [...card.children].map(node => node.tagName).join(','),
     ))
 
@@ -298,7 +277,7 @@ describe('Given a card whose state changes', () => {
   it('user sees the status rail keep its two zones while a card idles, runs or archives', () => {
     // Given the same six cards
     const rails = states.map(state => readCard(
-      <TaskCard task={state.task} controller={fakeController([state.task])} pending={state.pending ?? false} onClick={() => {}} />,
+      <TaskCard task={state.task} pending={state.pending ?? false} onClick={() => {}} />,
       card => {
         const rail = card.lastElementChild!
         return rail.tagName + ':' + String(rail.children.length)
@@ -313,7 +292,7 @@ describe('Given a card whose state changes', () => {
   it('user sees the spinner box in place before a run starts, and only its content change while one runs', () => {
     // Given an idle card, a running card and a settled card
     const trailOf = (task: TaskRecord, pending: boolean) => readCard(
-      <TaskCard task={task} controller={fakeController([task])} pending={pending} onClick={() => {}} />,
+      <TaskCard task={task} pending={pending} onClick={() => {}} />,
       card => {
         const trail = card.lastElementChild!.lastElementChild!
         return { trail: trail.children.length, slot: trail.firstElementChild!.children.length }
@@ -331,7 +310,7 @@ describe('Given a card whose state changes', () => {
   it('user scanning a compact column sees the same two rows in every state', () => {
     // Given the same six cards in a compact column
     const rows = states.map(state => readCard(
-      <TaskCard task={state.task} controller={fakeController([state.task])} pending={state.pending ?? false} compact onClick={() => {}} />,
+      <TaskCard task={state.task} pending={state.pending ?? false} compact onClick={() => {}} />,
       card => [...card.children].map(node => node.tagName).join(','),
     ))
 
@@ -344,7 +323,7 @@ describe('Given a card whose state changes', () => {
     // Given a task whose label list is present but empty
     const task: TaskRecord = { ...baseTask, tags: [] }
     // When the card renders
-    const container = mount(<TaskCard task={task} controller={fakeController([task])} pending={false} onClick={() => {}} />)
+    const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     // Then no label badge is emitted and the card keeps its three rows
     expect(container.querySelector('[data-dsh-part="tag-badge"]')).toBeNull()
     expect(container.querySelectorAll('article[data-dsh-part="card"] > span')).toHaveLength(3)
@@ -352,7 +331,7 @@ describe('Given a card whose state changes', () => {
 
   it('user reading a settled card sees the outcome in a filled badge of its own', () => {
     // Given a done card whose last run succeeded
-    const container = mount(<TaskCard task={{ ...baseTask, status: 'done', executions: [settled('succeeded')] }} controller={fakeController([])} pending={false} onClick={() => {}} />)
+    const container = mount(<TaskCard task={{ ...baseTask, status: 'done', executions: [settled('succeeded')] }} pending={false} onClick={() => {}} />)
     const run = container.querySelector<HTMLElement>('[data-dsh-part="card-run"]')!
 
     // When the card reports the outcome
@@ -366,7 +345,7 @@ describe('Given a card whose state changes', () => {
 
   it('user reading an archived card sees the outcome as plain text, not as a board verdict badge', () => {
     // Given an archived card whose last run succeeded
-    const container = mount(<TaskCard task={{ ...baseTask, status: 'done', archivedAt: 9, executions: [settled('succeeded')] }} controller={fakeController([])} pending={false} onClick={() => {}} />)
+    const container = mount(<TaskCard task={{ ...baseTask, status: 'done', archivedAt: 9, executions: [settled('succeeded')] }} pending={false} onClick={() => {}} />)
     const run = container.querySelector<HTMLElement>('[data-dsh-part="card-run"]')!
 
     // When the archive renders it
