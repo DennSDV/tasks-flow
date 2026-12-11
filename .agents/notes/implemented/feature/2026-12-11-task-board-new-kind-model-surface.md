@@ -22,7 +22,7 @@ The board learned two kinds it did not have before: a Research card, whose work 
 
 **The get tool reports the kind the card really has.** `tasks_flow_get` answers with the kind of the card in `type`: `feature`, `task`, `bug`, `research` or `experiment`. A card of a kind this build does not know reports no `type` and names the kind it claims in `unknownType`. Such a card does not run and waits for a human, and it is never degraded into a kind this build knows — the name is the honest answer, and a model that reads it can report the problem instead of guessing.
 
-**The parser of free text recognizes the kinds.** The parse asks the model for the kind and the expected result along with the title, the description and the prompt, and the answer is taken into the draft. A kind the board does not know is dropped, so a name that means nothing never reaches the form. The form applies the parsed kind only where the operator may choose it (a subtask is always a Task, a copy keeps the kind of its source), and it fills the expected result the form demands of a Research and an Experiment card.
+**The parser of free text recognizes the kinds, and the form proposes what it found.** The parse asks the model for the kind and the expected result along with the title, the description and the prompt, and the answer is taken into the draft. A kind the board does not know is dropped, so a name that means nothing never reaches the form. The kind of a card belongs to the operator: the form never picks the parsed kind and never overwrites a kind the operator named by hand — it offers the parsed kind as a proposal beside the picker, and the operator takes it with one click or names another. A kind the position fixes (a subtask is always a Task, a copy keeps the kind of its source) is not proposed at all. The form still fills the expected result the parse named, because that field is one the operator may leave empty.
 
 **The spend of a card that stands alone is counted in the card.** `src/core/card-spend.ts` counts the sessions a card ran in itself: `aggregateCardSpend(tasks, sessionSpend, cardId)` answers what one card cost, and `aggregateCardSpends` answers it for the cards that stand alone. The Host publishes that map beside the feature summary — `cardSpend` in the snapshot, mirrored into the browser as `cardSpend` — and the detail view of a Research or an Experiment card shows the same fold a Feature shows, counting its own runs.
 
@@ -36,15 +36,15 @@ The board learned two kinds it did not have before: a Research card, whose work 
 
 **Count the spend of every card, whatever its kind.** Rejected: a Task is counted inside the Feature that owns it, and counting it again in itself would show the same tokens twice — once in the Feature, once in the Task. Only the cards that own nothing are counted in themselves.
 
-**Leave the parser reading a title, a description and a prompt.** Rejected: a card created from a pasted note is created by a person who did not have to learn the vocabulary of the board, so the note has to carry the kind. The parser asks for it and the form applies it.
+**Leave the parser reading a title, a description and a prompt.** Rejected: a card created from a pasted note is created by a person who did not have to learn the vocabulary of the board, so the note has to carry the kind. The parser asks for it and the form proposes it.
 
-**Let the parsed kind overwrite a kind the operator picked by hand.** Rejected so far: the parse fills a field the operator may leave empty, and an operator who named the kind has already answered the question. This is the one point of the change left open for the owner — see the report of the task.
+**Let the parsed kind overwrite a kind the operator picked by hand.** Rejected: the owner decided that the kind of a card is always the operator's own choice, made by hand. The parse may say which kind the note looked like, but the form asks the operator, and a kind named by hand is never replaced. The parsed kind is offered as a proposal instead, so nothing the parse knows is lost and the operator still answers the question.
 
 ## Consequences
 
 - The model can create a card of any of the four root kinds and can tell them apart by the wording of the tool, and it cannot create a kind the board does not know.
 - The model reads the real kind of a card back, and reads the name of an unknown kind in `unknownType` instead of a kind this build happens to know.
-- A card created from a pasted note carries the kind the note asked for, and a Research or an Experiment card created that way arrives with the expected result it must have.
+- A card created from a pasted note carries the kind the operator picked, and the kind the note asked for is offered as a proposal beside the picker; a Research or an Experiment card created that way arrives with the expected result it must have.
 - A Research and an Experiment card shows what its own runs cost, in the fold a Feature shows.
 - The feature summary is what it was: a total per Feature, Features only.
 - The change is in the host half and in the client half: the plugin's bundle has to be rebuilt for the browser half to change, and the running DSH service does not need to be restarted for this work.
@@ -53,6 +53,6 @@ The board learned two kinds it did not have before: a Research card, whose work 
 
 - `packages/dsh-tasks-flow/tests/board-agent-tools.spec.ts` covers the model surface: the create tool offers the four root kinds and says what the new ones are for, a card of the Experiment kind is really created, `tasks_flow_get` reports the kind the card really has, and a card of a kind this build does not know is named in `unknownType` and is never degraded into a Feature.
 - `packages/dsh-tasks-flow/tests/host-ai.spec.ts` covers the parser: the draft carries the kind the model named, carries the expected result, keeps no kind when the model names none, and drops a kind the board does not know.
-- `packages/dsh-tasks-flow/tests/ai-parse.spec.tsx` covers the form: a parse that names a Research card puts that kind into the picker and fills the expected result.
+- `packages/dsh-tasks-flow/tests/ai-parse.spec.tsx` covers the form: a parse that names a Research card offers that kind as a proposal instead of picking it, the operator takes the proposal with one click, a kind the operator named by hand is never overwritten, and the expected result is filled.
 - `packages/dsh-tasks-flow/tests/card-spend.spec.ts` covers the spend of the cards that stand alone: a Research card and an Experiment card count their own sessions, a Feature and a Task are counted nowhere in the card map, and the Host publishes the map beside the feature summary, which still holds the Feature alone.
 - `packages/dsh-tasks-flow/tests/feature-spend-ui.spec.tsx` covers the client half: a Research and an Experiment card show the fold of their own spend, and a Task and a Bug keep the panel they always had.

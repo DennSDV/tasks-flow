@@ -43,6 +43,24 @@ import css from '../board.module.css'
  */
 const PICKER_TYPES: readonly TaskType[] = ['feature', 'bug', 'research', 'experiment']
 
+/**
+ * The kinds the picker offers, narrowed to the four it really offers.
+ *
+ * The parse of a pasted note proposes one of them, so the proposal has to
+ * name a kind that the picker can show and the locale can label.
+ */
+type PickerType = 'feature' | 'bug' | 'research' | 'experiment'
+
+/**
+ * Whether a kind is one the picker offers.
+ *
+ * @param value - the kind to check.
+ * @returns true when the picker offers that kind.
+ */
+function isPickerType(value: TaskType): value is PickerType {
+  return value === 'feature' || value === 'bug' || value === 'research' || value === 'experiment'
+}
+
 export interface NewTaskModalProps {
   controller: BoardController
   onClose: () => void
@@ -90,6 +108,14 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     ? 'task'
     : isDuplicate ? sourceType : undefined
   const [cardType, setCardType] = useState<TaskType>(fixedType ?? 'feature')
+  // The kind the parse of a pasted note named. The kind of a card belongs to
+  // the operator: the parse proposes one, the operator takes it or names
+  // another, and the parse never picks by itself and never overwrites a kind
+  // the operator named by hand.
+  const [parsedKind, setParsedKind] = useState<PickerType | undefined>(undefined)
+  // Whether the operator has named the kind by hand. After that the proposal
+  // of the parse has nothing left to offer.
+  const [kindChosenByHand, setKindChosenByHand] = useState(false)
   // Whether the card being created carries a run prompt. A feature is a
   // container: it is not run on its own, it only runs the tasks inside it, so
   // it has no run prompt and the field is not offered for it.
@@ -288,12 +314,13 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       setDescription(draft.description)
       setPrompt(draft.prompt)
       // The kind the note asked for: a note about a question is a research
-      // card, a note about a try-out is an experiment card. The kind is only
-      // taken where the operator may choose it — a subtask is always a task
-      // and a copy keeps the kind of its source — so the parsed name never
-      // contradicts the form's own rule.
-      if (fixedType === undefined && draft.type !== undefined && PICKER_TYPES.includes(draft.type)) {
-        setCardType(draft.type)
+      // card, a note about a try-out is an experiment card. The kind of a card
+      // is the operator's own choice, so the parse only PROPOSES one: it
+      // never picks it and never overwrites a kind named by hand. A kind the
+      // position fixes (a subtask is always a task, a copy keeps the kind of
+      // its source) is not proposed at all — there is nothing to choose there.
+      if (fixedType === undefined && draft.type !== undefined && isPickerType(draft.type)) {
+        setParsedKind(draft.type)
       }
       // The expected result travels with the kind: a research card and an
       // experiment card cannot be created without one, so a parse that names
@@ -701,7 +728,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
                 data-dsh-part="new-card-type-choice"
                 data-type={option}
                 aria-pressed={cardType === option}
-                onClick={() => { setCardType(option) }}
+                onClick={() => { setCardType(option); setKindChosenByHand(true) }}
               >
                 <span className={css.typeChoiceLabel}>{t(`type.${option}` as TasksFlowKey)}</span>
                 <span className={css.typeChoiceHint}>
@@ -710,6 +737,24 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
               </button>
             ))}
           </div>
+          {/* The proposal of the parse. It is offered, never applied: the
+              operator names the kind of the card, and the parse only says
+              which kind the note looked like. A kind named by hand is the
+              answer — the proposal disappears with it. */}
+          {parsedKind !== undefined && !kindChosenByHand && (
+            <p className={css.fieldHint} data-dsh-part="new-card-type-proposal">
+              {t('new.aiParseKindProposal', { kind: t(`type.${parsedKind}` as TasksFlowKey) })}
+              {' '}
+              <button
+                type="button"
+                className={css.ghostButton}
+                data-dsh-part="new-card-type-proposal-apply"
+                onClick={() => { setCardType(parsedKind); setKindChosenByHand(true) }}
+              >
+                {t('new.aiParseKindApply')}
+              </button>
+            </p>
+          )}
         </section>
       )}
       {/* The triage rank the card is born with. The picker sits outside the

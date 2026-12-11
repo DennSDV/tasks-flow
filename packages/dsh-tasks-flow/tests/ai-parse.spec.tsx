@@ -2,7 +2,8 @@
 /**
  * "Parse pasted text" section of the new-task form (issue #1540): it appears
  * only where the deployment can parse, sends the pasted text plus the picked
- * model route to the Host, fills the three fields from the draft, and shows a
+ * model route to the Host, fills the three fields from the draft, offers the
+ * kind the parse named as a proposal the operator takes or ignores, and shows a
  * plain-language reason when the parse fails.
  */
 import { act } from 'react'
@@ -125,7 +126,7 @@ describe('new-task AI parse section (#1540)', () => {
     expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
   })
 
-  it('user pasting a note that asks a question sees the research kind and its expected result filled', async () => {
+  it('operator sees the kind the parse named offered, never picked for them', async () => {
     // Given a parse that answers with a research kind and an expected result
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => ({ ...draft, type: 'research' as const, expectedResult: 'the answer names the file' })),
@@ -135,11 +136,49 @@ describe('new-task AI parse section (#1540)', () => {
     // When the parse runs
     await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
-    // Then the kind picker shows the research kind chosen, and the expected
-    // result the form demands of that kind is filled
-    const choice = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]')
-    expect(choice?.getAttribute('aria-pressed')).toBe('true')
+    // Then the kind picker still shows the kind the operator had, the parse
+    // offers the research kind as a proposal, and the expected result the
+    // form demands of that kind is filled
+    expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="feature"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]')?.getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelector('[data-dsh-part="new-card-type-proposal"]')?.textContent).toContain(t('type.research'))
     expect(field(container, t('new.expectedResultPlaceholder'))).toHaveProperty('value', 'the answer names the file')
+  })
+
+  it('operator takes the proposed kind with one click', async () => {
+    // Given a parse that answered with a research kind
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, type: 'research' as const, expectedResult: 'the answer names the file' })),
+    })
+    typeInto(field(container, t('new.aiParsePlaceholder')), 'why is the cache cold?')
+    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // When the operator takes the proposal
+    const apply = container.querySelector<HTMLButtonElement>('[data-dsh-part="new-card-type-proposal-apply"]')
+    if (apply === null) throw new Error('no proposal to take')
+    act(() => { apply.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the picker shows the research kind, and the proposal is gone
+    expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-dsh-part="new-card-type-proposal"]')).toBeNull()
+  })
+
+  it('operator keeps the kind they named by hand when the parse proposes another', async () => {
+    // Given a parse that answered with a research kind, on a form where the
+    // operator already named the kind by hand
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, type: 'research' as const, expectedResult: 'the answer names the file' })),
+    })
+    chooseCardType(container, 'bug')
+    typeInto(field(container, t('new.aiParsePlaceholder')), 'why is the cache cold?')
+
+    // When the parse runs
+    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the kind of the operator stands, and the parse proposes nothing
+    expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="bug"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]')?.getAttribute('aria-pressed')).toBe('false')
+    expect(container.querySelector('[data-dsh-part="new-card-type-proposal"]')).toBeNull()
   })
 
   it('shows the reason a parse failed', async () => {

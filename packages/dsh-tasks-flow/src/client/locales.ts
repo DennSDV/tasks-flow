@@ -70,6 +70,8 @@ export const zh = {
   'new.aiParseUnavailable': '后台没有解析接口可用，重启 DSH 服务后再试',
   'new.aiParseTimeout': '模型 {seconds} 秒内没有返回结果，请重试或换一个更快的模型',
   'new.aiParseFailed': '解析失败：{error}',
+  'new.aiParseKindProposal': '解析建议的卡片类型：{kind}。卡片类型始终由你手动选择。',
+  'new.aiParseKindApply': '选这个类型',
   'board.retryHost': '重试连接 Host',
   'board.hostMeta': 'Host 时区 {timeZone} · revision {revision}',
   // 新建/编辑对话框的区域分组：折叠后每个区域仍以一行摘要显示当前配置。
@@ -807,6 +809,8 @@ export const en: Record<keyof typeof zh, string> = {
   'new.aiParseUnavailable': 'The Host has no parse endpoint; restart the DSH service and try again',
   'new.aiParseTimeout': 'The model did not answer within {seconds}s; try again or pick a faster model',
   'new.aiParseFailed': 'Parsing failed: {error}',
+  'new.aiParseKindProposal': 'Kind the parse suggested: {kind}. The kind of a card is always yours to pick.',
+  'new.aiParseKindApply': 'Pick this kind',
   'board.retryHost': 'Retry Host connection',
   'board.hostMeta': 'Host time zone {timeZone} · revision {revision}',
   // Create/edit dialog regions: a collapsed region still shows a one-line summary of its values.
