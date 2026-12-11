@@ -1051,8 +1051,11 @@ function RelatedSection({ controller, task, pending, archived, snapshot }: {
  * what the feature cost and how long it took in one breath, so the fold
  * carries the total time of the feature and the time each model worked.
  *
- * Only a feature has an inside to add up, so only a feature shows this; a
- * task and a bug keep the panel they always had.
+ * A feature has an inside to add up, so it shows this. A card that stands
+ * alone has no inside — but its own runs spend tokens, so a research card and
+ * an experiment card show their own spend here, counted in the card. A task
+ * is counted inside the feature that owns it and keeps the panel it always
+ * had.
  */
 function FeatureSpendSection({ report }: { report: FeatureSpendReport }) {
   return (
@@ -1378,6 +1381,10 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
   const featureSpend = taskTypeOf(current) === 'feature'
     ? snapshot.host?.featureSpend?.[current.id]
     : undefined
+  // What the cards that stand alone cost. A research card and an experiment
+  // card own nothing, so there is nothing to add up inside them — but their
+  // own runs spend tokens, and those tokens are counted in the card.
+  const cardSpend = snapshot.host?.cardSpend?.[current.id]
   // The kind of the card, read once: a feature is a container, it is not run
   // on its own, so it has no run prompt and the panel shows no such section.
   const kind = taskTypeOf(current)
@@ -1693,10 +1700,12 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
             </div>
 
             <div className={css.detailColumn} data-detail-column="execution">
-              {/* What the feature cost sits at the very top of the right
-                  column: it answers the question the card is opened for, and
-                  only a feature has an inside to add up. */}
+              {/* What the card cost sits at the very top of the right column: it
+                  answers the question the card is opened for. A feature counts
+                  the work it holds, and a card that stands alone counts its
+                  own runs. */}
               {featureSpend !== undefined && <FeatureSpendSection report={featureSpend} />}
+              {cardSpend !== undefined && <FeatureSpendSection report={cardSpend} />}
               {permissionPending && (
                 <section className={css.detailSection} data-dsh-part="permission-gate">
                   <p className={css.formError}>{t('detail.permissionPending', { permission: t(`exec.permission.${current.handover?.permission ?? current.permission}` as TasksFlowKey) })}</p>

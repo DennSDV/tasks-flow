@@ -90,6 +90,63 @@ describe('task parse reply extraction', () => {
     expect(draft.title).toBe('Send the quote')
     expect(draft.prompt).toBe('Email the quote to Zhang')
   })
+
+  it('user pasting a note that asks a question gets a research card and its expected result', () => {
+    // Given a model reply that names the kind of card the note asks for
+    const reply = '{"title":"Why is the cache cold","description":"The note","prompt":"Read the code","type":"research","expectedResult":"the answer names the file"}'
+
+    // When the draft is built from that reply
+    const draft = draftFromReply(reply, 'why is the cache cold?')
+
+    // Then the kind and the expected result travel with the draft
+    expect(draft.type).toBe('research')
+    expect(draft.expectedResult).toBe('the answer names the file')
+  })
+
+  it('user pasting a note that asks for a try-out gets an experiment card', () => {
+    // Given a model reply that names the experiment kind
+    const reply = '{"title":"What if the key were the route","description":"","prompt":"Try it","type":"experiment"}'
+
+    // When the draft is built from that reply
+    const draft = draftFromReply(reply, 'what if the key were the route?')
+
+    // Then the draft carries that kind
+    expect(draft.type).toBe('experiment')
+  })
+
+  it('user pasting a note about a change gets a feature card', () => {
+    // Given a model reply that names the feature kind
+    const reply = '{"title":"Add the retry button","description":"","prompt":"Build it","type":"feature"}'
+
+    // When the draft is built from that reply
+    const draft = draftFromReply(reply, 'add the retry button')
+
+    // Then the draft carries that kind
+    expect(draft.type).toBe('feature')
+  })
+
+  it('user pasting a note the model names no kind for keeps the kind the operator picked', () => {
+    // Given a model reply that names no kind at all
+    const reply = '{"title":"Add the retry button","description":"","prompt":"Build it"}'
+
+    // When the draft is built from that reply
+    const draft = draftFromReply(reply, 'add the retry button')
+
+    // Then the draft carries no kind: the form keeps what the operator chose
+    expect(draft.type).toBeUndefined()
+    expect('type' in draft).toBe(false)
+  })
+
+  it('user pasting a note the model names an unknown kind for gets no kind', () => {
+    // Given a model reply that names a kind this board does not know
+    const reply = '{"title":"Add the retry button","description":"","prompt":"Build it","type":"epic"}'
+
+    // When the draft is built from that reply
+    const draft = draftFromReply(reply, 'add the retry button')
+
+    // Then the name is dropped: a kind this build does not know is no kind
+    expect(draft.type).toBeUndefined()
+  })
 })
 
 describe('task parse through the llm service', () => {

@@ -61,7 +61,7 @@ const reportWithUnattributed: FeatureSpendReport = {
 }
 
 /** A controller whose mirror carries the published feature spend. */
-function controllerFake(featureSpend: Record<string, FeatureSpendReport> = { t1: report }): BoardController {
+function controllerFake(featureSpend: Record<string, FeatureSpendReport> = { t1: report }, cardSpend: Record<string, FeatureSpendReport> = {}): BoardController {
   const snapshot: ControllerSnapshot = {
     tasks: [],
     boardOpen: true,
@@ -75,6 +75,7 @@ function controllerFake(featureSpend: Record<string, FeatureSpendReport> = { t1:
       power: { platform: 'linux', phase: 'unsupported', enabled: false, holder: 'tasks-flow', runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true },
       sessionDefaultPermission: 'read-only',
       featureSpend,
+      cardSpend,
     },
   }
   return {
@@ -287,5 +288,28 @@ describe('the token counter of a feature card', () => {
     // Then neither panel shows the token counter
     expect(container.textContent).not.toContain(t('detail.spend.title'))
     expect(bug.textContent).not.toContain(t('detail.spend.title'))
+  })
+
+  it('operator opening a research card finds the counter of its own runs', () => {
+    // Given a research card whose own spend the Host published
+    const container = render(
+      <TaskDetail controller={controllerFake({}, { t1: report })} task={card({ type: 'research' })} />,
+    )
+
+    // When the user opens the card
+    // Then the fold shows what the card itself cost
+    expect(container.textContent).toContain(t('detail.spend.title'))
+    expect(container.textContent).toContain('134K/60K (30.9%)/6.3M')
+  })
+
+  it('operator opening an experiment card finds the counter of its own runs', () => {
+    // Given an experiment card whose own spend the Host published
+    const container = render(
+      <TaskDetail controller={controllerFake({}, { t1: report })} task={card({ type: 'experiment' })} />,
+    )
+
+    // When the user opens the card
+    // Then the fold shows what the card itself cost
+    expect(container.textContent).toContain(t('detail.spend.title'))
   })
 })

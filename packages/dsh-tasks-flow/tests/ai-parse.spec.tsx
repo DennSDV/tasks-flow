@@ -125,6 +125,23 @@ describe('new-task AI parse section (#1540)', () => {
     expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
   })
 
+  it('user pasting a note that asks a question sees the research kind and its expected result filled', async () => {
+    // Given a parse that answers with a research kind and an expected result
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, type: 'research' as const, expectedResult: 'the answer names the file' })),
+    })
+    typeInto(field(container, t('new.aiParsePlaceholder')), 'why is the cache cold?')
+
+    // When the parse runs
+    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the kind picker shows the research kind chosen, and the expected
+    // result the form demands of that kind is filled
+    const choice = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]')
+    expect(choice?.getAttribute('aria-pressed')).toBe('true')
+    expect(field(container, t('new.expectedResultPlaceholder'))).toHaveProperty('value', 'the answer names the file')
+  })
+
   it('shows the reason a parse failed', async () => {
     const { container } = renderModal({ parseTaskDraft: vi.fn(async () => { throw new Error('没有可用的模型') }) })
     typeInto(field(container, t('new.aiParsePlaceholder')), 'some note')

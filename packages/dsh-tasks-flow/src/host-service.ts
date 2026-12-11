@@ -61,6 +61,7 @@ import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
 import type { TasksFlowTextLimits } from './core/text-limits.ts'
 import { aggregateFeatureSpends, type FeatureSpendReport, type SessionSpend } from './core/feature-spend.ts'
+import { aggregateCardSpends, type CardSpendReport } from './core/card-spend.ts'
 import { cardSessionIds } from './host-spend-recovery.ts'
 import {
   publishedAttachmentLimits,
@@ -1030,6 +1031,7 @@ export class TasksFlowHostService {
     const published = this.extensions.published()
     const cardDefaults = cardDefaultsOf(this.cardDefaults())
     const featureSpend = this.featureSpendOf(state.tasks)
+    const cardSpend = this.cardSpendOf(state.tasks)
     return projectSnapshotForWire({
       schemaVersion: TASKS_FLOW_SCHEMA_VERSION,
       revision: state.revision,
@@ -1049,6 +1051,10 @@ export class TasksFlowHostService {
       // What every feature cost: the tokens of the feature and of the cards
       // inside it, and the models those tokens came from.
       ...(Object.keys(featureSpend).length === 0 ? {} : { featureSpend }),
+      // What the cards that stand alone cost: a research card and an
+      // experiment card own nothing, so their own runs are counted in the
+      // card itself — the feature summary above stays what it was.
+      ...(Object.keys(cardSpend).length === 0 ? {} : { cardSpend }),
       // The spend's revision: a card that spends tokens without writing a
       // card still moves this counter, so the browser can tell that the
       // numbers it mirrors have gone stale.
@@ -1069,6 +1075,21 @@ export class TasksFlowHostService {
   private featureSpendOf(tasks: readonly TaskRecord[]): Record<string, FeatureSpendReport> {
     if (this.sessionSpend === undefined) return {}
     return aggregateFeatureSpends(tasks, this.sessionSpend())
+  }
+
+  /**
+   * What the cards that stand alone cost.
+   *
+   * A research card and an experiment card spend tokens in their own runs, and
+   * those tokens are counted in the card: a card that owns nothing has no
+   * inside to add up, but its own work still cost something. The feature
+   * summary is a different question and stays what it was.
+   * @param tasks - the ledger's cards.
+   * @returns one report per card that counts its own spend, keyed by card id.
+   */
+  private cardSpendOf(tasks: readonly TaskRecord[]): Record<string, CardSpendReport> {
+    if (this.sessionSpend === undefined) return {}
+    return aggregateCardSpends(tasks, this.sessionSpend())
   }
 
   /**

@@ -287,6 +287,20 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       setTitle(draft.title)
       setDescription(draft.description)
       setPrompt(draft.prompt)
+      // The kind the note asked for: a note about a question is a research
+      // card, a note about a try-out is an experiment card. The kind is only
+      // taken where the operator may choose it — a subtask is always a task
+      // and a copy keeps the kind of its source — so the parsed name never
+      // contradicts the form's own rule.
+      if (fixedType === undefined && draft.type !== undefined && PICKER_TYPES.includes(draft.type)) {
+        setCardType(draft.type)
+      }
+      // The expected result travels with the kind: a research card and an
+      // experiment card cannot be created without one, so a parse that names
+      // such a kind fills the field the form demands.
+      if (draft.expectedResult !== undefined && draft.expectedResult !== '') {
+        setExpectedResult(draft.expectedResult)
+      }
     } catch (parseFailure) {
       // A cancelled parse reports nothing: the user asked for it to stop.
       if (!abort.signal.aborted) setParseError(parseFailure instanceof Error ? parseFailure.message : String(parseFailure))

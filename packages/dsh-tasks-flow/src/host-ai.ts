@@ -4,13 +4,17 @@
  *
  * The browser half never talks to a model: it posts the pasted text and the
  * route the user picked to the Host, which calls the injected `llm` service
- * once and answers with the three draft fields the new-task form accepts. The
- * reply is untrusted text, so extraction is defensive: code fences are
- * stripped, the first JSON object wins, and an unusable reply falls back to
- * the user's own words instead of an empty form.
+ * once and answers with the draft fields the new-task form accepts — the
+ * title, the description and the run prompt, plus the kind of card the note
+ * asks for and the expected result, when the note carries them. The reply is
+ * untrusted text, so extraction is defensive: code fences are stripped, the
+ * first JSON object wins, and an unusable reply falls back to the user's own
+ * words instead of an empty form.
  */
 import { createUserMessage, type LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { openOneShotStream } from './host/llm-dispatch.ts'
+import { ROOT_TASK_TYPES } from './core/task-type.ts'
+import type { TaskType } from './core/tasks.ts'
 import type { TasksFlowParseDraft, TasksFlowParseRequest } from './protocol.ts'
 
 /** How long one parse may take before the Host gives up on the model. */
@@ -33,10 +37,18 @@ export class TaskParseError extends Error {
 const SYSTEM_PROMPT = [
   'You turn one pasted note into a task for a kanban board.',
   'Reply with a single JSON object and nothing else, with exactly these keys:',
-  '{"title": string, "description": string, "prompt": string}',
+  '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string}',
   '- title: one line, at most 80 characters, in the language of the note.',
   '- description: what the task is and the context the note carries, as plain text.',
   '- prompt: the instruction an agent should execute, keeping every fact that matters.',
+  '- type: the kind of card the note asks for, one of "feature", "bug", "research", "experiment".',
+  '  "feature" when the note asks for a change that stays in the project ("build it", "add it"),',
+  '  "bug" when the note asks to fix what is broken,',
+  '  "research" when the note asks to figure something out or find something out ("how does this work?", "why does it fail?") and the result is an answer, not a change,',
+  '  "experiment" when the note asks to try a change out to see what happens ("what if we do it this way?", "check whether this works") and the result is the answer, the change itself being thrown away.',
+  '  Use "feature" when the note says nothing about the kind.',
+  '- expectedResult: what a correct outcome of the card looks like, as a verifiable outcome.',
+  '  A "research" or an "experiment" card must have one, so fill it whenever the note says what the answer is.',
 ].join('\n')
 
 /** Split a qualified `provider/model` route the same way the runner does. */
@@ -65,6 +77,22 @@ function firstLine(source: string): string {
 }
 
 /**
+ * The kind of card a model reply asks for.
+ *
+ * Only the kinds a root card may have are accepted: a note is parsed into a
+ * card the operator creates at the root of the board, and a kind this build
+ * does not know is not a kind at all — such a name is dropped, and the form
+ * keeps the kind the operator picked.
+ * @param value - the raw value from the reply.
+ * @returns the kind, or undefined when the reply names none this board knows.
+ */
+function parsedType(value: unknown): TaskType | undefined {
+  if (typeof value !== 'string') return undefined
+  const name = value.trim().toLowerCase()
+  return ROOT_TASK_TYPES.includes(name as TaskType) ? name as TaskType : undefined
+}
+
+/**
  * Read the draft out of a model reply. Fences and surrounding prose are
  * tolerated; anything unusable returns undefined so the caller can decide
  * between a typed failure and a fallback.
@@ -82,17 +110,24 @@ export function extractTaskParseReply(reply: string): Partial<TasksFlowParseDraf
     return undefined
   }
   if (typeof payload !== 'object' || payload === null) return undefined
-  const record = payload as { title?: unknown; description?: unknown; prompt?: string }
+  const record = payload as { title?: unknown; description?: unknown; prompt?: string; type?: unknown; expectedResult?: unknown }
   const draft: Partial<TasksFlowParseDraft> = {
     title: field(record.title, TASK_PARSE_TITLE_LIMIT),
     description: field(record.description),
     prompt: field(record.prompt),
   }
+  // The kind and the expected result are carried when the reply names them:
+  // a note about a question or an experiment is a card of that kind, and the
+  // form has to show the operator which kind the note asked for.
+  const type = parsedType(record.type)
+  if (type !== undefined) draft.type = type
+  const expectedResult = field(record.expectedResult)
+  if (expectedResult !== '') draft.expectedResult = expectedResult
   return draft.title === '' && draft.description === '' && draft.prompt === '' ? undefined : draft
 }
 
 /**
- * Fill the three form fields, falling back to the pasted text so a weak model
+ * Fill the form fields, falling back to the pasted text so a weak model
  * reply never loses what the user actually wrote.
  * @param reply - raw model text.
  * @param source - the text the user pasted.
@@ -103,6 +138,8 @@ export function draftFromReply(reply: string, source: string): TasksFlowParseDra
     title: parsed?.title !== undefined && parsed.title !== '' ? parsed.title : firstLine(source),
     description: parsed?.description ?? '',
     prompt: parsed?.prompt !== undefined && parsed.prompt !== '' ? parsed.prompt : source.trim(),
+    ...(parsed?.type === undefined ? {} : { type: parsed.type }),
+    ...(parsed?.expectedResult === undefined ? {} : { expectedResult: parsed.expectedResult }),
   }
 }
 

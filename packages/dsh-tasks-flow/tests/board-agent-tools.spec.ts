@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildTasksFlowTools, TASKS_FLOW_TOOL_NAMES } from '../src/host/agent-tools.ts'
 import type { ToolDefinition } from '@deepseek-ai/dsh-tools'
+import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { BoardHarness } from './harness/board.ts'
 import { cleanupAllSandboxes } from './harness/sandbox.ts'
 
@@ -148,6 +149,74 @@ describe('the board as the model sees it', () => {
     // the question there is nothing to create
     expect(answer.ok).toBe(false)
     expect(String(answer.message)).toContain('expected result')
+  })
+
+  it('user creates an experiment card and the board holds it', async () => {
+    // Given a board with no cards
+    const instance = board()
+
+    // When the model creates an experiment card with an expected result
+    const answer = await call(instance, 'tasks_flow_create', {
+      title: 'What if the cache were keyed by route',
+      description: 'Try it out in a checkout of its own',
+      prompt: 'Change the cache key and measure',
+      type: 'experiment',
+      expectedResult: 'the numbers say whether it is faster',
+    })
+
+    // Then the board really holds an experiment card
+    const task = answer.task as { id: string }
+    expect(answer.ok).toBe(true)
+    expect(instance.card(task.id)?.type).toBe('experiment')
+  })
+
+  it('user reads a card and sees the kind it really has', async () => {
+    // Given a board with a research card
+    const instance = board()
+    const card = instance.createCard({
+      title: 'How does the cache work',
+      prompt: 'Read the code and answer',
+      type: 'research',
+      expectedResult: 'the answer names the file and the line',
+    })
+
+    // When the model reads that card
+    const answer = await call(instance, 'tasks_flow_get', { taskId: card.id })
+
+    // Then the answer carries the kind of the card, not a kind it never had
+    const task = answer.task as { type?: string }
+    expect(task.type).toBe('research')
+  })
+
+  it('user reads a card of a kind this build does not know and sees it named instead of a feature', async () => {
+    // Given a board with a card of a kind this build does not know
+    const instance = board()
+    const unknown = { ...createTask({ title: 'The epic', description: '', prompt: 'p' }, 1_700_000_000_000, 'epic'), type: 'epic' } as unknown as TaskRecord
+    instance.apply({ kind: 'import', sourceId: 'browser', tasks: [unknown] })
+
+    // When the model reads that card
+    const answer = await call(instance, 'tasks_flow_get', { taskId: 'epic' })
+
+    // Then the kind it claims is named and never degraded into a feature
+    const task = answer.task as { type?: string; unknownType?: string }
+    expect(task.unknownType).toBe('epic')
+    expect(task.type).not.toBe('feature')
+  })
+
+  it('user reads the create tool and sees what the new kinds are for', () => {
+    // Given the board's create tool
+    const instance = board()
+
+    // When the model reads what the kind parameter offers
+    const schema = tool(instance, 'tasks_flow_create').parameters as {
+      properties?: Record<string, { enum?: string[]; description?: string }>
+    }
+    const kind = schema.properties?.type
+
+    // Then every root kind is offered and the difference is spelled out
+    expect(kind?.enum).toEqual(['feature', 'bug', 'research', 'experiment'])
+    expect(kind?.description).toContain('figure out how it works')
+    expect(kind?.description).toContain('test the hypothesis')
   })
 
   it('user moves a card between the columns', async () => {

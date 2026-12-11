@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -193,6 +193,16 @@ export interface TasksFlowSnapshot {
    */
   featureSpend?: Record<string, FeatureSpendReport>
   /**
+   * What every card of a kind that spends tokens on its own cost.
+   *
+   * A research card and an experiment card stand alone: they own no list, so
+   * there is nothing to add up inside them, but their own runs spend tokens
+   * like any other card. Their spend is therefore counted IN the card, and
+   * this map holds one report per such card, keyed by card id. The feature
+   * summary above stays what it was: a total per feature, features only.
+   */
+  cardSpend?: Record<string, FeatureSpendReport>
+  /**
    * The spend's revision: a counter that moves whenever the measured spend
    * moves.
    *
@@ -239,6 +249,23 @@ export interface TasksFlowParseDraft {
   title: string
   description: string
   prompt: string
+  /**
+   * The kind of card the note asks for, when the note says one.
+   *
+   * A note about a change that stays in the project is a `feature`, a note
+   * about what is broken is a `bug`, a note that asks to figure something out
+   * is a `research`, and a note that asks to try a change out is an
+   * `experiment`. The kind is absent when the note says nothing about it, and
+   * the form then keeps the kind the operator picked.
+   */
+  type?: TaskType
+  /**
+   * What a correct outcome of the card looks like, when the note carries one.
+   *
+   * A research card and an experiment card must state it, so a parse that
+   * lands on one of those kinds fills this field too.
+   */
+  expectedResult?: string
 }
 
 /** Strict parse of a `/parse` request body; undefined rejects the request. */
@@ -254,8 +281,13 @@ export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | u
 /** Whether a decoded reply carries the three draft strings the form accepts. */
 export function isTaskParseDraft(value: unknown): value is TasksFlowParseDraft {
   if (typeof value !== 'object' || value === null) return false
-  const record = value as { title?: unknown; description?: unknown; prompt?: unknown }
-  return typeof record.title === 'string' && typeof record.description === 'string' && typeof record.prompt === 'string'
+  const record = value as { title?: unknown; description?: unknown; prompt?: unknown; type?: unknown; expectedResult?: unknown }
+  if (typeof record.title !== 'string' || typeof record.description !== 'string' || typeof record.prompt !== 'string') return false
+  // The kind and the expected result are optional, but a kind this board does
+  // not know is no kind at all: it is dropped rather than carried to the form.
+  if (record.type !== undefined && (typeof record.type !== 'string' || !isTaskType(record.type))) return false
+  if (record.expectedResult !== undefined && typeof record.expectedResult !== 'string') return false
+  return true
 }
 
 export type TasksFlowAction =

@@ -170,7 +170,7 @@ export interface ExecutionOptionsSnapshot {
  * (revision/scheduler/power); a full snapshot also carries the deployment
  * constants the UI reads (session default permission, subtask depth).
  */
-export type HostMirror = Pick<TasksFlowSnapshot, 'revision' | 'extensionsRevision' | 'scheduler' | 'power' | 'sessionDefaultPermission' | 'maxSubtaskDepth' | 'cardDefaults' | 'extensions' | 'attachmentLimits' | 'featureSpend' | 'spendRevision'>
+export type HostMirror = Pick<TasksFlowSnapshot, 'revision' | 'extensionsRevision' | 'scheduler' | 'power' | 'sessionDefaultPermission' | 'maxSubtaskDepth' | 'cardDefaults' | 'extensions' | 'attachmentLimits' | 'featureSpend' | 'cardSpend' | 'spendRevision'>
 
 /** Immutable controller snapshot for UI subscriptions. */
 export interface ControllerSnapshot {
@@ -1094,6 +1094,10 @@ export class BoardController {
     // the board measures nothing. Carrying the last value over would keep a
     // stale counter alive on a board that stopped measuring.
     const featureSpend = snapshot.featureSpend
+    // The spend of the cards that stand alone is NOT carried over either: the
+    // Host publishes it with each snapshot, and a snapshot that omits the key
+    // says the board measures nothing.
+    const cardSpend = snapshot.cardSpend
     // The spend's revision is carried over: a snapshot that omits it says the
     // board measured nothing new, and the mirrored counter must stay the one
     // the frames are compared against.
@@ -1109,6 +1113,7 @@ export class BoardController {
       ...(extensions === undefined ? {} : { extensions }),
       ...(attachmentLimits === undefined ? {} : { attachmentLimits }),
       ...(featureSpend === undefined ? {} : { featureSpend }),
+      ...(cardSpend === undefined ? {} : { cardSpend }),
       ...(spendRevision === undefined ? {} : { spendRevision }),
     }
   }
