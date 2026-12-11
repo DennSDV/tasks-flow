@@ -50,13 +50,14 @@ concurrency:
 jobs:
   deploy:
     name: Deploy market to Workers
-    # Canonical-repository guard: the production Cloudflare, Turnstile and
-    # attestation secrets exist only here. A fork that enables Actions still
-    # fires this workflow on push and schedule, burns the gates above and then
-    # fails on the empty TURNSTILE_SECRET - noise for the fork, and a
-    # suggestion that the workflow is broken. Skip before checkout instead of
-    # copying credentials or weakening the gates.
-    if: github.repository == 'zhu1090093659/dsh-web'
+    # Credential guard: the production Cloudflare, Turnstile and attestation
+    # secrets live only in the repository that owns the market site. A
+    # repository that enables Actions without them still fires this workflow
+    # on push and schedule, burns the gates above and then fails on the empty
+    # TURNSTILE_SECRET - noise, and a suggestion that the workflow is broken.
+    # This repository does not carry those secrets, so the deploy lane stays
+    # off until MARKET_DEPLOY_ENABLED is set for it.
+    if: github.repository == 'DennSDV/tasks-flow' && vars.MARKET_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
 

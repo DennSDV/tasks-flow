@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - dev
-      - main
   schedule:
     # Daily refresh in case contributors changed via merged PRs that did not
     # themselves trigger a push (e.g. force-pushed or rebased merges).
@@ -21,12 +20,13 @@ concurrency:
 jobs:
   update-contributors:
     name: Sync contributor list into READMEs
-    # Canonical-repository guard: CONTRIBUTORS_PUSH_PAT is a bypass-capable
-    # token that exists only here, and actions/checkout rejects an empty token
-    # input outright - a fork's scheduled run failed before doing any work.
-    # Skip before checkout rather than falling back to the built-in token
-    # (which could never push past this repository's branch policy anyway).
-    if: github.repository == 'zhu1090093659/dsh-web'
+    # Credential guard: CONTRIBUTORS_PUSH_PAT is a bypass-capable token that
+    # exists only where the bot may push past the branch policy, and
+    # actions/checkout rejects an empty token input outright - a scheduled run
+    # without that secret failed before doing any work. This repository does
+    # not carry the secret, so the lane stays off until
+    # CONTRIBUTORS_SYNC_ENABLED is set for it.
+    if: github.repository == 'DennSDV/tasks-flow' && vars.CONTRIBUTORS_SYNC_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
