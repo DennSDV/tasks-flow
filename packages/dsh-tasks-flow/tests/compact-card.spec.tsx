@@ -46,8 +46,11 @@ describe('Given readable task cards across board views', () => {
       const container = mount(<TaskCard task={task} pending={false} onClick={() => { opened += 1 }} />)
       const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
       const open = card.querySelector<HTMLButtonElement>('button[data-dsh-part="card-open"]')!
-      // Then the summary is readable and the source remains unchanged.
-      expect(open.getAttribute('aria-label')).toBe('Fix rendering')
+      // Then the summary is readable and the source remains unchanged. The
+      // accessible name names the kind of the card too: the difference
+      // between the kinds is not left to the colour alone.
+      expect(open.getAttribute('aria-label')).toContain('Fix rendering')
+      expect(open.getAttribute('aria-label')).toContain(t('type.feature'))
       expect(titleOf(card)).toBe('Fix rendering')
       expect(card.title).not.toContain('##')
       expect(card.textContent).toContain('Body text')
@@ -64,7 +67,7 @@ describe('Given readable task cards across board views', () => {
     // When its summary is rendered.
     const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
     // Then the original title remains available instead of an empty card.
-    expect(container.querySelector('button[data-dsh-part="card-open"]')?.getAttribute('aria-label')).toBe('---')
+    expect(container.querySelector('button[data-dsh-part="card-open"]')?.getAttribute('aria-label')).toContain('---')
     expect(titleOf(container)).toBe('---')
   })
   it('user can inspect a pending card without enabling dragging', () => {

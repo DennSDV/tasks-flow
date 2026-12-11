@@ -336,6 +336,13 @@
   border-color: var(--dsw-alias-state-warn-primary);
 }
 
+/* An isolated card wears a dashed frame: the frame says the card runs in a
+   checkout of its own. Only the style of the line changes — the colour of the
+   frame, and with it the tone of the run on the rail, stays as it was. */
+.card[data-isolation='worktree'] {
+  border-style: dashed;
+}
+
 /* Drop indicator: the edge the dragged card would land on. The card itself
    stays where it is — the line is the promise of where the card goes. */
 .card[data-drop]::after {
@@ -412,10 +419,47 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* The kind of the card, stated on the card itself: a feature owns a list of
-   tasks, a bug stands on its own. The badge is the card's own filled slot, so
-   it never changes the card's height. */
+/* The kind of the card, stated on the card itself. The badge says the kind
+   three ways at once — a glyph, a word and a shape of its own — so the kind
+   is read even where the colour cannot be told apart (a monochrome screen, a
+   print, a colour-blind reader). The badge is the card's own filled slot, so
+   it never changes the card's height.
+
+   The colours and the shapes of the kinds live in their own palette further
+   down, like the palette of the priority: the identity of a kind is the same
+   in every skin, and the type of a card never takes the colour of a run. */
 .cardTypeBadge {
+  --dsh-type-ink: var(--dsw-alias-label-secondary);
+  --dsh-type-fill: var(--dsw-alias-interactive-bg-hover);
+  --dsh-type-border: var(--dsw-alias-border-l2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid var(--dsh-type-border);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: var(--dsh-tb-card-row);
+  white-space: nowrap;
+  color: var(--dsh-type-ink);
+  background: var(--dsh-type-fill);
+}
+
+/* The word of the kind: the badge says it in words as well as in a glyph. */
+.cardTypeLabel {
+  display: inline-block;
+}
+
+/* The mark of an isolated card: a branch, because the card runs in its own
+   branch and its own checkout. The mark wears no colour of the kind — the
+   kind already has a colour of its own, and two colours on one card would
+   mix — so it stays neutral and differs by its shape. */
+.cardIsolation {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   flex: none;
   padding: 0 8px;
   border-radius: 999px;
@@ -427,35 +471,20 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* A bug card wears the same card as every other card; the badge is the one
-   place where its kind shows, so it is tinted to be found at a glance. The
-   tint is mixed down from the error colour and the label is written in the
-   error colour: a filled error surface would print the label in the very
-   colour it sits on, and the label would vanish. */
-.cardTypeBadge[data-type='bug'] {
-  color: var(--dsw-alias-state-error-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-error-secondary) 16%, transparent);
+/* The word of the isolated mark, next to its glyph. */
+.cardIsolationLabel {
+  display: inline-block;
 }
 
-/* A research card wears the same card as every other card: its kind shows in
-   the badge, tinted with the brand's own colour so that a question to the
-   project is found at a glance among the work cards. The tint is mixed down
-   and the label keeps the primary label colour, because a filled brand
-   surface would print the label in the very colour it sits on. */
-.cardTypeBadge[data-type='research'] {
-  color: var(--dsw-alias-label-primary);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
-}
-
-/* An experiment card wears the same card as every other card: its kind shows
-   in the badge, tinted with the warning colour, because the work of such a
-   card is a try-out that is thrown away and never reaches the project. The
-   tint is mixed down and the label keeps the primary label colour, because a
-   filled warning surface would print the label in the very colour it sits
-   on. */
-.cardTypeBadge[data-type='experiment'] {
-  color: var(--dsw-alias-label-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);
+/* The settled column is a history read at a glance: there the card keeps
+   only the two glyphs — the kind and the isolation — and drops the pill
+   around them, so a long column still fits on one line. The glyph of the
+   kind keeps the colour of the kind. */
+.card[data-compact] .cardTypeBadge,
+.card[data-compact] .cardIsolation {
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 /* The type picker of the new-card dialog: one choice per card kind, with the
@@ -3783,6 +3812,66 @@ button.priorityValue:hover:not(:disabled) {
 
 .tagAddButton {
   align-self: flex-start;
+}
+
+/* --- the card type palette ---------------------------------------------------
+ * The kinds of the cards wear fixed colours, like the palette of the priority
+ * above: the identity of a kind is the same in every skin, and it never takes
+ * the colour of a run.
+ *
+ * Every kind is told three ways at once — the colour, the shape of its pill
+ * and the glyph inside it — so the kind of a card is read even where the
+ * colour cannot be told apart: a monochrome screen, a print, a reader who
+ * cannot separate the hues. The shape is the third channel: a pill for the
+ * ordinary kinds, a dashed frame for the kind that asks a question, a cut
+ * corner for the kind whose code is thrown away.
+ * -------------------------------------------------------------------------- */
+
+/* A feature: the container the tasks of a list live in. Indigo. */
+.cardTypeBadge[data-type='feature'] {
+  --dsh-type-ink: #5b6bd6;
+  --dsh-type-fill: #5b6bd61c;
+  --dsh-type-border: #5b6bd666;
+}
+
+/* A task: the leaf of a feature's list, the ordinary work of the board. Slate,
+   and a lighter fill than the other kinds: a task is the background of the
+   board, not a thing to look for. */
+.cardTypeBadge[data-type='task'] {
+  --dsh-type-ink: #78828e;
+  --dsh-type-fill: #78828e14;
+  --dsh-type-border: #78828e59;
+}
+
+/* A defect: the thing that is broken. Red, in a squared pill: a defect is a
+   thing to point at, not a soft note. */
+.cardTypeBadge[data-type='bug'] {
+  --dsh-type-ink: #d0433f;
+  --dsh-type-fill: #d0433f1c;
+  --dsh-type-border: #d0433f66;
+  border-radius: 6px;
+}
+
+/* A research card: the answer about the project, not a change to it. Teal, in
+   a dashed frame: the kind of this card is a question, and the shape says so
+   where the colour cannot. */
+.cardTypeBadge[data-type='research'] {
+  --dsh-type-ink: #17877a;
+  --dsh-type-fill: #17877a1c;
+  --dsh-type-border: #17877a66;
+  border-radius: 6px;
+  border-style: dashed;
+}
+
+/* An experiment: a try-out whose code is thrown away. Amber, with a corner cut
+   off: the shape of this kind is a piece of work that does not fit the
+   project it was tried in. */
+.cardTypeBadge[data-type='experiment'] {
+  --dsh-type-ink: #d08a2a;
+  --dsh-type-fill: #d08a2a1c;
+  --dsh-type-border: #d08a2a66;
+  border-radius: 4px;
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 0 100%);
 }
 
 /* --- card attachments (#1979) ------------------------------------------------- */

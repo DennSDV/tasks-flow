@@ -11,6 +11,7 @@
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
 import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewVerdictOf, verificationVerdictOf } from '../../core/card-phase.ts'
+import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
 /** A title split into its bracketed type prefix and the remaining text. */
@@ -96,6 +97,22 @@ export const RESULT_KEY: Record<ExecutionOutcome, TasksFlowKey> = {
   succeeded: 'card.result.succeeded',
   failed: 'card.result.failed',
   cancelled: 'card.result.cancelled',
+}
+
+/**
+ * The locale key that names each outcome of a merge.
+ *
+ * The outcome of a merge is a fact about the branch of a card, and both the
+ * card itself and the detail panel say it in the same words.
+ */
+export const MERGE_STATUS_KEY: Record<BranchMergeStatus, TasksFlowKey> = {
+  pending: 'detail.merge.status.pending',
+  merged: 'detail.merge.status.merged',
+  'no-changes': 'detail.merge.status.noChanges',
+  conflict: 'detail.merge.status.conflict',
+  skipped: 'detail.merge.status.skipped',
+  failed: 'detail.merge.status.failed',
+  discarded: 'detail.merge.status.discarded',
 }
 
 /**

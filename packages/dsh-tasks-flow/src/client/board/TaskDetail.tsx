@@ -11,7 +11,6 @@ import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
 import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { confirmPhaseOf, humanPhaseOf } from '../../core/card-phase.ts'
-import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
 import { DEFAULT_SUBTASK_DEPTH, directSubtasks, taskDepth } from '../../core/subtask.ts'
@@ -26,7 +25,7 @@ import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
 import { CardNumber } from './CardNumber.tsx'
-import { cardNumberTitle } from './card-view.ts'
+import { cardNumberTitle, MERGE_STATUS_KEY } from './card-view.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { budgetLabel, defaultZonedInputValue, endedLabel, nextRunLabel, parseZonedInput, runCapOption, skippedLabel, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import css from '../board.module.css'
@@ -1168,19 +1167,6 @@ function spendKindsShort(kinds: SpendKinds): string {
     cacheCount(kinds),
     formatTokenCount(kinds.output),
   ].join('/')
-}
-
-/**
- * The locale key that names each outcome of a merge.
- */
-const MERGE_STATUS_KEY: Record<BranchMergeStatus, TasksFlowKey> = {
-  pending: 'detail.merge.status.pending',
-  merged: 'detail.merge.status.merged',
-  'no-changes': 'detail.merge.status.noChanges',
-  conflict: 'detail.merge.status.conflict',
-  skipped: 'detail.merge.status.skipped',
-  failed: 'detail.merge.status.failed',
-  discarded: 'detail.merge.status.discarded',
 }
 
 /**

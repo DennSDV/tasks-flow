@@ -120,7 +120,7 @@ export function matchesTagFilter(task: TaskRecord, selected: readonly string[]):
  * re-renders only when its own task changes — not when a sibling card status,
  * the filter, or the selection moves.
  */
-const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, isSubtask, subtasksTodo, subtasksDone, subtasksRunning, unread, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
+const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpen, onOpenSession, compact, subtaskCount, subtasksTodo, subtasksDone, subtasksRunning, unread, onDragStartCard, onDragEndCard, onDragOverCard, onDropCard }: {
   task: TaskRecord
   pending: boolean
   timeZone?: string
@@ -128,7 +128,6 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpe
   onOpenSession: (sessionId: string) => void
   compact: boolean
   subtaskCount: number
-  isSubtask: boolean
   subtasksTodo: number
   subtasksDone: number
   subtasksRunning: number
@@ -149,7 +148,6 @@ const MemoTaskCard = memo(function MemoTaskCard({ task, pending, timeZone, onOpe
       onOpenSession={onOpenSession}
       compact={compact}
       subtaskCount={subtaskCount}
-      isSubtask={isSubtask}
       subtasksTodo={subtasksTodo}
       subtasksDone={subtasksDone}
       subtasksRunning={subtasksRunning}
@@ -470,7 +468,6 @@ export function TasksFlow({ controller, configuration }: {
       onOpenSession={openSession}
       compact={compact}
       subtaskCount={subtaskCounts.get(task.id) ?? 0}
-      isSubtask={task.parentId !== undefined}
       subtasksTodo={subtaskRollup.get(task.id)?.todo ?? 0}
       subtasksDone={subtaskRollup.get(task.id)?.done ?? 0}
       subtasksRunning={subtaskRollup.get(task.id)?.running ?? 0}

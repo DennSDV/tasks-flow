@@ -22,12 +22,13 @@ import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
 import { openQuestionCount } from '../../core/card-results.ts'
 import { taskTypeOf, typeKeyOf } from '../../core/task-type.ts'
+import { isolationRequired } from '../../core/card-kind.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
-import { cardLabels, cardOutcome, cardNumberTitle, cardTimeline, RESULT_KEY, splitTitleKind } from './card-view.ts'
+import { cardLabels, cardOutcome, cardNumberTitle, cardTimeline, MERGE_STATUS_KEY, RESULT_KEY, splitTitleKind } from './card-view.ts'
 import { CardNumber } from './CardNumber.tsx'
 import { dropEdgeOf, type DropEdge } from './column-order.ts'
-import { IconClock, IconSession } from './icons.tsx'
+import { IconBranch, IconCardType, IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
 import { markdownExcerpt, markdownToPlainText } from './task-markdown.tsx'
 import { useSessionLiveSource, useSessionLiveState, type SessionLiveState } from './session-live.tsx'
@@ -161,7 +162,6 @@ function TaskCardInner({
   onOpenSession,
   compact = false,
   subtaskCount = 0,
-  isSubtask = false,
   subtasksTodo = 0,
   subtasksDone = 0,
   subtasksRunning = 0,
@@ -181,8 +181,6 @@ function TaskCardInner({
   compact?: boolean
   /** Direct subtasks of this card, shown as a badge (0 hides it). */
   subtaskCount?: number
-  /** Whether this card is itself a subtask. */
-  isSubtask?: boolean
   /** Direct subtasks still waiting, for the roll-up badge. */
   subtasksTodo?: number
   /** Direct subtasks already settled as done, for the roll-up badge. */
@@ -251,10 +249,54 @@ function TaskCardInner({
   // that could drift away from the state it names.
   const labels = cardLabels(task)
 
+  // The kind of the card, stated on the card itself: a feature owns a list of
+  // tasks, a task is its leaf, a defect stands on its own, a research card
+  // answers a question and an experiment tries something out. Every kind wears
+  // the same badge, and the badge says the kind three ways at once: the glyph,
+  // the word and the shape of the pill.
+  //
+  // A card of a kind this build does not know is badged as such: it is not
+  // read as a feature, because it is not one.
+  const cardKind = taskTypeOf(task)
+  const typeWord = t(typeKeyOf(task) as TasksFlowKey)
+  // The isolation the card runs in. The request field of the card decides it,
+  // not the record of a past run: a card whose box is ticked runs isolated
+  // from now on, whether or not a run has happened yet. A card of a kind that
+  // demands isolation always runs isolated.
+  const isolated = task.isolationMode === 'worktree' || isolationRequired(cardKind)
+  const typeBadge = (
+    <span className={css.cardTypeBadge} data-dsh-part="card-type" data-type={cardKind ?? 'unknown'}>
+      <IconCardType kind={cardKind ?? 'unknown'} size={12} />
+      {compact ? null : <span className={css.cardTypeLabel}>{typeWord}</span>}
+    </span>
+  )
+  // The mark of an isolated card. It carries no colour of the kind: the kind
+  // is already spoken for by the badge, and two colours on one card would
+  // mix. It differs by its shape instead — the branch — and the dashed frame
+  // of the card says the same thing.
+  //
+  // The tooltip names the branch and the outcome of the last merge when a
+  // run has already happened: the mark is drawn from the request of the card,
+  // but the record of the last run is a fact worth reading too.
+  const isolationTip = [
+    t('card.isolationHint'),
+    task.isolation === undefined
+      ? ''
+      : `${t('detail.merge.branch')}: ${task.isolation.branch} · ${t('detail.merge.status')}: ${t(MERGE_STATUS_KEY[task.isolation.merge.status])}`,
+  ].filter(part => part !== '').join(' · ')
+  const isolationMark = isolated && (
+    <span className={css.cardIsolation} data-dsh-part="card-isolation" title={isolationTip}>
+      <IconBranch size={12} />
+      {compact ? null : <span className={css.cardIsolationLabel}>{t('card.isolation')}</span>}
+    </span>
+  )
+
   // The project number fronts every title the card exposes: the chip in the
   // title row, the accessibility name and the tooltip all lead with it.
   const ariaLabel = [
     cardNumberTitle(task, title.kind === undefined ? summary : `${title.kind}: ${title.text}`),
+    typeWord,
+    isolated ? t('card.isolationLabel') : '',
     !archived && pending ? t('board.pending') : '',
     !archived && busy ? t('detail.result.running') : '',
     !archived && !busy && resultText !== '' ? resultText : '',
@@ -341,17 +383,6 @@ function TaskCardInner({
     : <span className={css.cardTime} data-dsh-part="card-time">{t(timeline.key, { time: formatCardTime(timeline.at, timeZone) })}</span>
   const kindBadge = title.kind !== undefined && (
     <span className={css.cardKind} data-dsh-part="card-kind">{title.kind}</span>
-  )
-  // The kind of the card, stated on the card itself: a feature owns a list of
-  // tasks, a task is its leaf, a bug stands on its own. A task already says
-  // so with its lineage badge, so only the other two kinds add a badge here.
-  // A card of a kind this build does not know is badged as such: it is not
-  // read as a feature, because it is not one.
-  const cardKind = taskTypeOf(task)
-  const typeBadge = !isSubtask && (
-    <span className={css.cardTypeBadge} data-dsh-part="card-type" data-type={cardKind ?? 'unknown'}>
-      {t(typeKeyOf(task) as TasksFlowKey)}
-    </span>
   )
   // The roll-up of the direct children: the row reads "tasks 9/1/12" — to do,
   // in progress, done — each number in the colour of its own state. It is the
@@ -440,6 +471,8 @@ function TaskCardInner({
       className={css.card}
       data-status={archived ? 'archived' : task.status}
       data-tone={outcome.tone}
+      data-type={cardKind ?? 'unknown'}
+      data-isolation={isolated ? 'worktree' : undefined}
       data-compact={compact || undefined}
       data-dsh-part="card"
       data-pending={pending || undefined}
@@ -473,6 +506,8 @@ function TaskCardInner({
       {compact ? (
         <span className={css.cardMeta}>
           {decoration}
+          {typeBadge}
+          {isolationMark}
           {subtaskRollup}
           {questionBadge}
           {/* A card with a tree of its own shows the counter; a card without
@@ -505,6 +540,7 @@ function TaskCardInner({
           <span className={css.cardMeta}>
             {decoration}
             {typeBadge}
+            {isolationMark}
             {labels.map(label => (
               <span
                 key={label.key}
@@ -515,9 +551,6 @@ function TaskCardInner({
                 {t(label.key)}
               </span>
             ))}
-            {isSubtask && (
-              <span className={css.cardSubtask} data-dsh-part="subtask-badge">{t('card.subtask')}</span>
-            )}
             {questionBadge}
             {/* A board that hides subtask cards still has to report them: the badge
                 rolls up the direct children and splits them by state, so the row

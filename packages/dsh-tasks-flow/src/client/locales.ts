@@ -622,9 +622,13 @@ export const zh = {
   'link.related.typeFilter': '类型',
   'link.related.noMatch': '没有符合筛选条件的卡片',
   'link.related.archived': '已归档',
-  'card.subtask': '任务',
   'card.subtasks': '任务',
   'card.subtasksRunning': '{count} 运行中',
+  // 隔离模式：卡片在自己的分支与独立工作副本中运行。徽标上的短词、提示
+  // 句与读屏用的短语各有一句，三者不混用。
+  'card.isolation': '隔离',
+  'card.isolationHint': '在自己的分支与独立工作副本中运行',
+  'card.isolationLabel': '隔离模式',
   'card.questions': '{count} 个开放问题',
   'card.questions.hint': '这张卡片还有 {count} 个开放问题，需要人来决定。',
   'card.subtasksBreakdown': '任务 {total}：待办 {todo}，进行中 {running}，已完成 {done}',
@@ -1361,9 +1365,14 @@ export const en: Record<keyof typeof zh, string> = {
   'link.related.typeFilter': 'Type',
   'link.related.noMatch': 'No card matches the filter',
   'link.related.archived': 'Archived',
-  'card.subtask': 'task',
   'card.subtasks': 'tasks',
   'card.subtasksRunning': '{count} running',
+  // The isolated mode: the card runs in a branch and a checkout of its own.
+  // The badge word, the hint and the phrase a screen reader reads are three
+  // different sentences, and none of them does the work of another.
+  'card.isolation': 'Isolated',
+  'card.isolationHint': 'Runs in a branch and a checkout of its own',
+  'card.isolationLabel': 'isolated mode',
   'card.questions': '{count} open questions',
   'card.questions.hint': 'This card still has {count} open questions that need a decision.',
   'card.subtasksBreakdown': 'Tasks {total}: {todo} to do, {running} running, {done} done',

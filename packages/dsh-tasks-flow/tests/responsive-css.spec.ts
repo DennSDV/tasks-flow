@@ -319,36 +319,52 @@ describe('task board columns and cards share the panel visual contract', () => {
     expect(block(".statusDot[data-status='done']")).toContain('var(--dsw-alias-state-business-primary)')
   })
 
-  it('user reading a bug badge sees the kind label, never a label painted in its own colour', () => {
-    // Given the badge that names the kind of a card
+  it('user reading a kind badge sees a colour and a shape of its own for every kind', () => {
+    // Given the badge that names the kind of a card and the palette of the kinds
     const base = block('.cardTypeBadge')
-    const bug = block(".cardTypeBadge[data-type='bug']")
+    const kinds = ['feature', 'task', 'bug', 'research', 'experiment']
 
-    // When the bug badge paints
-    // Then its label is written in the error colour on a surface mixed down
-    // from that colour, so the label never sits in the very colour it is
-    // printed in; the other kinds keep the plain badge surface
-    expect(bug).toContain('color: var(--dsw-alias-state-error-primary)')
-    expect(bug).toContain('background: color-mix(in srgb, var(--dsw-alias-state-error-secondary)')
-    expect(bug).not.toContain('background: var(--dsw-alias-state-error-secondary)')
-    expect(base).toContain('background: var(--dsw-alias-interactive-bg-hover)')
-    // The badge writes tokens only.
-    expect(bug).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    // When each kind paints
+    // Then every kind wears a colour of its own, and no two kinds share one:
+    // the identity of a kind is the same in every skin
+    const inks = kinds.map(kind => block(`.cardTypeBadge[data-type='${kind}']`))
+    for (const rules of inks) {
+      expect(rules).toContain('--dsh-type-ink: #')
+      expect(rules).toContain('--dsh-type-fill: #')
+      expect(rules).toContain('--dsh-type-border: #')
+    }
+    expect(new Set(inks.map(rules => rules.match(/--dsh-type-ink: (#\w+)/)?.[1])).size).toBe(kinds.length)
+    // And the badge paints with those colours, never with a colour of its own
+    // in the stylesheet of the board frame.
+    expect(base).toContain('color: var(--dsh-type-ink)')
+    expect(base).toContain('background: var(--dsh-type-fill)')
+    expect(surface).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
   })
 
-  it('user reading a research badge sees the kind tinted with its own colour', () => {
+  it('user reading the kinds apart without colour sees a shape of its own for each kind', () => {
     // Given the badge that names the kind of a card
+    const bug = block(".cardTypeBadge[data-type='bug']")
     const research = block(".cardTypeBadge[data-type='research']")
+    const experiment = block(".cardTypeBadge[data-type='experiment']")
 
-    // When the research badge paints
-    // Then it wears a tint of its own kind, mixed down, and the label keeps
-    // the primary label colour: a filled brand surface would print the label
-    // in the very colour it sits on
-    expect(research).toContain('color: var(--dsw-alias-label-primary)')
-    expect(research).toContain('background: color-mix(in srgb, var(--dsw-alias-brand-primary)')
-    expect(research).not.toContain('background: var(--dsw-alias-brand-primary)')
-    // The badge writes tokens only.
-    expect(research).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+    // When the kinds paint
+    // Then the shape of the pill is the third channel of the kind: a defect is
+    // a squared pill, a question is a dashed frame, a try-out has a cut corner
+    expect(bug).toContain('border-radius: 6px')
+    expect(research).toContain('border-style: dashed')
+    expect(experiment).toContain('clip-path:')
+  })
+
+  it('user seeing an isolated card sees a dashed frame, and the rail of the run keeps its tone', () => {
+    // Given the card that runs in isolation
+    const isolated = block(".card[data-isolation='worktree']")
+
+    // When the card paints
+    // Then only the style of the frame changes: the colour of the frame, and
+    // with it the tone of the run on the rail, stays as it was
+    expect(isolated).toContain('border-style: dashed')
+    expect(isolated).not.toContain('border-color')
+    expect(isolated).not.toContain('::before')
   })
 
   it('user reaching a quick action, the density switch or a label chip gets a 44px pointer target', () => {
