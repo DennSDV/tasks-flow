@@ -13,8 +13,14 @@
  * - the OUTCOME of the last run (its short outcome, and where that outcome
  *   came from: the record's own text, or the first line of the report a run
  *   wrote before the short outcome existed);
- * - the OPEN QUESTIONS the card's runs left for a person — always outside the
- *   history, marked as waiting for a decision, each with its own actions;
+ * - the QUESTIONS the card's runs left for a person — always outside the
+ *   history. The ones that still wait for a decision are listed in full, each
+ *   with its own actions: a question that waits for a decision must be seen
+ *   even when the history is not opened. The ones that no longer wait — closed
+ *   or escalated — stay on the card and fold away under them, so the reader
+ *   still finds what was asked without the answered questions pushing the open
+ *   ones down. A card with no open question reads its whole question history as
+ *   one folded line: the total and the count of every state;
  * - the HISTORY of the runs, one line per run: when it happened, what it
  *   achieved, and how many questions, files and commits it left behind.
  *
@@ -29,12 +35,16 @@
  */
 import { useId, useMemo, useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
-import { escalatedQuestionsOf, latestRunResult, openQuestionsOf } from '../../core/card-results.ts'
+import {
+  latestRunResult, openQuestionsOf, questionBreakdown, settledQuestionsOf,
+} from '../../core/card-results.ts'
 import type { CardOpenQuestion, RunResultRecord, TaskRecord } from '../../core/tasks.ts'
 import { runResultOutcome } from '../../core/tasks.ts'
-import { t } from '../locales.ts'
+import { t, type TasksFlowKey } from '../locales.ts'
 import css from '../board.module.css'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
+import { FoldSection } from './FoldSection.tsx'
+import { questionSummaryLine } from './question-summary.ts'
 import { usePresence } from './overlay.tsx'
 import { PromptWindow } from './PromptWindow.tsx'
 import { RunResultEditorModal } from './RunResultEditorModal.tsx'
@@ -45,6 +55,20 @@ import { formatHostTimestamp } from './TaskCard.tsx'
 
 /** Order the records are listed in. */
 type RunResultOrder = 'newest' | 'oldest'
+
+/**
+ * The word each state of a question wears beside its text.
+ *
+ * The three states are one vocabulary: a question that waits, a question a
+ * person closed and a question that became a card. The card keeps a closed
+ * question as a record of what was asked, so the state has to be readable — a
+ * row without its word would read as a question nobody answered.
+ */
+const QUESTION_STATE_KEY: Record<CardOpenQuestion['status'], TasksFlowKey> = {
+  open: 'detail.runResults.question.mark',
+  resolved: 'detail.runResults.question.resolved',
+  escalated: 'detail.runResults.question.escalated',
+}
 
 /** Lines of the prompt kept in the collapsed preview of a record. */
 const PROMPT_PREVIEW_LINES = 3
@@ -109,12 +133,14 @@ function RunResultPrompt({ prompt, onOpen }: { prompt: string; onOpen: () => voi
 }
 
 /**
- * One question the card's runs left for a person.
+ * One question the card's runs left for a person, in whatever state it ended.
  *
- * The question is marked as waiting for a decision, and it carries its own
- * actions: closing it (the question leaves the open list) and escalating it
- * (the question becomes a card of its own — the card creation itself arrives
- * with the escalation step, so this surface only offers the action).
+ * A question that still waits for a decision is marked as such and carries its
+ * own actions: closing it (it stays on the card, marked as closed, and folds
+ * away with the other answered ones) and escalating it (the question becomes a
+ * card of its own — the card creation itself arrives with the escalation step,
+ * so this surface only offers the action). A question that no longer waits says
+ * what it became instead: closed, or escalated to the card that took it over.
  */
 function RunResultQuestion({
   question,
@@ -136,15 +162,14 @@ function RunResultQuestion({
   /** Open the card the question became. */
   onOpenEscalatedCard?: (cardId: string) => void
 }) {
+  const state = QUESTION_STATE_KEY[question.status]
   return (
     <li className={css.runResultQuestion} data-run-question={question.id} data-state={question.status}>
-      <span className={css.runResultQuestionMark} aria-hidden="true">!</span>
-      <span className={css.runResultQuestionText}>{question.text}</span>
-      <span className={css.runResultQuestionState}>
-        {question.status === 'escalated'
-          ? t('detail.runResults.question.escalated')
-          : t('detail.runResults.question.mark')}
+      <span className={css.runResultQuestionMark} aria-hidden="true">
+        {question.status === 'open' ? '!' : null}
       </span>
+      <span className={css.runResultQuestionText}>{question.text}</span>
+      <span className={css.runResultQuestionState} data-state={question.status}>{t(state)}</span>
       {question.status === 'escalated' && escalatedCard !== undefined && (
         <button
           type="button"
@@ -368,10 +393,22 @@ export function RunResultsSection({
   const latest = useMemo(() => latestRunResult(task), [task])
   const outcome = latest === undefined ? '' : (runResultOutcome(latest) ?? '')
   const questions = useMemo(() => openQuestionsOf(task), [task])
-  // The questions that already became a card of their own: they are not open
-  // any more, but the reader of the card has to see what was escalated and
-  // which card took the work over.
-  const escalated = useMemo(() => escalatedQuestionsOf(task), [task])
+  // The questions that no longer wait: the ones a person closed and the ones
+  // that became a card of their own. They stay on the card — closing a question
+  // is an answer, not an erasure — and they fold away under the open ones, so
+  // the answered questions never push the waiting ones down.
+  const settled = useMemo(() => settledQuestionsOf(task), [task])
+  // The line the folded head carries: the total and the count of every state.
+  // It is read off the card's own questions, so the summary can never disagree
+  // with the rows it folds away.
+  const counts = useMemo(() => questionBreakdown(task), [task])
+  const asking = t('detail.runResults.questions')
+  const settledSummary = questionSummaryLine({
+    total: settled.length,
+    resolved: counts.resolved,
+    escalated: counts.escalated,
+  })
+  const allSummary = questionSummaryLine(counts)
   const cards = controller.getSnapshot().tasks
   // An archived card is immutable as a whole, so it offers no edit control.
   const editable = task.archivedAt === undefined
@@ -379,6 +416,22 @@ export function RunResultsSection({
   const resolve = (question: CardOpenQuestion): void => {
     void controller.resolveOpenQuestion(task.id, question.id)
   }
+  // One row of the folded part: a question that no longer waits. It carries no
+  // actions — closing and escalating are decisions, and these are decided —
+  // but an escalated question still links to the card that took it over.
+  const settledRow = (question: CardOpenQuestion): JSX.Element => (
+    <RunResultQuestion
+      key={question.id}
+      question={question}
+      editable={editable}
+      onResolve={resolve}
+      onEscalate={picked => { setEscalation(picked) }}
+      {...(question.escalatedCardId === undefined
+        ? {}
+        : { escalatedCard: cards.find(card => card.id === question.escalatedCardId) })}
+      onOpenEscalatedCard={cardId => { controller.openTask(cardId) }}
+    />
+  )
   return (
     <section className={css.detailSection} data-run-results="">
       <h4>{t('detail.runResults')}</h4>
@@ -402,36 +455,53 @@ export function RunResultsSection({
 
       {/* The questions the card's runs left for a person. They live outside the
           history: a question that waits for a decision must be seen even when
-          the history is not opened. */}
-      {(questions.length > 0 || escalated.length > 0) && (
-        <div className={css.runResultQuestions} data-run-questions="" data-count={String(questions.length)}>
-          <h5 className={css.runResultBlockTitle}>
-            {t('detail.runResults.questions.count', { count: String(questions.length) })}
-          </h5>
-          <ul className={css.runResultQuestionList}>
-            {questions.map(question => (
-              <RunResultQuestion
-                key={question.id}
-                question={question}
-                editable={editable}
-                onResolve={resolve}
-                onEscalate={picked => { setEscalation(picked) }}
-              />
-            ))}
-            {escalated.map(question => (
-              <RunResultQuestion
-                key={question.id}
-                question={question}
-                editable={editable}
-                onResolve={resolve}
-                onEscalate={picked => { setEscalation(picked) }}
-                {...(question.escalatedCardId === undefined
-                  ? {}
-                  : { escalatedCard: cards.find(card => card.id === question.escalatedCardId) })}
-                onOpenEscalatedCard={cardId => { controller.openTask(cardId) }}
-              />
-            ))}
-          </ul>
+          the history is not opened. The ones that no longer wait stay on the
+          card too, folded away under them — closing a question answers it, it
+          does not erase what was asked. */}
+      {counts.total > 0 && (
+        <div
+          className={css.runResultQuestions}
+          data-run-questions=""
+          data-count={String(counts.total)}
+          data-open={String(counts.open)}
+        >
+          {questions.length === 0 ? (
+            /* Nothing waits: the whole question history reads as one folded
+               line — the total and the count of every state it holds. */
+            <FoldSection title={asking} summary={allSummary} hint={allSummary}>
+              <ul className={css.runResultQuestionList}>
+                {settled.map(question => settledRow(question))}
+              </ul>
+            </FoldSection>
+          ) : (
+            <>
+              <h5 className={css.runResultBlockTitle}>
+                {t('detail.runResults.questions.count', { count: String(questions.length) })}
+              </h5>
+              <ul className={css.runResultQuestionList}>
+                {questions.map(question => (
+                  <RunResultQuestion
+                    key={question.id}
+                    question={question}
+                    editable={editable}
+                    onResolve={resolve}
+                    onEscalate={picked => { setEscalation(picked) }}
+                  />
+                ))}
+              </ul>
+              {settled.length > 0 && (
+                <FoldSection
+                  title={t('detail.runResults.questions.settled')}
+                  summary={settledSummary}
+                  hint={settledSummary}
+                >
+                  <ul className={css.runResultQuestionList}>
+                    {settled.map(question => settledRow(question))}
+                  </ul>
+                </FoldSection>
+              )}
+            </>
+          )}
         </div>
       )}
 

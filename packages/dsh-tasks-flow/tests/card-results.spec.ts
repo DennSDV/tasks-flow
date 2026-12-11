@@ -9,7 +9,7 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { BoardController, type SessionsControllerFace, type TasksFlowTransport } from '../src/core/controller.ts'
-import { latestRunResult, openQuestionCount, openQuestionsOf } from '../src/core/card-results.ts'
+import { latestRunResult, openQuestionCount, openQuestionsOf, questionBreakdown, settledQuestionsOf } from '../src/core/card-results.ts'
 import { InMemoryTaskStore } from '../src/core/store.ts'
 import { createTask, type CardOpenQuestion, type RunResultRecord, type TaskRecord } from '../src/core/tasks.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowSnapshot } from '../src/protocol.ts'
@@ -58,6 +58,48 @@ describe('the open questions of a card', () => {
     // When the reader counts them
     // Then the count is the number of the questions
     expect(openQuestionCount(task)).toBe(2)
+  })
+})
+
+describe('the questions of a card that no longer wait', () => {
+  it('operator sees a closed question as answered, not as waiting', () => {
+    // Given a card whose question was closed
+    const task = card({ openQuestions: [question({ status: 'resolved' })] })
+
+    // When the reader splits the questions of the card
+    // Then the closed question is among the answered ones
+    expect(settledQuestionsOf(task).map(entry => entry.id)).toEqual(['q1'])
+  })
+
+  it('operator sees an escalated question as answered, not as waiting', () => {
+    // Given a card whose question became a card of its own
+    const task = card({ openQuestions: [question({ status: 'escalated', escalatedCardId: 'task-b' })] })
+
+    // When the reader splits the questions of the card
+    // Then the escalated question is among the answered ones
+    expect(settledQuestionsOf(task).map(entry => entry.id)).toEqual(['q1'])
+  })
+
+  it('operator sees the breakdown of a card whose questions stand in every state', () => {
+    // Given a card with one question in each of the three states
+    const task = card({
+      openQuestions: [
+        question({ id: 'q-open' }),
+        question({ id: 'q-closed', status: 'resolved' }),
+        question({ id: 'q-escalated', status: 'escalated' }),
+      ],
+    })
+
+    // When the reader counts them
+    // Then every state is counted and the numbers sum up
+    expect(questionBreakdown(task)).toEqual({ total: 3, open: 1, resolved: 1, escalated: 1 })
+  })
+
+  it('operator sees an empty breakdown on a card that never asked anything', () => {
+    // Given a card without any question
+    // When the reader counts them
+    // Then every state is empty
+    expect(questionBreakdown(card())).toEqual({ total: 0, open: 0, resolved: 0, escalated: 0 })
   })
 })
 

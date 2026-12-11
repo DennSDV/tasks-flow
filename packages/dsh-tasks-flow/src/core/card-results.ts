@@ -45,17 +45,52 @@ export function openQuestionCount(task: QuestionCarrier): number {
 }
 
 /**
- * The questions of a card that already became a card of their own.
+ * The questions of a card that no longer wait for a decision.
  *
- * An escalated question is not open any more: it waits for nobody, and the
- * card it became is the thing that is worked on now. The question is still
- * read: the reader of the card has to see WHAT the card decided to escalate
- * and WHICH card took the work over.
+ * Closing a question and escalating one both end its wait, so both live on the
+ * same side of the split: the open ones are what a person still has to answer,
+ * and these are what the card already answered. The card keeps them in one
+ * list, so the reader sees what was asked after the waiting ends.
  * @param task - the card to read.
- * @returns the escalated questions, oldest first.
+ * @returns the closed and the escalated questions, oldest first.
  */
-export function escalatedQuestionsOf(task: QuestionCarrier): CardOpenQuestion[] {
-  return (task.openQuestions ?? []).filter(question => question.status === 'escalated')
+export function settledQuestionsOf(task: QuestionCarrier): CardOpenQuestion[] {
+  return (task.openQuestions ?? []).filter(question => question.status !== 'open')
+}
+
+/**
+ * How many questions of a card stand in each state.
+ *
+ * The four numbers are read off one list, so they always sum up: nothing is
+ * stored, and the line the reader sees cannot disagree with the questions the
+ * card carries.
+ */
+export interface QuestionBreakdown {
+  /** Every question the card keeps, whatever its state. */
+  total: number
+  /** The questions that still wait for a decision. */
+  open: number
+  /** The questions a person or a later run closed. */
+  resolved: number
+  /** The questions that became a card of their own. */
+  escalated: number
+}
+
+/**
+ * Split the questions of a card by the state they stand in.
+ * @param task - the card to read.
+ * @returns the total and the count of every state.
+ */
+export function questionBreakdown(task: QuestionCarrier): QuestionBreakdown {
+  const questions = task.openQuestions ?? []
+  const of = (status: CardOpenQuestion['status']): number =>
+    questions.filter(question => question.status === status).length
+  return {
+    total: questions.length,
+    open: of('open'),
+    resolved: of('resolved'),
+    escalated: of('escalated'),
+  }
 }
 
 /**

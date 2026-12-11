@@ -20,7 +20,7 @@ import { memo, useMemo, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
-import { openQuestionCount } from '../../core/card-results.ts'
+import { questionBreakdown } from '../../core/card-results.ts'
 import { taskTypeOf, typeKeyOf } from '../../core/task-type.ts'
 import { isolationRequired } from '../../core/card-kind.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
@@ -248,6 +248,11 @@ function TaskCardInner({
   // Computed marks: the card says what it waits for, without storing a field
   // that could drift away from the state it names.
   const labels = cardLabels(task)
+  // The questions the card's runs left for a person, split by the state each
+  // one stands in. Read off the card's own list, so the tile can never disagree
+  // with the detail view — and a card whose questions are all answered still
+  // knows how many it went through.
+  const questions = questionBreakdown(task)
 
   // The kind of the card, stated on the card itself: a feature owns a list of
   // tasks, a task is its leaf, a defect stands on its own, a research card
@@ -303,6 +308,9 @@ function TaskCardInner({
     outcome.declared ? t('card.declared') : '',
     unread ? t('card.unread') : '',
     subtasksRunning > 0 ? t('card.subtasksRunning', { count: String(subtasksRunning) }) : '',
+    questions.open > 0
+      ? t('card.questions', { count: String(questions.open) })
+      : questions.total > 0 ? t('card.questions.settled', { count: String(questions.total) }) : '',
     ...labels.map(label => t(label.hint)),
     tagNames.length > 0 ? t('card.tagsLabel', { tags: tagNames.join(', ') }) : '',
   ].filter(Boolean).join(' · ')
@@ -413,16 +421,31 @@ function TaskCardInner({
   // The questions the card's runs left for a person: the counter is computed
   // on the spot from the card's own questions, so the number on the tile can
   // never disagree with the list the detail view shows.
-  const openQuestions = openQuestionCount(task)
-  const questionBadge = openQuestions > 0 && (
-    <span
-      className={css.cardQuestions}
-      data-open-questions={String(openQuestions)}
-      title={t('card.questions.hint', { count: String(openQuestions) })}
-    >
-      {t('card.questions', { count: String(openQuestions) })}
-    </span>
-  )
+  //
+  // A card whose questions are all closed keeps a badge too: the counter would
+  // vanish and a settled card would read exactly like one that never asked
+  // anything. The closed stamp names the same count in a neutral tone, and it
+  // is what the Done column shows when the last question is answered.
+  const openQuestions = questions.open
+  const questionBadge = openQuestions > 0
+    ? (
+      <span
+        className={css.cardQuestions}
+        data-open-questions={String(openQuestions)}
+        title={t('card.questions.hint', { count: String(openQuestions) })}
+      >
+        {t('card.questions', { count: String(openQuestions) })}
+      </span>
+    )
+    : questions.total > 0 && (
+      <span
+        className={css.cardQuestions}
+        data-settled-questions={String(questions.total)}
+        title={t('card.questions.settled.hint')}
+      >
+        {t('card.questions.settled', { count: String(questions.total) })}
+      </span>
+    )
 
   /**
    * The edge a drop on this card lands on: the pointer's half of the card

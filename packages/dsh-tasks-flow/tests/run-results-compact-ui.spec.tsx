@@ -208,8 +208,8 @@ describe('the open questions of the card', () => {
     expect(resolved).toEqual([['t1', 'question-1']])
   })
 
-  it('operator reading a card with a closed question does not see it as open', () => {
-    // Given a card whose question was already closed
+  it('operator reading a card with only closed questions reads them as one folded line', () => {
+    // Given a card whose only question was already closed
     const { controller } = controllerFake()
     const container = render(<TaskDetail
       controller={controller}
@@ -217,8 +217,93 @@ describe('the open questions of the card', () => {
     />)
 
     // When the operator reads the card
-    // Then the question block is gone
-    expect(questionBlock(container)).toBeNull()
+    // Then the question stays on the card, folded, and the head names the total
+    const block = questionBlock(container)
+    expect(block?.getAttribute('data-count')).toBe('1')
+    expect(block?.getAttribute('data-open')).toBe('0')
+    const fold = block?.querySelector<HTMLElement>('[data-dsh-part="form-section"]')
+    expect(fold?.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false')
+    // And the folded head says how many questions the card went through and how
+    // many of them are closed
+    const head = fold?.textContent ?? ''
+    expect(head).toContain(t('detail.runResults.questions'))
+    expect(head).toContain(t('detail.runResults.questions.summary.total.one', { count: '1' }))
+    expect(head).toContain(t('detail.runResults.questions.summary.resolved', { count: '1' }))
+    // And the closed row is not painted until the fold is opened
+    expect(questionRows(container)).toEqual([])
+  })
+
+  it('operator opening the fold of closed questions reads what was asked and how it ended', () => {
+    // Given a card whose question was closed
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ status: 'resolved' })] })}
+    />)
+
+    // When the operator opens the folded part
+    const header = questionBlock(container)?.querySelector<HTMLButtonElement>('[aria-expanded]')
+    act(() => { header?.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+
+    // Then the question is there, wearing its closed state and offering no action
+    const rows = questionRows(container)
+    expect(rows.map(row => row.getAttribute('data-state'))).toEqual(['resolved'])
+    expect(rows[0]?.textContent).toContain('Does the flag need a default?')
+    expect(rows[0]?.textContent).toContain(t('detail.runResults.question.resolved'))
+    expect(container.querySelector('[data-run-question-resolve]')).toBeNull()
+  })
+
+  it('operator reading a card with open and closed questions sees the open ones first', () => {
+    // Given a card with one waiting question and two answered ones
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({
+        openQuestions: [
+          question({ id: 'q-open' }),
+          question({ id: 'q-closed', status: 'resolved' }),
+          question({ id: 'q-escalated', status: 'escalated' }),
+        ],
+      })}
+    />)
+
+    // When the operator reads the card
+    const block = questionBlock(container)
+    const rows = questionRows(container)
+
+    // Then only the waiting one is painted, and it is painted in full
+    expect(block?.getAttribute('data-count')).toBe('3')
+    expect(block?.getAttribute('data-open')).toBe('1')
+    expect(rows.map(row => row.getAttribute('data-state'))).toEqual(['open'])
+    // And the answered ones fold away under it, the head naming what it holds
+    const fold = block?.querySelector<HTMLElement>('[data-dsh-part="form-section"]')
+    expect(fold?.textContent).toContain(t('detail.runResults.questions.settled'))
+    expect(fold?.textContent).toContain(t('detail.runResults.questions.summary.total.few', { count: '2' }))
+    expect(fold?.textContent).toContain(t('detail.runResults.questions.summary.resolved', { count: '1' }))
+    expect(fold?.textContent).toContain(t('detail.runResults.questions.summary.escalated', { count: '1' }))
+  })
+
+  it('operator reading a card whose questions are all escalated reads the breakdown of the card', () => {
+    // Given a card whose questions all became cards of their own
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({
+        openQuestions: [
+          question({ id: 'q1', status: 'escalated' }),
+          question({ id: 'q2', status: 'escalated' }),
+        ],
+      })}
+    />)
+
+    // When the operator reads the card
+    const head = questionBlock(container)?.textContent ?? ''
+
+    // Then the folded line names the total and the escalation, and never a
+    // state the card has no question in
+    expect(head).toContain(t('detail.runResults.questions.summary.total.few', { count: '2' }))
+    expect(head).toContain(t('detail.runResults.questions.summary.escalated', { count: '2' }))
+    expect(head).not.toContain(t('detail.runResults.questions.summary.resolved', { count: '0' }))
   })
 
   it('operator escalating a question opens the window that asks for the kind of the new card', async () => {
@@ -327,7 +412,9 @@ describe('the open questions of the card', () => {
       task={card({ openQuestions: [question({ status: 'escalated', escalatedCardId: 't2' })] })}
     />)
 
-    // When the operator reads the question
+    // When the operator opens the folded part and reads the question
+    const header = questionBlock(container)?.querySelector<HTMLButtonElement>('[aria-expanded]')
+    act(() => { header?.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     const link = container.querySelector<HTMLButtonElement>('[data-run-escalated-card="t2"]')
     if (link === null) throw new Error('the escalated question has no link to its card')
 
@@ -448,7 +535,7 @@ describe('the expectation of the card', () => {
 describe('the open questions on the board tile', () => {
   it('operator scanning the board sees the counter of the open questions', () => {
     // Given a card with two open questions and one closed one
-    const { controller } = controllerFake()
+    controllerFake()
     const container = render(
       <TaskCard
         task={card({
@@ -471,9 +558,9 @@ describe('the open questions on the board tile', () => {
     expect(counter?.textContent).toContain('2')
   })
 
-  it('operator scanning the board sees no counter on a card without open questions', () => {
+  it('operator scanning the board sees the stamp of a card whose questions are all answered', () => {
     // Given a card whose questions are all closed
-    const { controller } = controllerFake()
+    controllerFake()
     const container = render(
       <TaskCard
         task={card({ openQuestions: [question({ status: 'resolved' })] })}
@@ -483,7 +570,47 @@ describe('the open questions on the board tile', () => {
     )
 
     // When the operator reads the tile
-    // Then there is no counter
+    // Then there is no counter of waiting questions
     expect(container.querySelector('[data-open-questions]')).toBeNull()
+    // And the tile still says the card went through a question, and that the
+    // question is answered
+    const stamp = container.querySelector<HTMLElement>('[data-settled-questions]')
+    expect(stamp?.getAttribute('data-settled-questions')).toBe('1')
+    expect(stamp?.textContent).toContain('1')
+    expect(stamp?.getAttribute('title')).toBe(t('card.questions.settled.hint'))
+  })
+
+  it('operator scanning the board sees no question mark on a card that never asked anything', () => {
+    // Given a card whose runs left no question behind
+    controllerFake()
+    const container = render(
+      <TaskCard task={card()} pending={false} onClick={() => {}} />,
+    )
+
+    // When the operator reads the tile
+    // Then neither the counter nor the stamp is there
+    expect(container.querySelector('[data-open-questions]')).toBeNull()
+    expect(container.querySelector('[data-settled-questions]')).toBeNull()
+  })
+
+  it('operator reading the label of a settled card hears that its questions are answered', () => {
+    // Given a card whose questions are all closed
+    controllerFake()
+    const container = render(
+      <TaskCard
+        task={card({ openQuestions: [question({ status: 'resolved' })] })}
+        pending={false}
+        onClick={() => {}}
+      />,
+    )
+
+    // When the operator reads the tile
+    const open = container.querySelector<HTMLElement>('[data-dsh-part="card-open"]')
+
+    // Then its accessible name names the settled questions instead of a count
+    // of questions that would make the card sound like it still waits
+    expect(open?.getAttribute('aria-label')).toContain(t('card.questions.settled', { count: '1' }))
+    expect(open?.getAttribute('aria-label')).not.toContain(t('card.questions', { count: '0' }))
   })
 })
+
