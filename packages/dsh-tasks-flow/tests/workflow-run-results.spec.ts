@@ -322,6 +322,36 @@ describe('the report a card asks its run for', () => {
     expect({ result: execution?.result, errorCode: execution?.errorCode })
       .toEqual({ result: 'succeeded', errorCode: undefined })
   }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a card that wrote its report keep the run successful after the browser mirror', async () => {
+    // Given: карточка, которая требует отчёт, и прогон, который отчёт написал
+    const live = cardWith({ isolationMode: 'off', reportResults: true })
+    const sessionId = await startTheRun(live)
+    await reportThrough(live, { action: 'record', summary: 'the widget is added' })
+
+    // When: браузерное зеркало принесло карточку БЕЗ результата, и прогон закончился
+    const browserCard = { ...card(live), runResults: undefined, updatedAt: card(live).updatedAt + 1_000 }
+    const envelope = parseActionEnvelope({
+      requestId: 'browser-import',
+      action: { kind: 'import', sourceId: 'browser-1', tasks: [browserCard] },
+    })
+    if (envelope === undefined) throw new Error('the board refuses the browser document')
+    live.ledger.applyRequest('browser-import', envelope.action)
+    await finishTheRun(live, sessionId)
+
+    // Then: отчёт написан и уцелел — прогон успешен, а не «нет результата»
+    const execution = card(live).executions.at(-1)
+    expect({ result: execution?.result, errorCode: execution?.errorCode })
+      .toEqual({ result: 'succeeded', errorCode: undefined })
+    // And: запись лежит на карточке и в памяти Host, и в файле реестра
+    expect({
+      memory: summariesOf(card(live)),
+      disk: summariesOf(cardOnDisk(live)),
+    }).toEqual({
+      memory: ['the widget is added'],
+      disk: ['the widget is added'],
+    })
+  }, REPOSITORY_TEST_TIMEOUT_MS)
 })
 
 describe('the results of a card that outlive their run', () => {
@@ -406,4 +436,3 @@ describe('the results of a card that outlive their run', () => {
     })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })
-

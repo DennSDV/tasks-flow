@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { dshHome } from './dsh-home.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from './core/schedule.ts'
@@ -598,6 +598,34 @@ export class HostTaskLedger {
   private readonly lockToken = crypto.randomUUID()
   private lockFd: number | undefined
   private lockHeartbeat: ReturnType<typeof setInterval> | undefined
+  /**
+   * Whether this instance lost the ledger to another process.
+   *
+   * The ledger is single-writer: the lock file names the one process that may
+   * write it. An instance that lost the lock — another Host took the ledger
+   * over — must stop writing for good. Its commit replaces the WHOLE file, so
+   * a write from a process that no longer owns the ledger silently discards
+   * everything the new owner wrote since: a run result, a settled run, a card.
+   */
+  private writerLost = false
+  /**
+   * Whether this instance released the ledger on purpose.
+   *
+   * A ledger that was disposed of gave its lock back on purpose: the board
+   * keeps settling what it has already started, and a deliberate release is
+   * not a lost ledger. A ledger that lost its lock to ANOTHER owner is a
+   * different thing, and that one stops writing.
+   */
+  private disposed = false
+  /**
+   * The revision this instance last wrote to the ledger file.
+   *
+   * The file is the truth about who wrote it last: while the file holds this
+   * revision, the file holds what this instance put there, and nothing else
+   * touched it. A different revision means another writer wrote the file, and
+   * this instance's document is stale.
+   */
+  private writtenRevision: number | undefined
   private readonly processProbe: LockProcessProbe
   /** Warning sink; defaults to console.warn, tests inject a collector. */
   private readonly warn: (message: string) => void
@@ -688,6 +716,9 @@ export class HostTaskLedger {
     this.startLockHeartbeat()
     try {
       this.document = this.load(dir)
+      // The file is the truth about what this instance is standing on: the
+      // revision the file holds is the revision this instance may write next.
+      this.writtenRevision = this.storedRevision() ?? this.document.revision
       for (const request of this.document.recentRequests) {
         this.requestCache.set(request.requestId, { fingerprint: request.fingerprint })
       }
@@ -919,6 +950,7 @@ export class HostTaskLedger {
 
   dispose(): void {
     this.stopLockHeartbeat()
+    this.disposed = true
     const fd = this.lockFd
     if (fd === undefined) return
     this.lockFd = undefined
@@ -2543,6 +2575,11 @@ export class HostTaskLedger {
   }
 
   private commit(bumpRevision = true): void {
+    // The ledger is single-writer. A process that lost the ledger, or one
+    // whose document was overtaken by a write it never saw, must not write:
+    // the commit replaces the whole file, so it would silently discard the
+    // other writer's work — a run result, a settled run, a card.
+    this.assertSoleWriter()
     // The uniqueness constraint on the card number is enforced where the
     // document is written, so every write path stores a document that obeys it.
     this.enforceNumberUniqueness()
@@ -2558,6 +2595,9 @@ export class HostTaskLedger {
       fd = undefined
       try { chmodSync(tmp, 0o600) } catch { /* Windows ACLs own access */ }
       renameSync(tmp, this.file)
+      // The file now holds what this instance wrote: the next write may go on
+      // from this revision.
+      this.writtenRevision = this.document.revision
       try {
         const dirFd = openSync(dirname(this.file), 'r')
         try { fsyncSync(dirFd) } finally { closeSync(dirFd) }
@@ -2570,6 +2610,76 @@ export class HostTaskLedger {
       throw error
     }
     this.notify()
+  }
+
+  /**
+   * Whether the lock file still names this instance as the ledger's owner.
+   *
+   * The lock is what makes the ledger single-writer: only the process whose
+   * token it carries may write the file. A takeover (a second Host that found
+   * the lock stale) replaces that token, and the old owner learns of it here.
+   *
+   * @returns whether this process may write the ledger.
+   */
+  private ownsLedgerLock(): boolean {
+    if (this.lockFd === undefined) return false
+    try {
+      const owner = JSON.parse(readFileSync(this.lockFile, 'utf8')) as { token?: unknown }
+      return owner.token === this.lockToken
+    } catch {
+      // A lock that cannot be read is a lock this process does not hold.
+      return false
+    }
+  }
+
+  /**
+   * The revision the ledger file on disk holds.
+   *
+   * Only the head of the file is read: the revision is one of its first
+   * fields, and the whole document is megabytes.
+   *
+   * @returns the revision, or undefined when the file holds none that can be read.
+   */
+  private storedRevision(): number | undefined {
+    let fd: number | undefined
+    try {
+      fd = openSync(this.file, 'r')
+      const head = Buffer.alloc(512)
+      const read = readSync(fd, head, 0, head.length, 0)
+      const found = /"revision"\s*:\s*(\d+)/.exec(head.subarray(0, read).toString('utf8'))
+      return found === null ? undefined : Number(found[1])
+    } catch {
+      return undefined
+    } finally {
+      if (fd !== undefined) closeSync(fd)
+    }
+  }
+
+  /**
+   * Refuse the write when this instance is not the ledger's writer.
+   *
+   * Two processes writing one ledger file destroy each other's work: the
+   * commit replaces the whole file, so the last writer wins and everything the
+   * other one wrote — a run result, a settled run, a card — is gone without a
+   * trace. The lock says who may write, and the revision of the file says
+   * whether it still holds the write this instance was built on. An instance
+   * that lost the ledger stops for good instead of overwriting its new owner.
+   */
+  private assertSoleWriter(): void {
+    if (this.writerLost) {
+      throw new Error(`tasks-flow ledger is not this process's to write any more: ${this.file}; restart DSH so that one host owns the board`)
+    }
+    if (!this.disposed && !this.ownsLedgerLock()) {
+      this.writerLost = true
+      this.warn(`[tasks-flow] the ledger lock belongs to another process: ${this.lockFile}; this instance stops writing the ledger`)
+      throw new Error(`tasks-flow ledger lock belongs to another process: ${this.lockFile}; this instance must not write the ledger`)
+    }
+    const stored = this.storedRevision()
+    if (stored !== undefined && this.writtenRevision !== undefined && stored !== this.writtenRevision) {
+      this.writerLost = true
+      this.warn(`[tasks-flow] the ledger file was written by another process (the file holds revision ${String(stored)}, this instance wrote revision ${String(this.writtenRevision)}): ${this.file}; this instance stops writing the ledger`)
+      throw new Error(`tasks-flow ledger was written by another process: ${this.file} holds revision ${String(stored)}, this instance wrote revision ${String(this.writtenRevision)}`)
+    }
   }
 
   private notify(): void {
