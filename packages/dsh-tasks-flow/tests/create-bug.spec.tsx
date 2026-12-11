@@ -212,7 +212,9 @@ describe('the board card of the done column', () => {
     // its own place again
     const done = cardOf(container, 'done')
     expect(bugButtonOf(done ?? container)).toBeNull()
-    expect(done?.querySelector('[data-dsh-part="card-time"]')).not.toBeNull()
+    // And the settlement stamp stands in its own place again: the card of the
+    // settled column wears exactly one stamp
+    expect([...(done?.querySelectorAll('[data-dsh-part="card-time"]') ?? [])].length).toBe(1)
   })
 
   it('operator sees no bug button anywhere on the board', async () => {
