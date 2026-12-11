@@ -1,74 +1,86 @@
-# Agent Note: The board tests the PROJECT after the merge, and a red test rolls the merge back with a revert commit
+# Agent Note: The board runs the project's own test script before the merge, and a red test leaves the base branch untouched
 
 Status: implemented
 
-Part of the sequence described by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](2026-12-10-task-board-phased-card-workflow.md): this note owns the project test itself — the tester session in the project, the tool, the verdict and the rollback — while that note owns the order of the phases as a whole.
+Part of the sequence described by [A card walks fixed phases — isolation, review, sync, test, merge — and the board owns the order](2026-12-10-task-board-phased-card-workflow.md): this note owns the test itself — the script the board runs, the report it reads, the checkout it runs in, the outcome and the human decision — while that note owns the order of the phases as a whole.
 
 ## Problem
 
 A card could say that its work needs a test (`needTest`) and the board could say who takes that stage (`auto` or `manual`) — but with the mode `auto` nothing happened: the card sat in the Test column and waited for a person.
 
-Testing the work in the card's own branch is not what the board is for. That is the model's own job — it writes the test together with the code, in the same session, where it still knows what it wrote. The board's question is a different one: **does the PROJECT still work after the merge?** The merge brings other people's changes into the base branch at the same time, and it may have collided with them. Nobody has checked that, and the card says it is done.
+The board asked a different question than the model does. The model writes the test together with the code, in the same session, where it still knows what it wrote; that is the model's own job. The board's question is about the work as it stands now: **does this change work on the branch it will be merged from?** The branch carries the card's own work and, after the sync phase, the current base branch as well — and that is the tree that will be merged into the base branch.
 
 The operator asked for that check, with requirements that shaped every decision below:
 
-- the tester must work **in a checkout of the project**, on the base branch, not in the card's folder and not in the operator's own checkout — the project is what has to keep working, and the files the operator is looking at must not change under them;
-- the verdict must be **structural** — green or red plus what failed, read through a tool, exactly like the reviewer;
-- a red verdict must roll the merge back **without destroying the history**;
-- a red verdict must **not** trigger an automatic rework: a person decides.
+- the test must run in a **checkout of the project**, not in the operator's own checkout — the files the operator is looking at must not change under them;
+- the verdict must be **structural** — the report the script writes, read as data, exactly like the review verdict;
+- a red test must leave the base branch **untouched**;
+- a red test must **not** trigger an automatic rework by itself: the budget of fixes is the card's own, and a person decides.
 
 ## Decision
 
-**The test starts after the merge, in the project.** `maybeStartVerification` in `src/host-service.ts` fires when `isolation.merge.status === 'merged'` — the work is in the base branch, so the question exists — and only when the card owes the test in the board's mode (`needTest === true` and `needTestMode === 'auto'`, `testOwed`). It is called from every place a merge can complete: the deferred settlement of a resolved conflict (`applyDeferredSettlement`), the ordinary settlement (`settleAndNotify`) and the approval path of the automatic review (`mergeApprovedCard`).
+**The board runs the project's own test script — no model, no tester session.** The script lives in the repository and writes down what it found; the board reads that report and judges the card by it. The board knows two things about the script: the command that runs it and the path of the report it writes. Both are settings of the board, not of the card (`boardTestSettingsOf` in `src/host/test-runner.ts`; the command, the report path and the timeout are workspace-scoped settings of the Host configuration). A board with no command has no test at all: that is the outcome `not-configured`, not a broken card.
 
-**The tester is a separate session in a temporary checkout of the project.** `startVerification` builds a `TaskRecord` that is the card with its prompt replaced by `verificationPromptSection(brief)`, and with everything that belongs to the WORK dropped: the expected result, the report request, the handover bundle, the freeze, the session reuse, the attachments and the tag prompts. It then launches it with `cwd` pointing at a temporary detached worktree of the base branch (`createVerificationCheckout` in `src/host/branch-isolation.ts`, `<repository>/.dsh-tasks-flow/worktrees/test-<cardId>`) — NOT at the operator's own checkout, whose files must stay byte-identical — and `permission: 'workspace-write'`, because the project's gates write their own artifacts (a build output, a coverage report). The brief forbids changing a source file, committing, merging, switching branches and pushing: the artifacts are fine, a change to the project is not. The checkout lives only as long as the test: the APPLIED verdict removes it, and a card that reaches `done` removes it as well.
+**The test runs before the merge, on the card's own branch.** The board first merges the base branch INTO the card's branch (the sync phase) and then tests the result: an isolated card is tested at the tip of its own branch, so the test judges the card's work together with the fresh base it will be merged with. A card without isolation is tested at the HEAD of the working copy the card worked in, so the test judges the project with the card's work in it. The base branch is moved only afterwards, and only with the tree that was tested.
 
-The `cwd` option on the runner (`src/host-runner.ts`) is what makes this possible; the review phase already needed it for the card's own checkout.
+**The report is a contract, and the rules of it live in one place.** `src/core/test-report.ts` is pure and owns the whole contract. The script writes one JSON file and learns its path from the environment variable `TASKS_FLOW_TEST_REPORT` (absolute, because the script writes into the checkout it runs in):
 
-**The gates are the project's own gates.** `PROJECT_GATES` in `src/core/verification-verdict.ts` names them: `typecheck`, `test` and `build` of the `@local/dsh-tasks-flow` package, then `docs:check`, `test:standards`, `i18n:check` and `emoji:check` at the repository root. The tester receives the list in its brief and runs them one after another.
+```json
+{
+  "checks": [
+    { "name": "typecheck", "status": "passed" },
+    { "name": "unit", "status": "failed", "message": "3 tests failed" },
+    { "name": "e2e", "status": "skipped", "message": "no browser on this host" }
+  ]
+}
+```
 
-**The verdict arrives through a new tool, `tasks_flow_verify`.** The tool takes `taskId`, `passed`, `reason` and `failedChecks`, and it is the ONLY way a project test concludes: a tester that only writes prose in the conversation has delivered no verdict. The tool itself decides nothing — it hands the verdict to the Host (`recordVerificationVerdict` in `src/host-service.ts`), which RECORDS it and answers `recorded`; the board applies it when the tester session ends, and what it led to (`passed` / `failed` / `needs-human`) is the board's own result of applying it. It follows the shape of `tasks_flow_review` in the same file, and the timing is the one [the test verdict note](../bug-fix/2026-12-11-task-board-test-verdict-applied-at-session-end.md) owns.
+**Red is exactly one thing: at least one check with the status `failed`.** Nothing else stops the card — a `skipped` check and a non-zero exit code are recorded on the card, but they do not turn it red (`testReportIsRed`). The report is **mandatory**: a missing file, a file that does not parse and a report whose check list is empty all mean "no report was received" (`no-report`), and that is not a red test either. The outcomes of a run are `passed`, `failed`, `no-report`, `not-configured` and `timeout`; every one of them but `passed` leaves the card waiting for a person.
 
-**Silence is not a pass.** A tester session that ends without calling the tool is recorded as `silent` (`pollVerifications`), and a tester that could not even be opened is recorded the same way. Silence neither completes the card nor rolls anything back: the card waits for a person. As in the review phase, a card waiting for a verdict has no open execution, so `verificationInFlight` keeps the board reading the roster while a tester session is open.
+**The runner bounds what it keeps.** `runTestScript` spawns the command in the root of the checkout with `shell: true` and waits for its end. The output is bounded at a megabyte and only its tail is kept (`DEFAULT_TEST_OUTPUT_TAIL_LIMIT`, 4000 characters), because that tail is what a person reads to understand a failure and a build log is far too large to store on a card. The timeout is a setting of the board (60 minutes by default, from 1 to 1440) and it stops the whole process **tree** — on Windows `taskkill /f /t`, elsewhere a kill of the process group — so a timed-out script leaves no build running behind the card. The outcome of a timeout is `timeout`, and the card waits for a person.
 
-**A green verdict completes the card.** The project works with the card's work in it, so the card becomes `done` (`completeVerifiedCard`), its checkout is closed and its branch goes with it, like the branch of every card that reaches `done`.
+**The test runs in a temporary checkout, and the operator's checkout is never written to.** `runCardTest` makes the checkout, runs the script in it, reads the report and removes the checkout again (`createCardTestCheckout` and `createWorkspaceTestCheckout` in `src/host/branch-isolation.ts`; the checkout lives under `<repository>/.dsh-tasks-flow/worktrees/test-<cardId>`). The operator's own working copy is not read and not written at any point of the test.
 
-**A red verdict rolls the merge back with a revert commit.** This is the deliberate difference from `reset --hard`: the merge stays in the history, and a new commit on top of it brings the base branch's tree back to what it was before the merge. `revertMergeInCheckout` in `src/host/git-branch.ts` resolves `<mergeCommit>^`, writes that tree into the checkout (`git read-tree --reset -u`) and commits it (`git commit --allow-empty`). `git log` then shows the merge AND the revert that undid it — the fact that the work was merged and then rolled back is itself part of the project's history, and a reset would have hidden it.
+**The result lives on the card.** `CardTestResult` in `src/core/tasks.ts` carries the outcome, the command, the exit code, the duration, the checks, the tail of the output, the commit that was tested, the attempt number, the reason the run could not conclude and the moment it ran. The phase rule in `src/core/card-phase.ts` reads it: a card that owes a test waits in the Test column and only reaches `done` when the test passed.
 
-**The rollback happens in a temporary checkout of the base branch, and only when nothing moved on.** The rollback runs in a detached worktree at the merge commit (`revertCardMerge` in `src/host/branch-isolation.ts`), the tree is brought back there and the revert commit is written there; the base branch is then moved onto that commit with `git update-ref`, with the merge commit passed as the old value, so a ref that moved on in the meantime is not overwritten. The operator's checkout is neither read nor written. Two guards stand in front of the rollback: the base branch must still be at the merge commit, and the temporary checkout must stand exactly where the merge left it. If somebody else landed a commit after the merge, the rollback is REFUSED (`refused`) — the board does not touch the project, the card stays in the Test column, and the reason goes into the card's report history ("the merge was NOT rolled back: the base branch has moved on since the merge"). Rolling back would have thrown away somebody else's work.
+**A red test leaves the base branch untouched, because there was no merge yet.** The test stands BEFORE the merge, so nothing has to be rolled back: the base branch still carries the tree it carried before the test, and the card waits in the Test column with a computed "test failed" mark (`cardLabels` in `src/client/board/card-view.ts`). The card's branch and its checkout stay, so the person who decides can look at the work.
 
-**A red test leaves the card in the Test column, with a label, and no rework.** `keepCardInTest` puts the card back into `test`, and `cardLabels` (`src/client/board/card-view.ts`) shows the computed label "test failed" (zh: 测试失败, en: test failed, ru: тест завален). There is no automatic rework and no second round (`MAX_VERIFICATION_ROUNDS = 1`): a human decides what happens to a merge that broke the project. The card's branch stays — the work is not thrown away, and the person who decides can look at it.
+**A person decides what happens next.** The Test column carries two actions: `test-rework` («На доработку») sends the card back to work, and `test-accept` («Принять») confirms the test, and the card is merged (`applyTestRework` and `applyTestAccept` in `src/core/use-cases/task-phase.ts`). Neither is automatic.
 
-**The verdict lives on the card.** `CardIsolation` gained an optional `verification` field (`VerificationVerdict` in `src/core/verification-verdict.ts`: `status`, `reason`, `failedChecks`, `checkedAt`, `sessionId`, `decision`, `revert`), written through `ledger.setIsolation`, which touches that field alone. The field is additive and optional, so the ledger schema version stays at 18 — the same precedent the review verdict set. The phase rule in `src/core/card-phase.ts` reads it: after a merge, a card that owes a test waits in the Test column and only reaches `done` when the test PASSED.
+**The board may fix a red test, but only within the card's own budget.** The card carries `testAutoFix` (0 to 20, 0 by default) and `testAutoFixSpent` (`src/core/test-gate.ts`); `decideAutoFix` spends a fix only on a RED test — a report that never arrived, a board without a command and a timeout are not failures of the work, and no fix is spent on them. The fix is an ordinary new run of the card: the failed checks and the tail of the script's output go to the agent in a separate prompt section (`testFailurePromptSection`, English, model-visible). The work moved again, so the synchronization and the review verdict go with it and the cycle starts at the review again. A person who sends the card back to work ends the streak, and the counter starts again at zero.
 
-**The failed test is written into the card's report history.** `reportVerificationFailure` records a `report-result` on the card: which gates failed, what the tester said, and what the board did about the merge (reverted with which commit, or refused and why). The card's own history is where a person reads what happened.
+**The gate is one field on the card.** `testMode` is `off`, `manual` or `auto` (`src/core/test-gate.ts`); the legacy pair `needTest`/`needTestMode` is migrated by `testModeFromLegacy` when the ledger is read. The card waits for a person in the Test column in every mode; what the mode decides is whether the board may fix a red test by itself.
+
+**A restart of the Host does not leave the test phase waiting for a process that is not there.** `reconcileTestPhase` in `src/host-service.ts` finds a card whose `testRunning` is still set after the Host came back, writes `testRunning: false` and records the outcome `no-report` with the reason that the Host stopped while the board test of the card was running. The card waits for a person, and it waits with a reason.
 
 ## Alternatives considered
 
-**Testing in the card's own checkout.** Rejected: that checkout holds the card's work and nothing else. It would prove that the work compiles, which the model's own session already does — it wrote the code there. The risk this stage exists for is the MERGE: other people's changes, and a conflict resolved by the model. The project after the merge is the only place where that risk is visible.
+**A tester session in the project.** Rejected: the model does not need a second opinion about the tree it is going to merge, it needs the project's own script to run over it. A session costs a model call, needs a prompt of its own, and its verdict is prose that has to be parsed back into a decision; the script answers the same question with data the board already knows how to read.
 
-**Running the gates through the Host instead of a model session.** Rejected: the board would have to know every project's gate set, and a plugin cannot know how an unrelated repository is built. The tester session reads the project's own scripts and reports what failed; the board stays ignorant of the project's build and only knows what is green and what is red.
+**A verdict through a tool, `tasks_flow_verify`.** Rejected: the tool existed only because a model had to be asked. The board runs the script itself, so there is nothing for a model to report and nothing for a tool to record — the report file IS the verdict.
 
-**A `reset --hard` to the pre-merge commit.** Rejected: it rewrites the history and leaves no trace that a merge ever happened. The operator asked for a revert commit explicitly, and it is the better record — the merge and its rollback both stay visible in `git log`, and the branch stays reachable.
+**Testing in the card's own checkout.** Rejected: that checkout is the working copy of the card, and the board writes to it while the card works. The test needs a tree nobody writes to, and it needs the branch's tip after the sync, not the state of a working copy.
 
-**Rolling the merge back unconditionally.** Rejected: a base branch that has moved on since the merge contains somebody else's commits, and resetting or committing over them would discard their work. The guard (`HEAD === mergeCommit`) turns that case into an explicit refusal that a person reads.
+**Testing after the merge, with a revert commit on a red result.** Rejected: a merge that has to be rolled back leaves two commits where one was asked for, and the rollback has to be refused when the base branch has moved on — a guard that exists only because the test was placed after the merge. The test stands before the merge, and the base branch is moved to the tree that was tested and nothing else.
 
-**Deleting the card's branch after the rollback.** Rejected: the rollback undoes the merge in the base branch, it does not undo the work. The person who decides needs the work, and the branch is where it is.
+**Treating a non-zero exit code as a red test.** Rejected: a script that exits non-zero for a reason of its own (a warning, a missing optional tool) would stop every card. The report names the checks, and a check is what fails.
 
-**An automatic rework after a red test.** Rejected: the review phase already owns the "send the work back once" mechanism, and a broken PROJECT is a different question from a bad diff. The merge may be fine and the project may be broken by someone else; the board cannot tell, so it hands the decision to a person.
+**Treating a missing report as a red test.** Rejected: a missing report is not evidence that the work is broken, it is the absence of evidence. The card waits for a person with the reason written down.
 
-**Letting the tester fix what it found.** Rejected: then the verdict would be "the tester fixed it", not "the project is green". A tester that repairs the project is no longer evidence about the merge.
+**Letting the board fix a red test without a budget.** Rejected: a card whose test keeps failing would keep the board busy forever. The budget belongs to the card, and a person can end the streak.
 
 ## Consequences
 
-- A card with an automatic test gate keeps its branch and its checkout until the test concludes; the branch is deleted only when the card reaches `done`.
-- A verdict is recorded at the moment of the tool call and applied when the tester session ends, so the card claims no result the board has not carried out yet; see [the test verdict note](../bug-fix/2026-12-11-task-board-test-verdict-applied-at-session-end.md).
-- The board stays awake (reads the roster) while a tester session is open, even though such a card has no open execution.
-- The model-visible surface grows by one tool: `tasks_flow_verify`. The announcement in `src/index.ts` names it, and the guidance-visibility gate counts eleven tools now.
-- A red test leaves the base branch with one extra commit (the revert) on top of the merge; the project's history shows the merge and its rollback.
-- A red test does NOT touch the project when the base branch has moved on: the card stays in the Test column and its report says the rollback was refused and why.
-- The host half changes (test phase, new tool, revert commit): the new behavior reaches the running service after the user restarts the DSH service. The client half (labels) needs a page reload.
+- A card that asks for a test keeps its branch and its checkout until the test concludes; the branch is deleted only when the card reaches `done`.
+- The base branch receives exactly the tree that was tested, and nothing else moves it.
+- The model-facing surface does not grow: there is no tester tool, and the model-visible tools stay at ten (`VISIBLE_TOOL_NAMES` in `src/host/agent-tools.ts`).
+- The board stays awake while its own script runs: the card carries `testRunning`, and the actions of the Test column are inactive while it is set.
+- A red test costs a fix only when the card has one; a person can always send the card back to work and end the streak.
+- The host half changed (the test phase, the runner, the report contract): the new behavior reaches the running service after the user restarts the DSH service. The client half (the labels of the test column, the two buttons) needs a page reload.
 
 ## Required verification
 
-- `packages/dsh-tasks-flow/tests/auto-verification.spec.ts` runs the real board over a real git repository: the tester session opens in the project (not in the card's checkout) and its brief names the gates and the tool; a green verdict completes the card; a red verdict rolls the merge back with a commit on top of it, leaves the card in the Test column with its label, and keeps the card's branch; a base branch that moved on after the merge is refused and left untouched, with the reason in the report; a tester that says nothing neither completes the card nor rolls anything back; a verdict for a card that owes no test is refused by name.
+- `packages/dsh-tasks-flow/tests/workflow-phase-order.spec.ts` runs the real board over a real git repository: a green test puts exactly the tested tree into the base branch; a red test leaves the base branch untouched and the card waiting in the Test column; a test that wrote no report leaves the card waiting and not green; a card without isolation is tested on the current branch with the working copy untouched.
+- `packages/dsh-tasks-flow/tests/workflow-phase-recovery.spec.ts` pins the restart: an interrupted test leaves no phase without a process.
+- `packages/dsh-tasks-flow/tests/test-runner.spec.ts` pins the runner and the report contract: the red rule, the skipped check, the mandatory report, the outcomes and the timeout.
+- `packages/dsh-tasks-flow/tests/test-modes.spec.ts`, `test-human-actions.spec.ts` and `card-gates.spec.ts` pin the gate, the budget of fixes and the two human actions.

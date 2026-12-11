@@ -142,7 +142,7 @@ describe('the phase a card waits for a person in', () => {
 describe('the confirmation of the phase', () => {
   it('operator confirming a review finds the card waiting under the test column', () => {
     // Given a card that owes a manual review and a test
-    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual', needTest: true, needTestMode: 'manual' })]
+    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual', testMode: 'manual' })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)
@@ -200,7 +200,7 @@ describe('the confirmation of the phase', () => {
   it('operator confirming a test finds the card still waiting when the merge collided', () => {
     // Given a card whose test the operator takes but whose merge the Host
     // could not carry through: it collided
-    const tasks = [isolated({ status: 'conflict' }, { status: 'test', needTest: true, needTestMode: 'manual' })]
+    const tasks = [isolated({ status: 'conflict' }, { status: 'test', testMode: 'manual' })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)

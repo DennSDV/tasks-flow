@@ -69,12 +69,12 @@ describe('a card created of a kind that brings its own defaults', () => {
     expect({
       permission: card.permission,
       reportResults: card.reportResults,
-      needTest: card.needTest,
+      testMode: card.testMode,
       needReview: card.needReview,
     }).toEqual({
       permission: 'read-only',
       reportResults: true,
-      needTest: undefined,
+      testMode: 'off',
       needReview: undefined,
     })
   })
@@ -91,13 +91,13 @@ describe('a card created of a kind that brings its own defaults', () => {
       isolationMode: card.isolationMode,
       permission: card.permission,
       reportResults: card.reportResults,
-      needTest: card.needTest,
+      testMode: card.testMode,
       needReview: card.needReview,
     }).toEqual({
       isolationMode: 'worktree',
       permission: 'workspace-write',
       reportResults: true,
-      needTest: undefined,
+      testMode: 'off',
       needReview: undefined,
     })
   })

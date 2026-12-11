@@ -1,7 +1,7 @@
 /**
  * The phases of a card that the board has to finish, whatever happened to them.
  *
- * Two things can leave a card standing with a phase nobody is carrying:
+ * Three things can leave a card standing with a phase nobody is carrying:
  *
  * - the work of the card brought NO changes, so the synchronization had
  *   nothing to bring and the final merge has nothing to carry — the card is in
@@ -10,7 +10,11 @@
  * - the Host RESTARTED while a phase session was running: the phase lives on
  *   the card, the session lives in the board's memory, and a board that came
  *   back empty knew neither of them — the card waited for a reviewer, or for a
- *   conflict resolution that nobody was going to deliver.
+ *   conflict resolution that nobody was going to deliver;
+ * - the Host RESTARTED while the board's own TEST SCRIPT was running: the mark
+ *   that says "the board is testing this card" lives on the card, but the
+ *   handle to the process lives in the board's memory, so a board that came
+ *   back empty knew that a test was running and not which process it was.
  *
  * The contract these cases fix:
  *
@@ -22,16 +26,20 @@
  *   not conclude a phase on the strength of its own lost memory;
  * - a conflict resolution the restart lost leaves the card waiting with the
  *   conflict it carries: the board never guesses a resolution, and the base
- *   branch is untouched.
+ *   branch is untouched;
+ * - a board test the restart interrupted leaves no phase without a process: the
+ *   board concludes the test as one that wrote no report and hands the card to
+ *   a person, and the base branch stays untouched.
  *
  * The scenario runs against the REAL board (real ledger, real host service,
  * real git) with a scripted DSH host. The board's test is a real child
  * process, so cases wait for it with `waitForCard`.
  */
 import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cardLabels } from '../src/client/board/card-view.ts'
-import { reviewVerdictOf } from '../src/core/card-phase.ts'
+import { confirmPhaseOf, humanPhaseOf, reviewVerdictOf } from '../src/core/card-phase.ts'
 import {
   apply,
   card,
@@ -40,14 +48,18 @@ import {
   lastOpenedSession,
   poll,
   readOn,
+  releaseTheTest,
   respond,
   restart,
   reviewSession,
   scenario,
   settle,
   startTheCardRun,
+  testCheckout,
   waitForCard,
+  waitForFile,
   waitForHost,
+  waitForPathToGo,
   workOnTheCard,
   type WorkflowScenario,
 } from './harness/workflow.ts'
@@ -64,15 +76,24 @@ afterEach(() => {
 const GREEN_COMMAND = 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT, JSON.stringify({ checks: [{ name: \'board\', status: \'passed\' }] }))"'
 
 /**
+ * The board's test script that waits for the case to let it go.
+ *
+ * The script leaves a mark in its own checkout and waits for a file the case
+ * writes when it is ready: the test then lasts exactly as long as the case
+ * needs it to, and no second of real time passes in the test itself.
+ */
+const HELD_COMMAND = 'node -e "const fs=require(\'fs\');fs.writeFileSync(\'started.txt\',\'started\');while(!fs.existsSync(\'release.txt\')){Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,20)};fs.writeFileSync(process.env.TASKS_FLOW_TEST_REPORT,JSON.stringify({checks:[{name:\'board\',status:\'passed\'}]}))"'
+
+/**
  * A scenario with one card that owes an automatic test the board runs itself.
+ * @param command - the script the board runs.
  * @returns the scenario.
  */
-function testedCard(): WorkflowScenario {
+function testedCard(command: string = GREEN_COMMAND): WorkflowScenario {
   const live = scenario({
     isolationMode: 'worktree',
-    needTest: true,
-    needTestMode: 'auto',
-    boardTest: { command: GREEN_COMMAND },
+    testMode: 'auto',
+    boardTest: { command },
   })
   open.push(live)
   return live
@@ -203,5 +224,61 @@ describe('when a Host restart loses the session of a phase', () => {
     expect(cardLabels(waiting).map(label => label.key)).toContain('card.label.baseConflict')
     // And the card's own checkout is still on disk for a person to inspect
     expect(existsSync(cardCheckout(live) ?? '')).toBe(true)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+})
+
+describe('when a Host restart interrupts the board test', () => {
+  it('operator sees the interrupted test leave no phase without a process', async () => {
+    // Given a card whose board test is at work when the Host goes down
+    const live = testedCard(HELD_COMMAND)
+    await workOnTheCard(live)
+    const checkout = testCheckout(live)
+    await waitForFile(join(checkout, 'started.txt'))
+    await waitForCard(live, task => task.testRunning === true)
+
+    // When the board restarts
+    restart(live)
+    await poll(live)
+
+    // Then the test is concluded as one that wrote no report: the board cannot
+    // reattach to a process it lost and never guesses a verdict, so the card
+    // waits in the test column for a person
+    const waiting = card(live)
+    expect(waiting.testRunning).toBe(false)
+    expect(waiting.testResult?.outcome).toBe('no-report')
+    expect(waiting.status).toBe('test')
+    expect(waiting.isolation?.merge.status).toBe('pending')
+    expect(cardLabels(waiting).map(label => label.key)).toContain('card.label.reportNotReceived')
+    // And the base branch is untouched: nothing that was not tested got in
+    expect(readOn(live, 'main', 'widget.txt')).toBeUndefined()
+
+    // And the process the board started does not outlive the case
+    releaseTheTest(live)
+    await waitForPathToGo(checkout)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the card wait for a person rather than for a test nobody runs', async () => {
+    // Given a card whose board test was interrupted by a Host restart
+    const live = testedCard(HELD_COMMAND)
+    await workOnTheCard(live)
+    const checkout = testCheckout(live)
+    await waitForFile(join(checkout, 'started.txt'))
+    await waitForCard(live, task => task.testRunning === true)
+    restart(live)
+    await poll(live)
+
+    // When the card is read as it waits
+    const waiting = card(live)
+
+    // Then the card waits for a person in the test column: the confirm button
+    // is the answer, and the board does not wait for a process that is gone
+    expect(waiting.status).toBe('test')
+    expect(humanPhaseOf(waiting)).toBe('test')
+    expect(confirmPhaseOf(waiting)).toBe('test')
+    expect(waiting.testResult?.outcome).toBe('no-report')
+
+    // And the process the board started does not outlive the case
+    releaseTheTest(live)
+    await waitForPathToGo(checkout)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })

@@ -122,7 +122,7 @@ describe('a card on the board', () => {
     // Given a card that asks for an automatic test gate
     const instance = board()
     const card = instance.createCard({ title: 'Write the release notes', prompt: 'Write the notes' })
-    instance.apply({ kind: 'update', taskId: card.id, patch: { needTest: true, needTestMode: 'auto' } })
+    instance.apply({ kind: 'update', taskId: card.id, patch: { testMode: 'auto' } })
 
     // When the host completes the turn
     instance.apply({ kind: 'run', taskId: card.id })

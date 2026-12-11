@@ -74,7 +74,7 @@ describe('the stage a finished turn leaves the card in', () => {
 
   it('operator whose card owes a test sees the card wait for that test', () => {
     // Given a card that is running and owes a project test
-    const task = card({ status: 'running', needTest: true, executions: [settledRun({ endedAt: undefined, result: undefined })] })
+    const task = card({ status: 'running', testMode: 'auto', executions: [settledRun({ endedAt: undefined, result: undefined })] })
 
     // When the turn ends
     const settled = settleExecution(task, 'exec-1', 'succeeded', NOW, undefined)

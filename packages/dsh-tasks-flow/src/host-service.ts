@@ -885,6 +885,7 @@ export class TasksFlowHostService {
     for (const task of this.ledger.allTasks()) {
       if (task.archivedAt !== undefined) continue
       this.reconcileReviewPhase(task)
+      this.reconcileTestPhase(task)
     }
   }
 
@@ -921,6 +922,44 @@ export class TasksFlowHostService {
       startedAt: review.reviewedAt,
       ...(review.status === 'recorded' ? { recorded: review } : {}),
     })
+  }
+
+  /**
+   * Conclude the board's own test that a Host restart interrupted.
+   *
+   * The board's test is a CHILD PROCESS, not a session of the host: the board
+   * starts it, waits for its end and reads the report it wrote. The mark that
+   * says "the board is testing this card" lives on the card, but the handle to
+   * the process lives in the board's own memory — so a Host that restarts comes
+   * back knowing that a test was running and not knowing which process it was.
+   *
+   * The board cannot reattach to a process it lost, and it never guesses a
+   * verdict: the test it started is over as far as the board is concerned, and
+   * it ends the way a test that wrote no report ends — the card waits in the
+   * test column for a person, with the mark of a report that never arrived.
+   * That is the same conclusion the board reaches for a lost reviewer session,
+   * and it keeps the card from waiting for a test nobody is running.
+   *
+   * @param task - the card whose test the restart interrupted.
+   */
+  private reconcileTestPhase(task: TaskRecord): void {
+    if (task.testRunning !== true) return
+    const settings = this.boardTestSettings()
+    this.ledger.saveTaskRecord({
+      ...task,
+      testRunning: false,
+      testResult: {
+        outcome: 'no-report',
+        command: settings.command,
+        durationMs: 0,
+        error: 'the Host stopped while the board test of this card was running, so the test left no report',
+        ranAt: this.now(),
+      },
+      updatedAt: this.now(),
+    })
+    safeConsoleError('[dsh-tasks-flow] the Host stopped while the board test of card ' + task.id
+      + ' was running; the test left no report and the card waits for a person')
+    this.savePhaseStatus(task.id)
   }
 
   /**

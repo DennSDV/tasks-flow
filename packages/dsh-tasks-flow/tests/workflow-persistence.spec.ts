@@ -65,8 +65,7 @@ function gatedCard(): WorkflowScenario {
     isolationMode: 'worktree',
     needReview: true,
     needReviewMode: 'auto',
-    needTest: true,
-    needTestMode: 'auto',
+    testMode: 'auto',
     boardTest: {
       command: 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT, JSON.stringify({ checks: [{ name: \'board\', status: \'failed\' }] }))"',
     },
@@ -181,13 +180,11 @@ describe('what a card keeps across a Host restart', () => {
     expect({
       needReview: card(live).needReview,
       needReviewMode: card(live).needReviewMode,
-      needTest: card(live).needTest,
-      needTestMode: card(live).needTestMode,
+      testMode: card(live).testMode,
     }).toEqual({
       needReview: true,
       needReviewMode: 'auto',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
     })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
@@ -319,13 +316,11 @@ describe('what a browser import does to a card', () => {
     expect({
       needReview: card(live).needReview,
       needReviewMode: card(live).needReviewMode,
-      needTest: card(live).needTest,
-      needTestMode: card(live).needTestMode,
+      testMode: card(live).testMode,
     }).toEqual({
       needReview: true,
       needReviewMode: 'auto',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
     })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 

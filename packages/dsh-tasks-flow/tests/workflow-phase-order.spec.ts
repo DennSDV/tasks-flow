@@ -16,10 +16,14 @@
  *   карточку в «Тесте», базовая ветка не тронута;
  * - слияние кладёт в базу ровно то дерево, которое судил тест (тест идёт на
  *   вершине синхронизированной с базой ветки карточки);
+ * - база, уехавшая вперёд ВО ВРЕМЯ теста, не отменяет слияния: слияние всё
+ *   равно происходит, и база несёт и проверенное дерево, и изменения оператора;
  * - конфликт синхронизации разрешает модель в каталоге карточки, повторного
  *   ревью нет; не разрешила — карточка ждёт человека там же, в «Тесте»;
  * - ручной этап держит карточку в колонке своего этапа до подтверждения
  *   человеком; автоматический этап двигает карточку сама;
+ * - у карточки без изоляции тест идёт на вершине текущей ветки рабочей копии,
+ *   а сама рабочая копия оператора остаётся нетронутой;
  * - у карточки без теста (режим off) слияние идёт сразу после ревью;
  * - провал не попадает в гейт-колонку: неудачное выполнение оставляет
  *   карточку в `running`;
@@ -30,9 +34,12 @@
  * (`tests/harness/workflow.ts`). Тест доски — настоящий дочерний процесс,
  * поэтому кейсы ждут его через `waitForCard`.
  */
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cardLabels } from '../src/client/board/card-view.ts'
 import { reviewVerdictOf } from '../src/core/card-phase.ts'
+import type { TestMode } from '../src/core/test-gate.ts'
 import {
   apply,
   card,
@@ -46,8 +53,10 @@ import {
   scenario,
   settle,
   startTheCardRun,
+  testCheckout,
   treeOf,
   waitForCard,
+  waitForFile,
   waitForHost,
   workOnTheCard,
   type ScenarioBoardTest,
@@ -76,6 +85,17 @@ const RED_TEST: ScenarioBoardTest = {
 const SILENT_TEST: ScenarioBoardTest = { command: 'node -e "process.exit(0)"' }
 
 /**
+ * Тест-скрипт, который ждёт отпускания кейса.
+ *
+ * Скрипт оставляет метку `started.txt` в своём чекауте и ждёт файла
+ * `release.txt`: кейс сам решает, когда тест закончится, и ни одна секунда
+ * реального времени в тесте не проходит.
+ */
+const HELD_TEST: ScenarioBoardTest = {
+  command: 'node -e "const fs=require(\'fs\');fs.writeFileSync(\'started.txt\',\'started\');while(!fs.existsSync(\'release.txt\')){Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,20)};fs.writeFileSync(process.env.TASKS_FLOW_TEST_REPORT,JSON.stringify({checks:[{name:\'board\',status:\'passed\'}]}))"',
+}
+
+/**
  * Сценарий с карточкой, у которой заданы гейты и тест доски.
  * @param options - как устроена карточка.
  * @returns сценарий.
@@ -84,14 +104,30 @@ function cardWith(options: {
   isolationMode: 'worktree' | 'off'
   needReview?: boolean
   needReviewMode?: 'auto' | 'manual'
-  needTest?: boolean
-  needTestMode?: 'auto' | 'manual'
+  testMode?: TestMode
+  testAutoFix?: number
   reportResults?: boolean
   boardTest?: ScenarioBoardTest
 }): WorkflowScenario {
   const live = scenario(options)
   open.push(live)
   return live
+}
+
+/**
+ * Файлы чек-аута оператора.
+ *
+ * Служебные каталоги доски в счёт не идут: каталоги карточек живут внутри
+ * проекта и приходят и уходят вместе с фазами карточки, это не файлы
+ * оператора.
+ *
+ * @param live - сценарий.
+ * @returns имена файлов оператора.
+ */
+function operatorFiles(live: WorkflowScenario): string[] {
+  return readdirSync(live.repository.repo)
+    .filter(name => name !== '.git' && name !== '.dsh-tasks-flow')
+    .sort()
 }
 
 /** Счётчик подтверждений: у каждого подтверждения свой идентификатор записи. */
@@ -145,8 +181,7 @@ describe('the order of the phases', () => {
       isolationMode: 'worktree',
       needReview: true,
       needReviewMode: 'auto',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       boardTest: GREEN_TEST,
     })
 
@@ -175,8 +210,7 @@ describe('the order of the phases', () => {
     // Given: изолированная карточка с авто-тестом, который красный
     const live = cardWith({
       isolationMode: 'worktree',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       boardTest: RED_TEST,
     })
 
@@ -199,8 +233,7 @@ describe('the order of the phases', () => {
     // Given: изолированная карточка, чей тест-скрипт молчит
     const live = cardWith({
       isolationMode: 'worktree',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       boardTest: SILENT_TEST,
     })
 
@@ -216,7 +249,7 @@ describe('the order of the phases', () => {
 
   it('operator sees the manual test gate wait on the synchronized branch and the confirmation carry it home', async () => {
     // Given: изолированная карточка с ручным тестом
-    const live = cardWith({ isolationMode: 'worktree', needTest: true, needTestMode: 'manual' })
+    const live = cardWith({ isolationMode: 'worktree', testMode: 'manual' })
 
     // When: работа сделана
     await workOnTheCard(live)
@@ -235,14 +268,66 @@ describe('the order of the phases', () => {
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })
 
+describe('the base branch that moves under the test', () => {
+  it('operator sees the merge happen anyway when the base moved during the test', async () => {
+    // Given: изолированная карточка с авто-тестом, скрипт которого ждёт
+    // отпускания кейса
+    const live = cardWith({
+      isolationMode: 'worktree',
+      testMode: 'auto',
+      boardTest: HELD_TEST,
+    })
+
+    // When: работа сделана, ветка синхронизирована с базой и тест пошёл
+    await workOnTheCard(live)
+    const checkout = testCheckout(live)
+    await waitForFile(join(checkout, 'started.txt'))
+
+    // And: база уезжает вперёд, пока тест ещё идёт
+    live.repository.writeFile(live.repository.repo, 'operator.txt', 'the operator line\n')
+    live.repository.commitAll(live.repository.repo, 'the operator changes the base')
+
+    // And: тест отпускают, и он приносит зелёный отчёт
+    live.repository.writeFile(checkout, 'release.txt', 'go\n')
+
+    // Then: слияние всё равно происходит — база, уехавшая вперёд, его не
+    // отменяет, и база несёт и проверенное дерево, и изменения оператора
+    const settled = await waitForCard(live, task => task.status === 'done')
+    expect(settled.testResult?.outcome).toBe('passed')
+    expect(settled.isolation?.merge.status).toBe('merged')
+    expect(readOn(live, 'main', 'widget.txt')).toBe('the work of the card\n')
+    expect(readOn(live, 'main', 'operator.txt')).toBe('the operator line\n')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+})
+
+describe('the card without isolation', () => {
+  it('operator sees the card tested on the current branch with the working copy untouched', async () => {
+    // Given: карточка без изоляции с авто-тестом
+    const live = cardWith({ isolationMode: 'off', testMode: 'auto', boardTest: GREEN_TEST })
+
+    // When: работа сделана прямо в чек-ауте оператора и тест доски прошёл
+    await workOnTheCard(live)
+    const settled = await waitForCard(live, task => task.status === 'done')
+
+    // Then: тест судил вершину текущей ветки — ту, на которой стоит работа
+    const head = live.repository.git(live.repository.repo, ['rev-parse', 'HEAD']).stdout.trim()
+    expect(settled.testResult?.outcome).toBe('passed')
+    expect(settled.testResult?.commit).toBe(head)
+    expect(settled.isolation).toBeUndefined()
+    // And: рабочая копия оператора не тронута — отчёт написан во временный
+    // чекаут теста, а не в файлы оператора
+    expect(operatorFiles(live)).toEqual(['base.txt', 'widget.txt'])
+    expect(existsSync(join(live.repository.repo, 'board-test-report.json'))).toBe(false)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+})
+
 describe('the synchronization conflict', () => {
   it('operator sees the model resolve the conflict in the checkout of the card, without a second review', async () => {
     // Given: изолированная карточка с авто-тестом, чья работа меняет тот же
     // файл, что и уехавшая вперёд база
     const live = cardWith({
       isolationMode: 'worktree',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       boardTest: GREEN_TEST,
     })
     const work = await startTheCardRun(live, {
@@ -296,8 +381,7 @@ describe('the synchronization conflict', () => {
     // Given: тот же конфликт синхронизации
     const live = cardWith({
       isolationMode: 'worktree',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       boardTest: GREEN_TEST,
     })
     // When: базовая ветка уезжает вперёд, прогон кончается, и сессия разрешения

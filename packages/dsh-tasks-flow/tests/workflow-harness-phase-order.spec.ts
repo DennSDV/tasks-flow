@@ -59,8 +59,7 @@ describe('the column a card waits in', () => {
       isolationMode: 'off',
       needReview: true,
       needReviewMode: 'auto',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       boardTest: { command: 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT, JSON.stringify({ checks: [{ name: \'board\', status: \'passed\' }] }))"' },
     })
     open.push(live)

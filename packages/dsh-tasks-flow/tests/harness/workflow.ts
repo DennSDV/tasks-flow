@@ -26,12 +26,14 @@
  * The stand holds NO assertion of its own: it is equipment, not a test. The
  * cases live in their own files.
  */
+import { existsSync } from 'node:fs'
 import { HostTaskLedger } from '../../src/host-ledger.ts'
 import { TasksFlowHostService } from '../../src/host-service.ts'
 import { buildTasksFlowTools } from '../../src/host/agent-tools.ts'
 import type { TasksFlowWorkspaceRegistry } from '../../src/host-runner.ts'
 import { PowerInhibitor } from '../../src/power-inhibitor.ts'
 import type { BoardTestSettings } from '../../src/host/test-runner.ts'
+import { testCheckoutPathFor } from '../../src/host/branch-isolation.ts'
 import type { CardIsolationMode } from '../../src/core/branch-isolation.ts'
 import { reviewVerdictOf } from '../../src/core/card-phase.ts'
 import { expectedResultRequired } from '../../src/core/card-kind.ts'
@@ -669,6 +671,78 @@ export function treeOf(live: WorkflowScenario, rev: string): string {
  */
 export function cardCheckout(live: WorkflowScenario): string | undefined {
   return card(live).isolation?.worktreePath
+}
+
+/**
+ * The path of the temporary checkout the board's test runs in.
+ *
+ * The checkout of a test lives inside the repository and only as long as the
+ * test does, so a case that has to act WHILE the test runs reads this path and
+ * waits for the file the script leaves behind.
+ *
+ * @param live - the scenario.
+ * @returns the path of the checkout the board's test runs in.
+ */
+export function testCheckout(live: WorkflowScenario): string {
+  return testCheckoutPathFor(live.repository.repo, live.cardId)
+}
+
+/**
+ * Wait for a file to appear.
+ *
+ * The board's test is a real child process, and a case that has to act while
+ * that process is at work needs to know that it has started. The wait is
+ * bounded and it fails loudly when the file never shows up, so a case never
+ * waits for ever and never depends on how fast the machine is.
+ *
+ * @param path - the file to wait for.
+ * @param options.timeoutMs - how long to wait before the case gives up.
+ */
+export async function waitForFile(path: string, options: { timeoutMs?: number } = {}): Promise<void> {
+  const limit = options.timeoutMs ?? 60_000
+  const startedAt = Date.now()
+  for (;;) {
+    if (existsSync(path)) return
+    if (Date.now() - startedAt >= limit) {
+      throw new Error('the file ' + path + ' did not appear within ' + String(limit) + ' ms')
+    }
+    await new Promise<void>(resolveTick => { setTimeout(resolveTick, 10) })
+  }
+}
+
+/**
+ * Wait for a path to be gone.
+ *
+ * A checkout the board opened is closed when the work in it ended, and a case
+ * that has to see that happen waits for the path to disappear: the wait is
+ * bounded and fails loudly when the path stays.
+ *
+ * @param path - the path to wait for.
+ * @param options.timeoutMs - how long to wait before the case gives up.
+ */
+export async function waitForPathToGo(path: string, options: { timeoutMs?: number } = {}): Promise<void> {
+  const limit = options.timeoutMs ?? 60_000
+  const startedAt = Date.now()
+  for (;;) {
+    if (!existsSync(path)) return
+    if (Date.now() - startedAt >= limit) {
+      throw new Error('the path ' + path + ' did not go away within ' + String(limit) + ' ms')
+    }
+    await new Promise<void>(resolveTick => { setTimeout(resolveTick, 10) })
+  }
+}
+
+/**
+ * Let a held board test finish.
+ *
+ * A test script that waits for a file of its own checkout is held by that
+ * file: writing it lets the script end, so the process the board started does
+ * not outlive the case that started it.
+ *
+ * @param live - the scenario.
+ */
+export function releaseTheTest(live: WorkflowScenario): void {
+  live.repository.writeFile(testCheckout(live), 'release.txt', 'go\n')
 }
 
 /**

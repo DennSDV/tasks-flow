@@ -82,8 +82,7 @@ describe('the settings of a feature as the defaults of its tasks', () => {
       isolationMode: 'worktree',
     })
     state = updateCard(ledger, 'feature', {
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       needReview: true,
       needReviewMode: 'auto',
     })
@@ -100,8 +99,7 @@ describe('the settings of a feature as the defaults of its tasks', () => {
     expect(task.reportResults).toBe(true)
     expect(task.reuseSession).toBe(true)
     expect(task.isolationMode).toBe('worktree')
-    expect(task.needTest).toBe(true)
-    expect(task.needTestMode).toBe('auto')
+    expect(task.testMode).toBe('auto')
     expect(task.needReview).toBe(true)
     expect(task.needReviewMode).toBe('auto')
   })
@@ -163,8 +161,7 @@ describe('the settings of a feature as the defaults of its tasks', () => {
     // Then the task states no gate and no isolation either: a setting the
     // feature says nothing about keeps the ordinary way of a new card
     const task = cardOf(state, 'task')
-    expect(task.needTest).toBeUndefined()
-    expect(task.needTestMode).toBeUndefined()
+    expect(task.testMode).toBe('off')
     expect(task.needReview).toBeUndefined()
     expect(task.needReviewMode).toBeUndefined()
     expect(task.isolationMode).toBeUndefined()

@@ -480,7 +480,7 @@ export const zh = {
   // 卡片接下来去哪里由卡片自己的设置决定，操作者不必想该把它拖到哪一列。
   'detail.phase.title': '当前阶段',
   'detail.phase.waiting.review': '这张卡片在等评审：评审通过之后，看板会把它的工作合并回基础分支。',
-  'detail.phase.waiting.test': '这张卡片在等项目测试：测试通过之后卡片就完成了。',
+  'detail.phase.waiting.test': '这张卡片在等看板的测试：测试跑在卡片与主干同步过的那条分支上，测试通过之后卡片才会合入并完成。',
   'detail.phase.waiting.failed-run': '最近一次运行没有成功，卡片留在「进行中」列，由你决定是重跑、退回工作还是确认关闭。',
   'detail.phase.approve': '批准',
   'detail.phase.approveHint': '确认卡片此刻的阶段；卡片接下来去哪里由卡片自己的设置决定。',
@@ -1284,7 +1284,7 @@ export const en: Record<keyof typeof zh, string> = {
   // drag it into.
   'detail.phase.title': 'Current phase',
   'detail.phase.waiting.review': 'This card waits for a review: once the review is through, the board merges its work back into the base branch.',
-  'detail.phase.waiting.test': 'This card waits for the project test: once the test is through, the card is done.',
+  'detail.phase.waiting.test': 'This card waits for the board test: the test runs on the card branch that was synchronized with the base branch, and only a green test merges the card and closes it.',
   'detail.phase.waiting.failed-run': 'The last run did not succeed, so the card stays in the Running column and you decide whether to run it again, send it back to work, or confirm it closed.',
   'detail.phase.approve': 'Approve',
   'detail.phase.approveHint': 'Confirms the phase the card is in right now; where the card goes next is decided by the card\'s own settings.',

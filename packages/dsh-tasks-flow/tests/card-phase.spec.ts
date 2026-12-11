@@ -98,18 +98,20 @@ describe('the column a card waits in', () => {
 
   it('operator with a card that owes a test finds the card in the test column', () => {
     // Given a card that owes a test and whose branch is not merged yet
-    const task = isolated('pending', { needTest: true })
+    const task = isolated('pending', { testMode: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
 
-    // Then the merge happens right away and the card then waits for the test
+    // Then the card waits under the test column's name: past the review the
+    // branch is synchronized with the base and tested there, and only a green
+    // test lets the merge carry it home
     expect(column).toBe('test')
   })
 
   it('operator with a card that owes a test and whose branch is merged finds the card done', () => {
     // Given a card that owes a test and whose branch was merged back
-    const task = isolated('merged', { needTest: true })
+    const task = isolated('merged', { testMode: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
@@ -121,7 +123,7 @@ describe('the column a card waits in', () => {
 
   it('operator with a card that owes both stages finds the card in the review column', () => {
     // Given a card that owes a review and a test and whose branch is not merged yet
-    const task = isolated('pending', { needReview: true, needTest: true })
+    const task = isolated('pending', { needReview: true, testMode: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
@@ -132,7 +134,7 @@ describe('the column a card waits in', () => {
 
   it('operator with a card that owes both stages and whose branch is merged finds the card done', () => {
     // Given a card that owes a review and a test and whose branch was merged back
-    const task = isolated('merged', { needReview: true, needTest: true })
+    const task = isolated('merged', { needReview: true, testMode: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
@@ -145,7 +147,7 @@ describe('the column a card waits in', () => {
   it('operator with a card whose board test came out red finds the card in the test column', () => {
     // Given a card whose test failed on the synchronized branch, before any merge
     const task = isolated('pending', {
-      needTest: true,
+      testMode: 'manual',
       status: 'test',
       testResult: { outcome: 'failed', checks: [{ name: 'build', status: 'failed' }], attempt: 1 },
     })
@@ -161,7 +163,7 @@ describe('the column a card waits in', () => {
   it('operator with a card whose board test passed and whose branch is merged finds the card done', () => {
     // Given a card whose test passed and whose tested branch was merged back
     const task = isolated('merged', {
-      needTest: true,
+      testMode: 'manual',
       status: 'done',
       testResult: { outcome: 'passed', checks: [{ name: 'build', status: 'passed' }], attempt: 1 },
     })
@@ -176,7 +178,7 @@ describe('the column a card waits in', () => {
   it('operator with a card that is worked on again finds the card in the test column', () => {
     // Given a card whose test passed before and that is worked on again
     const task = isolated('pending', {
-      needTest: true,
+      testMode: 'manual',
       status: 'running',
       testResult: { outcome: 'passed', checks: [{ name: 'build', status: 'passed' }], attempt: 1 },
     })
@@ -214,7 +216,7 @@ describe('the column a card waits in', () => {
 
   it('operator with a card whose test the operator takes finds the card done once the branch is merged', () => {
     // Given a card whose test is taken by hand and whose branch was merged back
-    const task = isolated('merged', { needTest: true, needTestMode: 'manual' })
+    const task = isolated('merged', { testMode: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
@@ -226,7 +228,7 @@ describe('the column a card waits in', () => {
 
   it('operator with a card whose test the operator takes finds the card in the test column before the merge', () => {
     // Given a card whose test is taken by hand and whose branch is not merged yet
-    const task = isolated('pending', { needTest: true, needTestMode: 'manual' })
+    const task = isolated('pending', { testMode: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
@@ -241,8 +243,7 @@ describe('the column a card waits in', () => {
     const task = isolated('pending', {
       needReview: true,
       needReviewMode: 'manual',
-      needTest: true,
-      needTestMode: 'manual',
+      testMode: 'manual',
     })
 
     // When the column of the card is derived
@@ -257,8 +258,7 @@ describe('the column a card waits in', () => {
     const task = isolated('merged', {
       needReview: true,
       needReviewMode: 'manual',
-      needTest: true,
-      needTestMode: 'manual',
+      testMode: 'manual',
     })
 
     // When the column of the card is derived
@@ -317,8 +317,7 @@ describe('the column a card waits in', () => {
     const task = card({
       needReview: true,
       needReviewMode: 'auto',
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       status: 'done',
       phaseReview: { status: 'approved', reason: 'the work does what the card asked', round: 1, reviewedAt: NOW },
       testResult: { outcome: 'passed', checks: [{ name: 'build', status: 'passed' }], attempt: 1 },
@@ -335,8 +334,7 @@ describe('the column a card waits in', () => {
     // Given a card that owes a test, runs without isolation, and whose board
     // test reported a failed check
     const task = card({
-      needTest: true,
-      needTestMode: 'auto',
+      testMode: 'auto',
       status: 'test',
       testResult: { outcome: 'failed', checks: [{ name: 'build', status: 'failed' }], attempt: 1 },
     })
@@ -349,9 +347,32 @@ describe('the column a card waits in', () => {
     expect(column).toBe('test')
   })
 
+  it('operator with a card without isolation whose test a person takes finds the card in the test column', () => {
+    // Given a card whose test stage is taken by hand and that runs without isolation
+    const task = card({ testMode: 'manual', status: 'test' })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, undefined)
+
+    // Then the card waits in the test column: the board ran the script and
+    // showed what it found, and only a person may close the stage
+    expect(column).toBe('test')
+  })
+
+  it('operator with a card whose test a person confirmed finds the card done', () => {
+    // Given a card without isolation whose test stage a person took and confirmed
+    const task = card({ testMode: 'manual', status: 'test', testConfirmed: true })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, undefined)
+
+    // Then the stage is behind the card: the confirmation is what closed it
+    expect(column).toBe('done')
+  })
+
   it('operator with a card without isolation whose test is off finds the card done', () => {
     // Given a card whose test stage is switched off
-    const task = card({ needTest: false, status: 'review' })
+    const task = card({ testMode: 'off', status: 'review' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, undefined)
@@ -386,7 +407,7 @@ describe('the column a card waits in', () => {
 describe('the column a settled run leaves behind', () => {
   it('operator with a card that owes both stages sees the card wait for the review first', () => {
     // Given a card that owes a review and a test
-    const task = isolated('pending', { needReview: true, needTest: true })
+    const task = isolated('pending', { needReview: true, testMode: 'manual' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')
@@ -397,7 +418,7 @@ describe('the column a settled run leaves behind', () => {
 
   it('operator with a card whose branch is merged and that owes a test sees the card done', () => {
     // Given a card that owes a test and whose branch was merged back
-    const task = isolated('merged', { needTest: true })
+    const task = isolated('merged', { testMode: 'manual' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')
@@ -409,7 +430,7 @@ describe('the column a settled run leaves behind', () => {
   it('operator with a card that is worked on again after a merge finds the card back in the test column', () => {
     // Given a card whose merged work is being redone: the run settled a fresh
     // branch state whose merge is owed again
-    const task = isolated('pending', { needTest: true, status: 'running' })
+    const task = isolated('pending', { testMode: 'manual', status: 'running' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')
@@ -421,7 +442,7 @@ describe('the column a settled run leaves behind', () => {
 
   it('operator with a card whose test the operator takes sees the card wait for the operator', () => {
     // Given a card whose test is taken by hand
-    const task = card({ needTest: true, needTestMode: 'manual' })
+    const task = card({ testMode: 'manual' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')
@@ -462,7 +483,7 @@ describe('the column a settled run leaves behind', () => {
 
   it('operator whose card fails sees the card stay in the running column', () => {
     // Given a card that owes a test and is running
-    const task = card({ needTest: true, needTestMode: 'auto', status: 'running' })
+    const task = card({ testMode: 'auto', status: 'running' })
 
     // When the run fails
     const status = settledStatus(task, 'failed')
@@ -488,7 +509,7 @@ describe('the rule that says a merge went through', () => {
 
   it('operator with a card whose merge had nothing to bring finds the card done', () => {
     // Given a card that owes a test and whose merge had nothing to bring
-    const task = isolated('no-changes', { needTest: true })
+    const task = isolated('no-changes', { testMode: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)

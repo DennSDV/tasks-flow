@@ -87,13 +87,13 @@ describe('the experiment card in the create path', () => {
       permission: card?.permission,
       reportResults: card?.reportResults,
       isolationMode: card?.isolationMode,
-      needTest: card?.needTest,
+      testMode: card?.testMode,
       needReview: card?.needReview,
     }).toEqual({
       permission: 'workspace-write',
       reportResults: true,
       isolationMode: 'worktree',
-      needTest: undefined,
+      testMode: 'off',
       needReview: undefined,
     })
   })
