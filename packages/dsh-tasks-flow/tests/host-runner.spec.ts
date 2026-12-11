@@ -425,6 +425,33 @@ describe('HostExecutionRunner', () => {
     expect(verdict).toEqual({ outcome: 'succeeded', summary: { text: 'summary field recorded', seq: 100 } })
   })
 
+  it('operator sees the run stay pending while its turn ended by asking a question', async () => {
+    // Given an idle session whose completed turn asked the operator something
+    const gateway = {
+      invoke: fakeInvoke(async (request: GatewayRequest) => request.method === 'list'
+        ? { items: [{ sessionId: 'session-a', running: false }] }
+        : request.method === 'projections'
+          ? { values: { goal: null } }
+          : { records: [], hasMore: false }),
+      stream: fakeStream(async () => ({
+        async *[Symbol.asyncIterator]() {
+          yield snapshot([
+            sessionEvent('assistant/message', 100, 1_100, { message: { content: [{ type: 'text', text: 'Which branch should I merge into?' }] } }),
+            sessionEvent('turn/end', 101, 1_200, { reason: { kind: 'completed' } }),
+          ], 101, false)
+        },
+      })),
+    }
+
+    // When the runner inspects that execution as a run that may wait for the
+    // operator's answer
+    const verdict = await new HostExecutionRunner(gateway).inspect('session-a', 1_000, undefined, { awaitUserAnswer: true })
+
+    // Then the runner settles nothing: the run waits for the answer, so the
+    // card keeps its open run and shows no failure
+    expect(verdict).toEqual({ outcome: 'pending', reason: 'awaiting-user' })
+  })
+
   it('carries the session list in listRunning and reuses it in inspect without another list RPC', async () => {
     const items = [{ sessionId: 'session-a', running: false }]
     const list = vi.fn(async () => ({ items }))

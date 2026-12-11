@@ -16,6 +16,15 @@
  * - **The run's own first turn completed** → the run succeeded. A later turn
  *   belongs to whoever wrote it (the operator taking the session over), not to
  *   the run.
+ * - **The run's own first turn completed by asking the operator something, and
+ *   the caller lets the run wait for the answer** → the run is not over. The
+ *   model stopped to ask a question and the answer is the next thing the work
+ *   needs, so the board records neither a success nor a failure while it waits
+ *   (`awaiting-user`); the turn the answer opens is the run's own work, and
+ *   what THAT turn earns is what the run earns. A question that is not
+ *   answered yet never turns a card red. A session whose contract is to settle
+ *   whatever it says (a reviewer, a tester, a conflict resolution) does not
+ *   wait: its silence is not an approval, and a question is not a verdict.
  * - **The run's turn failed and the host re-queued the prompt** → the turn
  *   that followed the re-queue is the run's real outcome: the same prompt ran
  *   again, and what it earned is what the run earned.
@@ -79,6 +88,8 @@ export type TurnVerdictPendingReason =
   | 'no-turn-end'
   /** The session went on after the turn that failed: the run is still working. */
   | 'session-continued'
+  /** The run stopped to ask the operator something and waits for the answer. */
+  | 'awaiting-user'
 
 /** What the session's history says about the run. */
 export type TurnVerdict =
@@ -203,6 +214,69 @@ function ordered(events: readonly TurnEvent[]): TurnEvent[] {
   return [...events].sort((a, b) => a.seq - b.seq)
 }
 
+/** The characters a question may trail: whitespace, quotes, brackets, emphasis. */
+const QUESTION_TRAILER = /[\s"'«»“”‘’`*_)\]}]+$/
+
+/**
+ * Whether a text ends by asking the reader something.
+ * @param text - what the model wrote.
+ * @returns whether the last word of the text is a question.
+ */
+function endsWithQuestion(text: string): boolean {
+  const trimmed = text.replace(QUESTION_TRAILER, '')
+  return trimmed.endsWith('?') || trimmed.endsWith('\uFF1F')
+}
+
+/**
+ * The last words the model wrote in the turn that ended at `end`.
+ *
+ * Only the prose of that turn counts: a message written before the previous
+ * turn ended belongs to another turn, and a message written before the run
+ * started belongs to another run.
+ * @param log - the run's events, in log order.
+ * @param end - the `turn/end` of the turn.
+ * @param floorSeq - the sequence number of the previous `turn/end`, if any.
+ * @param startedAt - when the run opened.
+ * @returns the text of the last prose the turn wrote, or undefined.
+ */
+function turnClosingProse(log: readonly TurnEvent[], end: TurnEvent, floorSeq: number, startedAt: number): string | undefined {
+  let closing: string | undefined
+  for (const event of log) {
+    if (event.type !== 'assistant/message') continue
+    if (event.seq >= end.seq || event.seq <= floorSeq) continue
+    if (startedAt > 0 && event.time < startedAt) continue
+    const content = (event.data as { message?: { content?: unknown } } | undefined)?.message?.content
+    if (!Array.isArray(content)) continue
+    for (const part of content) {
+      const text = (part as { type?: unknown; text?: unknown } | undefined)?.text
+      if ((part as { type?: unknown } | undefined)?.type !== 'text') continue
+      if (typeof text === 'string' && text.trim() !== '') closing = text
+    }
+  }
+  return closing
+}
+
+/**
+ * Whether the turn that ended at `end` stopped to ask the operator something.
+ *
+ * The session log has no event for "the model asked a question": the model
+ * ends its turn with the question in its own words, and the answer arrives
+ * later as an ordinary message. The last words of a completed turn are
+ * therefore the only thing that tells a run which stopped to ask from a run
+ * which finished. Only a completed turn can be such a question: a turn that
+ * failed is a failure whatever its last words were.
+ * @param log - the run's events, in log order.
+ * @param end - the `turn/end` of the turn.
+ * @param floorSeq - the sequence number of the previous `turn/end`, if any.
+ * @param startedAt - when the run opened.
+ * @returns whether the turn ended by asking the operator something.
+ */
+function turnEndAsksUser(log: readonly TurnEvent[], end: TurnEvent, floorSeq: number, startedAt: number): boolean {
+  if (turnEndKind(end.data) !== 'completed') return false
+  const prose = turnClosingProse(log, end, floorSeq, startedAt)
+  return prose !== undefined && endsWithQuestion(prose)
+}
+
 /**
  * What the session's history says about the run.
  *
@@ -213,6 +287,9 @@ function ordered(events: readonly TurnEvent[]): TurnEvent[] {
  *   is {@link TURN_FAILURE_GRACE_MS}.
  * @param options.teammate - whether the run is a durable teammate, whose first
  *   completed turn is the only verdict it will ever expose.
+ * @param options.awaitUserAnswer - whether a turn that ended by asking the
+ *   operator something leaves the run waiting for the answer instead of
+ *   settling it.
  * @returns the verdict, or the reason there is none yet.
  */
 export function turnVerdictOf(events: readonly TurnEvent[], options: {
@@ -220,6 +297,7 @@ export function turnVerdictOf(events: readonly TurnEvent[], options: {
   now: number
   graceMs?: number
   teammate?: boolean
+  awaitUserAnswer?: boolean
 }): TurnVerdict {
   const graceMs = options.graceMs ?? TURN_FAILURE_GRACE_MS
   const log = ordered(events)
@@ -234,6 +312,26 @@ export function turnVerdictOf(events: readonly TurnEvent[], options: {
     return turnEndKind(first.data) === 'completed'
       ? { verdict: 'succeeded' }
       : { verdict: 'failed', error: turnFailureText(first.data) }
+  }
+  // The run's own turn stopped to ask the operator something: the run is not
+  // over, it waits for the answer. The answer opens a turn of the run's own
+  // work, so what the LAST turn of this run earned is what the run earns —
+  // unless that last turn asked again, or a turn is working right now.
+  if (options.awaitUserAnswer === true && turnEndAsksUser(log, first, Number.NEGATIVE_INFINITY, options.startedAt)) {
+    const last = turnEnds[turnEnds.length - 1]
+    if (log.some(event => event.type === 'turn/start' && event.seq > last.seq)) {
+      return { verdict: 'pending', reason: 'session-continued' }
+    }
+    const floorSeq = turnEnds.length > 1 ? turnEnds[turnEnds.length - 2].seq : Number.NEGATIVE_INFINITY
+    if (turnEndAsksUser(log, last, floorSeq, options.startedAt)) {
+      return { verdict: 'pending', reason: 'awaiting-user' }
+    }
+    if (turnEndKind(last.data) === 'completed') return { verdict: 'succeeded' }
+    const askingCode = turnFailureCode(last.data)
+    if (askingCode !== undefined && CONTINUABLE_FAILURE_CODES.includes(askingCode) && options.now - last.time < graceMs) {
+      return { verdict: 'held', until: last.time + graceMs, error: turnFailureText(last.data) }
+    }
+    return { verdict: 'failed', error: turnFailureText(last.data) }
   }
   // The run's own turn completed: the work is done, and whatever came later
   // in that session belongs to whoever wrote it.

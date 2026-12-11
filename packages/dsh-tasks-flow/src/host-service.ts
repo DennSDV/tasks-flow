@@ -3237,6 +3237,10 @@ export class TasksFlowHostService {
         // running: a durable teammate never goes idle for good.
         const result = await this.runner.inspect(execution.sessionId, execution.startedAt, sessions, {
           whileRunning: execution.teamMember,
+          // A card's own run may stop to ask the operator something: the run
+          // then waits for the answer instead of being settled on the turn
+          // that asked, so the card is never red while it waits.
+          awaitUserAnswer: true,
         })
         if (result.outcome === 'pending') {
           if (result.unreadable === true) await this.noteUnreadableInspection(execution, result.reason)

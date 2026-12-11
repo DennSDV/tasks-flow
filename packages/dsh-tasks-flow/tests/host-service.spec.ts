@@ -8,6 +8,8 @@ import { TasksFlowHostService, installStreamErrorGuards, safeConsoleError } from
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { createTask, EXECUTION_HISTORY_LIMIT, startExecution, withSchedule, type TaskRecord } from '../src/core/tasks.ts'
+import { humanPhaseOf, lastRunUnfinished } from '../src/core/card-phase.ts'
+import { cardOutcome } from '../src/client/board/card-view.ts'
 import { LEGACY_AGENT_TEAMS_REASON, TASKS_FLOW_PRESET_ID } from '../src/core/subtask.ts'
 import { fixtureWorkspaces } from './workspace-fixture.ts'
 
@@ -903,6 +905,72 @@ describe('TasksFlowHostService scheduling without a browser', () => {
       expect(settled.executions[0].error).toContain('the outcome cannot be determined')
     } finally {
       errors.mockRestore()
+      service.dispose()
+    }
+  })
+
+  it('operator sees a card stay at work while its run waits for an answer, then settle on the work that followed', async () => {
+    // Given a running card whose session asked the operator something
+    const ledger = new HostTaskLedger(root())
+    const base = createTask({ title: 'A', description: '', prompt: '' }, 1_000, 'task-a')
+    const opened = startExecution(base, 1_100, 'execution-a').task
+    const imported = {
+      ...opened,
+      status: 'running' as const,
+      executions: opened.executions.map(execution => ({ ...execution, sessionId: 'session-a' })),
+    }
+    ledger.applyRequest('import', { kind: 'import', sourceId: 'browser', tasks: [imported] })
+    const asked = [
+      sessionEvent('turn/start', 5, 1_150, {}),
+      sessionEvent('assistant/message', 40, 1_900, { message: { content: [{ type: 'text', text: 'Which branch should I merge into?' }] } }),
+      sessionEvent('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+    ]
+    const answered = [
+      ...asked,
+      sessionEvent('user/message', 50, 3_000, { content: [{ type: 'text', text: 'dev' }], source: { kind: 'user' } }),
+      sessionEvent('turn/start', 51, 3_010, {}),
+      sessionEvent('assistant/message', 60, 3_900, { message: { content: [{ type: 'text', text: 'Merged into dev and the suite is green.' }] } }),
+      sessionEvent('turn/end', 61, 4_000, { reason: { kind: 'completed' } }),
+    ]
+    let records = asked
+    const { gateway } = makeGateway(request => {
+      if (request.method === 'list') return { items: [{ sessionId: 'session-a', running: false }] }
+      if (request.method === 'page') return { records, hasMore: false }
+      throw new Error('unexpected gateway call')
+    }, () => ({
+      async *[Symbol.asyncIterator]() {
+        yield snapshot(records, records[records.length - 1].event.seq, false)
+      },
+    }))
+    const service = new TasksFlowHostService(gateway, {
+      ledger,
+      power: new PowerInhibitor({ platform: 'linux' }),
+    })
+    try {
+      const poll = service as unknown as { pollSessions(): Promise<void> }
+
+      // When the poll meets the run that stopped to ask
+      await poll.pollSessions()
+
+      // Then the run is not settled at all, and the card shows no failure:
+      // nothing was written down that a person has to answer
+      const waiting = ledger.state().tasks[0]
+      expect(waiting.status).toBe('running')
+      expect(waiting.executions[0].endedAt).toBeUndefined()
+      expect(lastRunUnfinished(waiting)).toBe(false)
+      expect(humanPhaseOf(waiting)).toBeUndefined()
+      expect(cardOutcome(waiting, false).tone).toBe('running')
+
+      // When the operator answers and the model finishes the work
+      records = answered
+      await poll.pollSessions()
+
+      // Then the same run settles on the work that followed the answer, and
+      // the card leaves the running column on its own
+      const settled = ledger.state().tasks[0]
+      expect(settled.executions[0].result).toBe('succeeded')
+      expect(settled.status).toBe('done')
+    } finally {
       service.dispose()
     }
   })

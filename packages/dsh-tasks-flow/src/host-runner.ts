@@ -1111,8 +1111,11 @@ export class HostExecutionRunner {
    *   roster reports the session as running. A durable Agent Teams teammate
    *   stays alive after its turn ends, so `running` never clears for it and the
    *   turn it completed is the only verdict it will ever expose.
+   * @param options.awaitUserAnswer - let a turn that ended by asking the
+   *   operator something leave the execution pending until the answer arrives,
+   *   instead of settling it on that turn.
    */
-  async inspect(sessionId: string, startedAt = 0, sessions?: readonly SessionSummary[], options: { whileRunning?: boolean } = {}): Promise<ExecutionInspection> {
+  async inspect(sessionId: string, startedAt = 0, sessions?: readonly SessionSummary[], options: { whileRunning?: boolean; awaitUserAnswer?: boolean } = {}): Promise<ExecutionInspection> {
     let items: readonly SessionSummary[]
     if (sessions !== undefined) {
       items = sessions
@@ -1226,6 +1229,7 @@ export class HostExecutionRunner {
       startedAt,
       now: this.now(),
       teammate: options.whileRunning === true,
+      awaitUserAnswer: options.awaitUserAnswer === true,
     })
     if (verdict.verdict === 'held') {
       // The failure is held: the session may still pick the work up, and the

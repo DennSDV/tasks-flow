@@ -184,3 +184,224 @@ describe('turn verdict', () => {
     expect(CONTINUABLE_FAILURE_CODES).toEqual(causes)
   })
 })
+
+describe('the run that stopped to ask the operator something', () => {
+  /**
+   * One message the model wrote, in the shape the session log records it.
+   * @param seq - the sequence number.
+   * @param time - when the message was written.
+   * @param text - what the model said.
+   * @returns the event.
+   */
+  function assistantProse(seq: number, time: number, text: string): TurnEvent {
+    return event('assistant/message', seq, time, { message: { content: [{ type: 'text', text }] } })
+  }
+
+  /**
+   * The answer the operator typed into the same conversation.
+   * @param seq - the sequence number.
+   * @param time - when the answer arrived.
+   * @returns the event.
+   */
+  function operatorAnswer(seq: number, time: number): TurnEvent {
+    return event('user/message', seq, time, { content: [{ type: 'text', text: 'the second one' }], source: { kind: 'user' } })
+  }
+
+  it('operator sees the run wait while its turn ended by asking a question', () => {
+    // Given a session whose turn completed with a question as its last words
+    const events = [
+      event('turn/start', 5, 1_000),
+      assistantProse(40, 1_900, 'Both readings fit. Which one do you mean?'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 2_500, awaitUserAnswer: true })
+
+    // Then the run is not over: it waits for the answer, and the board records
+    // no success and no failure while it does
+    expect(verdict).toEqual({ verdict: 'pending', reason: 'awaiting-user' })
+  })
+
+  it('operator sees the run wait again when the turn after the answer asks again', () => {
+    // Given a session that asked, was answered, and asked once more
+    const events = [
+      assistantProse(40, 1_900, 'Which one do you mean?'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+      operatorAnswer(50, 3_000),
+      event('turn/start', 51, 3_010),
+      assistantProse(60, 3_900, 'And which branch should I merge into?'),
+      event('turn/end', 61, 4_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 4_500, awaitUserAnswer: true })
+
+    // Then the new question keeps the run waiting, exactly like the first one
+    expect(verdict).toEqual({ verdict: 'pending', reason: 'awaiting-user' })
+  })
+
+  it('operator sees the run at work while the turn after the answer is still running', () => {
+    // Given a session that asked, was answered, and started the next turn
+    const events = [
+      assistantProse(40, 1_900, 'Which one do you mean?'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+      operatorAnswer(50, 3_000),
+      event('turn/start', 51, 3_010),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 3_500, awaitUserAnswer: true })
+
+    // Then the board waits for the session to say more
+    expect(verdict).toEqual({ verdict: 'pending', reason: 'session-continued' })
+  })
+
+  it('operator sees the run succeed on the turn that followed the answer', () => {
+    // Given a session that asked, was answered, and finished the work in the
+    // turn the answer opened
+    const events = [
+      assistantProse(40, 1_900, 'Which one do you mean?'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+      operatorAnswer(50, 3_000),
+      event('turn/start', 51, 3_010),
+      assistantProse(60, 3_900, 'The second one is implemented and the suite is green.'),
+      event('turn/end', 61, 4_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 4_500, awaitUserAnswer: true })
+
+    // Then the run succeeded: the turn the answer opened is the run's own work
+    expect(verdict).toEqual({ verdict: 'succeeded' })
+  })
+
+  it('operator sees the failure of the turn that followed the answer', () => {
+    // Given a session that asked, was answered, and whose next turn failed on
+    // a cause the host does not retry
+    const events = [
+      assistantProse(40, 1_900, 'Which one do you mean?'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+      operatorAnswer(50, 3_000),
+      event('turn/start', 51, 3_010),
+      event('turn/end', 61, 4_000, { reason: { kind: 'interrupted' } }),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 4_500, awaitUserAnswer: true })
+
+    // Then the failure of that turn is the run's failure
+    expect(verdict).toEqual({ verdict: 'failed', error: 'agent turn ended without completing: interrupted' })
+  })
+
+  it('operator sees a turn whose last words are not a question settle as before', () => {
+    // Given a session whose completed turn ended on a statement
+    const events = [
+      assistantProse(40, 1_900, 'Should I keep the old flag? I kept it, and the suite is green.'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 2_500, awaitUserAnswer: true })
+
+    // Then the completed turn is the verdict
+    expect(verdict).toEqual({ verdict: 'succeeded' })
+  })
+
+  it('operator sees a failed turn whose last words were a question keep its failure', () => {
+    // Given a session whose turn failed after asking something
+    const events = [
+      assistantProse(40, 1_900, 'Which one do you mean?'),
+      providerFailure(41, 2_000),
+    ]
+
+    // When the board reads the verdict of that run inside the grace
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 2_500, awaitUserAnswer: true })
+
+    // Then the failure is held like any other recoverable failure: only a
+    // completed turn can be a question that waits for an answer
+    expect(verdict).toEqual({
+      verdict: 'held',
+      until: 2_000 + TURN_FAILURE_GRACE_MS,
+      error: 'agent turn ended with an error: RATE_LIMIT (429): provider is busy',
+    })
+  })
+
+  it('operator sees a teammate settle from its first completed turn even when it asked', () => {
+    // Given a durable teammate whose only turn ended by asking something
+    const events = [
+      assistantProse(40, 1_900, 'Which one do you mean?'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of that teammate
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 2_500, teammate: true, awaitUserAnswer: true })
+
+    // Then the turn it completed is still the only verdict it will ever expose
+    expect(verdict).toEqual({ verdict: 'succeeded' })
+  })
+
+  it('operator sees a session the board does not let wait settle on its asking turn', () => {
+    // Given a session whose turn completed with a question as its last words
+    const events = [
+      assistantProse(40, 1_900, 'Which one do you mean?'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of a session whose contract is to
+    // settle whatever it says (a reviewer, a tester, a conflict resolution)
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 2_500 })
+
+    // Then the completed turn is the verdict: its silence is not an approval,
+    // and a question is not a verdict
+    expect(verdict).toEqual({ verdict: 'succeeded' })
+  })
+
+  it('operator sees a question the model wrapped in emphasis or quotes still read as a question', () => {
+    // Given a session whose turn ended on a question the model decorated
+    const events = [
+      assistantProse(40, 1_900, 'Which of the two do you mean?**'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 2_500, awaitUserAnswer: true })
+
+    // Then the decoration does not hide the question
+    expect(verdict).toEqual({ verdict: 'pending', reason: 'awaiting-user' })
+  })
+
+  it('operator sees a question the model wrote in full width still read as a question', () => {
+    // Given a session whose turn ended on a question written with the
+    // full-width mark a Chinese keyboard types
+    const events = [
+      assistantProse(40, 1_900, '\u4f60\u6307\u7684\u662f\u54ea\u4e00\u4e2a\uff1f'),
+      event('turn/end', 41, 2_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 0, now: 2_500, awaitUserAnswer: true })
+
+    // Then the run waits for the answer
+    expect(verdict).toEqual({ verdict: 'pending', reason: 'awaiting-user' })
+  })
+
+  it('operator sees a question the model wrote before the run started ignored', () => {
+    // Given a session that asked something in a conversation that is older
+    // than the run, and whose own turn ended on a statement
+    const events = [
+      assistantProse(40, 900, 'Which one do you mean?'),
+      event('turn/end', 41, 950, { reason: { kind: 'completed' } }),
+      event('turn/start', 50, 1_100),
+      assistantProse(60, 1_900, 'The second one is implemented.'),
+      event('turn/end', 61, 2_000, { reason: { kind: 'completed' } }),
+    ]
+
+    // When the board reads the verdict of that run
+    const verdict = turnVerdictOf(events, { startedAt: 1_000, now: 2_500, awaitUserAnswer: true })
+
+    // Then the run's own turn is the verdict: an older conversation is not
+    // this run's question
+    expect(verdict).toEqual({ verdict: 'succeeded' })
+  })
+})
