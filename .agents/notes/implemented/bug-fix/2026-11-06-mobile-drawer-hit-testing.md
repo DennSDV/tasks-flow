@@ -1,6 +1,6 @@
 # Agent Note: narrow-screen drawer hits land on the drawer, not the frame
 
-English | [中文](2026-11-06-mobile-drawer-hit-testing.zh.md)
+English
 
 Status: implemented
 

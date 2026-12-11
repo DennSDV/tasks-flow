@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-The task board was the family's only feature surface still implemented as a DOM takeover. `board-mount.tsx` appended a container inside the center column (`[class*='centerCol']`, falling back to `[data-pane='conversation']`), hid the conversation subtree with an `html[data-dsh-taskboard-active]` rule, and self-healed the container through a `document.body` MutationObserver; a parallel `sidebar-entry-core.ts` copy injected the sidebar row and hand-drew its box. Every piece of shell chrome had to be re-derived by hand — row geometry, the 56px collapsed rail, the active highlight, the label, the locale refresh — and each shell refactor risked breaking the takeover. The desktop application's own 插件 page needs none of that: it is an official panel.
+The task board was the family's only feature surface still implemented as a DOM takeover. `board-mount.tsx` appended a container inside the center column (`[class*='centerCol']`, falling back to `[data-pane='conversation']`), hid the conversation subtree with an `html[data-dsh-taskboard-active]` rule, and self-healed the container through a `document.body` MutationObserver; a parallel `sidebar-entry-core.ts` copy injected the sidebar row and hand-drew its box. Every piece of shell chrome had to be re-derived by hand — row geometry, the 56px collapsed rail, the active highlight, the label, the locale refresh — and each shell refactor risked breaking the takeover. The desktop application's own Plugins page needs none of that: it is an official panel.
 
 Separately, the scheduler woke on a fixed 30-second heartbeat, so a cron minute could fire up to 30 seconds late and every wake-up ran whether or not a target was due.
 

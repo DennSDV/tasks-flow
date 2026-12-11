@@ -127,8 +127,8 @@ jobs:
               const kind = isPr ? 'PR' : 'Issue';
               try {
                 const note = [
-                  '维护者 @' + login + ' 已被分配但已超过 ' + days + ' 天未响应，',
-                  '已自动转移给 @' + owner + ' 处理；如需仍由该维护者处理，可重新指派。',
+                  'Maintainer @' + login + ' was assigned but has not responded for more than ' + days + ' days,',
+                  'so the item was reassigned to @' + owner + '; reassign it if this maintainer should still handle it.',
                 ].join('\n');
                 await github.rest.issues.createComment({
                   owner,

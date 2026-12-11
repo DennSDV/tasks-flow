@@ -2,24 +2,32 @@ packages:
   - 'shared'
   - 'packages/*'
 
-# SDK peers 不自动安装，运行时由 DSH profile 树解析
-# （原 true 只为聚合包发布时解析 peers，现已不需要）。
+# SDK peers are not installed automatically; at runtime they are resolved by the
+# DSH profile tree (the former `true` only existed to resolve peers when the
+# aggregate package was published, which is no longer needed).
 autoInstallPeers: false
 
-# 根包作为可安装 bundle（dsh.bundle）依赖聚合包；仓库内开发时把该 range
-# 链接到 workspace 工程（版本同源），profile 里的 git 安装仍走 npm registry。
+# The root package is an installable bundle (dsh.bundle) that depends on the
+# aggregate package; during in-repository development that range is linked to the
+# workspace project (same version source), while a git install inside a profile
+# still goes through the npm registry.
 linkWorkspacePackages: true
 
-# pnpm 11 会在执行任何 run 脚本前做一次依赖自检，必要时以 headless install
-# 改写 node_modules；而本仓根 node_modules/@deepseek-ai 是指向宿主 DSH 安装树的
-# 软链（宿主目录 root 所有，pnpm 无法改写），该自检必然 EACCES，连
-# pnpm run deps:install 都起不来。安装入口固定为 deps:install，故关掉自检。
+# pnpm 11 runs a dependency self-check before any run script and rewrites
+# node_modules with a headless install when needed; the repository root
+# node_modules/@deepseek-ai is a symlink into the host DSH installation tree
+# (owned by the host root user, so pnpm cannot rewrite it), which makes that
+# self-check fail with EACCES and even blocks `pnpm run deps:install`. The
+# installation entry point is fixed to deps:install, so the self-check is off.
 verifyDepsBeforeRun: false
 
-# 宿主 DSH 跑的是 0.2.3-alpha.2 队列；这 3 个包是纯客户端构建输入，宿主不安装它们，
-# 只能从 registry 取。把整条 workspace 固定到与宿主同队列的 0.2.3-alpha.2，否则 slot
-# 注册表会一半一个版本一半另一个版本，pnpm -r typecheck 报 slot 名不满足约束。
-# 清单仍写 ^0.2.3-alpha.2，override 只负责让解析结果统一。
+# The host DSH runs the 0.2.3-alpha.2 cohort; these 3 packages are pure client
+# build inputs that the host does not install, so they can only come from the
+# registry. The whole workspace is pinned to 0.2.3-alpha.2, the same cohort as
+# the host, otherwise the slot registry would mix cohorts and `pnpm -r
+# typecheck` would report slot names that do not satisfy the constraints.
+# The manifests still declare ^0.2.3-alpha.2; the override only makes the
+# resolution result uniform.
 overrides:
   '@deepseek-ai/dsh-client-store': '0.2.3-alpha.2'
   '@deepseek-ai/dsh-client-ui-primitives': '0.2.3-alpha.2'

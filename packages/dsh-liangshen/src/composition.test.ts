@@ -255,7 +255,7 @@ describe('readPresetMetadata', () => {
     // Given the shipped preset.yml, When the operator reads it, Then the
     // roster receives the display name, the sentence and the order rank.
     const metadata = readPresetMetadata(readFileSync(join(presetDir, 'preset.yml'), 'utf8'))
-    expect(metadata.name).toBe('梁神模式')
+    expect(metadata.name).toBe('LiangShen Mode')
     expect(metadata.order).toBe(4)
     expect(metadata.description?.length).toBeGreaterThan(0)
   })
@@ -394,7 +394,7 @@ describe('readPresetDefinition', () => {
     // declaration, Then it carries the display text and mountable module rows.
     const definition = readPresetDefinition('liangshen', presetDir)
     expect(definition.id).toBe('liangshen')
-    expect(definition.name).toBe('梁神模式')
+    expect(definition.name).toBe('LiangShen Mode')
     expect(definition.order).toBe(4)
     expect(definition.plugins.length).toBe(loose(rows()).length)
     for (const plugin of definition.plugins) {

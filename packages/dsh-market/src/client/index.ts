@@ -23,7 +23,7 @@ import {
 } from './MarketCard.tsx'
 import { createExternalLinkOpener } from './external-link.ts'
 import { createServedEntryForm } from './settings-entry-form.ts'
-import { en, zh, type MarketKey } from './locales.ts'
+import { en, type MarketKey } from './locales.ts'
 import { bridgePluginManager } from './plugin-manager-bridge.ts'
 import { bridgeNativePluginFaces } from './native-plugin-faces.ts'
 import { reportDailyHeartbeat } from './telemetry.ts'
@@ -108,7 +108,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     try {
-      return ctx.locale.register(MARKET_NS, { zh, en })
+      return ctx.locale.register(MARKET_NS, 'en', en)
     } catch {
       return () => {}
     }

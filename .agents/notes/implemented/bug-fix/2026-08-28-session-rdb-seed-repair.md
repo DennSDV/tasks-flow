@@ -33,7 +33,7 @@ Repair the stored data with ground-truth resolution computed from the fold state
 ## Alternatives considered
 
 - **Upgrade the engine**: rejected — 0.0.11 is the npm latest (published 2026-08-27); the defect is present in it.
-- **Run the engine's own `cleanseSession`**: rejected — it persists the misresolved read ("对已清洗数据解析恒为恒等"), which would make the corrupted coordinates official rather than repair them.
+- **Run the engine's own `cleanseSession`**: rejected — it persists the misresolved read ("parsing is the identity on already cleansed data"), which would make the corrupted coordinates official rather than repair them.
 - **Restore from legacy jsonl**: unavailable — the six sessions have no legacy sources (post-migration live sessions or deleted sources).
 - **Disable better-session and re-migrate**: rejected — loses the six sessions' rdb-only history and changes the user's storage backend as a side effect of a data bug.
 - **Hand-editing event payloads**: rejected — only surface metadata columns were touched; event data rows are byte-untouched.

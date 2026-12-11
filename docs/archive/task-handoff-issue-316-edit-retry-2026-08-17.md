@@ -1,52 +1,52 @@
-# 任务交接：issue #316 edit message & retry（待人工审核合并）
+# Task handoff: issue #316 edit message and retry (waiting for the manual review and merge)
 
-- 日期：2026-08-17
-- 分支：`feat/issue-316-edit-retry`（基于当时最新 main e9ffe35e；后 main 推进到
-  807c3e92，分支已再次 rebase，无冲突）
-- 工作树：`/private/tmp/dsh-web-ui-issue316`（保留以便审核，合并完成后可用
-  `git worktree remove /private/tmp/dsh-web-ui-issue316` 删除）
+- Date: 2026-08-17
+- Branch: `feat/issue-316-edit-retry` (based on the then-latest main e9ffe35e; main later advanced to
+  807c3e92 and the branch was rebased again, with no conflict)
+- Working tree: `/private/tmp/dsh-web-ui-issue316` (kept for the review; after the merge it can be
+  deleted with `git worktree remove /private/tmp/dsh-web-ui-issue316`)
 
-## 变更内容
+## The changes
 
-- 新插件包 `packages/dsh-chat-recovery`（`@linxin666/dsh-chat-recovery`，v0.1.19，
-  private，BSD-3-Clause，行 id `ui-chat-recovery`）：
-  - 编辑最近消息：`conversation.chat.turnTail` 上的「编辑」按钮，行内编辑态，
-    保存即从该消息之前的 turn/end 前缀 fork 子分支并重发编辑文本，原会话不动；
-    首轮消息退化为同工作区空白会话；仅纯文本消息可编辑。
-  - 重试监督：可恢复失败（超时/网络/服务端/限流/空响应，且无工具活动）自动最多
-    额外重试 5 次、指数退避（1s/2s/4s/8s/16s）、可取消；每次重试从失败轮次之前
-    前缀 fork 新分支并只 prompt 一次原文（不重复用户消息、失败片段不进下一次请求）；
-    状态行在 `conversation.input.dock`（次数/等待/最终原因/取消/立即重试）；
-    其余失败只给手动重试按钮；主机 llm/retry 链进行时让位。
-- 聚合注册：`packages/dsh-web-ui-all/aggregate.yml`（patchFrom + deps）、
-  `node scripts/aggregate.mjs` 重新生成 cordis.patch.yml 与 package.json；
-  `docs/publish-prep.md` 增行（共 24 包）；包 README 中英三件套已配对。
+- A new plugin package `packages/dsh-chat-recovery` (`@linxin666/dsh-chat-recovery`, v0.1.19,
+  private, BSD-3-Clause, row id `ui-chat-recovery`):
+  - Editing the most recent message: the "Edit" button on `conversation.chat.turnTail`, an inline editing state,
+    and on save it forks a child branch from the turn/end prefix before that message and resends the edited text, leaving the original conversation untouched;
+    the first message degrades to a blank session in the same workspace; only plain text messages can be edited.
+  - Retry supervision: a recoverable failure (timeout / network / server / rate limit / empty response, with no tool activity) is retried automatically at most
+    5 more times with an exponential backoff (1s/2s/4s/8s/16s) and can be cancelled; each retry forks a new branch from the prefix before the failed turn and prompts
+    only the original text once (the user message is not repeated and the failed fragment does not enter the next request);
+    the status row lives in `conversation.input.dock` (the count / the wait / the final reason / the cancel / the immediate retry);
+    the other failures only get a manual retry button; it yields while the host llm/retry chain is running.
+- The aggregate registration: `packages/dsh-web-ui-all/aggregate.yml` (patchFrom + deps),
+  `node scripts/aggregate.mjs` regenerates cordis.patch.yml and package.json;
+  `docs/publish-prep.md` gains a row (24 packages in total); the package README is paired in one English version.
 
-## 验证证据（全部在工作树内实测）
+## The verification evidence (all measured inside the working tree)
 
-- `pnpm typecheck`：全仓通过。
-- `pnpm test`：本包 57/57 通过；全仓仅 dsh-ssh 的「sftp (real sshd)」1 例失败，
-  与本次改动无关（主 checkout 同样失败，环境性）。
-- `pnpm build`：全仓通过（含聚合包 web-ui-all 与 chat-recovery 的 lib/client 产物；
-  浏览器 bundle 仅 require react，纯度门通过）。
-- `pnpm aggregate:check`、`pnpm docs:check`、`pnpm test:scripts`（90/90）、
-  `pnpm runtime-deps:check`：全部通过。
+- `pnpm typecheck`: the whole repository passed.
+- `pnpm test`: this package passes 57/57; in the whole repository only the 1 case of dsh-ssh's "sftp (real sshd)" fails,
+  which is unrelated to this change (the main checkout fails the same way; it is environmental).
+- `pnpm build`: the whole repository passed (including the lib/client artifacts of the aggregate package web-ui-all and of chat-recovery; the
+  browser bundle only requires react, so the purity gate passes).
+- `pnpm aggregate:check`, `pnpm docs:check`, `pnpm test:scripts` (90/90) and
+  `pnpm runtime-deps:check`: all passed.
 
-## 为什么未合并到 main（待人工审核）
+## Why it was not merged into main (waiting for the manual review)
 
-主 checkout 的工作树里存在另一会话未提交的 WIP（aggregate id namespace 重构，见
-同日 task-handoff-aggregate-id-namespace 文档），其中
-`packages/dsh-web-ui-all/aggregate.yml` 与 `packages/dsh-web-ui-all/cordis.patch.yml`
-恰为本分支要改的文件。直接合并会覆盖该会话未提交改动，按并行开发纪律未执行
-`git merge --ff-only feat/issue-316-edit-retry` 被 git 拒绝（local changes would be
-overwritten），已保留双方更改。
+The working tree of the main checkout contains the uncommitted WIP of another session (the aggregate id namespace rework, see
+the task-handoff-aggregate-id-namespace document of the same day), in which
+`packages/dsh-web-ui-all/aggregate.yml` and `packages/dsh-web-ui-all/cordis.patch.yml`
+happen to be exactly the files this branch wants to change. Merging directly would overwrite that session's uncommitted changes, so per the parallel development
+discipline `git merge --ff-only feat/issue-316-edit-retry` was not executed and git refused it (local changes would be
+overwritten); both sets of changes were kept.
 
-## 人工审核后的合并步骤
+## The merge steps after the manual review
 
-1. 等另一会话提交其 WIP 到 main（或确认其改动已落地）；
-2. `git -C /private/tmp/dsh-web-ui-issue316 rebase main`；若与 aggregate 重构冲突，
-   保留双方更改（该会话的 id 命名空间改动 + 本分支的 chat-recovery 行）后再继续；
+1. Wait for the other session to commit its WIP to main (or confirm that its changes have landed);
+2. `git -C /private/tmp/dsh-web-ui-issue316 rebase main`; if it conflicts with the aggregate rework, keep both
+   changes (that session's id namespace change + this branch's chat-recovery row) and then continue;
 3. `git checkout main && git merge --ff-only feat/issue-316-edit-retry`
-   （或 --no-ff 保留合并记录）；
-4. 重跑 `pnpm aggregate:check` 确认生成文件与最终 aggregate.yml 一致；
-5. `git worktree remove /private/tmp/dsh-web-ui-issue316`。
+   (or --no-ff to keep the merge record);
+4. Re-run `pnpm aggregate:check` to confirm that the generated files match the final aggregate.yml;
+5. `git worktree remove /private/tmp/dsh-web-ui-issue316`.

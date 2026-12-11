@@ -45,7 +45,7 @@ The refusal is actionable because the ledger's owner is observable on disk:
 
 ## Consequences
 
-- The procedure lives in [dsh-web-web-qa](../../../skills/dsh-web-web-qa/SKILL.md) (scratch `DSH_HOME`, reap in-session, no repository-root writes) and the rule is stated once in the root [AGENTS.md](../../../../AGENTS.md) section 运行中的 DSH 服务. The probe that follows both never touches the user's host.
+- The procedure lives in [dsh-web-web-qa](../../../skills/dsh-web-web-qa/SKILL.md) (scratch `DSH_HOME`, reap in-session, no repository-root writes) and the rule is stated once in the root [AGENTS.md](../../../../AGENTS.md) section "Running DSH Service". The probe that follows both never touches the user's host.
 - A scratch home installs its own profile dependencies, so a probe pays network and disk for a private tree. That cost is the price of not sharing profiles, sessions or the ledger.
 - The task-board refusal path already names the owning pid and is covered by the degraded-reason and ledger-lock suites; this decision changes no runtime code. Its owner is [task-board host failure diagnostics](../bug-fix/2026-09-13-task-board-host-failure-diagnostics.md).
 - A worktree file deleted without staging is recovered with `git checkout -- <path>`; the root manifest's declaration of `dsh.bundle.patch` is what makes its absence fatal to an install rather than cosmetic.

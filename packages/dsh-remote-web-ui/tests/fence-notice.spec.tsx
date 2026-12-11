@@ -3,11 +3,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { extractPairToken, FenceNotice, type FenceNoticeProps } from '../src/client/FenceNotice.tsx'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 
-const t: FenceNoticeProps['t'] = key => zh[key]
+const t: FenceNoticeProps['t'] = key => en[key]
 
 describe('extractPairToken', () => {
   it('handles plain token strings', () => {
@@ -29,12 +29,12 @@ describe('FenceNotice', () => {
     const onRetry = vi.fn()
     render(<FenceNotice t={t} onRetry={onRetry} />)
 
-    const page = screen.getByRole('dialog', { name: '此设备未配对，无法访问工作区数据' })
+    const page = screen.getByRole('dialog', { name: 'This device is not paired and cannot reach workspace data' })
     expect(page.getAttribute('aria-modal')).toBe('true')
     expect(screen.getAllByRole('listitem')).toHaveLength(3)
-    expect(screen.getByText(/电脑配对链接/)).toBeTruthy()
+    expect(screen.getByText(/computer pairing link/)).toBeTruthy()
 
-    fireEvent.click(screen.getByRole('button', { name: '重新检测' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
     expect(onRetry).toHaveBeenCalledOnce()
   })
 
@@ -44,8 +44,8 @@ describe('FenceNotice', () => {
 
     render(<FenceNotice t={t} onRetry={onRetry} onAccept={onAccept} />)
 
-    const input = screen.getByPlaceholderText('或在此直接粘贴配对链接 / Token')
-    const submitBtn = screen.getByRole('button', { name: '立即配对' }) as HTMLButtonElement
+    const input = screen.getByPlaceholderText('Or paste pairing link / token here')
+    const submitBtn = screen.getByRole('button', { name: 'Pair Now' }) as HTMLButtonElement
 
     expect(submitBtn.disabled).toBe(true)
 
@@ -66,14 +66,14 @@ describe('FenceNotice', () => {
 
     render(<FenceNotice t={t} onRetry={onRetry} onAccept={onAccept} />)
 
-    const input = screen.getByPlaceholderText('或在此直接粘贴配对链接 / Token')
-    const submitBtn = screen.getByRole('button', { name: '立即配对' })
+    const input = screen.getByPlaceholderText('Or paste pairing link / token here')
+    const submitBtn = screen.getByRole('button', { name: 'Pair Now' })
 
     fireEvent.change(input, { target: { value: 'invalid-token' } })
     fireEvent.click(submitBtn)
 
     await vi.waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toContain('配对链接或 Token 无效已过期')
+      expect(screen.getByRole('alert').textContent).toContain('Pairing link or token is invalid or expired')
       expect(onRetry).not.toHaveBeenCalled()
     })
   })
@@ -87,15 +87,15 @@ describe('FenceNotice', () => {
     render(<FenceNotice t={t} onRetry={onRetry} onAccept={onAccept} />)
 
     // When the operator submits a link.
-    const input = screen.getByPlaceholderText('或在此直接粘贴配对链接 / Token')
-    const submitBtn = screen.getByRole('button', { name: '立即配对' })
+    const input = screen.getByPlaceholderText('Or paste pairing link / token here')
+    const submitBtn = screen.getByRole('button', { name: 'Pair Now' })
 
     fireEvent.change(input, { target: { value: 'refused-token' } })
     fireEvent.click(submitBtn)
 
     // Then the generic refusal copy shows and no retry fires.
     await vi.waitFor(() => {
-      expect(screen.getByRole('alert').textContent).toContain('配对失败，请检查网络或重新获取链接')
+      expect(screen.getByRole('alert').textContent).toContain('Pairing failed, please check network or issue a new link')
       expect(onRetry).not.toHaveBeenCalled()
     })
   })

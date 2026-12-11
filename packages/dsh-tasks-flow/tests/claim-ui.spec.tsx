@@ -23,9 +23,9 @@ afterEach(() => {
 function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
   return {
     id: 'card-1',
-    title: '续接卡',
+    title: 'Continuation card',
     description: '',
-    prompt: '继续干活',
+    prompt: 'keep working',
     status: 'running',
     createdAt: 0,
     updatedAt: 0,
@@ -33,7 +33,7 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
       id: 'e1', sessionId: 'session-run', startedAt: 0, endedAt: undefined, result: undefined, error: undefined,
       initiatedBy: 'session-claimer', frozenAt: 0, frozenBy: 'session-source',
     }],
-    freeze: { goal: '目标', progress: '进度', next: '下一步', frozenAt: 0, frozenBy: 'session-source' },
+    freeze: { goal: 'Goal', progress: 'Progress', next: 'Next', frozenAt: 0, frozenBy: 'session-source' },
     ...overrides,
   }
 }

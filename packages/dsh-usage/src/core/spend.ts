@@ -19,7 +19,7 @@ export interface SpendDisplay {
 
 /**
  * The rate used when the row configures none: a plain default, so an
- * unconfigured display still has a defined美元 figure instead of a blank card.
+ * unconfigured display still has a defined USD figure instead of a blank card.
  * The plugin never fetches a live rate (its host routes are loopback-fenced and
  * its browser half has no network), so there is no fetch that could fail and
  * leave the card empty.

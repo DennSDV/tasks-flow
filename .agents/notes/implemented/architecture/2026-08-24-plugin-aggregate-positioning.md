@@ -8,9 +8,9 @@ The repository presented skins as a product pillar peer to plugins: the tagline 
 
 ## Decision
 
-The product is positioned as the aggregate plugin ecosystem for DSH Web, and the skin surface is named simply "skins" (皮肤):
+The product is positioned as the aggregate plugin ecosystem for DSH Web, and the skin surface is named simply "skins":
 
-- Root README pair: the skins chapter demotes from a peer chapter to the last subsection of feature plugins; tagline, intro, capability table, package table, and troubleshooting prose now describe skins as pure asset packs of the skins plugin, distributed through the Workshop. The Chinese surface name is 皮肤 and the English one is skins — "皮肤中心 / Skin Center" no longer appears as a display name in the root README pair.
+- Root README: the skins chapter demotes from a peer chapter to the last subsection of feature plugins; tagline, intro, capability table, package table, and troubleshooting prose now describe skins as pure asset packs of the skins plugin, distributed through the Workshop. The surface name is skins — "Skin Center" no longer appears as a display name in the root README.
 - GitHub About description and homepage (dsh-market.com) match this positioning; AGENTS.md and docs/development.md opening lines state the same hierarchy.
 - Identifiers stay frozen: the npm package @linxin666/dsh-client-ui-skin-center, the web-ui-skin-center bundle id, and the skin-center/wallpapers path keep their technical names; only display prose changed. The directory itself later moved to the dsh-skins repository — see [Family satellite repositories](2026-09-23-family-satellite-repositories.md).
 - The Workshop storefront keeps its skins / pets / plugins merchandise taxonomy — those are goods categories in a store, not product pillars.
@@ -26,5 +26,5 @@ The product is positioned as the aggregate plugin ecosystem for DSH Web, and the
 
 - Readers meet one hierarchy everywhere in current docs: the aggregate package contains plugins; the skins plugin owns skin assets; the Workshop distributes all of it.
 - The name "skin-center" persists in technical identifiers; docs prose must not present "Skin Center" as a product surface name anymore.
-- Verification: pnpm docs:check passes (bilingual structure mirror intact after the heading demotion); GitHub About verified via gh repo view.
-- Follow-up: applying the 皮肤/skins naming to the GUI settings section title and market storefront copy requires a skin-center locale change plus market rebuild and redeploy, and is pending explicit scope confirmation.
+- Verification: pnpm docs:check passes after the heading demotion; GitHub About verified via gh repo view.
+- Follow-up: applying the skins naming to the GUI settings section title and market storefront copy requires a skin-center locale change plus market rebuild and redeploy, and is pending explicit scope confirmation.

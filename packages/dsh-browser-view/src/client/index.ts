@@ -42,7 +42,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 // the two pane SlotMap declarations it owns.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { createLiveTitleStore } from './live-title.ts'
-import { en, zh, type BrowserViewKey } from './locales.ts'
+import { en, type BrowserViewKey } from './locales.ts'
 import { BrowserViewPanel } from './panel.tsx'
 import { BROWSER_VIEW_TAB_ID, browserViewTabDefinition } from './tab-type.ts'
 import { BrowserViewTabTitle } from './tab-title.tsx'
@@ -75,7 +75,7 @@ export const inject = ['slots', 'locale', 'sidebarRightTabs', 'configForms', 're
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }
@@ -90,7 +90,7 @@ export function apply(ctx: ClientContext): void {
   } catch {
     // A locale face that cannot bind leaves the chip on its source-language copy.
   }
-  const copy = (key: BrowserViewKey): string => translate?.(key) ?? zh[key]
+  const copy = (key: BrowserViewKey): string => translate?.(key) ?? en[key]
 
   // Stage one: the static type. Without it an open of this kind throws, so the
   // registration is the seat everything else depends on - the column's tab strip

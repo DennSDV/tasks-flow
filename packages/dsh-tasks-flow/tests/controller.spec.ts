@@ -67,7 +67,7 @@ function makeController(panel?: { select(panelId: string | null): void }) {
 
 function seedTask(store: InMemoryTaskStore, overrides: Partial<Parameters<typeof createTask>[0] & { id: string }> = {}) {
   const task = createTask(
-    { title: '任务A', description: '描述', prompt: 'prompt A', ...overrides },
+    { title: 'Task A', description: 'Description', prompt: 'prompt A', ...overrides },
     NOW,
     overrides.id ?? 'task-a',
   )
@@ -162,10 +162,10 @@ describe('BoardController lifecycle', () => {
 describe('task mutations', () => {
   it('creates, persists, and rejects blank titles', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: ' 新任务 ', description: '', prompt: '' })
+    const task = controller.createTask({ title: ' New task ', description: '', prompt: '' })
     expect(task).toBeDefined()
     expect(controller.getSnapshot().tasks).toHaveLength(1)
-    expect(store.load()[0].title).toBe('新任务')
+    expect(store.load()[0].title).toBe('New task')
     expect(controller.createTask({ title: '   ', description: '', prompt: '' })).toBeUndefined()
   })
 
@@ -339,7 +339,7 @@ describe('view state', () => {
 
 describe('run loop', () => {
   it('requests a Host run and applies the confirmed running state', async () => {
-    const initial = createTask({ title: '任务A', description: '', prompt: '干活' }, NOW, 'task-a')
+    const initial = createTask({ title: 'Task A', description: '', prompt: 'do the work' }, NOW, 'task-a')
     const running = {
       ...initial,
       status: 'running' as const,
@@ -370,7 +370,7 @@ describe('run loop', () => {
 
   it('operator runs a card parked in the running column by hand', async () => {
     // Given a card parked in the running column with no execution behind it
-    const initial = createTask({ title: '任务A', description: '', prompt: '干活' }, NOW, 'task-a')
+    const initial = createTask({ title: 'Task A', description: '', prompt: 'do the work' }, NOW, 'task-a')
     const parked = { ...initial, status: 'running' as const, updatedAt: NOW + 1 }
     const actions: TasksFlowAction[] = []
     const transport: TasksFlowTransport = {
@@ -391,7 +391,7 @@ describe('run loop', () => {
   })
 
   it('applies Host settlement through an SSE frame', async () => {
-    const initial = createTask({ title: '任务A', description: '', prompt: '干活' }, NOW, 'task-a')
+    const initial = createTask({ title: 'Task A', description: '', prompt: 'do the work' }, NOW, 'task-a')
     const running: TaskRecord = {
       ...initial, status: 'running', updatedAt: NOW + 1,
       executions: [{ id: 'e1', sessionId: 's-9', startedAt: NOW, endedAt: undefined, result: undefined, error: undefined }],
@@ -424,7 +424,7 @@ describe('run loop', () => {
   })
 
   it('rerunTask requests a Host rerun and applies the replanned running state', async () => {
-    const initial = createTask({ title: '任务A', description: '', prompt: '干活' }, NOW, 'task-a')
+    const initial = createTask({ title: 'Task A', description: '', prompt: 'do the work' }, NOW, 'task-a')
     const failed: TaskRecord = {
       ...initial, status: 'running', updatedAt: NOW + 1,
       executions: [{ id: 'e1', sessionId: 's-9', startedAt: NOW, endedAt: NOW + 5, result: 'failed', error: 'boom' }],
@@ -450,7 +450,7 @@ describe('run loop', () => {
 
   it('refuses runs and reruns of archived tasks without contacting the Host', async () => {
     const archived = {
-      ...createTask({ title: '归档任务', description: '', prompt: '干活' }, NOW, 'task-a'),
+      ...createTask({ title: 'Archived task', description: '', prompt: 'do the work' }, NOW, 'task-a'),
       status: 'done' as const,
       archivedAt: NOW,
     }
@@ -636,7 +636,7 @@ describe('external (cross-tab) ledger changes', () => {
   it('reloads a task created in a sibling tab', () => {
     const { controller, store } = makeWithExternalStore()
     expect(controller.getSnapshot().tasks).toHaveLength(0)
-    const task = createTask({ title: '从别的标签页创建', description: '', prompt: '' }, NOW, 'other-tab')
+    const task = createTask({ title: 'Created from another tab', description: '', prompt: '' }, NOW, 'other-tab')
     store.writeFromElsewhere([task])
     expect(controller.getSnapshot().tasks.map(t => t.id)).toEqual(['other-tab'])
   })

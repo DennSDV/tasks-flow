@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type { SessionId } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import { SessionIdPanel, type SessionIdPanelProps } from '../src/client/SessionIdPanel.tsx'
-import { zh, type SessionIdKey } from '../src/client/locales.ts'
+import { en, type SessionIdKey } from '../src/client/locales.ts'
 
 // The npm SDK's client half is a closure-factory bundle for the GUI's
 // __ModuleLoader__ (not importable under vitest); stub the one value member
@@ -16,10 +16,10 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
 
 const sid = (value: string): SessionId => value as never
 
-/** Minimal translate over the zh dictionary (template params included). */
+/** Minimal translate over the English dictionary (template params included). */
 function makeTranslate(): SessionIdPanelProps['t'] {
   return (key, params) => {
-    let text = zh[key as SessionIdKey] ?? key
+    let text = en[key as SessionIdKey] ?? key
     if (params !== undefined) {
       for (const [name, value] of Object.entries(params)) {
         text = text.replaceAll(`{${name}}`, String(value))
@@ -93,7 +93,7 @@ describe('SessionIdPanel', () => {
     expect(screen.getByText('Beta')).toBeTruthy()
     expect(screen.getByText('session-aaa')).toBeTruthy()
     expect(screen.getByText('session-bbb')).toBeTruthy()
-    const buttons = screen.getAllByRole('button', { name: /复制|copy/i })
+    const buttons = screen.getAllByRole('button', { name: /copy/i })
     expect(buttons.length).toBe(2)
   })
 
@@ -104,13 +104,13 @@ describe('SessionIdPanel', () => {
     ], 'session-bbb'))
 
     render(<SessionIdPanel list={list} onClose={() => {}} t={makeTranslate()} />)
-    expect(screen.getByText('当前')).toBeTruthy()
+    expect(screen.getByText('Current')).toBeTruthy()
   })
 
   it('renders the empty state when there are no sessions', () => {
     const list = sourceOf(makeList([]))
     render(<SessionIdPanel list={list} onClose={() => {}} t={makeTranslate()} />)
-    expect(screen.getByText('暂无会话')).toBeTruthy()
+    expect(screen.getByText('No sessions')).toBeTruthy()
   })
 
   it('copies the row id to the clipboard when the copy button is clicked', async () => {
@@ -123,7 +123,7 @@ describe('SessionIdPanel', () => {
     ]))
 
     render(<SessionIdPanel list={list} onClose={() => {}} t={makeTranslate()} />)
-    const button = screen.getByRole('button', { name: /复制|copy/i })
+    const button = screen.getByRole('button', { name: /copy/i })
     fireEvent.click(button)
 
     await waitFor(() => {
@@ -140,11 +140,11 @@ describe('SessionIdPanel', () => {
     ]))
 
     render(<SessionIdPanel list={list} onClose={() => {}} t={makeTranslate()} />)
-    const button = screen.getByRole('button', { name: /复制|copy/i })
+    const button = screen.getByRole('button', { name: /copy/i })
     fireEvent.click(button)
 
     await waitFor(() => {
-      expect(screen.getByText('复制失败，请重试')).toBeTruthy()
+      expect(screen.getByText('Copy failed, retry')).toBeTruthy()
     })
   })
 
@@ -201,7 +201,7 @@ describe('SessionIdPanel', () => {
     const input = screen.getByRole('searchbox')
     fireEvent.change(input, { target: { value: 'zzz-no-such' } })
 
-    expect(screen.getByText('无匹配会话')).toBeTruthy()
+    expect(screen.getByText('No matching sessions')).toBeTruthy()
     expect(screen.queryByText('Alpha')).toBeNull()
   })
 
@@ -240,11 +240,11 @@ describe('SessionIdPanel', () => {
     ]))
 
     render(<SessionIdPanel list={list} onClose={() => {}} t={makeTranslate()} />)
-    const button = screen.getByRole('button', { name: /复制|copy/i })
+    const button = screen.getByRole('button', { name: /copy/i })
     fireEvent.click(button)
 
     await waitFor(() => {
-      expect(screen.getByText('复制失败，请重试')).toBeTruthy()
+      expect(screen.getByText('Copy failed, retry')).toBeTruthy()
     })
   })
 
@@ -258,11 +258,11 @@ describe('SessionIdPanel', () => {
     ]))
 
     render(<SessionIdPanel list={list} onClose={() => {}} t={makeTranslate()} />)
-    const button = screen.getByRole('button', { name: /复制|copy/i })
+    const button = screen.getByRole('button', { name: /copy/i })
 
     fireEvent.click(button)
     await act(async () => {}) // flush the clipboard write
-    expect(screen.getByText('已复制')).toBeTruthy()
+    expect(screen.getByText('Copied')).toBeTruthy()
     expect(vi.getTimerCount()).toBe(1)
 
     // A second click must cancel the previous reset before scheduling a new
@@ -273,8 +273,8 @@ describe('SessionIdPanel', () => {
 
     // The single pending timer resets the button exactly once to idle.
     act(() => { vi.advanceTimersByTime(1200) })
-    expect(screen.queryByText('已复制')).toBeNull()
-    expect(screen.getByText('复制')).toBeTruthy()
+    expect(screen.queryByText('Copied')).toBeNull()
+    expect(screen.getByText('Copy')).toBeTruthy()
     expect(vi.getTimerCount()).toBe(0)
   })
 
@@ -288,7 +288,7 @@ describe('SessionIdPanel', () => {
     ]))
 
     const { unmount } = render(<SessionIdPanel list={list} onClose={() => {}} t={makeTranslate()} />)
-    const button = screen.getByRole('button', { name: /复制|copy/i })
+    const button = screen.getByRole('button', { name: /copy/i })
 
     fireEvent.click(button)
     await act(async () => {})

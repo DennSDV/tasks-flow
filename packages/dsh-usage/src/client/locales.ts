@@ -1,99 +1,15 @@
 /**
- * dsh-usage locale dictionaries (zh/en). The zh dictionary is the key source;
- * `en` mirrors its full key set (packages/AGENTS.md bilingual discipline).
+ * dsh-usage locale dictionaries. The English dictionary is the key source; a
+ * language pack may add its own dictionary for the same namespace.
  * @module @linxin666/dsh-usage/client/locales
  */
 
 /** Dictionary namespace this package registers. */
 export const NS = 'dsh-web-ui-usage'
 
-/** Chinese copy. */
-export const zh = {
-  'usage.title': '使用统计',
-  'usage.tab.usage': '用量',
-  'usage.tab.plans': '个人套餐',
-  'usage.tab.bank': 'Token 银行',
-  'usage.refresh': '刷新',
-  'usage.refreshing': '刷新中…',
-  'usage.updated': '更新于 {time}',
-  'usage.loading': '正在读取用量…',
-  'usage.error': '加载失败：{error}',
-  'usage.disabled': '已停用，打开开关继续统计。',
-  'usage.current': '当前',
-  'usage.today': '今日用量',
-  'usage.today.cost': '今日消费（估算）',
-  'usage.day.label': '查看日期',
-  'usage.day.today': '今日',
-  'usage.day.title': '{date} 用量',
-  'usage.day.cost': '当日消费（估算）',
-  'usage.day.empty': '该日没有用量记录',
-  'usage.day.loading': '正在加载该日用量…',
-  'usage.day.error': '该日用量加载失败：{error}',
-  'usage.peak.on': 'DeepSeek 高峰时段：计价 ×2，{time} 结束',
-  'usage.peak.off': 'DeepSeek 空闲时段：计价为高峰一半，{time} 进入高峰',
-  'usage.peak.tag.on': '高峰',
-  'usage.peak.tag.off': '空闲',
-  'usage.peak.ends': '{time} 结束',
-  'usage.peak.starts': '{time} 进入高峰',
-  'usage.calls': '{n} 次调用',
-  'usage.tokens.total': '总 tokens',
-  'usage.tokens.input': '输入',
-  'usage.tokens.output': '输出',
-  'usage.tokens.cacheRead': '缓存读',
-  'usage.tokens.cacheWrite': '缓存写',
-  'usage.trend': '近 30 天',
-  'usage.noData': '还没有用量，插件启用后开始统计。',
-  'usage.balance': '余额',
-  'usage.balance.unsupported': '不支持查询余额',
-  'usage.balance.noCredential': '未配置凭据',
-  'usage.balance.noneConfigured': '还没有配置提供方',
-  'usage.oauth': 'OAuth 凭据，不查余额',
-  'usage.plan.reset': '{date} 重置',
-  'usage.plan.noPlan': '没有读到套餐数据',
-  'usage.plan.noneConfigured': '没有配置套餐类提供方，例如 Kimi、GLM、OpenCode Go、MiniMax、Codex 订阅。',
-  'usage.plan.windows.5h': '5 小时',
-  'usage.plan.windows.week': '每周',
-  'usage.plan.windows.month': '每月',
-  'usage.provider.error': '查询失败：{error}',
-  'usage.provider.openai-codex.name': 'Codex (ChatGPT 订阅)',
-  'usage.errorListSeparator': '；',
-  'usage.config.title': '设置',
-  'usage.config.pollIntervalSec': '轮询间隔（秒）',
-  'usage.config.spendCurrency': '货币',
-  'usage.config.cnyPerUsd': '汇率',
-  'usage.bank.title': '鲸元券',
-  'usage.bank.hint': '每用掉 100 万 tokens 铸造 1 鲸元，可以保存或分享这张票券。',
-  'usage.bank.noUsage': '暂无用量数据',
-  'usage.bank.minted': '累计铸造 {minted} 鲸元（{tokens} tokens）',
-  'usage.bank.spend.observed': '官方余额实测花费 {cost}（自 {since} 起）',
-  'usage.bank.spend.estimated': '消费估算：约 {cost}',
-  'usage.bank.window': '统计窗口 {from} ~ {to}',
-  'usage.bank.windowAll': '全部保留期',
-  'usage.bank.save': '保存图片',
-  'usage.bank.share': '分享',
-  'usage.bank.drawError': '票券生成失败：{error}',
-  'usage.foot.cost': '今日消费',
-  'usage.foot.noData': '今日暂无用量',
-  'usage.foot.open': '打开使用统计设置',
-  'usage.foot.collapse': '收起用量卡片',
-  'usage.foot.expand': '展开用量卡片',
-  'usage.description': '各提供方的用量、余额与套餐额度。',
-  'usage.config.pollIntervalHint': '多久查一次余额与套餐。',
-  'usage.config.spendCurrencyHint': '消费金额用这种货币显示。',
-  'usage.config.cnyPerUsdHint': '1 美元折合多少人民币。',
-  'settings.collapse': '收起',
-  'settings.expand': '展开',
-  'settings.notExposed': '这个版本的 DSH 没有开放使用统计的设置。',
-  'settings.readOnly': '设置只读。',
-  'settings.saveFailed': '没有保存成功。',
-  'settings.inherit': '默认',
-  'settings.overridden': '已修改',
-  'settings.reset': '恢复默认',
-  'settings.invalidNumber': '填一个数字，留空用默认值。',
-}
 
-/** English mirror; every zh key present. */
-export const en: Record<UsageKey, string> = {
+/** The English dictionary, the key-set source of truth for this namespace. */
+export const en = {
   'usage.title': 'Usage Statistics',
   'usage.tab.usage': 'Usage',
   'usage.tab.plans': 'Plans',
@@ -177,7 +93,7 @@ export const en: Record<UsageKey, string> = {
   'settings.invalidNumber': 'Enter a number, or leave it empty for the default.',
 }
 
-export type UsageKey = keyof typeof zh
+export type UsageKey = keyof typeof en
 
 const PROVIDER_NAME_KEYS: Readonly<Record<string, UsageKey>> = {
   'openai-codex': 'usage.provider.openai-codex.name',
@@ -189,9 +105,7 @@ const PROVIDER_NAME_KEYS: Readonly<Record<string, UsageKey>> = {
  * does (the settings section has no framework locale seat of its own).
  */
 export function dictionary(): Record<UsageKey, string> {
-  // Chinese keeps the Chinese table; every other UI language falls back to English.
-  const lang = (typeof document !== 'undefined' && document.documentElement.lang !== '' ? document.documentElement.lang : 'zh').toLowerCase()
-  return lang.startsWith('zh') ? zh : en
+  return en
 }
 
 /** Resolve a provider's display name through the active dictionary when it has a key. */

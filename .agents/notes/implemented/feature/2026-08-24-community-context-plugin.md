@@ -8,7 +8,7 @@ The community plugin catalog had no entry for dsh-context, so DSH Web users coul
 
 ## Decision
 
-Register `dsh-context` as the fourth entry in `packages/dsh-community-plugins/community.json`. The entry uses the repository `https://github.com/bowenliang123/dsh-context`, the published npm package `dsh-context`, the display names `上下文可视化` / `Context Visualizer`, and the `tools` category. The ordered entry is propagated into `market/dist/manifest/plugins.json` with rank 4.
+Register `dsh-context` as the fourth entry in `packages/dsh-community-plugins/community.json`. The entry uses the repository `https://github.com/bowenliang123/dsh-context`, the published npm package `dsh-context`, the display name `Context Visualizer`, and the `tools` category. The ordered entry is propagated into `market/dist/manifest/plugins.json` with rank 4.
 
 ## Constraints
 

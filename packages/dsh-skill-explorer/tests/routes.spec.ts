@@ -21,8 +21,8 @@ mkdirSync(join(HOME, 'skills'), { recursive: true })
 mkdirSync(join(PROJ, '.git'), { recursive: true })
 mkdirSync(join(PROJ, '.dsh', 'skills', 'poc-first'), { recursive: true })
 mkdirSync(join(HOME, 'skills', 'user-tool'), { recursive: true })
-writeFileSync(PROJECT_SKILL, '---\nname: poc-first\ndescription: 快速 POC\n---\n# 正文\n', 'utf8')
-writeFileSync(USER_SKILL, '---\nname: user-tool\ndescription: 用户级技能\n---\n', 'utf8')
+writeFileSync(PROJECT_SKILL, '---\nname: poc-first\ndescription: Fast POC\n---\n# Body\n', 'utf8')
+writeFileSync(USER_SKILL, '---\nname: user-tool\ndescription: User-level skill\n---\n', 'utf8')
 
 // Symlink support is environment-dependent (Windows needs Developer Mode,
 // some sandboxed Linux runners disallow it) — probe once and skip linked cases.
@@ -311,17 +311,17 @@ describe('set-enabled', () => {
 describe('create', () => {
   it('creates a skill under the user root', async () => {
     const { res, status, body } = response()
-    await find(ROUTES.create)!.handler(request(ROUTES.create, 'POST', { body: { root: 'user', name: 'new-skill', description: '新技能', whenToUse: '测试', content: '正文', cwd: PROJ } }), res)
+    await find(ROUTES.create)!.handler(request(ROUTES.create, 'POST', { body: { root: 'user', name: 'new-skill', description: 'New skill', whenToUse: 'Test', content: 'Body', cwd: PROJ } }), res)
     expect(status()).toBe(200)
     const target = join(HOME, 'skills', 'new-skill', 'SKILL.md')
     expect(JSON.parse(body()).path).toBe(target)
     expect(existsSync(target)).toBe(true)
-    expect(readFileSync(target, 'utf8')).toContain("description: '新技能'")
+    expect(readFileSync(target, 'utf8')).toContain("description: 'New skill'")
   })
 
   it('creates a skill under the project root derived from cwd', async () => {
     const { res, status, body } = response()
-    await find(ROUTES.create)!.handler(request(ROUTES.create, 'POST', { body: { root: 'project', name: 'proj-skill', description: '项目技能', content: '正文', cwd: join(PROJ, 'nested', 'dir') } }), res)
+    await find(ROUTES.create)!.handler(request(ROUTES.create, 'POST', { body: { root: 'project', name: 'proj-skill', description: 'Project skill', content: 'Body', cwd: join(PROJ, 'nested', 'dir') } }), res)
     expect(status()).toBe(200)
     const target = join(PROJ, '.dsh', 'skills', 'proj-skill', 'SKILL.md')
     expect(JSON.parse(body()).path).toBe(target)
@@ -378,7 +378,7 @@ describe('delete', () => {
     if (!CAN_SYMLINK) return
     const shared = join(TMP, 'shared', 'linked-skill')
     mkdirSync(shared, { recursive: true })
-    writeFileSync(join(shared, 'SKILL.md'), '---\nname: linked-skill\ndescription: 链接技能\n---\n', 'utf8')
+    writeFileSync(join(shared, 'SKILL.md'), '---\nname: linked-skill\ndescription: Linked skill\n---\n', 'utf8')
     symlinkSync(shared, join(HOME, 'skills', 'linked-skill'), 'dir')
     try {
       const { res, status } = response()
@@ -436,7 +436,7 @@ function editFixture(name = 'edit-target'): {
   const home = join(root, 'home')
   const file = join(home, 'skills', name, 'SKILL.md')
   mkdirSync(join(home, 'skills', name), { recursive: true })
-  writeFileSync(file, `---\nname: ${name}\ndescription: 原始描述\nwhenToUse: 原始场景\ndisable-model-invocation: true\n---\n\n# 原始正文\n`, 'utf8')
+  writeFileSync(file, `---\nname: ${name}\ndescription: Original description\nwhenToUse: Original scenario\ndisable-model-invocation: true\n---\n\n# Original body\n`, 'utf8')
   const isolatedRoutes = makeRoutes(emptyCtx, { ...deps, dshHome: home, agentsHome: join(root, 'agents') })
   return { root, file, find: path => isolatedRoutes.find(route => route.path === path) }
 }
@@ -456,9 +456,9 @@ describe('read', () => {
       expect(JSON.parse(body())).toEqual({
         name: 'edit-target',
         path: fixture.file,
-        description: '原始描述',
-        whenToUse: '原始场景',
-        content: '# 原始正文',
+        description: 'Original description',
+        whenToUse: 'Original scenario',
+        content: '# Original body',
       })
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
@@ -517,16 +517,16 @@ describe('update', () => {
       // When the client saves new fields through the update route
       const { res, status, body } = response()
       await fixture.find(ROUTES.update)!.handler(request(ROUTES.update, 'POST', {
-        body: { name: 'edit-target', path: fixture.file, description: '新描述', whenToUse: '新场景', content: '# 新正文' },
+        body: { name: 'edit-target', path: fixture.file, description: 'New description', whenToUse: 'New scenario', content: '# New body' },
       }), res)
 
       // Then the file is rewritten in place and the switch state is preserved
       expect(status()).toBe(200)
       expect(JSON.parse(body())).toEqual({ ok: true, name: 'edit-target', path: fixture.file, disabled: true })
       const written = readFileSync(fixture.file, 'utf8')
-      expect(written).toContain("description: '新描述'")
-      expect(written).toContain("whenToUse: '新场景'")
-      expect(written).toContain('# 新正文')
+      expect(written).toContain("description: 'New description'")
+      expect(written).toContain("whenToUse: 'New scenario'")
+      expect(written).toContain('# New body')
       // The edit form does not expose the switch: a disabled skill stays disabled.
       expect(written).toContain('disable-model-invocation: true')
       expect(existsSync(join(fixture.root, 'home', 'skills', 'edit-target', 'SKILL.md'))).toBe(true)
@@ -543,7 +543,7 @@ describe('update', () => {
     const shared = join(root, 'shared', 'linked-edit')
     mkdirSync(shared, { recursive: true })
     mkdirSync(join(home, 'skills'), { recursive: true })
-    writeFileSync(join(shared, 'SKILL.md'), '---\nname: linked-edit\ndescription: 链接技能\n---\n', 'utf8')
+    writeFileSync(join(shared, 'SKILL.md'), '---\nname: linked-edit\ndescription: Linked skill\n---\n', 'utf8')
     symlinkSync(shared, join(home, 'skills', 'linked-edit'), 'dir')
     try {
       const isolatedRoutes = makeRoutes(emptyCtx, { ...deps, dshHome: home, agentsHome: join(root, 'agents') })
@@ -551,12 +551,12 @@ describe('update', () => {
       // When the client edits it through the update route
       const { res, status } = response()
       await isolatedRoutes.find(route => route.path === ROUTES.update)!.handler(request(ROUTES.update, 'POST', {
-        body: { name: 'linked-edit', path: join(home, 'skills', 'linked-edit', 'SKILL.md'), description: '改', content: '改' },
+        body: { name: 'linked-edit', path: join(home, 'skills', 'linked-edit', 'SKILL.md'), description: 'changed', content: 'changed' },
       }), res)
 
       // Then the edit is refused and the shared target keeps its content
       expect(status()).toBe(400)
-      expect(readFileSync(join(shared, 'SKILL.md'), 'utf8')).toContain('链接技能')
+      expect(readFileSync(join(shared, 'SKILL.md'), 'utf8')).toContain('Linked skill')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
@@ -567,7 +567,7 @@ describe('update', () => {
     const { res, status } = response()
 
     // When the update route handles it
-    await find(ROUTES.update)!.handler(request(ROUTES.update, 'POST', { body: { name: 'user-tool', description: '改', content: '改' } }), res)
+    await find(ROUTES.update)!.handler(request(ROUTES.update, 'POST', { body: { name: 'user-tool', description: 'changed', content: 'changed' } }), res)
 
     // Then the missing identity is rejected
     expect(status()).toBe(400)
@@ -580,7 +580,7 @@ describe('update', () => {
       // When the update route handles it
       const { res, status } = response()
       await fixture.find(ROUTES.update)!.handler(request(ROUTES.update, 'POST', {
-        body: { name: 'edit-target', path: fixture.file, description: '改', content: '   ' },
+        body: { name: 'edit-target', path: fixture.file, description: 'changed', content: '   ' },
       }), res)
 
       // Then the empty content is rejected
@@ -599,7 +599,7 @@ describe('update', () => {
       // When the update route handles the stale path
       const { res, status, body } = response()
       await fixture.find(ROUTES.update)!.handler(request(ROUTES.update, 'POST', {
-        body: { name: 'shared-skill', path: fixture.projectFile, description: '改', content: '改' },
+        body: { name: 'shared-skill', path: fixture.projectFile, description: 'changed', content: 'changed' },
       }), res)
 
       // Then the same-name fallback is refused and the user copy keeps its content
@@ -623,7 +623,7 @@ describe('custom provider row roots (#1801)', () => {
     const customRoot = join(root, 'custom-root')
     const file = join(customRoot, 'demo-alpha', 'SKILL.md')
     mkdirSync(join(customRoot, 'demo-alpha'), { recursive: true })
-    writeFileSync(file, '---\nname: demo-alpha\ndescription: 自定义目录技能\n---\n# 正文\n', 'utf8')
+    writeFileSync(file, '---\nname: demo-alpha\ndescription: Custom directory skill\n---\n# Body\n', 'utf8')
     // The roots arrive through the resolver, exactly as the host reads them
     // off the live skill-filesystem loader row.
     const isolatedRoutes = makeRoutes(emptyCtx, {
@@ -723,7 +723,7 @@ describe('write-route workspace resolution (#1801)', () => {
     for (const [project, file] of [[sessionProject, sessionFile], [foreignCwd, foreignFile]] as const) {
       mkdirSync(join(project, '.git'), { recursive: true })
       mkdirSync(join(file, '..'), { recursive: true })
-      writeFileSync(file, '---\nname: proj-skill\ndescription: 项目技能\n---\n', 'utf8')
+      writeFileSync(file, '---\nname: proj-skill\ndescription: Project skill\n---\n', 'utf8')
     }
     const realCwd = process.cwd()
     try {

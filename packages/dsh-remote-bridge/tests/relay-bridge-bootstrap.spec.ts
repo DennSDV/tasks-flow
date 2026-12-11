@@ -1,12 +1,12 @@
 /**
- * 桥连接器与租约的接线性质，按行为钉住。
+ * The nature of the wiring between the bridge connector and the lease, pinned by behavior.
  *
- * 老插件把这几条写在源码正文里（bodyOf），本包换成驱动真实的 RelayConnectorPair
- * 与接线函数：计划与租约的每一格里，看到的是「起来了什么、没起来什么」。
+ * The old plugin wrote those rules into the body of the sources (bodyOf); this package drives a real RelayConnectorPair
+ * and the wiring functions instead: in every cell of the plan and the lease, what is visible is "what came up and what did not".
  *
- * 迁移保留的一条：连接器默认把状态写盘，因为 Desktop 宿主跑在没有人读 stdout 的
- * 进程里。这一条也按行为断言——不给 stateFile，让它自己落到 $DSH_HOME 里，再读回来
- * 看状态机写了什么，不读源码正文。
+ * One rule kept by the migration: the connector writes its state to disk by default, because the Desktop host runs in a process
+ * where nobody reads stdout. That rule is asserted by behavior too — give it no stateFile, let it land in $DSH_HOME by itself, then read it
+ * back and see what the state machine wrote, without reading the body of the sources.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,7 +23,7 @@ import { createRelayBridgeRunner, type RelayBridgeStateRecord } from '../src/hos
 import { RelayConnectorPair } from '../src/host/relay-connector.ts'
 import type { TunnelPlan } from '../src/host/tunnel-plan.ts'
 
-/** 用例动过的 DSH_HOME 与临时目录，结束时一律还原。 */
+/** The DSH_HOME and the temporary directories the cases touched, all restored at the end. */
 const savedHome = process.env.DSH_HOME
 const tempHomes: string[] = []
 
@@ -34,9 +34,9 @@ afterEach(() => {
 })
 
 /**
- * 等到条件成立。
- * @param ready - 条件。
- * @returns 条件成立或轮询用尽。
+ * Wait until the condition holds.
+ * @param ready - the condition.
+ * @returns the condition holding or the polling exhausted.
  */
 async function until(ready: () => boolean): Promise<void> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
@@ -46,53 +46,53 @@ async function until(ready: () => boolean): Promise<void> {
 }
 
 /**
- * 读回状态记录。
- * @param file - 记录路径。
- * @returns 记录，文件还没落盘时 undefined。
+ * Read the state record back.
+ * @param file - the path of the record.
+ * @returns the record, undefined while it is not on disk.
  */
 function recordAt(file: string): RelayBridgeStateRecord | undefined {
   if (!existsSync(file)) return undefined
   return JSON.parse(readFileSync(file, 'utf8')) as RelayBridgeStateRecord
 }
 
-/** 本进程的 relay 身份（租约半区只读它，不校验）。 */
+/** The relay identity of this process (the lease half only reads it and does not validate it). */
 const IDENTITY = { id: '0123456789abcdef', secret: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' }
 
-/** 一条带隧道的租约：控制面要本机自己跑 cloudflared。 */
+/** A lease with a tunnel: the control plane wants this machine to run cloudflared itself. */
 const NAMED_CLAIM: RelayClaim = {
   mode: 'named',
   hostname: 'abc123.dsh-market.com',
   tunnel: { id: '11111111-2222-3333-4444-555555555555', token: 'run-token' },
 }
 
-/** 一条桥租约：控制面让本机拨对象，没有隧道可跑。 */
+/** A bridge lease: the control plane lets this machine dial the object, and there is no tunnel to run. */
 const BRIDGED_CLAIM: RelayClaim = {
   mode: 'bridge',
   hostname: 'abc123.dsh-market.com',
   bridge: { endpoint: 'wss://edge.dsh-market.com/relay/bridge', instance: 'abc123', credential: 'lease-secret' },
 }
 
-/** 一条拨本机空端口的桥租约：本用例不碰任何外部主机。 */
+/** A bridge lease that dials an empty local port: this case touches no external host. */
 const LOCAL_CLAIM: RelayClaim = {
   mode: 'bridge',
   hostname: 'abc123.dsh-market.com',
   bridge: { endpoint: 'http://127.0.0.1:1/relay/bridge', instance: 'abc123', credential: 'lease-secret' },
 }
 
-/** 一处空的进程环境。 */
+/** An empty process environment. */
 const NO_ENV: NodeJS.ProcessEnv = {}
 
-/** 让排队里的微任务与立即任务先跑完。 */
+/** Let the queued microtasks and the immediate tasks run to completion first. */
 function flush(): Promise<void> {
   return new Promise<void>((resolve) => { setImmediate(resolve) })
 }
 
 /**
- * 用给定计划驱动一次真实的租约半区。
- * @param plan - 这次计划（undefined = 端口还没落定）。
- * @param claim - 控制面要答的租约。
- * @param started - 记账数组。
- * @returns 跑完的 pair。
+ * Drive a real lease half once with the given plan.
+ * @param plan - the plan of this round (undefined = the port has not settled).
+ * @param claim - the lease the control plane has to answer.
+ * @param started - the counting array.
+ * @returns the pair that ran.
  */
 async function drive(plan: TunnelPlan | undefined, claim: RelayClaim, started: string[]): Promise<RelayConnectorPair> {
   const pair = new RelayConnectorPair(IDENTITY, {
@@ -107,8 +107,8 @@ async function drive(plan: TunnelPlan | undefined, claim: RelayClaim, started: s
   return pair
 }
 
-describe('租约跟着传输走，不跟着隧道走', () => {
-  it('operator: 隧道计划无论是 off、named 还是 quick，设置同步都申领租约', () => {
+describe('the lease follows the transport, not the tunnel', () => {
+  it('operator: whether the tunnel plan is off, named or quick, the setup claims the lease', () => {
     // Given three rows: no tunnel, a named tunnel, and the quick tunnel
     const configs = [
       resolveBridgeConfig({ autoTunnel: false }, NO_ENV),
@@ -122,7 +122,7 @@ describe('租约跟着传输走，不跟着隧道走', () => {
     expect(plans.map(plan => plan.tunnel?.mode)).toEqual(['off', 'named', 'quick'])
   })
 
-  it('operator: 申领只有一个出口，同一把键不会重复申领', async () => {
+  it('operator: the claim has a single exit, and the same key never claims twice', async () => {
     // Given the one claimer the whole bridge goes through
     const claims: number[] = []
     const claimer = createLeaseClaimer({ start: async (input) => { claims.push(input.port) } })
@@ -141,7 +141,7 @@ describe('租约跟着传输走，不跟着隧道走', () => {
     expect(claimer.claim(42000, undefined)).toBe(false)
   })
 
-  it('operator: 没有快速隧道的计划仍然起桥连接器，而且拨的是闸门端口', async () => {
+  it('operator: without a quick tunnel plan the bridge connector still comes up, and it dials the gate port', async () => {
     // Given a bridged lease and a plan that runs no tunnel
     const started: string[] = []
     // When the pair accepts the lease
@@ -151,7 +151,7 @@ describe('租约跟着传输走，不跟着隧道走', () => {
     expect(pair.served).toBe('bridge')
   })
 
-  it('operator: 租约里的命名连接器只在快速隧道计划下启动', async () => {
+  it('operator: the named connector of the lease starts only under a quick tunnel plan', async () => {
     // Given a lease that carries a tunnel, under a plan that runs none
     const offPlan: string[] = []
     await drive({ mode: 'off' }, NAMED_CLAIM, offPlan)
@@ -166,7 +166,7 @@ describe('租约跟着传输走，不跟着隧道走', () => {
 })
 
 describe('the connector records its state where no stdout is', () => {
-  it('operator: 不给 stateFile 时状态真的落在 $DSH_HOME 里，并跟着状态机改写', async () => {
+  it('operator: without a stateFile the state really lands in $DSH_HOME and is rewritten along with the state machine', async () => {
     // Given a throwaway DSH home and the runner the host builds with no stateFile
     const home = mkdtempSync(join(tmpdir(), 'relay-bridge-state-'))
     tempHomes.push(home)

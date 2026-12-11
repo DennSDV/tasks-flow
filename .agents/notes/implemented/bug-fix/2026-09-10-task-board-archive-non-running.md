@@ -4,9 +4,9 @@ Status: implemented
 
 ## Problem
 
-Issue #1447: in the scheduled-task view the user picked "修改并新建副本" and kept the checked option "创建后归档原任务", but the original task was never archived and no error appeared.
+Issue #1447: in the scheduled-task view the user picked "Edit and create a copy" and kept the checked option "Archive the original task after creation", but the original task was never archived and no error appeared.
 
-The archive transition only accepted settled tasks (`ARCHIVABLE_STATUSES = ['done', 'failed']`), while a task that has any execution is exactly the one whose detail button turns into "修改并新建副本" — and a task with an armed cron returns to `todo` after every successful run. The client controller therefore refused the archive before any host request, both call sites (`TaskDetail`'s `onDuplicateSuccess` handler and `NewTaskModal`'s fallback branch) discarded the `false` result, and the modal closed as if it had worked. The host ledger shares the same function, so a client-only change could not have fixed it either.
+The archive transition only accepted settled tasks (`ARCHIVABLE_STATUSES = ['done', 'failed']`), while a task that has any execution is exactly the one whose detail button turns into "Edit and create a copy" — and a task with an armed cron returns to `todo` after every successful run. The client controller therefore refused the archive before any host request, both call sites (`TaskDetail`'s `onDuplicateSuccess` handler and `NewTaskModal`'s fallback branch) discarded the `false` result, and the modal closed as if it had worked. The host ledger shares the same function, so a client-only change could not have fixed it either.
 
 ## Decision
 

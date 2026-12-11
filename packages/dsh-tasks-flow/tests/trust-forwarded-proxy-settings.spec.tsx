@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The forwarded-proxy trust switch in the settings card (issue #1918).
  *
@@ -17,7 +17,7 @@ import {
   type TasksFlowSettingsCardProps,
   type TasksFlowSettingsCardState,
 } from '../src/client/TasksFlowSettingsCard.tsx'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -37,7 +37,7 @@ class StubEventSource {
 const globalWithEventSource = globalThis as { EventSource?: unknown }
 
 beforeEach(() => {
-  document.documentElement.lang = 'zh'
+  document.documentElement.lang = 'en'
   globalWithEventSource.EventSource = StubEventSource
 })
 
@@ -98,7 +98,7 @@ function cardState(trustForwardedProxy = ''): TasksFlowSettingsCardState {
 function cardProps(trustForwardedProxy = ''): TasksFlowSettingsCardProps {
   const state = cardState(trustForwardedProxy)
   return {
-    t: (key: string) => (zh as Record<string, string>)[key] ?? key,
+    t: (key: string) => (en as Record<string, string>)[key] ?? key,
     renderSlot: () => undefined,
     dispatch: async () => false,
     useTasksFlowSettingsCard: (select: (snapshot: TasksFlowSettingsCardState) => unknown) => select(state),
@@ -180,33 +180,33 @@ describe('tasks-flow settings: the forwarded-proxy trust switch', () => {
   it('operator expanding the board topic finds the forwarded-proxy switch with its warning hint', () => {
     // Given the settings card of a board that never configured the switch
     const container = render(cardProps())
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // When the operator opens the board topic
-    act(() => { header(container, zh['settings.enabledTopic']).click() })
+    act(() => { header(container, en['settings.enabledTopic']).click() })
 
     // Then the switch is a real control on that topic, resting on the inherit
     // choice and carrying one visible line on when turning it on is justified,
     // while the full warning stays on its hover title
     const control = container.querySelector('#settings-tasks-flow-trust-forwarded-proxy')
-    expect(control?.querySelector('[aria-pressed="true"]')?.textContent).toBe(zh['settings.inherit'])
-    expect(control?.getAttribute('aria-label')).toBe(zh['settings.trustForwardedProxy'])
-    expect(container.textContent).toContain(zh['settings.trustForwardedProxyHintBrief'])
+    expect(control?.querySelector('[aria-pressed="true"]')?.textContent).toBe(en['settings.inherit'])
+    expect(control?.getAttribute('aria-label')).toBe(en['settings.trustForwardedProxy'])
+    expect(container.textContent).toContain(en['settings.trustForwardedProxyHintBrief'])
     expect([...container.querySelectorAll('p[title]')].map(node => node.getAttribute('title')))
-      .toContain(zh['settings.trustForwardedProxyHint'])
-    expect(zh['settings.trustForwardedProxyHint']).toContain('127.0.0.1')
+      .toContain(en['settings.trustForwardedProxyHint'])
+    expect(en['settings.trustForwardedProxyHint']).toContain('127.0.0.1')
   })
 
   it('operator sees the stored switch value and the off default reflected in the card', () => {
     // Given a board whose switch was turned on
     const container = render(cardProps('true'))
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // When the operator opens the board topic
-    act(() => { header(container, zh['settings.enabledTopic']).click() })
+    act(() => { header(container, en['settings.enabledTopic']).click() })
 
     // Then the control shows the stored value instead of the inherit choice
-    expect(container.querySelector('#settings-tasks-flow-trust-forwarded-proxy [aria-pressed="true"]')?.textContent).toBe(zh['settings.on'])
+    expect(container.querySelector('#settings-tasks-flow-trust-forwarded-proxy [aria-pressed="true"]')?.textContent).toBe(en['settings.on'])
   })
 
   it('operator turning the switch on sees it committed into the volatile field alone', async () => {

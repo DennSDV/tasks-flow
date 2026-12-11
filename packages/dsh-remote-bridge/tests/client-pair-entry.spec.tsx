@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The pairing seat's behavior: one read per open, mint-again, the 30 s expiry
  * flip, the copy action, the leave leg that keeps the card mounted until its
@@ -62,12 +62,12 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
 
 import { PairEntry } from '../src/client/PairEntry.tsx'
 import type { PairTokenOutcome } from '../src/client/pair-token.ts'
-import { zh, type RemoteBridgeKey } from '../src/client/locales.ts'
+import { en, type RemoteBridgeKey } from '../src/client/locales.ts'
 
-/** Translate stub over the zh dictionary, with {param} interpolation. */
+/** Translate stub over the English dictionary, with {param} interpolation. */
 function makeTranslate(): PropsLocale<'remote-bridge'>['t'] {
   return (key, params) => {
-    let text: string = zh[key as RemoteBridgeKey] ?? key
+    let text: string = en[key as RemoteBridgeKey] ?? key
     for (const [name, value] of Object.entries(params ?? {})) text = text.replaceAll(`{${name}}`, String(value))
     return text
   }
@@ -105,8 +105,8 @@ function makeCopier() {
 /** Mount the seat and open the panel. */
 async function open(readPairToken: () => Promise<PairTokenOutcome>, copy: (text: string) => Promise<boolean>) {
   const seat = render(<PairEntry wide read={readPairToken} copy={copy} t={t} />)
-  await act(async () => fireEvent.click(screen.getByRole('button', { name: zh['entry.label'] })))
-  return { seat, trigger: screen.getByRole('button', { name: zh['entry.label'] }) }
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: en['entry.label'] })))
+  return { seat, trigger: screen.getByRole('button', { name: en['entry.label'] }) }
 }
 
 /** The panel root, if the modal is on screen. */
@@ -140,7 +140,7 @@ describe('protocol v1 pairing seat', () => {
     await open(reader.read, makeCopier().copy)
     expect(document.querySelector('[data-dsh-part="qr"]')?.getAttribute('data-dsh-qr-value')).toBe('token-one')
     // When the operator presses the mint-again action
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: zh['pair.refresh'] })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: en['pair.refresh'] })))
     // Then a second read happened and the previous code is gone
     expect(reader.served()).toBe(2)
     expect(document.querySelector('[data-dsh-part="qr"]')?.getAttribute('data-dsh-qr-value')).toBe('token-two')
@@ -151,16 +151,16 @@ describe('protocol v1 pairing seat', () => {
     vi.useFakeTimers()
     const reader = makeReader(['token-one'])
     await open(reader.read, makeCopier().copy)
-    expect(screen.getByText('剩余 30 秒')).toBeInstanceOf(HTMLElement)
+    expect(screen.getByText('30 s left')).toBeInstanceOf(HTMLElement)
     // When the clock passes the deadline
     await act(async () => { vi.advanceTimersByTime(31_000) })
     // Then the expiry state replaces the countdown, the symbol is marked expired,
     // and the only action left that can produce a scannable code is mint-again
-    expect(screen.getByText(zh['pair.expired'])).toBeInstanceOf(HTMLElement)
-    expect(screen.queryByText('剩余 30 秒')).toBeNull()
+    expect(screen.getByText(en['pair.expired'])).toBeInstanceOf(HTMLElement)
+    expect(screen.queryByText('30 s left')).toBeNull()
     expect(document.querySelector('[data-dsh-part="qr"]')?.hasAttribute('data-expired')).toBe(true)
     expect(document.querySelector('[data-dsh-part="copy"]')?.hasAttribute('disabled')).toBe(true)
-    expect(screen.getByRole('button', { name: zh['pair.refresh'] })).toBeInstanceOf(HTMLElement)
+    expect(screen.getByRole('button', { name: en['pair.refresh'] })).toBeInstanceOf(HTMLElement)
   })
 
   it('operator copies the code and the action confirms it in place', async () => {
@@ -169,11 +169,11 @@ describe('protocol v1 pairing seat', () => {
     const clipboard = makeCopier()
     await open(reader.read, clipboard.copy)
     // When the operator presses copy
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: zh['action.copy'] })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: en['action.copy'] })))
     // Then the clipboard got the same string the symbol encodes, and the action
     // says so where the copy label was
     expect(clipboard.written).toEqual(['token-one'])
-    expect(screen.getByRole('button', { name: zh['action.copied'] })).toBeInstanceOf(HTMLElement)
+    expect(screen.getByRole('button', { name: en['action.copied'] })).toBeInstanceOf(HTMLElement)
   })
 
   it('operator copies the one-scan code when the host located its own address', async () => {
@@ -190,7 +190,7 @@ describe('protocol v1 pairing seat', () => {
     const clipboard = makeCopier()
     await open(read, clipboard.copy)
     // When the operator presses copy
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: zh['action.copy'] })))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: en['action.copy'] })))
     // Then the clipboard got the very document the symbol carries, address included,
     // so a paste configures the phone's origin as well as its code
     expect(clipboard.written).toEqual([payload])
@@ -221,9 +221,9 @@ describe('protocol v1 pairing seat', () => {
     await open(read, makeCopier().copy)
     // When the panel settled on that answer
     // Then the refusal is stated, no code is shown, and minting again is not offered
-    expect(screen.getByText(zh['forbidden.title'])).toBeInstanceOf(HTMLElement)
+    expect(screen.getByText(en['forbidden.title'])).toBeInstanceOf(HTMLElement)
     expect(document.querySelector('[data-dsh-part="qr"]')).toBeNull()
-    expect(screen.queryByRole('button', { name: zh['pair.refresh'] })).toBeNull()
+    expect(screen.queryByRole('button', { name: en['pair.refresh'] })).toBeNull()
   })
 
   it('operator whose host never answered sees the unreachable state and can retry', async () => {
@@ -232,7 +232,7 @@ describe('protocol v1 pairing seat', () => {
     await open(read, makeCopier().copy)
     // When the panel settled on that answer
     // Then the network failure is named rather than swallowed, and a retry is offered
-    expect(screen.getByText(zh['unreachable.title'])).toBeInstanceOf(HTMLElement)
-    expect(screen.getByRole('button', { name: zh['action.retry'] })).toBeInstanceOf(HTMLElement)
+    expect(screen.getByText(en['unreachable.title'])).toBeInstanceOf(HTMLElement)
+    expect(screen.getByRole('button', { name: en['action.retry'] })).toBeInstanceOf(HTMLElement)
   })
 })

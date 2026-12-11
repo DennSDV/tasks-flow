@@ -1,35 +1,35 @@
-# v0.4.4 发布验证快照（2026-09-29）
+# v0.4.4 Release Validation Snapshot (2026-09-29)
 
-冻结记录：v0.4.4 的实际发布路径、两次红色管线 run 的成因，以及收尾动作。发布流程的当前契约由 [dsh-web-release 技能](../../.agents/skills/dsh-web-release/SKILL.md) 与 [release.yml](../../.github/workflows/release.yml) 拥有，本文件不改写它们。
+A frozen record: the actual release path of v0.4.4, the causes of the two red pipeline runs, and the wrap-up actions. The current contract of the release process is owned by the [dsh-web-release skill](../../.agents/skills/dsh-web-release/SKILL.md) and [release.yml](../../.github/workflows/release.yml); this file does not rewrite them.
 
-## 结果
+## Results
 
-- 本仓 16 个家族包与根别名包发布 `0.4.4`，registry 全部可解析，`@linxin666/dsh-web-all` 的 `dist-tags.latest` 为 `0.4.4`。
-- 四个卫星仓（dsh-skins、dsh-pet、dsh-community-plugins、dsh-presets）各自先发布 `0.4.4` 并创建 GitHub Release；本仓随后打 tag。
-- tag `v0.4.4` 指向 `aedff8f0d9edca0fb341d5bd06e88db084ad358a`；发布后 `dev`、`main`、`origin/dev`、`origin/main` 同为该提交。
-- 双语说明见 [v0.4.4 release notes](../release-notes/v0.4.4.md)。
+- This repository's 16 family packages and the root alias package released `0.4.4`, the registry resolved all of them, and the `dist-tags.latest` of `@linxin666/dsh-web-all` is `0.4.4`.
+- The four satellite repositories (dsh-skins, dsh-pet, dsh-community-plugins, dsh-presets) each released `0.4.4` first and created a GitHub Release; this repository was tagged afterwards.
+- The tag `v0.4.4` points at `aedff8f0d9edca0fb341d5bd06e88db084ad358a`; after the release `dev`, `main`, `origin/dev` and `origin/main` are all at that commit.
+- The release notes are in [the v0.4.4 release notes](../release-notes/v0.4.4.md).
 
-## 两次红色 run
+## The two red runs
 
-1. 第一次 run（`36526669092`）在 Tests 阶段失败：`packages/dsh-usage/tests/usage-service.spec.ts` 的「serves the whole-ledger aggregate beyond the 30-day trend window」用 `await sleep(30)` 等待 `start()` 的异步持久化载入，在负载较高（UTC 的 CI runner）时读文件尚未落地，`usage.all.from` 读成当天。该用例自 v0.4.3 起逐字未变，属既有 flake，被本次发布撞上。修复：引入 `waitForPersistedLoad`（`vi.waitFor`，2000 ms 上限），把三处等待载入的用例改为有界等待，提交 `aedff8f0`。测试文件与 v0.4.3 逐字相同即为既有 flake 的证据。
-2. 第二次 run（`36527227705`）在 Verify published versions 阶段失败：15 个包在重试窗口内陆续可解析，`@linxin666/dsh-web-all` 始终 HTTP 404，20 次重试耗尽后中止，Mount smoke 与 GitHub Release 因此被跳过。
+1. The first run (`36526669092`) failed in the Tests stage: the "serves the whole-ledger aggregate beyond the 30-day trend window" test of `packages/dsh-usage/tests/usage-service.spec.ts` waits for the asynchronous persisted load of `start()` with `await sleep(30)`, and under a heavy load (the UTC CI runner) the file had not landed yet, so `usage.all.from` read as today. That test case is word for word unchanged since v0.4.3, so it is an existing flake that this release happened to hit. Fix: `waitForPersistedLoad` was introduced (`vi.waitFor`, a 2000 ms ceiling), the three test cases that wait for the load were changed to bounded waits, and commit `aedff8f0` was made. The test file being identical to v0.4.3 is the evidence that the flake pre-existed.
+2. The second run (`36527227705`) failed in the Verify published versions stage: 15 packages became resolvable one after another inside the retry window, but `@linxin666/dsh-web-all` kept answering HTTP 404, so after the 20 retries were exhausted the run aborted and the Mount smoke test and the GitHub Release were skipped.
 
-## npm staging 造成的误判
+## The misjudgment caused by npm staging
 
-聚合包实际已上传成功：再次对同一版本执行发布时 registry 回答 `409 Conflict - Cannot publish over previously staged version "0.4.4"`，即 0.4.4 处于 npm 的 staged 状态，尚未对外可解析。该 staged 版本在约 16 分钟后自动转正（实测 05:43Z 上传、05:59Z 可解析），超过了 `scripts/verify-registry.mjs` 当前 20 次重试的窗口，于是验证判定为「未发布」。
+The aggregate package had actually been uploaded successfully: when publishing the same version again the registry answered `409 Conflict - Cannot publish over previously staged version "0.4.4"`, that is, 0.4.4 was in npm's staged state and not yet publicly resolvable. That staged version turned official about 16 minutes later (measured: uploaded at 05:43Z, resolvable at 05:59Z), which exceeds the current 20-retry window of `scripts/verify-registry.mjs`, so the verification concluded "not published".
 
-登录态与鉴权正常（本机 npm 登录 `linxin666`，工作流用仓库 secret `NPM_TOKEN`），不是凭据问题。
+The login state and the authentication are fine (the local npm login is `linxin666`, the workflow uses the repository secret `NPM_TOKEN`), so it is not a credential problem.
 
-## 收尾动作
+## Wrap-up actions
 
-发布已经在 npm 侧成立，且不能对该版本重发（版本号不可复用），因此按实际状态收尾：
+The release had already taken effect on the npm side, and that version cannot be republished (version numbers cannot be reused), so the wrap-up followed the actual state:
 
-- 在干净副本（`git archive v0.4.4`）上复核 16/16 与聚合包 `dist-tags.latest`。
-- 在干净副本上以钉定的宿主 CLI `@deepseek-ai/dsh@0.2.0-rc.1` 与全新 scratch `DSH_HOME` 运行 `scripts/e2e-mount.sh`：聚合包 tarball 挂载进 scratch profile、`dsh web` 在 OS 分配端口启动、Playwright 无头 lane 1 passed。
-- `gh release create v0.4.4 --title "dsh-web v0.4.4" --notes-file docs/release-notes/v0.4.4.md` 创建 GitHub Release（该步骤原本由 verify-release job 承担）。`gh run rerun --job` 无法单独重跑依赖失败的 job，因此手工补齐。
+- On a clean copy (`git archive v0.4.4`) the 16/16 packages and the aggregate package's `dist-tags.latest` were re-checked.
+- On the clean copy, `scripts/e2e-mount.sh` was run with the pinned host CLI `@deepseek-ai/dsh@0.2.0-rc.1` and a brand new scratch `DSH_HOME`: the aggregate package tarball mounts into the scratch profile, `dsh web` starts on an OS-assigned port, and the Playwright headless lane 1 passed.
+- `gh release create v0.4.4 --title "dsh-web v0.4.4" --notes-file docs/release-notes/v0.4.4.md` created the GitHub Release (that step was originally the job of the verify-release job). `gh run rerun --job` cannot rerun a job whose dependency failed on its own, so it was filled in manually.
 
-## 后续可考虑
+## Possible follow-ups
 
-- `verify-registry.mjs` 的重试预算：staged 转正约 16 分钟，当前窗口偏短；或让验证区分「staged 待转正」与「未上传」。
-- `pnpm -r publish` 的逐包成功行不是信任边界（脚本自身的注释已经这么写），本次是该判断的又一实例。
-- `pnpm test` 中的真实计时等待：`no-arbitrary-sleep` 规则已在 test-standards 中，本次 flake 属该类；基线内的存量等待仍可能在负载下间歇失败。
+- The retry budget of `verify-registry.mjs`: the staged version turns official in about 16 minutes, so the current window is too short; alternatively the verification could tell "staged, waiting to turn official" apart from "not uploaded".
+- The per-package success lines of `pnpm -r publish` are not a trust boundary (the script's own comment says so), and this release is one more instance of that judgement.
+- The real timed waits in `pnpm test`: the `no-arbitrary-sleep` rule is already in test-standards, and this flake belongs to that class; the remaining waits inside the baseline may still fail intermittently under load.

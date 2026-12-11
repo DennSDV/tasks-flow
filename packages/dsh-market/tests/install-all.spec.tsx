@@ -39,8 +39,8 @@ import { FakeScope, cardProps } from './market-card.spec.tsx'
 const REMOTE = {
   items: {
     skin: [
-      { id: 'miku', name: '初音未来', nameEn: 'Hatsune Miku' },
-      { id: 'whale-song', name: '鲸吟', nameEn: 'Whale Song' },
+      { id: 'miku', name: 'Hatsune Miku', nameEn: 'Hatsune Miku' },
+      { id: 'whale-song', name: 'Whale Song', nameEn: 'Whale Song' },
     ],
     pet: [],
     plugin: [],
@@ -110,10 +110,10 @@ describe('Workshop card: install all missing', () => {
     // Given one of the two published skins is already on this machine
     const run = mount(['whale-song'])
     // When the operator taps the bulk action once
-    await waitFor(() => expect(screen.getByRole('button', { name: '全部安装' })).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: '全部安装' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Install all' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Install all' }))
     // Then the button offers the exact count instead of downloading anything
-    await waitFor(() => expect(screen.getByRole('button', { name: /确认补装 1 款/ })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: /Install 1 missing skins/ })).toBeTruthy())
     expect(run.installedIds).toEqual([])
   })
 
@@ -121,29 +121,29 @@ describe('Workshop card: install all missing', () => {
     // Given no published skin is installed yet
     const run = mount([])
     // When the operator arms and then confirms the bulk install
-    await waitFor(() => expect(screen.getByRole('button', { name: '全部安装' })).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: '全部安装' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /确认补装 2 款/ })).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /确认补装 2 款/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Install all' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Install all' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Install 2 missing skins/ })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /Install 2 missing skins/ }))
     // Then both skins are on disk and the market saw a single aggregated event
-    await waitFor(() => expect(screen.getByText(/已安装 2 款皮肤/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/Installed 2 skin\(s\)/)).toBeTruthy())
     expect(run.installedIds).toEqual(['miku', 'whale-song'])
     expect(run.reportCalls).toBe(1)
     expect(run.reportedIds).toEqual(['miku', 'whale-song'])
     // The summary rides the same line as the outcome, so one element holds both.
-    expect(screen.getByText(/已汇总上报 2 款安装记录/)).toBeTruthy()
+    expect(screen.getByText(/Reported 2 install\(s\) as one batch/)).toBeTruthy()
   })
 
   it('operator sees a partial failure reported without the asset that never landed', async () => {
     // Given one skin's download cannot complete
     const run = mount([], { failFor: 'miku' })
     // When the operator runs the bulk install
-    await waitFor(() => expect(screen.getByRole('button', { name: '全部安装' })).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: '全部安装' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /确认补装 2 款/ })).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /确认补装 2 款/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Install all' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Install all' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /Install 2 missing skins/ })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /Install 2 missing skins/ }))
     // Then the failure is on screen and only the landed asset is reported
-    await waitFor(() => expect(screen.getByText(/1 款皮肤安装失败/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/1 skin\(s\) failed to install/)).toBeTruthy())
     expect(run.reportedIds).toEqual(['whale-song'])
   })
 
@@ -151,10 +151,10 @@ describe('Workshop card: install all missing', () => {
     // Given every published skin is already installed
     const run = mount(['miku', 'whale-song'])
     // When the operator taps the bulk action
-    await waitFor(() => expect(screen.getByRole('button', { name: '全部安装' })).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: '全部安装' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Install all' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Install all' }))
     // Then the card says there is nothing to do and installs nothing
-    await waitFor(() => expect(screen.getByText('所有皮肤均已安装')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Every skin is already installed')).toBeTruthy())
     expect(run.installedIds).toEqual([])
   })
 
@@ -162,8 +162,8 @@ describe('Workshop card: install all missing', () => {
     // Given the card has no loopback gateway
     mount([], { gateway: null })
     // Then the bulk action is offered but disabled
-    await waitFor(() => expect(screen.getByRole('button', { name: '全部安装' })).toBeTruthy())
-    const button = screen.getByRole('button', { name: '全部安装' }) as HTMLButtonElement
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Install all' })).toBeTruthy())
+    const button = screen.getByRole('button', { name: 'Install all' }) as HTMLButtonElement
     expect(button.disabled).toBe(true)
   })
 })

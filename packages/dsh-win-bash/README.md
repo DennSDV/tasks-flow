@@ -1,7 +1,5 @@
 # @linxin666/dsh-win-bash
 
-English | [中文](README.zh.md)
-
 A pinned, private bash for Windows x64 DSH sessions. The plugin ships its own
 Git for Windows MinGit payload, keeps one persistent bash process per session
 behind the `win_bash` tool, and never falls back to a bash found on `PATH`.

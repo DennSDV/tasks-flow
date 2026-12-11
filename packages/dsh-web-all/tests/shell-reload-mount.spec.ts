@@ -11,7 +11,7 @@
  * the rest of the process: the previous entry then disposed its own mount,
  * freeing the name with nobody left to take it, while the family row stayed
  * listed as active, recorded no degraded entry, and served no host routes -
- * the task-board panel showed "后台接口没有挂载" until the Host restarted.
+  * the task-board panel showed "the host interface is not mounted" until the Host restarted.
  * The guard now queues the refused mount and replays it on release.
  */
 import { Context } from '@deepseek-ai/cordis'

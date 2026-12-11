@@ -14,7 +14,7 @@ The original dsh-web skin gallery — the `gallery/` static site (index page, st
 - Remove the gallery 301 maintenance: `scripts/deploy-market` no longer creates or updates the `gallery.dsh-market.com` redirect ruleset (`--skip-redirect` / `--redirect-only` are gone; the script is D1 + worker deploy only).
 - The Cloudflare-side cleanup (Pages project `dsh-market-gallery`, the `gallery.dsh-market.com` DNS record, the zone 301 ruleset) is account-side and no repo code maintains it; the maintainer deletes it in the dashboard.
 - `scripts/pr-review.mjs` drops the gallery page screenshot and the gallery-registry adaptation check, and carries no skin-PR check: skins are submitted and gated in dsh-skins, so the reviewer sees only the changes this repository accepts.
-- Skin README pairs and the skin developer skill now instruct `pnpm market:build` + `open market/dist/preview.html?...` instead of gallery commands; `docs:write-pair` re-recorded the touched skins.
+- Skin READMEs and the skin developer skill now instruct `pnpm market:build` + `open market/dist/preview.html?...` instead of gallery commands.
 
 ## Alternatives considered
 

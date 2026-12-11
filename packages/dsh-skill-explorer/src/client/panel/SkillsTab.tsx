@@ -11,7 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { SkillApi, type GroupPayload, type ListPayload, type SkillEntry } from '../api.ts'
-import { zh } from '../locales.ts'
+import { en } from '../locales.ts'
 import { tt } from '../panel-helpers.ts'
 import {
   isGroupExpanded,
@@ -33,20 +33,20 @@ const STATUS_FACETS: readonly SkillStatus[] = ['all', 'enabled', 'disabled']
 
 /** Localized provider label with fallback to the raw provider id. */
 function providerLabel(provider: string): string {
-  const key = `provider.${provider}` as keyof typeof zh
-  return key in zh ? tt(key) : provider
+  const key = `provider.${provider}` as keyof typeof en
+  return key in en ? tt(key) : provider
 }
 
 /** Localized source-group title, falling back to the host's own copy. */
 function groupTitle(group: GroupPayload): string {
-  const key = `group.${group.key}` as keyof typeof zh
-  return key in zh ? tt(key) : group.title
+  const key = `group.${group.key}` as keyof typeof en
+  return key in en ? tt(key) : group.title
 }
 
 /** Localized source-group hint, falling back to the host's own copy. */
 function groupHintOf(group: GroupPayload): string {
-  const key = `groupHint.${group.key}` as keyof typeof zh
-  return key in zh ? tt(key) : group.hint
+  const key = `groupHint.${group.key}` as keyof typeof en
+  return key in en ? tt(key) : group.hint
 }
 
 /** The browser's localStorage, or undefined when this context refuses it. */

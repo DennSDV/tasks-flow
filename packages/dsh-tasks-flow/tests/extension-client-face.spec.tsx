@@ -296,14 +296,14 @@ describe('client extension capability face', () => {
 
     // Then the buffered selector wins and unclaimed cards use the local group
     expect(textOf(container)).toContain('owner/repository')
-    expect(textOf(container)).toContain('本地任务')
+    expect(textOf(container)).toContain('Local tasks')
     expect(textOf(container)).not.toContain('fallback/source')
 
     // When the first provider withdraws, the next selector takes ownership
     act(() => { offSource() })
     expect(textOf(container)).toContain('fallback/source')
     act(() => { offFallback() })
-    expect(textOf(container)).toContain('本地任务')
+    expect(textOf(container)).toContain('Local tasks')
     controller.dispose()
   })
 })

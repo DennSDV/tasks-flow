@@ -8,7 +8,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { apply, inject as browserViewInject } from '../../src/client/index.ts'
-import { zh } from '../../src/client/locales.ts'
+import { en } from '../../src/client/locales.ts'
 import {
   BROWSER_VIEW_GUIDE_ENTRY_ID,
   BROWSER_VIEW_GUIDE_ENTRY_ORDER,
@@ -125,7 +125,7 @@ describe('browser view plugin wiring', () => {
     // When the plugin applies
     // Then it declares the tab type, waits for the two keyed seats, and registers the body and the chip under the type own id
     shell = createShell()
-    shell.setCopy({ 'tab.title': zh['tab.title'] })
+    shell.setCopy({ 'tab.title': en['tab.title'] })
 
     apply(shell.ctx)
 
@@ -150,7 +150,7 @@ describe('browser view plugin wiring', () => {
     expect(definition.kind).not.toBe('browser')
     expect(definition.keepMounted).toBe(true)
     expect(definition.priority).toBe('extension')
-    expect(definition.title(BROWSER_VIEW_TAB_KIND)).toBe(zh['tab.title'])
+    expect(definition.title(BROWSER_VIEW_TAB_KIND)).toBe(en['tab.title'])
 
     const body = registrationOf(shell, 'sidebar.right.pane.tab')
     expect(body.options.key).toBe(BROWSER_VIEW_TAB_ID)
@@ -190,7 +190,7 @@ describe('browser view plugin wiring', () => {
     apply(shell.ctx)
 
     expect(shell.tabs.definitions).toHaveLength(1)
-    expect(shell.tabs.definitions[0].title(BROWSER_VIEW_TAB_KIND)).toBe(zh['tab.title'])
+    expect(shell.tabs.definitions[0].title(BROWSER_VIEW_TAB_KIND)).toBe(en['tab.title'])
   })
 
   it('user opens the right sidebar guide and finds a browser view capsule', () => {
@@ -198,7 +198,7 @@ describe('browser view plugin wiring', () => {
     // When the plugin applies and the guide asks the type for its entries
     // Then one capsule carries this plugin's own title, its one-line purpose, a stable id and a position of its own
     shell = createShell()
-    shell.setCopy({ 'tab.title': zh['tab.title'], 'guide.description': zh['guide.description'] })
+    shell.setCopy({ 'tab.title': en['tab.title'], 'guide.description': en['guide.description'] })
 
     apply(shell.ctx)
 
@@ -207,8 +207,8 @@ describe('browser view plugin wiring', () => {
     const entry = entries[0]
     expect(entry.id).toBe(BROWSER_VIEW_GUIDE_ENTRY_ID)
     expect(entry.order).toBe(BROWSER_VIEW_GUIDE_ENTRY_ORDER)
-    expect(entry.title()).toBe(zh['tab.title'])
-    expect(entry.description?.()).toBe(zh['guide.description'])
+    expect(entry.title()).toBe(en['tab.title'])
+    expect(entry.description?.()).toBe(en['guide.description'])
     // No keyboard shortcut is registered, so the capsule declares no key hint.
     expect(entry.commandId).toBeUndefined()
   })

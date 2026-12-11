@@ -82,7 +82,7 @@ async function chooseAuth(container: HTMLElement, label: string): Promise<void> 
 }
 
 const saveButtonOf = (container: HTMLElement): HTMLButtonElement =>
-  [...container.querySelectorAll('button')].find(button => button.textContent === '保存') as HTMLButtonElement
+  [...container.querySelectorAll('button')].find(button => button.textContent === 'Save') as HTMLButtonElement
 
 async function renderEdit(host: SshPanelHostSummary, api: SshApi): Promise<HTMLElement> {
   const container = document.createElement('div')
@@ -103,7 +103,7 @@ describe('HostFormDialog editing auth (#1910)', () => {
 
     // When the user picks SSH Agent and saves without filling the agent path
     await chooseAuth(container, 'SSH Agent')
-    await typeInto(fieldOf(container, 'Agent 路径').querySelector('input') as HTMLInputElement, '')
+    await typeInto(fieldOf(container, 'Agent path').querySelector('input') as HTMLInputElement, '')
     await act(async () => { saveButtonOf(container).click() })
 
     // Then the PATCH still carries an auth block, so the store switches the
@@ -122,7 +122,7 @@ describe('HostFormDialog editing auth (#1910)', () => {
 
     // When the user picks SSH Agent, types an endpoint, and saves
     await chooseAuth(container, 'SSH Agent')
-    await typeInto(fieldOf(container, 'Agent 路径').querySelector('input') as HTMLInputElement, '/tmp/agent.sock')
+    await typeInto(fieldOf(container, 'Agent path').querySelector('input') as HTMLInputElement, '/tmp/agent.sock')
     await act(async () => { saveButtonOf(container).click() })
 
     // Then the endpoint travels with the auth block
@@ -162,7 +162,7 @@ describe('HostFormDialog editing auth (#1910)', () => {
     }])
     const container = await renderEdit(makeHost('managed-1', { keyPath: '/keys/work' }), api)
     // When the managed list loads and the user saves
-    const select = container.querySelector('select[aria-label="受管密钥"]') as HTMLSelectElement
+    const select = container.querySelector('select[aria-label="Managed key"]') as HTMLSelectElement
     expect(select.value).toBe('key-work')
     await act(async () => { saveButtonOf(container).click() })
     // Then the visual match does not silently replace a legacy host's stored passphrase
@@ -179,7 +179,7 @@ describe('HostFormDialog editing auth (#1910)', () => {
       exists: true, usedBy: [], createdAt: 1, updatedAt: 1,
     }])
     const container = await renderEdit(makeHost('select-1', { keyPath: '/custom/id_rsa' }), api)
-    const select = container.querySelector('select[aria-label="受管密钥"]') as HTMLSelectElement
+    const select = container.querySelector('select[aria-label="Managed key"]') as HTMLSelectElement
     // When the user actively chooses the managed key and saves
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set?.call(select, 'key-work')
@@ -201,9 +201,9 @@ describe('HostFormDialog editing auth (#1910)', () => {
     }])
     const container = await renderEdit(makeHost('custom-1', { keyPath: '/custom/id_rsa' }), api)
     // When the list loads and the user saves without changing the selection
-    const select = container.querySelector('select[aria-label="受管密钥"]') as HTMLSelectElement
+    const select = container.querySelector('select[aria-label="Managed key"]') as HTMLSelectElement
     expect(select.value).toBe('')
-    expect((fieldOf(container, '私钥路径').querySelector('input') as HTMLInputElement).value).toBe('/custom/id_rsa')
+    expect((fieldOf(container, 'Private key path').querySelector('input') as HTMLInputElement).value).toBe('/custom/id_rsa')
     await act(async () => { saveButtonOf(container).click() })
     // Then the original path is preserved and no managed id is invented
     const payload = vi.mocked(api.updateHost).mock.calls[0]![1]
@@ -221,8 +221,8 @@ describe('HostFormDialog editing auth (#1910)', () => {
 
     // Then the copy says an empty agent path is auto-detect, not "keep the
     // stored authentication" — the wording that hid the defect from users
-    expect(hint).toContain('Agent 路径留空是合法的自动检测')
-    expect(hint).not.toContain('密钥/密码/Agent 留空')
+    expect(hint).toContain('An empty agent path remains a valid auto-detect')
+    expect(hint).not.toContain('empty key/password/agent fields keep stored secrets')
   })
 
   it('user clearing description, environment, and location on an edited host submits empty strings so PATCH clears them', async () => {
@@ -235,9 +235,9 @@ describe('HostFormDialog editing auth (#1910)', () => {
     }), api)
 
     // When the user clears those three fields and saves
-    await typeInto(fieldOf(container, '备注').querySelector('input') as HTMLInputElement, '   ')
-    await typeInto(fieldOf(container, '环境').querySelector('input') as HTMLInputElement, '')
-    await typeInto(fieldOf(container, '位置').querySelector('input') as HTMLInputElement, ' ')
+    await typeInto(fieldOf(container, 'Description').querySelector('input') as HTMLInputElement, '   ')
+    await typeInto(fieldOf(container, 'Environment').querySelector('input') as HTMLInputElement, '')
+    await typeInto(fieldOf(container, 'Location').querySelector('input') as HTMLInputElement, ' ')
     await act(async () => { saveButtonOf(container).click() })
 
     // Then the PATCH payload submits explicit empty strings rather than undefined

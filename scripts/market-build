@@ -17,7 +17,7 @@
  *             + presets/catalog.json (market metadata: author, version,
  *               tags, English copy); the preset directory is the asset
  *   picks   — market/editor-picks.json (hand-curated skin / pet / plugin
- *             references behind the store card's 编辑推荐 category)
+ *             references behind the store card's Editor Picks category)
  *
  * Emits market/dist/:
  *   index.html, app.js, preview.html    copied from market/src/
@@ -196,7 +196,7 @@ function assertInside(base, rel, label) {
   return abs
 }
 
-/** 列出目录内全部文件的相对路径（无视隐藏文件与目录名要求），排序稳定。 */
+/** Lists the relative paths of all the files in a directory (it ignores the hidden files and the directory name requirements), with a stable order. */
 function listFiles(dir, base) {
   base = base || ''
   const out = []
@@ -335,7 +335,8 @@ function scanPets() {
     const previewsDir = path.join(dir, 'previews')
     let previews = []
     if (fs.existsSync(previewsDir)) {
-      // 顺序对齐 tracks（如 idle 优先），无 tracks 时按字母序
+      // The order follows the tracks (idle first, for example), and it is
+      // alphabetical when there are no tracks
       const trackNames = renderer === 'frames2d' ? Object.keys(frames2d.tracks) : (sprite2d.tracks ? Object.keys(sprite2d.tracks) : [])
       const files = fs.readdirSync(previewsDir).filter((f) => /\.(gif|webp|png)$/i.test(f))
       files.sort((a, b) => {
@@ -423,7 +424,7 @@ function inRepoPackageDirs() {
 /** --- editor picks --------------------------------------------------------- */
 
 /**
- * Catalog kinds the 编辑推荐 category may reference. Presets are deliberately
+ * Catalog kinds the Editor Picks category may reference. Presets are deliberately
  * out of scope: the category curates skins, pets and community plugins only.
  */
 const EDITOR_PICK_KINDS = ['skin', 'pet', 'plugin']

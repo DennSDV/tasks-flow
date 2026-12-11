@@ -25,8 +25,8 @@ function seed(n = 0): TaskRecord[] {
 describe('use-case: create', () => {
   it('mints a task and appends it to the ledger', () => {
     const before = seed()
-    const result = applyCreateTask(before, { title: ' 新任务 ', description: ' d ', prompt: ' p ' }, NOW, 'id-x')
-    expect(result.task?.title).toBe('新任务')
+    const result = applyCreateTask(before, { title: ' New task ', description: ' d ', prompt: ' p ' }, NOW, 'id-x')
+    expect(result.task?.title).toBe('New task')
     expect(result.tasks).toHaveLength(before.length + 1)
     expect(result.tasks[result.tasks.length - 1].id).toBe('id-x')
   })
@@ -253,7 +253,7 @@ function makeController() {
 describe('BoardController routes use-cases (external contract)', () => {
   it('createTask/updateTask/deleteTask/setSchedule keep the public behavior', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: ' 新任务 ', description: '', prompt: '' })!
+    const task = controller.createTask({ title: ' New task ', description: '', prompt: '' })!
     expect(selectedTaskOf(controller.getSnapshot())).toBeUndefined()
     controller.openTask(task.id)
     expect(selectedTaskOf(controller.getSnapshot())!.id).toBe(task.id)

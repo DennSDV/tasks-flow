@@ -114,7 +114,7 @@ export const CLIENT_JS = `
 window.addEventListener('error', function (ev) {
   var e = document.getElementById('err')
   if (!e) return
-  e.textContent = '页面脚本执行失败：' + (ev.message || 'unknown')
+  e.textContent = 'The page script failed: ' + (ev.message || 'unknown')
   e.classList.add('show')
 })
 var hint = document.getElementById('boot-hint')
@@ -124,7 +124,7 @@ try {
   BOOT = JSON.parse(document.getElementById('boot-data').textContent)
 } catch (err) {
   var e0 = document.getElementById('err')
-  e0.textContent = '启动数据解析失败：' + err.message
+  e0.textContent = 'Failed to parse the boot data: ' + err.message
   e0.classList.add('show')
   throw err
 }
@@ -149,7 +149,7 @@ function deltaBadge(today, yesterday) {
   if (diff === 0) return '<span class="delta flat">±0</span>'
   var cls = diff > 0 ? 'up' : 'down'
   var sign = diff > 0 ? '+' : '-'
-  return '<span class="delta ' + cls + '" title="对比昨日 ' + full(yesterday) + '">' + sign + pct + '%</span>'
+  return '<span class="delta ' + cls + '" title="Compared with yesterday ' + full(yesterday) + '">' + sign + pct + '%</span>'
 }
 function renderCards() {
   var daily = (data.site && data.site.daily) || []
@@ -158,12 +158,12 @@ function renderCards() {
   var hbDaily = (data.plugins && data.plugins.daily) || []
   var hbToday = hbDaily[hbDaily.length - 1] || { uv: 0 }
   var cards = [
-    { icon: BOOT.icons.eye, label: '今日 PV', value: full(today.pv), delta: deltaBadge(Number(today.pv), Number(yesterday.pv)) },
-    { icon: BOOT.icons.users, label: '今日 UV', value: full(today.uv), delta: deltaBadge(Number(today.uv), Number(yesterday.uv)) },
-    { icon: BOOT.icons.chart, label: '区间累计 PV', value: full(data.site.totals.pv), delta: '' },
-    { icon: BOOT.icons.sum, label: '区间累计 UV（按日去重求和）', value: full(data.site.totals.uv_daily_sum), delta: '' },
-    { icon: BOOT.icons.box, label: '心跳条目数（区间）', value: full(data.plugins.totals.items), delta: '' },
-    { icon: BOOT.icons.pulse, label: '今日活跃实例', value: full(hbToday.uv), delta: '' },
+    { icon: BOOT.icons.eye, label: 'PV today', value: full(today.pv), delta: deltaBadge(Number(today.pv), Number(yesterday.pv)) },
+    { icon: BOOT.icons.users, label: 'UV today', value: full(today.uv), delta: deltaBadge(Number(today.uv), Number(yesterday.uv)) },
+    { icon: BOOT.icons.chart, label: 'PV in range', value: full(data.site.totals.pv), delta: '' },
+    { icon: BOOT.icons.sum, label: 'UV in range (daily deduplicated sum)', value: full(data.site.totals.uv_daily_sum), delta: '' },
+    { icon: BOOT.icons.box, label: 'Heartbeat entries (in range)', value: full(data.plugins.totals.items), delta: '' },
+    { icon: BOOT.icons.pulse, label: 'Active instances today', value: full(hbToday.uv), delta: '' },
   ]
   $('cards').innerHTML = cards.map(function (c) {
     return '<div class="card"><div class="ic">' + c.icon + '</div>'
@@ -179,7 +179,7 @@ function renderCards() {
 function drawChart(boxId, cfg) {
   var box = $(boxId)
   var rows = cfg.rows || []
-  if (!rows.length) { box.innerHTML = '<div class="empty">' + (cfg.empty || '暂无数据') + '</div>'; return }
+  if (!rows.length) { box.innerHTML = '<div class="empty">' + (cfg.empty || 'No data') + '</div>'; return }
   var W = 1000, H = 300, pl = 46, pr = 18, pt = 16, pb = 34
   var iw = W - pl - pr, ih = H - pt - pb
   var peak = 0
@@ -246,10 +246,10 @@ function drawChart(boxId, cfg) {
 function renderActiveChart() {
   drawChart('active-chart', {
     rows: (data.plugins && data.plugins.daily) || [],
-    aria: '每日活跃实例趋势',
-    empty: '暂无心跳数据——插件心跳要等含遥测的版本发布、用户更新后才会出现',
+    aria: 'Daily active instance trend',
+    empty: 'No heartbeat data yet \u2014 a plugin heartbeat only appears once a build with telemetry ships and the users update',
     series: [{ key: 'uv', color: '#45c4f5', width: 2.2 }],
-    tip: function (r) { return '活跃实例 <b>' + full(r.uv) + '</b> · 心跳上报 <b>' + full(r.beats) + '</b>' },
+    tip: function (r) { return 'Active instances <b>' + full(r.uv) + '</b> \u00b7 heartbeats reported <b>' + full(r.beats) + '</b>' },
   })
 }
 
@@ -257,7 +257,7 @@ function renderActiveChart() {
 function renderChart() {
   drawChart('chart', {
     rows: (data.site && data.site.daily) || [],
-    aria: '站点访问趋势',
+    aria: 'Site visit trend',
     fill: { id: 'pvfill', key: 'pv', color: '#6f8cff' },
     series: [
       { key: 'pv', color: '#8ea6ff', width: 2.2, label: 'PV' },
@@ -277,15 +277,15 @@ function pager(el, total, offset, size, onGo, onSize) {
   for (var p = lo; p <= hi; p++) nums.push(p)
   if (hi < pages) { if (hi < pages - 1) nums.push(0); nums.push(pages) }
   var html = '<div class="pages">'
-    + '<button data-p="' + (cur - 1) + '" ' + (cur <= 1 ? 'disabled' : '') + ' aria-label="上一页">‹</button>'
+    + '<button data-p="' + (cur - 1) + '" ' + (cur <= 1 ? 'disabled' : '') + ' aria-label="Previous page">‹</button>'
   for (var i = 0; i < nums.length; i++) {
     html += nums[i] === 0 ? '<button disabled>…</button>'
       : '<button data-p="' + nums[i] + '"' + (nums[i] === cur ? ' class="on"' : '') + '>' + nums[i] + '</button>'
   }
-  html += '<button data-p="' + (cur + 1) + '" ' + (cur >= pages ? 'disabled' : '') + ' aria-label="下一页">›</button></div>'
-  html += '<div style="display:flex;align-items:center;gap:12px"><span class="info">共 ' + full(total) + ' 条 · ' + cur + '/' + pages + ' 页</span>'
-    + '<select aria-label="每页条数">' + [10, 20, 50].map(function (s) {
-      return '<option value="' + s + '"' + (s === size ? ' selected' : '') + '>' + s + ' 条/页</option>'
+  html += '<button data-p="' + (cur + 1) + '" ' + (cur >= pages ? 'disabled' : '') + ' aria-label="Next page">›</button></div>'
+  html += '<div style="display:flex;align-items:center;gap:12px"><span class="info">' + full(total) + ' rows \u00b7 page ' + cur + '/' + pages + '</span>'
+    + '<select aria-label="Rows per page">' + [10, 20, 50].map(function (s) {
+      return '<option value="' + s + '"' + (s === size ? ' selected' : '') + '>' + s + ' rows/page</option>'
     }).join('') + '</select></div>'
   el.innerHTML = html
   el.querySelectorAll('button[data-p]').forEach(function (b) {
@@ -301,7 +301,7 @@ function renderPaths() {
   var max = Math.max(1, Math.max.apply(null, rows.map(function (r) { return Number(r.pv) || 0 })))
   var body = $('paths-body')
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="4" class="empty">暂无数据</td></tr>'
+    body.innerHTML = '<tr><td colspan="4" class="empty">No data</td></tr>'
   } else {
     body.innerHTML = rows.map(function (r, i) {
       var w = Math.max(2, Math.round(Number(r.pv) / max * 100))
@@ -333,7 +333,7 @@ function renderItems() {
   var total = (data.plugins && data.plugins.totals && data.plugins.totals.items) || 0
   var body = $('items-body')
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="6" class="empty">暂无心跳数据——插件心跳要等含遥测的版本发布、用户更新后才会出现</td></tr>'
+    body.innerHTML = '<tr><td colspan="6" class="empty">No heartbeat data yet \u2014 a plugin heartbeat only appears once a build with telemetry ships and the users update</td></tr>'
   } else {
     body.innerHTML = rows.map(function (r, i) {
       var vers = (r.versions || []).slice(0, 3).map(function (v) { return esc(v.version) + '(' + v.instances + ')' }).join(' ') || '—'
@@ -358,7 +358,7 @@ function dataUrl() {
 }
 function renderAll() {
   renderCards(); renderActiveChart(); renderChart(); renderPaths(); renderItems()
-  $('updated').textContent = '查询于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false })
+  $('updated').textContent = 'Queried at ' + new Date().toLocaleTimeString('en-US', { hour12: false })
   renderFreshness()
 }
 /* The summary payload carries the rollup's generation stamp (cache reads
@@ -373,16 +373,16 @@ function renderFreshness() {
     var ageHours = (Date.now() - gen) / 3600000
     // Freshness matches the rollup TTLs: 30 minutes up to 30 days, 12 hours beyond.
     var staleAfter = state.days <= 30 ? 0.5 : 12
-    if (ageHours > staleAfter * 2) generated += '（滞后 ' + (ageHours >= 10 ? Math.round(ageHours) : ageHours.toFixed(1)) + ' 小时）'
+    if (ageHours > staleAfter * 2) generated += ' (lagging ' + (ageHours >= 10 ? Math.round(ageHours) : ageHours.toFixed(1)) + ' hours)'
   }
-  $('generated').textContent = generated ? ' · 数据滚存于 ' + generated : ''
+  $('generated').textContent = generated ? ' \u00b7 data rolled over at ' + generated : ''
   var warns = []
   if (gen && (Date.now() - gen) / 3600000 > (state.days <= 30 ? 1 : 24)) {
-    warns.push('当前是滞后的滚存快照：实时聚合暂时受限，上报与计数未中断，恢复后自动补齐')
+    warns.push('This is a lagging rollover snapshot: the live aggregation is temporarily limited, the reporting and the counting are not interrupted, and the gap is filled in automatically once it recovers')
   }
   var degraded = (data && data.degraded) || []
-  if (degraded.indexOf('channels') >= 0) warns.push('渠道分布本次聚合降级跳过（数据源过载），其余数据正常')
-  if (degraded.indexOf('versions') >= 0) warns.push('版本分布本次聚合降级跳过（数据源过载），其余数据正常')
+  if (degraded.indexOf('channels') >= 0) warns.push('The channel distribution was skipped in this aggregation (the data source was overloaded); the rest of the data is normal')
+  if (degraded.indexOf('versions') >= 0) warns.push('The version distribution was skipped in this aggregation (the data source was overloaded); the rest of the data is normal')
   var line = $('stale-warn')
   line.textContent = warns.join('；')
   line.style.display = warns.length ? '' : 'none'
@@ -402,7 +402,7 @@ function refresh(section) {
   }).catch(function (err) {
     if (panel) panel.classList.remove('loading')
     var e = $('err')
-    e.textContent = '数据刷新失败：' + err.message + '（可点击右上角刷新重试）'
+    e.textContent = 'Data refresh failed: ' + err.message + ' (click refresh in the top right to retry)'
     e.classList.add('show')
     setTimeout(function () { e.classList.remove('show') }, 6000)
   })
@@ -413,7 +413,7 @@ function switchRange(days) {
   document.querySelectorAll('.seg button').forEach(function (b) {
     b.classList.toggle('on', Number(b.getAttribute('data-days')) === days)
   })
-  $('range-label').textContent = '最近 ' + days + ' 天'
+  $('range-label').textContent = 'Last ' + days + ' days'
   refresh()
 }
 
@@ -437,38 +437,38 @@ function bootJson(boot) {
 const SHELL = [
   '<div class="wrap">',
   '<header class="top rise">',
-  '<div><h1>dsh-web 使用统计</h1><p class="sub">站点与插件的匿名 UV / PV 实时汇总 · 数据源 dsh-market.com</p></div>',
+  '<div><h1>dsh-web usage statistics</h1><p class="sub">Anonymous UV / PV of the site and the plugins, summed live \u00b7 data source dsh-market.com</p></div>',
   '<div class="controls">',
-  '<div class="seg" role="group" aria-label="时间范围">',
-  [7, 30, 90, 365].map((n) => '<button data-days="' + n + '"' + (n === 30 ? ' class="on"' : '') + '>' + n + ' 天</button>').join(''),
+  '<div class="seg" role="group" aria-label="Time range">',
+  [7, 30, 90, 365].map((n) => '<button data-days="' + n + '"' + (n === 30 ? ' class="on"' : '') + '>' + n + ' days</button>').join(''),
   '</div>',
-  '<button class="btn" id="reload" aria-label="刷新数据">' + ICONS.refresh + '<span>刷新</span></button>',
+  '<button class="btn" id="reload" aria-label="Refresh the data">' + ICONS.refresh + '<span>Refresh</span></button>',
   '</div>',
   '</header>',
-  '<p class="meta"><span id="range-label">最近 30 天</span> · <span id="updated"></span><span id="generated"></span> · 已过滤已知爬虫（UA 特征 + webdriver 检测）</p>',
+  '<p class="meta"><span id="range-label">Last 30 days</span> · <span id="updated"></span><span id="generated"></span> · Known crawlers are filtered out (UA signature + webdriver detection)</p>',
   '<p class="warnline" id="stale-warn" role="status"></p>',
   '<div class="err" id="err" role="alert"></div>',
-  '<p class="meta" id="boot-hint">正在渲染数据……若此提示不消失，说明页面脚本被拦截（请检查浏览器控制台）。</p>',
+  '<p class="meta" id="boot-hint">Rendering the data... if this hint stays, the page script was blocked (check the browser console).</p>',
   '<section class="cards rise" id="cards"></section>',
   '<section class="panel rise" id="panel-active">',
-  '<div class="panel-h"><h2>活跃实例趋势</h2><span class="note">按日去重的实例数（当日上报插件心跳的浏览器），最新一天即 KPI 卡的「今日活跃实例」</span></div>',
+  '<div class="panel-h"><h2>Active instance trend</h2><span class="note">The instance count deduplicated per day (the browsers that reported a plugin heartbeat that day); the latest day is the \u201cActive instances today\u201d KPI card</span></div>',
   '<div class="chart-box" id="active-chart"></div>',
   '</section>',
   '<section class="panel rise" id="panel-chart">',
-  '<div class="panel-h"><h2>站点访问趋势</h2><span class="note">仅统计浏览器端上报的页面访问</span></div>',
+  '<div class="panel-h"><h2>Site visit trend</h2><span class="note">Only the page visits reported by the browser side are counted</span></div>',
   '<div class="chart-box" id="chart"></div>',
   '</section>',
   '<section class="panel rise" id="panel-paths">',
-  '<div class="panel-h"><h2>热门路径</h2><span class="note">按区间 PV 排序，服务端分页</span></div>',
-  '<table><thead><tr><th>#</th><th>路径</th><th></th><th class="num">PV</th></tr></thead><tbody id="paths-body"></tbody></table>',
+  '<div class="panel-h"><h2>Top paths</h2><span class="note">Sorted by the PV of the range, paginated on the server</span></div>',
+  '<table><thead><tr><th>#</th><th>Path</th><th></th><th class="num">PV</th></tr></thead><tbody id="paths-body"></tbody></table>',
   '<div class="pg" id="paths-pager"></div>',
   '</section>',
   '<section class="panel rise" id="panel-items">',
-  '<div class="panel-h"><h2>插件安装量</h2><span class="note">期间活跃 = 区间内按日去重后求和（同一实例多天活跃会重复计入）；当日活跃 = 当天去重实例数；皮肤条目以 skin: 前缀展示；渠道：market=市场一键装 / npm=仓库直装</span></div>',
-  '<table><thead><tr><th>#</th><th>包 / 资产</th><th class="num">期间活跃</th><th class="num">当日活跃</th><th>渠道分布</th><th class="hide-s">版本分布</th></tr></thead><tbody id="items-body"></tbody></table>',
+  '<div class="panel-h"><h2>Plugin installs</h2><span class="note">Active in the period = the daily deduplicated sum over the range (an instance active on several days counts several times); active that day = the deduplicated instance count of that day; skin entries are shown with the skin: prefix; channels: market = one-click install from the market / npm = direct install from the registry</span></div>',
+  '<table><thead><tr><th>#</th><th>Package / asset</th><th class="num">Active in period</th><th class="num">Active today</th><th>Channel distribution</th><th class="hide-s">Version distribution</th></tr></thead><tbody id="items-body"></tbody></table>',
   '<div class="pg" id="items-pager"></div>',
   '</section>',
-  '<p class="foot">所有事件均匿名（随机 ID 加盐哈希，不存 IP），仅展示聚合计数。契约见 docs/telemetry.md。</p>',
+  '<p class="foot">Every event is anonymous (a random ID hashed with a salt, no IP stored); only aggregate counts are shown. The contract is in docs/telemetry.md.</p>',
   '</div>',
 ].join('')
 
@@ -479,7 +479,7 @@ const SHELL = [
 export function renderDashboard(boot) {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width, initial-scale=1">'
-    + '<title>dsh-web 使用统计</title>'
+    + '<title>dsh-web usage statistics</title>'
     + '<style>' + CSS + '</style></head><body>'
     + SHELL
     // oxlint-disable-next-line unicorn/no-useless-concat -- the split keeps a literal closing script tag out of the source, so the same file stays safe if it is ever inlined

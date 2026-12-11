@@ -107,14 +107,14 @@ jobs:
 
       # The three text-scan rule gates ci.yml runs. Without them the one lane
       # that publishes could ship a tree the pull-request gate would have
-      # rejected (emoji, test-discipline and bilingual-dictionary rules).
+      # rejected (emoji, test-discipline and dictionary-consistency rules).
       - name: Emoji rule
         run: pnpm emoji:check
 
       - name: Test standards
         run: pnpm test:standards
 
-      - name: Bilingual dictionary consistency
+      - name: Dictionary consistency
         run: pnpm i18n:check
 
       - name: Extract tag version
@@ -128,12 +128,11 @@ jobs:
       # before anything reaches npm (a failed publish cannot be re-run
       # for an already-published version).
       #
-      # Bilingual convention (v0.2.6+): the maintainer commits the split-view
-      # notes at docs/release-notes/<tag>.md together with the release
-      # commit; the pipeline prefers that file. The notes show Chinese by
-      # default with the English version behind a <details> toggle. The
-      # scripts/release-notes.mjs draft (authored subjects in both views) is
-      # only a fallback when the committed file is missing.
+      # The maintainer commits the English notes at
+      # docs/release-notes/<tag>.md together with the release commit; the
+      # pipeline prefers that file. The scripts/release-notes.mjs draft
+      # (authored subjects) is only a fallback when the committed file is
+      # missing.
       - name: Generate release notes
         run: |
           NOTES_FILE="docs/release-notes/${GITHUB_REF_NAME}.md"

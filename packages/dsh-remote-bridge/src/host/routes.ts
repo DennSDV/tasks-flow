@@ -21,17 +21,17 @@ export interface PairTokenRouteDeps {
   readonly pairing: PairingService
   readonly log: (message: string) => void
   /**
-   * 桥自己此刻的公网入口（relay 租约的 hostname 或隧道的 running URL），由接线方
-   * 注入：本模块不认识隧道与租约，只按顺序问地址。返回实时快照，不缓存。
+   * The public entry of the bridge itself right now (the hostname of the relay lease or the running URL of the tunnel),
+   * injected by the wiring side: this module knows neither tunnels nor leases and only asks for the address in order. It returns a live snapshot and caches nothing.
    */
   readonly realtime?: () => string | undefined
-  /** 无公网时的局域网兜底：本机地址与 webServer 端口。 */
+  /** The LAN fallback when there is no public address: the local address and the webServer port. */
   readonly lan?: () => { address: string; port: number } | undefined
   /** Origin discovery seam; defaults to {@link discoverPairOrigin} over the two seams above. */
   readonly pairOrigin?: () => PairOriginFacts | undefined
   /**
-   * 桌面端打开配对面板（或本机请求一次性令牌）时的钩子：尚未配对任何设备且未开隧道的
-   * 宿主在此时按需触发一次租约申领，避免无人使用远程功能时后台空转。
+   * The hook when the desktop opens the pairing panel (or the local machine asks for a one-time token): a host that has
+   * paired no device yet and has no tunnel open triggers one lease claim on demand here, so the background does not spin while nobody uses the remote features.
    */
   readonly onPairTokenIssued?: () => void
 }
@@ -95,7 +95,7 @@ export function makePairTokenHandler(deps: PairTokenRouteDeps): WebRoute['handle
     try {
       deps.onPairTokenIssued?.()
     } catch {
-      // 触发后台租约申领失败绝不能影响本机取配对码。
+      // A failing background lease claim must never affect getting the pairing code on this machine.
     }
     const ticket = deps.pairing.issueToken()
     // The link a client ON THIS MACHINE can open directly. The token rides the

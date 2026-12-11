@@ -40,10 +40,10 @@ for mtime, d, p in rows:
                     first=b.get('text',''); break
         if max_tokens is not None and first is not None: break
     if first is None or max_tokens is None: continue
-    # 跳过 OK 验证任务
+    # skip the OK verification task
     if 'Reply with exactly' in first: continue
     grp = 'cap' if max_tokens == 1024 else 'baseline'
-    # 晋升后 reasoning 统计：找晋升（run_code header）后的 assistant reasoning 块
+    # post-promotion reasoning statistics: find the assistant reasoning blocks after the promotion (run_code header)
     post = []
     seen_promoted = False
     for e in events:
@@ -61,9 +61,9 @@ for grp in ['baseline','cap']:
     n = len(g)
     c = Counter(r['label'] for r in g)
     print(f'=== {grp} (n={n}) ===')
-    print(f'  首块 minimal-like: {c.get("minimal-like",0)}/{n} ({c.get("minimal-like",0)/n:.0%})  standard-like: {c.get("standard-like",0)}  ambiguous: {c.get("ambiguous",0)}')
+    print(f'  first block minimal-like: {c.get("minimal-like",0)}/{n} ({c.get("minimal-like",0)/n:.0%})  standard-like: {c.get("standard-like",0)}  ambiguous: {c.get("ambiguous",0)}')
     post_all = Counter()
     for r in g:
         for k,v in r['post'].items(): post_all[k] += v
     total_post = sum(post_all.values())
-    print(f'  晋升后前3块 reasoning (n={total_post}): {dict(post_all)}')
+    print(f'  post-promotion first 3 reasoning blocks (n={total_post}): {dict(post_all)}')

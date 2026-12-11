@@ -11,7 +11,7 @@ v2 skin collection with the author cooperating; the user asked to bring
 orca-link in as the full version (all behaviors, not a static-layer cut) and
 wanted the license chain confirmed first. The author confirmed inclusion is
 allowed under CC BY-NC-SA 4.0, which is also the artwork holders' condition
-(whale-girl original by 上善; the port's attribution chain is 上善 →
+(whale-girl original by the artist Shangshan; the port's attribution chain is Shangshan →
 Small-tailqwq per the upstream NOTICE).
 
 ## Decision

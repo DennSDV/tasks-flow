@@ -16,9 +16,9 @@ A model therefore met a board whose instructions arrived in two languages, and a
 
 3. **The operator's language stays where it belongs.** The browser half keeps its own `zh` / `en` locale dictionaries for everything the operator reads, and the host's user-facing error text keeps its own wording. Neither is a prompt, and neither is localized by this decision.
 
-4. **Chinese trigger words stay trigger words.** The announcement keeps `任务流 / 任务看板 / 定时任务` as the phrases that name this plugin, because an operator who says them in Chinese must still reach the board. They are trigger words inside an English sentence, not a Chinese instruction.
+4. **Non-English trigger words stay trigger words.** The announcement keeps the Chinese phrases for "task flow", "task board" and "scheduled task" as the phrases that name this plugin, because an operator who says them in Chinese must still reach the board. They are trigger words inside an English sentence, not a Chinese instruction.
 
-5. **The freeze block is an input format, not a prompt.** The `<<<FREEZE ... >>>FREEZE` section headers (`目标:` / `进度:` / `下一步:`) and the Host's parse errors stay as they are: a freeze block is content a user pastes from a session, its headers are a documented contract with content that already exists in the field, and the parse errors are user-facing text rather than prompt text. Translating the headers would break the blocks users already have; translating the errors alone would mix languages inside one operator-facing surface.
+5. **The freeze block is an input format, not a prompt.** The `<<<FREEZE ... >>>FREEZE` section headers (the Chinese `Goal:` / `Progress:` / `Next step:` labels) and the Host's parse errors stay as they are: a freeze block is content a user pastes from a session, its headers are a documented contract with content that already exists in the field, and the parse errors are user-facing text rather than prompt text. Translating the headers would break the blocks users already have; translating the errors alone would mix languages inside one operator-facing surface.
 
 ## Alternatives considered
 

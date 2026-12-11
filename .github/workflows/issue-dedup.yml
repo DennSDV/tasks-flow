@@ -103,12 +103,12 @@ jobs:
             const repo = context.repo.repo;
 
             const comment = [
-              '该 Issue 疑似与已有 Issue 重复，已自动关闭。',
+              'This issue looks like a duplicate of an existing issue and was closed automatically.',
               '',
-              '- 原 Issue：#' + duplicate.number + '「' + duplicate.title + '」',
-              '- 链接：' + duplicate.html_url,
+              '- Original issue: #' + duplicate.number + ' "' + duplicate.title + '"',
+              '- Link: ' + duplicate.html_url,
               '',
-              '如果确认不是重复（现象不同、版本不同等），请回复说明差异，我们会重新打开；或直接到原 Issue 下补充信息。',
+              'If it turns out not to be a duplicate (a different symptom, a different version, and so on), reply here to explain the difference and we will reopen it; or add the information directly under the original issue.',
             ].join('\n');
 
             await github.rest.issues.createComment({
@@ -126,7 +126,8 @@ jobs:
                 labels: ['duplicate'],
               });
             } catch (error) {
-              // `duplicate` label 可能不存在，忽略，不影响关闭。
+              // The `duplicate` label may not exist; ignore it, it does not
+              // affect the closure.
             }
 
             await github.rest.issues.update({

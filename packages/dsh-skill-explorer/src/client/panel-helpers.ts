@@ -2,16 +2,14 @@
  * Shared panel helpers: the active-dictionary pick (document-language based)
  * and the tiny {name} interpolator. All copy stays in locales.ts.
  */
-import { en, zh, type SkillExplorerKey } from './locales.ts'
+import { en, type SkillExplorerKey } from './locales.ts'
 
 /** Template values accepted by the interpolator. */
 export type TranslateValues = Record<string, string | number>
 
-/** Active dictionary, picked by the document language at call time. */
+/** Active dictionary: English is the only dictionary this package ships. */
 export function dictionary(): Record<string, string> {
-  // Chinese keeps the Chinese table; every other UI language falls back to English.
-  const lang = (typeof document !== 'undefined' && document.documentElement.lang !== '' ? document.documentElement.lang : 'zh').toLowerCase()
-  return lang.startsWith('zh') ? { ...zh } : { ...en }
+  return { ...en }
 }
 
 /**
@@ -38,4 +36,3 @@ export function tt(key: SkillExplorerKey, values?: TranslateValues): string {
   }
   return text
 }
-

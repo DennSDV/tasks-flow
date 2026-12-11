@@ -1,46 +1,49 @@
-# AGENTS.md — 文档标准
+# AGENTS.md — Documentation Standards
 
-本文件定义 dsh-web 的文档结构、写作规则与 i18n 配对契约。
-pnpm docs:check（scripts/verify-docs.mjs）强制执行本文件的可机械检查部分。
+This file defines the documentation structure, writing rules, and localization contract for dsh-web.
+pnpm docs:check (scripts/verify-docs.mjs) enforces the mechanically checkable part of this file.
 
-## 文档分层：一个事实只有一个家
+## Documentation layering: one fact, one home
 
-每个事实只在其归属层写一次，其他层用链接引用，不重复展开。
+Every fact is written once in its owning layer; the other layers reference it by link instead of repeating it.
 
-| 层 | 职责 | 不属于这里 |
+| Layer | Responsibility | Not its home |
 | --- | --- | --- |
-| 根 AGENTS.md | 每个会话都需要的全局规则（布局/命令/约定），每条 1-3 行并链接归属 | 故事、示例、任何从归属层重述的内容 |
-| packages/AGENTS.md | 包级通用规则 | 根文件已有的全局规则 |
-| 各包 AGENTS.md | 该包特有规则 | 包级通用规则、全局规则 |
-| 各包 README | 包的用户契约：功能、安装、配置、安全模型、已知限制 | JSDoc 重述、构建内部细节 |
-| docs/ 长期文档 | 跨包流程与约定：architecture.md（架构总览）、plugins.md（新插件入桶）、i18n.md（双语契约）、development.md（开发流程）、telemetry.md（匿名遥测）、publish-prep.md（发布准备）、multi-agent-resources.md（多代理资源纪律） | 一次性任务记录（→ docs/archive/） |
-| docs/release-notes/ | 每版冻结的发布说明（vX.Y.Z.md，中文默认 + English 折叠双语，发布管线直接采用，v0.2.6 起） | 未发布的草稿、其他时间戳快照 |
-| docs/archive/ | 任务交接、验证快照、一次性记录（冻结历史） | 当前行为描述 |
+| Root AGENTS.md | Global rules needed in every session (layout/commands/conventions), 1-3 lines each with a link to the owner | Stories, examples, anything restated from an owning layer |
+| packages/AGENTS.md | Package-level common rules | Global rules already in the root file |
+| Per-package AGENTS.md | Rules specific to that package | Package-level common rules, global rules |
+| Per-package README | The package's user contract: features, installation, configuration, security model, known limitations | JSDoc restatements, build internals |
+| docs/ long-lived docs | Cross-package processes and conventions: architecture.md (architecture overview), plugins.md (adding a new plugin to the bundle), i18n.md (localization contract), development.md (development workflow), telemetry.md (anonymous telemetry), publish-prep.md (release preparation), multi-agent-resources.md (multi-agent resource discipline) | One-off task records (-> docs/archive/) |
+| docs/release-notes/ | Frozen release notes per version (vX.Y.Z.md, English only, adopted directly by the release pipeline) | Unreleased drafts, other timestamped snapshots |
+| docs/archive/ | Task handoffs, validation snapshots, one-off records (frozen history) | Descriptions of current behavior |
 
-- **README 必含结构**：功能（What it does / 能力）、安装（Install / 安装）、配置（Config / 配置）、已知限制（Known limitations / 已知限制）。涉及安全的包必须有「安全模型 / Security model」一节。
-- **docs/ 只放长期文档**：任务交接、一次性验证记录一律进 docs/archive/，长期文档目录不出现时间戳快照。
-- **README 标题层级**：H1 是包名，## 为顶级章节，### 为子节；安装方式的并列选项用 ###，不得用 # 破坏层级。
+- **Required README structure**: features (What it does), installation (Install), configuration (Config), known limitations (Known limitations). Packages involving security must have a "Security model" section.
+- **docs/ holds long-lived docs only**: task handoffs and one-off validation records always go to docs/archive/; the long-lived docs directory never carries timestamped snapshots.
+- **README heading levels**: H1 is the package name, ## is a top-level section, ### is a subsection; parallel installation options use ### and must not use # to break the hierarchy.
 
-## 写作规则
+## Writing rules
 
-- **写当前状态，不写变更历史**：避免「之前/现在/不再/改名为」；变更故事进 commit / PR / docs/archive/。
-- **一个物理段落一行**：编辑器软换行，便于 diff 与自动检查。
-- **链接必须真实**：相对链接的目标文件必须存在，锚点（#）必须指向真实标题；pnpm docs:check 强制执行。
-- **不做装饰性表达**：不用 emoji（全仓禁止），强调用加粗而非通篇大写。
-- **包描述与 README 一致**：package.json 的 description 与 README 首段描述同一能力，不残留脚手架占位（如「<edit me>」）。
+- **Write the current state, not the change history**: avoid "before/now/no longer/renamed to"; change stories belong in a commit / PR / docs/archive/.
+- **One physical paragraph per line**: editor soft wrapping, for readable diffs and automated checks.
+- **Links must be real**: the target file of a relative link must exist, and anchors (#) must point to real headings; pnpm docs:check enforces this.
+- **No decorative expression**: no emoji (forbidden repo-wide), and use bold for emphasis instead of shouting in all caps.
+- **Package description matches the README**: the description in package.json and the first paragraph of the README describe the same capability, with no leftover scaffold placeholders (such as "<edit me>").
 
-## i18n 配对契约
+## Localization contract
 
-- **一份文档一对三文件**：README.md（英文）+ README.zh.md（中文）+ README.i18n.yaml（配对一致性记录），同目录平铺，无 locale 子目录。
-- **两种语言同等权威**：中英必须表达同一事实；编辑任一侧必须同 PR 更新另一侧，然后重新记录 README.i18n.yaml 中的 blob hash。
-- **语言切换行**：中文文件 H1 后立即 `[English](README.md) | 中文`；英文文件 H1 后 `English | [中文](README.zh.md)`。
-- **结构镜像**：标题层级与顺序、列表种类与条数、表格行列数、链接目标、代码块在两侧一一对应（见 docs/i18n.md）。
-- **门禁**：pnpm docs:check 校验三件套完整、hash 与当前内容一致、切换行存在、结构签名匹配。编辑任一侧不同步即变红。
+- **English is the only in-repo language**: every package keeps exactly one `README.md`, written in English. The retired `README.zh.md` and `README.i18n.yaml` must not come back.
+- **No pairing record, no switcher**: there is no bilingual pairing hash to re-record, no language switcher line in a README, and no `pnpm docs:write-pair` step.
+- **UI copy**: the `en` dictionary in `src/client/locales.ts` is the key-set source of truth, registered with the untyped single-locale form `ctx.locale.register(ns, 'en', en)`. The typed bilingual form `register(ns, { zh, en })` is gone and must not come back.
+- **Language packs**: a pack such as `packages/dsh-i18n` (Russian) registers its own dictionary for the same namespace with `ctx.locale.register(ns, 'ru', dict)`; English is its fallback.
+- **Gate**: pnpm i18n:check verifies that every namespace's ru dictionary covers that namespace's en key set, that the `{placeholder}` sets match per key, and that no CJK copy leaks into the client files outside comments (the `i18n-allow: <reason>` marker opts a line or a file out of the scan).
+- **Display metadata**: a package ships `locale/en.json` (`meta.title` / `meta.description`) with a matching `./locale/en.json` exports key and `locale` on the `files` allowlist; the file set on disk and the exports keys correspond one to one. The Russian copy of the aggregate family rows lives in `packages/dsh-web-all` under `shell-metadata/<family>/locale/ru.json`.
 
-## 写作检查清单
+See docs/i18n.md for the full contract.
 
-- 同一规则是否在多个地方出现？（保留一个家，其余链接）
-- 是否叙述了历史/变更？（改为当前状态；历史进 archive）
-- 是否有手抄的清单/目录，而源码或生成器才是权威？
-- 是否有一个自然段承载多条规则？（拆开或降级到归属层）
-- 是否用了 emoji、机翻痕迹或占位符？
+## Writing checklist
+
+- Does the same rule appear in several places? (Keep one home, link the rest)
+- Is history or a change being narrated? (Rewrite as the current state; history goes to archive)
+- Is there a hand-copied list or directory while the source or the generator is the authority?
+- Does one paragraph carry several rules? (Split it or demote it to the owning layer)
+- Are emoji, machine-translation traces, or placeholders used?

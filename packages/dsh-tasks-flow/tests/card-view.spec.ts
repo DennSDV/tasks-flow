@@ -19,14 +19,14 @@ function memoryStorage(initial: Record<string, string> = {}) {
 describe('Given card titles with an issue-form type prefix', () => {
   it('user sees the bracketed prefix split into a badge and the rest kept as the title', () => {
     // Given titles with and without a prefix
-    const titles = ['[Bug]: Broken totals', '[Issue] Slow board', '[功能] 新列', 'Plain title', '[Bug]:']
+    const titles = ['[Bug]: Broken totals', '[Issue] Slow board', '[Feature] New column', 'Plain title', '[Bug]:']
     // When each title is split
     const parts = titles.map(splitTitleKind)
     // Then only a prefix followed by text becomes a kind
     expect(parts).toEqual([
       { kind: 'Bug', text: 'Broken totals' },
       { kind: 'Issue', text: 'Slow board' },
-      { kind: '功能', text: '新列' },
+      { kind: 'Feature', text: 'New column' },
       { text: 'Plain title' },
       { text: '[Bug]:' },
     ])

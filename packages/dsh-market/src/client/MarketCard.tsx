@@ -112,7 +112,7 @@ export class MarketCardController {
 type Kind = 'skin' | 'pet' | 'plugin' | 'preset'
 
 /**
- * Catalog kind the curated 编辑推荐 category may reference. Presets are out
+ * Catalog kind the curated Editor's Picks category may reference. Presets are out
  * of scope: the category curates skins, pets and community plugins only.
  */
 type PickKind = 'skin' | 'pet' | 'plugin'
@@ -188,7 +188,7 @@ interface MarketStats {
   installs?: Record<Kind, Record<string, number>>
 }
 
-/** One fixed 编辑推荐 reference, resolved against the loaded catalogs. */
+/** One fixed Editor's Picks reference, resolved against the loaded catalogs. */
 interface EditorPickRecord {
   kind?: string
   id?: string
@@ -776,7 +776,7 @@ export function MarketCard(props: MarketCardProps): ReactNode {
     return cls.join(' ')
   }
   /**
-   * Resolve the fixed 编辑推荐 references against the loaded catalogs,
+   * Resolve the fixed Editor's Picks references against the loaded catalogs,
    * preserving the editorial order and dropping any reference this
    * deployment cannot resolve.
    */

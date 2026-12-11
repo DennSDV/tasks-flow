@@ -4,90 +4,69 @@ description: Execute an explicitly authorized dsh-web release, or consult releas
 whenToUse: Explicit dsh-web release/publish requests; release-pipeline, automatic-upgrade, or published-version audits and repairs use only the relevant sections. Not routine commits or skin development.
 ---
 
-# dsh-web 发布（release / publish）
+# dsh-web Release (release / publish)
 
-本技能固化 dsh-web 全家桶的完整发版流程：全仓统一版本（四个卫星仓先发同版本）→ 提交 → 打 tag →
-推送触发 GitHub Actions 发布管线（构建/测试/npm 发布/GitHub Release）→ 发布后验证。
+This skill fixes the complete release flow of the dsh-web bundle: one repository-wide unified version (the four satellite repositories release the same version first) → commit → tag → push triggers the GitHub Actions release pipeline (build / test / npm publish / GitHub Release) → post-release verification.
 
-## 授权与按需入口
+## Authorization and on-demand entry points
 
-- **先区分任务，不因加载本技能而执行发版。** 发布管线/配置修复、版本核对、兼容性审计只读取相关章节并执行已授权的检查或修复；修复完成后交付证据，不自动 bump、合入 `main`、创建/推送 tag、npm publish、创建/修改 GitHub Release 或触发发布 dispatch。
-- 只有用户当前明确要求实际发布时才进入完整流程；目标版本未指定时才适用下一 patch 默认。token、`NPM_PUBLISH_ENABLED`、已有 tag、历史发布许可和 CI 全绿均不是当前发布授权。
-- 坏版本调查先只读核实影响。deprecate、删除/重推 tag、补发、回滚和修改已发布说明须在当前明确授权范围内；越界则报告所需决定，不自行补救历史未经授权发布。
-- [根规则](../../../AGENTS.md)管安全与常规 dev 同步；本技能只补充获授权的发布集成与发布后版本提交回流。切分支/整合前遵循共享 checkout 保护，先核对基线、索引及其他会话占用；命令块是步骤示例，不是可整段无条件执行的脚本。
-- 审计自动升级读第 0 节；实际发布依次完成版本选择、卫星仓对齐发版、兼容门禁、dev 集成、main 发版与第 5 节验证；失败时读取第 4 节恢复规则。只改文档无需构建、迁移矩阵或发布动作。
+- **Tell the tasks apart first; loading this skill does not authorize a release.** Release-pipeline or configuration repairs, version audits and compatibility audits only read the relevant sections and run the checks or repairs that are authorized; after a repair is done, hand over the evidence — no automatic bump, no merge into `main`, no creating or pushing a tag, no npm publish, no creating or modifying a GitHub Release, and no triggering a release dispatch.
+- The full flow is entered only when the user currently and explicitly asks for an actual release; the next-patch default applies only when the target version is not specified. A token, `NPM_PUBLISH_ENABLED`, an existing tag, a past release permit and an all-green CI are not a current release authorization.
+- A bad-version investigation starts with a read-only assessment of the impact. Deprecate, deleting or re-pushing a tag, a re-release, a rollback and editing published notes must stay inside the current explicit authorization; beyond that, report the decision that is needed instead of repairing history yourself.
+- The [root rules](../../../AGENTS.md) own safety and the normal dev sync; this skill only adds the authorized release integration and the version-commit backflow after a release. Follow the shared checkout protection before switching branches or integrating: check the baseline, the index and the occupancy by the other sessions first; the command blocks are step examples, not scripts that may be executed unconditionally as a whole.
+- An automatic-upgrade audit reads section 0; an actual release completes version selection, satellite alignment and release, the compatibility gates, the dev integration, the main release and the section 5 verification in that order; on failure, read the section 4 recovery rules. A documentation-only change needs no build, no migration matrix and no release action.
 
-## 仓库事实（先读，决定每一步怎么做）
+## Repository facts (read first; they decide how each step is done)
 
-- 仓库：DennSDV/tasks-flow（**PUBLIC**），本机路径 D:\AI\DSH_Plugins\tasks-flow\tasks-flow-web。
-- 本仓家族包由 `scripts/lib/family-packages.mjs` 得到，版本与包数量以 `node scripts/verify-version.mjs X.Y.Z` 的输出为准，不在技能中手抄固定数量；全部发布到 npm scope `@linxin666`，registry 固定 registry.npmjs.org。
-- **卫星仓（4 个）**：皮肤中心、宠物、社区插件索引与预设中心拥有独立仓库 dsh-skins / dsh-pet / dsh-community-plugins / dsh-presets，各自持有 CI、门禁与 tag 发布管线，本仓以已发布的 npm 包消费它们；清单与市场 pin 的归属见 [family-satellite Note](../../../.agents/notes/implemented/architecture/2026-09-23-family-satellite-repositories.md)。
-- **卫星仓版本策略（从下一版本起，见第 2 节）**：卫星仓不再各自持有版本线；每次发版四个卫星仓与本仓发同一个 `X.Y.Z`，且卫星先发、本仓后发。已有版本不追溯，对齐只从下一个版本开始。
-- **版本策略：全仓统一版本**（tag vX.Y.Z = 每个家族包与根别名包的 version，由管线强制校验）。
-- **未指定具体版本号时**：不追问版本号；以远端最新且已发布的正式 `vX.Y.Z` tag 为上一版本，
-  默认目标为下一个补丁版本 `X.Y.(Z+1)`。用户明确给出版本号，或明确要求 major/minor/prerelease
-  变更时，按该要求执行；远端 tag 与 npm 已发布版本不一致时，按下方失败恢复规则处理，不自行猜测。
-- npm 不允许重复发布同一版本号：已发布过的版本号（如 0.1.3/0.1.4/0.1.5）不可重发，
-  只能 bump 到下一个版本。
-- 发布通道：npm 发布全部由 GitHub Actions 管线完成，使用仓库 secret `NPM_TOKEN`
-  （npm automation token，@linxin666 scope）；本机 npm 登录态不固定（无登录态时
-  `npm whoami` 401 属正常；本机当前以 linxin666 登录），发版不依赖本机登录态。
-- **npm 通道已恢复（2026-08-31 起）**：release.yml 的 workflow env
-  `NPM_PUBLISH_ENABLED: 'true'`；发布管线执行完整门禁、版本校验后运行
-  `pnpm -r publish --tag latest` 与 legacy 双发（均以该开关门控），发布后立即用
-  `scripts/verify-registry.mjs` 断言每个家族包的 tag 版本都能从 registry 解析
-  （带重试预算，覆盖 npm 传播延迟）。开关曾因家族跟踪未上 npm 的
-  `@deepseek-ai/*` alpha cohort 而被暂停（决策记录
-  `.agents/notes/archived/process/2026-08-28-pause-release-npm-publish-unstable-dsh-alpha.md`，
-  恢复记录
-  `.agents/notes/archived/process/2026-08-30-restore-npm-publish-alpha.2.md`）。
-  若将来 cohort 再次无法从 registry 解析，把开关改回 `'false'`，tag 推送即退回
-  GitHub-Release-only（此时 mount smoke 的 auto 模式以 workspace 打包的 file:
-  tarball 验证本 tag 构建）。
-- 根 package.json 是 private（不发布）；`pnpm -r publish` 自动跳过。它的 `version` 与家族包同步 bump：git / link 安装仓库根别名 bundle 时，插件管理器显示的就是它。
-- **分支模型**：`dev` 是开发分支（集成分支），本地开发与远程 PR 统一以
-  `dev` 为目标（远端默认分支）；`main` 是稳定分支（发布分支），只接收
-  `dev` 上测试通过后合入的代码，发版 tag 一律从 `main` 打。`dev` /
-  `main` 均已启用分支保护（要求 PR + CI 全绿；管理员可绕过，维护者直推
-  仍可用，功能改动仍须先经 `dev`）。
-- 仓库禁 emoji（所有文件含提交信息与 tag 信息）；CI 会校验。
+- Repository: DennSDV/tasks-flow (**PUBLIC**), local path D:\AI\DSH_Plugins\tasks-flow\tasks-flow-web.
+- This repository's family packages are derived by `scripts/lib/family-packages.mjs`; the version and the package count come from the output of `node scripts/verify-version.mjs X.Y.Z` and no fixed number is copied by hand into this skill; everything is published to the npm scope `@linxin666`, and the registry is fixed at registry.npmjs.org.
+- **Satellite repositories (4)**: the Skin Center, the pet, the community plugin index and the preset center own the independent repositories dsh-skins / dsh-pet / dsh-community-plugins / dsh-presets, each with its own CI, gates and tag release pipeline; this repository consumes them as published npm packages; the ownership of the manifest and the market pin is described in the [family-satellite Note](../../../.agents/notes/implemented/architecture/2026-09-23-family-satellite-repositories.md).
+- **Satellite version policy (from the next version on, see section 2)**: the satellite repositories no longer carry their own version lines; every release publishes the same `X.Y.Z` from the four satellites and from this repository, and the satellites release first while this repository releases after. Existing versions are not retroactively aligned; the alignment starts only from the next version.
+- **Version policy: one repository-wide unified version** (tag vX.Y.Z = the version of every family package and of the root alias package, enforced by the pipeline).
+- **When no concrete version number is specified**: do not ask for one; take the latest published release tag `vX.Y.Z` on the remote as the previous version, and the default target is the next patch version `X.Y.(Z+1)`. When the user gives a version number explicitly, or explicitly asks for a major/minor/prerelease change, follow that request; when the remote tag and the published npm version disagree, handle it with the failure recovery rules below instead of guessing.
+- npm does not allow republishing the same version number: a version number that was already published (such as 0.1.3/0.1.4/0.1.5) cannot be released again and can only be bumped to the next version.
+- Release channel: every npm publish is done by the GitHub Actions pipeline, which uses the repository secret `NPM_TOKEN` (an npm automation token in the @linxin666 scope); the local npm login state is not fixed (with no login, `npm whoami` returning 401 is normal; this machine is currently logged in as linxin666), and a release does not depend on the local login state.
+- **The npm channel is restored (from 2026-08-31)**: the workflow env of release.yml carries `NPM_PUBLISH_ENABLED: 'true'`; the release pipeline runs the full gate set and the version check, then runs `pnpm -r publish --tag latest` and the legacy double publish (both gated by that switch), and right after the publish it asserts with `scripts/verify-registry.mjs` that the tag version of every family package resolves from the registry (with a retry budget that covers npm propagation delay). The switch was once paused because the family tracked an `@deepseek-ai/*` alpha cohort that was not on npm (decision record `.agents/notes/archived/process/2026-08-28-pause-release-npm-publish-unstable-dsh-alpha.md`, restoration record `.agents/notes/archived/process/2026-08-30-restore-npm-publish-alpha.2.md`). If the cohort ever fails to resolve from the registry again, set the switch back to `'false'` and a tag push falls back to GitHub-Release-only (in that case the auto mode of the mount smoke verifies this tag's build with the workspace-packaged file: tarball).
+- The root package.json is private (not published); `pnpm -r publish` skips it automatically. Its `version` is bumped in sync with the family packages: when the repository root alias bundle is installed through git / link, the plugin manager displays exactly it.
+- **Branch model**: `dev` is the development branch (the integration branch); local development and remote pull requests target `dev` (the remote default branch); `main` is the stable branch (the release branch) and only receives code that was tested on `dev` and merged in, and release tags are always cut from `main`. Branch protection is enabled on both `dev` and `main` (a pull request plus an all-green CI is required; an administrator can bypass it, a maintainer can still push directly, and a feature change still has to go through `dev` first).
+- The repository forbids emoji (in every file, including commit messages and tag messages); CI checks it.
 
-## 0. 发版前检查（本地全绿才允许打 tag）
+## 0. Pre-release checks (only a fully green local run allows tagging)
 
-### 0.1 自动升级兼容性审计（发布硬门禁）
+### 0.1 Automatic-upgrade compatibility audit (a hard release gate)
 
-在修改版本号、合并到 `main`、创建或推送 tag 之前，先按第 1 节确定 `PREVIOUS_VERSION` 与 `TARGET_VERSION`，再完成本审计；全新安装成功不能替代存量用户自动升级成功。
+Before changing the version number, merging into `main`, or creating or pushing a tag, determine `PREVIOUS_VERSION` and `TARGET_VERSION` per section 1 and then complete this audit; a successful fresh install cannot replace a successful automatic upgrade for existing users.
 
-自动升级必须覆盖真实存在的每一条路径：当前唯一会改写用户 profile 的入口是 plugin-manager 的 `check-updates` → `update` 任务；`dsh-doctor` 已在 0.4.0 退出家族，仓库里没有启动期迁移器，直接 `dsh web` 不做迁移。若将来重新引入启动期迁移器，必须为它补上同样的验证；任何绕过迁移器的启动方式都要明确标为不支持，并在 release notes 写出恢复方式，不能默认为兼容。
+An automatic upgrade must cover every path that really exists: the only entry that currently rewrites a user profile is the plugin-manager's `check-updates` → `update` task; `dsh-doctor` left the family in 0.4.0, the repository has no startup-time migrator, and starting `dsh web` directly performs no migration. If a startup-time migrator is ever reintroduced, it must get the same verification; any startup path that bypasses the migrator must be marked explicitly as unsupported and must state the recovery method in the release notes — it cannot be assumed compatible.
 
-以 `PREVIOUS_TAG..HEAD` 的实际 diff、目标 npm tarball 和当前 profile 格式为依据，逐项检查以下兼容面：
+Base the audit on the actual `PREVIOUS_TAG..HEAD` diff, the target npm tarball and the current profile format, and check each of the following compatibility surfaces:
 
-- 包身份与加载契约：npm `name`、`exports`、`dsh.bundle` / `cordis.patch.yml`、`dsh.client`、浏览器 loader id、聚合包 self row、旧包别名和迁移元数据。
-- 用户 profile 与写入文件：`$DSH_HOME/profiles/*/package.json`、`pnpm-lock.yaml`、`dsh.profile.bundles`、`cordis.patch.yml`、`disabled` 覆盖行、bundle 顺序和官方 CLI 写入行为。
-- 持久化与线协议：设置 section id、API path、请求头、localStorage / 配置 key、IPC / wire shape、schema 默认值、旧字段读取和新字段写入。已经持久化或上线路径中的标识符默认视为冻结，除非有可验证的映射。
-- 宿主与 SDK 契约：`@deepseek-ai/*` 公共 API、服务注入、模块表、DSH 最低版本、Node 版本、CLI 参数、进程启动和退出语义。包声明的 `dsh.engines.dsh` 下限必须不高于发布验证所使用的 DSH 版本；CI 固定版本低于声明下限时阻断发布。更新入口与启动入口的 DSH 兼容判定必须一致，或在支持矩阵中明确差异与限制。
-- 自动迁移入口：分别验证 plugin-manager 的更新任务和直接 `dsh web`。直接启动不执行迁移，旧聚合名迁移只发生在更新任务里；这一点必须在 release notes 声明，并给出人工恢复步骤（在 profile 里改包名或重装聚合包）。两条入口的安装顺序、目标版本、回滚结果必须一致，不能只在一条路径修复。
-- 跨平台生命周期：macOS、Linux、Windows 的路径、权限、临时文件、备份、服务启动方式和崩溃恢复；不要只用当前 macOS 环境的路径或进程假设。
-- 生成与发布产物：共享源与同步副本、`lib/`、aggregate manifest、market / skin 产物、npm 包内文件白名单；不能只检查源码而漏掉实际 tarball。
+- Package identity and loading contract: the npm `name`, `exports`, `dsh.bundle` / `cordis.patch.yml`, `dsh.client`, the browser loader id, the aggregate package's own row, the old package aliases and the migration metadata.
+- User profile and the files written into it: `$DSH_HOME/profiles/*/package.json`, `pnpm-lock.yaml`, `dsh.profile.bundles`, `cordis.patch.yml`, the `disabled` override rows, the bundle order and the write behavior of the official CLI.
+- Persistence and the wire protocol: settings section ids, API paths, request headers, localStorage / configuration keys, the IPC / wire shapes, schema defaults, reads of old fields and writes of new fields. An identifier that is already persisted or on a live path is frozen by default unless a verifiable mapping exists.
+- Host and SDK contract: the public `@deepseek-ai/*` APIs, service injection, the module tables, the minimum DSH version, the Node version, the CLI arguments, and the process start and exit semantics. The `dsh.engines.dsh` floor a package declares must not be higher than the DSH version used for the release verification; a CI pinned version below the declared floor blocks the release. The DSH compatibility judgement of the update entry and of the start entry must agree, or the differences and the limits must be stated in the support matrix.
+- Automatic-migration entry points: verify the plugin-manager update task and a direct `dsh web` separately. A direct start performs no migration, and the old aggregate-name migration only happens inside the update task; this must be declared in the release notes together with a manual recovery step (rename the package in the profile or reinstall the aggregate package). The installation order, the target version and the rollback result of both entry points must agree — a fix on one path only is not enough.
+- Cross-platform lifecycle: paths, permissions, temporary files, backups, service startup and crash recovery on macOS, Linux and Windows; do not rely only on the paths or the process assumptions of the current macOS environment.
+- Generated and released artifacts: the shared sources and their synced copies, `lib/`, the aggregate manifest, the market / skin artifacts, and the file whitelist inside the npm package; checking only the sources and missing the actual tarball is not enough.
 
-对每个变化记录 `旧标识 → 新标识`、唯一迁移 owner、读取旧值和写入新值的顺序、备份位置、回滚动作、幂等条件和验证断言；没有变化的持久化标识符也要明确写为 frozen，不要凭猜测重命名。
+For every change record the `old identifier → new identifier`, the single migration owner, the order of reading the old value and writing the new one, the backup location, the rollback action, the idempotency condition and the verification assertion; a persisted identifier that did not change must also be written down as frozen — do not rename on a guess.
 
-将每个变更归类为：无需迁移的向后兼容、带确定性迁移的兼容变更、或必须阻断自动升级的不兼容变更。带迁移的变更必须满足：目标资源先可用、只有官方写入器修改 profile、旧数据在目标安装并通过启动 / dump-config 预检前不删除、迁移可重复执行、失败能恢复备份、失败后不会留下双挂载 / 重复 row / 半写配置。
+Classify every change as: a backward-compatible change that needs no migration, a compatible change with a deterministic migration, or an incompatible change that must block the automatic upgrade. A change with a migration must satisfy: the target resource is available first, only the official writer modifies the profile, the old data is not deleted before the target is installed and passes the start / dump-config precheck, the migration is repeatable, a failure can restore the backup, and a failure leaves no double mount / duplicate row / half-written config.
 
-当前 `@linxin666/dsh-web-ui-all` → `@linxin666/dsh-web-all` 过渡以 `packages/dsh-plugin-manager/src/host/legacy-migration.ts` 和对应 Agent Note 为迁移映射的事实源；只有在过渡窗口仍有效且目标包已从 registry 验证可读时才双发布旧名，窗口结束后停止旧包发布并执行 deprecate，不要无条件重复发布已占用版本，也不要手工改写当前包替代迁移测试。
+The current `@linxin666/dsh-web-ui-all` → `@linxin666/dsh-web-all` transition uses `packages/dsh-plugin-manager/src/host/legacy-migration.ts` and the matching Agent Note as the source of truth for the migration mapping; the old name is published twice only while the transition window is still valid and the target package has been verified readable from the registry, and after the window the old package publication stops and a deprecate is executed — do not republish an already taken version unconditionally, and do not hand-edit the current package instead of running the migration test.
 
-### 0.2 自动升级验证矩阵
+### 0.2 Automatic-upgrade verification matrix
 
-使用隔离的临时 `DSH_HOME` 和官方 CLI，禁止把当前用户 profile 或运行中的 DSH 服务当作测试夹具。至少验证：
+Use an isolated temporary `DSH_HOME` and the official CLI; never use the current user profile or the running DSH service as a test fixture. Verify at least:
 
-- 全新安装：目标版本能安装、加载、渲染，所有 bundle row / client loader / 设置 section 正常。
-- 上一正式版本 → 目标版本：保留真实旧 profile、配置、启停状态、bundle 顺序和已安装扩展，执行用户会触发的自动升级路径，重启或执行 `--dump-config` 后确认数据和功能仍在。
-- 仍受支持的最旧版本以及每一个 legacy mapping：验证旧字段、旧包名、旧路径和旧锁文件都能到达目标状态；一次跨多个版本的升级不能只测逐级升级。
-- 失败与重试：注入目标不可用、安装成功但验证失败、旧包移除失败、进程中断和重复执行，确认旧状态可恢复、不会出现新旧包同时挂载，第二次执行是安全 no-op。
-- 真实用户入口：分别验证 plugin-manager 更新按钮和任何 direct CLI 启动入口；入口行为不一致时阻断发布或明确限制。
-- 跨平台：凡涉及路径、权限、服务、spawn、临时文件或锁的变更，至少在 macOS / Linux / Windows 各验证一次；不能以单平台单元测试代替。
+- Fresh install: the target version installs, loads and renders, and every bundle row / client loader / settings section behaves correctly.
+- Previous release → target version: keep the real old profile, configuration, enable/disable state, bundle order and installed extensions, run the automatic upgrade path a user would trigger, and confirm after a restart or a `--dump-config` that the data and the features are still there.
+- The oldest still-supported version and every legacy mapping: verify that old fields, old package names, old paths and old lock files all reach the target state; an upgrade that spans several versions cannot be tested only step by step.
+- Failure and retry: inject an unavailable target, an install that succeeds but fails verification, a failed removal of the old package, a process interruption and a repeated execution, and confirm that the old state is recoverable, that the new and the old packages are never mounted at the same time, and that a second execution is a safe no-op.
+- Real user entry points: verify the plugin-manager update button and any direct CLI start entry separately; when the entry points behave differently, block the release or state the limits explicitly.
+- Cross-platform: every change that touches paths, permissions, services, spawn, temporary files or locks is verified at least once on macOS / Linux / Windows; a single-platform unit test cannot replace that.
 
-发布前至少执行以下门禁，并把针对本次迁移的测试文件和证据一并纳入提交：
+Before the release run at least the following gates, and include the test files and the evidence for this migration in the commit:
 
 ```sh
 pnpm sync-shared:check
@@ -98,46 +77,45 @@ pnpm aggregate:check
 pnpm runtime-deps:check
 ```
 
-如果缺少旧 profile fixture、失败注入或跨平台验证，不能用“测试暂缺”放行 tag；先补测试 / 修复迁移，或把该版本明确降级为不支持自动升级并提供可执行的人工恢复步骤。
+If the old profile fixture, the failure injection or the cross-platform verification is missing, the tag must not be let through with a "test pending" argument; add the test or fix the migration first, or explicitly downgrade that version to "no automatic upgrade support" and provide an executable manual recovery step.
 
-### 0.3 兼容性阻断条件
+### 0.3 Compatibility blocking conditions
 
-出现以下任一情况，立即停止版本 bump、tag 和 npm publish：持久化或线协议标识符发生变化但没有映射；迁移不是幂等事务或没有备份 / 回滚；目标包尚未验证可用就删除旧包；更新路径与启动路径的迁移语义不一致；升级后出现双挂载、重复 row、配置丢失或锁文件半写；只验证了 fresh install；或失败后只能依赖手工编辑 profile 才能恢复。
+If any of the following occurs, stop the version bump, the tag and the npm publish immediately: a persisted or wire-protocol identifier changed without a mapping; the migration is not an idempotent transaction or has no backup / rollback; the old package is deleted before the target package is verified usable; the migration semantics of the update path and of the start path disagree; after the upgrade there is a double mount, a duplicate row, a lost configuration or a half-written lock file; only a fresh install was verified; or the recovery after a failure depends on hand-editing the profile.
 
-兼容性修复完成后必须同步更新行为测试、对应 Agent Note 和双语 release notes；不要通过改成 major 版本、跳过自动升级检查或先发布后观察来绕过阻断条件。
+After a compatibility fix, the behavior tests, the matching Agent Note and the release notes must be updated in the same change; do not bypass a blocking condition by turning the release into a major version, by skipping the automatic-upgrade check, or by publishing first and observing afterwards.
 
 ```sh
 cd /Users/zcl/code/dsh-web
-git checkout dev                   # 本地工作分支以 dev 为基线（远端默认分支）
-git fetch origin && git rebase origin/dev   # 先同步上游最新 dev
-git status --short                 # 明确本次要提交的内容，无意外文件
-pnpm test                          # 全仓测试
-pnpm test:scripts                  # 脚本测试（link-profile 等）
-pnpm runtime-deps:check             # 发布包运行时依赖安全门禁
-node scripts/aggregate.mjs --check # 聚合清单与磁盘一致（改过 aggregate.yml 时必须先重跑生成）
-pnpm market:check                   # market/dist 与已提交产物一致
-git log --oneline -5               # 确认包含本次全部改动、无未推送提交
+git checkout dev                   # the local working branch is based on dev (the remote default branch)
+git fetch origin && git rebase origin/dev   # sync the latest upstream dev first
+git status --short                 # make the content of this commit explicit, with no unexpected files
+pnpm test                          # the whole-repository test suite
+pnpm test:scripts                  # the script tests (link-profile and the like)
+pnpm runtime-deps:check             # the runtime dependency safety gate of the release packages
+node scripts/aggregate.mjs --check # the aggregate manifest matches the disk (re-run the generator first when aggregate.yml changed)
+pnpm market:check                   # market/dist matches the committed artifacts
+git log --oneline -5               # confirm that it contains every change of this release and no unpushed commit
 ```
 
-发版前提：待发布的全部改动先合入 `dev` 并在 `dev` 上全绿；发版时把
-`dev` 合入 `main`（见第 3 节），tag 从 `main` 打。
+Release precondition: all the changes to be released are merged into `dev` first and are fully green on `dev`; at release time `dev` is merged into `main` (see section 3) and the tag is cut from `main`.
 
-卫星仓（dsh-skins / dsh-pet / dsh-community-plugins / dsh-presets）的改动不经过本仓发布：它们在各自仓库评审、提交并打 tag，发布时与本仓同版本（见第 2 节），市场内容按 submodule gitlink 固定的提交拉取（见 [docs/publish-prep.md](../../../docs/publish-prep.md)）。
+The changes to the satellite repositories (dsh-skins / dsh-pet / dsh-community-plugins / dsh-presets) are not released through this repository: they are reviewed, committed and tagged in their own repositories, they release the same version as this repository (see section 2), and the market content is pulled from the commit the submodule gitlink pins (see [docs/publish-prep.md](../../../docs/publish-prep.md)).
 
-**版本 bump 后必须重建产物并同步市场资产**（版本信息影响 bundle 内容）：
+**After the version bump the artifacts must be rebuilt and the market assets resynced** (the version information is part of the bundle content):
 
 ```sh
-pnpm build             # 全仓重建 lib 产物（含新版本号）
-pnpm market:build      # 重新生成 market/dist（manifest.js/styles.js 内嵌产物内容）
-pnpm market:check      # 必须通过；产物与市场资产要同一次构建一起提交
+pnpm build             # rebuild the lib artifacts of the whole repository (with the new version number)
+pnpm market:build      # regenerate market/dist (manifest.js/styles.js inline the artifact content)
+pnpm market:check      # must pass; the artifacts and the market assets are committed together with the same build
 ```
 
-## 1. 版本 bump（全仓统一）
+## 1. Version bump (repository-wide unified)
 
-### 选择目标版本
+### Choosing the target version
 
-1. 用户明确给出 `X.Y.Z`，或明确要求 major/minor/prerelease 变更时，以该要求为准，并确认目标版本未在 npm 发布过。
-2. 用户没有指定具体版本号时，直接运行以下命令得出默认目标，不向用户追问：
+1. When the user gives `X.Y.Z` explicitly, or explicitly asks for a major/minor/prerelease change, that request wins, and confirm that the target version was never published on npm.
+2. When the user does not specify a concrete version number, run the following command to derive the default target instead of asking the user:
 
 ```sh
 PREVIOUS_TAG="$(
@@ -157,8 +135,7 @@ TARGET_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
 printf 'Previous release: %s; default target: %s\n' "$PREVIOUS_VERSION" "$TARGET_VERSION"
 ```
 
-`TARGET_VERSION` 即后续命令中的 `X.Y.Z`。如果没有可确认的上一正式发布，或远端 tag 和 npm
-记录不一致，不编造版本号；先按下方失败恢复规则处理。
+`TARGET_VERSION` is the `X.Y.Z` of the commands that follow. If there is no confirmable previous formal release, or if the remote tag and the npm record disagree, do not invent a version number; handle it with the failure recovery rules below first.
 
 ```sh
 find packages -name package.json -not -path '*/node_modules/*' \
@@ -166,166 +143,145 @@ find packages -name package.json -not -path '*/node_modules/*' \
 sed -i '' 's/"version": "[0-9][^"]*"/"version": "X.Y.Z"/' package.json
 sed -i '' 's|"@linxin666/dsh-web-all": ".*"|"@linxin666/dsh-web-all": "^X.Y.Z"|' package.json
 find packages package.json -name package.json -not -path '*/node_modules/*' \
-  -exec grep -H '"version"' {} \; | grep -v '"version": "X.Y.Z"'   # 必须无输出
-grep -H '"@linxin666/dsh-web-all"' package.json   # 必须是 "^X.Y.Z"（根依赖基线随 tag 走）
-pnpm install --lockfile-only --ignore-scripts     # 刷新锁文件里该依赖的 specifier
+  -exec grep -H '"version"' {} \; | grep -v '"version": "X.Y.Z"'   # must produce no output
+grep -H '"@linxin666/dsh-web-all"' package.json   # must be "^X.Y.Z" (the root dependency baseline follows the tag)
+pnpm install --lockfile-only --ignore-scripts     # refresh the specifier of that dependency in the lock file
 ```
 
-pnpm-lock.yaml 不记录家族包的 version，无需为它们改动；家族包依赖用 workspace:*，发布时由 pnpm
-自动替换为实际版本，无需手工改依赖链。根别名是例外：它的聚合包依赖是基线随 tag 走的 caret 范围
-（`^X.Y.Z`，见 [root alias caret Note](../../notes/implemented/architecture/2026-09-29-root-alias-caret-aggregate-range.md)），
-基线搬动后锁文件的 specifier 要一起刷新。卫星包不是 workspace 包，它们的依赖范围与锁文件条目在第 2 节随对齐一起更新。
+pnpm-lock.yaml does not record the version of the family packages and they need no change for it; family package dependencies use workspace:* and pnpm replaces them with the real version at publish time, so the dependency chain needs no manual edit. The root alias is the exception: its aggregate package dependency is a caret range that follows the tag baseline (`^X.Y.Z`, see the [root alias caret Note](../../notes/implemented/architecture/2026-09-29-root-alias-caret-aggregate-range.md)), and the lock file specifiers have to be refreshed together with the moved baseline. The satellite packages are not workspace packages; their dependency ranges and their lock file entries are updated in section 2 together with the alignment.
 
-## 2. 卫星仓同版本发版（先于本仓）
+## 2. Releasing the satellites at the same version (before this repository)
 
-从下一版本起，四个卫星仓与本仓发布同一个 `X.Y.Z`，且**卫星先发、本仓后发**：聚合包把卫星作为 npm 外部行依赖（范围手写在 `packages/dsh-web-all/package.json`），本仓 CI 的 `pnpm install --frozen-lockfile` 只能解析 registry 上已存在的版本。卫星此前的 `0.3.25` 版本线不追溯，对齐从 `TARGET_VERSION` 一次性完成。
+From the next version on, the four satellites and this repository publish the same `X.Y.Z`, and **the satellites release first, this repository after**: the aggregate package takes the satellites as external npm row dependencies (the ranges are written by hand in `packages/dsh-web-all/package.json`), and the `pnpm install --frozen-lockfile` of this repository's CI can only resolve versions that already exist on the registry. The satellites' earlier `0.3.25` version line is not retroactively aligned; the alignment is completed in one go at `TARGET_VERSION`.
 
-| 卫星仓 | npm 包 | 本仓检出 |
+| Satellite repository | npm package | Checkout in this repository |
 | --- | --- | --- |
 | dsh-skins | `@linxin666/dsh-client-ui-skin-center` | `satellites/dsh-skins` |
 | dsh-pet | `@linxin666/dsh-pet` | `satellites/dsh-pet` |
 | dsh-community-plugins | `@linxin666/dsh-client-ui-community-plugins` | `satellites/dsh-community-plugins` |
 | dsh-presets | `@linxin666/dsh-client-ui-preset-center` | `satellites/dsh-presets` |
 
-每个卫星仓按自己的分支模型与门禁重复同一套步骤（其 `release.yml` 会拒绝 `package.json` 与 tag 不一致的发布）：
+Each satellite repository repeats the same steps under its own branch model and gates (its `release.yml` rejects a release whose `package.json` does not match the tag):
 
 ```sh
-cd <卫星仓检出>
+cd <satellite checkout>
 git checkout main && git pull origin main
-# 1. 该仓 package.json 的 version 改成同一个 X.Y.Z，并重建该仓自己的产物
-# 2. 双语 release notes 写入该仓 docs/release-notes/vX.Y.Z.md
-# 3. 提交、推 main、打 tag 并推送，触发该仓 release.yml
+# 1. Change that repository's package.json version to the same X.Y.Z and rebuild its own artifacts
+# 2. Write the release notes into that repository's docs/release-notes/vX.Y.Z.md
+# 3. Commit, push main, tag and push, which triggers that repository's release.yml
 git tag "vX.Y.Z" && git push origin main && git push origin "vX.Y.Z"
-# 4. 断言 registry 已解析（各仓管线自带重试，这里只做最终复核）
-npm view <该仓包名>@X.Y.Z version
+# 4. Assert that the registry resolves it (each repository's pipeline has its own retry; this is only the final recheck)
+npm view <that repository's package name>@X.Y.Z version
 ```
 
-四个卫星版本都能从 registry 解析之后，才回到本仓完成对齐，再进入第 3 节：
+Only after all four satellite versions resolve from the registry do we return to this repository to complete the alignment, and then proceed to section 3:
 
 ```sh
-# packages/dsh-web-all/package.json：卫星依赖范围改成 ^X.Y.Z（外部行版本手写并随生成器保留）
-# pnpm-workspace.yaml 的 minimumReleaseAgeExclude：卫星条目改成 @X.Y.Z
-pnpm install                       # 刷新 pnpm-lock.yaml，锁文件解析已发布的卫星版本
-node scripts/aggregate.mjs --check # 外部行依赖范围与清单一致
+# packages/dsh-web-all/package.json: change the satellite dependency ranges to ^X.Y.Z (the external row dependencies are written by hand and kept by the generator)
+# pnpm-workspace.yaml minimumReleaseAgeExclude: change the satellite entries to @X.Y.Z
+pnpm install                       # refresh pnpm-lock.yaml so that the lock file resolves the published satellite versions
+node scripts/aggregate.mjs --check # the external row dependency ranges match the manifest
 for d in satellites/dsh-skins satellites/dsh-pet satellites/dsh-community-plugins satellites/dsh-presets; do
   git -C "$d" fetch origin main
-  git add "$d"                     # gitlink 移到该仓本次发布提交，市场内容与发行版本一致
+  git add "$d"                     # move the gitlink to that repository's release commit, so that the market content matches the released version
 done
 ```
 
-失败处理：
+Failure handling:
 
-- 任一卫星未上 registry → 不得推送本仓 tag；先把它发出去（该仓管线支持对同一 tag 重跑 dispatch 车道），已发布的版本号不可重发。
-- 卫星已发、本仓未发 → 本仓仍停在上一版本；下次发布整体 bump 到新版本时把四个卫星一起抬上去，不要只对齐一部分。
-- 决定不再对齐 → 显式改回「各自版本线」并同步本技能与 owning note，不允许半对齐状态长期存在。
+- A satellite is not on the registry → the tag of this repository must not be pushed; release that satellite first (its pipeline supports re-running the dispatch lane for the same tag), and a published version number cannot be published again.
+- The satellites are released but this repository is not → this repository stays on the previous version; when the next release bumps everything to a new version, raise all four satellites together instead of aligning only a part.
+- The decision to stop aligning → explicitly switch back to "separate version lines" and sync this skill and the owning note; a half-aligned state must not persist.
 
-## 3. 提交与 tag
+## 3. Commit and tag
 
-发版提交与 tag 在 `main` 上执行（tag 从 `main` 打）；打 tag 前先确保
-`main` 已包含全部待发布内容（= `dev`，含版本 bump 前的一切功能改动）：
+The release commit and the tag are executed on `main` (the tag is cut from `main`); before cutting the tag, make sure that `main` already contains everything to be released (= `dev`, including every feature change made before the version bump):
 
 ```sh
 git checkout main && git pull origin main
-git merge --ff-only dev            # dev 已全绿，main 应能快进（非快进说明 main 有独有提交，先核对再合）
-git push origin main               # 分支保护允许管理员直推；非管理员走 PR：dev -> main
+git merge --ff-only dev            # dev must be fully green, main should fast-forward (a non-fast-forward means main has commits of its own, check those first)
+git push origin main               # branch protection allows an administrator to push directly; a non-administrator goes through a PR: dev -> main
 ```
 
-提交按两类拆分（保持历史可读）：
+Split the commits into two kinds (to keep the history readable):
 
 ```sh
-# 修复/功能改动（含构建产物 lib/*.js 与聚合重生成的 cordis.patch.yml）
-git add <修复文件...>
-git commit -m "fix(...): <改动摘要>"
+# Fix / feature changes (including the build artifacts lib/*.js and the regenerated aggregate cordis.patch.yml)
+git add <changed files...>
+git commit -m "fix(...): <change summary>"
 
-# 双语 notes（v0.2.6 起强制，中文默认 + English 折叠）：先跑脚本出草稿（两视图条目相同，
-# 均为原始提交主题），再由维护者（AI）逐条翻译——默认视图译成中文、English 折叠视图
-# 译成英文，存 docs/release-notes/vX.Y.Z.md（管线优先用该文件）
+# Release notes (one English document): first run the script to produce a draft (the entries are the
+# original commit subjects), then let the maintainer (the AI) edit it into a single English view and
+# store the result in docs/release-notes/vX.Y.Z.md (the pipeline prefers that file)
 node scripts/release-notes.mjs "vX.Y.Z" > /tmp/notes-draft.md
-# 维护者翻译后写入 docs/release-notes/vX.Y.Z.md；对已发布版本用
-#   gh release edit "vX.Y.Z" --notes-file docs/release-notes/vX.Y.Z.md 校正
+# After the maintainer edited it, write it into docs/release-notes/vX.Y.Z.md; for an already published
+#   version correct it with
+#   gh release edit "vX.Y.Z" --notes-file docs/release-notes/vX.Y.Z.md
 
-# 发版提交：全部家族 package.json 版本 bump + 发布相关变更（管线、skill、AGENTS.md、.agents/notes/）
+# Release commit: the version bump of every family package.json plus the release-related changes (pipeline, skill, AGENTS.md, .agents/notes/)
 # + docs/release-notes/vX.Y.Z.md
 git add packages/**/package.json .github/workflows/release.yml .agents/skills/ AGENTS.md .agents/notes/ docs/release-notes/
 git commit -m "chore(release): bump to X.Y.Z"
 
-git tag "vX.Y.Z"                    # tag 命名固定 v 前缀；tag 即版本事实源
+git tag "vX.Y.Z"                    # the tag name always carries the v prefix; the tag is the source of truth for the version
 git push origin main
-git push origin "vX.Y.Z"            # 推送 tag 即触发发布管线（唯一发布开关）
+git push origin "vX.Y.Z"            # pushing the tag is what triggers the release pipeline (the only release switch)
 
-# 发布后把 main 合回 dev（版本 bump 与 notes 提交也进入 dev），保持双分支一致
+# After the release, merge main back into dev (the version bump and the notes commit also enter dev), keeping both branches consistent
 git checkout dev && git merge main && git push origin dev
 ```
 
-## 4. 发布管线（tag 触发，.github/workflows/release.yml）
+## 4. Release pipeline (triggered by a tag, .github/workflows/release.yml)
 
-推送 v* tag 后 GitHub Actions 自动执行，顺序：
+After a v* tag is pushed, GitHub Actions runs automatically, in this order:
 
-1. actionlint + pnpm install（frozen lockfile，checkout 用 fetch-depth: 0 取全量历史）；
-2. 全量 gate：typecheck / build / test / test:scripts / aggregate --check，并按变更范围执行 `market:check`；`runtime-deps:check` 是发布前的运行时依赖安全门禁；
-3. **版本一致性校验**：运行 `node scripts/verify-version.mjs X.Y.Z`，由 `scripts/lib/family-packages.mjs` 遍历 `packages/` 的全部家族包并逐一比对 tag 版本；数量以脚本输出为准，不手抄固定数字。该校验只看本仓 `packages/`，卫星仓的同版本由第 2 节各仓自己的 tag 校验与第 5 节复核覆盖；
-4. **生成 release notes**：优先使用已提交的 `docs/release-notes/$TAG.md`（v0.2.6 起维护者在发版提交中附带中文默认 + English 折叠的双语版，管线直接采用）；文件缺失时兜底跑 `node scripts/release-notes.mjs $TAG` 生成双视图草稿（把上一 tag 以来的**全部**常规提交——含合并进来的分支提交，不能只走 --first-parent，v0.1.15 曾因此漏掉整条 perf/refactor 分支——分组为新功能 / 修复 / 其他改动并链接 issue，中文默认视图与 English 折叠视图条目相同、均为原始提交主题）。发布前执行，失败即中止，不触碰 npm；
-5. `pnpm -r publish --no-git-checks --access public`（NPM_TOKEN 写入 ~/.npmrc，拓扑序发布，workspace:* 自动转真实版本；private 包由 pnpm 自动跳过——若某 private 包被聚合依赖引用，先解除引用或改为公开，否则全家桶安装 404），随后 `node scripts/verify-registry.mjs <tag版本>` 断言每个家族包的该版本都能从 registry 解析：pnpm 的逐包成功行不是信任边界，registry 传播会滞后数分钟（v0.3.18 实测约 10 分钟）甚至静默丢版本，而挂载冒烟的 auto 改写会用 workspace tarball 掩盖缺失的家族依赖；断言失败即中止，不进入 legacy 双发与 GitHub Release；
-6. 仅当仍处于迁移双发窗口、目标包已从 registry 验证可读且旧包该版本尚未占用时，运行 `node scripts/publish-legacy-aggregate.mjs <tag版本>` 发布旧聚合包 `@linxin666/dsh-web-ui-all`；脚本必须有窗口计数 / 跳过已发布版本的保护。窗口结束后不得继续发布旧包，改为执行一次 `npm deprecate @linxin666/dsh-web-ui-all "迁移到 @linxin666/dsh-web-all；详见该版本 Release notes"` 并核对 deprecation 元数据；
-7. `gh release create --notes-file` 创建 GitHub Release（notes 即第 4 步生成的内容）；Release 只保留 GitHub 自动源码归档，不附 npm tarball（与官方 DSH 一致，v0.2.4 起约定）。
+1. actionlint + pnpm install (frozen lockfile; the checkout uses fetch-depth: 0 to take the full history);
+2. The full gate set: typecheck / build / test / test:scripts / aggregate --check, plus `market:check` over the changed scope; `runtime-deps:check` is the runtime dependency safety gate before a release;
+3. **Version consistency check**: run `node scripts/verify-version.mjs X.Y.Z`, which uses `scripts/lib/family-packages.mjs` to walk every family package under `packages/` and to compare the tag version one by one; the count comes from the script output and no fixed number is copied by hand. This check only looks at this repository's `packages/`; the same version across the satellites is covered by the per-repository tag check in section 2 and by the recheck in section 5;
+4. **Release notes generation**: the committed `docs/release-notes/$TAG.md` is preferred (the maintainer attaches the edited English version in the release commit, and the pipeline uses it as is); when the file is missing, `node scripts/release-notes.mjs $TAG` runs as a fallback and produces a draft (grouping **all** the regular commits since the previous tag — including the merged-in branch commits, because --first-parent alone once made v0.1.15 miss an entire perf/refactor branch — into new features / fixes / other changes with issue links; the entries are the original commit subjects). It runs before the release, and a failure aborts without touching npm;
+5. `pnpm -r publish --no-git-checks --access public` (NPM_TOKEN is written into ~/.npmrc, the publish follows the topological order, workspace:* is converted to the real version automatically; private packages are skipped by pnpm automatically — if a private package is referenced by an aggregate dependency, remove that reference or make the package public first, otherwise the bundle install returns 404), then `node scripts/verify-registry.mjs <tag version>` asserts that the version of every family package resolves from the registry: the per-package success lines of pnpm are not a trust boundary, registry propagation lags by minutes (about 10 minutes measured for v0.3.18) and can even silently drop a version, while the auto rewrite of the mount smoke hides a missing family dependency behind the workspace tarball; a failed assertion aborts, and neither the legacy double publish nor the GitHub Release is entered;
+6. Only while the migration double-publish window is still open, the target package has been verified readable from the registry and the old package has not yet taken that version, run `node scripts/publish-legacy-aggregate.mjs <tag version>` to publish the old aggregate package `@linxin666/dsh-web-ui-all`; the script must carry a window counter / a guard that skips an already published version. After the window the old package must not be published any more; instead run `npm deprecate @linxin666/dsh-web-ui-all "migrate to @linxin666/dsh-web-all; see the Release notes of that version"` once and check the deprecation metadata;
+7. `gh release create --notes-file` creates the GitHub Release (the notes are the content produced in step 4); the Release keeps only the automatic GitHub source archive and carries no npm tarball (consistent with the official DSH, the convention since v0.2.4).
 
-关注与排障：
+Watch and troubleshooting:
 
 ```sh
-gh run watch                          # 跟踪最新 run
-gh run list --workflow=release.yml    # 查历史
+gh run watch                          # follow the latest run
+gh run list --workflow=release.yml    # look at the history
 ```
 
-- 版本不一致失败 → 本地把漏掉的包 bump 到 tag 版本，amend/新提交后**删除远端 tag 重新推送**（npm 发布前失败无副作用）。
-- `NPM_TOKEN` secret 缺失/过期 → 到仓库 Settings → Secrets and variables → Actions 更新后再重跑。
-- 发布中途部分包已上 npm、部分失败（网络中断等）→ **不要重推同一 tag**：已发布的版本号不可重发；
-  对已发且完好的包跳过重发（pnpm publish 对已存在版本会报错，可逐个对剩余包执行发布），
-  或整体 bump 到下一个补丁版本重新发布。
-- 发布的是坏包（内容错误但版本已占用）→ 用 `npm deprecate` 标记弃用并立即发下一个补丁版本，不尝试覆盖。
+- The version consistency check fails → bump the missing packages locally to the tag version, then **delete the remote tag and push it again** after the amend / the new commit (a failure before the npm publish has no side effect).
+- The `NPM_TOKEN` secret is missing or expired → update it under the repository Settings → Secrets and variables → Actions and then re-run.
+- Part of the packages are on npm and part failed during the release (a network interruption and the like) → **do not re-push the same tag**: a published version number cannot be published again; skip the re-publish for the packages that are already published and intact (npm publish fails on an existing version, so the remaining packages can be published one by one), or bump the whole release to the next patch version and publish again.
+- The released package is broken (wrong content but the version is already taken) → mark it deprecated with `npm deprecate` and release the next patch version immediately; do not try to overwrite it.
 
-## 5. 发布后验证（必须逐项执行）
+## 5. Post-release verification (every item must be executed)
 
 ```sh
-# NPM_PUBLISH_ENABLED='true'：期望 = X.Y.Z
+# NPM_PUBLISH_ENABLED='true': expected = X.Y.Z
 npm view @linxin666/dsh-web-all version
-# 卫星仓同版本（第 2 节已断言一次，这里是发布后复核）：四个都必须等于 X.Y.Z
+# Same version across the satellites (already asserted once in section 2; this is the post-release recheck): all four must equal X.Y.Z
 for p in @linxin666/dsh-client-ui-skin-center @linxin666/dsh-pet \
          @linxin666/dsh-client-ui-community-plugins @linxin666/dsh-client-ui-preset-center; do
   printf '%s -> %s\n' "$p" "$(npm view "$p@X.Y.Z" version)"
 done
-# 仅在双发窗口内执行：
-npm view @linxin666/dsh-web-ui-all version       # 期望 = X.Y.Z
-# 窗口结束后：旧包版本应保持窗口末版本，且 deprecated 字段必须非空
+# Run only inside the double-publish window:
+npm view @linxin666/dsh-web-ui-all version       # expected = X.Y.Z
+# After the window: the old package version must stay at the version of the window's end and the deprecated field must not be empty
 npm view @linxin666/dsh-web-ui-all deprecated
-gh release view "vX.Y.Z" --json body --jq .body    # Release 已创建；v0.2.6 起默认视图为中文、English 折叠视图为英文（逐条抽查）
-gh run list --workflow=release.yml                  # 全部成功
-git ls-remote --tags origin | grep "vX.Y.Z"         # tag 已在远端
+gh release view "vX.Y.Z" --json body --jq .body    # The Release exists; the body is the single English view (spot-check entry by entry)
+gh run list --workflow=release.yml                  # all successful
+git ls-remote --tags origin | grep "vX.Y.Z"         # the tag is on the remote
 ```
 
-## 6. 纪律
+## 6. Discipline
 
-- tag 一旦推送且 npm 发布成功，同一版本号永不复用；补救只走「下一补丁版本」或 deprecate。
-- 发版前必须本地全量测试通过；管线里的版本一致性校验是最后防线，不是唯一防线。
-- 变更聚合清单后先重跑 aggregate.mjs，再走本流程。
-- **构建产物内嵌绝对路径**（CSS-module 类名哈希与 \0dsh-css region 标记），同一源码在不同
-  checkout 路径下构建字节不同。因此 CI 的 market 一致性检查是「提交完整性」语义
-  （--ignore-scripts 安装 + 检查放在 Build 之前）：提交者必须把「产物 + 市场资产」同一次
-  构建一起提交；不要试图在 CI 里重新构建后做一致性比对。
-- 提交信息、tag、Release 标题均禁 emoji（仓库硬性规则，CI 强制）。
-- **分支纪律**：功能改动一律先合入 `dev`（本地开发与远程 PR 的目标分支），
-  `dev` 全绿后才合入 `main`；发版 tag 只从 `main` 打，发布后把 `main`
-  合回 `dev`。分支保护下非管理员无法直推 `main` / `dev`，维护者直推
-  仍可用（管理员绕过），但功能改动仍须先经 `dev`。
-- **Release 更新说明必须中英双语、视图分离**（v0.2.6 起强制，用户约定）：默认视图为中文，
-  English 折叠视图为英文，不再逐条 `EN / 中文` 混排。双语 notes 作为
-  `docs/release-notes/vX.Y.Z.md` 随发版提交入库，管线优先使用；漏提交时脚本草稿兜底
-  （两视图均为原始提交主题），但发布后必须立即用 `gh release edit` 校正为
-  「中文默认 + English 折叠」双语，不得保留未翻译条目。notes 正文不得出现裸的
-  `@org` token（如 `@deepseek-ai`）：GitHub 会渲染成 mention 并把该账号列进
-  release 页的 Contributors 框（v0.3.14 事故）；脚本渲染路径已自动加反引号转义，
-  维护者手写条目也必须用反引号包裹（release 页面同理，发布后抽查
-  `user-mention` 是否为 0）。桌面安装包不再随 tag 产出：Electron 桌面应用与
-  `desktop-release.yml` 打包通道已在 v0.4.2 期移除（64beab4ad），Release 只保留
-  GitHub 自动源码归档；历史遗留的 desktop-release 运行记录不代表当前仍有该通道。
-- **卫星仓与本仓同版本**（从下一版本起，见第 2 节）：卫星先发、本仓后发；任一卫星版本未在 registry 解析前不得推送本仓 tag。
-- 本技能适用于 @linxin666/dsh-* 全家桶整体发版；单包 hotfix 也遵循同一流程（版本仍全仓统一）。
+- Once a tag is pushed and the npm publish succeeded, the same version number is never reused; the only remedies are the "next patch version" or a deprecate.
+- Before a release the full local test suite must pass; the version consistency check inside the pipeline is the last line of defense, not the only one.
+- After changing the aggregate manifest, re-run aggregate.mjs first and then follow this flow.
+- **The build artifacts embed absolute paths** (the CSS-module class name hashes and the \0dsh-css region markers), so the same source builds to different bytes under different checkout paths. The market consistency check in CI therefore has the "commit integrity" semantics (an --ignore-scripts install plus the check placed before the Build): the committer must commit the "artifacts + market assets" from the same build; do not try to rebuild in CI and to compare afterwards.
+- Commit messages, tags and Release titles all forbid emoji (a hard repository rule, enforced by CI).
+- **Branch discipline**: a feature change is always merged into `dev` first (the target branch of the local development and of the remote pull requests), and only after `dev` is fully green is it merged into `main`; the release tag is only cut from `main`, and after the release `main` is merged back into `dev`. Under branch protection a non-administrator cannot push directly to `main` / `dev`; a maintainer can still push directly (the administrator bypass), but a feature change still has to go through `dev` first.
+- **The Release notes are one English document**: the entries are the original commit subjects, grouped by the script, and the maintainer edits the draft before committing it as `docs/release-notes/vX.Y.Z.md` with the release commit; the pipeline prefers that file, and when it is missing the script draft is the fallback. Right after the release, `gh release edit` must correct the published body if the draft was used, and no untranslated entry may remain. The body of the notes must not contain a bare `@org` token (such as `@deepseek-ai`): GitHub renders it as a mention and lists that account in the Contributors box of the release page (the v0.3.14 incident); the script rendering path already escapes it with backticks, and hand-written entries by the maintainer must be wrapped in backticks as well (the same for the release page — after the release, spot-check that `user-mention` is 0). The desktop installer is no longer produced with the tag: the Electron desktop application and the `desktop-release.yml` packaging lane were removed in the v0.4.2 period (64beab4ad), and the Release keeps only the automatic GitHub source archive; the historical desktop-release run records do not mean that the lane still exists today.
+- **The satellites and this repository share one version** (from the next version on, see section 2): the satellites release first and this repository after; no tag of this repository may be pushed before every satellite version resolves from the registry.
+- This skill applies to the whole @linxin666/dsh-* bundle release; a single-package hotfix follows the same flow as well (the version stays repository-wide unified).

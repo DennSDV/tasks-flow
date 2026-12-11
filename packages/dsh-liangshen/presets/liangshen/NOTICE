@@ -1,8 +1,9 @@
-agent.cordis.yml 改编自 DeepSeek Harness 内置 Minimal、Standard 与 PTC preset（MIT），
-其 shell 段与内置 Minimal 一致：POSIX 挂上游持久 bash，win32 挂上游持久 pwsh
-（dsh-terminal-bash 的 shellDialect: pwsh + dsh-tool-pwsh-persistent），本 preset
-不提供自研 shell 实现。
-minimal-prompt.mjs 与 tool-catalog.mjs 为 dsh-liangshen 自有实现；其中的
-agent-instructions 引用提示沿用 https://github.com/xiaobright/dsh-anchored-standard
-（MIT）的实验结论，消息注入形状参照 DeepSeek Harness 的 skill catalog。
-原始 DeepSeek 版权和 MIT 许可声明见开源仓库。
+agent.cordis.yml is adapted from the DeepSeek Harness builtin Minimal, Standard and PTC presets (MIT);
+its shell section matches the builtin Minimal: POSIX mounts the upstream persistent bash, win32 mounts
+the upstream persistent pwsh (dsh-terminal-bash's shellDialect: pwsh + dsh-tool-pwsh-persistent),
+and this preset ships no self-built shell implementation.
+minimal-prompt.mjs and tool-catalog.mjs are dsh-liangshen's own implementation; the agent-instructions
+reference hints in them follow the experimental findings of
+https://github.com/xiaobright/dsh-anchored-standard (MIT), and the message injection shape refers to
+the DeepSeek Harness skill catalog.
+The original DeepSeek copyright and the MIT license notices are in the open-source repository.

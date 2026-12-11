@@ -2,7 +2,7 @@
 
 Status: implemented
 
-English | [中文](2026-10-16-dsh-win-bash-pinned-bash.zh.md)
+English
 
 ## Problem
 

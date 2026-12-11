@@ -80,7 +80,7 @@ async function asyncCodeOf(action: () => Promise<unknown>): Promise<string> {
 /** A team whose one member can run: workspace pinned, preset served. */
 function seedRunnable(instance: AgentsHostService): { teamId: string; memberId: string } {
   const created = instance.saveTeam({ name: 'Squad', workspaceId: 'ws-1' })
-  const withMember = instance.saveMember(created.id, { name: '寻冬', preset: 'xundong', permission: 'read-only', model: 'deepseek/deepseek-chat', reasoningEffort: 'high', brief: '你是寻冬。' })
+  const withMember = instance.saveMember(created.id, { name: 'Xundong', preset: 'xundong', permission: 'read-only', model: 'deepseek/deepseek-chat', reasoningEffort: 'high', brief: 'You are Xundong.' })
   return { teamId: created.id, memberId: withMember.members[0].id }
 }
 
@@ -244,13 +244,13 @@ describe('run: a launched session is never invisible', () => {
     const fake = gateway()
     const instance = service({ gateway: fake })
     const { teamId, memberId } = seedRunnable(instance)
-    const run = await instance.run({ teamId, memberId, firstMessage: '开始' })
+    const run = await instance.run({ teamId, memberId, firstMessage: 'Start' })
 
     expect(fake.createSession).toHaveBeenCalledWith({ workspaceId: 'ws-1', agentPreset: 'xundong' })
-    expect(fake.renameSession).toHaveBeenCalledWith('session-1', 'Squad / 寻冬')
+    expect(fake.renameSession).toHaveBeenCalledWith('session-1', 'Squad / Xundong')
     expect(fake.applyPermission).toHaveBeenCalledWith('session-1', 'read-only')
     expect(fake.selectModel).toHaveBeenCalledWith('session-1', { model: 'deepseek-chat', provider: 'deepseek' }, 'high')
-    expect(fake.prompt).toHaveBeenCalledWith({ sessionId: 'session-1', text: '开始' })
+    expect(fake.prompt).toHaveBeenCalledWith({ sessionId: 'session-1', text: 'Start' })
     expect(run).toMatchObject({ teamId, memberId, sessionId: 'session-1', status: 'running' })
     expect(run.failure).toBeUndefined()
     expect(instance.state.runs).toEqual([run])

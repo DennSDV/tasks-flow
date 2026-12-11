@@ -253,17 +253,18 @@ function sessionMetaFaces(ctx: Context) {
 }
 
 /**
- * 宿主自己的会话名册，按 `usage.session` 需要的那一格读出来。
+ * The host's own session roster, read for the slot `usage.session` needs.
  *
- * 走的是 `session.list` 服务的同一个端点（`session/list`），也就是手机名册的
- * 来源：它名下既有活的会话，也有本进程没观察过、当前也不 live 的会话，因此
- * 那类会话不会被说成不存在。`ctx.sessions.list()` 答不了这一问——它只列已经
- * 进入存储的会话。读失败或答不出 item 表就回 undefined，「不知道名册」由用量
- * 服务退回活会话存储与事件折叠两条证词。
- * @param ctx - 插件的上下文，携带网关。
- * @param peer - 本桥自己的 owner peer，每次调用都以它发声。
- * @param log - 读不到名册时的落点。
- * @returns 名册 face。
+ * It goes through the same endpoint of the `session.list` service (`session/list`),
+ * which is also the source of the phone roster: it holds live sessions as well as
+ * sessions this process never observed that are not live right now, so those are
+ * never reported as nonexistent. `ctx.sessions.list()` cannot answer this question - it
+ * only lists sessions that already entered the store. A failed read answers undefined,
+ * and the usage service then falls back to the live session store and the event fold.
+ * @param ctx - the plugin's context, carrying the gateway.
+ * @param peer - this bridge's own owner peer; every call speaks through it.
+ * @param log - where a failed roster read lands.
+ * @returns the roster face.
  */
 function sessionRoster(ctx: Context, peer: GatewayPeer, log: (message: string) => void): SessionRosterFace {
   return {
@@ -292,16 +293,16 @@ function sessionRoster(ctx: Context, peer: GatewayPeer, log: (message: string) =
 }
 
 /**
- * 一条会话此刻的路由，按 `usage.session` 的模型窗口那一档读出来。
+ * The route of one session right now, read for the model-window slot `usage.session`.
  *
- * 折叠与 `session.models` 的 `current` 逐字一致：下一步的选择、其次是用过的那个、
- * 最后才是目录默认。两个方法读同一个折叠，就不可能出现「模型选择器说 A、模型窗口
- * 按 B 算」这种事。每次读都走本桥自己的 owner peer；读不到任何一档就回 undefined，
- * 那一档读数（`modelContextWindow`）因此根本不出现，而不是补一个默认值。
- * @param ctx - 插件的上下文，携带网关。
- * @param peer - 本桥自己的 owner peer，每次调用都以它发声。
- * @param log - 读不到时记一行日志。
- * @returns 路由 face。
+ * The fold matches `session.models`'s `current` word for word: the next choice, then the one used last,
+ * and the catalog default last. Both methods read the same fold, so the selector and the
+ * window can never disagree. Every read goes through this bridge's own owner peer; an
+ * unreadable slot answers undefined, so that reading (`modelContextWindow`) does not appear instead of getting a default.
+ * @param ctx - the plugin's context, carrying the gateway.
+ * @param peer - this bridge's own owner peer; every call speaks through it.
+ * @param log - where a failed read logs one line.
+ * @returns the route face.
  */
 function sessionRoute(ctx: Context, peer: GatewayPeer, log: (message: string) => void): SessionRouteFace {
   const invoke = async (method: string, args: Readonly<Record<string, unknown>>): Promise<unknown> => await ctx.typertGateway.invoke({
@@ -315,8 +316,8 @@ function sessionRoute(ctx: Context, peer: GatewayPeer, log: (message: string) =>
       try {
         const folded = modelSelectionOf(await invoke('projections', { sessionId }))
         const selected = folded.next ?? folded.lastUsed
-        // 还没选过模型的会话在目录默认上——它下一步就会用那个，也正是
-        // `session.models` 对同一条会话给出的答案。
+        // A session that never picked a model sits on the catalog default - that is
+        // what it will use next, and exactly what `session.models` reports for the
         const fallback = selected === undefined ? selectionOf(catalogDefaultOf(await invoke('modelCatalog', {}))) : undefined
         const answer = selected ?? fallback
         return answer === undefined ? undefined : { provider: answer.provider, model: answer.model }
@@ -328,23 +329,26 @@ function sessionRoute(ctx: Context, peer: GatewayPeer, log: (message: string) =>
   }
 }
 
-/** `session/modelCatalog` 里的 `default` 一格。 */
+/** The `default` slot of `session/modelCatalog`. */
 function catalogDefaultOf(value: unknown): unknown {
   return typeof value === 'object' && value !== null ? (value as { default?: unknown }).default : undefined
 }
 
 /**
- * 解析 `usage.v1` 要读的宿主服务，现在就解析一次。
+ * Resolve the host services `usage.v1` reads, once, right now.
  *
- * 与元数据的三个 face 同一条理由：四者都不在本插件的 `inject` 里，缺一个不该
- * 让整个桥起不来。缺活会话存储，`usage.session` 就只能靠名册与本进程观察过的
- * 事件判断会话是否存在；缺凭据服务，`usage.balance` 回 `no-credential`；缺设置
- * 服务，路由的 `baseURL` 与 `apiKeyEnv` 读不到，origin 判定与凭据回退都退回
- * 官方默认值。face 是结构化的：本包不导入这些服务自己的类型。
- * @param ctx - 插件的上下文。
- * @param peer - 本桥自己的 owner peer，名册读取以它发声。
- * @param log - 读不到名册时的落点。
- * @returns 这些 face 此刻的样子。
+ * For the same reason as the three metadata faces: none of the four is in this
+ * plugin's `inject` list, so a missing one must not take the whole bridge down.
+ * Without the live session store, `usage.session` can only judge whether a session
+ * exists from the roster and from the events this process observed; without the
+ * credential service, `usage.balance` answers `no-credential`; without the settings
+ * service, the route's `baseURL` and `apiKeyEnv` cannot be read, so both the origin
+ * decision and the credential fallback fall back to the official defaults. The faces
+ * are structural - this package imports no part of those services' own types.
+ * @param ctx - the plugin's context.
+ * @param peer - this bridge's own owner peer; the roster read speaks through it.
+ * @param log - where a failed roster read lands.
+ * @returns these faces as they stand right now.
  */
 function usageFaces(ctx: Context, peer: GatewayPeer, log: (message: string) => void) {
   return {
@@ -395,53 +399,57 @@ function jobFaces(ctx: Context) {
 }
 
 /**
- * 桥的配置面。
+ * The bridge's configuration face.
  *
- * 字段名与 `dsh-remote-web-ui` 逐字一致，所以现有 profile YAML 可以直接沿用；本包
- * 没有 schema 依赖，缺省值由 {@link resolveBridgeConfig} 补齐，没写的字段一律按
- * 缺省处理。{@link Config.relayControlUrl} 与 {@link Config.relayPublicSuffix} 只改
- * 会合点地址，缺省仍是市场端点与后缀，所以它们不引入新的开关。
+ * The field names are word for word the ones in `dsh-remote-web-ui`, so an existing
+ * profile YAML carries over as is; this package has no schema dependency, and
+ * {@link resolveBridgeConfig} fills in the defaults, so every field that was not
+ * written is treated as absent. {@link Config.relayControlUrl} and
+ * {@link Config.relayPublicSuffix} only change the meeting-point address; their
+ * defaults are still the market endpoint and the market suffix, so they introduce
+ * no new switch.
  *
- * {@link Config.relaySecondaryControlUrl} 与 {@link Config.relaySecondaryPublicSuffix}
- * 不一样：它们没有缺省值，两个都写了才多出第二个会合点（见
- * `host/relay-secondary.ts` 的 {@link relaySecondaryOf}）。
+ * {@link Config.relaySecondaryControlUrl} and {@link Config.relaySecondaryPublicSuffix}
+ * are different: they have no defaults, and only writing both of them adds a second meeting point (see
+ * {@link relaySecondaryOf} in `host/relay-secondary.ts`).
  */
 export interface Config {
-  /** 是否申领 relay 租约（默认 true）。关掉就只有本机的回环入口可用。 */
+  /** Whether to claim a relay lease (default true). With it off only the local loopback entry is available. */
   relay?: boolean
-  /** 是否起快速隧道（默认 false）：隧道目标永远是入站闸门，不是 webServer。 */
+  /** Whether to start a quick tunnel (default false): the tunnel target is always the ingress gate, never the webServer. */
   autoTunnel?: boolean
-  /** 隧道令牌：命名隧道用它跑 cloudflared。 */
+  /** The tunnel token: a named tunnel runs cloudflared with it. */
   tunnelToken?: string
-  /** 命名隧道的固定公网基址（https://host[:port]）。 */
+  /** The fixed public base URL of the named tunnel (https://host[:port]). */
   publicBaseUrl?: string
-  /** 受管 profile；缺省取 $DSH_PROFILE，再缺省 'desktop'。 */
+  /** The managed profile; defaults to $DSH_PROFILE, then to 'desktop'. */
   profile?: string
-  /** 局域网绑定开关；不设即关（老插件同义：只有 true 才开边缘）。 */
+  /** The LAN binding switch; unset means off (the old plugin's synonym: only true turns the edge on). */
   lanBind?: boolean
-  /** 是否把命名隧道的 ingress 服务端口同步到本机（默认 false）。 */
+  /** Whether to sync the named tunnel's ingress service port to this machine (default false). */
   ingressSync?: boolean
-  /** Cloudflare 账户级 API 令牌（ingress-sync 用，默认 undefined）。 */
+  /** The Cloudflare account-level API token (used by ingress-sync, default undefined). */
   cfApiToken?: string
-  /** Cloudflare 账户 id（默认 undefined）。 */
+  /** The Cloudflare account id (default undefined). */
   cfAccountId?: string
-  /** 命名隧道 id（默认 undefined）。 */
+  /** The named tunnel id (default undefined). */
   cfTunnelId?: string
-  /** 中继控制面基址（默认 https://dsh-market.com/api/relay）：自建会合点时
-   * claim/release/register/unregister 四个端点随它一起搬家。 */
+  /** The relay control-plane base address (default https://dsh-market.com/api/relay): with a self-hosted
+   * meeting point the four claim/release/register/unregister endpoints move with it. */
   relayControlUrl?: string
-  /** relay 稳定子域名的公共后缀（默认 .dsh-market.com）：主机名是
-   * https://<id> 加上它，一级子域名由它决定。 */
+  /** The public suffix of the relay's stable subdomain (default .dsh-market.com): the hostname is
+   * https://<id> plus it, and it decides the first-level subdomain. */
   relayPublicSuffix?: string
-  /** 第二会合点的控制面基址（默认 undefined = 没有第二会合点）：配了它，同一份
-   * 身份在第二个中继上另申一份租约，握手也才开始公告那个地址。 */
+  /** The control-plane base address of the second meeting point (default undefined = no second meeting point):
+   * with it the same identity claims a separate lease on the second relay, and the handshake starts announcing
+   * that address too. */
   relaySecondaryControlUrl?: string
-  /** 第二会合点的公共后缀（默认 undefined）：公告出去的会合点是
-   * `wss://<id>` 接上它，两个字段缺一就没有第二会合点。 */
+  /** The public suffix of the second meeting point (default undefined): the announced meeting point is
+   * `wss://<id>` plus it, and without either field there is no second meeting point. */
   relaySecondaryPublicSuffix?: string
 }
 
-/** 配置面补齐缺省值后的样子：每个字段都是调用方可以直接用的值。 */
+/** The configuration face with its defaults filled in: every field is a value a caller can use directly. */
 export interface ResolvedBridgeConfig {
   relay: boolean
   autoTunnel: boolean
@@ -459,20 +467,21 @@ export interface ResolvedBridgeConfig {
   relaySecondaryPublicSuffix: string | undefined
 }
 
-/** 一次配置读取看到的字段表：不是对象的配置读成空表。 */
+/** The configuration face after the defaults are filled in: every field is a value the caller can use directly. */
 function configFieldsOf(raw: unknown): Record<string, unknown> {
   return typeof raw === 'object' && raw !== null ? raw as Record<string, unknown> : {}
 }
 
 /**
- * 读一个布尔字段。
+ * Read a boolean field.
  *
- * profile YAML 由人手写，'true'/'false' 也当成布尔收下；其余取值（缺省、null、
- * 写错的字面量）一律回退到缺省值，绝不把「写错了」读成「关掉」。
- * @param fields - 配置字段表。
- * @param key - 字段名。
- * @param fallback - 缺省值。
- * @returns 生效的布尔值。
+ * The profile YAML is written by hand, so 'true'/'false' are taken as booleans too; every
+ * other value (absent, null, a mistyped literal) falls back to the default and never reads
+ * a mistake as "off".
+ * @param fields - the configuration field table.
+ * @param key - the field name.
+ * @param fallback - the default value.
+ * @returns the effective boolean.
  */
 function booleanField(fields: Record<string, unknown>, key: string, fallback: boolean): boolean {
   const value = fields[key]
@@ -483,10 +492,10 @@ function booleanField(fields: Record<string, unknown>, key: string, fallback: bo
 }
 
 /**
- * 读一个可选的布尔字段：没写与写错都读成 undefined（= 关）。
- * @param fields - 配置字段表。
- * @param key - 字段名。
- * @returns 布尔值或 undefined。
+ * Read an optional boolean field: both absent and mistyped read as undefined (= off).
+ * @param fields - the configuration field table.
+ * @param key - the field name.
+ * @returns the boolean value or undefined.
  */
 function optionalBooleanField(fields: Record<string, unknown>, key: string): boolean | undefined {
   const value = fields[key]
@@ -497,10 +506,10 @@ function optionalBooleanField(fields: Record<string, unknown>, key: string): boo
 }
 
 /**
- * 读一个可选的文本字段：没写、不是字符串、空白一律读成 undefined。
- * @param fields - 配置字段表。
- * @param key - 字段名。
- * @returns 去掉首尾空白后的非空文本，或 undefined。
+ * Read an optional text field: absent, not a string, or blank all read as undefined.
+ * @param fields - the configuration field table.
+ * @param key - the field name.
+ * @returns the trimmed non-empty text, or undefined.
  */
 function optionalTextField(fields: Record<string, unknown>, key: string): string | undefined {
   const value = fields[key]
@@ -510,10 +519,10 @@ function optionalTextField(fields: Record<string, unknown>, key: string): string
 }
 
 /**
- * 把行配置补齐成桥要用的完整配置面。
- * @param raw - loader 交给插件的行配置（字段名与老插件一致）。
- * @param env - 进程环境，注入给测试。
- * @returns 每个字段都有确定取值的配置。
+ * Complete the row configuration into the full configuration face the bridge uses.
+ * @param raw - the row configuration the loader hands to the plugin (field names as in the old plugin).
+ * @param env - the process environment, injected for tests.
+ * @returns a configuration where every field has a determined value.
  */
 export function resolveBridgeConfig(raw: unknown, env: NodeJS.ProcessEnv = process.env): ResolvedBridgeConfig {
   const fields = configFieldsOf(raw)
@@ -528,42 +537,43 @@ export function resolveBridgeConfig(raw: unknown, env: NodeJS.ProcessEnv = proce
     cfApiToken: optionalTextField(fields, 'cfApiToken'),
     cfAccountId: optionalTextField(fields, 'cfAccountId'),
     cfTunnelId: optionalTextField(fields, 'cfTunnelId'),
-    // 缺省值只认 relay-control.ts / relay-registry.ts 里的常量，这里不抄第二份字面量。
+    // The defaults come only from the constants in relay-control.ts / relay-registry.ts; no second copy of the literals lives here.
     relayControlUrl: optionalTextField(fields, 'relayControlUrl') ?? RELAY_CONTROL_URL,
     relayPublicSuffix: optionalTextField(fields, 'relayPublicSuffix') ?? RELAY_BASE_SUFFIX,
-    // 第二会合点没有缺省值：没写就是没有它，零配置的宿主因此一条新请求都不发。
+    // The second meeting point has no defaults: unwritten means it does not exist, so a zero-configuration host sends not a single new request.
     relaySecondaryControlUrl: optionalTextField(fields, 'relaySecondaryControlUrl'),
     relaySecondaryPublicSuffix: optionalTextField(fields, 'relaySecondaryPublicSuffix'),
   }
 }
 
 /**
- * 端口没绑上时的重新规划间隔。
+ * The replan interval used when the port is not bound yet.
  *
- * 一次 recompose 可以让 apply 跑到监听器 bind 之前，所以隧道、租约与局域网边缘都
- * 可能拿到未落定的端口；这个间隔就是老插件 PORT_SETTLE_RETRY_MS 的语义。
+ * One recompose can let apply run before the listener binds, so the tunnel, the lease and
+ * the LAN edge can all get an undecided port; this interval carries the meaning of the old
+ * plugin's PORT_SETTLE_RETRY_MS.
  */
 export const PORT_SETTLE_RETRY_MS = 1_000
 
-/** 一次性重试计时器的注入面（测试给假时钟）。 */
+/** The injection face of the one-shot retry timer (tests give it a fake clock). */
 export interface PortSettleTimer {
   setTimeout(fn: () => void, ms: number): unknown
   clearTimeout(handle: unknown): void
 }
 
-/** 端口落定之前的那一个重试计时器。 */
+/** The one retry timer that exists before the port settles. */
 export interface PortSettleRetry {
-  /** 请求一次「端口落定后重来」；已经排着一个就什么都不做，回 false。 */
+  /** Ask once for a "retry once the port settles"; if one is already queued nothing happens and this returns false. */
   request(): boolean
-  /** 端口落定了：丢掉排着的那个，下一次未落定重新计时、重新告警。 */
+  /** The port settled: drop the queued one, and let the next unsettled run be timed and warned about again. */
   reset(): void
-  /** 卸载：丢掉排着的那个，之后的请求不再排。 */
+  /** Disposal: drop the queued one; later requests are no longer queued. */
   dispose(): void
-  /** 此刻是否排着一个重试。 */
+  /** Whether a retry is queued right now. */
   readonly pending: boolean
 }
 
-/** 默认计时器：node 自己的 setTimeout，且 unref 掉，不让一个等待拖住进程退出。 */
+/** The default timer: node's own setTimeout, unref'd so a pending wait never holds the process open. */
 const nodePortSettleTimer: PortSettleTimer = {
   setTimeout(fn: () => void, ms: number): unknown {
     const handle = setTimeout(fn, ms)
@@ -576,12 +586,13 @@ const nodePortSettleTimer: PortSettleTimer = {
 }
 
 /**
- * 建一个端口落定前的一次性重试计划。
+ * Build a one-shot retry plan for the time before the port settles.
  *
- * 全进程只该有一个这样的计划：隧道、租约与 ingress-sync 共用一个，否则每次未落定
- * 都会多排一个计时器，端口落定后一起回放成重复的申领与重复的隧道启动。
- * @param options - 重试动作、间隔、计时器与告警落点。
- * @returns 计划本身。
+ * There should be only one such plan per process: the tunnel, the lease and ingress-sync
+ * share it, otherwise every unsettled run queues another timer and they all replay
+ * together after the port settles as duplicate claims and duplicate tunnel starts.
+ * @param options - the retry action, the interval, the timer and the warning landing spot.
+ * @returns the plan itself.
  */
 export function createPortSettleRetry(options: {
   onRetry: () => void
@@ -604,7 +615,7 @@ export function createPortSettleRetry(options: {
   return {
     request(): boolean {
       if (disposed || armed) return false
-      // 一个未落定窗口只告警一次：sync 可能被反复问，日志不该跟着涨。
+      // One unsettled window warns only once: sync may be asked repeatedly, and the log must not grow with it.
       if (!warned) {
         warned = true
         options.warn?.('the web server port is not bound yet — the tunnel, the lease and the LAN edge are planned once it settles')
@@ -631,46 +642,47 @@ export function createPortSettleRetry(options: {
   }
 }
 
-/** 端口落定之后，一次规划需要的全部事实。 */
+/** Every fact one plan needs once the port has settled. */
 export interface BridgeWiringFacts {
-  /** 补齐缺省值后的配置面。 */
+  /** The configuration face after the defaults are filled in. */
   readonly config: ResolvedBridgeConfig
-  /** 入站闸门的端口：隧道、租约与局域网边缘都指向它，不是 webServer 的端口。 */
+  /** The ingress gate's port: the tunnel, the lease and the LAN edge all point at it, not at the webServer's port. */
   readonly gatePort: number | undefined
-  /** 宿主/CLI 给出的启动绑定（局域网边缘的 yield 判据）。 */
+  /** The startup binding the host/CLI gave (the criterion for the LAN edge yielding). */
   readonly startupHost?: string
-  /** 本机可以监听的局域网 IPv4 字面量。 */
+  /** The LAN IPv4 literals this machine can listen on. */
   readonly candidates?: readonly string[]
-  /** 安装的 webserver schema 是否接受通配绑定（只上报，从不写）。 */
+  /** Whether the installed webserver schema accepts a wildcard bind (reported only, never written). */
   readonly wildcardSupported?: boolean
   /**
-   * 远程接入是否已被激活（已有已配对设备，或用户主动请求了配对码）。
-   * 缺省按 true 处理以保持纯函数向后兼容；当显式传入 false 且隧道未开启时，不主动申领租约。
+   * Whether remote access is already active (a paired device exists, or the user asked for a pairing code).
+   * The default is treated as true to keep the pure function backward compatible; when false is passed explicitly and no tunnel is on, no lease is claimed.
    */
   readonly remoteArmed?: boolean
 }
 
-/** 一次规划的产物：隧道、租约、局域网边缘与 ingress-sync 各自的输入。 */
+/** The product of one plan: the inputs of the tunnel, the lease, the LAN edge and ingress-sync. */
 export interface BridgeWiringPlan {
-  /** 端口还没落定：隧道、租约与转发器都要等它。 */
+  /** The port has not settled yet: the tunnel, the lease and the forwarder all wait for it. */
   readonly awaitPort: boolean
-  /** 隧道计划；快速隧道在端口未落定时是 undefined，绝不计划一个未落定的目标。 */
+  /** The tunnel plan; a quick tunnel is undefined while the port is unsettled, and an unsettled target is never planned. */
   readonly tunnel: TunnelPlan | undefined
-  /** 这次是否发起租约申领。它与隧道计划无关：无隧道时也必须申领。 */
+  /** Whether this run claims a lease. It is independent of the tunnel plan: a lease must be claimed even without a tunnel. */
   readonly claim: boolean
-  /** 局域网边缘计划：听哪个地址，或者为什么必须关着。 */
+  /** The LAN edge plan: which address to listen on, or why it must stay off. */
   readonly forward: ForwardPlan
-  /** ingress-sync 的输入：端口未落定时是一次零请求等待。 */
+  /** The ingress-sync input: while the port is unsettled this is a single wait with no request. */
   readonly ingress: IngressSyncInput
 }
 
 /**
- * 把一份配置与一个闸门端口规划成四件事：隧道、租约、局域网边缘、ingress-sync。
+ * Plan one configuration and one gate port into four things: tunnel, lease, LAN edge, ingress-sync.
  *
- * 三处「不是 webServer 端口」都在这里落定：快速隧道的目标 URL、租约申领的端口、
- * ingress-sync 要收敛到的服务端口，全部是闸门端口，公网侧因此只看见 /ios/v1。
- * @param facts - 配置、闸门端口与局域网能力。
- * @returns 这次应该做的事。
+ * All three "not the webServer port" decisions land here: the quick tunnel's target URL, the
+ * port the lease claims, and the service port ingress-sync converges to are all the gate
+ * port, so the public side only ever sees /ios/v1.
+ * @param facts - the configuration, the gate port and the LAN capabilities.
+ * @returns what should be done this time.
  */
 export function bridgeWiringPlanOf(facts: BridgeWiringFacts): BridgeWiringPlan {
   const config = facts.config
@@ -681,15 +693,15 @@ export function bridgeWiringPlanOf(facts: BridgeWiringFacts): BridgeWiringPlan {
   }
   return {
     awaitPort: gatePort === undefined,
-    // 快速隧道的目标要端口，命名隧道的目标在云侧：只有前者必须等端口。
+    // The quick tunnel's target needs a port, the named tunnel's target lives in the cloud: only the former must wait for the port.
     tunnel: gatePort === undefined && config.autoTunnel ? undefined : tunnelPlanOf(config, gatePort),
-    // 租约是传输的事，但在未配对任何设备且未配置隧道（tunnel.mode === 'off'）时按需延迟申领，
-    // 避免从未连接远程的机器在后台空转重试。
+    // The lease is a transport matter, but it is claimed on demand while no device is paired and no tunnel is configured (tunnel.mode === 'off'),
+    // so a machine that never connected remotely does not spin in the background retrying.
     claim: config.relay && gatePort !== undefined
       && (facts.remoteArmed !== false || tunnelPlanOf(config, gatePort).mode !== 'off'),
     forward: forwardPlanOf(config.lanBind, facts.startupHost, capability),
     ingress: ingressInputOf({
-      // 桥这一行挂上就是开着的：没有主开关，开关是 ingressSync 自己。
+      // This bridge row is on when it is mounted: there is no master switch, the switch is ingressSync itself.
       enabled: true,
       ingressSync: config.ingressSync,
       autoTunnel: config.autoTunnel,
@@ -701,23 +713,24 @@ export function bridgeWiringPlanOf(facts: BridgeWiringFacts): BridgeWiringPlan {
   }
 }
 
-/** 一次租约申领的触发面。 */
+/** The trigger face of one lease claim. */
 export interface LeaseClaimer {
-  /** 申领一次；同一把端口/目标键重复调用不发请求。 */
+  /** Claim once; a repeated call with the same port/target key sends no request. */
   claim(port: number | undefined, target?: string): boolean
-  /** 这个进程已经申领过的那把键。 */
+  /** The key this process has already claimed. */
   readonly key: string | undefined
-  /** 卸载：之后的申领请求一概不发。 */
+  /** Disposal: no further claim request is sent. */
   dispose(): void
 }
 
 /**
- * 建一个去重的租约申领器。
+ * Build a deduplicating lease claimer.
  *
- * 申领只有这一个出口：无隧道分支、端口落定重试、隧道换 URL 都走它，键相同就不
- * 重复申领，否则一个设置同步循环就会把租约的 last_seen 刷成噪声。
- * @param options - 申领动作与失败落点。
- * @returns 申领器。
+ * The claim has this single exit: the no-tunnel branch, the port-settled retry and the tunnel's URL change all go through it, so the same
+ * key is not claimed twice; otherwise one settings sync loop would turn the lease's
+ * last_seen into noise.
+ * @param options - the claim action and the failure landing spot.
+ * @returns the claimer.
  */
 export function createLeaseClaimer(options: {
   start: (input: { port: number }) => Promise<unknown>
@@ -731,7 +744,7 @@ export function createLeaseClaimer(options: {
       if (disposed || key === undefined || port === undefined) return false
       if (claimedFor === key) return false
       claimedFor = key
-      // 申领是网络往返：失败只记一行，绝不让它冒成 unhandled rejection。
+      // The claim is a network round trip: a failure only logs one line and must never bubble up as an unhandled rejection.
       Promise.resolve()
         .then(async () => await options.start({ port }))
         .catch((error: unknown) => {
@@ -748,19 +761,19 @@ export function createLeaseClaimer(options: {
   }
 }
 
-/** 一次已接受的租约应该起哪些连接器。 */
+/** Which connectors an accepted lease should start. */
 export interface LeaseConnectorWants {
-  /** 命名连接器：只在快速隧道计划下起，别在操作员背后再跑一条 cloudflared。 */
+  /** The named connector: started only under a quick tunnel plan, never a second cloudflared behind the operator's back. */
   readonly named: boolean
-  /** 桥连接器：租约带 bridge 授权就起，与隧道计划无关。 */
+  /** The bridge connector: started when the lease carries a bridge authorization, independent of the tunnel plan. */
   readonly bridge: boolean
 }
 
 /**
- * 计划与租约决定的两件事，一处算清。
- * @param plan - 当前的隧道计划（未落定时 undefined）。
- * @param claim - 控制面接受的租约。
- * @returns 该起哪些连接器。
+ * The two things the plan and the lease decide, computed in one place.
+ * @param plan - the current tunnel plan (undefined while unsettled).
+ * @param claim - the lease the control plane accepted.
+ * @returns which connectors should start.
  */
 export function leaseConnectorWants(plan: TunnelPlan | undefined, claim: RelayClaim): LeaseConnectorWants {
   return {
@@ -770,12 +783,12 @@ export function leaseConnectorWants(plan: TunnelPlan | undefined, claim: RelayCl
 }
 
 /**
- * 租约连接器的启动器对：命名连接器读隧道计划，桥连接器只读租约。
+ * The pair of starters for the lease connectors: the named connector reads the tunnel plan, the bridge connector reads only the lease.
  *
- * 两个启动器都可注入，所以「计划 × 租约」的整张表可以直接驱动真实的
- * RelayConnectorPair，而不必把插件挂到一个活宿主上。
- * @param options - 计划读取器与两个真实启动器。
- * @returns RelayConnectorPair 要的那几个 seam。
+ * Both starters are injectable, so the whole "plan x lease" table can drive a real
+ * RelayConnectorPair without mounting the plugin on a live host.
+ * @param options - the plan reader and the two real starters.
+ * @returns the seams RelayConnectorPair needs.
  */
 export function leaseConnectorSeams(options: {
   plan: () => TunnelPlan | undefined
@@ -802,23 +815,24 @@ export function leaseConnectorSeams(options: {
 }
 
 
-/** 一次隧道状态给出的注册事实。 */
+/** The registration facts one tunnel state gives. */
 export interface RelayAnnounceFacts {
-  /** relay 开关：关掉时不但不注册，还要把 Worker 上那行撤掉。 */
+  /** The relay switch: with it off the row is not only unregistered, it is withdrawn from the Worker. */
   readonly relay: boolean
-  /** 当前的隧道计划模式。 */
+  /** The current tunnel plan mode. */
   readonly mode: TunnelPlan['mode'] | undefined
-  /** 隧道 running 时报出的 URL；没 running 就是 undefined。 */
+  /** The URL the tunnel reports while running; undefined when it is not running. */
   readonly url: string | undefined
 }
 
 /**
- * 这次的隧道状态该把哪个 URL 注册给 Worker，或者什么都不注册。
+ * Which URL this tunnel state registers with the Worker, or nothing at all.
  *
- * 只有快速隧道需要注册：Worker 靠注册表里那条 URL 把稳定子域名代理到本机。命名
- * 隧道有自己的固定主机名、桥模式有自己的传输，两者都不写这行。
- * @param facts - 隧道计划、它报出的 URL 与 relay 开关。
- * @returns 要注册的 target，或 undefined。
+ * Only the quick tunnel needs registration: the Worker proxies the stable subdomain to
+ * this machine using that URL in the registry. A named tunnel has its own fixed hostname
+ * and the bridge mode has its own transport, so neither writes this row.
+ * @param facts - the tunnel plan, the URL it reports and the relay switch.
+ * @returns the target to register, or undefined.
  */
 export function relayAnnounceTargetOf(facts: RelayAnnounceFacts): string | undefined {
   if (!facts.relay || facts.mode !== 'quick') return undefined
@@ -826,35 +840,37 @@ export function relayAnnounceTargetOf(facts: RelayAnnounceFacts): string | undef
   return url === undefined || url === '' ? undefined : url
 }
 
-/** Worker 上那行「稳定子域名 -> 本机隧道」的注册，只有一个出口。 */
+/** The "stable subdomain -> this machine's tunnel" row on the Worker has exactly one exit. */
 export interface RelayAnnouncer {
-  /** 隧道计划、它报出的 URL 或 relay 开关变了就调一次。 */
+  /** Called once whenever the tunnel plan, the URL it reports or the relay switch changes. */
   sync(facts: RelayAnnounceFacts): void
-  /** 注册成功的那个 target；undefined 表示 Worker 上还没有指向本机的行。 */
+  /** The target that was registered successfully; undefined means the Worker has no row pointing at this machine yet. */
   readonly registered: string | undefined
-  /** 卸载：停掉重试；`unregister` 时连 Worker 上那行一并撤掉。 */
+  /** Disposal: stop the retries; on `unregister` the Worker row is withdrawn as well. */
   dispose(unregister?: boolean): void
 }
 
 /**
- * 建一个 announcer。
+ * Build an announcer.
  *
- * 语义对齐老插件的 ensureRelayRegistrar / announceRelay / disposeRelayAnnouncer：
- * 同一 target 只注册一次（隧道崩溃重启会报一个新 URL，那时才重新注册）；失败只记
- * 一行、由 registrar 自己退避重试，绝不冒成异常阻断隧道；relay 从开到关时撤掉那
- * 一行，免得稳定子域名指向一个已经关掉的宿主。
+ * The semantics align with the old plugin's ensureRelayRegistrar / announceRelay / disposeRelayAnnouncer:
+ * the same target is registered only once (a tunnel crash and restart reports a new URL, and
+ * only then is it registered again); a failure only logs one line and the registrar backs
+ * off and retries by itself, never bubbling up as an exception that would block the tunnel;
+ * when the relay goes from on to off the row is withdrawn, so the stable subdomain does
+ * not keep pointing at a host that is already off.
  *
- * 注册上去的 URL 就是隧道的目标，而隧道的目标是入站闸门，所以这一行只透出
- * `/ios/v1`：announcer 不会把宿主的路由表暴露给公网。
- * @param options - 身份来源（懒读，只有真要注册时才碰 DSH home）、会合点地址与失败落点。
- * @returns announcer 本身。
+ * The registered URL is the tunnel's target, and the tunnel's target is the ingress gate, so this row only exposes
+ * `/ios/v1`: the announcer never exposes the host's route table to the public.
+ * @param options - the identity source (read lazily, only touched when there really is a registration), the meeting-point address and the failure landing spot.
+ * @returns the announcer itself.
  */
 export function createRelayAnnouncer(options: {
   identity: () => RelayIdentity | undefined
   registrar?: (identity: RelayIdentity, onState: (state: RelayState) => void) => RelayRegistrar
-  /** 中继控制面基址：注册行与撤行走它派生的两条路径（缺省仍是市场端点）。 */
+  /** The relay control-plane base address: the registration row and the withdrawal follow the two paths derived from it (the default is still the market endpoint). */
   controlUrl?: string
-  /** 稳定子域名的公共后缀（缺省仍是 .dsh-market.com）。 */
+  /** The public suffix of the stable subdomain (the default is still .dsh-market.com). */
   publicSuffix?: string
   log?: (message: string) => void
 }): RelayAnnouncer {
@@ -869,19 +885,19 @@ export function createRelayAnnouncer(options: {
   let registered: string | undefined
   let disposed = false
 
-  /** 拿（或建）registrar；身份读不出来就让 announcer 保持惰性。 */
+  /** Get (or build) the registrar; if the identity cannot be read the announcer stays lazy. */
   const ensure = (): RelayRegistrar | undefined => {
     if (registrar !== undefined) return registrar
     const identity = options.identity()
     if (identity === undefined) return undefined
     registrar = build(identity, (state: RelayState) => {
-      // 注册行不在了或注册失败：稳定子域名此刻不再指向本机。
+      // The registration row is gone or the registration failed: the stable subdomain does not point at this machine right now.
       if (state.state !== 'running' && state.state !== 'registering') registered = undefined
     })
     return registrar
   }
 
-  /** 撤掉 Worker 上那行；失败只记一行。 */
+  /** Withdraw the row on the Worker; a failure only logs one line. */
   const withdraw = (live: RelayRegistrar): void => {
     void live.unregister().catch((error: unknown) => {
       options.log?.('the relay registry row could not be withdrawn: '
@@ -902,7 +918,7 @@ export function createRelayAnnouncer(options: {
         live.dispose()
         return
       }
-      // 同一 target 只注册一次：重复的 running 事件与端口落定重试都走这里。
+      // The same target is registered only once: repeated running events and the port-settled retry both end up here.
       const target = relayAnnounceTargetOf(facts)
       if (target === undefined || target === attempted) return
       const live = ensure()
@@ -933,27 +949,29 @@ export function createRelayAnnouncer(options: {
 }
 
 
-/** relay 半区的开关：打开时由计划驱动，关掉时撤行并释放租约。 */
+/** The relay half's switch: when on it is driven by the plan, when off the row is withdrawn and the lease released. */
 export interface RelayHalfSwitch {
-  /** 关掉一次：撤掉 Worker 上那行注册、释放租约、随后 dispose；重复调用是空操作。 */
+  /** Turn off once: withdraw the registration row on the Worker, release the lease, then dispose; a repeated call is a no-op. */
   off(): void
-  /** 卸载：不撤行也不释放，只停重试（那一行是手机的收藏地址，由服务端 GC 回收）。 */
+  /** Disposal: neither withdraw the row nor release the lease, only stop the retries (that row is the phone's bookmarked address and the server-side GC reclaims it). */
   dispose(): void
 }
 
 /**
- * 建一个 relay 半区的开关。
+ * Build the relay half's switch.
  *
- * 对齐老插件 `disposeRelayHalf(true)` 的语义：relay 从开到关时先撤注册行、再
- * `pair.release()` 释放租约，最后 dispose；两步失败都只记一行，绝不冒成异常。与
- * 卸载严格分开——卸载只 `dispose()`，既不放租约也不撤行，否则一次重启就会把手机
- * 收藏的稳定地址抹掉。
- * @param parts - announcer、租约半区与失败落点。
- * @returns 开关本身。
+ * The semantics align with the old plugin's `disposeRelayHalf(true)`: when the relay goes from
+ * on to off the registration row is withdrawn first, then the lease is released with
+ * `pair.release()`, and finally the half is disposed; a failure in either step only logs
+ * one line and never bubbles up. Disposal is kept strictly separate - disposal only
+ * `dispose()`s, it neither releases the lease nor withdraws the row, because one restart
+ * would otherwise erase the stable address the phone has bookmarked.
+ * @param parts - the announcer, the lease half and the failure landing spot.
+ * @returns the switch itself.
  */
 export function createRelayHalfSwitch(parts: {
   announcer: RelayAnnouncer
-  /** 租约半区：懒建（端口落定之后才存在），所以按读取时刻取。 */
+  /** The lease half: built lazily (it only exists after the port settles), so it is read at the moment of use. */
   pair?: () => { release(): Promise<void>; dispose(): void } | undefined
   log?: (message: string) => void
 }): RelayHalfSwitch {
@@ -962,7 +980,7 @@ export function createRelayHalfSwitch(parts: {
     off(): void {
       if (retired) return
       retired = true
-      // announcer 自己的 relay:false 分支负责撤行并停掉重试。
+      // The announcer's own relay:false branch is responsible for withdrawing the row and stopping the retries.
       parts.announcer.sync({ relay: false, mode: undefined, url: undefined })
       const pair = parts.pair?.()
       if (pair === undefined) return
@@ -972,7 +990,7 @@ export function createRelayHalfSwitch(parts: {
           parts.log?.('the relay lease could not be released: '
             + (error instanceof Error ? error.message : String(error)))
         })
-        // 释放失败也要关掉连接器：否则一个已经关掉的宿主还挂着一个 socket。
+        // A failed release must also stop the connector: otherwise an already-off host still holds a socket.
         .finally(() => { pair.dispose() })
     },
     dispose(): void {
@@ -983,25 +1001,28 @@ export function createRelayHalfSwitch(parts: {
   }
 }
 
-/** 一次实时地址判断要的事实。 */
+/** The facts one live-address decision needs. */
 export interface LivePublicOriginFacts {
-  /** 已接受的租约：控制面决定的 mode 与 hostname。 */
+  /** The accepted lease: the mode and hostname the control plane decided. */
   readonly lease: { readonly mode: RelayConnectorMode; readonly hostname: string } | undefined
-  /** relay 注册成功的那个 target；undefined 表示还没成功。 */
+  /** The target the relay registration succeeded with; undefined means it has not succeeded yet. */
   readonly registered: string | undefined
-  /** 隧道此刻的阶段与 URL。 */
+  /** The tunnel's current phase and URL. */
   readonly tunnel: { readonly phase: TunnelPhase; readonly url?: string } | undefined
 }
 
 /**
- * 桥自己此刻的公网入口。
+ * The bridge's own public entry point right now.
  *
- * 租约的稳定子域名只在它后面确实有人服务时才优先：bridge 与 named 各有自己的传输，
- * quick 却要靠 Worker 把子域名代理到本机注册给它的那条隧道 URL——注册还没成功时那
- * 条子域名指向离线页，二维码必须退回隧道自己报出的地址。判据只看「租约 mode 与注
- * 册状态」这两个已定的事实，不读时钟，所以它不可能是竞态。
- * @param facts - 租约、注册状态与隧道阶段。
- * @returns 公网基址，或 undefined（此刻没有可拨的公网入口）。
+ * The lease's stable subdomain takes priority only when someone really serves behind it:
+ * bridge and named each have their own transport, but the quick tunnel relies on the
+ * Worker proxying the subdomain to the tunnel URL this machine registered for it -
+ * while the registration has not succeeded that subdomain points at the offline page, so
+ * the QR code must fall back to the address the tunnel itself reports. The criterion
+ * looks only at the two already-settled facts "lease mode and registration state",
+ * never reads the clock, so it cannot be a race.
+ * @param facts - the lease, the registration state and the tunnel phase.
+ * @returns the public base address, or undefined (there is no dialable public entry point right now).
  */
 export function livePublicOriginOf(facts: LivePublicOriginFacts): string | undefined {
   const lease = facts.lease
@@ -1013,15 +1034,18 @@ export function livePublicOriginOf(facts: LivePublicOriginFacts): string | undef
 }
 
 /**
- * 局域网兜底地址：只从局域网转发器自己报出的监听事实取值。
+ * The LAN fallback address: taken only from the listen facts the LAN forwarder itself reports.
  *
- * 默认配置（lanBind 关、宿主绑回环）下本机的局域网地址上没有监听者，把那个字面量
- * 写进二维码就是一个拨不通的地址。所以这里没有第二种来源：转发器说它在监听，就报它
- * 绑定到的地址与端口（内核可能把 0 换成真实端口，它回报的那一对才是客户端能拨的）；
- * 转发器没在监听、或地址端口还没有落定，就没有兜底地址。也不另取地址列表里的第一个
- * 去猜——猜出来的地址背后没有监听者。
- * @param forward - 局域网转发器此刻的状态快照；undefined 表示这一行还没把转发器挂上。
- * @returns 局域网地址与端口，或 undefined（此刻本机没有局域网监听者）。
+ * Under the default configuration (lanBind off, the host bound to loopback) nothing listens
+ * on this machine's LAN address, and putting that literal into the QR code would produce
+ * an address nobody can dial. So there is no second source here: if the forwarder says it
+ * is listening, report the address and port it is bound to (the kernel may replace 0 with
+ * the real port, and only the pair it reports is dialable by a client); if the forwarder
+ * is not listening, or the address and port have not settled, there is no fallback
+ * address either. The first entry of the address list is not taken as a guess either -
+ * a guessed address has nothing listening behind it.
+ * @param forward - the LAN forwarder's current state snapshot; undefined means this row has not mounted the forwarder yet.
+ * @returns the LAN address and port, or undefined (this machine has no LAN listener right now).
  */
 export function lanOriginOf(forward: LanForwardState | undefined): { address: string; port: number } | undefined {
   if (forward === undefined || !forward.listening) return undefined
@@ -1032,68 +1056,71 @@ export function lanOriginOf(forward: LanForwardState | undefined): { address: st
 }
 
 /**
- * 一次采样：本机能监听哪些局域网地址，安装的 webserver schema 是否接受通配绑定。
- * @param configOf - schema 工厂注入（测试用），缺省读已安装的那个包。
- * @returns 规划局域网边缘要的能力。
+ * One sampling: which LAN addresses this machine can listen on, and whether the installed
+ * webserver schema accepts a wildcard bind.
+ * @param configOf - the schema factory injection (for tests); by default the installed package is read.
+ * @returns the capabilities needed to plan the LAN edge.
  */
 export function lanBindCapabilityOf(configOf?: ConfigSchemaFactory): LanBindCapability {
   return { wildcardSupported: wildcardBindSupported(configOf), candidates: lanIPv4Addresses() }
 }
 
 /**
- * 一个非回环绑定能被哪些 LAN 基址访问到。
+ * Which LAN base addresses a non-loopback bind can be reached at.
  *
- * 通配绑定回答每个接口，所以每个候选各得一个基址（多网卡的机器可以挑手机真能到的
- * 那张网）；具体字面量只在它自己那里可达，因此只广告它一个。
- * @param host - 活的绑定，或端口未落定时受管块里钉的地址。
- * @param port - 绑定的端口。
- * @returns 基址表，绑定留在本机时为空。
+ * A wildcard bind answers every interface, so every candidate gets a base address of its
+ * own (a machine with several network cards can pick the one the phone can really
+ * reach); a concrete literal is reachable only at itself, so only it is advertised.
+ * @param host - the live bind, or the address pinned in the managed block while the port is unsettled.
+ * @param port - the bound port.
+ * @returns the base address table, empty when the bind stays on this machine.
  */
 export function lanBasesOf(host: string | undefined, port: number): { address: string; base: string }[] {
   if (typeof host !== 'string' || !isLanReachableBind(host)) return []
   const addresses = isWildcardLiteral(host)
     ? lanIPv4Addresses()
-    // 没有 URL 形态的字面量（带 zone id 的非回环 IPv6）不可广告：编出来的基址会
-    // 让手机把整个配对尝试赔进去。
+    // A literal with no URL shape (a non-loopback IPv6 with a zone id) cannot be advertised: a made-up base address would
+    // cost the phone the whole pairing attempt.
     : [bindUrlHostOf(host)].filter((address): address is string => address !== undefined && address !== '')
   return addresses.map(address => ({ address, base: 'http://' + address + ':' + String(port) }))
 }
 
-/** 局域网绑定状态帧要的事实，请求时刻读一次。 */
+/** The facts the LAN binding status frame needs, read once at request time. */
 export interface LanBindFrameInput {
-  /** 受管 profile。 */
+  /** The managed profile. */
   profile: string
-  /** 开关：翻过是 true/false，没翻过是 undefined。 */
+  /** The switch: true/false once it was flipped, undefined while it never was. */
   setting: boolean | undefined
-  /** 旧版本受管块还钉着的地址（清理之前）。 */
+  /** The address an old managed block still pins (before the cleanup). */
   blockHost: string | undefined
-  /** 运行中 webServer 的活的绑定（这套设计里是回环）。 */
+  /** The live bind of the running webServer (loopback in this design). */
   bindHost: string | undefined
-  /** 局域网转发器的实时状态。 */
+  /** The LAN forwarder's live state. */
   forward: LanForwardState
-  /** 转发器为什么关着（开关要求它开时）。 */
+  /** Why the forwarder is off (when the switch demands it be on). */
   forwardReason: ForwardStopReason | undefined
-  /** 这个进程是否删掉了旧版本留下的块。 */
+  /** Whether this process removed the block an old version left behind. */
   legacyBlockRemoved: boolean
-  /** 已落定的端口。 */
+  /** The settled port. */
   port: number | undefined
-  /** 安装的 webserver schema 接受什么（只上报，从不写）。 */
+  /** What the installed webserver schema accepts (reported only, never written). */
   wildcardSupported: boolean
-  /** 这个进程能监听的本机非回环 IPv4 字面量。 */
+  /** The concrete local non-loopback IPv4 literals this process can listen on. */
   candidates: string[]
-  /** CLI 给出的启动绑定事实。 */
+  /** The startup binding facts the CLI gave. */
   startupHost: string | undefined
 }
 
 /**
- * 局域网绑定状态帧，做成一个纯值，好让每个字段都有直接的单元覆盖。
+ * The LAN binding status frame, made a pure value so every field has direct unit coverage.
  *
- * `bindHost` 是局域网客户端真正能拨的地址——转发器的监听器，或者操作员把
- * `--host` 指到网络上时的活绑定——因为卡片就是拿它渲染「bind: host:port」的；
- * `localBindHost` 把宿主进程自己的监听器并排留在旁边。
- * @param input - 请求时刻读到的事实。
- * @param firewallOf - 防火墙摘要读取器（测试注入）。
- * @returns 设置卡读的那一帧。
+ * `bindHost` is the address LAN clients can really dial - the forwarder's listener, or
+ * the live bind when the operator points `--host` at the network - because the card
+ * renders "bind: host:port" from it; `localBindHost` keeps the host process's own
+ * listener beside it.
+ * @param input - the facts read at request time.
+ * @param firewallOf - the firewall summary reader (injected by tests).
+ * @returns the frame the settings card reads.
  */
 export function lanBindFrameOf(
   input: LanBindFrameInput,
@@ -1104,8 +1131,8 @@ export function lanBindFrameOf(
     candidates: input.candidates,
   }
   const plan = forwardPlanOf(input.setting, input.startupHost, capability)
-  // 可达性看局域网边缘，不看宿主自己的绑定：转发器起来时看它的监听器，操作员让
-  // 宿主自己听网络时看那个活绑定（转发器把端口让出去）。
+  // Reachability looks at the LAN edge, not at the host's own bind: when the forwarder is up, look at its listener; when the operator lets
+  // the host itself listen on the network, look at that live bind (the forwarder yields the port).
   const reachHost = input.forward.listening ? input.forward.address : input.bindHost
   return {
     profile: input.profile,
@@ -1121,47 +1148,49 @@ export function lanBindFrameOf(
       ? firewallOf(input.port, isLanReachableBind(reachHost))
       : { ok: true, managed: false },
     platform: process.platform,
-    /** 转发器计划监听的局域网地址；必须关着时是 null。 */
+    /** The LAN address the forwarder plans to listen on; null when it must stay off. */
     desiredHost: plan.host ?? null,
-    /** 运行中宿主的 schema 是否接受通配绑定（只上报）。 */
+    /** Whether the running host's schema accepts a wildcard bind (reported only). */
     wildcardSupported: input.wildcardSupported,
-    /** 这个进程能监听的具体局域网字面量。 */
+    /** The concrete LAN literals this process can listen on. */
     supportedHosts: input.candidates,
-    /** 开关开着但这台机器没有可监听的局域网 IPv4 地址。 */
+    /** The switch is on but this machine has no listenable LAN IPv4 address. */
     lanBlocked: plan.reason === 'no-address',
-    // 永远是 false：这套设计里没有任何一步需要重启。字段留着是因为卡片渲染它。
+    // Always false: no step of this design needs a restart. The field stays because the card renders it.
     pendingRestart: false,
-    /** 旧版本写的块被这个进程删掉了。 */
+    /** The block an old version wrote was removed by this process. */
     legacyBlockRemoved: input.legacyBlockRemoved,
-    /** 局域网边缘本身：它听在哪，关着时为什么。 */
+    /** The LAN edge itself: where it listens and, when off, why. */
     forward: {
       listening: input.forward.listening,
       host: input.forward.address ?? null,
       port: input.forward.port ?? null,
-      // 听着的边缘没有「为什么关」：原因只描述关着的那一个。
+      // A listening edge has no "why off": the reason describes only the one that is off.
       reason: input.forward.listening ? null : (input.forwardReason ?? null),
       error: input.forward.error ?? null,
     },
   }
 }
 
-/** 旧版受管块的清理执行器：一个进程只清一次，而且只删不写。 */
+/** The cleanup executor for the old managed block: one process cleans once, and it only deletes, never writes. */
 export interface LegacyBlockCleaner {
-  /** 排一次清理（重复调用是空操作）；清理在 defer 的回调里跑，不在调用方的帧里。 */
+  /** Queue one cleanup (a repeated call is a no-op); the cleanup runs in the deferred callback, not in the caller's frame. */
   run(): void
-  /** 已经跑出来的结论，供状态帧的 legacyBlockRemoved 读。 */
+  /** The outcome that was produced, for the status frame's legacyBlockRemoved to read. */
   readonly cleanup: LegacyBlockCleanup | undefined
 }
 
 /**
- * 建一个旧版受管块清理执行器。
+ * Build a cleanup executor for the old managed block.
  *
- * 写入路径已经不存在了（局域网边缘是运行时转发器），留下的唯一一次文件操作就是
- * 删掉旧版本写进 profile 的那个块。它必须离开调用方的帧：设置保存正握着宿主的
- * 排他 HMR 事务，从那里直接写配置文件会让配置监视器重入同一事务（#1751/#1754）。
- * 这个清理带一次性守卫，所以进程里最多碰一次文件，后面的重复调用是空操作。
- * @param options - profile 读取器、删除动作、推迟动作与失败落点。
- * @returns 清理执行器。
+ * The write path is gone (the LAN edge is a runtime forwarder), so the only remaining file
+ * operation is deleting the block an old version wrote into the profile. It must leave
+ * the caller's frame: the settings save holds the host's exclusive HMR transaction, and
+ * writing the configuration file from there would re-enter the same transaction in the
+ * configuration watcher (#1751/#1754). This cleanup carries a one-shot guard, so the
+ * process touches the file at most once and later repeated calls are no-ops.
+ * @param options - the profile reader, the delete action, the defer action and the failure landing spot.
+ * @returns the cleanup executor.
  */
 export function createLegacyBlockCleaner(options: {
   profile: () => string
@@ -1181,7 +1210,7 @@ export function createLegacyBlockCleaner(options: {
         try {
           cleanup = remove(options.profile())
         } catch (error) {
-          // 推迟执行的清理失败绝不能冒成 unhandled rejection：调用方早已答完。
+          // A deferred cleanup that fails must never bubble up as an unhandled rejection: the caller has already answered.
           options.log?.('the legacy lan-bind block could not be removed: ' + (error instanceof Error ? error.message : String(error)))
         }
       })
@@ -1192,7 +1221,7 @@ export function createLegacyBlockCleaner(options: {
   }
 }
 
-/** 入站栈的成员：它们互相之间的卸载次序是硬约束。 */
+/** The members of the inbound stack: their teardown order relative to each other is a hard constraint. */
 export interface BridgeIngressStack {
   readonly ingress?: { dispose(): void }
   readonly forwarder?: { stop(): unknown }
@@ -1202,20 +1231,22 @@ export interface BridgeIngressStack {
 }
 
 /**
- * 卸载整条入站栈，次序固定。
+ * Tear down the whole inbound stack, in a fixed order.
  *
- * 转发器先走（它持有局域网侧最外层的监听器），然后连接器（它们会把 socket 打回
- * 闸门），再隧道，最后闸门——闸门必须是最后一个关的，否则前面几步会把还活着的
- * 连接钉在一个已经不存在的上游上。一个成员抛错不影响后面几个。
- * @param stack - 当前活着的成员。
- * @param log - 卸载失败的落点。
- * @returns 实际释放过的成员名，按释放次序。
+ * The forwarder goes first (it holds the outermost listener on the LAN side), then the
+ * connectors (they send the socket back to the gate), then the tunnel, and the gate
+ * last - the gate must be the last one closed, otherwise the earlier steps pin the
+ * still-living connections to an upstream that no longer exists. A member that throws
+ * does not affect the ones after it.
+ * @param stack - the members that are currently alive.
+ * @param log - where a failed teardown lands.
+ * @returns the names of the members that were actually released, in release order.
  */
 export function disposeBridgeStack(stack: BridgeIngressStack, log?: (message: string) => void): string[] {
   const steps: [keyof BridgeIngressStack, () => void][] = [
     ['ingress', () => { stack.ingress?.dispose() }],
     ['forwarder', () => {
-      // 转发器的 stop 是异步的：一个 rejected promise 不能被 void 掉，这里收住它。
+      // The forwarder's stop is asynchronous: a rejected promise must not be voided, so it is caught here.
       void Promise.resolve()
         .then(async () => await stack.forwarder?.stop())
         .catch((reason: unknown) => {
@@ -1241,13 +1272,14 @@ export function disposeBridgeStack(stack: BridgeIngressStack, log?: (message: st
 }
 
 /**
- * 闸门要拨的上游：宿主 webServer 自己监听的 host 与 port。
+ * The upstream the gate dials: the host and port the host webServer itself listens on.
  *
- * 端口走 {@link livePortOf} 归一化——一次 recompose 可以递给插件一个半读的
- * webServer，NaN/Infinity 不是端口，它和「还没绑上」走同一条等待路径。通配绑定换成
- * 回环字面量：闸门自己只监听回环，拨 0.0.0.0 不是它要的语义。
- * @param server - 宿主 web server。
- * @returns host 与 port；port 未落定时 undefined。
+ * The port goes through {@link livePortOf} for normalization - one recompose can hand
+ * the plugin a half-read webServer, and NaN/Infinity are not ports, so they take the
+ * same wait path as "not bound yet". A wildcard bind becomes a loopback literal:
+ * the gate itself only listens on loopback, and dialing 0.0.0.0 is not the semantics it wants.
+ * @param server - the host web server.
+ * @returns the host and port; undefined while the port is unsettled.
  */
 function webServerFacts(server: { getOrigin?: () => string; port?: number }): { host: string; port: number | undefined } {
   const port = livePortOf(server.port)
@@ -1256,19 +1288,20 @@ function webServerFacts(server: { getOrigin?: () => string; port?: number }): { 
     const name = new URL(server.getOrigin?.() ?? '').hostname
     if (name !== '' && !isWildcardLiteral(name)) host = name
   } catch {
-    // 没有 origin 可读的宿主就按回环拨：闸门本来就只在回环上。
+    // A host with no readable origin is dialed as loopback: the gate is loopback-only anyway.
   }
   return { host, port }
 }
 
 /**
- * 读一个宿主服务，读不到就是没挂。
+ * Read a host service; unreadable means it is not mounted.
  *
- * 捕获式测试上下文不带服务注册表，真实的宿主治带；两种都读成 undefined 或那个
- * 服务，绝不在这里抛错——一个选配服务缺席不该让整行挂不上去。
- * @param ctx - 插件的上下文。
- * @param name - 服务名。
- * @returns 服务，或 undefined。
+ * A capture-like test context carries no service registry, a real host does; both read
+ * as undefined or as that service, and nothing here ever throws - an absent optional
+ * service must not keep the whole row from mounting.
+ * @param ctx - the plugin's context.
+ * @param name - the service name.
+ * @returns the service, or undefined.
  */
 function hostService<T>(ctx: Context, name: string): T | undefined {
   const get = (ctx as { get?: (key: string) => unknown }).get
@@ -1276,10 +1309,10 @@ function hostService<T>(ctx: Context, name: string): T | undefined {
 }
 
 /**
- * 读本 profile 的 relay 身份，必要时首次生成。
- * @param profile - 受管 profile。
- * @param log - 读不出来时的落点。
- * @returns 身份，或 undefined（profile 名不能当路径段、文件也读不回来）。
+ * Read this profile's relay identity, generating it the first time if needed.
+ * @param profile - the managed profile.
+ * @param log - where a failed read lands.
+ * @returns the identity, or undefined (the profile name cannot be a path segment, or the file cannot be read back).
  */
 function relayIdentityOf(profile: string, log: (message: string) => void): RelayIdentity | undefined {
   try {
@@ -1291,13 +1324,14 @@ function relayIdentityOf(profile: string, log: (message: string) => void): Relay
 }
 
 /**
- * 读一份已经存在的身份，绝不生成。
+ * Read an identity that already exists, never generating one.
  *
- * 与 {@link relayIdentityOf} 的区别就是「不生成」：relay 关着的这条路径只想知道盘上
- * 有没有身份，盘上没有就应该什么都不做。
- * @param profile - 受管 profile。
- * @param log - 读不出来时的落点。
- * @returns 身份，或 undefined（没有可用身份，且什么都没写）。
+ * The difference from {@link relayIdentityOf} is exactly "no generation": this path
+ * only wants to know whether an identity is on disk, and when there is none it should
+ * do nothing at all.
+ * @param profile - the managed profile.
+ * @param log - where a failed read lands.
+ * @returns the identity, or undefined (no usable identity, and nothing was written).
  */
 function existingRelayIdentityOf(profile: string, log: (message: string) => void): RelayIdentity | undefined {
   try {
@@ -1309,18 +1343,21 @@ function existingRelayIdentityOf(profile: string, log: (message: string) => void
 }
 
 /**
- * 用一份已经存在的身份收掉上一次挂载留下的 relay 半区：先撤掉 Worker 上那行注册，
- * 再释放一次租约。
+ * Close out the relay half left over from the previous mount with an identity that
+ * already exists: first withdraw the registration row on the Worker, then release the
+ * lease once.
  *
- * 设置是挂载时的快照，用户把 relay 改成 false 会让插件行重新挂载：旧 effect 的卸载按
- * 设计不释放（那行是手机的收藏地址），新 effect 在 relay=false 下又不建租约半区，所以
- * 真实路径上的释放只可能发生在这里。两步都是 best-effort，失败各记一行，绝不冒成异常
- * ——一次挂载不该因为中继控制面不在线就失败。
- * @param parts - 身份与失败落点。
+ * The settings are a snapshot taken at mount time, and a user who changes the relay to
+ * false remounts the plugin row: the old effect's teardown by design does not release
+ * (that row is the phone's bookmarked address), and the new effect under relay=false
+ * builds no lease half, so on the real path the release can only happen here. Both
+ * steps are best-effort, each failure logs one line and never bubbles up as an
+ * exception - one mount must not fail just because the relay control plane is offline.
+ * @param parts - the identity and the failure landing spot.
  */
 export async function retireStaleRelayHalfOf(parts: {
   identity: RelayIdentity
-  /** 中继控制面基址：撤行与释放都打到配好的那一个（缺省仍是市场端点）。 */
+  /** The relay control-plane base address: the withdrawal and the release both go to the configured one (the default is still the market endpoint). */
   controlUrl?: string
   log?: (message: string) => void
 }): Promise<void> {
@@ -1339,12 +1376,12 @@ export async function retireStaleRelayHalfOf(parts: {
 }
 
 /**
- * 租约状态的一行日志文本。
+ * One log line of text for a lease state.
  *
- * `idle` 与 `claiming` 是每次尝试前的内部过渡态，不产生控制台输出；只保留可观测结果
- * （`claimed` 与 `failed`）。
- * @param state - 租约半区此刻的状态。
- * @returns 一行可读的状态，或 undefined（无需打印的过渡态）。
+ * `idle` and `claiming` are internal transitional states before each attempt and produce
+ * no console output; only the observable outcomes (`claimed` and `failed`) are kept.
+ * @param state - the lease half's current state.
+ * @returns one readable status line, or undefined (a transitional state that needs no printing).
  */
 export function relayStateLine(state: RelayPairState): string | undefined {
   if (state.state === 'claimed') return 'claimed ' + state.mode + ' ' + state.hostname
@@ -1353,11 +1390,12 @@ export function relayStateLine(state: RelayPairState): string | undefined {
 }
 
 /**
- * 桥连接器状态的一行日志文本。
+ * One log line of text for a bridge connector state.
  *
- * `idle` 与 `dialing` 是重连过程的内部过渡态，只保留 `connected` 与 `failed`。
- * @param state - 桥连接器此刻的状态。
- * @returns 一行可读的状态，或 undefined（无需打印的过渡态）。
+ * `idle` and `dialing` are internal transitional states of the reconnect process; only
+ * `connected` and `failed` are kept.
+ * @param state - the bridge connector's current state.
+ * @returns one readable status line, or undefined (a transitional state that needs no printing).
  */
 export function relayBridgeStateLine(state: RelayBridgeState): string | undefined {
   if (state.state === 'connected') return 'connected ' + state.instance
@@ -1366,15 +1404,18 @@ export function relayBridgeStateLine(state: RelayBridgeState): string | undefine
 }
 
 /**
- * 为状态回调套一层去重与过渡态过滤：忽略 undefined 行，且连续完全相同的行只打一次。
+ * Wrap a status callback with deduplication and transitional-state filtering: ignore
+ * undefined lines, and print a fully identical consecutive line only once.
  *
- * 后台指数退避重试在网络不通或上游故障（如 `cf-api-unavailable`）时会反复经历
- * `claiming -> failed`；过滤过渡态并对结果行去重后，同一故障只报告一次，恢复为
- * `claimed` 时再正常输出。
- * @param prefix - 日志前缀（如 `'relay lease: '`）。
- * @param lineOf - 状态到文本行的映射，返回 undefined 表示忽略该状态。
- * @param log - 底层日志函数。
- * @returns 状态观察回调。
+ * The background exponential backoff retry repeatedly walks through
+ * `claiming -> failed` when the network is down or the upstream fails (such as
+ * `cf-api-unavailable`); after the transitional states are filtered and the result lines
+ * are deduplicated, one failure is reported only once, and the recovery to `claimed`
+ * is printed normally again.
+ * @param prefix - the log prefix (such as `'relay lease: '`).
+ * @param lineOf - the map from state to text line; returning undefined means the state is ignored.
+ * @param log - the underlying log function.
+ * @returns the status observation callback.
  */
 export function createDedupedStateLogger<T>(
   prefix: string,
@@ -1403,11 +1444,11 @@ export function createDedupedStateLogger<T>(
  */
 function applyImpl(ctx: Context, config?: unknown): void {
   const log = (message: string): void => { console.log(`[remote-bridge] ${message}`) }
-  // 配置面：字段名与 dsh-remote-web-ui 一致，已有的 profile YAML 直接沿用（见 Config）。
+  // The configuration face: the field names match dsh-remote-web-ui, so an existing profile YAML carries over as is (see Config).
   const settings = resolveBridgeConfig(config)
   const roster = new DeviceRoster({ file: join(dshHome(), ROSTER_PATH), log })
-  // 每个模型自己的思考档：一个宿主一份，所有连接共享（契约 §4）。读一次即用，
-  // 读坏了按空表处理并记一行日志，宿主照常提供模型目录。
+  // The reasoning level per model: one per host, shared by all connections (contract section 4). Read once and used,
+  // a broken read is treated as an empty table and logs one line, and the host keeps serving the model catalog.
   const modelEfforts = new ModelEffortPreferences({ file: join(dshHome(), EFFORT_PATH), log })
   const pairing = new PairingService()
   const approvals = new ApprovalRegistry()
@@ -1416,19 +1457,20 @@ function applyImpl(ctx: Context, config?: unknown): void {
   // it is gated by the bridge's own pairing check (see core/owner-peer.ts).
   const ownerPeer = createOwnerPeer(ctx)
   const questions = new QuestionClaims({ gateway: ctx.typertGateway, peer: ownerPeer, log })
-  // 整页卡（§35）：一张宿主级的卡表，所有连接共享——一条动作只属于发起它的那个
-  // 工具调用，与它从哪台设备回来无关。
+  // The whole-page cards (section 35): one host-level card table shared by all connections - an action belongs only
+  // to the tool call that started it, no matter which device it came back from.
   const ui = new UiCards()
   // One roster per mount, shared by every connection: a background job is a fact
   // about the host, not about the device that asked about it.
   const jobs = new JobRoster({ faces: () => jobFaces(ctx), log })
   const sessionMeta = new SessionMeta(() => sessionMetaFaces(ctx), () => Date.now(), log)
-  // 用量读数：一条会话的窗口与组成靠宿主广播的事件折出来，余额靠宿主自己的
-  // 凭据与设置查出来。一个宿主一份、所有连接共享——两台手机重复问，上游也只
-  // 该收到一次请求（core/usage.ts）。
-  // 台账聚合读的是宿主上 dsh-usage 插件的两条 HTTP 路由，走本机回环 origin：那个
-  // 插件不发布任何 cordis 服务，端口从 `webServer` 来（先 getOrigin()，拿不到再退回
-  // 监听端口）。没有它时 `usage.stats` 答 no-usage-plugin，其余读数一概不变。
+  // Usage readings: a session's window and its composition are folded out of the events the host
+  // broadcasts, the balance is looked up with the host's own credentials and settings. One per host,
+  // shared by all connections - when two phones ask, the upstream should still see only one
+  // request (core/usage.ts).
+  // The ledger aggregates over the two HTTP routes of the dsh-usage plugin on this host, through the local loopback origin: that
+  // plugin publishes no cordis service, and the port comes from `webServer` (first getOrigin(), and if that fails the
+  // listening port). Without it `usage.stats` answers no-usage-plugin and every other reading stays unchanged.
   const usageRoutes = new LoopbackUsage({ origin: () => hostWebOrigin(ctx.webServer), log })
   const usageStats = new UsageStatsReader({ transport: () => usageRoutes, now: () => Date.now(), log })
   const usage = new UsageService({ faces: () => usageFaces(ctx, ownerPeer, log), now: () => Date.now(), stats: usageStats, log })
@@ -1568,14 +1610,19 @@ function applyImpl(ctx: Context, config?: unknown): void {
   })
   const extensions = new RemoteBridgeRegistry()
   /**
-   * 第二会合点在协议面上的两处接线：`hello` 的公告与 `relay.grant` 的收帧。
+   * The two wirings of the second meeting point on the protocol surface: the announcement in `hello` and
+   * the receipt of `relay.grant`.
    *
-   * 只有「配了第二会合点」且「relay 开着」的宿主才有这一面；两种条件缺一，握手就
-   * 与这条通道出现之前逐字相同：能力表里没有那个名字，应答里没有那个键，
-   * `relay.grant` 仍是 `unknown-method`，名册上也不会多出一个块。
+   * Only a host that both configured a second meeting point and has the relay on has this
+   * surface; with either condition missing, the handshake is word for word the same as
+   * before this channel existed: the capability table has no such name, the answer has no
+   * such key, `relay.grant` is still `unknown-method`, and the roster gains no block either.
+   * The half that really claims is built in the inbound stack below (it has to wait for the
+   * port to settle), and the hub is built earlier, so only a live reference lives here: both
+   * wirings take it at call time and never capture a snapshot.
    *
-   * 真正申领的那一半在下面的入站栈里建（它要等端口落定），而 hub 比它建得早，
-   * 所以这里只放一个活引用：两处接线都按调用时刻取，从不捕获一份快照。
+   * The half that really claims is built in the inbound stack below (it has to wait for the
+   * port to settle), and the hub is built earlier, so only a live reference lives here: both
    */
   const secondaryWiring = relaySecondaryOf(settings)
   const liveSecondary: { half?: RelaySecondaryHalf } = {}
@@ -1584,28 +1631,29 @@ function applyImpl(ctx: Context, config?: unknown): void {
     : {
       origin: () => liveSecondary.half?.origin(),
       grantLanded: () => {
-        // 兑现放在后台跑：`relay.grant` 的应答不等第二会合点的往返（见
-        // core/connection.ts），而这一次失败由半区自己的退避收着。
+        // The redemption runs in the background: the answer to `relay.grant` does not wait for the second meeting
+        // point's round trip (see core/connection.ts), and a failure here is absorbed by that half's own backoff.
         void liveSecondary.half?.grantReceived().catch((error: unknown) => {
           log('the second meeting point claim did not land: '
             + (error instanceof Error ? error.message : String(error)))
         })
       },
     }
-  // 入站栈的活引用：隧道、租约与 Worker 上的注册状态由下面的 effect 建立，配对令牌
-  // 路由只读它们此刻的状态，所以一个还没起的隧道、一条还没申到的租约都不会把地址
-  // 说成存在。
+  // Live references of the inbound stack: the tunnel, the lease and the registration state on the Worker are
+  // established by the effect below, and the pairing-token route only reads their current
+  // state, so a tunnel that has not started and a lease that has not been claimed are never
+  // reported as existing addresses.
   const liveIngress: {
     tunnel?: TunnelManager
     pair?: RelayConnectorPair
     registered?: () => string | undefined
-    /** 局域网转发器此刻的状态；undefined 表示这一行还没挂上转发器。 */
+    /** The LAN forwarder's current state; undefined means this row has not mounted the forwarder yet. */
     forward?: () => LanForwardState
-    /** 按需唤醒租约申领：花名册读出已有设备、用户打开配对面板或新设备完成配对时调用。 */
+    /** Wake the lease claim on demand: called when the roster shows an existing device, the user opens the pairing panel, or a new device finishes pairing. */
     armRelay?: () => void
   } = {}
 
-  /** 用户在本进程内主动请求过配对码或完成了设备配对。 */
+  /** The user asked for a pairing code or completed a device pairing in this process. */
   let pairingRequested = false
   const isRemoteArmed = (): boolean => pairingRequested || roster.devices().length > 0
   const wakeRelay = (): void => {
@@ -1649,10 +1697,12 @@ function applyImpl(ctx: Context, config?: unknown): void {
 
 
   /**
-   * 桥自己此刻的公网入口：顺序由 {@link livePublicOriginOf} 一处算清——租约的稳定
-   * 子域名只在后面确实有人服务时优先，快速隧道的注册还没落地时退回隧道 running 的
-   * URL，绝不拿一条指向离线页的子域名去做二维码。
-   * @returns 公网基址，或 undefined（此刻没有公网入口）。
+   * The bridge's own public entry point right now: the order is settled in one place by
+   * {@link livePublicOriginOf} - the lease's stable subdomain takes priority only when
+   * someone really serves behind it, and while the quick tunnel's registration has not
+   * landed it falls back to the tunnel's running URL; a subdomain pointing at the offline
+   * page is never used for the QR code.
+   * @returns the public base address, or undefined (there is no public entry point right now).
    */
   const realtimeOrigin = (): string | undefined => livePublicOriginOf({
     lease: liveIngress.pair?.lease,
@@ -1661,9 +1711,10 @@ function applyImpl(ctx: Context, config?: unknown): void {
   })
 
   /**
-   * 无公网时的局域网兜底：只答局域网转发器自己说它在监听的地址与端口，转发器没在
-   * 监听就没有兜底地址（默认 lanBind 关时正是如此）。
-   * @returns 一个地址与端口，或 undefined（此刻本机没有局域网监听者）。
+   * The LAN fallback when there is no public address: only the address and port the LAN
+   * forwarder itself says it listens on are answered, and while the forwarder does not
+   * listen there is no fallback address (which is exactly the case with the default lanBind off).
+   * @returns one address and port, or undefined (this machine has no LAN listener right now).
    */
   const lanOrigin = (): { address: string; port: number } | undefined => lanOriginOf(liveIngress.forward?.())
 
@@ -1681,8 +1732,9 @@ function applyImpl(ctx: Context, config?: unknown): void {
     const disposeRoute = ctx.webServer.register(makePairTokenRoute({
       pairing,
       log,
-      // 实时优先：二维码带的是桥自己的公网入口，其次才是环境变量，最后退回局域网
-      // 转发器自己报出的监听地址（没有监听者就没有兜底地址，响应结构不变）。
+      // Live first: the QR code carries the bridge's own public entry point, the environment variable comes next,
+      // and the LAN forwarder's own reported listen address is the last fallback (with no listener there is no
+      // fallback address, and the response shape stays the same).
       realtime: realtimeOrigin,
       lan: lanOrigin,
       onPairTokenIssued: () => { wakeRelay() },
@@ -1708,10 +1760,11 @@ function applyImpl(ctx: Context, config?: unknown): void {
     }
   }, 'remote-bridge: protocol v1 routes')
 
-  // §35 的模型工具：`ui_present` 把 agent 写的整页交给已配对的客户端，并在用户
-  // 动作时把结构化事件作为它自己的返回值交回。注册在 `ctx.effect` 里、返回
-  // disposer，所以插件卸载时工具名随行消失，宿主工具表不会留下一根指向空实现的
-  // 指针；`execute` 把 `exec.signal` 一路传到认领表，回合被取消时那张卡立刻结算。
+  // The model tool of section 35: `ui_present` hands the agent's whole page to the paired clients and
+  // returns the structured events as its own result when the user acts. It is registered in
+  // `ctx.effect` and returns a disposer, so on plugin unload the tool name disappears with
+  // the row and the host's tool table is left with no pointer to an empty implementation;
+  // `execute` passes `exec.signal` all the way to the claim table, so a cancelled turn settles that card at once.
   ctx.effect(() => {
     const disposeTool = ctx.tools.register(createUiPresentTool({
       present: async (card, signal) => await hub.present(card, signal),
@@ -1720,61 +1773,63 @@ function applyImpl(ctx: Context, config?: unknown): void {
     return () => { disposeTool() }
   }, 'remote-bridge: ui_present tool')
 
-  // 桥自己的入站面：闸门先起，隧道、租约与局域网边缘全部指向闸门端口，公网侧所以
-  // 只看见 /ios/v1 一个入口。整条栈挂在一个 effect 里：端口没落定时排一次重试，
-  // 卸载按 ingress -> forwarder -> connectors -> tunnel -> gate 释放（disposeBridgeStack），
-  // 闸门最后关。
+  // The bridge's own inbound surface: the gate starts first, and the tunnel, the lease and the LAN edge all
+  // point at the gate port, so the public side only sees the single /ios/v1 entry. The whole stack
+  // hangs on one effect: while the port is unsettled it queues one retry, and the teardown
+  // releases ingress -> forwarder -> connectors -> tunnel -> gate (disposeBridgeStack), with the
+  // gate closed last.
   ctx.effect(() => {
     const forwarder = new LanForwarder()
-    // 配对令牌的局域网兜底读这一条：只有转发器真的在监听时它才有答案。
+    // The LAN fallback of the pairing token reads this: it has an answer only when the forwarder really listens.
     liveIngress.forward = () => forwarder.snapshot()
     liveIngress.armRelay = () => {
       if (disposed || gatePort === undefined || !settings.relay) return
       ensureRelay()
       claimer?.claim(gatePort, tunnel.info.url)
-      // 第二会合点跟着同一支扳机申领：它的第一次申领要带上名册里的授权，所以等名册读完
-      // 再申（load() 是记忆化的，重复调用不再读盘）。少了这一行，按需路径上它永不申领。
+      // The second meeting point claims under the same trigger: its first claim has to carry the roster's
+      // authorization, so the claim waits until the roster has been read (load() is memoized, and repeated
+      // calls no longer read the disk). Without this line the on-demand path never claims it.
       void roster.load().then(() => secondary?.claim()).catch(() => undefined)
       liveIngress.pair = relayPair
     }
     const tunnel = new TunnelManager()
     const ingress = new IngressSync()
-    // 命名连接器只在快速隧道计划下启动（leaseConnectorSeams 判据）。
+    // The named connector starts only under a quick tunnel plan (the leaseConnectorSeams criterion).
     const namedConnector = createNamedRelayConnector()
-    // 桥连接器：租约带 bridge 授权就起，与隧道计划无关。
+    // The bridge connector: started when the lease carries a bridge authorization, independent of the tunnel plan.
     const runner = createRelayBridgeRunner({
       onState: createDedupedStateLogger('relay bridge: ', relayBridgeStateLine, log),
     })
     const cleaner = createLegacyBlockCleaner({ profile: () => settings.profile, log })
     let plan: TunnelPlan | undefined
     let relayPair: RelayConnectorPair | undefined
-    // 第二会合点的租约半区：与第一半区共用同一份身份，其余全部自成一套。
+    // The lease half of the second meeting point: it shares the same identity with the first half, everything else is its own.
     let secondary: RelaySecondaryHalf | undefined
     let claimer: LeaseClaimer | undefined
     let relayIdentity: RelayIdentity | undefined
 
     /**
-     * 本 profile 的 relay 身份，读一次就共用：租约半区与 announcer 必须是同一个对象，
-     * 否则首次登记时的 new_secret 只有一个半区带得动。
-     * @returns 身份，或 undefined（读不出来时两个半区都不起来）。
+     * This profile's relay identity, read once and shared: the lease half and the announcer must be the same
+     * object, otherwise only one half could carry the new_secret of the first registration.
+     * @returns the identity, or undefined (when it cannot be read neither half starts).
      */
     const identityOf = (): RelayIdentity | undefined => {
       relayIdentity ??= relayIdentityOf(settings.profile, log)
       return relayIdentity
     }
 
-    // Worker 上那行「稳定子域名 -> 本机隧道」的注册：只有快速隧道计划才写，失败只记
-    // 一行，绝不阻断隧道。注册上去的 URL 是隧道的目标，也就是入站闸门，所以这一行
-    // 只透出 /ios/v1。
+    // The "stable subdomain -> this machine's tunnel" row on the Worker: only a quick tunnel plan writes it, and a
+    // failure only logs one line and never blocks the tunnel. The registered URL is the tunnel's target, that is the
+    // ingress gate, so this row only exposes /ios/v1.
     const announcer = createRelayAnnouncer({
       identity: identityOf,
       controlUrl: settings.relayControlUrl,
       publicSuffix: settings.relayPublicSuffix,
       log,
     })
-    // relay 关掉时的唯一出口：撤注册行 + 两条租约各释放一次（老插件
-    // disposeRelayHalf(true)；现在两个会合点各有一份租约）。两条半区各释放各的，
-    // 一条失败不影响另一条。
+    // The only exit when the relay is off: withdraw the registration row plus release each of the two leases once (the old
+    // plugin's disposeRelayHalf(true); today each meeting point has a lease of its own). The two halves release
+    // their own leases, and one failure does not affect the other.
     const relayHalf = createRelayHalfSwitch({
       announcer,
       pair: () => {
@@ -1792,8 +1847,8 @@ function applyImpl(ctx: Context, config?: unknown): void {
       log,
     })
     liveIngress.registered = () => announcer.registered
-    // 隧道自己报出 URL 的那一刻就是该注册的时刻；running 之外的事件不注册，也不撤行
-    // （那行是手机的收藏地址，撤行只发生在 relay 关掉时）。
+    // The moment the tunnel itself reports its URL is the moment to register; events other than running register nothing and
+    // withdraw nothing (that row is the phone's bookmarked address, and it is withdrawn only when the relay is turned off).
     tunnel.onPhase((info) => {
       announcer.sync({
         relay: settings.relay,
@@ -1803,10 +1858,10 @@ function applyImpl(ctx: Context, config?: unknown): void {
     })
 
     /**
-     * 建 relay 半区，只建一次，而且只在端口落定之后。
+     * Build the relay half, once only, and only after the port has settled.
      *
-     * 读身份这一步会在 $DSH_HOME 里生成一份身份文件，所以它跟着「真的有端口可
-     * 发布」这件事走：一个还没有 webServer 端口的宿主什么都不该留下。
+     * Reading the identity generates an identity file in $DSH_HOME, so it follows the fact that
+     * there really is a port to publish: a host without a webServer port must leave nothing behind.
      */
     const ensureRelay = (): void => {
       if (relayPair !== undefined || claimer !== undefined || !settings.relay) return
@@ -1832,22 +1887,22 @@ function applyImpl(ctx: Context, config?: unknown): void {
     }
 
     /**
-     * 建第二个会合点的租约半区：配了它才建，建一次，与第一半区共用同一份身份。
-     *
-     * 它读的是名册里最新的那条授权（第一半区从不读它），连接器、释放与退避全部自成
-     * 一套：这条半区无论怎么失败，市场边缘那条租约与连接器都不受影响。
-     * @param identity - 本 profile 的 relay 身份（两个会合点必须是同一个对象）。
+     * Build the lease half of the second meeting point: it is built only when it is configured, built once, and shares
+     * the same identity with the first half.
+     * It reads the newest grant in the roster (the first half never reads it), and the connector, the release and the
+     * backoff are a set of their own: however this half fails, the lease and the connector at the market edge are unaffected.
+     * @param identity - the relay identity of this profile (both meeting points must be the same object).
      */
     const ensureSecondary = (identity: RelayIdentity): void => {
       if (secondary !== undefined || secondaryWiring === undefined) return
-      // 第二连接器自己的状态记录：两份连接器写同一个文件只会互相覆盖。
+      // The second connector's own state record: two connectors writing the same file would overwrite each other.
       const secondaryRunner = createRelayBridgeRunner({
         stateFile: relaySecondaryBridgeStateFile(),
         onState: (state) => {
           log('relay secondary bridge: ' + state.state + (state.state === 'failed' ? ' ' + state.error : ''))
-          // 附挂被拒（中继的 `403 lease-stale`，或凭据被拒）说明这条租约已经不新鲜了：
-          // 半区立刻重新申一次。该不该申由半区自己判断（只在它还认为自己持着租约时），
-          // 这里只转述连接器报出的失败。
+          // A refused attach (the relay's `403 lease-stale`, or a refused credential) means this lease is no longer fresh:
+          // the half claims again at once. Whether it should claim is the half's own decision (only while it still
+          // believes it holds the lease); here the connector's reported failure is only relayed.
           if (state.state === 'failed') secondary?.connectorFailed(state.error)
         },
       })
@@ -1870,11 +1925,12 @@ function applyImpl(ctx: Context, config?: unknown): void {
     let lastFirewall: AppliedFirewallState | undefined
 
     /**
-     * 局域网边缘与防火墙规则：按计划选监听地址，规则只在期望状态真的动了时改写
-     * （探针与规则重写都是阻塞子进程，不能挂在每次规划上）。
-     * @param forward - 这次规划出的边缘。
-     * @param wsPort - webServer 的端口（转发器监听它，防火墙放行它）。
-     * @param upstreamPort - 闸门端口（转发器的上游）。
+     * The LAN edge and the firewall rule: the listen address is chosen by the plan, and the rule is only
+     * rewritten when the expected state really moved (both the probe and the rule rewrite are blocking
+     * subprocesses and must not hang on every plan).
+     * @param forward - the edge this plan produced.
+     * @param wsPort - the webServer's port (the forwarder listens on it, the firewall lets it through).
+     * @param upstreamPort - the gate port (the forwarder's upstream).
      */
     const applyForward = (forward: ForwardPlan, wsPort: number, upstreamPort: number): void => {
       if (forward.host === undefined) {
@@ -1900,8 +1956,8 @@ function applyImpl(ctx: Context, config?: unknown): void {
     }
 
     /**
-     * 端口落定后的一次应用。
-     * @param wsPort - webServer 的端口。
+     * One application after the port has settled.
+     * @param wsPort - the webServer's port.
      */
     const applyPlan = (wsPort: number): void => {
       const port = gatePort
@@ -1919,7 +1975,7 @@ function applyImpl(ctx: Context, config?: unknown): void {
       if (next.tunnel === undefined) {
         log('autoTunnel is on but the web server port is not bound yet — the quick tunnel starts once it settles')
       } else if (next.tunnel.mode === 'quick') {
-        // 目标 URL 是闸门端口：cloudflared 拨闸门，不拨 webServer。
+        // The target URL is the gate port: cloudflared dials the gate, not the webServer.
         tunnel.start(next.tunnel.targetUrl)
         for (const ignored of next.tunnel.ignored) log('autoTunnel is on — ignoring the configured ' + ignored)
       } else if (next.tunnel.mode === 'named') {
@@ -1931,32 +1987,34 @@ function applyImpl(ctx: Context, config?: unknown): void {
         }
       }
       if (settings.relay) {
-        // 计划为快速隧道且隧道已经在跑时，这里补一次注册（隧道自己报 URL 的那条路在
-        // onPhase 里）；同一 target 由 announcer 去重。
+        // When the plan is a quick tunnel and the tunnel is already running, one registration is added here (the path where
+        // the tunnel itself reports its URL is in onPhase); the announcer deduplicates the same target.
         announcer.sync({ relay: true, mode: next.tunnel?.mode, url: tunnel.info.url })
         if (next.claim) {
-          // 仅在已有配对设备、用户请求了配对码或开启了隧道时申领租约，避免未连接时后台空转；
-          // 反过来，租约跟着传输走、不跟着隧道走：无隧道但已配对时同样要申领，否则桥模式下
-          // 边缘永远答 no-connector。
+          // A lease is claimed only when there is already a paired device, the user asked for a pairing code, or a tunnel is
+          // on, so nothing spins in the background while unconnected; the other way round, the lease follows the
+          // transport and not the tunnel: without a tunnel but with a paired device it must still be claimed, otherwise in
+          // bridge mode the edge always answers no-connector.
           ensureRelay()
           claimer?.claim(port, tunnel.info.url)
-          // 第二会合点第一次申领就要带上名册里的授权，而名册在另一个 effect 里异步读
-          // 出来：等它读完再申。否则一个盘上明明有授权的宿主会在启动时白吃一次
-          // tier-required，而那次退避是六小时。load() 是记忆化的，重复调用不再读盘。
+          // The second meeting point's first claim has to carry the roster's authorization, and the roster is read
+          // asynchronously in another effect, so the claim waits until it has been read. Otherwise a host that
+          // plainly has an authorization on disk would eat a tier-required at startup, and that backoff is
+          // six hours. load() is memoized, and repeated calls no longer read the disk.
           void roster.load().then(() => secondary?.claim()).catch(() => undefined)
         }
       } else {
-        // relay 关掉：撤注册行并释放租约（只做一次），局域网边缘与 ingress-sync 照旧。
+        // The relay is off: withdraw the registration row and release the lease (once only); the LAN edge and ingress-sync stay as they are.
         relayHalf.off()
       }
       applyForward(next.forward, wsPort, port)
-      // ingress-sync 收敛到闸门端口，不是 webServer 端口。
+      // ingress-sync converges to the gate port, not the webServer port.
       ingress.schedule(next.ingress)
       liveIngress.pair = relayPair
       liveIngress.tunnel = tunnel
     }
 
-    /** 起闸门并把端口交给下面三步；端口没落定时排一次重试。 */
+    /** Start the gate and hand the port to the three steps below; queue one retry while the port is unsettled. */
     const start = async (): Promise<void> => {
       const facts = webServerFacts(ctx.webServer)
       if (facts.port === undefined) {
@@ -1981,8 +2039,9 @@ function applyImpl(ctx: Context, config?: unknown): void {
     }
 
     /**
-     * 挂载即 relay 关：上一次挂载留下的注册行与租约在这里收掉。身份只读已经存在的
-     * 那份——盘上没有就什么都不做，挂载绝不铸造新身份。
+     * Mounting with the relay off: the registration row and the lease left over from the previous
+     * mount are closed out here. Only an identity that already exists is read - when there is
+     * none on disk nothing happens, and mounting never mints a new identity.
      */
     const retireStaleRelayHalf = (): void => {
       if (settings.relay) return
@@ -1993,9 +2052,9 @@ function applyImpl(ctx: Context, config?: unknown): void {
     }
 
     const retry = createPortSettleRetry({ onRetry: () => { void start() }, warn: log })
-    // 旧版受管块：一次进程只删一次，而且不在调用方的帧里碰文件。
+    // The old managed block: one process deletes it once, and it never touches the file in the caller's frame.
     cleaner.run()
-    // 真实路径上的 release 与 unregister 就在这一行上（挂载时一次，不依赖端口落定）。
+    // The release and the unregister on the real path happen on this line (once at mount, independent of the port settling).
     retireStaleRelayHalf()
     void start()
 
@@ -2007,11 +2066,12 @@ function applyImpl(ctx: Context, config?: unknown): void {
       liveIngress.registered = undefined
       liveIngress.forward = undefined
       liveIngress.armRelay = undefined
-      // 卸载只停重试：不撤 Worker 上那行、也不释放租约——那是手机的收藏地址，
-      // 陈旧行由服务端 GC 回收（老语义）。
+      // Teardown only stops the retries: it neither withdraws the row on the Worker nor releases the lease - that is the
+      // phone's bookmarked address, and stale rows are reclaimed by the server-side GC (the old semantics).
       relayHalf.dispose()
-      // 两个会合点的连接器在同一步里停：闸门必须是最后关的，而它们都会把 socket 打回
-      // 闸门。每条半区各自收住自己的异常，一条收拾不干净不影响另一条。
+      // The connectors of both meeting points stop in the same step: the gate must be closed last, and they all send
+      // the socket back to the gate. Each half absorbs its own exception, so one half that does not clean up
+      // properly does not affect the other.
       const connectors = [relayPair, secondary].filter((half): half is RelayConnectorPair | RelaySecondaryHalf => half !== undefined)
       disposeBridgeStack({
         ingress,
@@ -2036,8 +2096,9 @@ function applyImpl(ctx: Context, config?: unknown): void {
     }
   }, 'remote-bridge: ingress stack')
 
-  // 会话事件是 `usage.session` 唯一的来源：桥不读会话日志、也不回填历史，所以
-  // 这个监听器挂上之前广播的事件不会有读数，宿主没广播过的窗口也不会被编出来。
+  // Session events are the only source of `usage.session`: the bridge reads no session log and
+  // backfills no history, so the events broadcast before this listener was mounted have no reading, and a
+  // window the host never broadcast is not made up either.
   ctx.on('session/event', (session, event) => { usage.record(session.id, event) })
   ctx.on('approval/request', (request, next) => hub.approve(request, next))
   // Prepended: the host's waterfall is first-come, and the desktop client's own

@@ -34,7 +34,7 @@ import { PluginUpdatePatch, type PluginUpdatePatchInjected } from './PluginUpdat
 import { mountBuiltinPluginGroup } from './builtin-plugins-mount.tsx'
 import { bridgeRemoteNamespaces, getRemoteSnapshot, subscribeRemote } from './native-faces.ts'
 import { mountPluginListToolbar } from './plugin-toolbar-mount.tsx'
-import { en, zh, type PluginManagerKey } from './locales.ts'
+import { en, type PluginManagerKey } from './locales.ts'
 import {
   batchUpdateResult,
   parseFailuresSnapshot,
@@ -428,7 +428,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }

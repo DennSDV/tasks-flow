@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The launch-context instruction in the board's settings: the text every run
  * a person starts from a card ends its prompt with, shown as it is in use and
@@ -35,7 +35,7 @@ class StubEventSource {
 const globalWithFaces = globalThis as { EventSource?: unknown; fetch?: unknown }
 
 beforeEach(() => {
-  document.documentElement.lang = 'zh'
+  document.documentElement.lang = 'en'
   globalWithFaces.EventSource = StubEventSource
   globalWithFaces.fetch = async () => ({ ok: true, json: async () => ({ catalog: { default: { provider: 'alpha', model: 'fast' }, groups: [] } }) })
 })

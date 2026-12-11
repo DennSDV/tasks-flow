@@ -1,8 +1,8 @@
 /**
- * 接线本身的性质：配置面沿用老插件的字段名与缺省值、公网侧三个端口都是闸门端口、
- * 入站栈的卸载次序。
+ * The nature of the wiring itself: the configuration face keeps the field names and the defaults of the old plugin, all three public-side ports are gate ports, and
+ * the unload order of the inbound stack.
  *
- * 全部按行为断言：调导出的接线函数，看它算出什么、驱动出什么调用。
+ * All of it is asserted by behavior: call the exported wiring functions and see what they compute and what calls they drive.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -16,16 +16,16 @@ import {
 import { RELAY_CONTROL_URL } from '../src/host/relay-control.ts'
 import { RELAY_BASE_SUFFIX } from '../src/host/relay-registry.ts'
 
-/** 一处空的进程环境。 */
+/** An empty process environment. */
 const NO_ENV: NodeJS.ProcessEnv = {}
 
-/** 让排队的微任务与立即任务先跑完。 */
+/** Let the queued microtasks and the immediate tasks run to completion first. */
 function flush(): Promise<void> {
   return new Promise<void>((resolve) => { setImmediate(resolve) })
 }
 
-describe('配置面沿用老插件的字段名与缺省值', () => {
-  it('operator: 什么都不配时读出的就是老插件那套缺省值', () => {
+describe('the configuration face keeps the field names and the defaults of the old plugin', () => {
+  it('operator: what is read when nothing is configured is exactly the old set of defaults', () => {
     // Given a row with no config at all
     // When the bridge resolves it
     const config = resolveBridgeConfig(undefined, NO_ENV)
@@ -46,7 +46,7 @@ describe('配置面沿用老插件的字段名与缺省值', () => {
     })
   })
 
-  it('operator: profile YAML 直接沿用，空白当没设，写错的布尔回退缺省', () => {
+  it('operator: the profile YAML is carried over as is, blanks count as unset, and a wrong boolean falls back to the default', () => {
     // Given a YAML row written for the old plugin, plus a few malformed values
     const config = resolveBridgeConfig({
       relay: 'false',
@@ -78,7 +78,7 @@ describe('配置面沿用老插件的字段名与缺省值', () => {
     })
   })
 
-  it('operator: 没写 profile 时取 DSH_PROFILE，再缺省 desktop', () => {
+  it('operator: without a profile it takes DSH_PROFILE, and desktop is the fallback', () => {
     // Given an environment naming one profile, and then none
     // When each row resolves its profile
     // Then the launched profile wins, and the family default is the last resort
@@ -87,8 +87,8 @@ describe('配置面沿用老插件的字段名与缺省值', () => {
   })
 })
 
-describe('公网侧的端口是闸门端口，不是 webServer 端口', () => {
-  it('operator: 快速隧道的目标 URL 是闸门', () => {
+describe('the public-side ports are gate ports, not webServer ports', () => {
+  it('operator: the target URL of the quick tunnel is the gate', () => {
     // Given autoTunnel on and the gate on 41234
     const plan = bridgeWiringPlanOf({
       config: resolveBridgeConfig({ autoTunnel: true }, NO_ENV),
@@ -99,7 +99,7 @@ describe('公网侧的端口是闸门端口，不是 webServer 端口', () => {
     expect(plan.tunnel).toEqual({ mode: 'quick', targetUrl: 'http://127.0.0.1:41234', ignored: [] })
   })
 
-  it('operator: 局域网边缘按老插件的判据选地址', () => {
+  it('operator: the LAN edge picks the address by the criterion of the old plugin', () => {
     // Given two candidate addresses
     const capability = { candidates: ['192.168.1.5', '10.0.0.3'], wildcardSupported: false }
     const lanOn = resolveBridgeConfig({ lanBind: true }, NO_ENV)
@@ -119,8 +119,8 @@ describe('公网侧的端口是闸门端口，不是 webServer 端口', () => {
   })
 })
 
-describe('入站栈的卸载次序', () => {
-  it('operator: 转发器先走，连接器、隧道其次，闸门最后关', () => {
+describe('the unload order of the inbound stack', () => {
+  it('operator: the forwarder goes first, then the connector and the tunnel, and the gate is closed last', () => {
     // Given one stack where every member records its own release
     const order: string[] = []
     const released = disposeBridgeStack({
@@ -138,7 +138,7 @@ describe('入站栈的卸载次序', () => {
     expect(order.indexOf('tunnel')).toBeLessThan(order.indexOf('gate'))
   })
 
-  it('operator: 一个成员释放失败不影响后面的成员', async () => {
+  it('operator: a failing release of one member does not affect the members after it', async () => {
     // Given a forwarder whose asynchronous teardown rejects
     const logs: string[] = []
     // When the stack is released
@@ -154,8 +154,8 @@ describe('入站栈的卸载次序', () => {
   })
 })
 
-describe('按需租约申领与后台状态日志去重', () => {
-  it('operator: 未激活远程且无隧道时不申领租约，激活或有隧道时申领', () => {
+describe('the on-demand lease claim and the deduplication of the background state logs', () => {
+  it('operator: no lease is claimed while the remote is not active and there is no tunnel, and one is claimed when it is active or there is a tunnel', () => {
     // Given default config (relay: true, autoTunnel: false) and a settled gate port
     const defaultConfig = resolveBridgeConfig({}, NO_ENV)
     const quickConfig = resolveBridgeConfig({ autoTunnel: true }, NO_ENV)
@@ -169,7 +169,7 @@ describe('按需租约申领与后台状态日志去重', () => {
     expect(quick.claim).toBe(true)
   })
 
-  it('operator: 租约与桥连接器状态日志过滤过渡态并对连续相同失败去重', () => {
+  it('operator: the lease and bridge connector state logs filter the transitional states and deduplicate consecutive identical failures', () => {
     // Given a deduplicated state logger for relay lease and relay bridge
     const leaseLogs: string[] = []
     const bridgeLogs: string[] = []

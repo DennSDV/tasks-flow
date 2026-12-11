@@ -416,7 +416,7 @@ describe('the verdict a parent leaves behind', () => {
     const rootExecution = runs[0]?.execution.id
     if (rootExecution === undefined) throw new Error('the parent run opened no execution')
     ledger.applyRequest('backfill-a', {
-      kind: 'record-external-outcome', taskId: 'a', result: 'failed', initiatedBy: 'parent-agent', summary: '数据源不可用',
+      kind: 'record-external-outcome', taskId: 'a', result: 'failed', initiatedBy: 'parent-agent', summary: 'the data source is unavailable',
     })
 
     // When the parent turn settles
@@ -513,7 +513,7 @@ describe('the execution prompt shape', () => {
     // When the prompt is built
     const composed = promptText(root, {
       descendants: [
-        { id: 'a', title: '收集公开数据', status: 'todo' },
+        { id: 'a', title: 'Collect public data', status: 'todo' },
         { id: 'b', title: 'model', status: 'failed' },
       ],
     })
@@ -521,7 +521,7 @@ describe('the execution prompt shape', () => {
     // Then the prompt says no extra session is opened, names every card with its
     // column, and states the dispatch and write-back duties
     expect(composed).toContain('opens no session of its own for them')
-    expect(composed).toContain('收集公开数据')
+    expect(composed).toContain('Collect public data')
     expect(composed).toContain('task a')
     expect(composed).toContain('status todo')
     expect(composed).toContain('task b')

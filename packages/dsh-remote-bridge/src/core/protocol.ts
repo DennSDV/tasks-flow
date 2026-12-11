@@ -47,15 +47,15 @@ export const METHOD_PUSH_REGISTER = 'push.register'
 export const METHOD_USAGE_SESSION = 'usage.session'
 export const METHOD_USAGE_BALANCE = 'usage.balance'
 export const METHOD_USAGE_STATS = 'usage.stats'
-// 协议 §35 追加的两个方法：一条卡上的动作回来，以及一张全局卡表的对账读。
+// The two methods protocol §35 adds: an action coming back from a card, and a reconciliation read of a global card table.
 export const METHOD_UI_EVENT = 'ui.event'
 export const METHOD_UI_LIST = 'ui.list'
 /**
- * 一条配对连接把手机从账号服务换到的中继授权交给宿主。
+ * A paired connection hands the host the relay grant the phone traded for at the account service.
  *
- * 它是这条通道唯一的写动作：授权落进那台设备自己的名册行，随后宿主拿它去第二
- * 会合点申领租约。宿主不认识账号——它只会看到「准了」或「不准」，绝不会从这一帧
- * 里读出用户是谁。只在配了第二会合点的宿主上是这个方法（见 {@link CAP_RELAY_TIER}）。
+ * It is the only write action on this channel: the grant lands in that device's own roster row, and the host then
+ * uses it to claim a lease at the second rendezvous point. The host knows no account — it only ever sees "allowed" or "denied", and never reads
+ * who the user is out of this frame. It exists only on a host configured with a second rendezvous point (see {@link CAP_RELAY_TIER}).
  */
 export const METHOD_RELAY_GRANT = 'relay.grant'
 
@@ -64,7 +64,7 @@ export const TOPIC_SESSION_DELTA = 'session.delta'
 export const TOPIC_APPROVAL_REQUEST = 'approval.request'
 export const TOPIC_QUESTION_REQUEST = 'question.request'
 export const TOPIC_JOBS_CHANGED = 'jobs.changed'
-// §35.2 追加的主题：一块整页自包含文档，以及它自己的结算通知。
+// The topic protocol §35.2 adds: one full-page self-contained document, and its own settlement notification.
 export const TOPIC_UI_REQUEST = 'ui.request'
 
 /**
@@ -235,59 +235,60 @@ export const CAP_SQUADS = 'squads.v1'
 export const CAP_PUSH = 'push.v1'
 
 /**
- * 客户端在 `hello` 的 `cap` 数组里宣告它要读本桥自己的用量读数。
+ * A client declares in the `cap` array of `hello` that it wants to read this bridge's own usage readings.
  *
- * 宣告它是 `usage.session` 与 `usage.balance` 进入这个客户端协议的唯一前提：
- * 不宣告的客户端——包括这个通道出现之前写下的每一个客户端——收到的是与从前
- * 逐字一样的 `unknown-method`，本桥也不会替它读一条会话、更不会替它打一次
- * 上游余额端点。
+ * Declaring it is the only precondition for `usage.session` and `usage.balance` entering this client protocol:
+ * a client that does not declare it — including every client written before this channel existed — receives the
+ * word-for-word same `unknown-method` it always received, and this bridge neither reads a session for it nor calls an
+ * upstream balance endpoint for it.
  *
- * 一个能力名带两个方法，因为它们读的是同一件事的两面：一条会话下一次请求由
- * 什么组成（上下文窗口取宿主自己广播的值，组成由本桥按文本长度估算并恒标
- * `estimated: true`），以及某条 provider 路由背后账户的余额（DeepSeek 官方
- * 口径，只在路由确实指向 `api.deepseek.com` 且凭据拿得到时才查官方端点，宿主
- * 侧同一 provider + 凭据 60 秒最多一次上游请求）。
+ * One capability name carries two methods, because they read two sides of the same thing: what the next request of
+ * a session is composed of (the context window takes the value the host itself broadcast, the composition is estimated by
+ * this bridge from the text length and always marked `estimated: true`), and the balance of the account behind some
+ * provider route (the DeepSeek official reading; the official endpoint is only queried when the route really points at
+ * `api.deepseek.com` and the credentials are obtainable, and the host side allows at most one upstream request per
+ * 60 seconds per provider plus credentials).
  */
 export const CAP_USAGE = 'usage.v1'
 
 /**
- * 客户端在 `hello` 的 `cap` 数组里宣告它要读宿主自己的用量台账聚合。
+ * A client declares in the `cap` array of `hello` that it wants to read the host's own usage ledger aggregation.
  *
- * 与 {@link CAP_USAGE} 平级、独立声明：宣告它是 `usage.stats` 进入这个客户端
- * 协议的唯一前提，不宣告的客户端——包括 `usage.v1` 出现之后、这个能力出现之前
- * 写下的每一个客户端——收到的仍是 `unknown-method`，本桥也不会替它去读宿主
- * 上 `dsh-usage` 插件的任何一条路由。
+ * Level with {@link CAP_USAGE} and declared on its own: declaring it is the only precondition for `usage.stats` entering this client
+ * protocol; a client that does not declare it — including every client written after `usage.v1` appeared but before this
+ * capability appeared — still receives `unknown-method`, and this bridge does not read any route of the host's
+ * `dsh-usage` plugin for it.
  *
- * 拆成独立能力而不是塞进 `usage.v1`，是因为它读的是另一件事：那两半读的是本
- * 进程自己的事实（一个会话、一条路由的账户），这一半读的是另一个插件挂在这个
- * 宿主上的 HTTP 路由，而那个插件可能根本没装。老客户端忽略这个未知名字即可，
- * 它看到的能力表里多一项、别的什么都没有变。
+ * It is a separate capability rather than something stuffed into `usage.v1`, because it reads a different thing: those two halves read this
+ * process's own facts (a session, the account behind a route), while this half reads an HTTP route another plugin mounted on this
+ * host, and that plugin may not be installed at all. An old client just ignores this unknown name;
+ * the capability table it sees has one more entry and nothing else changed.
  */
 export const CAP_USAGE_STATS = 'usage.stats.v1'
 
 /**
- * 客户端在 `hello` 的 `cap` 数组里宣告它要渲染整页卡并回答它（协议 §35）。
+ * A client declares in the `cap` array of `hello` that it wants to render full-page cards and answer them (protocol §35).
  *
- * 宣告它是 `ui.request` 与 `ui.event` 进入这个客户端协议的唯一前提：不宣告的
- * 客户端——包括这个通道出现之前写下的每一个客户端——收不到任何一帧整页卡，它的
- * `ui.event` 回 `unknown-method`，其余逐字节不变。它是**公告不是协商**（§13.1、
- * §24.1 同一判据）：宿主公告同名项、客户端声明，双向缺一即当作这个能力不存在，
- * 且不得把「宿主没这个能力」渲染成「这张卡不存在」或任何错误态。
+ * Declaring it is the only precondition for `ui.request` and `ui.event` entering this client protocol: a client that does not declare it
+ * — including every client written before this channel existed — receives not a single frame of a full-page card, and its
+ * `ui.event` answers `unknown-method`, everything else byte for byte unchanged. It is an **announcement, not a negotiation** (§13.1,
+ * §24.1 the same criterion): the host announces the name of the same thing, the client declares it, and a missing side on either end means the
+ * capability does not exist, and "the host has no such capability" must not be rendered as "this card does not exist" or any error state.
  *
- * 宿主半区只有真实现了 `ui_present` 这一半的桥才把自己列进
- * {@link SERVED_CAPABILITIES}，所以一个客户端读到这个名字，就能断定 `ui.request`
- * 会出现、`ui.event` 会被接受。
+ * Only a bridge whose host half really implements the `ui_present` half lists itself in
+ * {@link SERVED_CAPABILITIES}, so a client that reads this name can conclude that `ui.request`
+ * will appear and `ui.event` will be accepted.
  */
 export const CAP_UI = 'ui.v1'
 
 /**
- * 客户端在 `hello` 的 `cap` 数组里宣告它要按 §24.3 的四条件对账自己手上的整页卡
- * （协议 §35.4）。
+ * A client declares in the `cap` array of `hello` that it wants to reconcile the full-page cards it holds against the four
+ * conditions of §24.3 (protocol §35.4).
  *
- * 与 {@link CAP_QUESTION_LIST} 同一形状：`ui.list` 本身是只读的、对每条配对连接
- * 都开放，这个名字买到的是「这条连接会不会被答」之外的另一种确定性——一条老桥
- * 回 `unknown-method`，于是没有这个名字的客户端就保留它原有的退休规则（卡片只在
- * `ui.request` 说 `settled` 时结束），而不是按一次它信不过的应答清卡。
+ * The same shape as {@link CAP_QUESTION_LIST}: `ui.list` itself is read-only and open to every paired connection,
+ * and this name buys a certainty other than "will this connection be answered" — an old bridge
+ * answers `unknown-method`, so a client without this name keeps its existing retirement rule (a card only ends
+ * when `ui.request` says `settled`), rather than clearing cards on an answer it cannot trust.
  */
 export const CAP_UI_LIST = 'ui.list.v1'
 /**
@@ -305,17 +306,17 @@ export const CAP_UI_LIST = 'ui.list.v1'
 export const CAP_SESSION_ATTACHMENT_PATH = 'session.attachment.path.v1'
 
 /**
- * 宿主配了第二会合点时，在 `hello` 的 `capabilities` 里公告的能力名。
+ * The capability name a host with a second rendezvous point configured announces in the `capabilities` of `hello`.
  *
- * 它是这条通道的全部门槛，而且门槛落在宿主这一侧：一个配了第二会合点的宿主才
- * 公告这个名字、才收 {@link METHOD_RELAY_GRANT}，客户端读到它之后才把授权发过来。
- * 不配第二会合点的宿主——也就是缺省配置的每一台——公告表里没有这个名字，
- * `relay.grant` 对它仍是 `unknown-method`，名册里也不会因此多出一个块：缺省
- * 宿主的握手与名册与这条通道出现之前逐字相同。
+ * It is the only threshold on this channel, and the threshold sits on the host side: only a host configured with a second rendezvous point
+ * announces this name and only such a host accepts {@link METHOD_RELAY_GRANT}; a client sends the grant only after reading it.
+ * A host without a second rendezvous point — that is, every host in the default configuration — has no such name in its
+ * announcement table, `relay.grant` is still `unknown-method` for it, and the roster gains no extra block because of it: the default
+ * host's handshake and roster are word for word the same as before this channel existed.
  *
- * 正因为它是**条件**公告，{@link MINOR} 不随它抬格：minor 描述的是这个协议本身，
- * 而缺省宿主在线路上读不到任何新东西（设计冻结在 21）。客户端因此按名字判断而不是
- * 按 minor 判断：读不到这个名字就什么都不发。
+ * Precisely because it is a **conditional** announcement, {@link MINOR} does not rise for it: the minor describes this protocol itself,
+ * and a default host reads nothing new on the wire (the design is frozen at 21). A client therefore decides by name rather than
+ * by minor: not reading this name, it sends nothing.
  */
 export const CAP_RELAY_TIER = 'relay.tier.v1'
 
@@ -532,11 +533,11 @@ export const CODE_UNPAIRED = 'unpaired'
 export const CODE_UNKNOWN_METHOD = 'unknown-method'
 export const CODE_INVALID_ARGS = 'invalid-args'
 /**
- * `usage.session` 点名的会话在这个宿主上不存在：宿主自己的会话名册里没有它，
- * 活会话存储里没有它，本进程也从未观察过它的任何事件。它与「会话存在但两项
- * 读数都取不到」是两个答案，后者回的是空对象——一条刚刚开始、还什么都没广播
- * 的会话，以及一条在桥重载前就存在的会话，都在那个状态里：存在而没读数，不是
- * 不存在。
+ * The session named by `usage.session` does not exist on this host: the host's own session roster does not carry it,
+ * the live-session store does not carry it, and this process never observed any event of it. It is a different answer from "the session
+ * exists but neither reading can be taken", and that one answers with an empty object — a session that just started and has broadcast
+ * nothing yet, and a session that existed before the bridge reloaded, are both in that state: present without readings, not
+ * absent.
  */
 export const CODE_UNKNOWN_SESSION = 'unknown-session'
 export const CODE_PROTO_UNSUPPORTED = 'proto-unsupported'
@@ -558,20 +559,20 @@ export const CODE_QUESTION_UNKNOWN = 'question-unknown'
  */
 export const CODE_QUESTION_LIST_UNAVAILABLE = 'question-list-unavailable'
 /**
- * 本桥不认领这个 `callId`：它从没呈现过这张卡，或者这张卡已被别处结算（宽限窗口
- * 到期、回合被取消、桥卸载）。客户端码表保持开放：除本码之外的未知码不得被读成
- * 「卡已消失」（§11.3 同一句）。
+ * This bridge does not claim this `callId`: it never presented that card, or that card was already settled elsewhere (the grace window
+ * expired, the turn was cancelled, the bridge unloaded). The client's code table stays open: an unknown code other than this one must not be read as
+ * "the card is gone" (the same sentence as §11.3).
  */
 export const CODE_UI_UNKNOWN = 'ui-unknown'
 /**
- * 这张卡已经被用户自己的第一条动作结算过（§35.3）。它与 {@link CODE_UI_UNKNOWN}
- * 是两个答案：重复的一次点击是「已经做完了」，不是「这张卡不存在」。
+ * This card was already settled by the user's own first action (§35.3). It is a different answer from {@link CODE_UI_UNKNOWN}:
+ * a repeated click is "already done", not "this card does not exist".
  */
 export const CODE_UI_SETTLED = 'ui-settled'
 /**
- * 本桥读不出自己持有的卡，所以它说不了哪些还活着。答案故意不是一张空表：客户端
- * 只会按 COMPLETE 的列表退休卡片，一次失败的读不是一张完整的空表，而是这台桥今天
- * 答不了这一问（与 {@link CODE_QUESTION_LIST_UNAVAILABLE} 同一句）。
+ * This bridge cannot read the cards it holds, so it cannot say which ones are still alive. The answer is deliberately not an empty table: a client
+ * retires cards only by a COMPLETE list, and a read that failed is not a complete empty table but a bridge that cannot answer this
+ * question today (the same sentence as {@link CODE_QUESTION_LIST_UNAVAILABLE}).
  */
 export const CODE_UI_LIST_UNAVAILABLE = 'ui-list-unavailable'
 /**
@@ -581,21 +582,21 @@ export const CODE_UI_LIST_UNAVAILABLE = 'ui-list-unavailable'
  */
 export const CODE_SESSION_NOT_FOLLOWABLE = 'session-not-followable'
 /**
- * 该路径不在这次会话自己的持久 transcript 里：白名单只有两处来源，客户端自选的路径
- * 一律不在其中。该名字本身是个链接时也回这一码——它已被换成指向别处的一层门面，就
- * 不再是这次会话点过的那个文件。判据看的是条目自身（`lstat`），不比较 `realpath()`
- * 的解析结果：同一个文件的两种写法（Windows 8.3 短名、macOS `/var` 前缀）不等于换目标。
+ * That path is not in this session's own durable transcript: the whitelist has exactly two sources and a client-chosen path
+ * is never among them. This code is also answered when the name itself is a link — it has been replaced by one layer of
+ * facade pointing elsewhere, so it is no longer the file this session clicked. The criterion looks at the entry itself (`lstat`) and does not compare the
+ * resolution of `realpath()`: two spellings of the same file (a Windows 8.3 short name, a macOS `/var` prefix) do not mean a different target.
  */
 export const CODE_PATH_NOT_IN_SESSION = 'path-not-in-session'
 /**
- * 白名单里有这个路径，但它已经不是一个常规文件：文件被删了，或被换成了目录、设备或
- * fifo。它与 {@link CODE_PATH_NOT_IN_SESSION} 是两个答案——「这次会话没点过它」与
- * 「点过的那个文件不在了」。
+ * The whitelist carries this path, but it is no longer a regular file: the file was deleted, or replaced by a directory, a device or a
+ * fifo. It is a different answer from {@link CODE_PATH_NOT_IN_SESSION} — "this session never clicked it" and
+ * "the file it clicked is gone".
  */
 export const CODE_ATTACHMENT_NOT_FOUND = 'not-found'
 /**
- * 文件确实在，但它的文件头魔数不是 png/jpeg/webp/gif 四种之一。扩展名不作数：`.png`
- * 里装的不是 PNG 就回这一码，而一个叫 `.txt` 的 PNG 照常服务。
+ * The file is really there, but its magic number is none of png/jpeg/webp/gif. The extension does not count: a `.png`
+ * that does not hold a PNG answers with this code, and a PNG named `.txt` is served as usual.
  */
 export const CODE_NOT_AN_IMAGE = 'not-an-image'
 export const CODE_SNAPSHOT_UNAVAILABLE = 'snapshot-unavailable'
@@ -639,20 +640,20 @@ export const PROTO = 1
 /**
  * Minor version this package speaks.
  *
- * 22 当按路径取图落地（与协议 §18 的 `session.history.deep` 同例的一条读通道）：
- * 新增 {@link CAP_SESSION_ATTACHMENT_PATH} 一个能力名与
- * {@link METHOD_SESSION_ATTACHMENT_PATH} 一个方法，客户端因此从线路上读到一种新的
- * 应答体，所以 minor 抬一格。这个方法对每一条已配对连接都开放，能力名只公告：它决定
- * 的是客户端要不要露出取图能力，不决定桥放不放行，理由与 {@link CAP_SESSION_DEEP_HISTORY}
- * 逐字相同。`proto` 仍为 1，没有任何既有帧、既有方法或既有键改形状；不声明这个
- * 名字的客户端一帧都不发，两边互不知情时线路逐字节不变。
- * 21 当可交互回复（协议 §35）落地：新增 {@link CAP_UI} 与 {@link CAP_UI_LIST}
- * 两个能力名、{@link TOPIC_UI_REQUEST} 一个主题、{@link METHOD_UI_EVENT} 与
- * {@link METHOD_UI_LIST} 两个方法，宿主半区还多一个模型工具 `ui_present`。客户端
- * 因此从线路上读到两项新能力名、一种新主题与两种新应答体，所以 minor 抬一格；
- * `proto` 仍为 1，没有任何既有帧、既有方法或既有键改形状。工具结果是**新增**的：
- * 老会话、老 prompt、老回合都不受影响，工具名进入宿主工具表之后只有新回合才可能
- * 被调用。
+ * 22 when the read-an-image-by-path channel shipped (a read channel of the same kind as the protocol's §18 `session.history.deep`):
+ * one capability name, {@link CAP_SESSION_ATTACHMENT_PATH}, and
+ * one method, {@link METHOD_SESSION_ATTACHMENT_PATH}, were added, so a client reads a new
+ * reply body off the wire and the minor rises by one. This method is open to every paired connection, and the capability name is an announcement only: it decides
+ * whether the client exposes the fetch-image capability, not whether the bridge lets it through, for word-for-word the same reason as {@link CAP_SESSION_DEEP_HISTORY}.
+ * `proto` is still 1 and no existing frame, method or key changes shape; a client that does not declare this
+ * name sends not a single frame, and while neither side knows about the other the wire is byte for byte unchanged.
+ * 21 when the interactive reply (protocol §35) shipped: two capability names, {@link CAP_UI} and {@link CAP_UI_LIST},
+ * one topic, {@link TOPIC_UI_REQUEST}, and two methods, {@link METHOD_UI_EVENT} and
+ * {@link METHOD_UI_LIST}, were added, and the host half gained one model tool, `ui_present`. A client
+ * therefore reads two new capability names, one new topic and two new reply bodies off the wire, so the minor rises by one;
+ * `proto` is still 1 and no existing frame, method or key changes shape. The tool result is **new**:
+ * old sessions, old prompts and old turns are unaffected, and once the tool name enters the host tool table only a new turn can
+ * call it.
  * 20 when the usage stats channel shipped: behind {@link CAP_USAGE_STATS} a
  * client may call {@link METHOD_USAGE_STATS} and read the host's own usage
  * ledger — today, this month and one row per local day — and behind the same

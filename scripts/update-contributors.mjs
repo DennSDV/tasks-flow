@@ -19,8 +19,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const repo = process.env.GITHUB_REPOSITORY || 'DennSDV/tasks-flow'
 const token = process.env.GITHUB_TOKEN || ''
 const files = [
-  { rel: 'README.md', viewAllLabel: '查看全部贡献者' },
-  { rel: 'README.en.md', viewAllLabel: 'View all contributors' },
+  { rel: 'README.md', viewAllLabel: 'View all contributors' },
 ]
 const START = '<!-- CONTRIBUTORS:START -->'
 const END = '<!-- CONTRIBUTORS:END -->'
@@ -29,7 +28,8 @@ const END = '<!-- CONTRIBUTORS:END -->'
  * Contributors whose only merged PRs were documentation-only. The GitHub
  * /contributors endpoint counts every commit on main regardless of type, so
  * doc-only PR authors would still show up there; the repository rejects
- * documentation-only PRs (see .github/workflows/reject-docs-pr.yml; 临时开放期内该拦截暂停), so these
+ * documentation-only PRs (see .github/workflows/reject-docs-pr.yml; the block is
+ * paused during the temporary open period), so these
  * logins are excluded from the rendered list. Add a login here (with the
  * merged PR numbers) when another doc-only PR lands.
  */

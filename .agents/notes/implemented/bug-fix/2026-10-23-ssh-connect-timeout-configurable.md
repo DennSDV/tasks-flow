@@ -30,7 +30,7 @@ The default moves from 15 s to 30 s. The reported host needed about 20 s, and 30
 - A settings edit applies to connections opened afterwards. A pooled connection keeps serving until it breaks or is dropped; the timeout governs only the connect path.
 - The timeout message names the phase and the setting. Code or support material that matched the literal ssh2 string for this path no longer does.
 - `ssh_exec` and `ssh_cluster` tool descriptions state that their `timeoutMs` starts after the connection is ready and does not extend `connectTimeoutMs`.
-- README (both languages) owns the user-facing configuration contract; this note owns the rationale.
+- README owns the user-facing configuration contract; this note owns the rationale.
 
 ## Testing
 

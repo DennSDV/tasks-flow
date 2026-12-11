@@ -1,7 +1,5 @@
 # dsh-liangshen · Minimal LiangShen Persona & Programmatic Tool Transport for DeepSeek Harness (DSH)
 
-English | [中文](README.zh.md)
-
 <p align="center">
   <img src="https://img.shields.io/npm/v/@linxin666/dsh-liangshen?style=flat-square" alt="Version">
   &nbsp;
@@ -47,9 +45,9 @@ This mode operates strictly within the official host security architecture and c
 
 The browser half adds a slot-machine lever to the composer tool row, immediately left of the model selector, on the new-session screen, and the settings card marks this mode's own entry with a mark drawing that same lever — one knob, one arm, one pivot foot, painted in the current text color so it follows the active theme:
 
-- pull the lever down — drag it, click it, or press it with the keyboard — and the session about to start composes LiangShen mode; a landed pull plays the jackpot burst (flash, shockwave, sparks, and a banner reading 梁神模式 over classical Chinese, binary, and Morse lines);
+- pull the lever down — drag it, click it, or press it with the keyboard — and the session about to start composes LiangShen mode; a landed pull plays the jackpot burst (flash, shockwave, sparks, and a banner reading LiangShen Mode over classical Chinese, binary, and Morse lines);
 
-- pull the lever down — drag it, click it, or press it with the keyboard — and the session about to start composes LiangShen mode; a landed pull plays the jackpot burst (flash, shockwave, sparks, and a banner reading 梁神模式 over classical Chinese, binary, and Morse lines);
+- pull the lever down — drag it, click it, or press it with the keyboard — and the session about to start composes LiangShen mode; a landed pull plays the jackpot burst (flash, shockwave, sparks, and a banner reading LiangShen Mode over classical Chinese, binary, and Morse lines);
 - push it up and the preset you were on before comes back — with nothing remembered yet, that is the deployment default;
 - the arm always reports the session's real preset, so a reload shows the true state, and the lever renders only while the session is still blank — in a session that has started, the host refuses to recompose, and the row disappears from the composer entirely;
 - a refused switch prints the host's reason under the lever and never plays the burst, and `prefers-reduced-motion` keeps the state change while dropping the animation.
@@ -88,7 +86,7 @@ dsh plugin --profile web add @linxin666/dsh-liangshen@latest
 dsh plugin --profile web remove @linxin666/dsh-liangshen
 ```
 
-Fully restart `dsh web`, open a NEW empty session, and pick "梁神模式" as the preset. The plugin declares the preset from its own bundled files at activation and releases the declaration when the plugin (or its row) unloads; nothing is written into `~/.dsh/.agent-presets`, and an upgrade takes effect on the next start.
+Fully restart `dsh web`, open a NEW empty session, and pick "LiangShen Mode" as the preset. The plugin declares the preset from its own bundled files at activation and releases the declaration when the plugin (or its row) unloads; nothing is written into `~/.dsh/.agent-presets`, and an upgrade takes effect on the next start.
 
 ## Verify
 

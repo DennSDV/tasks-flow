@@ -140,11 +140,11 @@ describe('writing definitions', () => {
     expect(team.status).toBe(200)
     const teamId = (team.body.team as { id: string }).id
 
-    const withMember = await post('/dsh-agents/api/member', { teamId, member: { name: '寻冬', preset: 'xundong', brief: '你是寻冬。' } })
+    const withMember = await post('/dsh-agents/api/member', { teamId, member: { name: 'Xundong', preset: 'xundong', brief: 'You are Xundong.' } })
     expect(withMember.status).toBe(200)
     const members = (withMember.body.team as { members: { id: string; brief: string }[] }).members
     expect(members).toHaveLength(1)
-    expect(members[0].brief).toBe('你是寻冬。')
+    expect(members[0].brief).toBe('You are Xundong.')
 
     const withoutMember = await post('/dsh-agents/api/member/delete', { teamId, memberId: members[0].id })
     expect(withoutMember.status).toBe(200)
@@ -192,10 +192,10 @@ describe('running a member', () => {
     // Given a runnable squad, When the member is run, Then the reply carries the run naming the created session.
     const team = await post('/dsh-agents/api/team', { team: { name: 'Squad', workspaceId: 'ws-1' } })
     const teamId = (team.body.team as { id: string }).id
-    const withMember = await post('/dsh-agents/api/member', { teamId, member: { name: '寻冬', preset: 'xundong' } })
+    const withMember = await post('/dsh-agents/api/member', { teamId, member: { name: 'Xundong', preset: 'xundong' } })
     const memberId = (withMember.body.team as { members: { id: string }[] }).members[0].id
 
-    const response = await post('/dsh-agents/api/run', { teamId, memberId, firstMessage: '开始' })
+    const response = await post('/dsh-agents/api/run', { teamId, memberId, firstMessage: 'Start' })
     expect(response.status).toBe(200)
     expect(response.body.run).toMatchObject({ teamId, memberId, sessionId: 'session-1', status: 'running' })
   })

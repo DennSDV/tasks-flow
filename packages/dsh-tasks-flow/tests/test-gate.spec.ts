@@ -245,7 +245,7 @@ describe('the report contract', () => {
     expect(section).toContain('unit [failed]: 3 tests failed')
     expect(section).not.toContain('typecheck [passed]')
     expect(section).toContain('AssertionError: expected 1 to be 2')
-    expect(section).not.toMatch(/[Ѐ-ӿ一-鿿]/)
+    expect(section).not.toMatch(/[\u0400-\u04FF\u4E00-\u9FFF]/)
   })
 
   it('nothing to say means no section at all', () => {

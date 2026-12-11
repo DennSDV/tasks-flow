@@ -141,7 +141,7 @@ test('web-ui-all leaves the removed describe-image/desktop-launcher/doctor/dsh-p
   assert.ok(!('@linxin666/dsh-tool-describe-image' in pkg.dependencies), 'dsh-tool-describe-image must not be a workspace dependency')
 })
 
-const SHELL_METADATA_LOCALES = ['en', 'ru', 'zh']
+const SHELL_METADATA_LOCALES = ['en', 'ru']
 
 /** Family subpaths the aggregate exports (single-segment keys resolving to the shell). */
 function familySubpaths() {
@@ -190,7 +190,7 @@ test('web-ui-all shell metadata covers exactly the exported family subpaths', ()
     assert.equal(pkg.exports['./' + sub + '/icon'], './icon.svg', sub + ' must export the family icon')
     const title = notes.get(sub)?.title
     assert.ok(title, sub + ' shellNotes entry must carry a title object')
-    assert.notEqual(title.zh, title.en, sub + ' zh and en titles must not be the same text')
+    assert.ok(typeof title.en === 'string' && title.en.trim() !== '', sub + ' shellNotes entry must carry a non-empty en title')
     for (const locale of SHELL_METADATA_LOCALES) {
       const exportKey = './' + sub + '/locale/' + locale + '.json'
       const target = './shell-metadata/' + sub + '/locale/' + locale + '.json'
@@ -220,10 +220,8 @@ test('web-ui-all family rows carry a one-line purpose description from aggregate
       assert.ok(description.trim() !== '', sub + ' ' + locale + ' description must not be blank')
       assert.equal(description, note[locale], sub + ' ' + locale + ' description must come from shellNotes')
     }
-    // The Chinese line is capped so it stays on one line under the title.
-    const han = [...note.zh].filter(char => /\p{Script=Han}/u.test(char)).length
-    assert.ok(han > 0 && han <= 20, sub + ' zh note must be 1-20 Han characters, got ' + han)
-    assert.notEqual(note.zh, note.en, sub + ' zh and en notes must be different text')
+    // The Russian line is the dsh-i18n pack's own copy of the same line.
+    assert.notEqual(note.ru, note.en, sub + ' ru and en notes must be different text')
   }
 })
 
@@ -483,14 +481,20 @@ function scalarEntriesOf(ymlPath, wantedSection) {
 }
 
 test('web-ui-all registers each retired plugin as a tombstone, not a dependency, and matches the generated registry pair for pair', () => {
-  // shell 会跳过生成登记表里每个包的 import，所以这条用例同时钉住三件事：退役家族
-  // 的子路径要留在 tombstones 里（旧 profile 仍按子路径 import 这个家族），退役包
-  // 名不能同时是依赖（已挂载的包不能被空操作分支吞掉），生成模块要与 manifest 逐
-  // 条一致。remote-web-ui 迁出为独立仓库后由聚合包静默退役，是这张登记表的第一次
-  // 真实登记，因此断言钉的是「登记了哪些」，而不是「必须为空」。
+  // The shell skips the import of every package of the generated registry, so
+  // this case pins three things at once: the subpath of a retired family has
+  // to stay in the tombstones (an old profile still imports that family by its
+  // subpath), the name of a retired plugin must not also be a dependency (a
+  // mounted package must not be swallowed by a no-op branch), and the generated
+  // module has to match the manifest entry by entry. After remote-web-ui moved
+  // out into its own repository, the aggregate package retires it silently;
+  // that is the first real entry of this registry, so the assertion pins
+  // "which ones are registered" and not "it must be empty".
   const yml = 'packages/dsh-web-all/aggregate.yml'
   const retired = flowEntriesOf(yml, 'retiredPlugins')
-  // 段标题本身也要留着：登记机制在，未来的退役继续往这一段加条目。
+  // The section header itself has to stay: the registration mechanism is
+  // there, and the future retirements keep adding their entries to this
+  // section.
   assert.match(readFileSync(join(ROOT, yml), 'utf8'), /^retiredPlugins:$/m, 'aggregate.yml must keep the retiredPlugins section header')
   const tombstones = new Set(scalarEntriesOf(yml, 'tombstones'))
   const pkg = JSON.parse(readFileSync(join(ROOT, 'packages/dsh-web-all/package.json'), 'utf8'))
@@ -509,14 +513,17 @@ test('web-ui-all registers each retired plugin as a tombstone, not a dependency,
   for (const entry of retired) {
     assert.ok(generated.includes("'" + entry.family + "': '" + entry.plugin + "'"), 'generated registry is missing ' + entry.family + ' -> ' + entry.plugin)
   }
-  // 生成模块从 manifest 派生，所以两个方向都要对得上：manifest 的每条都要出现在
-  // RETIRED_FAMILIES 里，RETIRED_FAMILIES 的每条也要回到 manifest。只比条数会放过
-  // 同条数的错配，这里比的是成对的 family -> plugin。
+  // The generated module is derived from the manifest, so both directions have
+  // to match: every entry of the manifest has to appear in RETIRED_FAMILIES,
+  // and every entry of RETIRED_FAMILIES has to go back to the manifest.
+  // Comparing only the counts would let a mismatch with the same count pass,
+  // so the pairs of family -> plugin are compared here.
   const generatedPairs = [...generated.matchAll(/^  '([^']+)': '([^']+)',$/gm)]
     .map((match) => match[1] + ' -> ' + match[2])
     .sort()
   const declaredPairs = retired.map((entry) => entry.family + ' -> ' + entry.plugin).sort()
   assert.deepEqual(generatedPairs, declaredPairs, 'the generated RETIRED_FAMILIES must carry exactly the manifest entries, pair for pair')
-  // RETIRED_PLUGINS 是 RETIRED_FAMILIES 的派生值，派生关系本身也是被钉住的事实。
+  // RETIRED_PLUGINS is a derived value of RETIRED_FAMILIES, and the derivation
+  // itself is a pinned fact.
   assert.match(generated, /Object\.values\(RETIRED_FAMILIES\)\.sort\(\)/u, 'RETIRED_PLUGINS must stay derived from RETIRED_FAMILIES')
 })

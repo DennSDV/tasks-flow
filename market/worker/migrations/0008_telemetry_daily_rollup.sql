@@ -20,7 +20,8 @@
 -- the newest missing days with the remaining time budget, so a day is rolled
 -- up once its events stop arriving and partial ticks self-heal. Interval item
 -- and dimension totals are the sum of the per-day distinct counts (the
--- dashboard labels them 按日去重求和), which is what makes this layer bounded:
+-- dashboard labels them "the sum of the per-day distinct counts"), which is
+-- what makes this layer bounded:
 -- the read path never touches telemetry_events for the heartbeat series.
 CREATE TABLE IF NOT EXISTS telemetry_rollup_days (
   day TEXT PRIMARY KEY,

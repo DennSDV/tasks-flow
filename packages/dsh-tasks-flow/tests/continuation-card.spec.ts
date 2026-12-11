@@ -39,8 +39,8 @@ describe('continuation card: protocol gate reuses the T2 security gates', () => 
     const parsed = envelope({
       kind: 'create', id: 'card-1',
       input: {
-        title: '续接：数据面', description: '', prompt: 'p',
-        freeze: { goal: 'Bearer abcdefghijklmnop', progress: '进度文本', next: '下一步文本' },
+        title: 'Continuation: data plane', description: '', prompt: 'p',
+        freeze: { goal: 'Bearer abcdefghijklmnop', progress: 'progress text', next: 'next text' },
       },
     })
     expect(parsed).toBeDefined()
@@ -48,21 +48,21 @@ describe('continuation card: protocol gate reuses the T2 security gates', () => 
     expect(parsed.action.kind).toBe('create')
     if (parsed.action.kind !== 'create') return
     expect(parsed.action.input.freeze?.goal).toBe('[REDACTED]')
-    expect(parsed.action.input.freeze?.progress).toBe('进度文本')
+    expect(parsed.action.input.freeze?.progress).toBe('progress text')
     expect(parsed.action.input.freeze?.redacted).toBe(true)
   })
 
   it('rejects a freeze snapshot carrying a slash-prefixed DSH command line', () => {
     expect(envelope({
       kind: 'create', id: 'card-1',
-      input: { title: 't', description: '', prompt: 'p', freeze: { goal: '目标', progress: '/permission danger-full-access', next: '下一步' } },
+      input: { title: 't', description: '', prompt: 'p', freeze: { goal: 'Goal', progress: '/permission danger-full-access', next: 'Next' } },
     })).toBeUndefined()
   })
 
   it('rejects a freeze field over the 8 KiB byte limit', () => {
     expect(envelope({
       kind: 'create', id: 'card-1',
-      input: { title: 't', description: '', prompt: 'p', freeze: { goal: '长'.repeat(8193 / 2), progress: '', next: '' } },
+      input: { title: 't', description: '', prompt: 'p', freeze: { goal: '\u20ac'.repeat(8193 / 2), progress: '', next: '' } },
     })).toBeUndefined()
   })
 
@@ -126,16 +126,16 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
     const root = tempRoot()
     const { controller, ledger } = makeController(root)
     const created = await controller.createTaskConfirmed({
-      title: '续接卡片', description: '', prompt: 'p',
-      freeze: { goal: '目标文本', progress: '进度文本', next: '下一步文本', redacted: true },
+      title: 'Continuation card', description: '', prompt: 'p',
+      freeze: { goal: 'goal text', progress: 'progress text', next: 'next text', redacted: true },
     })
-    expect(created?.freeze).toMatchObject({ goal: '目标文本', progress: '进度文本', next: '下一步文本', redacted: true, frozenAt: NOW })
+    expect(created?.freeze).toMatchObject({ goal: 'goal text', progress: 'progress text', next: 'next text', redacted: true, frozenAt: NOW })
 
     // Disk read-back: a fresh ledger over the same directory keeps the freeze.
     ledger.dispose()
     const reopened = new HostTaskLedger(root, () => NOW)
-    const persisted = reopened.state().tasks.find(task => task.title === '续接卡片')
-    expect(persisted?.freeze).toMatchObject({ goal: '目标文本', next: '下一步文本', frozenAt: NOW })
+    const persisted = reopened.state().tasks.find(task => task.title === 'Continuation card')
+    expect(persisted?.freeze).toMatchObject({ goal: 'goal text', next: 'next text', frozenAt: NOW })
   })
 
   it('updates and clears the freeze through the update action', async () => {
@@ -185,9 +185,9 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
 
 describe('board filter covers frozen snapshot text', () => {
   it('matches a filter term found only inside the freeze fields', () => {
-    const task = createTask({ title: 't', description: 'd', prompt: 'p', freeze: { goal: '重构解析器', progress: '', next: '' } }, NOW, 'id-1')
-    expect(matchesFilter(task, '解析器')).toBe(true)
-    expect(matchesFilter(task, '不存在词')).toBe(false)
+    const task = createTask({ title: 't', description: 'd', prompt: 'p', freeze: { goal: 'refactor the parser', progress: '', next: '' } }, NOW, 'id-1')
+    expect(matchesFilter(task, 'parser')).toBe(true)
+    expect(matchesFilter(task, 'absent word')).toBe(false)
   })
 })
 
@@ -252,8 +252,9 @@ describe('continuation card: import keeps the freeze snapshot', () => {
     expect(parsed.action.tasks[0]?.executions[0]).toMatchObject({ promptSnapshot: 'opening prompt', titleSnapshot: 'opening title' })
   })
 
-  // 对抗场景 b（提权）：import 不是人工确认动作，伪造的确认戳必须被剥除，
-  // 高于会话默认权限的绑定导入后重新武装 confirm-permission 门。
+  // Adversarial scenario b (privilege escalation): an import is not a manual
+  // confirmation, so a forged confirmation stamp must be stripped; a binding above
+  // the session default permission re-arms the confirm-permission gate on import.
   it('strips an imported permissionConfirmedAt stamp so the confirmation gate re-arms', () => {
     const parsed = envelope({
       kind: 'import', sourceId: 'browser-evil',

@@ -1,7 +1,5 @@
 # dsh-market · DSH Workshop In-GUI Marketplace & One-Click Asset Installer
 
-English | [中文](README.zh.md)
-
 <p align="center">
   <img src="https://img.shields.io/npm/v/@linxin666/dsh-client-ui-market?style=flat-square" alt="Version">
   &nbsp;
@@ -19,7 +17,7 @@ The in-GUI Workshop marketplace card for DeepSeek Harness (DSH) Web GUI and offi
 
 ## What it does
 
-- Five tabs: a fixed 编辑推荐 (Editor's Picks) category leading the four catalog kinds. It pins a
+- Five tabs: a fixed Editor's Picks category leading the four catalog kinds. It pins a
   hand-curated skins / pets / community-plugins list, never presets, in the published order, with no
   search box and no category chips; each entry keeps its own kind's install, like and preview
   affordances, and references this deployment cannot resolve are dropped.
@@ -57,7 +55,7 @@ dsh plugin --profile web add @linxin666/dsh-client-ui-market
 ```
 
 Restart `dsh web`; Settings → Web Extensions → Workshop opens this store card directly
-(编辑推荐 / skins / pets / plugins / presets tabs). A standalone install keeps its first-level Workshop
+(Editor's Picks / skins / pets / plugins / presets tabs). A standalone install keeps its first-level Workshop
 entry. The presets tab is rendered by `@linxin666/dsh-client-ui-preset-center`, which contributes it
 into the child slot this card declares.
 
@@ -92,7 +90,7 @@ The browser half sends one anonymous install heartbeat per UTC day to dsh-market
   file lists.
 - Every market asset carries an explicit file list, so a new skin pack ships to installs automatically
   as soon as `scripts/market-build` regenerates `market/dist`.
-- The 编辑推荐 category reads `manifest/editor-picks.json`: a hand-authored reference list
+- The Editor's Picks category reads `manifest/editor-picks.json`: a hand-authored reference list
   (`market/editor-picks.json`, skins / pets / plugins only) that `scripts/market-build` validates
   against the catalogs it emits, so a pick naming a removed or renamed asset fails the build instead
   of disappearing silently.

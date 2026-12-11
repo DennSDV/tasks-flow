@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The tasks-flow settings card as one first-level card whose four topics are
  * nested cards: every topic root carries the shared shell's nested chrome class
@@ -9,7 +9,7 @@ import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { PluginSettingsCard } from '../src/client/PluginSettingsCard.tsx'
 import cardCss from '../src/client/settings-card.module.css'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import {
   cardProps,
   header,
@@ -33,14 +33,14 @@ function cardRoot(container: HTMLElement, label: string): HTMLLIElement {
 /** The topics the card nests, in their documented order. */
 function topicLabels(): string[] {
   return [
-    zh['settings.enabledTopic'],
-    zh['settings.cardDefaultsTitle'],
-    zh['settings.branchIsolationTopic'],
-    zh['settings.testTopic'],
-    zh['settings.workReportTopic'],
-    zh['settings.cardLaunchTopic'],
-    zh['settings.textLimitsTopic'],
-    zh['settings.privacyTopic'],
+    en['settings.enabledTopic'],
+    en['settings.cardDefaultsTitle'],
+    en['settings.branchIsolationTopic'],
+    en['settings.testTopic'],
+    en['settings.workReportTopic'],
+    en['settings.cardLaunchTopic'],
+    en['settings.textLimitsTopic'],
+    en['settings.privacyTopic'],
   ]
 }
 
@@ -50,7 +50,7 @@ describe('tasks-flow settings card nested topic density', () => {
     const container = render(cardProps())
 
     // When the operator expands the card to reach the topic list
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // Then each of the topics carries the nested chrome class of the
     // shared shell, and the card hosting them carries none of it, so the
@@ -58,7 +58,7 @@ describe('tasks-flow settings card nested topic density', () => {
     for (const topic of topicLabels()) {
       expect(cardRoot(container, topic).classList.contains(cardCss.cardNested)).toBe(true)
     }
-    const hosting = cardRoot(container, zh['settings.title'])
+    const hosting = cardRoot(container, en['settings.title'])
     expect(hosting.classList.contains(cardCss.cardNested)).toBe(false)
 
     // ...and the four are siblings in one list that the hosting card contains

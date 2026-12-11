@@ -68,7 +68,7 @@ describe('modal surface contract', () => {
 
     // When the confirm surface opens
     const { container } = mount(
-      <ConfirmDialog title="删除任务" message="确认删除" confirmLabel="删除" onCancel={() => undefined} onConfirm={() => undefined} />,
+      <ConfirmDialog title="Delete Task" message="Confirm delete" confirmLabel="Delete" onCancel={() => undefined} onConfirm={() => undefined} />,
     )
 
     // Then it is modal and focus already sits on one of its own controls
@@ -81,7 +81,7 @@ describe('modal surface contract', () => {
     // Given an open confirm surface
     focusedOpener()
     const onCancel = vi.fn()
-    mount(<ConfirmDialog title="删除任务" message="确认删除" confirmLabel="删除" onCancel={onCancel} onConfirm={() => undefined} />)
+    mount(<ConfirmDialog title="Delete Task" message="Confirm delete" confirmLabel="Delete" onCancel={onCancel} onConfirm={() => undefined} />)
     const surface = document.querySelector('[role="alertdialog"]')
 
     // When Escape is pressed
@@ -97,7 +97,7 @@ describe('modal surface contract', () => {
     // Given an open confirm surface whose last control is focused
     focusedOpener()
     const { container } = mount(
-      <ConfirmDialog title="删除任务" message="确认删除" confirmLabel="删除" onCancel={() => undefined} onConfirm={() => undefined} />,
+      <ConfirmDialog title="Delete Task" message="Confirm delete" confirmLabel="Delete" onCancel={() => undefined} onConfirm={() => undefined} />,
     )
     const surface = container.querySelector('[role="alertdialog"]') as HTMLElement
     const controls = [...surface.querySelectorAll('button')]
@@ -118,8 +118,8 @@ describe('modal surface contract', () => {
     const closeConfirm = vi.fn()
     mount(
       <div>
-        <ConfirmDialog title="任务详情" message="detail" confirmLabel="确定" onCancel={closeDetail} onConfirm={() => undefined} />
-        <ConfirmDialog title="删除任务" message="confirm" confirmLabel="删除" onCancel={closeConfirm} onConfirm={() => undefined} />
+        <ConfirmDialog title="Task Detail" message="detail" confirmLabel="Confirm" onCancel={closeDetail} onConfirm={() => undefined} />
+        <ConfirmDialog title="Delete Task" message="confirm" confirmLabel="Delete" onCancel={closeConfirm} onConfirm={() => undefined} />
       </div>,
     )
 
@@ -136,7 +136,7 @@ describe('modal surface contract', () => {
     // Given a focused trigger and an open surface mounted above it
     const opener = focusedOpener()
     const { root } = mount(
-      <ConfirmDialog title="删除任务" message="确认删除" confirmLabel="删除" onCancel={() => undefined} onConfirm={() => undefined} />,
+      <ConfirmDialog title="Delete Task" message="Confirm delete" confirmLabel="Delete" onCancel={() => undefined} onConfirm={() => undefined} />,
     )
     expect(document.activeElement).not.toBe(opener)
 

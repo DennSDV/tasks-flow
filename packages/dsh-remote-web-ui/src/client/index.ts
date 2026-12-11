@@ -24,7 +24,7 @@ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client
 import { FooterRemoteEntry } from './FooterRemoteEntry.tsx'
 import { PairFailedNotice } from './PairFailedNotice.tsx'
 import { RemoteSettingsCard, RemoteSettingsCardController, type RemoteSettings } from './RemoteSettingsCard.tsx'
-import { en, zh, type RemoteKey } from './locales.ts'
+import { en, type RemoteKey } from './locales.ts'
 import { PAIR_FAILED_MARKER, runPairBootFlow } from './deep-link.ts'
 import { readPairGatePolicy, sendHeartbeat, shouldStopHeartbeat } from './pair-api.ts'
 import {
@@ -197,7 +197,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }

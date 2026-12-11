@@ -1,144 +1,144 @@
-# Система автоматизированного тестирования доски Tasks Flow
+# Tasks Flow board automated testing system
 
-Файл принадлежит пакету `packages/dsh-tasks-flow` и описывает, как тестируется плагин: в каком окружении, какими заглушками, что проверяется и как система защищает рабочий контур от записи тестовых данных.
+This file belongs to the `packages/dsh-tasks-flow` package and describes how the plugin is tested: in which environment, with which stubs, what is verified, and how the system protects the working contour from test data writes.
 
-## Назначение и границы
+## Purpose and boundaries
 
-Задача карточки — покрыть сквозные сценарии доски (создание карточек, запуск, получение и обработка ответа, перемещение по воркфлоу, запись отчёта о работе) так, чтобы тесты не трогали данные работающей доски.
+The task of a card is to cover the board's end-to-end scenarios (card creation, launch, receiving and handling the answer, movement through the workflow, writing the work report) so that the tests do not touch the data of a running board.
 
-Система состоит из трёх частей:
+The system consists of three parts:
 
-| Часть | Где лежит | Что делает |
+| Part | Where it lives | What it does |
 |---|---|---|
-| Стенд (harness) | `tests/harness/` | Собирает настоящую доску внутри изолированной песочницы |
-| Сценарии | `tests/board-*.spec.ts`, `tests/isolation-guard.spec.ts` | Проверяют поведение доски по сценариям оператора и модели |
-| Охрана (guard) | `tests/harness/sandbox.ts` | Не даёт тесту записать в рабочий контур |
+| Harness | `tests/harness/` | Assembles a real board inside an isolated sandbox |
+| Scenarios | `tests/board-*.spec.ts`, `tests/isolation-guard.spec.ts` | Verify the board's behaviour by operator and model scenarios |
+| Guard | `tests/harness/sandbox.ts` | Does not let a test write into the working contour |
 
-Единичные тесты уже существующих правил (реестр, протокол, cron, воркфлоу колонок) лежат в `tests/` и остаются на своих местах: этот слой добавляет сквозной уровень поверх них, а не заменяет их.
+The unit tests of the already existing rules (the registry, the protocol, cron, the column workflow) live in `tests/` and stay where they are: this layer adds an end-to-end level on top of them, it does not replace them.
 
-## Модель изоляции
+## Isolation model
 
-Доска пишет в два места, которые принадлежат живой установке:
+The board writes to two places that belong to a live installation:
 
-- `$DSH_HOME/tasks-flow/ledger-v2.json` — авторитетный реестр карточек (единственный писатель, защита `ledger-v2.lock`);
-- `$DSH_HOME/tasks-flow/attachments/` — собственное хранилище вложений доски.
+- `$DSH_HOME/tasks-flow/ledger-v2.json` — the authoritative card registry (single writer, protected by `ledger-v2.lock`);
+- `$DSH_HOME/tasks-flow/attachments/` — the board's own attachment storage.
 
-Тест не должен писать ни туда, ни туда. Поэтому каждый сценарий работает в **песочнице** (`tests/harness/sandbox.ts`):
+A test must not write to either of them. Therefore every scenario runs in a **sandbox** (`tests/harness/sandbox.ts`):
 
 ```
-<tmp>/dsh-tasks-flow-test-<label>-XXXXXX/     <- песочница играет роль DSH_HOME
+<tmp>/dsh-tasks-flow-test-<label>-XXXXXX/     <- the sandbox plays the role of DSH_HOME
   tasks-flow/
-    ledger-v2.json                              <- реестр теста
+    ledger-v2.json                              <- the test's registry
     ledger-v2.lock
-    attachments/                                <- хранилище вложений теста
+    attachments/                                <- the test's attachment storage
 ```
 
-Песочница повторяет **форму** живого каталога, поэтому код под тестом не может отличить тест от боевой установки: тот же путь, тот же `HostTaskLedger`, тот же single-writer.
+The sandbox repeats the **shape** of the live directory, so the code under test cannot tell a test from a production installation: the same path, the same `HostTaskLedger`, the same single-writer.
 
-Изоляция держится на четырёх независимых замках:
+The isolation rests on four independent locks:
 
-1. **Отдельный каталог данных.** Реестр теста — отдельный файл со своим замком; вторая доска на том же каталоге отвергается блокировкой, а не соглашением.
-2. **Запрет на рабочие каталоги.** `assertIsolatedTarget()` отказывается принимать путь внутри живого `DSH_HOME`, внутри его каталога доски (`$DSH_HOME/tasks-flow`) и внутри дома изолированного инстанса плагина (`~/.dsh-tasks-flow`), где тоже лежит настоящая доска.
-3. **Контур.** По умолчанию (`TASKS_FLOW_TEST_CONTOUR=isolated`) песочница может лежать только в системном временном каталоге. Второй контур (`live-test`) добавляет один выделенный дом `~/.dsh-tasks-flow-test`, в котором никто не работает; включается только явной переменной окружения.
-4. **Очистка.** `cleanupAllSandboxes()` удаляет все открытые песочницы, `removeStaleSandboxes()` — остатки аварийно завершённого прогона (префикс каталогов `dsh-tasks-flow-test-`). Набор файлов набора идёт параллельными процессами, поэтому песочница хранит pid владельца (файл `.owner`), а уборка остатков бережёт песочницы живых процессов: иначе один процесс уборки забрал бы рабочий каталог у теста, который идёт прямо сейчас.
+1. **A separate data directory.** The test's registry is a separate file with its own lock; a second board on the same directory is rejected by the lock, not by convention.
+2. **A ban on working directories.** `assertIsolatedTarget()` refuses to accept a path inside the live `DSH_HOME`, inside its board directory (`$DSH_HOME/tasks-flow`) and inside the plugin instance's own home (`~/.dsh-tasks-flow`), where a real board lives too.
+3. **The contour.** By default (`TASKS_FLOW_TEST_CONTOUR=isolated`) the sandbox may only live in the system temporary directory. The second contour (`live-test`) adds one dedicated home `~/.dsh-tasks-flow-test` in which nobody works; it is enabled only through an explicit environment variable.
+4. **Cleanup.** `cleanupAllSandboxes()` removes all open sandboxes, `removeStaleSandboxes()` the leftovers of a crashed run (the `dsh-tasks-flow-test-` directory prefix). The suite files run in parallel processes, so the sandbox stores the owner's pid (a `.owner` file), and the leftover cleanup spares the sandboxes of live processes: otherwise one cleanup process would take the working directory away from a test that is running right now.
 
-Ни одна из этих мер не заменяет остальные: запрет путей не мешает песочнице остаться на диске, очистка не мешает следующему тесту указать рабочий каталог.
+None of these measures replaces the others: the path ban does not keep the sandbox from staying on disk, the cleanup does not keep the next test from pointing at a working directory.
 
-## Что подменено, а что оставлено настоящим
+## What is stubbed and what stays real
 
-Ключевое решение: **подменяется внешнее, правила остаются настоящими.**
+The key decision: **the outside is stubbed, the rules stay real.**
 
-| Настоящее (проверяется) | Заглушка (заменяет внешнее) |
+| Real (verified) | Stub (replaces the outside) |
 |---|---|
-| `HostTaskLedger` — реестр, миграции, single-writer | Каталог данных — песочница |
-| `TasksFlowHostService` — действия, гейты, запуск, опрос | Хост DSH — `FakeHost` (шлюз `session/*`, `agentPresets/*`) |
-| `HostExecutionRunner` — запуск сессии, вердикт хода | Часы — `TestClock` |
-| `src/core/*` — правила колонок, гейтов, прав, результатов | Таймеры — `ControllableTimers` |
-| Девять модельных инструментов `tasks_flow_*` | Команды `/permission` — `FakeCommandDispatcher` |
+| `HostTaskLedger` — the registry, the migrations, single-writer | The data directory — the sandbox |
+| `TasksFlowHostService` — the actions, the gates, the launch, the polling | The DSH host — `FakeHost` (the `session/*`, `agentPresets/*` gateways) |
+| `HostExecutionRunner` — the session launch, the turn verdict | The clock — `TestClock` |
+| `src/core/*` — the rules of the columns, the gates, the rights, the results | The timers — `ControllableTimers` |
+| The nine `tasks_flow_*` model tools | The `/permission` commands — `FakeCommandDispatcher` |
 
-Правило, которое сломалось, ломается и в сценарии: подменён только «мир снаружи» доски, а не сама доска.
+A rule that broke breaks in the scenario too: only the "world outside" the board is stubbed, not the board itself.
 
-### `FakeHost` — шлюз вместо живого DSH
+### `FakeHost` — a gateway instead of a live DSH
 
-`tests/harness/fake-host.ts` реализует `TypertGateway` и обслуживает ровно те вызовы, которые делает раннер:
+`tests/harness/fake-host.ts` implements `TypertGateway` and serves exactly the calls the runner makes:
 
-- `session/create` — создаёт сессию, запоминает `workspaceId` / `agentPreset`;
-- `session/rename`, `session/prompt` — пишут переименование и текст промпта, которые сценарий читает;
-- `session/list` — отдаёт реестр сессий с признаком `running`;
-- `session/page` / `session/follow` — отдают историю сессии;
-- `agentPresets/list`, `session/modelCatalog` — отдают каталог пресетов и моделей.
+- `session/create` — creates a session, remembers `workspaceId` / `agentPreset`;
+- `session/rename`, `session/prompt` — write the rename and the prompt text that the scenario reads;
+- `session/list` — returns the session registry with the `running` flag;
+- `session/page` / `session/follow` — return the session history;
+- `agentPresets/list`, `session/modelCatalog` — return the preset and model catalogs.
 
-Метод `respond(sessionId, outcome)` пишет в историю то, что пишет живой хост: блок `assistant/message` с текстом и событие `turn/end` с `reason.kind` (`completed` / `error` / `aborted`). Вердикт хода (`src/host-runner.ts`, правило `nonCompletedTurnEnd`) выводится из этих же событий, поэтому «успех» и «ошибка» в тесте — это настоящие вердикты доски, а не подставленные значения.
+The `respond(sessionId, outcome)` method writes into the history what a live host writes: an `assistant/message` block with the text and a `turn/end` event with `reason.kind` (`completed` / `error` / `aborted`). The turn verdict (`src/host-runner.ts`, the `nonCompletedTurnEnd` rule) is derived from these same events, so "success" and "error" in the test are the board's real verdicts, not substituted values.
 
-### `ControllableTimers` и `TestClock`
+### `ControllableTimers` and `TestClock`
 
-Доска читает часы в нескольких местах (начало хода, цели расписаний, моменты закрытия) и заводит таймеры (опрос сессий, срабатывание расписания). Тест не ждёт стенного времени: `TestClock.advance()` двигает время, `ControllableTimers.fireInterval()` / `fireTimeout()` имитируют тик опроса и наступление срока. Правило `no-arbitrary-sleep` репозитория соблюдается буквально — в тестах нет ни одной паузы.
+The board reads the clock in several places (the start of a turn, schedule targets, closing moments) and sets timers (session polling, a schedule firing). The test does not wait for wall-clock time: `TestClock.advance()` moves the time, `ControllableTimers.fireInterval()` / `fireTimeout()` imitate a polling tick and a due moment. The repository's `no-arbitrary-sleep` rule is obeyed literally — there is not a single pause in the tests.
 
-## Слои сценариев
+## Scenario layers
 
-| Слой | Файл | Что покрывает |
+| Layer | File | What it covers |
 |---|---|---|
-| Ключевые сценарии | `tests/board-scenarios.spec.ts` | Создание карточки, тип карточки по положению, запуск, приём ответа, успех/ошибка, гейты теста и ревью, ручное перемещение, отказ переместить работающую карточку, запись результата, срабатывание расписания, изоляция данных, отказ второму писателю |
-| Жизненный цикл | `tests/board-lifecycle.spec.ts` | Архив и восстановление, запрет удаления родителя с подзадачей, гейт подтверждения прав (отказ и успех), принудительный пресет диспетчера, повторный запуск после ошибки, прерванный ход, требование отчёта, карточка с активным расписанием |
-| Модельная поверхность | `tests/board-agent-tools.spec.ts` | Девять инструментов `tasks_flow_*`: создание, чтение, список, перемещение, отчёт, запуск, привязка к родителю, отказ по чужой карточке, отсутствие инструмента подтверждения прав |
-| Охрана | `tests/isolation-guard.spec.ts` | Отказ рабочих каталогов, отказ каталога вне контура, приём песочницы, очистка, удаление остатков аварийного прогона |
+| Key scenarios | `tests/board-scenarios.spec.ts` | Card creation, the card type by position, the launch, receiving the answer, success/error, the test and review gates, manual movement, the refusal to move a running card, writing the result, a schedule firing, data isolation, the refusal of a second writer |
+| Lifecycle | `tests/board-lifecycle.spec.ts` | Archiving and restoring, the ban on deleting a parent with a subtask, the permission confirmation gate (refusal and success), the forced dispatcher preset, a re-run after an error, an aborted turn, the report requirement, a card with an active schedule |
+| Model surface | `tests/board-agent-tools.spec.ts` | The nine `tasks_flow_*` tools: creation, reading, listing, movement, reporting, launching, attaching to a parent, the refusal on a foreign card, the absence of a permission confirmation tool |
+| Guard | `tests/isolation-guard.spec.ts` | The refusal of working directories, the refusal of a directory outside the contour, the acceptance of a sandbox, the cleanup, the removal of a crashed run's leftovers |
 
-### Проверка состояний, результатов и переходов
+### Checking states, results and transitions
 
-Сценарий читает **карточку**, а не внутренности доски: `card(id).status` — колонка, `card(id).executions` — история ходов, `card(id).runResults` — записанные отчёты.
+A scenario reads the **card**, not the internals of the board: `card(id).status` is the column, `card(id).executions` is the turn history, `card(id).runResults` are the recorded reports.
 
-- **Состояние** — колонка карточки после действия (`todo` / `running` / `test` / `review` / `done` / `backlog`), её тип (`feature` / `task` / `bug`), её `archivedAt`.
-- **Результат** — `execution.result` (`succeeded` / `failed` / `cancelled`), текст `execution.summary`, текст `execution.error`, содержимое `runResults` (сводка, шаги, файлы, коммиты).
-- **Переход** — что именно изменилось между двумя состояниями: запуск переводит карточку в `running`, успешный ход с гейтом `needTest` — в `test`, успешный ход с гейтом `needReview` — в `review`, успешный ход без гейтов — в `done`, ошибка — никуда (карточка остаётся в `running`, потому что работу исправляют на месте), ручное перемещение — в названную оператором колонку.
+- **State** — the column of the card after an action (`todo` / `running` / `test` / `review` / `done` / `backlog`), its type (`feature` / `task` / `bug`), its `archivedAt`.
+- **Result** — `execution.result` (`succeeded` / `failed` / `cancelled`), the `execution.summary` text, the `execution.error` text, the `runResults` content (summary, steps, files, commits).
+- **Transition** — what exactly changed between two states: a launch moves the card to `running`, a successful turn with the `needTest` gate to `test`, a successful turn with the `needReview` gate to `review`, a successful turn without gates to `done`, an error nowhere (the card stays in `running`, because the work is fixed in place), a manual movement to the column named by the operator.
 
-Правило перехода берётся у доски: `phaseColumn()` в `src/core/card-phase.ts` — единственный источник, а `settledStatus()` в `src/core/tasks.ts` спрашивает его на успехе, поэтому тест не дублирует логику фаз, а проверяет её.
+The transition rule is taken from the board: `phaseColumn()` in `src/core/card-phase.ts` is the single source, and `settledStatus()` in `src/core/tasks.ts` asks it on success, so the test does not duplicate the phase logic, it verifies it.
 
-Отказ — такой же результат, как успех: тест проверяет, что карточка **не сменила** состояние и что в ответе или ошибке назван повод (`confirmation-required`, `running task cannot be moved`, `subtasks`).
+A refusal is a result just like a success: the test verifies that the card **did not change** state and that the answer or the error names the reason (`confirmation-required`, `running task cannot be moved`, `subtasks`).
 
-## Защита от запуска в рабочем контуре
+## Protection against running in the working contour
 
-1. **Песочница физически не может быть живым каталогом.** Путь проверяется при создании (`assertIsolatedTarget`), а не «по соглашению» в коде сценария.
-2. **Контур по умолчанию узкий.** Только системный временный каталог. Домашний каталог пользователя, рабочий каталог репозитория и каталог установленного плагина отвергаются.
-3. **Реестр теста — отдельный single-writer.** Даже если обойти охрану, второй писатель на живом реестре будет отвергнут блокировкой, а данные — не повреждены.
-4. **Очистка в `afterEach` каждого сценария.** Даже упавший сценарий не оставляет тестовых данных; `removeStaleSandboxes()` убирает остатки аварийного прогона.
-5. **Живой DSH не трогается.** Тесты не поднимают сервис, не занимают порт и не пишут в `$DSH_HOME` работающего хоста.
+1. **The sandbox physically cannot be a live directory.** The path is checked at creation (`assertIsolatedTarget`), not "by convention" in the scenario code.
+2. **The default contour is narrow.** Only the system temporary directory. The user's home directory, the repository working directory and the installed plugin directory are rejected.
+3. **The test's registry is a separate single-writer.** Even if the guard is bypassed, a second writer on the live registry is rejected by the lock, and the data is not damaged.
+4. **Cleanup in the `afterEach` of every scenario.** Even a failed scenario leaves no test data behind; `removeStaleSandboxes()` removes the leftovers of a crashed run.
+5. **The live DSH is not touched.** The tests do not start a service, do not take a port and do not write into the `$DSH_HOME` of a running host.
 
-## Запуск
+## Running
 
 ```sh
 pnpm --filter @local/dsh-tasks-flow test
 ```
 
-Только сценарный слой:
+Only the scenario layer:
 
 ```sh
 pnpm --filter @local/dsh-tasks-flow exec vitest run tests/board-scenarios.spec.ts tests/board-lifecycle.spec.ts tests/board-agent-tools.spec.ts tests/isolation-guard.spec.ts
 ```
 
-Контур выбирается переменной окружения:
+The contour is selected through an environment variable:
 
 ```sh
 TASKS_FLOW_TEST_CONTOUR=live-test pnpm --filter @local/dsh-tasks-flow test
 ```
 
-### Окружение Windows: `pnpm` под PowerShell
+### The Windows environment: `pnpm` under PowerShell
 
-Под PowerShell команда `pnpm` резолвится в шим `pnpm.ps1`, который зовёт `node_modules/pnpm/pnpm` — шелл-скрипт без расширения, который Windows не исполняет. На практике это выглядит так: **команда не печатает ничего и всегда возвращает код 0**, даже когда прогон упал. Прогон, который молча «прошёл», опаснее упавшего.
+Under PowerShell the `pnpm` command resolves to the `pnpm.ps1` shim, which calls `node_modules/pnpm/pnpm` — a shell script without an extension, which Windows does not execute. In practice it looks like this: **the command prints nothing and always returns exit code 0**, even when the run failed. A run that silently "passed" is more dangerous than a failed one.
 
-Поэтому на Windows вызывайте пакетный менеджер либо через `cmd`, либо через `.cmd`-шим:
+Therefore on Windows call the package manager either through `cmd` or through the `.cmd` shim:
 
 ```sh
 pnpm.cmd --filter @local/dsh-tasks-flow test
 cmd /c "pnpm --filter @local/dsh-tasks-flow test"
 ```
 
-`npx vitest` не работает: бинарника vitest нет в `node_modules` пакета. Видеть вывод прогона можно через `pnpm.cmd exec vitest run …` или `pnpm.cmd --filter @local/dsh-tasks-flow exec vitest run …`.
+`npx vitest` does not work: there is no vitest binary in the package's `node_modules`. You can see the run output through `pnpm.cmd exec vitest run …` or `pnpm.cmd --filter @local/dsh-tasks-flow exec vitest run …`.
 
-## Как написать свой сценарий
+## How to write your own scenario
 
-Сценарий — обычный vitest-файл в `tests/`. Каркас собирает настоящую доску в песочнице, поэтому файл содержит только сам сценарий: ни песочницы, ни заглушек, ни реестра в нём нет.
+A scenario is an ordinary vitest file in `tests/`. The harness assembles a real board in a sandbox, so the file contains only the scenario itself: no sandbox, no stubs, no registry in it.
 
-### Шаблон файла
+### File template
 
 ```ts
 import { afterEach, describe, expect, it } from 'vitest'
@@ -183,44 +183,44 @@ describe('the board under test', () => {
 })
 ```
 
-### API каркаса
+### The harness API
 
-| Вызов | Что делает |
+| Call | What it does |
 |---|---|
-| `board(options)` | Поднимает доску в новой песочнице. Опции: `label`, `clock`, `presets`, `workspaces`, `sessionDefaultPermission`, `maxSubtaskDepth`, `cardDefaults`, `reportTool`, `branchIsolationBaseBranch`. |
-| `instance.createCard(input)` | Создаёт карточку (id минтится сам) и возвращает её как доска её сохранила. |
-| `instance.apply(action)` | Выполняет одно действие доски (`run`, `move`, `archive`, `report-result`, …) и возвращает снимок. |
-| `instance.settle()` | Даёт цепочке запуска завершиться (микротаски; таймер не нужен). |
-| `instance.poll()` | Один тик опроса сессий: читает реестр сессий и подводит итоги тому, что уже можно подвести. |
-| `instance.answer(cardId, outcome, { text })` | Хост отвечает на ход (`completed` / `error` / `aborted`), после чего доска читает вердикт. |
-| `instance.status(cardId)` | Текущая колонка карточки. |
-| `instance.card(cardId)` | Вся карточка: `executions`, `runResults`, `archivedAt`, `type`. |
-| `instance.clock.advance(ms)` / `.set(at)` | Двигает время доски — для расписаний и сроков. |
-| `instance.timers.fireInterval()` / `.fireTimeout()` | Отрабатывает тик опроса и наступивший срок. |
-| `instance.host.prompts` / `.creates` / `.renames` / `.modelSelections` | Что доска реально просила у хоста. |
-| `instance.commands.commands` | Какие команды доска отдала в сессии (например `/permission …`). |
-| `instance.dispose()` | Освобождает доску и удаляет песочницу. |
+| `board(options)` | Brings up a board in a new sandbox. Options: `label`, `clock`, `presets`, `workspaces`, `sessionDefaultPermission`, `maxSubtaskDepth`, `cardDefaults`, `reportTool`, `branchIsolationBaseBranch`. |
+| `instance.createCard(input)` | Creates a card (the id is minted itself) and returns it as the board stored it. |
+| `instance.apply(action)` | Performs one board action (`run`, `move`, `archive`, `report-result`, …) and returns a snapshot. |
+| `instance.settle()` | Lets the launch chain finish (microtasks; no timer needed). |
+| `instance.poll()` | One tick of the session polling: reads the session registry and draws the conclusion for what can already be concluded. |
+| `instance.answer(cardId, outcome, { text })` | The host answers the turn (`completed` / `error` / `aborted`), after which the board reads the verdict. |
+| `instance.status(cardId)` | The current column of the card. |
+| `instance.card(cardId)` | The whole card: `executions`, `runResults`, `archivedAt`, `type`. |
+| `instance.clock.advance(ms)` / `.set(at)` | Moves the board's time — for schedules and deadlines. |
+| `instance.timers.fireInterval()` / `.fireTimeout()` | Fires the polling tick and the due moment. |
+| `instance.host.prompts` / `.creates` / `.renames` / `.modelSelections` | What the board really asked the host for. |
+| `instance.commands.commands` | Which commands the board handed into the session (for example `/permission …`). |
+| `instance.dispose()` | Releases the board and removes the sandbox. |
 
-### Правила оформления сценария
+### The rules of a scenario's form
 
-Их проверяет `pnpm test:standards` в корне репозитория:
+`pnpm test:standards` at the repository root checks them:
 
-- заголовок теста начинается с роли: `operator`, `user`, `admin`, `customer`, `guest`, `visitor`, `tenant`, `member`;
-- тело теста содержит `// Given`, `// When`, `// Then`;
-- никаких `vi.mock` и `vi.spyOn` — внешний мир подменяется только своими классами-заглушками;
-- никаких пауз: время двигается через `clock.advance()`, тики — через `timers.fireInterval()` и `fireTimeout()`;
-- проверяется значение, а не «определённость»: `expect(card.status).toBe('todo')`, а не `expect(card).toBeDefined()`.
+- the test title starts with the role: `operator`, `user`, `admin`, `customer`, `guest`, `visitor`, `tenant`, `member`;
+- the test body contains `// Given`, `// When`, `// Then`;
+- no `vi.mock` and no `vi.spyOn` — the outside world is stubbed only by the stub classes of their own;
+- no pauses: the time moves through `clock.advance()`, the ticks through `timers.fireInterval()` and `fireTimeout()`;
+- a value is checked, not "definedness": `expect(card.status).toBe('todo')`, and not `expect(card).toBeDefined()`.
 
-### Когда сценарий не проходит
+### When a scenario does not pass
 
-- `no such fake session` — доска не дошла до создания сессии; причина в `card.executions.at(-1)?.error`;
-- карточка осталась в `running` после `answer` — не отработал тик опроса: нужен `await instance.poll()`;
-- `the action unexpectedly answered asynchronously` — действие оказалось асинхронным; среди доступных действий таких нет, проверка оставлена намеренно;
-- `unexpected gateway call: session/…` — доска начала звать хост о новом; вызов обязан появиться в `FakeHost`, иначе сценарий увидит «неизвестный метод» вместо ответа.
+- `no such fake session` — the board did not get as far as creating a session; the reason is in `card.executions.at(-1)?.error`;
+- the card stayed in `running` after `answer` — the polling tick did not run: `await instance.poll()` is needed;
+- `the action unexpectedly answered asynchronously` — the action turned out to be asynchronous; none of the available actions is, the check is left there on purpose;
+- `unexpected gateway call: session/…` — the board started asking the host for something new; the call has to appear in `FakeHost`, otherwise the scenario sees an "unknown method" instead of an answer.
 
-## Допущения и границы
+## Assumptions and boundaries
 
-- Сценарии проверяют **доску**, а не браузерную половину: рендеринг карточек и зеркалирование снимков покрыты собственными тестами клиентского слоя.
-- Живой хост не подменяется «по-настоящему»: сценарий проверяет решения доски на данных, которые задаёт `FakeHost`. Проверка против живого хоста — ручной прогон на изолированном инстансе (отдельный `DSH_HOME` и отдельный профиль, см. рунбук плагина), он не входит в автоматический прогон.
-- Сценарии не проверяют работу в двух процессах одновременно: single-writer реестра покрыт отдельной проверкой отказа второму писателю.
-- `FakeHost` обслуживает те вызовы шлюза, которые делает раннер; новый вызов хоста обязан быть добавлен в заглушку, иначе сценарий увидит «неизвестный метод» вместо ответа.
+- The scenarios verify the **board**, not the browser half: the rendering of the cards and the mirroring of the snapshots are covered by the client layer's own tests.
+- The live host is not substituted "for real": a scenario verifies the board's decisions on the data that `FakeHost` provides. Verification against a live host is a manual run on an isolated instance (a separate `DSH_HOME` and a separate profile, see the plugin runbook), it is not part of the automated run.
+- The scenarios do not verify running in two processes at once: the single-writer registry is covered by a separate check of the refusal of a second writer.
+- `FakeHost` serves the gateway calls that the runner makes; a new host call has to be added to the stub, otherwise the scenario sees an "unknown method" instead of an answer.

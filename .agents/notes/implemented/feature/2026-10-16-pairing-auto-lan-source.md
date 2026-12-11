@@ -156,7 +156,7 @@ reachability is the whole signal and no response body is needed.
   `http://` subresources on IP-literal hosts, every probe fails and the phone
   stays on the public source — degraded to today's default, never broken. The
   override keeps the LAN path reachable in that case.
-- A hop that finds its one-time grant already gone lands on the bilingual re-pair
+- A hop that finds its one-time grant already gone lands on the localized re-pair
   page. Re-scanning the QR recovers, and the decision record is what makes that
   recovery land on `public` rather than on the same failed hop.
 - The advertised candidate set is now a *deliberate* subset of the machine's

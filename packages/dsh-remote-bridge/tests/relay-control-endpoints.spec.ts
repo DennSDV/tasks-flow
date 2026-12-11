@@ -1,12 +1,12 @@
 /**
- * 中继控制面端点与稳定子域名的配置化：relayControlUrl 与 relayPublicSuffix。
+ * The configurability of the relay control plane endpoints and of the stable subdomain: relayControlUrl and relayPublicSuffix.
  *
- * 两条性质在这里固定下来。什么都不配时，四个端点 URL、稳定主机名与今天逐字一致，
- * 缺省值只来自 relay-control.ts / relay-registry.ts 里的常量；配成自建会合点时，
- * claim / release / register / unregister 与主机名一起按派生规则搬家。
+ * Two properties are fixed here. With nothing configured, the four endpoint URLs, the stable hostname and today are word for word
+ * the same; the defaults come only from the constants in relay-control.ts / relay-registry.ts; configured with a self-hosted meeting point,
+ * claim / release / register / unregister move along with the hostname by the derivation rules.
  *
- * 全部按行为断言：真实的 RelayConnectorPair / RelayRegistrar / announcer 配一个记账
- * 的假控制面（stub 全局 fetch，绝不联网），等的是「那条请求真的到了」这个确定信号。
+ * All of it is asserted by behavior: real RelayConnectorPair / RelayRegistrar / announcer with a counting
+ * fake control plane (the global fetch is stubbed, no network ever), and what is waited for is the certain signal "that request really arrived".
  */
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -26,50 +26,50 @@ import {
   type RelayIdentity,
 } from '../src/host/relay-registry.ts'
 
-/** 一处空的进程环境。 */
+/** An empty process environment. */
 const NO_ENV: NodeJS.ProcessEnv = {}
 
-/** 本 profile 的 relay 身份（每条路径都只读它）。 */
+/** The relay identity of this profile (every path only reads it). */
 const IDENTITY: RelayIdentity = { id: 'abcd1234abcd1234', secret: 'A'.repeat(43) }
 
-/** 自建会合点的控制面基址，与缺省的那个不同。 */
+/** The control plane base address of the self-hosted meeting point, different from the default one. */
 const SELF_HOSTED_BASE = 'https://relay.chatwithai.icu/v1/relay'
 
-/** 自建会合点的稳定子域名后缀。 */
+/** The stable subdomain suffix of the self-hosted meeting point. */
 const SELF_HOSTED_SUFFIX = '.relay.chatwithai.icu'
 
-/** 快速隧道这一次运行报出的 URL。 */
+/** The URL this run of the quick tunnel reported. */
 const TUNNEL = 'https://warm-river-42.trycloudflare.com'
 
-/** 一次挂载回报的 webServer 端口（假宿主只报数，不监听）。 */
+/** The webServer port one mount reported (the fake host only reports a number, it does not listen). */
 const WEB_PORT = 41000
 
-/** 一条控制面请求的要点。 */
+/** The points of one control plane request. */
 interface ControlCall {
   readonly url: string
   readonly method: string
 }
 
-/** 一个记账的假控制面。 */
+/** A counting fake control plane. */
 interface FakeControlPlane {
-  /** 收到的请求，旧的在前。 */
+  /** The requests received, the older ones first. */
   readonly calls: ControlCall[]
-  /** 等到这条 URL 的请求到达 count 次。 */
+  /** Wait until a request to this URL arrived count times. */
   until(url: string, count?: number): Promise<void>
 }
 
-/** 一份 JSON 回应。 */
+/** A JSON answer. */
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
 /**
- * 把全局 fetch 换成一个记账的假控制面，绝不联网。
+ * Replace the global fetch with a counting fake control plane that never touches the network.
  *
- * 申领一律答一条 bridge 租约：它既没有隧道也没有桥授权，于是这条路径上不会真的起
- * 任何连接器，剩下的只有控制面请求本身。请求到达就兑现等待者，所以用例等的是
- * 「那条请求真的发出去了」，不是一段时间。
- * @returns 假控制面自己，带着它收到的请求与等待器。
+ * Every claim is answered with one bridge lease: it has neither a tunnel nor a bridge grant, so no connector really
+ * comes up on that path and only the control plane request itself is left. The waiters are settled as the request arrives, so what the
+ * case waits for is "that request really went out", not a span of time.
+ * @returns the fake control plane itself, with the requests it received and the waiters.
  */
 function stubControlPlane(): FakeControlPlane {
   const calls: ControlCall[] = []
@@ -97,21 +97,21 @@ function stubControlPlane(): FakeControlPlane {
   }
 }
 
-/** 让排队的微任务与立即任务先跑完。 */
+/** Let the queued microtasks and the immediate tasks run to completion first. */
 function flush(): Promise<void> {
   return new Promise<void>((resolve) => { setImmediate(resolve) })
 }
 
-/** 一次挂载留在假宿主上的全部东西。 */
+/** Everything one mount left on the fake host. */
 interface MountedHost {
   readonly disposers: (() => void)[]
 }
 
 /**
- * 按 loader 的方式挂载插件：同一个 apply、同一份行配置，假宿主只带宿主真的注入的
- * 那几个服务。
- * @param config - 这次挂载的行配置。
- * @returns 宿主；它的 disposers 就是各个 effect 的拆卸函数。
+ * Mount the plugin the way the loader does: the same apply, the same row configuration, and the fake host carries only
+ * the few services the host really injects.
+ * @param config - the row configuration of this mount.
+ * @returns the host; its disposers are the teardown functions of the effects.
  */
 function mountPlugin(config: Record<string, unknown>): MountedHost {
   const disposers: (() => void)[] = []
@@ -134,14 +134,14 @@ function mountPlugin(config: Record<string, unknown>): MountedHost {
   return { disposers }
 }
 
-/** 按 profile 重载的方式拆掉一次挂载：最新的 effect 先拆。 */
+/** Tear one mount down the way a profile reload does: the newest effect first. */
 function unmount(host: MountedHost): void {
   for (const dispose of host.disposers.splice(0).reverse()) dispose()
 }
 
 /**
- * 写下一台已配对设备。租约按需申领：只有名册里已经有设备的宿主才会在挂载时申领。
- * @param home - 这次的 DSH_HOME。
+ * Write one paired device. The lease is claimed on demand: only a host whose roster already holds a device claims it at mount time.
+ * @param home - the DSH_HOME of this round.
  */
 async function writePairedDevice(home: string): Promise<void> {
   const file = join(home, ROSTER_PATH)
@@ -163,8 +163,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('什么都不配时控制面地址与今天逐字一致', () => {
-  it('operator: 两个新字段的缺省值就是那两个 host 模块导出的常量', () => {
+describe('with nothing configured the control plane address is word for word today', () => {
+  it('operator: the defaults of the two new fields are exactly the constants those two host modules export', () => {
     // Given a row with no relay configuration at all
     const config = resolveBridgeConfig(undefined, NO_ENV)
     // When the bridge resolves it into a complete config face
@@ -176,7 +176,7 @@ describe('什么都不配时控制面地址与今天逐字一致', () => {
     expect(config.relayPublicSuffix).toBe('.dsh-market.com')
   })
 
-  it('operator: 缺省时四个端点 URL 与今天的字面量逐字相同', () => {
+  it('operator: with the defaults the four endpoint URLs are word for word the same as today literals', () => {
     // Given the shipped control-plane base
     // When its four endpoints are derived
     // Then each one is exactly the URL this package has always called
@@ -193,7 +193,7 @@ describe('什么都不配时控制面地址与今天逐字一致', () => {
     ])
   })
 
-  it('operator: 两个字段写成空白时回退缺省，不拼出半个地址', () => {
+  it('operator: when the two fields are written blank it falls back to the defaults and does not spell half an address', () => {
     // Given a hand-written row whose two relay address fields are blank
     const config = resolveBridgeConfig({ relayControlUrl: '   ', relayPublicSuffix: '' }, NO_ENV)
     // When the bridge resolves it
@@ -204,7 +204,7 @@ describe('什么都不配时控制面地址与今天逐字一致', () => {
     expect(relayControlEndpointOf('claim', config.relayControlUrl)).toBe('https://dsh-market.com/api/relay/claim')
   })
 
-  it('operator: 缺省时稳定主机名仍是一级子域名模板', () => {
+  it('operator: with the defaults the stable hostname is still the first-level subdomain template', () => {
     // Given one relay identity
     // When its stable base is built with no suffix configured
     // Then the hostname is the one this package has always handed out
@@ -212,7 +212,7 @@ describe('什么都不配时控制面地址与今天逐字一致', () => {
     expect(relayBaseOf(IDENTITY)).toBe('https://' + IDENTITY.id + RELAY_BASE_SUFFIX)
   })
 
-  it('operator: 缺省时租约申领与释放仍打到市场控制面那两个地址', async () => {
+  it('operator: with the defaults the lease claim and the release still go to the two addresses of the market control plane', async () => {
     // Given a recording control plane and a lease half that configures nothing
     const plane = stubControlPlane()
     const pair = new RelayConnectorPair({ ...IDENTITY })
@@ -229,7 +229,7 @@ describe('什么都不配时控制面地址与今天逐字一致', () => {
     pair.dispose()
   })
 
-  it('operator: 缺省时注册与撤注册仍打到市场控制面那两个地址', async () => {
+  it('operator: with the defaults the registration and the revocation still go to the two addresses of the market control plane', async () => {
     // Given a recording control plane and an announcer that configures nothing
     const plane = stubControlPlane()
     const announcer = createRelayAnnouncer({ identity: () => ({ ...IDENTITY }) })
@@ -248,14 +248,14 @@ describe('什么都不配时控制面地址与今天逐字一致', () => {
   })
 })
 
-describe('配成自建会合点后地址随配置搬家', () => {
-  /** 一份指向自建控制面的行配置。 */
+describe('configured with a self-hosted meeting point the addresses move with the configuration', () => {
+  /** A row configuration pointing at a self-hosted control plane. */
   const selfHosted = resolveBridgeConfig({
     relayControlUrl: SELF_HOSTED_BASE,
     relayPublicSuffix: SELF_HOSTED_SUFFIX,
   }, NO_ENV)
 
-  it('operator: 配好的基址与后缀原样落在解出的配置面上', () => {
+  it('operator: the configured base address and suffix land on the resolved configuration face as they are', () => {
     // Given a row pointing at a self-hosted meeting point
     // When the bridge resolves it
     // Then the two fields are the values the operator wrote
@@ -263,7 +263,7 @@ describe('配成自建会合点后地址随配置搬家', () => {
     expect(selfHosted.relayPublicSuffix).toBe(SELF_HOSTED_SUFFIX)
   })
 
-  it('operator: 自建基址派生出四个自建端点', () => {
+  it('operator: the self-hosted base address derives four self-hosted endpoints', () => {
     // Given the resolved self-hosted base
     // When the four endpoints are derived from it
     // Then every one of them hangs off that base
@@ -275,7 +275,7 @@ describe('配成自建会合点后地址随配置搬家', () => {
     expect(relayControlEndpointOf('claim', SELF_HOSTED_BASE + '/')).toBe('https://relay.chatwithai.icu/v1/relay/claim')
   })
 
-  it('operator: 配了自建后缀后稳定主机名跟着换', () => {
+  it('operator: with a self-hosted suffix the stable hostname changes along with it', () => {
     // Given the resolved self-hosted suffix
     // When the stable base is built for one identity
     // Then the hostname sits under that suffix instead of the market one
@@ -283,7 +283,7 @@ describe('配成自建会合点后地址随配置搬家', () => {
     expect(relayBaseOf(IDENTITY, selfHosted.relayPublicSuffix)).toBe('https://' + IDENTITY.id + SELF_HOSTED_SUFFIX)
   })
 
-  it('operator: 自建基址下租约申领、释放、注册与撤注册都打到自建控制面', async () => {
+  it('operator: under the self-hosted base address the lease claim, the release, the registration and the revocation all go to the self-hosted control plane', async () => {
     // Given a recording control plane
     const plane = stubControlPlane()
     // When the lease half and the announcer both take the configured base and suffix
@@ -310,7 +310,7 @@ describe('配成自建会合点后地址随配置搬家', () => {
     announcer.dispose()
   })
 
-  it('operator: 注册循环的主机名模板跟着配置的后缀走', () => {
+  it('operator: the hostname template of the registration loop follows the configured suffix', () => {
     // Given one registrar built for the self-hosted suffix, and one that configures nothing
     const selfHostedRegistrar = new RelayRegistrar({ ...IDENTITY }, () => undefined, { publicSuffix: selfHosted.relayPublicSuffix })
     const shippedRegistrar = new RelayRegistrar({ ...IDENTITY }, () => undefined)
@@ -321,7 +321,7 @@ describe('配成自建会合点后地址随配置搬家', () => {
   })
 })
 
-describe('挂载路径把配置一路传到底', () => {
+describe('the mount path carries the configuration all the way down', () => {
   let home: string
 
   beforeEach(async () => {
@@ -336,7 +336,7 @@ describe('挂载路径把配置一路传到底', () => {
     await rm(home, { recursive: true, force: true })
   })
 
-  it('operator: relay 打开时租约申领打到配置的控制面', async () => {
+  it('operator: with the relay on the lease claim goes to the configured control plane', async () => {
     // Given a row pointing at a self-hosted control plane, a host already paired with a
     // device (leases are claimed on demand, so an unpaired host claims nothing), and a
     // recording control plane
@@ -356,7 +356,7 @@ describe('挂载路径把配置一路传到底', () => {
     unmount(host)
   })
 
-  it('operator: relay 关掉时撤行与释放也打到配置的控制面', async () => {
+  it('operator: with the relay off the revocation and the release also go to the configured control plane', async () => {
     // Given an identity already on disk and a row pointing at a self-hosted control plane
     loadRelayIdentity('web', home)
     const plane = stubControlPlane()

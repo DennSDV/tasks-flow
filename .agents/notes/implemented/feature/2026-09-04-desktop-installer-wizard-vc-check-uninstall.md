@@ -12,7 +12,7 @@ Status: implemented
 
 1. **Custom Installation Wizard**:
    - Updated `desktop/electron-builder.yml` with `oneClick: false`, `allowToChangeInstallationDirectory: true`, `allowElevation: true`, and `createDesktopShortcut: always`.
-   - Enabled bilingual installer UI (`zh_CN`, `en_US`).
+   - Enabled localized installer UI (`en_US`, `ru_RU`).
 2. **VC++ Runtime Detection**:
    - Added NSIS `customInit` macro in `desktop/build/installer.nsh` to check `HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64` and `System32\vcruntime140.dll`. When missing, prompts the user and launches the official download link (`https://aka.ms/vs/17/release/vc_redist.x64.exe`).
    - Added runtime helper `checkVcRuntime` in `desktop/src/runtime.cjs` and integrated it into `desktop/src/main.cjs` `boot()` to warn and offer download for portable/zip distributions as well.

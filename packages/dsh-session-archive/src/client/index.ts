@@ -37,7 +37,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { ArchiveController } from './archive-controller.ts'
 import { mainViewSessionId } from './main-session.ts'
 import { SessionArchiveCard, type SessionArchiveFace } from './SessionArchiveCard.tsx'
-import { NS, en, setRuntimeTranslate, zh } from './locales.ts'
+import { NS, en, setRuntimeTranslate } from './locales.ts'
 import { createServedEntryForm } from './settings-entry-form.ts'
 import type { SessionArchiveConfig } from '../core/config.ts'
 
@@ -113,7 +113,7 @@ declare module '@deepseek-ai/cordis' {
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }

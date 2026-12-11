@@ -410,22 +410,26 @@ function assertTurnstilePairing(secret) {
 
 
 async function main() {
-  // 1) 产物一致性（CI 只部署已提交产物）
+  // 1) The consistency of the artifacts (CI only deploys the committed artifacts)
   const check = spawnSync('node', [path.join(ROOT, 'scripts', 'market-build'), '--check'], {
     cwd: ROOT, stdio: 'inherit',
   })
   if (check.status !== 0) fail('market-build --check failed — rebuild and commit market/dist first')
 
-  // 2) D1 migration（幂等）
+  // 2) The D1 migration (idempotent)
   await cf(['d1', 'migrations', 'apply', D1_DATABASE_ID, '--dir', 'migrations'])
 
-  // 3) Worker 部署（含静态资产；自定义域名由 dashboard 管理，配置里不声明）
+  // 3) The worker deployment (with the static assets; the custom domain is
+  // managed by the dashboard and is not declared in the configuration)
   await cf(['deploy'])
 
-  // 4) Turnstile 绑定核验（worker 缺绑定时点赞/安装全部 fail closed）
+  // 4) The Turnstile binding check (without the binding the worker makes
+  // every like and every install fail closed)
   await ensureTurnstileSecret()
 
-  // 5) 资产校验密钥绑定核验（缺绑定时部署后校验路由 fail closed，等于没校验）
+  // 5) The asset attestation secret binding check (without the binding the
+  // verification route after the deployment fails closed, which means that
+  // nothing is verified)
   await ensureAttestSecret()
 
   console.log('deploy-market: done — https://dsh-market.com')

@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The tasks-flow settings card as an operator meets it: the card's own topics
  * are nested disclosure cards (the board and its runtime behavior, the
@@ -7,7 +7,7 @@
  */
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import {
   PROVIDER_CARD_LABEL,
   cardProps,
@@ -32,7 +32,7 @@ describe('tasks-flow settings card disclosure', () => {
     // controls, so the settings page opens as a list of topics
     const all = headers(container)
     expect(all).toHaveLength(1)
-    expect(all[0]?.textContent).toContain(zh['settings.title'])
+    expect(all[0]?.textContent).toContain(en['settings.title'])
     expect(all[0]?.getAttribute('aria-expanded')).toBe('false')
     expect(container.querySelector('#settings-tasks-flow-enabled')).toBeNull()
   })
@@ -40,18 +40,18 @@ describe('tasks-flow settings card disclosure', () => {
   it('operator tells the board card apart from its topics by the glyph leading its header', () => {
     // Given the expanded settings card with its board topic
     const container = render(cardProps())
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // When the operator scans the disclosure headers
-    const board = header(container, zh['settings.title'])
-    const topic = header(container, zh['settings.enabledTopic'])
+    const board = header(container, en['settings.title'])
+    const topic = header(container, en['settings.enabledTopic'])
 
     // Then the plugin card leads with a decorative glyph before its title,
     // while a nested topic keeps the plain header shape without one
     const mark = board.firstElementChild
     expect(mark?.getAttribute('aria-hidden')).toBe('true')
     expect(mark?.firstElementChild?.tagName.toLowerCase()).toBe('svg')
-    expect(mark?.nextElementSibling?.textContent).toContain(zh['settings.title'])
+    expect(mark?.nextElementSibling?.textContent).toContain(en['settings.title'])
     expect(topic.firstElementChild?.getAttribute('aria-hidden')).toBeNull()
     expect(topic.querySelectorAll('span[aria-hidden="true"]')).toHaveLength(0)
   })
@@ -62,7 +62,7 @@ describe('tasks-flow settings card disclosure', () => {
     const container = render(cardProps(true))
 
     // When the operator opens it
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // Then the topics stand collapsed under it in the order board,
     // new-card defaults, git branch isolation, board test, work-report
@@ -70,14 +70,14 @@ describe('tasks-flow settings card disclosure', () => {
     // card, and nothing is expanded yet
     const topics = headers(container)
     expect(topics).toHaveLength(10)
-    expect(topics[1]?.textContent).toContain(zh['settings.enabledTopic'])
-    expect(topics[2]?.textContent).toContain(zh['settings.cardDefaultsTitle'])
-    expect(topics[3]?.textContent).toContain(zh['settings.branchIsolationTopic'])
-    expect(topics[4]?.textContent).toContain(zh['settings.testTopic'])
-    expect(topics[5]?.textContent).toContain(zh['settings.workReportTopic'])
-    expect(topics[6]?.textContent).toContain(zh['settings.cardLaunchTopic'])
-    expect(topics[7]?.textContent).toContain(zh['settings.textLimitsTopic'])
-    expect(topics[8]?.textContent).toContain(zh['settings.privacyTopic'])
+    expect(topics[1]?.textContent).toContain(en['settings.enabledTopic'])
+    expect(topics[2]?.textContent).toContain(en['settings.cardDefaultsTitle'])
+    expect(topics[3]?.textContent).toContain(en['settings.branchIsolationTopic'])
+    expect(topics[4]?.textContent).toContain(en['settings.testTopic'])
+    expect(topics[5]?.textContent).toContain(en['settings.workReportTopic'])
+    expect(topics[6]?.textContent).toContain(en['settings.cardLaunchTopic'])
+    expect(topics[7]?.textContent).toContain(en['settings.textLimitsTopic'])
+    expect(topics[8]?.textContent).toContain(en['settings.privacyTopic'])
     expect(topics[9]?.textContent).toContain(PROVIDER_CARD_LABEL)
     expect(topics[0]?.getAttribute('aria-expanded')).toBe('true')
     for (const topic of topics.slice(1)) expect(topic.getAttribute('aria-expanded')).toBe('false')
@@ -86,29 +86,29 @@ describe('tasks-flow settings card disclosure', () => {
   it('operator expanding the board topic reaches the master switch without opening the other topics', () => {
     // Given the expanded settings card
     const container = render(cardProps())
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // When the operator opens the board topic
-    act(() => { header(container, zh['settings.enabledTopic']).click() })
+    act(() => { header(container, en['settings.enabledTopic']).click() })
 
     // Then its own controls are editable and show the stored board values, the
     // runtime-behavior fields sit with them, and the sibling topics stayed closed
-    expect(header(container, zh['settings.enabledTopic']).getAttribute('aria-expanded')).toBe('true')
-    expect(container.querySelector('#settings-tasks-flow-enabled [aria-pressed="true"]')?.textContent).toBe(zh['settings.on'])
-    expect(container.querySelector('#settings-tasks-flow-announce [aria-pressed="true"]')?.textContent).toBe(zh['settings.inherit'])
-    expect(container.querySelector('#settings-tasks-flow-prevent-idle-sleep [aria-pressed="true"]')?.textContent).toBe(zh['settings.inherit'])
-    expect(container.querySelector('#settings-tasks-flow-subtask-depth')?.textContent).toBe(zh['settings.inherit'])
-    expect(header(container, zh['settings.cardDefaultsTitle']).getAttribute('aria-expanded')).toBe('false')
+    expect(header(container, en['settings.enabledTopic']).getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('#settings-tasks-flow-enabled [aria-pressed="true"]')?.textContent).toBe(en['settings.on'])
+    expect(container.querySelector('#settings-tasks-flow-announce [aria-pressed="true"]')?.textContent).toBe(en['settings.inherit'])
+    expect(container.querySelector('#settings-tasks-flow-prevent-idle-sleep [aria-pressed="true"]')?.textContent).toBe(en['settings.inherit'])
+    expect(container.querySelector('#settings-tasks-flow-subtask-depth')?.textContent).toBe(en['settings.inherit'])
+    expect(header(container, en['settings.cardDefaultsTitle']).getAttribute('aria-expanded')).toBe('false')
   })
 
   it('operator expanding the board topic reaches the run-launch width with its batch hint', () => {
     // Given the expanded settings card with a stored admission width
     const container = render(cardProps(false, '8'))
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
     expect(container.querySelector('#settings-tasks-flow-run-launch-width')).toBeNull()
 
     // When the operator opens the board topic
-    act(() => { header(container, zh['settings.enabledTopic']).click() })
+    act(() => { header(container, en['settings.enabledTopic']).click() })
 
     // Then the width is editable beside the depth limit, shows the stored value,
     // and explains in one line that waiting members still start (they only
@@ -116,40 +116,40 @@ describe('tasks-flow settings card disclosure', () => {
     const width = container.querySelector<HTMLInputElement>('#settings-tasks-flow-run-launch-width')
     expect(width?.type).toBe('text')
     expect(width?.value).toBe('8')
-    expect(container.textContent).toContain(zh['settings.runLaunchWidth'])
-    expect(container.textContent).toContain(zh['settings.runLaunchWidthHintBrief'])
-    expect(titles(container)).toContain(zh['settings.runLaunchWidthHint'])
+    expect(container.textContent).toContain(en['settings.runLaunchWidth'])
+    expect(container.textContent).toContain(en['settings.runLaunchWidthHintBrief'])
+    expect(titles(container)).toContain(en['settings.runLaunchWidthHint'])
     // ...and it sits with the runtime-behavior field beside it, whose own
     // rendered copy is what the operator reads there
     const pollLabel = container.querySelector<HTMLLabelElement>('label[for="settings-tasks-flow-session-poll"]')
-    expect(pollLabel?.textContent).toBe(zh['settings.sessionPollSeconds'])
+    expect(pollLabel?.textContent).toBe(en['settings.sessionPollSeconds'])
   })
 
   it('operator expanding the new-card-defaults topic reaches the four prefill fields', () => {
     // Given the expanded settings card with the defaults topic still closed
     const container = render(cardProps())
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
     expect(container.querySelector('#settings-tasks-flow-card-default-mode')).toBeNull()
 
     // When the operator opens the new-card-defaults topic
-    act(() => { header(container, zh['settings.cardDefaultsTitle']).click() })
+    act(() => { header(container, en['settings.cardDefaultsTitle']).click() })
 
     // Then the four prefills are there, each resting on the choice that applies
     // no default at all, and the sibling topics stayed closed
     const mode = container.querySelector<HTMLSelectElement>('#settings-tasks-flow-card-default-mode')
     expect(mode?.tagName).toBe('SELECT')
     expect([...(mode?.options ?? [])].map(option => option.value)).toEqual([''])
-    expect(mode?.options[0]?.textContent).toBe(zh['exec.mode.inherit'])
-    expect(container.querySelector('#settings-tasks-flow-card-default-permission')?.textContent).toBe(zh['exec.permission.default'])
-    expect(container.querySelector('#settings-tasks-flow-card-default-model')?.textContent).toBe(zh['exec.model.default'])
-    expect(container.querySelector('#settings-tasks-flow-card-default-effort')?.textContent).toBe(zh['exec.reasoning.inherit'])
-    expect(header(container, zh['settings.enabledTopic']).getAttribute('aria-expanded')).toBe('false')
+    expect(mode?.options[0]?.textContent).toBe(en['exec.mode.inherit'])
+    expect(container.querySelector('#settings-tasks-flow-card-default-permission')?.textContent).toBe(en['exec.permission.default'])
+    expect(container.querySelector('#settings-tasks-flow-card-default-model')?.textContent).toBe(en['exec.model.default'])
+    expect(container.querySelector('#settings-tasks-flow-card-default-effort')?.textContent).toBe(en['exec.reasoning.inherit'])
+    expect(header(container, en['settings.enabledTopic']).getAttribute('aria-expanded')).toBe('false')
   })
 
   it('operator sees the provider seat rendered inside the same topic list as the board topics', () => {    // Given a settings card whose provider seat contributes one entry
     // When the operator expands the settings card
     const container = render(cardProps(true))
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // Then the contributed card is a sibling of the board's own topics
     const seats = container.querySelectorAll('[data-testid="provider-seat"]')

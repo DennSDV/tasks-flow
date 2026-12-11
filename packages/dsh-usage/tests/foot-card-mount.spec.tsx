@@ -23,8 +23,8 @@ import type { UsageStoreInstance, UsageUiState } from '../src/client/usage-store
 /** The section id the apply body registers and the store must select. */
 const SECTION_ID = 'dsh-usage'
 
-/** The section's nav label in the shell's zh locale. */
-const SECTION_LABEL = '使用统计'
+/** The section's nav label in the shell's locale. */
+const SECTION_LABEL = 'Usage Statistics'
 
 afterEach(() => {
   document.body.innerHTML = ''
@@ -117,7 +117,7 @@ function accountRow(labels: string[]): {
   const settingsItem = document.createElement('button')
   settingsItem.type = 'button'
   settingsItem.setAttribute('role', 'menuitem')
-  settingsItem.textContent = '设置'
+  settingsItem.textContent = 'Settings'
   settingsItem.addEventListener('click', () => {
     itemClicks += 1
     menu.remove()

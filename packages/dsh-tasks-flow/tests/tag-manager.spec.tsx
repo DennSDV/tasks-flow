@@ -289,8 +289,8 @@ describe('label manager cleanup', () => {
     // DOM only as the question mark's visually hidden description, so no rendered
     // paragraph carries it.
     const paintedParagraphs = [...container.querySelectorAll('p')].map(node => node.textContent ?? '')
-    expect(paintedParagraphs.some(text => text.includes('标签是顶栏筛选'))).toBe(false)
-    expect(paintedParagraphs.some(text => text.includes('任务数少于阈值'))).toBe(false)
+    expect(paintedParagraphs.some(text => text.includes('Tags drive the card badges'))).toBe(false)
+    expect(paintedParagraphs.some(text => text.includes('carried by fewer tasks than the threshold'))).toBe(false)
 
     // And the clear control lives in the card's header — the corner — rather than
     // trailing the label list it does not belong to.

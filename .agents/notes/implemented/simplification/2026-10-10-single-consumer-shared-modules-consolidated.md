@@ -32,7 +32,7 @@ The four modules now have one home each. `packages/dsh-git-graph/src/host/poll-g
 
 The three specs moved with their modules — poll-guard and git-runner into `packages/dsh-git-graph/tests/`, legacy-migration into `packages/dsh-plugin-manager/tests/` — their relative imports now read `../src/host/`, and their `scripts/test-standards-baseline.json` entries carry the new paths with the same recorded counts. No import at a call site changed.
 
-The descriptions that outlived their consumer are repaired: the module header, [the legacy aggregate migration note](../feature/2026-08-24-automatic-legacy-aggregate-migration.md) in both languages, `docs/publish-prep.md`, and the shared-layer sections of `docs/architecture.md` and `packages/AGENTS.md`, which now also state the rule this change establishes: a module with one consumer belongs to that package, not to `shared/`.
+The descriptions that outlived their consumer are repaired: the module header, [the legacy aggregate migration note](../feature/2026-08-24-automatic-legacy-aggregate-migration.md), `docs/publish-prep.md`, and the shared-layer sections of `docs/architecture.md` and `packages/AGENTS.md`, which now also state the rule this change establishes: a module with one consumer belongs to that package, not to `shared/`.
 
 ## Context & Efficiency Impact
 
@@ -62,7 +62,7 @@ The gain is on the maintenance path. Today an editor of poll-guard, git-runner, 
 - `node scripts/sync-shared.mjs --check` and `pnpm test:scripts` pass with the new counts (106 copies, 43 client, 46 host), and `shared/` no longer contains `host/poll-guard.ts`, `host/git-runner.ts`, `host/legacy-migration.ts` or `client/sse-leader.ts`.
 - `pnpm typecheck` and `pnpm test` pass for `shared`, `dsh-git-graph` and `dsh-plugin-manager`; the three moved specs run in their new package's vitest project with the same case counts (4, 7 and 3) and `pnpm test:standards` accepts the renamed baseline keys.
 - The four modules export the same symbols to the same importers; no call site changes.
-- `pnpm docs:check`, `pnpm i18n:check` and `pnpm emoji:check` pass, and the module header, the migration note in both languages, `docs/publish-prep.md`, `docs/architecture.md` and `packages/AGENTS.md` no longer describe the removed Doctor consumer or a `sidebar-entry` shared module.
+- `pnpm docs:check`, `pnpm i18n:check` and `pnpm emoji:check` pass, and the module header, the migration note, `docs/publish-prep.md`, `docs/architecture.md` and `packages/AGENTS.md` no longer describe the removed Doctor consumer or a `sidebar-entry` shared module.
 
 ## Risks
 

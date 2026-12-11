@@ -1,69 +1,32 @@
 # AGENTS.md — dsh-browser-view
 
-DSH Web GUI 插件 dsh-browser-view（实时浏览器视图）。包级规则：只写本包特有约定，
-不重复根 AGENTS.md 与 packages/AGENTS.md 的全局/包级规则。
+DSH Web GUI plugin dsh-browser-view (live browser view). Package-level rules: only package-specific conventions, no repetition of the global/package-level rules from the root AGENTS.md and packages/AGENTS.md.
 
-## 本包要点
+## Package essentials
 
-- 双半区职责：`src/index.ts` + `src/host/` 掌管 Chrome 进程、CDP 会话、标签页与
-  WebSocket 分发；`src/client/` 只画帧与状态，不解析 devtools 协议。
-- `src/core/protocol.ts` 是两侧唯一的线上契约（事件、命令、数据结构、版本号与
-  校验函数）。改它等于同时改两侧：先改契约，再让两侧对齐，不要各自加字段。
-- 席位：`sidebar.right.pane.tab`（keyed/session，标签页内容）、
-  `sidebar.right.pane.tab.title`（keyed/session，chip 文字与图标）。两者都经
-  `ctx.slots.inject` 声明感知注册。会话头部**不再**有入口：右栏自己的 tab strip
-  与 guide 胶囊已经能开这个标签页，头部再加一个只是挤占那一行；不要再加回来。
-- 标签页类型经 `ctx.sidebarRightTabs.register` 注册，由右栏按 `kind` 打开；
-  `kind` 固定为 `browser-view`。**禁止**改成 `browser`：官方
-  `@deepseek-ai/dsh-client-ui-sidebar-browser` 占用该 kind，extension 档位会接管它，
-  等于顶掉 shipped UI。
-- **禁止**注册 `rightbar` / `rightbar.session`——两者是那一栏本身的单占位，已被官方
-  占用。
-- 面板是右栏标签页，不是浮层也不是中央页面：不要引入 `position: fixed`、自管显隐或
-  `main` / `sidebar.panellist` 注册；`keepMounted` 必须保持开启，切 chip 不能断 socket。
-- 面板承载的是**帧**，不是 iframe：被控页面在宿主侧的独立 Chromium 里，浏览器半区
-  既无沙箱网络也无同源权限去嵌它。
-- 浏览器半区值导入只允许平台种子表成员。两个 `sidebar.right.pane.tab*` 键直接用
-  owner 自己的声明，不要本地抄——抄一遍会因 `TabHookContext` 未从 barrel 导出而
-  TS2717。
+- Two-half responsibilities: `src/index.ts` + `src/host/` own the Chrome process, CDP sessions, tabs and WebSocket dispatch; `src/client/` only draws frames and state, it does not parse the devtools protocol.
+- `src/core/protocol.ts` is the single wire contract for both sides (events, commands, data structures, version number and validators). Changing it changes both sides at once: change the contract first, then align both sides, do not add fields on either side independently.
+- Slots: `sidebar.right.pane.tab` (keyed/session, tab content), `sidebar.right.pane.tab.title` (keyed/session, chip text and icon). Both are registered in a declaration-aware way through `ctx.slots.inject`. The session header **no longer** has an entry point: the right bar's own tab strip and guide capsule can already open this tab, and adding one in the header only crowds that row; do not add it back.
+- The tab type is registered through `ctx.sidebarRightTabs.register` and opened by the right bar according to `kind`; `kind` is fixed to `browser-view`. **Never** change it to `browser`: the official `@deepseek-ai/dsh-client-ui-sidebar-browser` occupies that kind, and the extension tier takes it over, which amounts to replacing the shipped UI.
+- **Never** register `rightbar` / `rightbar.session` — both are single-occupancy slots of that very bar and are already taken by the official plugin.
+- The panel is a right-bar tab, not an overlay and not a central page: do not introduce `position: fixed`, self-managed visibility, or `main` / `sidebar.panellist` registration; `keepMounted` must stay enabled, switching chips must not break the socket.
+- The panel carries **frames**, not an iframe: the controlled page lives in a separate Chromium on the host side, and the browser half has neither sandboxed network nor same-origin permission to embed it.
+- Value imports in the browser half are only allowed for members of the platform seed table. Use the owner's own declaration for the two `sidebar.right.pane.tab*` keys, do not copy them locally — a local copy breaks with TS2717 because `TabHookContext` is not exported from the barrel.
 
-## 安全语义
+## Security semantics
 
-- 面板 socket 只允许 loopback；非本机请求在升级前即拒绝。
-- 默认隔离模式的 Chrome 用系统临时目录下的一次性 `--user-data-dir` 与随机调试端口启动；
-  不得把默认模式改为接管用户已登录的浏览器配置目录。
-- `realBrowserEnabled` 是默认关闭的显式 opt-in：CDP HTTP 端点与发现返回的 WebSocket 都
-  必须重新校验 loopback；连接失败不得回退隔离模式。真实模式不改写真实页面视口，权限
-  与关闭规则以 README 的用户契约为准。
-- 插件 dispose 时必须停掉投屏：隔离模式杀掉自己启动的 Chromium 子进程；外部 CDP 只
-  分离，不关闭浏览器或其标签页。配置切换同样只分离外部会话。修改生命周期要同步 README
-  的 `安全模型` 与本节。
-- 闲置关闭（`idleCloseDays`，默认 3 天，0 关闭）只关本插件自己创建的标签页：
-  `TabManager.idleCandidates` 只认 `origin === 'created'`，接管的真实页面永不因计时被关闭。
-  活跃信号只有工具调用（`BrowserViewService.tabFor` 解析成功后 touch），面板观看、投屏帧
-  与选中都不算；计时只在内存里，宿主重启后从零开始，不落盘。改这条要同步 README 的关闭
-  契约与本包 Agent Note。
-- 传输已关闭的会话（外部浏览器重启或崩溃、隔离模式的 Chromium 退出）在下一次调用时按
-  同一套清理被替换：外部会话只分离，隔离会话杀掉已退出的子进程后重新拉起；替换失败按
-  连接错误上报，绝不切换到另一种模式。
-- 截图只经宿主附件服务（`ctx.get('attachments').saveImage`）落盘，因为 image part 的
-  `attachment` ref 必须由该服务签发；除此之外不得把截图副本、页面文本或控制台内容
-  写进插件自有目录、日志或缓存。附件服务缺席时 `browser_screenshot` 必须报错，不得
-  伪造图片或改走临时文件。
+- The panel socket only allows loopback; non-local requests are rejected before the upgrade.
+- Chrome in the default isolated mode is started with a throwaway `--user-data-dir` under the system temp directory and a random debugging port; the default mode must never be changed to take over the profile directory of a browser the user has already logged into.
+- `realBrowserEnabled` is an explicit opt-in that is off by default: both the CDP HTTP endpoint and the WebSocket returned by discovery must re-validate loopback; a failed connection must not fall back to isolated mode. Real mode does not rewrite the viewport of the real page; permissions and closing rules follow the user contract in the README.
+- The plugin must stop the screen sharing when it is disposed: isolated mode kills the Chromium child process it started itself; external CDP is only detached, without closing the browser or its tabs. A configuration switch likewise only detaches external sessions. Changing the lifecycle must update the README's `Security model` section and this section.
+- Idle closing (`idleCloseDays`, 3 days by default, 0 disables) only closes tabs the plugin created itself: `TabManager.idleCandidates` only accepts `origin === 'created'`, so a taken-over real page is never closed by the timer. The only active signal is a tool call (`BrowserViewService.tabFor` touches the tab after resolving successfully); panel watching, streamed frames and selection do not count; the timer lives in memory only, restarting from zero after a host restart, and is not persisted. Changing this must update the closing contract in the README and this package's Agent Note.
+- Sessions whose transport has closed (external browser restarted or crashed, isolated-mode Chromium exited) are replaced on the next call by the same cleanup path: external sessions are only detached, isolated sessions kill the exited child process and start a new one; a failed replacement is reported as a connection error and never switches to the other mode.
+- Screenshots are written to disk only through the host attachment service (`ctx.get('attachments').saveImage`), because the `attachment` ref of an image part must be issued by that service; apart from that, screenshot copies, page text or console content must not be written into the plugin's own directories, logs or cache. When the attachment service is absent, `browser_screenshot` must raise an error, it must not fabricate an image or fall back to a temporary file.
 
-- 鉴权补票（`src/host/auth.ts`）：只对 loopback 目标、且文档确实是 DSH 自己的鉴权页
-  时才取令牌，每次导航最多补一次；无 connection 服务、取票抛错、补票后仍是鉴权页都必须
-  **静默退化**，不得报错或改变导航结果。令牌只经内存流转，不落盘。鉴权页有两种形态：
-  token 交换页的 `dsh web authentication required` 文本，以及 post-#8266 宿主在路由准入
-  阶段拒绝时返回的裸 `unauthorized`；后者是任何本地服务都可能返回的通用正文，只有
-  当请求 URL 与 `ctx.webServer.getOrigin()` 是同一个 loopback 监听者（协议与端口都一致）
-  时才当作本宿主的鉴权页。
-- 路由准入：state 路由与 socket upgrade 必须声明 `auth: 'anonymous'`。post-#8266 宿主把
-  未声明策略的路由默认按 `required` 拒绝，面板会看不到状态、socket 也升不上去；准入
-  放行后仍由插件自己的 loopback 围栏（`isLoopbackRequest`）裁决。这条与 diagrams /
-  usage / tasks-flow 等自围栏路由同一写法。
+- Auth ticket top-up (`src/host/auth.ts`): a token is fetched only for loopback targets and only when the document really is DSH's own authentication page, at most once per navigation; no connection service, a throwing token fetch, and still being on an authentication page after the top-up must all **degrade silently**, without raising an error or changing the navigation result. The token only flows through memory and is never persisted. The authentication page has two forms: the `dsh web authentication required` text of the token exchange page, and the bare `unauthorized` returned by a post-#8266 host when it rejects at the route admission stage; the latter is generic body text that any local service could return, and it is only treated as this host's authentication page when the request URL and `ctx.webServer.getOrigin()` are the same loopback listener (protocol and port both identical).
+- Route admission: the state route and the socket upgrade must declare `auth: 'anonymous'`. A post-#8266 host rejects routes with no declared policy as `required` by default, so the panel would see no state and the socket would not upgrade; after admission lets it through, the plugin's own loopback fence (`isLoopbackRequest`) still decides. This is written the same way as the self-fenced routes of diagrams / usage / tasks-flow.
 
-## 提交前检查
+## Pre-commit checks
 
 ```sh
 pnpm --filter @linxin666/dsh-client-ui-browser-view typecheck

@@ -30,7 +30,7 @@ Three confirmed defects in the LiangShen preset's runtime degeneration circuit b
 
 ## Consequences
 
-- The settings surface's three numeric fields mean "leave empty to adapt": their hints say so in both languages, the card's placeholders read "adaptive", and clearing a field writes no key back into the guard row, so the adaptive table resumes.
+- The settings surface's three numeric fields mean "leave empty to adapt": their hints say so, the card's placeholders read "adaptive", and clearing a field writes no key back into the guard row, so the adaptive table resumes.
 - The sensitivity dial now has an observable effect on the factory configuration: conservative resolves the max-effort floor to 12000, aggressive to 4000, and the slow-burn cap to 6 / 2.
 - A redacted-route session is covered by STALL instead of being left with the echo leg alone, at the cost of one warning line per agent and a measure that is coarser than characters — hence the fallback is capped by the same conservative step count as the slow-burn ladder rather than by anything tighter.
 - The step-down window still rides the `agent/request` waterfall for three requests inside a fired episode, and the guard remains a pure pass-through otherwise, so the prefix-cache and explicit-effort constraints of [the note that revived the mechanism](../../simplification/2026-09-20-liangshen-guard-triggered-reasoning-stepdown.md) still hold.

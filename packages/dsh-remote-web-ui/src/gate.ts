@@ -7,7 +7,7 @@
  * Policy: loopback requests (the desktop) pass without a device identity;
  * every non-loopback /api request must carry a live, non-revoked device
  * cookie — intended to make the QR the only way into a LAN-exposed dsh web
- * and to give "停止" real teeth for direct /api callers.
+ * and to give "Stop" real teeth for direct /api callers.
  *
  * Cohort reality (0.1.2-alpha.2): NOTHING emits api/gate in the official
  * runtime, so this listener never fires there and direct /api is governed

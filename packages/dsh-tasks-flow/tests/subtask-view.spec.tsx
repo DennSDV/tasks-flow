@@ -13,7 +13,7 @@ import { openFormSection } from './form-sections.ts'
 import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { formatTime } from '../src/client/board/TaskCard.tsx'
-import { en, t, zh } from '../src/client/locales.ts'
+import { en, t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { createTask, type ExecutionRecord, type TaskRecord } from '../src/core/tasks.ts'
 
@@ -246,7 +246,7 @@ describe('task detail subtask block', () => {
     // Given the dictionaries the browser renders the board in
     // When the user looks for a string that describes the run of the card
     // Then no such string exists in any of them
-    expect(Object.keys(zh).filter(key => key.startsWith('detail.subtasks.runHint'))).toEqual([])
+    expect(Object.keys(en).filter(key => key.startsWith('detail.subtasks.runHint'))).toEqual([])
     expect(Object.keys(en).filter(key => key.startsWith('detail.subtasks.runHint'))).toEqual([])
   })
 

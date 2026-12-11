@@ -1,67 +1,20 @@
 # AGENTS.md — skill-explorer
 
-DSH Web GUI 的**技能中心**插件：侧边栏「技能中心」入口打开面板，按来源分级
-浏览已加载 skill（系统内置 / 项目 / 用户 / 自定义 / 运行时），支持启用/禁用
-（改写 frontmatter `disable-model-invocation`）、创建、删除（移入 .trash）。
-包级规则：只写本包特有约定，不重复根 AGENTS.md 与 packages/AGENTS.md 的
-全局/包级规则。
+The **Skill Center** plugin of the DSH Web GUI: the sidebar "Skill Center" entry opens a panel that browses the loaded skills by source tier (system built-in / project / user / custom / runtime) and supports enable/disable (rewriting the frontmatter `disable-model-invocation`), create, and delete (moving into .trash). Package-level rules: only package-specific conventions, no repetition of the global/package-level rules from the root AGENTS.md and packages/AGENTS.md.
 
-## 本包要点
+## Package essentials
 
-- host 半区（`src/index.ts` + `src/routes.ts` + `src/access.ts` +
-  `src/collect.ts` + `src/frontmatter.ts` + `src/provider-toggles.ts` +
-  `src/import.ts`）提供
-  `/api/dsh-skill-explorer/*`
-  路由族（list / set-enabled / set-provider-enabled / create / import / delete /
-  health），默认 loopback
-  围栏，已配对设备 cookie 为额外放行路径（不硬依赖 remote-web-ui）；数据来自
-  文件系统扫描（官方根约定）+ `ctx.skills` 注册表合并。
-- **导入是独立的创建面**（`import.ts`）：它只能读用户指名的目录一层
-  （`<名>/SKILL.md` 或 `<名>.md`，跳过符号链接与点目录）或浏览器提交的
-  `.zip`，只往用户/项目根新建 `<名>/SKILL.md`，从不改写已有文件；冲突用
-  `SKILL_SOURCE_RANK`（同级 `exists`、更强来源 `shadowed`）裁决，候选校验
-  复用 `isSkillName` 与 `parseFrontmatter`。请求形状错误用
-  `ImportRequestError`（路由映射为 400），不要退化成 500。现有写路由的
-  「只信任面板展示路径」规则不因导入而放宽。
-- **自定义根有两个来源**：本插件 config 的 `customSkillDirs`，以及在用
-  `skill-filesystem` loader 行上的同名配置（官方文档推荐的配法）。只读前者会让
-  注册表报告的 custom 来源技能全部无 path，控件与写路由一起失效（#1801）。
-  派生逻辑是 `collect.ts` 的 `customSkillDirsFromLoader` + `normalizeSkillRoots`，
-  由 `index.ts` 合成一个解析函数传给路由；写路由与 list 路由必须用同一个
-  `panelCwd` 解析工作区，否则跨工作区会 409。改这里时保持两半一致。
-- **插件提供技能（provider-file）的开关是面板本地状态**：`provider-toggles.ts`
-  把 `(provider, 技能名)` 组合写入
-  `$DSH_HOME/dsh-skill-explorer/provider-toggles.json`（原子写），`collect.ts`
-  的 `applyProviderToggles` 在收集末尾据此把该行的 `modelInvocable` 置
-  false。停用要求最新收集仍能解析出 provider-file 行；启用只删记录、无条件
-  放行。它只改变面板的可调用视图，宿主注册表照旧加载该技能——文案与 README
-  必须如实说明，不要写成「模型收不到」。
-- client 半区（`src/client/`）经官方槽位注册**原生中栏面板**：`native-panel.tsx`
-  往 shell 自己的面板列表（`sidebar.panellist`）贡献一行、往布局的 keyed
-  `main` 槽贡献页面（`src/client/panel/`，`SkillPanel.tsx` 壳 + 技能/创建
-  页签，编辑时多出编辑页签），并驱动 `ctx.layout.selectPanel`——与任务看板
-  同一形态，行盒 / 标签 / 高亮 / 折叠轨道归 shell。页签与编辑目标存在
-  `panel/controller.ts`，因为布局只在该面板被选中时挂载页面，组件本地 state
-  会在切面板时丢失；页面只读 controller 快照。占位完全由布局的 keyed `main`
-  槽决定，本包不再参与任何家族互斥协议。
-- **视图偏好属于浏览器**（`src/client/panel-prefs.ts`）：技能列表的筛选维度
-  （来源 / 状态 / 标记）与来源分组的折叠决定存在 `localStorage`，因为布局在
-  切面板时会卸载本页；默认只展开项目与用户根。存储内容按不可信输入处理，
-  任一字段损坏只回退该字段。纯匹配规则在 `src/client/skill-filter.ts`
-  （`selectGroups` 的各维度），不要在组件里重写。
-- 纯逻辑（扫描/分组/frontmatter 解析）在 host 侧单测锁定行为
-  （`tests/collect.spec.ts`、`tests/frontmatter.spec.ts`、
-  `tests/routes.spec.ts`、`tests/access.spec.ts`）；路由围栏与错误路径必须带测试。
-- 安全语义（loopback 围栏、已配对 cookie 额外放行、写路由只信任扫描路径）
-  见 README「安全模型」节，修改安全语义时必须同步更新 README 与测试。
-- 样式纪律（`src/client/panel/panel.module.css`）：面板不持有自己的调色板——
-  颜色 / 表面 / 边框 / 阴影 / 字体一律取自官方主题 token（`--dsw-alias-*`、
-  `--dsw-specific-*`、`--dsw-shadow-*`、`--dsw-font-*`），不写 hex/rgb 字面量、
-  不给 `var()` 写颜色兜底、不写 `[data-ds-dark-theme]` 覆写块。明暗由主题负责；
-  填充主按钮用 `button-primary-fill` + `label-primary-foreground` 配对
-  （官方主题下即亮色黑底白字、暗色白底黑字）。
+- The host half (`src/index.ts` + `src/routes.ts` + `src/access.ts` + `src/collect.ts` + `src/frontmatter.ts` + `src/provider-toggles.ts` + `src/import.ts`) provides the `/api/dsh-skill-explorer/*` route family (list / set-enabled / set-provider-enabled / create / import / delete / health), fenced by loopback by default, with the paired-device cookie as an additional allowed path (no hard dependency on remote-web-ui); the data comes from a file system scan (official root conventions) merged with the `ctx.skills` registry.
+- **Import is a separate creation surface** (`import.ts`): it may only read one level of the directory the user names (`<name>/SKILL.md` or `<name>.md`, skipping symlinks and dot directories) or the `.zip` submitted by the browser, it only creates `<name>/SKILL.md` under the user/project root and never rewrites an existing file; conflicts are decided by `SKILL_SOURCE_RANK` (same tier `exists`, stronger source `shadowed`), and candidate validation reuses `isSkillName` and `parseFrontmatter`. A malformed request uses `ImportRequestError` (the route maps it to 400), do not degrade it into a 500. The existing write routes' "only trust the path shown by the panel" rule is not relaxed because of the import.
+- **Custom roots have two sources**: the `customSkillDirs` of this plugin's config, and the same-named config on the active `skill-filesystem` loader row (the officially documented way to configure it). Reading only the former leaves every custom-source skill reported by the registry without a path, and the controls and the write routes fail together (#1801). The derivation is `customSkillDirsFromLoader` + `normalizeSkillRoots` in `collect.ts`, and `index.ts` composes one resolution function and passes it to the routes; the write routes and the list routes must resolve the workspace with the same `panelCwd`, otherwise there would be a 409 across workspaces. Keep both halves consistent when changing this.
+- **The switch for plugin-provided skills (provider-file) is panel-local state**: `provider-toggles.ts` writes the `(provider, skill name)` combination into `$DSH_HOME/dsh-skill-explorer/provider-toggles.json` (atomic write), and `applyProviderToggles` in `collect.ts` accordingly sets that row's `modelInvocable` to false at the end of the collection. Disabling requires that the latest collection still resolves the provider-file row; enabling only deletes the record and lets it through unconditionally. It only changes the invocable view of the panel, the host registry still loads the skill as before — the copy and the README must state this faithfully, do not write it as "the model cannot receive it".
+- The client half (`src/client/`) registers a **native middle-column panel** through the official slots: `native-panel.tsx` contributes a row to the shell's own panel list (`sidebar.panellist`) and a page to the layout's keyed `main` slot (`src/client/panel/`, the `SkillPanel.tsx` shell plus the skills/create tabs, with an extra edit tab while editing), and it drives `ctx.layout.selectPanel` — the same shape as the task board, with the row box / label / highlight / collapse rail owned by the shell. The tab and the edit target live in `panel/controller.ts`, because the layout only mounts the page while that panel is selected and the component's local state would be lost on a panel switch; the page only reads the controller snapshot. The occupancy is decided entirely by the layout's keyed `main` slot, and this package no longer takes part in any family mutual-exclusion protocol.
+- **View preferences belong to the browser** (`src/client/panel-prefs.ts`): the filter dimensions of the skill list (source / status / marker) and the collapse decisions of the source groups live in `localStorage`, because the layout unmounts this page when the panel is switched; by default only the project and user roots are expanded. The stored content is treated as untrusted input, and a corrupted field falls back only that field. The pure matching rules are in `src/client/skill-filter.ts` (the dimensions of `selectGroups`), do not rewrite them inside the component.
+- The pure logic (scan / grouping / frontmatter parsing) has its behavior locked by host-side unit tests (`tests/collect.spec.ts`, `tests/frontmatter.spec.ts`, `tests/routes.spec.ts`, `tests/access.spec.ts`); the route fences and the error paths must have tests.
+- The security semantics (loopback fence, the paired cookie as additional allowed path, the write routes trusting only the scanned path) are in the README's "Security model" section; changing the security semantics must update the README and the tests in sync.
+- Style discipline (`src/client/panel/panel.module.css`): the panel does not own its own palette — colors / surfaces / borders / shadows / fonts are all taken from the official theme tokens (`--dsw-alias-*`, `--dsw-specific-*`, `--dsw-shadow-*`, `--dsw-font-*`); no hex/rgb literals, no color fallbacks for `var()`, no `[data-ds-dark-theme]` override blocks. Light and dark are the theme's responsibility; a filled primary button uses the `button-primary-fill` + `label-primary-foreground` pairing (under the official theme that means black text on a light fill and white text on a dark fill).
 
-## 提交前检查
+## Pre-commit checks
 
 ```sh
 pnpm --filter @linxin666/dsh-client-ui-skill-explorer typecheck

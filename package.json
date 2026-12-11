@@ -2,7 +2,7 @@
   "name": "dsh-web",
   "version": "0.4.22",
   "private": true,
-  "description": "DeepSeek Harness Web GUI 插件全家桶。皮肤、宠物与社区插件索引已拆分为独立仓库（dsh-skins / dsh-pet / dsh-community-plugins），本仓通过 npm 包内置它们。",
+  "description": "DeepSeek Harness Web GUI plugin bundle. Skins, pets, and the community plugin index live in their own repositories (dsh-skins / dsh-pet / dsh-community-plugins) and are bundled into this repository through npm packages.",
   "dsh": {
     "bundle": {
       "patch": "./packages/dsh-web-all/cordis.patch.yml"
@@ -40,7 +40,6 @@
     "pr:review": "node scripts/pr-review.mjs",
     "docs:check": "node scripts/verify-docs.mjs",
     "docs:list": "node scripts/verify-docs.mjs --list",
-    "docs:write-pair": "node scripts/verify-docs.mjs --write",
     "sync-shared": "node scripts/sync-shared.mjs",
     "sync-shared:check": "node scripts/sync-shared.mjs --check",
     "market:build": "node scripts/market-build",

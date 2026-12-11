@@ -1,5 +1,7 @@
-// 用系统 Chrome 打开 market/dist 的本地静态服务，验证背景动效的缺省关闭与持久化。
-// 证据截图写到 docs/archive/market-motion-qa-20261002/。
+// Opens the local static service of market/dist in the system Chrome and
+// verifies that the background motion is off by default and that its
+// persistence works.
+// The evidence screenshots are written to docs/archive/market-motion-qa-20261002/.
 import { chromium } from 'playwright'
 import { createServer } from 'node:http'
 import { readFile, mkdir } from 'node:fs/promises'
@@ -33,14 +35,16 @@ const page = await ctx.newPage()
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
 
-// 统计 RAF 是否真的在跑：注入计数器，观测两秒内新增帧数。
+// Counts whether the RAF really runs: a counter is injected and the number of
+// the new frames in two seconds is observed.
 const rafProbe = () => `(() => {
   window.__frames = 0
   const orig = window.requestAnimationFrame.bind(window)
   window.requestAnimationFrame = (cb) => orig((t) => { window.__frames++; return cb(t) })
 })()`
 
-// 1) 首次访问（无本地偏好）：应关闭、按钮显示关闭、无动画帧。
+// 1) The first visit (no local preference): it must be off, the button must
+// show "off" and there must be no animation frame.
 await page.addInitScript(rafProbe())
 await page.goto(base, { waitUntil: 'load' })
 await page.waitForTimeout(1500)
@@ -55,7 +59,8 @@ const first = await page.evaluate(() => ({
 }))
 await page.screenshot({ path: path.join(SHOTS, '01-default-off.png') })
 
-// 2) 打开动效：应运行、写入 localStorage=1、按钮文案变为开启。
+// 2) Turning the motion on: it must run, localStorage=1 must be written and
+// the button text must become "on".
 await page.evaluate(() => { window.__frames = 0 })
 await page.click('#motion')
 await page.waitForTimeout(1500)
@@ -69,7 +74,7 @@ const on = await page.evaluate(() => ({
 }))
 await page.screenshot({ path: path.join(SHOTS, '02-enabled.png') })
 
-// 3) 刷新：应仍然开启（持久化生效）。
+// 3) A refresh: it must still be on (the persistence works).
 await page.reload({ waitUntil: 'load' })
 await page.waitForTimeout(1200)
 const afterReload = await page.evaluate(() => ({
@@ -78,7 +83,8 @@ const afterReload = await page.evaluate(() => ({
   label: document.querySelector('#motion').textContent.trim(),
 }))
 
-// 4) 关闭并刷新：应保持关闭，且画布不可见（真正的关闭，不是留最后一帧）。
+// 4) Turning it off and refreshing: it must stay off and the canvas must be
+// invisible (a real off, not a kept last frame).
 await page.click('#motion')
 await page.waitForTimeout(800)
 await page.evaluate(() => { window.__frames = 0 })

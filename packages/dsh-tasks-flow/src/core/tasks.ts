@@ -662,7 +662,7 @@ export interface ScheduleRule {
    */
   mode: ScheduleMode
   /**
-   * 5-field cron expression: `分 时 日 月 周`. Present on a `cron` rule and
+   * 5-field cron expression: `minute hour day month weekday`. Present on a `cron` rule and
    * absent on a `once` rule.
    */
   cron?: string
@@ -1566,12 +1566,12 @@ export interface NewTaskInput {
 
 /** The six kanban columns, in display order. */
 export const COLUMNS: readonly { status: TaskStatus; label: string }[] = [
-  { status: 'backlog', label: '待规划' },
-  { status: 'todo', label: '待办' },
-  { status: 'running', label: '进行中' },
-  { status: 'test', label: '测试中' },
-  { status: 'review', label: '评审中' },
-  { status: 'done', label: '已完成' },
+  { status: 'backlog', label: 'Backlog' },
+  { status: 'todo', label: 'To Do' },
+  { status: 'running', label: 'In Progress' },
+  { status: 'test', label: 'Test' },
+  { status: 'review', label: 'Review' },
+  { status: 'done', label: 'Done' },
 ]
 
 /**

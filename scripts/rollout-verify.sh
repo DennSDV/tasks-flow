@@ -1,22 +1,29 @@
 #!/usr/bin/env bash
 # =============================================================================
-# dsh-web 群体上线验收（cohort rollout acceptance）：
+# The cohort rollout acceptance of dsh-web:
 #
-#   宿主 CLI 升级 + 仓库 install 之后跑一次，把「SDK 领先宿主」与「profile
-#   shadow copy 割裂」两类升级事故挡在使用之前。检查项：
+#   Run it once after a host CLI upgrade and a repository install, to keep the
+#   two kinds of upgrade accidents - "the SDK is ahead of the host" and "the
+#   profile shadow copy is split" - from reaching the use. The checks:
 #
-#     1. 宿主版本满足家族宿主底线（dsh.engines.dsh，取自插件脚手架）；
-#     2. 根 lockfile 的全部 @deepseek-ai/dsh-* 解析在底线指名的群体版本上，
-#        或在该包 workspace override 钉住的版本上（宿主不安装的客户端专用
-#        例外，声明在 pnpm-workspace.yaml 的 overrides 块）；
-#     3. profile 群体对照（发现 dsh-sdk-upgrade 技能脚本时委托执行，
-#        含可选的运行实例认证栅栏探测）；
-#     4. 未认证 API 请求必须 401/403（alpha.2 起根路径即浏览器认证栅栏；
-#        探测端口取 DSH_WEB_PORT，默认 3080，设为空串跳过）。
+#     1. The host version meets the host floor of the family
+#        (dsh.engines.dsh, taken from the plugin scaffold);
+#     2. All the @deepseek-ai/dsh-* of the root lockfile resolve to the
+#        cohort version named by the floor, or to the version pinned by the
+#        workspace override of that package (the client-only exceptions that
+#        the host does not install are declared in the overrides block of
+#        pnpm-workspace.yaml);
+#     3. The cohort comparison of the profiles (delegated to the
+#        dsh-sdk-upgrade skill script when it is found, with an optional probe
+#        of the authentication fence of a running instance);
+#     4. An unauthenticated API request must get 401/403 (since alpha.2 the
+#        root path is the browser authentication fence; the probe port comes
+#        from DSH_WEB_PORT, 3080 by default, and an empty string skips it).
 #
-#   用法：bash scripts/rollout-verify.sh [--skip-profiles]
-#   退出码 0 = 全部通过。人工冒烟清单（真实 LLM 工具调用、市场数据、
-#   SessionRail 交互）不在本脚本范围，见 profile-cohort-check.sh 的输出。
+#   Usage: bash scripts/rollout-verify.sh [--skip-profiles]
+#   The exit code 0 = everything passed. The manual smoke checklist (a real
+#   LLM tool call, the market data, the SessionRail interaction) is not in the
+#   scope of this script, see the output of profile-cohort-check.sh.
 # =============================================================================
 set -euo pipefail
 

@@ -1,10 +1,10 @@
-// 领卡执行污点包裹与来源审计（issue #6）：
-// 1) run/rerun 的发起方 sessionId 入账本（ExecutionRecord.initiatedBy）；
-// 2) 冻结卡片开跑时捕获 freeze 来源（frozenAt/frozenBy）供追溯；
-// 3) create/update 的发起方织入 freeze.frozenBy（来源会话）；
-// 4) 协议 envelope 接受有界 initiator；
-// 5) store 归一化往返新字段；
-// 6) controller 把当前会话作为 run 的发起方传给 transport。
+// Claim-runner taint wrapping and provenance audit (issue #6):
+// 1) the initiator sessionId of a run/rerun enters the ledger (ExecutionRecord.initiatedBy);
+// 2) a frozen card captures the freeze source (frozenAt/frozenBy) when it starts running, for traceability;
+// 3) the initiator of a create/update is woven into freeze.frozenBy (source session);
+// 4) the protocol envelope accepts a bounded initiator;
+// 5) the store normalizes the new fields in a round trip;
+// 6) the controller passes the current session as the run initiator to the transport.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,8 +32,8 @@ afterEach(() => {
 
 function freezeCard(): TaskRecord {
   return {
-    ...createTask({ title: '续接卡', description: '', prompt: '继续干活' }, NOW - 1000, 'card-1'),
-    freeze: { goal: '目标', progress: '进度', next: '下一步', frozenAt: NOW - 1000, frozenBy: 'session-source' },
+    ...createTask({ title: 'Continuation card', description: '', prompt: 'keep working' }, NOW - 1000, 'card-1'),
+    freeze: { goal: 'Goal', progress: 'Progress', next: 'Next', frozenAt: NOW - 1000, frozenBy: 'session-source' },
   }
 }
 
@@ -65,7 +65,7 @@ describe('protocol envelope initiator (issue #6)', () => {
 describe('ledger claim audit (issue #6)', () => {
   it('records the run initiator and captures the freeze origin on the execution record', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('req-run', { kind: 'create', id: 'card-1', input: { title: '续接卡', description: '', prompt: '继续干活', freeze: { goal: '目标', progress: '进度', next: '下一步' } } }, 'session-author')
+    ledger.applyRequest('req-run', { kind: 'create', id: 'card-1', input: { title: 'Continuation card', description: '', prompt: 'keep working', freeze: { goal: 'Goal', progress: 'Progress', next: 'Next' } } }, 'session-author')
     ledger.applyRequest('req-run-2', { kind: 'run', taskId: 'card-1' }, 'session-claimer')
     const task = ledger.state().tasks[0]
     expect(task.freeze?.frozenBy).toBe('session-author')

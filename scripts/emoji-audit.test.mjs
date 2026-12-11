@@ -30,8 +30,8 @@ describe('isEmojiCodePoint', () => {
 
   it('leaves ordinary text alone', () => {
     assert.equal(isEmojiCodePoint('a'.codePointAt(0)), false)
-    assert.equal(isEmojiCodePoint('中'.codePointAt(0)), false)
-    assert.equal(isEmojiCodePoint('→'.codePointAt(0)), false)
+    assert.equal(isEmojiCodePoint('\u4e2d'.codePointAt(0)), false)
+    assert.equal(isEmojiCodePoint('\u2192'.codePointAt(0)), false)
   })
 })
 
@@ -62,7 +62,7 @@ describe('scanText', () => {
   })
 
   it('counts columns per code point rather than per byte', () => {
-    const found = scanText(['中文', '中' + WARNING].join('\n'))
+    const found = scanText(['\u4e2d\u6587', '\u4e2d' + WARNING].join('\n'))
     assert.equal(found.length, 1)
     assert.deepEqual({ line: found[0].line, column: found[0].column }, { line: 2, column: 2 })
   })
@@ -74,7 +74,7 @@ describe('scanText', () => {
 
 describe('decodeText', () => {
   it('accepts valid UTF-8 including CJK', () => {
-    assert.equal(decodeText(Buffer.from('中文 ok', 'utf8')), '中文 ok')
+    assert.equal(decodeText(Buffer.from('\u4e2d\u6587 ok', 'utf8')), '\u4e2d\u6587 ok')
   })
 
   it('rejects binary content instead of returning replacement characters', () => {

@@ -4,11 +4,11 @@ Status: implemented
 
 ## Problem
 
-The usage statistics section renders tokens as admin stats — totals, bars, plan windows. Nothing about it is worth sharing: a user who pushed tens of millions of tokens through the official DeepSeek API has no fun artifact to show for it. The owner wanted a playful, shareable proof-of-spend aimed specifically at the official DeepSeek provider (the only family the plugin prices): a banknote-style "鲸元券" whose face value is the tokens actually used, generated from real ledger data and exportable as an image.
+The usage statistics section renders tokens as admin stats — totals, bars, plan windows. Nothing about it is worth sharing: a user who pushed tens of millions of tokens through the official DeepSeek API has no fun artifact to show for it. The owner wanted a playful, shareable proof-of-spend aimed specifically at the official DeepSeek provider (the only family the plugin prices): a banknote-style "Whale Yuan voucher" whose face value is the tokens actually used, generated from real ledger data and exportable as an image.
 
 ## Decision
 
-The section grows a third tab, Token 银行, next to 用量 and 个人套餐.
+The section grows a third tab, Token Bank, next to Usage and Personal plans.
 
 ### Data path
 
@@ -18,7 +18,7 @@ A second optional field, `usage.observedSpend`, carries the family's real CNY sp
 
 ### Face composition
 
-The artwork (`assets/jingyuan-note.jpg`, a 1400x714 banknote inlined into the bundle as a generated base64 data URL module) is drawn onto a canvas, and the draw stamps three locale-neutral lines into the free band under the 鲸元券 title: the face value — minted whale yuan at the anti-inflation rate of 1,000,000 tokens per whale yuan, smallest denomination 1 (full digits with thousands separators, auto-shrunk until it clears the red seal) — a `whale yuan` caption, and a seal-red serial line `NO.<face mod 1e9, zero-padded> <from> - <to>`. No CJK and no dictionary on the canvas: the shared image needs no translation and the i18n audit stays out of the export path. All geometry is proportional to the artwork size, so regenerating the asset at another resolution reflows.
+The artwork (`assets/jingyuan-note.jpg`, a 1400x714 banknote inlined into the bundle as a generated base64 data URL module) is drawn onto a canvas, and the draw stamps three locale-neutral lines into the free band under the Whale Yuan Voucher title: the face value — minted whale yuan at the anti-inflation rate of 1,000,000 tokens per whale yuan, smallest denomination 1 (full digits with thousands separators, auto-shrunk until it clears the red seal) — a `whale yuan` caption, and a seal-red serial line `NO.<face mod 1e9, zero-padded> <from> - <to>`. No CJK and no dictionary on the canvas: the shared image needs no translation and the i18n audit stays out of the export path. All geometry is proportional to the artwork size, so regenerating the asset at another resolution reflows.
 
 ### Sharing
 

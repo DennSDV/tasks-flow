@@ -161,8 +161,8 @@ describe('UsageFootCard content', () => {
     // Then the headline is the spend, with the compact tokens/calls line under it
     const card = container.querySelector('[data-dsh-part="foot-card"]')
     expect(card?.textContent).toContain('¥12.34')
-    expect(card?.textContent).toContain('今日消费')
-    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toBe('12.3k tokens · 45 次调用')
+    expect(card?.textContent).toContain('Today spend')
+    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toBe('12.3k tokens · 45 calls')
   })
 
   it('user who chose USD sees the same stored spend converted in the headline', () => {
@@ -193,10 +193,10 @@ describe('UsageFootCard content', () => {
     // Then the headline falls back to today's tokens under the usage label,
     // and the sub-line keeps only the call count instead of repeating the total
     const card = container.querySelector('[data-dsh-part="foot-card"]')
-    expect(card?.textContent).toContain('今日用量')
+    expect(card?.textContent).toContain('Today')
     expect(card?.textContent).toContain('3k tokens')
     expect(card?.textContent).not.toContain('¥0.00')
-    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toBe('3 次调用')
+    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toBe('3 calls')
   })
 
   it('user sees zero spend and the no-data line on a day without usage', () => {
@@ -210,7 +210,7 @@ describe('UsageFootCard content', () => {
     // Then the headline reads zero and the quiet no-data line replaces the counts
     const card = container.querySelector('[data-dsh-part="foot-card"]')
     expect(card?.textContent).toContain('¥0.00')
-    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toBe('今日暂无用量')
+    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toBe('No usage yet today')
   })
 
   it('user sees at most two balances with an overflow count', () => {
@@ -254,7 +254,7 @@ describe('UsageFootCard content', () => {
 
     // Then the open callback fires once and the card stays rendered
     expect(opened).toBe(1)
-    expect(container.querySelector('[data-dsh-part="foot-card"]')?.textContent).toContain('今日消费')
+    expect(container.querySelector('[data-dsh-part="foot-card"]')?.textContent).toContain('Today spend')
   })
 
   it('user reads the card in English after a language switch', () => {
@@ -263,7 +263,7 @@ describe('UsageFootCard content', () => {
     const locale = fakeLocale()
     const over = overview([], { inputTokens: 10_000, outputTokens: 2300, calls: 45, cost: 12.34 })
     const { container } = render(<UsageFootCard {...cardProps(over, { locale: locale.locale })} />)
-    expect(container.querySelector('[data-dsh-part="foot-card"]')?.textContent).toContain('今日消费')
+    expect(container.querySelector('[data-dsh-part="foot-card"]')?.textContent).toContain('Today spend')
 
     // When the document language switches to English
     document.documentElement.lang = 'en'
@@ -280,7 +280,7 @@ describe('UsageFootCard visibility gates', () => {
     document.documentElement.lang = 'zh'
     const form = fakeForm({ enabled: true })
     const { container } = render(<UsageFootCard {...cardProps(overview([]), { settings: form.form })} />)
-    expect(container.querySelector('[data-dsh-part="foot-card"]')?.textContent).toContain('今日暂无用量')
+    expect(container.querySelector('[data-dsh-part="foot-card"]')?.textContent).toContain('No usage yet today')
 
     // When the Host answers with the plugin disabled
     act(() => { form.publish({ enabled: false }) })
@@ -292,7 +292,7 @@ describe('UsageFootCard visibility gates', () => {
     act(() => { form.publish({ enabled: true }) })
 
     // Then the card returns
-    expect(container.querySelector('[data-dsh-part="foot-card"]')?.textContent).toContain('今日暂无用量')
+    expect(container.querySelector('[data-dsh-part="foot-card"]')?.textContent).toContain('No usage yet today')
   })
 
   it('user sees no card while the host serves no usage routes', () => {
@@ -317,7 +317,7 @@ describe('UsageFootCard visibility gates', () => {
 
     // Then the card stays clickable and carries the failure line
     const card = container.querySelector('[data-dsh-part="foot-card"]')
-    expect(card?.textContent).toContain('加载失败：network unreachable')
+    expect(card?.textContent).toContain('Failed to load: network unreachable')
   })
 
   it('user keeps the last snapshot when a later poll fails', () => {
@@ -349,7 +349,7 @@ describe('UsageFootCard collapse state', () => {
     // Then the card folds into a strip keeping the label and the spend, and the
     // choice is persisted
     const strip = container.querySelector('[data-dsh-part="foot-card-strip"]')
-    expect(strip?.textContent).toContain('今日消费')
+    expect(strip?.textContent).toContain('Today spend')
     expect(strip?.textContent).toContain('¥12.34')
     expect(container.querySelector('[data-dsh-part="foot-card-usage"]')).toBeNull()
     expect(container.querySelector('[data-dsh-part="foot-card-balances"]')).toBeNull()
@@ -359,7 +359,7 @@ describe('UsageFootCard collapse state', () => {
     fireEvent.click(container.querySelector('[data-dsh-part="foot-card-toggle"]')!)
 
     // Then the full card returns and the flag clears
-    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toBe('12.3k tokens · 45 次调用')
+    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toBe('12.3k tokens · 45 calls')
     expect(window.localStorage.getItem(FOOT_CARD_COLLAPSED_KEY)).toBe('0')
   })
 
@@ -378,7 +378,7 @@ describe('UsageFootCard collapse state', () => {
     // Then the provider name sits before the spend label in the strip
     const text = container.querySelector('[data-dsh-part="foot-card-strip"]')?.textContent ?? ''
     expect(text.indexOf('DeepSeek')).toBeGreaterThanOrEqual(0)
-    expect(text.indexOf('DeepSeek')).toBeLessThan(text.indexOf('今日消费'))
+    expect(text.indexOf('DeepSeek')).toBeLessThan(text.indexOf('Today spend'))
     expect(text).toContain('¥12.34')
   })
 
@@ -393,7 +393,7 @@ describe('UsageFootCard collapse state', () => {
 
     // Then the token headline names no spender
     const text = container.querySelector('[data-dsh-part="foot-card-strip"]')?.textContent ?? ''
-    expect(text).toContain('今日用量')
+    expect(text).toContain('Today')
     expect(text).not.toContain('DeepSeek')
   })
 
@@ -410,7 +410,7 @@ describe('UsageFootCard collapse state', () => {
     expect(container.querySelector('[data-dsh-part="foot-card-strip"]')?.textContent).toContain('¥12.34')
     expect(container.querySelector('[data-dsh-part="foot-card-usage"]')).toBeNull()
     fireEvent.click(container.querySelector('[data-dsh-part="foot-card-toggle"]')!)
-    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toContain('45 次调用')
+    expect(container.querySelector('[data-dsh-part="foot-card-usage"]')?.textContent).toContain('45 calls')
     expect(window.localStorage.getItem(FOOT_CARD_COLLAPSED_KEY)).toBe('0')
   })
 
@@ -468,8 +468,8 @@ describe('UsageFootCard DeepSeek pricing clock', () => {
     // keeps the priced sentence in its title
     const badge = container.querySelector('[data-dsh-part="peak-status"]')
     expect(badge?.getAttribute('data-peak')).toBe('on')
-    expect(badge?.textContent).toBe('高峰')
-    expect(badge?.getAttribute('title')).toContain('高峰时段')
+    expect(badge?.textContent).toBe('Peak')
+    expect(badge?.getAttribute('title')).toContain('peak hours')
   })
 
   it('user sees the off-peak marker on a weekend morning', () => {
@@ -485,7 +485,7 @@ describe('UsageFootCard DeepSeek pricing clock', () => {
     // Then the marker says off-peak and carries the green state
     const badge = container.querySelector('[data-dsh-part="peak-status"]')
     expect(badge?.getAttribute('data-peak')).toBe('off')
-    expect(badge?.textContent).toBe('空闲')
+    expect(badge?.textContent).toBe('Off-peak')
   })
 
   it('user sees the off-peak marker on a public-holiday weekday', () => {
@@ -502,7 +502,7 @@ describe('UsageFootCard DeepSeek pricing clock', () => {
     // Then the holiday overrides the weekday window: the marker stays off-peak
     const badge = container.querySelector('[data-dsh-part="peak-status"]')
     expect(badge?.getAttribute('data-peak')).toBe('off')
-    expect(badge?.textContent).toBe('空闲')
+    expect(badge?.textContent).toBe('Off-peak')
   })
 
   it('user sees the marker on the collapsed strip as well', () => {
@@ -520,7 +520,7 @@ describe('UsageFootCard DeepSeek pricing clock', () => {
     const strip = container.querySelector('[data-dsh-part="foot-card-strip"]')
     const badge = strip?.querySelector('[data-dsh-part="peak-status"]')
     expect(badge?.getAttribute('data-peak')).toBe('on')
-    expect(badge?.textContent).toBe('高峰')
+    expect(badge?.textContent).toBe('Peak')
   })
 
   it('user sees no marker on a provider outside the DeepSeek family', () => {

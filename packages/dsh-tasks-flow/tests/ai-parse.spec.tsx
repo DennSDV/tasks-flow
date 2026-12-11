@@ -116,11 +116,11 @@ describe('new-task AI parse section (#1540)', () => {
     chooseOption(section!.querySelector('select')!, 'deepseek/deepseek-chat')
     expect(parseButton(container).disabled).toBe(true)
 
-    typeInto(field(container, t('new.aiParsePlaceholder')), '  下周三前把报价发给张工  ')
+    typeInto(field(container, t('new.aiParsePlaceholder')), '  Send the quote to Zhang Gong before next Wednesday  ')
     await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 
     expect(parseTaskDraft).toHaveBeenCalledOnce()
-    expect(parseTaskDraft.mock.calls[0]![0]).toEqual({ text: '下周三前把报价发给张工', model: 'deepseek/deepseek-chat' })
+    expect(parseTaskDraft.mock.calls[0]![0]).toEqual({ text: 'Send the quote to Zhang Gong before next Wednesday', model: 'deepseek/deepseek-chat' })
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', draft.title)
     expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', draft.description)
     expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
@@ -182,20 +182,20 @@ describe('new-task AI parse section (#1540)', () => {
   })
 
   it('shows the reason a parse failed', async () => {
-    const { container } = renderModal({ parseTaskDraft: vi.fn(async () => { throw new Error('没有可用的模型') }) })
+    const { container } = renderModal({ parseTaskDraft: vi.fn(async () => { throw new Error('no model available') }) })
     typeInto(field(container, t('new.aiParsePlaceholder')), 'some note')
     await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-    expect(container.querySelector('[data-dsh-part="ai-parse"]')!.textContent).toContain('没有可用的模型')
+    expect(container.querySelector('[data-dsh-part="ai-parse"]')!.textContent).toContain('no model available')
     // A failed parse never overwrites what the user already typed.
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', '')
   })
 
   it('keeps already typed fields when the parse fails', async () => {
     const { container } = renderModal({ parseTaskDraft: vi.fn(async () => { throw new Error('boom') }) })
-    typeInto(field(container, t('new.titlePlaceholder')), '手工写的标题')
+    typeInto(field(container, t('new.titlePlaceholder')), 'a hand-written title')
     typeInto(field(container, t('new.aiParsePlaceholder')), 'some note')
     await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', '手工写的标题')
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', 'a hand-written title')
   })
 
   it('user sees the picker start from the model this browser used last (#1621)', () => {

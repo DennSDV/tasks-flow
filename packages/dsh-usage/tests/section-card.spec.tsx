@@ -143,7 +143,7 @@ describe('UsageSectionCard configured-provider filter', () => {
     expect(document.querySelectorAll('[data-dsh-part="provider-row"]')).toHaveLength(2)
     expect(screen.getByText('¥42.00').textContent).toBe('¥42.00')
     expect(screen.queryByText('ZenMux')).toBeNull()
-    expect(screen.queryByText('未配置凭据')).toBeNull()
+    expect(screen.queryByText('No credential configured')).toBeNull()
     expect(screen.queryByText(/HTTP 401/)).toBeNull()
   })
 
@@ -151,7 +151,7 @@ describe('UsageSectionCard configured-provider filter', () => {
     // Given the same providers, one of which reports a plan window
     render(<UsageSectionCard {...cardProps(overview(mixed))} />)
     // When the user opens the plans tab
-    fireEvent.click(screen.getByRole('tab', { name: '个人套餐' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Plans' }))
     // Then only the provider that reported a plan is listed
     expect(screen.getAllByText('Kimi For Coding')).toHaveLength(1)
     expect(screen.queryByText('ZenMux')).toBeNull()
@@ -163,7 +163,7 @@ describe('UsageSectionCard configured-provider filter', () => {
     document.documentElement.lang = 'ru'
     const codex = provider({
       provider: 'openai-codex',
-      displayName: '代码助手 (ChatGPT)',
+      displayName: 'Code Assistant (ChatGPT)',
       credential: 'oauth',
       planSupported: true,
       plan: { windows: [{ key: '5h', percent: 12.5 }], updatedAt: 1 },
@@ -173,7 +173,7 @@ describe('UsageSectionCard configured-provider filter', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Plans' }))
     // Then the client replaces the host label with its dictionary entry
     expect(screen.getAllByText('Codex (ChatGPT)')).toHaveLength(1)
-    expect(screen.queryByText('代码助手 (ChatGPT)')).toBeNull()
+    expect(screen.queryByText('Code Assistant (ChatGPT)')).toBeNull()
   })
 
   it('user sees the none-configured empty states when no provider has a credential', () => {
@@ -185,22 +185,22 @@ describe('UsageSectionCard configured-provider filter', () => {
     render(<UsageSectionCard {...cardProps(overview(unconfigured))} />)
     // When the balance card renders
     // Then the balance card reports nothing configured rather than an empty table
-    expect(screen.getAllByText('还没有配置提供方')).toHaveLength(1)
+    expect(screen.getAllByText('No providers configured')).toHaveLength(1)
     // And the plans tab reports the same for plan providers
-    fireEvent.click(screen.getByRole('tab', { name: '个人套餐' }))
-    expect(screen.getAllByText('没有配置套餐类提供方，例如 Kimi、GLM、OpenCode Go、MiniMax、Codex 订阅。')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('tab', { name: 'Plans' }))
+    expect(screen.getAllByText('No plan provider configured, such as Kimi, GLM, OpenCode Go, MiniMax or a Codex subscription.')).toHaveLength(1)
   })
 })
 
-describe('Token 银行 tab', () => {
+describe('Token Bank tab', () => {
   it('user sees the empty state when the ledger holds no usage', () => {
     // Given an overview whose ledger holds no usage at all
     render(<UsageSectionCard {...cardProps(overview([]))} />)
-    // When the user opens the Token 银行 tab
-    fireEvent.click(screen.getByRole('tab', { name: 'Token 银行' }))
+    // When the user opens the Token Bank tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Token Bank' }))
     // Then the bank reports the missing usage and offers no save button
-    expect(screen.getByText('暂无用量数据').textContent).toBe('暂无用量数据')
-    expect(screen.queryByRole('button', { name: '保存图片' })).toBeNull()
+    expect(screen.getByText('No usage data yet').textContent).toBe('No usage data yet')
+    expect(screen.queryByRole('button', { name: 'Save image' })).toBeNull()
   })
 
   it('user gets the voucher minted from the whole-ledger rows with save offered and no share without canShare', () => {
@@ -217,17 +217,17 @@ describe('Token 银行 tab', () => {
       ],
     }
     render(<UsageSectionCard {...cardProps(snapshot)} />)
-    // When the user opens the Token 银行 tab
-    fireEvent.click(screen.getByRole('tab', { name: 'Token 银行' }))
+    // When the user opens the Token Bank tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Token Bank' }))
     // Then the voucher mints 2 whale yuan from both providers at the 1,000,000:1
     // exchange rate and reports the merged calls beside the priced spend
-    expect(screen.getByText('累计铸造 2 鲸元（2.23M tokens）').textContent).toBe('累计铸造 2 鲸元（2.23M tokens）')
-    expect(screen.getByText('消费估算：约 ¥3.50').textContent).toBe('消费估算：约 ¥3.50')
-    expect(screen.getByText('17 次调用').textContent).toBe('17 次调用')
-    expect(screen.getByText('统计窗口 2025-12-01 ~ 2026-01-01').textContent).toBe('统计窗口 2025-12-01 ~ 2026-01-01')
+    expect(screen.getByText('Minted 2 whale yuan (2.23M tokens)').textContent).toBe('Minted 2 whale yuan (2.23M tokens)')
+    expect(screen.getByText('Estimated spend: about ¥3.50').textContent).toBe('Estimated spend: about ¥3.50')
+    expect(screen.getByText('17 calls').textContent).toBe('17 calls')
+    expect(screen.getByText('Window 2025-12-01 - 2026-01-01').textContent).toBe('Window 2025-12-01 - 2026-01-01')
     // And save is offered while share stays hidden without navigator.canShare
-    expect(screen.getByRole('button', { name: '保存图片' }).textContent).toBe('保存图片')
-    expect(screen.queryByRole('button', { name: '分享' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save image' }).textContent).toBe('Save image')
+    expect(screen.queryByRole('button', { name: 'Share' })).toBeNull()
   })
 
   // Every provider mints, so a profile whose largest route is a relay gateway
@@ -248,13 +248,13 @@ describe('Token 银行 tab', () => {
       ],
     }
     render(<UsageSectionCard {...cardProps(snapshot)} />)
-    // When the user opens the Token 银行 tab
-    fireEvent.click(screen.getByRole('tab', { name: 'Token 银行' }))
+    // When the user opens the Token Bank tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Token Bank' }))
     // Then its tokens and calls mint with the official ones
-    expect(screen.getByText('累计铸造 4 鲸元（3.5M tokens）').textContent).toBe('累计铸造 4 鲸元（3.5M tokens）')
-    expect(screen.getByText('10 次调用').textContent).toBe('10 次调用')
+    expect(screen.getByText('Minted 4 whale yuan (3.5M tokens)').textContent).toBe('Minted 4 whale yuan (3.5M tokens)')
+    expect(screen.getByText('10 calls').textContent).toBe('10 calls')
     // And the spend line stays the official family's fold-time estimate
-    expect(screen.getByText('消费估算：约 ¥0.10').textContent).toBe('消费估算：约 ¥0.10')
+    expect(screen.getByText('Estimated spend: about ¥0.10').textContent).toBe('Estimated spend: about ¥0.10')
     expect(screen.queryByText(/¥10\.09/)).toBeNull()
   })
 
@@ -269,12 +269,12 @@ describe('Token 银行 tab', () => {
     }
     snapshot.usage.observedSpend = { cny: 12.5, since: new Date(2026, 0, 2, 12).getTime() }
     render(<UsageSectionCard {...cardProps(snapshot)} />)
-    // When the user opens the Token 银行 tab
-    fireEvent.click(screen.getByRole('tab', { name: 'Token 银行' }))
+    // When the user opens the Token Bank tab
+    fireEvent.click(screen.getByRole('tab', { name: 'Token Bank' }))
     // Then the spend line reports the observed balance watch and drops the fold-time estimate
-    expect(screen.getByText('累计铸造 1 鲸元（50k tokens）').textContent).toBe('累计铸造 1 鲸元（50k tokens）')
-    expect(screen.getByText('官方余额实测花费 ¥12.50（自 2026-01-02 起）').textContent).toBe('官方余额实测花费 ¥12.50（自 2026-01-02 起）')
-    expect(screen.queryByText(/消费估算/)).toBeNull()
+    expect(screen.getByText('Minted 1 whale yuan (50k tokens)').textContent).toBe('Minted 1 whale yuan (50k tokens)')
+    expect(screen.getByText('Spent ¥12.50 observed on the official balance (watching since 2026-01-02)').textContent).toBe('Spent ¥12.50 observed on the official balance (watching since 2026-01-02)')
+    expect(screen.queryByText(/Estimated spend/)).toBeNull()
   })
 
   it('falls back to the 30-day trend window when an older host serves no all aggregate', () => {
@@ -286,9 +286,9 @@ describe('Token 银行 tab', () => {
       providers: [{ provider: 'deepseek-official', totals: { ...emptyTotals(), inputTokens: 5000, calls: 2, cost: 0.01 }, models: [] }],
     }
     render(<UsageSectionCard {...cardProps(snapshot)} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Token 银行' }))
-    expect(screen.getByText('统计窗口 2026-01-01 ~ 2026-01-01')).toBeTruthy()
-    expect(screen.getByRole('button', { name: '保存图片' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Token Bank' }))
+    expect(screen.getByText('Window 2026-01-01 - 2026-01-01')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Save image' })).toBeTruthy()
   })
 })
 
@@ -305,19 +305,19 @@ describe('day pickers', () => {
     render(<UsageSectionCard {...cardProps(snapshot, loadDay)} />)
     // When the user picks the older day
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('查看日期'), { target: { value: '2026-01-01' } })
+      fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-01-01' } })
     })
     // Then the card shows that day's own title, totals and provider row, and no longer today's
     expect(loadDay).toHaveBeenCalledWith('2026-01-01')
-    expect(screen.getByText('2026-01-01 用量').textContent).toBe('2026-01-01 用量')
+    expect(screen.getByText('Usage · 2026-01-01').textContent).toBe('Usage · 2026-01-01')
     expect(screen.getByText('4.24k').textContent).toBe('4.24k')
-    expect(screen.getByText('4.25k · 3 次调用').textContent).toBe('4.25k · 3 次调用')
-    expect(screen.queryByText('今日用量')).toBeNull()
+    expect(screen.getByText('4.25k · 3 calls').textContent).toBe('4.25k · 3 calls')
+    expect(screen.queryByText('Today', { selector: 'span' })).toBeNull()
     // And switching back to today is served by the live overview, with no second fetch
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('查看日期'), { target: { value: '2026-01-02' } })
+      fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-01-02' } })
     })
-    expect(screen.getByText('今日用量').textContent).toBe('今日用量')
+    expect(screen.getByText('Today', { selector: 'span' }).textContent).toBe('Today')
     expect(loadDay).toHaveBeenCalledTimes(1)
   })
 
@@ -338,20 +338,20 @@ describe('day pickers', () => {
       providers: [{ provider: 'deepseek', totals: { ...emptyTotals(), inputTokens: 1_000_000, calls: 4, cost: 1.25 }, models: [] }],
     })
     render(<UsageSectionCard {...cardProps(snapshot, loadDay)} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Token 银行' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Token Bank' }))
     // The whole retained ledger is the default window
-    expect(screen.getByText('统计窗口 2025-12-01 ~ 2026-01-02').textContent).toBe('统计窗口 2025-12-01 ~ 2026-01-02')
-    expect(screen.getByText('累计铸造 5 鲸元（5M tokens）').textContent).toBe('累计铸造 5 鲸元（5M tokens）')
+    expect(screen.getByText('Window 2025-12-01 - 2026-01-02').textContent).toBe('Window 2025-12-01 - 2026-01-02')
+    expect(screen.getByText('Minted 5 whale yuan (5M tokens)').textContent).toBe('Minted 5 whale yuan (5M tokens)')
     // When the user picks one day
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('查看日期'), { target: { value: '2026-01-01' } })
+      fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-01-01' } })
     })
     // Then the note mints that day alone, and the cumulative balance watch drops
     // off the spend line because it never described a single day
-    expect(screen.getByText('统计窗口 2026-01-01 ~ 2026-01-01').textContent).toBe('统计窗口 2026-01-01 ~ 2026-01-01')
-    expect(screen.getByText('累计铸造 1 鲸元（1M tokens）').textContent).toBe('累计铸造 1 鲸元（1M tokens）')
-    expect(screen.getByText('消费估算：约 ¥1.25').textContent).toBe('消费估算：约 ¥1.25')
-    expect(screen.queryByText(/官方余额实测花费/)).toBeNull()
+    expect(screen.getByText('Window 2026-01-01 - 2026-01-01').textContent).toBe('Window 2026-01-01 - 2026-01-01')
+    expect(screen.getByText('Minted 1 whale yuan (1M tokens)').textContent).toBe('Minted 1 whale yuan (1M tokens)')
+    expect(screen.getByText('Estimated spend: about ¥1.25').textContent).toBe('Estimated spend: about ¥1.25')
+    expect(screen.queryByText(/observed on the official balance/)).toBeNull()
   })
 
   it('user falls back to today when the picked day ages out of the retention window', async () => {
@@ -364,9 +364,9 @@ describe('day pickers', () => {
     const loadDay = vi.fn(dayStub({ totals: { ...emptyTotals(), inputTokens: 4242, calls: 3 } }))
     const view = render(<UsageSectionCard {...cardProps(snapshot, loadDay)} store={live} />)
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('查看日期'), { target: { value: '2026-01-01' } })
+      fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-01-01' } })
     })
-    expect(screen.getByText('2026-01-01 用量').textContent).toBe('2026-01-01 用量')
+    expect(screen.getByText('Usage · 2026-01-01').textContent).toBe('Usage · 2026-01-01')
     // When a retention shrink drops that day and the next poll republishes
     const pruned = overview([])
     pruned.usage.today = snapshot.usage.today
@@ -374,7 +374,7 @@ describe('day pickers', () => {
     held = { snapshot: pruned, status: 'ready', error: null }
     view.rerender(<UsageSectionCard {...cardProps(snapshot, loadDay)} store={live} />)
     // Then the card is back on today rather than on a day the host no longer holds
-    expect(screen.getByText('今日用量').textContent).toBe('今日用量')
+    expect(screen.getByText('Today', { selector: 'span' }).textContent).toBe('Today')
   })
 
   it('user sees a failed day load as its own error instead of a stale day', async () => {
@@ -386,10 +386,10 @@ describe('day pickers', () => {
     render(<UsageSectionCard {...cardProps(snapshot, failing)} />)
     // When the user picks the older day
     await act(async () => {
-      fireEvent.change(screen.getByLabelText('查看日期'), { target: { value: '2026-01-01' } })
+      fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-01-01' } })
     })
     // Then the card reports the failed load and shows no totals of any day
-    expect(screen.getByText('该日用量加载失败：usage day failed: 500').textContent).toBe('该日用量加载失败：usage day failed: 500')
+    expect(screen.getByText('Failed to load that day: usage day failed: 500').textContent).toBe('Failed to load that day: usage day failed: 500')
     expect(screen.queryByText('7')).toBeNull()
   })
 })
@@ -405,8 +405,8 @@ describe('UsageSectionCard disabled and failed states', () => {
     const live = fakeForm({ value: { enabled: false } })
     render(<UsageSectionCard {...cardProps(overview(mixed))} poll={poll} settingsCard={cardOf(live.form)} />)
     expect(poll).not.toHaveBeenCalled()
-    expect(screen.getByText(/已停用/)).toBeTruthy()
-    expect(screen.getByRole('switch', { name: '使用统计' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(/Turned off/)).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Usage Statistics' }).getAttribute('aria-checked')).toBe('false')
     expect(screen.queryByRole('tablist')).toBeNull()
   })
 
@@ -417,15 +417,15 @@ describe('UsageSectionCard disabled and failed states', () => {
     expect(poll).not.toHaveBeenCalled()
     act(() => { live.publish({ enabled: true }) })
     expect(poll).toHaveBeenCalledTimes(1)
-    expect(screen.queryByText(/已停用/)).toBeNull()
+    expect(screen.queryByText(/Turned off/)).toBeNull()
   })
 
   it('keeps the settings controls mounted when the overview transport fails', () => {
     const failing = fakeStore({ snapshot: null, status: 'error', error: 'usage /api/dsh-usage/overview failed: 500' })
     render(<UsageSectionCard {...cardProps(overview(mixed))} store={failing} />)
     expect(screen.getByText(/failed: 500/)).toBeTruthy()
-    expect(screen.getByRole('switch', { name: '使用统计' })).toBeTruthy()
-    expect(screen.getByLabelText('轮询间隔（秒）')).toBeTruthy()
+    expect(screen.getByRole('switch', { name: 'Usage Statistics' })).toBeTruthy()
+    expect(screen.getByLabelText('Poll interval (seconds)')).toBeTruthy()
   })
 })
 
@@ -439,32 +439,32 @@ describe('UsageSectionCard settings writes', () => {
     const live = fakeForm({ value: { enabled: true }, answer: () => false })
     render(<UsageSectionCard {...cardProps(overview(mixed))} settingsCard={cardOf(live.form)} />)
     // The switch starts from the form's effective value and writes the flip.
-    fireEvent.click(screen.getByRole('switch', { name: '使用统计' }))
-    await waitFor(() => { expect(screen.getByText(/没有保存成功/)).toBeTruthy() })
+    fireEvent.click(screen.getByRole('switch', { name: 'Usage Statistics' }))
+    await waitFor(() => { expect(screen.getByText(/Not saved/)).toBeTruthy() })
     expect(live.writes).toEqual([['enabled', false]])
     // The refused flip springs back, so the switch still reads on
-    expect(screen.getByRole('switch', { name: '使用统计' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('switch', { name: 'Usage Statistics' }).getAttribute('aria-checked')).toBe('true')
   })
 
   it('surfaces a rejecting transport with its own message', async () => {
     const live = fakeForm({ value: { enabled: true }, answer: () => Promise.reject(new Error('settings bridge unreachable')) })
     render(<UsageSectionCard {...cardProps(overview(mixed))} settingsCard={cardOf(live.form)} />)
-    fireEvent.click(screen.getByRole('switch', { name: '使用统计' }))
-    await waitFor(() => { expect(screen.getByText(/没有保存成功.*settings bridge unreachable/)).toBeTruthy() })
+    fireEvent.click(screen.getByRole('switch', { name: 'Usage Statistics' }))
+    await waitFor(() => { expect(screen.getByText(/Not saved.*settings bridge unreachable/)).toBeTruthy() })
   })
 
   it('reports no failure for an accepted write', async () => {
     const live = fakeForm({ value: { enabled: true } })
     render(<UsageSectionCard {...cardProps(overview(mixed))} settingsCard={cardOf(live.form)} />)
-    fireEvent.click(screen.getByRole('switch', { name: '使用统计' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Usage Statistics' }))
     await waitFor(() => { expect(live.writes).toEqual([['enabled', false]]) })
-    expect(screen.queryByText(/没有保存成功/)).toBeNull()
+    expect(screen.queryByText(/Not saved/)).toBeNull()
   })
 
   it('writes the typed poll interval on Enter and keeps out-of-range drafts off the wire', async () => {
     const live = fakeForm()
     render(<UsageSectionCard {...cardProps(overview(mixed))} settingsCard={cardOf(live.form)} />)
-    const interval = screen.getByLabelText('轮询间隔（秒）')
+    const interval = screen.getByLabelText('Poll interval (seconds)')
     fireEvent.change(interval, { target: { value: '120' } })
     fireEvent.keyDown(interval, { key: 'Enter' })
     await waitFor(() => { expect(live.writes).toEqual([['pollIntervalSec', 120]]) })
@@ -478,19 +478,19 @@ describe('UsageSectionCard settings writes', () => {
     // Given the settings rows, which offer no rate while spend shows in yuan
     const live = fakeForm()
     render(<UsageSectionCard {...cardProps(overview(mixed))} settingsCard={cardOf(live.form)} />)
-    expect(screen.queryByLabelText('汇率')).toBeNull()
+    expect(screen.queryByLabelText('Exchange rate')).toBeNull()
 
     // When the user switches the display currency to USD and enters a rate
     fireEvent.click(screen.getByRole('button', { name: 'USD' }))
     await waitFor(() => { expect(live.writes).toEqual([['spendCurrency', 'USD']]) })
-    const rate = screen.getByLabelText('汇率')
+    const rate = screen.getByLabelText('Exchange rate')
     fireEvent.change(rate, { target: { value: '7.15' } })
     fireEvent.keyDown(rate, { key: 'Enter' })
 
     // Then both go on the wire, and an unusable rate draft stays off it
     await waitFor(() => { expect(live.writes).toEqual([['spendCurrency', 'USD'], ['cnyPerUsd', 7.15]]) })
-    fireEvent.change(screen.getByLabelText('汇率'), { target: { value: '0' } })
-    fireEvent.keyDown(screen.getByLabelText('汇率'), { key: 'Enter' })
+    fireEvent.change(screen.getByLabelText('Exchange rate'), { target: { value: '0' } })
+    fireEvent.keyDown(screen.getByLabelText('Exchange rate'), { key: 'Enter' })
     await act(async () => { await Promise.resolve() })
     expect(live.writes).toEqual([['spendCurrency', 'USD'], ['cnyPerUsd', 7.15]])
   })
@@ -519,7 +519,7 @@ describe('peak marker', () => {
     // Then the line states the peak pricing and carries the red state
     const line = document.querySelector('[data-dsh-part="peak-status"]')
     expect(line?.getAttribute('data-peak')).toBe('on')
-    expect(line?.textContent).toContain('高峰时段：计价 ×2')
+    expect(line?.textContent).toContain('DeepSeek peak hours: 2x pricing')
   })
 
   it('user reads the off-peak sentence in the green state on a weekend', () => {
@@ -534,6 +534,6 @@ describe('peak marker', () => {
     // Then the line states the off-peak pricing and carries the green state
     const line = document.querySelector('[data-dsh-part="peak-status"]')
     expect(line?.getAttribute('data-peak')).toBe('off')
-    expect(line?.textContent).toContain('空闲时段')
+    expect(line?.textContent).toContain('DeepSeek off-peak: half of peak pricing')
   })
 })

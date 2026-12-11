@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The work-report instruction in the board's settings: the instruction every
  * card run ends with, shown as it is in use and editable in place.
@@ -34,7 +34,7 @@ class StubEventSource {
 const globalWithFaces = globalThis as { EventSource?: unknown; fetch?: unknown }
 
 beforeEach(() => {
-  document.documentElement.lang = 'zh'
+  document.documentElement.lang = 'en'
   globalWithFaces.EventSource = StubEventSource
   globalWithFaces.fetch = async () => ({ ok: true, json: async () => ({ catalog: { default: { provider: 'alpha', model: 'fast' }, groups: [] } }) })
 })

@@ -17,7 +17,7 @@ for d in os.listdir(base):
     rows.append((mtime, d, p))
 rows.sort(reverse=True)
 
-# 实验窗口：21:17 之后（批量脚本启动时间）
+# experiment window: after 21:17 (the batch script start time)
 import time
 window_start = time.mktime(time.strptime('2026-08-15 21:17:00', '%Y-%m-%d %H:%M:%S'))
 groups = {'baseline': [], 'cap': []}

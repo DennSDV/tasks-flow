@@ -1,12 +1,12 @@
 /**
- * relay 从开改关的真实路径：插件行会被重新挂载，所以「关掉」不是一次运行时切换，
- * 而是「旧的卸载 + 新的挂载」两段。
+ * The real path of the relay going from on to off: the plugin row is mounted again, so "turning it off" is not a runtime switch,
+ * it is two steps: "the old unload + the new mount".
  *
- * 旧 effect 的卸载按设计不释放（那行是手机的收藏地址），新 effect 在 relay=false 下
- * 又不建租约半区，于是释放只可能发生在挂载这一条路径上。下面几条走的是真实的挂载路
- * 径：真的把插件挂上去、真的起闸门、真的让租约半区去申领一次租约（控制面用假的
- * fetch 顶替，绝不联网）。等待一律等确定信号——假控制面把「某条路径的请求已到达 n
- * 次」暴露成 promise，用例里没有一处睡时长。
+ * The unload of the old effect does not release by design (that row is the favorite address of the phone), and the new effect builds
+ * no lease half under relay=false, so the release can only happen on the mount path. The cases below walk the real mount
+ * path: really mounting the plugin, really starting the gate, really letting the lease half claim one lease (the control plane is stood in for
+ * by a fake fetch, no network ever). Every wait waits for a certain signal — the fake control plane exposes "a request on some path has arrived n
+ * times" as a promise, and not one case sleeps for a span of time.
  */
 import { generateKeyPairSync } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -24,44 +24,44 @@ import { apply, ROSTER_PATH } from '../src/index.ts'
 import { loadRelayIdentity, relayIdentityFile } from '../src/host/relay-registry.ts'
 import { settle } from './support/harness.ts'
 
-/** 一条插件真的发出去的控制面请求。 */
+/** One control plane request the plugin really sent. */
 interface ControlCall {
   readonly url: string
   readonly method: string
 }
 
-/** 一次挂载留在假宿主上的全部东西。 */
+/** Everything one mount left on the fake host. */
 interface MountedHost {
   readonly disposers: (() => void)[]
   readonly routes: WebRoute[]
 }
 
-/** 本文件里每次挂载都回报的 webServer 端口。 */
+/** The webServer port every mount of this file reports. */
 const WEB_PORT = 41000
 
-/** 一份 JSON 回应。 */
+/** A JSON answer. */
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
 /**
- * 假控制面：逐条记录请求，并把「以某条路径结尾的请求已到达 n 次」暴露成确定信号，
- * 于是用例等的是被测代码真的发出了那条请求，而不是一段时间。
+ * The fake control plane: it records the requests one by one and exposes "a request ending on this path has arrived n times" as a certain signal,
+ * so what a case waits for is that the code under test really sent that request, not a span of time.
  */
 class FakeControlPlane {
-  /** 收到的请求，旧的在前。 */
+  /** The requests received, the older ones first. */
   readonly calls: ControlCall[] = []
-  /** 请求到达时要兑现的等待者。 */
+  /** The waiters to settle when a request arrives. */
   private readonly listeners = new Set<() => void>()
-  /** 一条请求的应答；默认一份成功回应。 */
+  /** The answer of one request; a successful answer by default. */
   private answer: (call: ControlCall) => Promise<Response> | Response = () => jsonResponse({ ok: true })
 
-  /** 换一份应答：非 2xx 与传输层失败都在这里表达。 */
+  /** Swap the answer: both a non-2xx and a transport failure are expressed here. */
   respondWith(answer: (call: ControlCall) => Promise<Response> | Response): void {
     this.answer = answer
   }
 
-  /** 把全局 fetch 换成这个假控制面。 */
+  /** Replace the global fetch with this fake control plane. */
   stub(): void {
     vi.stubGlobal('fetch', async (input: unknown, init?: RequestInit) => {
       const url = typeof input === 'string'
@@ -77,15 +77,15 @@ class FakeControlPlane {
     })
   }
 
-  /** 以这条路径结尾的请求条数。 */
+  /** How many requests end on this path. */
   countOf(path: string): number {
     return this.calls.filter(call => call.url.endsWith(path)).length
   }
 
   /**
-   * 等到以这条路径结尾的请求到达 count 次。
-   * @param path - 控制面路径后缀。
-   * @param count - 需要的次数（从 1 起）。
+    * Wait until a request ending on this path has arrived count times.
+    * @param path - the suffix of the control plane path.
+    * @param count - how many times are needed (from 1 on).
    */
   async until(path: string, count = 1): Promise<void> {
     while (this.countOf(path) < count) {
@@ -95,10 +95,10 @@ class FakeControlPlane {
 }
 
 /**
- * 按 loader 的方式挂载插件：同一个 apply、同一份行配置，假宿主只带宿主真的注入的那几个
- * 服务。
- * @param config - 这次挂载的行配置。
- * @returns 宿主；它的 disposers 就是各个 effect 的拆卸函数。
+ * Mount the plugin the way the loader does: the same apply, the same row configuration, and the fake host carries only the few services
+ * the host really injects.
+ * @param config - the row configuration of this mount.
+ * @returns the host; its disposers are the teardown functions of the effects.
  */
 function mountPlugin(config: Record<string, unknown>): MountedHost {
   const disposers: (() => void)[] = []
@@ -125,7 +125,7 @@ function mountPlugin(config: Record<string, unknown>): MountedHost {
   return { disposers, routes }
 }
 
-/** 在指定 DSH_HOME 下写入一台已配对设备。 */
+/** Write one paired device under the given DSH_HOME. */
 async function seedPairedDevice(home: string): Promise<void> {
   const roster = new DeviceRoster({ file: join(home, ROSTER_PATH) })
   const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
@@ -133,7 +133,7 @@ async function seedPairedDevice(home: string): Promise<void> {
   await roster.enroll(spki)
 }
 
-/** 模拟本机打开配对面板，请求一次 /remote-bridge/pair/token。 */
+/** Simulate this machine opening the pairing panel and asking once for /remote-bridge/pair/token. */
 function requestLocalPairToken(host: MountedHost): void {
   const route = host.routes.find(candidate => candidate.path === PAIR_TOKEN_PATH)
   if (route === undefined) throw new Error('pair token route not registered')
@@ -149,19 +149,19 @@ function requestLocalPairToken(host: MountedHost): void {
   route.handler(req, res)
 }
 
-/** 按 profile 重载的方式拆掉一次挂载：最新的 effect 先拆。 */
+/** Tear one mount down the way a profile reload does: the newest effect first. */
 function unmount(host: MountedHost): void {
   for (const dispose of host.disposers.splice(0).reverse()) dispose()
 }
 
-/** 日志里提到上一次挂载留下的 relay 半区的那几行。 */
+/** The log lines that mention the relay half left over from the previous mount. */
 function previousRelayLines(spy: { mock: { calls: unknown[][] } }): string[] {
   return spy.mock.calls
     .map(args => String(args[0]))
     .filter(line => line.includes('previous relay'))
 }
 
-describe('relay 关掉的真实路径', () => {
+describe('the real path of the relay being turned off', () => {
   let home: string
   let plane: FakeControlPlane
 
@@ -185,7 +185,7 @@ describe('relay 关掉的真实路径', () => {
     await rm(home, { recursive: true, force: true })
   })
 
-  it('operator: relay 打开但无已配对设备且无隧道时启动静默不申领，打开配对面板取码时按需申领一次', async () => {
+  it('operator: with the relay on but no paired device and no tunnel the startup stays quiet and claims nothing, and opening the pairing panel for the code claims once on demand', async () => {
     // Given a host with no paired devices on disk, mounted with relay on and no tunnel
     const host = mountPlugin({ relay: true, autoTunnel: false, profile: 'web' })
     await settle()
@@ -201,7 +201,7 @@ describe('relay 关掉的真实路径', () => {
     unmount(host)
   })
 
-  it('operator: relay 打开且已有配对设备时挂载出的租约，在 relay 关掉的那次挂载里恰好释放一次、注册行撤一次', async () => {
+  it('operator: the lease mounted while the relay was on is released exactly once and its registration row revoked once in the mount that turns the relay off', async () => {
     // Given a host with a paired device, mounted with the relay on, which claims its lease and mints its identity
     await seedPairedDevice(home)
     const withRelay = mountPlugin({ relay: true, autoTunnel: false, profile: 'web' })
@@ -230,7 +230,7 @@ describe('relay 关掉的真实路径', () => {
     unmount(withoutRelay)
   })
 
-  it('operator: relay 关且身份文件不存在时零 release、零 register，挂载也不铸造身份', async () => {
+  it('operator: with the relay off and no identity file there is zero release, zero register, and the mount mints no identity', async () => {
     // Given a DSH home with no relay identity on disk
     const identityFile = relayIdentityFile('web', home)
     expect(existsSync(identityFile)).toBe(false)
@@ -248,11 +248,11 @@ describe('relay 关掉的真实路径', () => {
     unmount(host)
   })
 
-  it('operator: 控制面回 500 时挂载照常，撤行与释放都不记行（实现只看 fetch 是否成功）', async () => {
+  it('operator: when the control plane answers 500 the mount goes on as usual and neither the revocation nor the release writes a line (the implementation only looks at whether the fetch succeeded)', async () => {
     // Given an identity on disk and a control plane that answers 500 to everything
     loadRelayIdentity('web', home)
     plane.respondWith(() => jsonResponse({ error: 'relay control plane unavailable' }, 500))
-    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined) // test-standards-allow: applyImpl 的 log 直连 console.log，没有注入缝；这里只接管输出以数日志行，不 patch 模块图，finally 里 mockRestore
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined) // test-standards-allow: the log of applyImpl goes straight to console.log and has no injection seam; only the output is taken over here to count the log lines, no module graph is patched, mockRestore in the finally
     try {
       // When the plugin mounts with the relay off
       const host = mountPlugin({ relay: false, autoTunnel: false, profile: 'web' })
@@ -270,11 +270,11 @@ describe('relay 关掉的真实路径', () => {
     }
   })
 
-  it('operator: 控制面在传输层失败时挂载照常，撤行与释放各只记一行', async () => {
+  it('operator: when the control plane fails at the transport level the mount goes on as usual, and the revocation and the release each write one line', async () => {
     // Given an identity on disk and a control plane the process cannot reach at all
     loadRelayIdentity('web', home)
     plane.respondWith(() => Promise.reject(new Error('connect ECONNREFUSED 104.21.0.1:443')))
-    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined) // test-standards-allow: applyImpl 的 log 直连 console.log，没有注入缝；这里只接管输出以数日志行，不 patch 模块图，finally 里 mockRestore
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined) // test-standards-allow: the log of applyImpl goes straight to console.log and has no injection seam; only the output is taken over here to count the log lines, no module graph is patched, mockRestore in the finally
     try {
       // When the plugin mounts with the relay off
       const host = mountPlugin({ relay: false, autoTunnel: false, profile: 'web' })

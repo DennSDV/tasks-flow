@@ -1,6 +1,6 @@
 # Agent Note: win_bash checks the payload cache's mandatory integrity label
 
-English | [中文](2026-11-04-win-bash-cache-integrity-label.zh.md)
+English
 
 Status: implemented
 

@@ -13,7 +13,7 @@ The Workshop (`dsh-market`) already solved that shape for skins and pets: a mani
 
 ## Decision
 
-Community presets ship as a fourth market asset kind (`preset`) distributed by dsh-market.com, managed from a **预设 / Presets** tab in the Workshop card, with the download kept inert until the panel declares it.
+Community presets ship as a fourth market asset kind (`preset`) distributed by dsh-market.com, managed from a **Presets** tab in the Workshop card, with the download kept inert until the panel declares it.
 
 ### Storage and state contract
 
@@ -31,7 +31,7 @@ State is read as the pair of the library directory and the live declaration this
 - The gateway refuses to declare a preset whose id another declaration already owns (the registry rejects a duplicate, so install would look successful and do nothing), and refuses to disable or uninstall the preset the registry's default names, because a default naming a missing preset makes every new session fail. The message points at Settings → Agent presets for changing the default first.
 - Every card shows a **composition profile** computed on the host from the installed bytes: the plugin names it composes, whether it carries local code files (`.mjs`/`.js`), relative rows, or `!!js` expressions, and whether its dependencies resolve. A preset carrying any execution surface requires an explicit confirmation before it is declared, and a read-only viewer renders the composition.
 - Declaring is pre-checked and rolled back: a preset the registry reports broken is unregistered and the reason is returned instead of leaving a half-declared preset.
-- Provenance is the integrity anchor, as for skins: the workshop records the market version and per-file sha256 at install, reports "本地已修改" when bytes no longer match, and never silently overwrites a locally modified preset.
+- Provenance is the integrity anchor, as for skins: the workshop records the market version and per-file sha256 at install, reports "Modified locally" when bytes no longer match, and never silently overwrites a locally modified preset.
 - The routes answer only loopback requests, and a directory without market provenance is untouchable: it is listed as unmanaged and refused by install and uninstall.
 
 ### Market channel and publishing

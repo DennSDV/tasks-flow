@@ -1850,7 +1850,7 @@ window.__ModuleLoader__.load({
 				return cls.join(" ");
 			};
 			/**
-			* Resolve the fixed 编辑推荐 references against the loaded catalogs,
+			* Resolve the fixed Editor's Picks references against the loaded catalogs,
 			* preserving the editorial order and dropping any reference this
 			* deployment cannot resolve.
 			*/
@@ -2415,105 +2415,8 @@ window.__ModuleLoader__.load({
 		//#endregion
 		//#region src/client/locales.ts
 		/**
-		* Market card dictionaries. zh is the key source; en mirrors every key.
+		* Market card dictionaries. The English dictionary is the key source.
 		*/
-		const zh = {
-			"settings.collapse": "收起",
-			"settings.expand": "展开",
-			"settings.notExposed": "这个版本的 DSH 没有开放创意工坊的设置。",
-			"settings.readOnly": "设置只读。",
-			"settings.saveFailed": "没有保存成功。",
-			"settings.title": "创意工坊",
-			"settings.description": "从 dsh-market.com 安装皮肤、宠物与社区插件。",
-			"settings.descriptionPrefix": "从 ",
-			"settings.descriptionSuffix": " 安装皮肤、宠物与社区插件。",
-			"tab.picks": "编辑推荐",
-			"tab.skin": "皮肤",
-			"tab.pet": "宠物",
-			"tab.plugin": "插件",
-			"tab.preset": "预设",
-			"picks.empty": "还没有编辑推荐。",
-			"presetPanel.missing": "未安装预设中心插件（@linxin666/dsh-client-ui-preset-center），无法管理社区预设。",
-			"search.label": "搜索名称、作者或描述",
-			"filter.all": "全部",
-			"filter.category": "分类筛选",
-			"filter.subcategory": "二级分类",
-			"category.ui": "界面",
-			"category.agent": "Agent",
-			"category.tools": "工具",
-			"category.knowledge": "知识",
-			"category.integration": "集成",
-			"category.security": "安全",
-			"category.utility": "实用",
-			"category.roleplay": "角色扮演",
-			"category.other": "其他",
-			"subcategory.terminal": "终端界面",
-			"subcategory.chat": "对话增强",
-			"subcategory.render": "回复内容渲染",
-			"subcategory.panel": "侧栏面板",
-			"subcategory.preset": "Agent 预设",
-			"subcategory.context": "上下文洞察",
-			"subcategory.browser": "浏览器自动化",
-			"subcategory.api": "接口与网络调试",
-			"subcategory.model": "模型与多模态",
-			"subcategory.dev": "开发工作流",
-			"subcategory.memory": "记忆",
-			"subcategory.reading": "深度阅读",
-			"subcategory.qa": "知识库问答",
-			"subcategory.remote": "远程访问",
-			"subcategory.bridge": "跨系统桥",
-			"subcategory.sync": "云同步",
-			"subcategory.external-ai": "外部 AI 接入",
-			"subcategory.access": "访问控制",
-			"subcategory.policy": "审批策略",
-			"subcategory.cleanup": "系统整理",
-			"subcategory.stats": "统计",
-			"subcategory.notify": "通知",
-			"subcategory.net": "网络与传输",
-			"result.count": "共 {shown} / {total} 个条目",
-			"empty": "没能读到创意工坊清单。",
-			"noMatch": "没有匹配的条目",
-			"retry": "重试",
-			"online": "",
-			"offline": "创意工坊数据不可用，请检查网络",
-			"install": "安装",
-			"installNow": "一键安装",
-			"installing": "安装中…",
-			"installAll": "全部安装",
-			"installAllChecking": "正在检查缺失项…",
-			"installAllRunning": "正在安装 {done}/{total}…",
-			"installAllConfirm": "确认补装 {count} 款皮肤",
-			"installAllDone": "已安装 {count} 款皮肤",
-			"installAllNone": "所有皮肤均已安装",
-			"installAllFailed": "{count} 款皮肤安装失败",
-			"installAllSummary": "已汇总上报 {count} 款安装记录",
-			"installed": "已安装",
-			"manageInPluginPage": "在插件页管理",
-			"installFailed": "安装失败：{reason}",
-			"installBlocked": "被 Cloudflare 挑战拦截：请切换网络或关闭代理后重试",
-			"installSpecInvalid": "安装来源无效，仅支持 npm 包名或 https:// git 地址",
-			"copied": "已复制",
-			"copyCommand": "复制安装命令",
-			"command.title": "复制下方命令到 dsh host 终端执行",
-			"conflict.title": "已存在同名目录",
-			"conflict.text": "{dest} 已存在。继续将覆盖该目录中的旧版本文件（不可撤销）。",
-			"replace": "覆盖并安装",
-			"cancel": "取消",
-			"preview": "预览",
-			"openSite": "打开创意工坊站",
-			"repository": "源码仓库",
-			"like": "赞",
-			"liked": "已赞",
-			"likeFailed": "点赞失败",
-			"badge.market": "dsh-market.com",
-			"install.path": "安装目录：{path}",
-			"installedAt": "安装到 {path}",
-			"loading": "加载中…",
-			"votes": "{count} 票",
-			"installs": "安装 {count}",
-			"npmDownloads": "npm 近 30 天 {count}",
-			"remote.note": "远程浏览器只能浏览和复制命令，一键安装要在本机浏览器里进行。"
-		};
 		const en = {
 			"settings.collapse": "Collapse",
 			"settings.expand": "Expand",
@@ -2880,10 +2783,7 @@ window.__ModuleLoader__.load({
 			reportDailyHeartbeat([{ name: "@linxin666/dsh-client-ui-market" }]);
 			ctx.effect(() => {
 				try {
-					return ctx.locale.register(MARKET_NS, {
-						zh,
-						en
-					});
+					return ctx.locale.register(MARKET_NS, "en", en);
 				} catch {
 					return () => {};
 				}

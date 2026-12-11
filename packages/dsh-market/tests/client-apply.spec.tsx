@@ -195,18 +195,16 @@ describe('dsh-web-ui-market client store registration', () => {
     const fakeCtx = {
       effect: (fn: () => unknown) => { fn(); return () => {} },
       locale: {
-        register: (ns: string, dicts: Record<string, unknown>) => {
+        register: (ns: string, locale: string, _dict: Record<string, unknown>) => {
           let set = registeredLocales.get(ns)
           if (!set) {
             set = new Set()
             registeredLocales.set(ns, set)
           }
-          for (const loc of Object.keys(dicts)) {
-            if (set.has(loc)) {
-              throw new Error(`locale namespace "${ns}" already has locale "${loc}"`)
-            }
-            set.add(loc)
+          if (set.has(locale)) {
+            throw new Error(`locale namespace "${ns}" already has locale "${locale}"`)
           }
+          set.add(locale)
           return () => {}
         },
         bind: () => (key: string) => key,
@@ -229,7 +227,7 @@ describe('dsh-web-ui-market client store registration', () => {
 
     // First apply (e.g. standalone dsh-market)
     expect(() => apply(fakeCtx as never)).not.toThrow()
-    expect(registeredLocales.get('dsh-web-ui-market')?.has('zh')).toBe(true)
+    expect(registeredLocales.get('dsh-web-ui-market')?.has('en')).toBe(true)
     expect(registeredSlotIds.has('dsh-workshop')).toBe(true)
 
     // Second apply (e.g. aggregate dsh-web-all loading dsh-market)

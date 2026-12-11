@@ -6,7 +6,7 @@ Status: implemented
 
 On the packaged Desktop client (the DeepSeek Harness Electron app, DSH 0.1.7-rc.2
 with profile `desktop`), clicking **Update** in this plugin's check-for-updates
-block failed with `操作失败：env: node: No such file or directory`.
+block failed with `Operation failed: env: node: No such file or directory`.
 
 Live evidence from the running host (pid 72345, argv
 `[Electron, --expose-internals, …/dsh-desktop-host/lib/index.js, …/dsh,
@@ -70,14 +70,14 @@ Two further facts decide the fix:
    mutation queue and the version verification are unchanged, and the update is
    only `done` after the dependency is still in the profile and reports the
    version the route resolved — a green manager call that moved nothing is a
-   `更新未生效` error, exactly like the CLI path. Every other runtime keeps the
+   `the update did not take effect` error, exactly like the CLI path. Every other runtime keeps the
    CLI as the single writer, unchanged.
 4. **The manager's resolved verdict is read before the profile is.** Its
    `change()` wrapper catches every failure and folds it into the resolved
    value (`application: 'failed'` / `'cancelled'`, plus `error.code` and
    `error.diagnostic`), so a resolved `installBundle` is not proof of success.
    Reading only whether the call threw reported a run pnpm had refused as
-   `官方插件管理器报告成功，但 … 仍为 …（更新未生效）` and hid the reason
+   `the official plugin manager reported success, but … is still … (the update did not take effect)` and hid the reason
    (2026-09-29, `dsh-better-sidebar` 0.22.1 → 0.24.1:
    `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` in the manager's own
    `~/.dsh/profiles/desktop/.plugin-manager/logs/operation-YG19PC/pnpm.log`).
@@ -149,9 +149,9 @@ The official manager later stopped accepting an in-place update at all: 0.2.1-rc
   through a scripted official manager and the CLI spawn seam throws if it is
   ever used; a manager rejection settles the job as an error with the manager's
   message; a folded failure verdict is reported with its own reason
-  (`官方插件管理器更新失败：…`) instead of the `更新未生效` no-op text; a
+  (`the official plugin manager could not update the plugin: …`) instead of the `the update did not take effect` no-op text; a
   cancellation and an `incompatible-version` verdict are named; a green manager
-  run that left the version in place is `更新未生效`; a positive verdict still
+  run that left the version in place is `the update did not take effect`; a positive verdict still
   goes through the profile re-read; and on a non-desktop profile the CLI stays
   the writer with the manager untouched.
 - Live reproduction of the spawn defect and of its repair against the real

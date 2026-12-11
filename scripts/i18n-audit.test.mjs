@@ -81,19 +81,19 @@ test('diffPlaceholders compares placeholder sets per shared key', () => {
 })
 
 test('placeholderMismatchErrors names the key and both sides instead of crashing', () => {
-  const zh = { ok: '{count} 个', bad: '{count} 个 ≥ {max}' }
   const en = { ok: '{count} items', bad: '{count} items' }
-  const lines = placeholderMismatchErrors('pkg', 'ns', diffPlaceholders(zh, en), 'en')
+  const ru = { ok: '{count} шт', bad: '{count} шт ≥ {max}' }
+  const lines = placeholderMismatchErrors('pkg', 'ns', diffPlaceholders(en, ru), 'ru')
   assert.equal(lines.length, 1)
   assert.match(lines[0], /key "bad"/, 'the offending key must be named')
-  assert.match(lines[0], /zh-only: max/)
   assert.match(lines[0], /en-only: none/, 'the compared side labels its own placeholders')
+  assert.match(lines[0], /ru-only: max/)
   assert.ok(!lines[0].includes('undefined'), 'an undefined loop variable must never reach the message')
 })
 
 test('deriveNamespace resolves identifier via const table or entry declaration', () => {
-  assert.equal(deriveNamespace("ctx.locale.register(NS, { zh, en })", { NS: 'pet' }), 'pet')
+  assert.equal(deriveNamespace("ctx.locale.register(NS, 'en', en)", { NS: 'pet' }), 'pet')
   assert.equal(deriveNamespace("const NS = 'pet'\nctx.locale.register(NS, merged)", {}), 'pet')
-  assert.equal(deriveNamespace("ctx.locale.register('web-ui-plugins', { zh, en })", {}), 'web-ui-plugins')
+  assert.equal(deriveNamespace("ctx.locale.register('web-ui-plugins', 'en', en)", {}), 'web-ui-plugins')
   assert.equal(deriveNamespace('ctx.slots.inject("x", () => {})', {}), undefined)
 })

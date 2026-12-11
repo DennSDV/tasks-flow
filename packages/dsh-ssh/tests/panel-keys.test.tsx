@@ -67,8 +67,8 @@ describe('SSH managed keys tab (#2069)', () => {
     // Then the security-relevant metadata is visible without a passphrase value
     expect(container.textContent).toContain('Work key')
     expect(container.textContent).toContain('/keys/work')
-    expect(container.textContent).toContain('文件不存在')
-    expect(container.textContent).toContain('2 台：web-01, db-01')
+    expect(container.textContent).toContain('File missing')
+    expect(container.textContent).toContain('2: web-01, db-01')
     expect(container.textContent).not.toContain('secret')
   })
 
@@ -76,12 +76,12 @@ describe('SSH managed keys tab (#2069)', () => {
     // Given an empty managed-key list and the add dialog
     const api = fakeApi([])
     const container = await renderKeys(api)
-    await act(async () => { button(container, '新增密钥').click() })
-    await type(field(container, '名称'), 'Deploy key')
-    await type(field(container, '私钥路径'), '/keys/deploy')
-    await type(field(container, '密钥口令'), 'new-secret')
+    await act(async () => { button(container, 'Add key').click() })
+    await type(field(container, 'Name'), 'Deploy key')
+    await type(field(container, 'Private key path'), '/keys/deploy')
+    await type(field(container, 'Key passphrase'), 'new-secret')
     // When the user saves
-    await act(async () => { button(container, '保存').click() })
+    await act(async () => { button(container, 'Save').click() })
     // Then the API receives only the intended managed record fields
     expect(vi.mocked(api.createKey).mock.calls[0]![0]).toEqual({
       name: 'Deploy key', path: '/keys/deploy', note: '', passphrase: 'new-secret',
@@ -93,11 +93,11 @@ describe('SSH managed keys tab (#2069)', () => {
     const api = fakeApi()
     const confirm = vi.fn((_message: string) => false).mockReturnValueOnce(false).mockReturnValueOnce(true)
     const container = await renderKeys(api, confirm)
-    await act(async () => { button(container, '编辑').click() })
+    await act(async () => { button(container, 'Edit').click() })
     // When save is attempted, cancelled, and then confirmed
-    await act(async () => { button(container, '保存').click() })
+    await act(async () => { button(container, 'Save').click() })
     expect(vi.mocked(api.updateKey)).not.toHaveBeenCalled()
-    await act(async () => { button(container, '保存').click() })
+    await act(async () => { button(container, 'Save').click() })
     // Then the warning names every host and only the confirmed attempt writes
     expect(confirm.mock.calls[0]![0]).toContain('web-01, db-01')
     expect(vi.mocked(api.updateKey)).toHaveBeenCalledOnce()
@@ -109,10 +109,10 @@ describe('SSH managed keys tab (#2069)', () => {
     const confirm = vi.fn((_message: string) => false)
     const container = await renderKeys(api, confirm)
     // When the user opens the delete confirmation and cancels
-    await act(async () => { button(container, '删除').click() })
+    await act(async () => { button(container, 'Delete').click() })
     // Then it names the hosts and no deletion request is sent
     expect(confirm.mock.calls[0]![0]).toContain('web-01, db-01')
-    expect(confirm.mock.calls[0]![0]).toContain('保留')
+    expect(confirm.mock.calls[0]![0]).toContain('keep their existing private-key paths')
     expect(vi.mocked(api.deleteKey)).not.toHaveBeenCalled()
   })
 })

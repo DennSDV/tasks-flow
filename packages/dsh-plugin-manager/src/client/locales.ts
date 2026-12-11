@@ -1,6 +1,6 @@
 /**
- * Locale dictionaries for the plugin-manager's official-page patch. The zh
- * dictionary is the key source; the en dictionary mirrors the exact key set.
+ * Locale dictionaries for the plugin-manager's official-page patch. The
+ * English dictionary is the key source.
  *
  * The key set covers only what this package renders: the check-for-updates
  * block on a bundle's page in the official Plugins panel, and the list-level
@@ -10,93 +10,8 @@
  * @module @linxin666/dsh-client-ui-plugin-manager/client
  */
 
-/** Simplified Chinese copy (the key-set source of truth). */
-const STATIC_ZH = {
-  'updateSection': '更新',
-  'checkUpdates': '检查更新',
-  'checking': '检查中…',
-  'noUpdates': '已是最新版本。',
-  'update': '更新',
-  'updating': '更新中…',
-  'latest': '最新 {version}',
-  'updateRequiresDsh': '需要 DSH ≥ {min}',
-  'updateBlockedDsh': '需要 DSH ≥ {min}，请先升级 DSH 再更新',
-  'updateUnverifiedDsh': '无法核验本机 DSH 与该声明的兼容性（需要 DSH ≥ {min}），已暂停更新',
-  'updateUnverifiedDshUnknownRange': '无法核验该插件声明的 DSH 兼容范围，已暂停更新',
-  'restartHint': '插件变更将在重启应用后生效。',
-  'updatesAvailable': '{count} 个可更新',
-  'updateAll': '全部更新（{count}）',
-  'updatingAll': '更新 {name}（{index}/{total}）',
-  'updateAllDone': '更新完成，重启后生效。',
-  'updateAllPartial': '已更新 {done} 个，{failed} 个失败',
-  'updateFailedRow': '更新失败：{reason}',
-  'updateFailedUnknown': '宿主没有说明失败原因',
-  'updateRestartRequired': '已更新到 {version}，需重启 DSH 后生效',
-  'updatesPanelTitle': '插件更新',
-  'ignoreUpdate': '忽略此版本',
-  'ignoredUpdate': '已忽略此版本。',
-  'ignoredUpdates': '已忽略 {count} 个版本',
-  'restoreUpdate': '恢复更新',
-  'thirdPartyOnly': '只检查第三方插件；官方 @deepseek-ai/ 包随 DSH 本体升级。',
-  'restartNow': '立即重启',
-  'restarting': '正在重启…',
-  'restartConfirm': '确认重启',
-  'restartPlanRelaunch': '会重启 DSH 服务，正在运行的任务会中断。',
-  'restartPlanShell': '桌面版重启由应用外壳执行：确认后宿主进程会退出，由外壳重新拉起。',
-  'restartPlanSystemd': '会由 systemd 重启 {unit}，正在运行的任务会中断。',
-  'restartPlanManual': '当前进程无法自动重启，请手动重启 DSH。',
-  'restartShellWarning': '它同时会写一份崩溃报告；也可以手动重启：退出 DeepSeek Harness（⌘Q）后重新打开。',
-  'restartDesktopHint': '请在随后出现的系统对话框中选择「重启」。',
-  'restartRelaunchHint': '已请求重启；服务恢复后刷新页面即可。',
-  'restartManualHint': '当前进程无法自动重启，请手动重启 DSH。',
-  'cancel': '取消',
-  'failed': '操作失败：{reason}',
-  'fetching': '正在获取插件信息…',
-  'downloading': '正在下载…',
-  'downloadingPercent': '正在下载 {percent}%',
-  'extracting': '正在解压…',
-  'writing': '正在写入配置…',
-  'builtinGroup': '内置插件',
-  'builtinReading': '正在读取内置插件…',
-  'builtinEmpty': '没有内置插件。',
-  'builtinUnavailable': '当前部署没有提供插件清单接口，无法列出内置插件。',
-  'builtinFailed': '无法读取内置插件：{reason}',
-  'builtinUnconfirmed': '无法读取已安装组合包的行清单，这里按全部 Loader 条目列出。',
-  'builtinScopeExpand': '显示已归属组合包的行（{count}）',
-  'builtinScopeCollapse': '隐藏已归属组合包的行（{count}）',
-  'builtinSearchLabel': '搜索内置插件',
-  'builtinSearchPlaceholder': '搜索名称、包名或行 id',
-  'builtinSearchEmpty': '没有匹配的内置插件。',
-  'builtinPagePrevious': '上一页',
-  'builtinPageNext': '下一页',
-  'builtinPageInfo': '第 {page} / {pages} 页，共 {count} 项',
-  'builtinOwnedBy': '来自 {name}',
-  'builtinToggle': '启用插件 {name}',
-  'builtinFailedEnable': '启用失败：{reason}',
-  'builtinFailedDisable': '停用失败：{reason}',
-  'builtinReasonManagementRequired': '插件管理所需，不能停用或卸载',
-  'builtinReasonUnaddressable': '当前 profile 的 patch 无法唯一定位这一项',
-  'builtinReasonUnknown': '无法确定这一项能否改写',
-  'builtinRestartRequired': '这次改动需要重启 DSH 才能加载：{reason}',
-  'builtinOverridden': '更高层的 profile 覆盖了 {name} 的这一改动，未生效。',
-  'builtinRestartUnnamed': '当前 profile 只在启动时应用更改。',
-  'builtinRestartNoHmr': '这个 profile 只在启动时应用更改。',
-  'builtinRestartPackageMoved': '已安装的插件包解析到了另一个目录，或者改动替换了 DSH 安装自带的包。',
-  'builtinRestartHostModule': '改动涉及 DSH 自身已加载的模块。',
-  'builtinRestartUnmanagedPlugin': '改动涉及一个不受插件列表管理的插件。',
-  'builtinRestartModuleComparison': 'DSH 无法把已加载的插件与磁盘上的文件做比较。',
-  'presetGroup': 'Agent 预设',
-  'presetDefault': '默认',
-  'presetBroken': '无法读取该预设的组合：{reason}',
-  'presetRowOn': '已开启',
-  'presetRowOff': '已关闭',
-  'presetRowConditional': '条件启用：{condition}',
-  'presetRowConditionalUnnamed': '条件启用',
-  'localOnlyTitle': '仅限本机操作',
-  'localOnlyBody': '为了保护主机配置，插件管理只能从本机打开。'
-} satisfies Record<string, string>
 
-/** English copy, checked complete against the zh key set. */
+/** The English copy, the key-set source of truth for this namespace. */
 const STATIC_EN = {
   'updateSection': 'Update',
   'checkUpdates': 'Check for updates',
@@ -180,8 +95,7 @@ const STATIC_EN = {
   'presetRowConditionalUnnamed': 'Conditional',
   'localOnlyTitle': 'Available on this computer only',
   'localOnlyBody': 'To protect host configuration, plugin management is only available from a local browser.'
-} satisfies Record<keyof typeof STATIC_ZH, string>
+} satisfies Record<string, string>
 
-export const zh = STATIC_ZH
 export const en = STATIC_EN
-export type PluginManagerKey = keyof typeof STATIC_ZH
+export type PluginManagerKey = keyof typeof en

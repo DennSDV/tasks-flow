@@ -69,7 +69,7 @@ security/policy, dsh-memories → knowledge/memory).
   subcategory on both the site and the GUI card; the GUI card also stops showing
   raw category ids in badges.
 - Older manifests without `subcategory` still work: categorized items appear
-  under 全部 / All and the subcategory row shows only populated pills.
+  under All and the subcategory row shows only populated pills.
 - New or updated community entries must declare `category` + `subcategory`
   to surface in the second-level filter; the index validator enforces the enum at
   merge time.
@@ -84,6 +84,6 @@ security/policy, dsh-memories → knowledge/memory).
   coverage tests, and a MarketCard component test driving both filter rows), build.
 - Live GUI (127.0.0.1:3080, workspace-linked profile): Settings → Workshop →
   Plugins shows category pills and labeled badges; console clean. Subcategory pills
-  stayed at 全部/All 0 because the deployed manifest has no subcategory yet
+  stayed at All 0 because the deployed manifest has no subcategory yet
   (pending site redeploy); the fully populated two-level filter was verified
   against the local rebuilt site (screenshots in gui-test-screenshots).

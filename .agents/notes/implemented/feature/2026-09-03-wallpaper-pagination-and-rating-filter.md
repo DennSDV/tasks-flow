@@ -6,7 +6,7 @@ Status: implemented
 
 In the Skin Center's Wallpaper Engine panel, all wallpapers were rendered in a continuous grid, with a basic "Load More" button (12 items per increment). When a user subscribed to dozens or hundreds of workshop wallpapers:
 1. Navigating through large collections was tedious without page-based jumping or clear page indicators.
-2. Adult/Mature (R18/NSFW) wallpapers from the Steam Workshop were mixed indiscriminately with general-audience wallpapers in the thumbnail grid, creating a major social embarrassment risk ("防社死").
+2. Adult/Mature (R18/NSFW) wallpapers from the Steam Workshop were mixed indiscriminately with general-audience wallpapers in the thumbnail grid, creating a major social embarrassment risk (a "public-awkwardness" hazard).
 
 ## Decision
 

@@ -189,7 +189,7 @@ describe('wire gate for tags', () => {
 describe('tag presentation helpers', () => {
   it('maps a name to a stable tone inside the palette', () => {
     expect(tagTone('work')).toBe(tagTone('work'))
-    for (const name of ['work', 'home', '工作', 'obsidian']) {
+    for (const name of ['work', 'home', 'Studio', 'obsidian']) {
       const tone = tagTone(name)
       expect(Number.isInteger(tone) && tone >= 0 && tone < 6).toBe(true)
     }

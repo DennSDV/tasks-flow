@@ -38,7 +38,7 @@ commit `c681332b`, failing in `dsh-session-archive` tests on CI's Node
   (d78c1e791) and merged. Follows the standing small-problems maintainer-fix
   policy.
 - **#1324 (starry-doll sprite2d pet): approved and merged (48eebf003).**
-  Manifest v2 contract, registry test assertions, README bilingual pair with
+  Manifest v2 contract, registry test assertions, README with
   sidecar hashes, and market/dist assets all verified consistent.
 - **#1321 (dsh-memory index entry): CHANGES_REQUESTED.** Blocking: npm
   package `dsh-memory` already exists (bbnopromo, unrelated SQLite FTS5

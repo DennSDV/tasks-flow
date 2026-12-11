@@ -299,7 +299,7 @@ test('worker serves the OpenAPI description and API docs', async () => {
   assert.equal(docs.status, 200)
   assert.match(docs.headers.get('content-type') || '', /text\/html/)
   assert.equal(docs.headers.get('x-content-type-options'), 'nosniff')
-  assert.match(await docs.text(), /创意工坊 API 文档/)
+  assert.match(await docs.text(), /Workshop API documentation/)
 })
 
 test('worker adds RFC 8288 Link headers on the homepage', async () => {
@@ -331,10 +331,10 @@ test('worker serves a markdown homepage via Accept: text/markdown', async () => 
     async fetch(request) {
       const pathname = request instanceof URL ? request.pathname : new URL(typeof request === 'string' ? request : request.url).pathname
       const bodies = {
-        '/manifest/skins.json': JSON.stringify({ items: [{ id: 'harbor', name: '港湾', nameEn: 'Harbor', author: 'linxin', rank: 1, description: '海港灯火主题' }] }),
-        '/manifest/pets.json': JSON.stringify({ items: [{ id: 'whale', displayName: '鲸鱼', rank: 1 }] }),
+        '/manifest/skins.json': JSON.stringify({ items: [{ id: 'harbor', name: 'Harbor', nameEn: 'Harbor', author: 'linxin', rank: 1, description: 'The theme of the harbor lights' }] }),
+        '/manifest/pets.json': JSON.stringify({ items: [{ id: 'whale', displayName: 'Whale', rank: 1 }] }),
         '/manifest/plugins.json': JSON.stringify({ items: [{ id: 'dsh-ssh', name: 'SSH', rank: 1, category: 'dev', description: 'Remote shell host' }] }),
-        '/manifest/presets.json': JSON.stringify({ items: [{ id: 'analyst', name: '分析师', nameEn: 'Analyst', author: 'linxin', rank: 1, category: 'research', description: 'Research preset' }] }),
+        '/manifest/presets.json': JSON.stringify({ items: [{ id: 'analyst', name: 'Analyst', nameEn: 'Analyst', author: 'linxin', rank: 1, category: 'research', description: 'Research preset' }] }),
       }
       return new Response(bodies[pathname] || '{}', { headers: { 'content-type': 'application/json' } })
     },
@@ -346,9 +346,9 @@ test('worker serves a markdown homepage via Accept: text/markdown', async () => 
   assert.ok(Number(response.headers.get('x-markdown-tokens')) > 0)
   const body = await response.text()
   assert.match(body, /^# DSH Web UI/)
-  assert.match(body, /港湾/)
+  assert.match(body, /Harbor/)
   assert.match(body, /HTTP\/dsh-ssh|dsh-ssh/) // plugin listed
-  assert.match(body, /分析师/) // preset listed
+  assert.match(body, /Analyst/) // preset listed
 })
 
 test('worker keeps HTML when a browser Accept header is sent', async () => {

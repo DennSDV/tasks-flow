@@ -10,7 +10,7 @@ The dsh-perf "render degrade" layer never once engaged in the live GUI, and its 
    `[data-chat-flow-kind="assistant-step"],\n[data-chat-flow-kind="tool-call"]\n  content-visibility: auto; ...` — the selector list was missing the opening brace, so the CSS parser discarded the whole rule. It was also gated behind the HUD boot, which is off by default, so it only ever applied when the HUD was explicitly enabled.
 2. **P1 assistant-step shadow never registered**: `registerAny = ctx.slots.register; registerAny(...)` strips the service instance (`this`), so `register` threw `Cannot read properties of undefined (reading 'effect')`. The original catch was empty, hiding the failure; the fiber chain proved the official `AssistantNodeView` always rendered.
 3. **The registered priority lost the cell**: even with registration fixed, the shadow must win the keyed slot cell under "lowest renders", and the official capture must tolerate `React.memo` components (whose `typeof` is `object`, not `function`).
-4. **The degraded view was rejected**: the first working iteration substituted a custom "推理 (N 字符)" fold plus a `完整渲染` button. The user found it ugly and asked for a look that is both clean and fast.
+4. **The degraded view was rejected**: the first working iteration substituted a custom "Reasoning (N characters)" fold plus a `Render in full` button. The user found it ugly and asked for a look that is both clean and fast.
 
 ## Decision
 

@@ -1,9 +1,9 @@
 /**
- * 端口未落定的那一段：0.2.1-rc.2 的 webServer 类型在监听器 bind 之前给 undefined，
- * 一次 recompose 又可以把 apply 跑到 bind 前面。
+ * The stretch where the port has not settled: the webServer type of 0.2.1-rc.2 gives undefined before the listener binds,
+ * and one recompose can run apply ahead of the bind.
  *
- * 三条性质全部按行为钉住（不读源码正文）：一个可注入时钟的重试计划、无隧道分支
- * 仍然发起租约申领、ingress-sync 跟随闸门端口。
+ * Three properties are pinned by behavior (without reading the body of the sources): a retry plan with an injectable clock, a lease claim
+ * that still happens in the branch without a tunnel, and an ingress-sync that follows the gate port.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -15,7 +15,7 @@ import {
   type PortSettleTimer,
 } from '../src/index.ts'
 
-/** 一个记账的假计时器：记下排了什么、什么时候放，从不真的等。 */
+/** A counting fake timer: it records what was scheduled and when it is let go, and never really waits. */
 function recordingTimer(): PortSettleTimer & { fireAll(): void; readonly armedMs: number[] } {
   const pending = new Map<unknown, () => void>()
   const armedMs: number[] = []
@@ -37,16 +37,16 @@ function recordingTimer(): PortSettleTimer & { fireAll(): void; readonly armedMs
   }
 }
 
-/** 一处空的进程环境，供配置解析用。 */
+/** An empty process environment, for the configuration resolution. */
 const NO_ENV: NodeJS.ProcessEnv = {}
 
-/** 让排队里的微任务与立即任务先跑完。 */
+/** Let the microtasks and the immediate tasks in the queue run to completion first. */
 function flush(): Promise<void> {
   return new Promise<void>((resolve) => { setImmediate(resolve) })
 }
 
-describe('端口没落定时的重试计划', () => {
-  it('operator: 只排一个重试，回放一次之后才能再排', () => {
+describe('the retry plan while the port has not settled', () => {
+  it('operator: only one retry is scheduled, and another one may be scheduled only after the replay', () => {
     // Given a plan over a fake clock
     const timer = recordingTimer()
     let retries = 0
@@ -65,7 +65,7 @@ describe('端口没落定时的重试计划', () => {
     expect(retry.request()).toBe(true)
   })
 
-  it('operator: 端口落定后丢掉那个重试，同一个未落定窗口只告警一次', () => {
+  it('operator: the retry is dropped once the port settles, and one unsettled window warns only once', () => {
     // Given a plan that already complained once
     const timer = recordingTimer()
     const warns: string[] = []
@@ -89,7 +89,7 @@ describe('端口没落定时的重试计划', () => {
     expect(warns).toHaveLength(2)
   })
 
-  it('operator: 卸载之后既不再排也不再回放', () => {
+  it('operator: after the unload it neither schedules nor replays anything', () => {
     // Given an armed retry
     const timer = recordingTimer()
     let retries = 0
@@ -104,8 +104,8 @@ describe('端口没落定时的重试计划', () => {
   })
 })
 
-describe('端口没落定时每一面都等它', () => {
-  it('operator: 快速隧道不计划未落定的目标，租约不申领，ingress 是一次零请求等待', () => {
+describe('every face waits for the port while it has not settled', () => {
+  it('operator: the quick tunnel plans no unsettled target, the lease is not claimed, and the ingress is one zero-request wait', () => {
     // Given autoTunnel + ingressSync on and no gate port yet
     const plan = bridgeWiringPlanOf({
       config: resolveBridgeConfig({ autoTunnel: true, ingressSync: true }, NO_ENV),
@@ -119,7 +119,7 @@ describe('端口没落定时每一面都等它', () => {
     expect(plan.ingress.port).toBeUndefined()
   })
 
-  it('operator: 命名隧道不用端口，端口没落定也照样计划', () => {
+  it('operator: the named tunnel does not use the port and is planned even while the port has not settled', () => {
     // Given a named tunnel configured and no gate port yet
     const plan = bridgeWiringPlanOf({
       config: resolveBridgeConfig({ tunnelToken: 'tok', publicBaseUrl: 'https://dsh.example.com' }, NO_ENV),
@@ -132,8 +132,8 @@ describe('端口没落定时每一面都等它', () => {
   })
 })
 
-describe('无隧道时租约照样申领', () => {
-  it('operator: 隧道计划为 off，租约仍然申领，而且只发一次', async () => {
+describe('the lease is claimed even without a tunnel', () => {
+  it('operator: the tunnel plan is off, the lease is claimed anyway, and it is sent only once', async () => {
     // Given autoTunnel off and the relay on
     const plan = bridgeWiringPlanOf({
       config: resolveBridgeConfig({ autoTunnel: false, relay: true }, NO_ENV),
@@ -153,7 +153,7 @@ describe('无隧道时租约照样申领', () => {
     expect(claimer.key).toBe('41000|')
   })
 
-  it('operator: relay 关掉时租约不申领', () => {
+  it('operator: with the relay turned off the lease is not claimed', () => {
     // Given the relay toggle off
     const plan = bridgeWiringPlanOf({
       config: resolveBridgeConfig({ relay: false }, NO_ENV),
@@ -165,8 +165,8 @@ describe('无隧道时租约照样申领', () => {
   })
 })
 
-describe('ingress-sync 跟随闸门端口', () => {
-  it('operator: 端口落定后 sync 的就是闸门端口', () => {
+describe('the ingress-sync follows the gate port', () => {
+  it('operator: once the port has settled the sync uses the gate port', () => {
     // Given the ingress toggle on with a named tunnel
     const plan = bridgeWiringPlanOf({
       config: resolveBridgeConfig({
@@ -190,7 +190,7 @@ describe('ingress-sync 跟随闸门端口', () => {
     })
   })
 
-  it('operator: 端口没落定时同一份配置只换成一个零请求等待', () => {
+  it('operator: while the port has not settled the same configuration becomes one zero-request wait', () => {
     // Given the same toggle and no gate port
     const plan = bridgeWiringPlanOf({
       config: resolveBridgeConfig({

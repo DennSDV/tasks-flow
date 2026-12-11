@@ -9,7 +9,8 @@ permissions:
   issues: write
   pull-requests: write
 
-# 临时开放期开关（2026-10-27 起）：'true' 暂停关闭外部 PR；改回 'false' 即恢复原门禁。
+# Temporary open window switch (since 2026-10-27): 'true' suspends closing
+# external PRs; set it back to 'false' to restore the original gate.
 env:
   ACCEPT_EXTERNAL_PRS: 'true'
 
@@ -28,22 +29,26 @@ jobs:
             const title = (pr.title || '').trim();
             const body = pr.body || '';
 
-            // 文档类型判定：标题以 docs: / docs( 开头，或 PR 描述勾选了「仅文档」。
+            // Documentation-only detection: the title starts with docs: /
+            // docs(, or the PR description checks the "Documentation only"
+            // box.
             const isDocsTitle = /^docs\b/i.test(title) || /^docs\s*\(/i.test(title);
-            const isDocsBoxed = /^-\s*\[[xX]\]\s*仅文档\s*$/m.test(body);
+            const isDocsBoxed = /^-\s*\[[xX]\]\s*Documentation only\s*$/m.test(body);
             if (!isDocsTitle && !isDocsBoxed) {
               console.log(`PR #${pr.number}: not documentation-only, keeping open.`);
               return;
             }
 
-            // 仓库所有者维护文档 / 发布说明的 PR 不受此规则限制；
-            // contributors 工作流（github-actions[bot]）的贡献者名单同步同样豁免。
+            // The repository owner is exempt from this rule when maintaining
+            // documentation / release notes; the contributor list sync of the
+            // contributors workflow (github-actions[bot]) is exempt as well.
             const isRepoOwner = pr.user.login === context.repo.owner || pr.user.login === 'github-actions[bot]';
             if (isRepoOwner) {
               console.log(`PR #${pr.number}: authored by repo owner or bot, keeping open.`);
               return;
             }
-            // 拥有写权限的协作者（维护者）同样不受此限制，可直接提交任意改动。
+            // Write-access collaborators (maintainers) are likewise exempt and
+            // may submit any change directly.
             let hasWriteAccess = false;
             try {
               const perms = await github.rest.repos.getCollaboratorPermissionLevel({
@@ -53,7 +58,9 @@ jobs:
               });
               hasWriteAccess = ['admin', 'write', 'maintain'].includes(perms.data.permission);
             } catch (error) {
-              // 权限查询失败时保持打开（fail-open），避免误关维护者 / 协作者的 PR。
+              // Keep the PR open when the permission lookup fails (fail-open),
+              // so that a maintainer's / collaborator's PR is never closed by
+              // mistake.
               hasWriteAccess = true;
               core.warning('collaborator permission lookup failed, keeping PR open: ' + String((error && error.message) || error));
             }
@@ -62,18 +69,19 @@ jobs:
               return;
             }
 
-            // 临时开放期：'true' 时不关闭纯文档 PR；恢复原门禁把 ACCEPT_EXTERNAL_PRS
-            // 改回 'false' 即可，下方关闭逻辑保持原样。
+            // Temporary open window: with 'true' a documentation-only PR is
+            // not closed; to restore the original gate set ACCEPT_EXTERNAL_PRS
+            // back to 'false' - the closure logic below stays as it is.
             if ((process.env.ACCEPT_EXTERNAL_PRS || '').toLowerCase() === 'true') {
               console.log(`PR #${pr.number}: temporary open window, skipping documentation-only closure.`);
               return;
             }
 
             const comment = [
-              '本仓库不接受仅文档类 PR（标题以 `docs:` 开头或勾选了「仅文档」类型），此 PR 已被自动关闭。',
+              'This repository does not accept documentation-only PRs (a title starting with `docs:` or the "Documentation only" type checked); this PR was closed automatically.',
               '',
-              '如需文档改动，请先到 [Issues](https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/issues) 提 issue 讨论；',
-              '若本 PR 实际包含代码改动，请把标题改为对应的 Conventional Commits 类型（`fix:` / `feat:` 等）后重新提交。',
+              'For a documentation change, please open an issue in [Issues](https://github.com/' + context.repo.owner + '/' + context.repo.repo + '/issues) first;',
+              'if this PR actually contains a code change, change the title to the matching Conventional Commits type (`fix:` / `feat:` and so on) and submit it again.',
             ].join('\n');
 
             await github.rest.issues.createComment({

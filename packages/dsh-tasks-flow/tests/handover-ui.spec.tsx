@@ -22,7 +22,7 @@ afterEach(() => {
 function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
   return {
     id: 'card-1',
-    title: '交接卡',
+    title: 'Handover card',
     description: '',
     prompt: 'p',
     status: 'todo',
@@ -81,7 +81,7 @@ describe('handover UI (issue #5)', () => {
   it('shows the confirmed stamp instead of the banner once confirmed', () => {
     const container = render(<TaskDetail controller={controller()} task={card({ permissionConfirmedAt: 5 })} />)
     expect(container.querySelector('[data-dsh-part="permission-gate"]')).toBeNull()
-    expect(container.textContent).toContain('已确认权限绑定')
+    expect(container.textContent).toContain('Permission confirmed')
   })
 
   it('shows no gate when the effective permission is at or below the session default', () => {

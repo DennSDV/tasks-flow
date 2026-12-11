@@ -3,7 +3,7 @@
  * src/client/ru/. Files are named after the source package (stable even if a
  * package renames its locale namespace); the mapping below owns the namespace
  * ids the locale registry sees. scripts/i18n-audit.mjs loads this module to
- * verify per-namespace coverage against every package's zh keys.
+ * verify per-namespace coverage against every package's English keys.
  * @module @linxin666/dsh-i18n/client/ru
  */
 import { ru as agents } from './agents.ts'

@@ -231,8 +231,9 @@
   flex: none;
 }
 
-/* 近 30 天提供方/模型条形图：provider 行主导（条宽按窗口内最大 provider
-   归一），模型子行缩进细条（行内归一）。 */
+/* The provider/model bar chart of the last 30 days: the provider row leads
+   (bar width normalized by the largest provider in the window), the model
+   sub-rows are indented thin bars (normalized within their row). */
 .chart {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -344,7 +345,8 @@
   opacity: 0.6;
 }
 
-/* Token 银行：票面 canvas 按容器宽度缩放；按钮行沿用 ghost 按钮样式。 */
+/* The token bank: the voucher canvas scales to the container width; the button
+   row reuses the ghost button style. */
 .voucherPreview canvas {
   display: block;
   width: 100%;

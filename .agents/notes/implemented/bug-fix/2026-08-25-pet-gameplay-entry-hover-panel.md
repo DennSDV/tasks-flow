@@ -8,7 +8,7 @@ For pets that declare the `gameplay` block (miku is the reference implementation
 
 ## Decision
 
-The gameplay entry now lives inside the hover panel. When the pet declares gameplay, the panel's action row gains a 玩法 action that opens/closes the gameplay card through a new `openCard` channel on the per-pet `GameplayBus` (`packages/dsh-pet/src/client/gameplay-hud.tsx`), registered by the HUD and called by the chrome — the same chrome -> HUD direction as `tap`. The floating pill is gone: the `.gameplayToggle` rules are deleted from `pet.module.css` and the card keeps its own close button. Chrome wiring: `PetSprite` renders the action only while `onGameplayMenu` is present, and `PetDockEntry` forwards it to `aux.bus.openCard?.()`; pets without a gameplay block keep the three-action panel unchanged. The gameplay card root still carries `data-dsh-pet-gameplay`; no semantic-attr contract change.
+The gameplay entry now lives inside the hover panel. When the pet declares gameplay, the panel's action row gains a Gameplay action that opens/closes the gameplay card through a new `openCard` channel on the per-pet `GameplayBus` (`packages/dsh-pet/src/client/gameplay-hud.tsx`), registered by the HUD and called by the chrome — the same chrome -> HUD direction as `tap`. The floating pill is gone: the `.gameplayToggle` rules are deleted from `pet.module.css` and the card keeps its own close button. Chrome wiring: `PetSprite` renders the action only while `onGameplayMenu` is present, and `PetDockEntry` forwards it to `aux.bus.openCard?.()`; pets without a gameplay block keep the three-action panel unchanged. The gameplay card root still carries `data-dsh-pet-gameplay`; no semantic-attr contract change.
 
 ## Alternatives considered
 

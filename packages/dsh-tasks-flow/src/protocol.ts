@@ -547,8 +547,10 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   if (value.inheritedTags !== undefined
     && (!Array.isArray(value.inheritedTags) || value.inheritedTags.some(name => typeof name !== 'string'))) return false
   if (value.integrations !== undefined && normalizeTaskIntegrations(value.integrations) === undefined) return false
-  // 安全门（对抗场景 e）：import 不接受附件——旧版浏览器导出从不携带附件，
-  // 一条声称携带附件的导入必须被拒绝，而不是让未经校验的引用进入账本。
+  // Security gate (adversarial scenario e): import does not accept
+  // attachments - older browser exports never carry attachments, so an import
+  // claiming attachments must be refused instead of letting an unvalidated
+  // reference into the ledger.
   if (value.attachments !== undefined) return false
   if (value.schedule !== undefined && !validImportedSchedule(value.schedule)) return false
   if (value.executions !== undefined) {
@@ -676,8 +678,10 @@ function importedTask(value: unknown): TaskRecord | undefined {
     // takes in the tree, so it travels like the description and the prompt.
     ...(task.type === undefined ? {} : { type: task.type }),
     ...(task.integrations === undefined ? {} : { integrations: task.integrations }),
-    // 安全门（对抗场景 b）：import 不是人工确认动作，确认戳一律剥除——
-    // 高于会话默认权限的绑定经 import 进入后必须重新武装 confirm-permission 门。
+    // Security gate (adversarial scenario b): import is not a human
+    // confirmation action, so every confirmation stamp is stripped - a binding
+    // above the session default permission that entered through import must
+    // re-arm the confirm-permission gate.
   }
 }
 

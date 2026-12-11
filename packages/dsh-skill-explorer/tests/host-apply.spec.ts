@@ -82,7 +82,7 @@ describe('skill-explorer host apply: provider-row custom roots (#1801)', () => {
     const customRoot = join(tmp, 'custom-root')
     const file = join(customRoot, 'apply-skill', 'SKILL.md')
     mkdirSync(join(customRoot, 'apply-skill'), { recursive: true })
-    writeFileSync(file, '---\nname: apply-skill\ndescription: 行配置\n---\n', 'utf8')
+    writeFileSync(file, '---\nname: apply-skill\ndescription: Row config\n---\n', 'utf8')
     try {
       const state = { routes: [] as Array<{ path?: string; handler: (req: unknown, res: unknown) => Promise<void> }> }
       const ctx = {

@@ -1,8 +1,8 @@
 /**
  * The usage statistics settings page: one family settings card whose header
- * carries the plugin switch, whose body holds three tabs (用量: today's
- * usage, balances, trend; 个人套餐: per-provider plan quota windows; Token
- * 银行: the whale-yuan voucher minted from every provider's ledger usage)
+ * carries the plugin switch, whose body holds three tabs (Usage: today's
+ * usage, balances, trend; Plans: per-provider plan quota windows; Token
+ * Bank: the whale-yuan voucher minted from every provider's ledger usage)
  * and, under them, the display rows. Data comes from the host's
  * loopback-fenced /api/dsh-usage/overview document; polling runs only while
  * the section is mounted and the tab is visible.
@@ -477,7 +477,7 @@ type UsageTab = (typeof USAGE_TABS)[number]
 const CHART_MODEL_CAP = 3
 
 /**
- * The 近 30 天 card: horizontal bars per provider over the trend window,
+ * The last-30-days card: horizontal bars per provider over the trend window,
  * each with its heaviest models as nested sub-bars. Window totals come from
  * the host's aggregated `usage.range` (an older host without it renders no
  * card instead of a wrong one).
@@ -543,7 +543,7 @@ function totalOf(totals: UsageTokenTotals): number {
 }
 
 /**
- * The Token 银行 card: every provider's retained-ledger usage minted onto the
+ * The Token Bank card: every provider's retained-ledger usage minted onto the
  * whale-yuan note at 1,000,000 tokens per whale yuan. The window is the whole
  * retained ledger by default (the host's aggregate, falling back to the 30-day
  * trend when an older host serves no `all`) or the single day the user picked;

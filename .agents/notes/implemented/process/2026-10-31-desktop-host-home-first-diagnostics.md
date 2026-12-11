@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-A 2026-10-31 repair session on a user's DeepSeek Harness desktop install fixed six symptoms in the wrong place before finding that none of the work could have taken effect. The application was reading `DSH_HOME=/Users/zcl/.dsh-trading` with the profile at `~/.dsh-trading/profiles/desktop`, while every edit — a reconstructed `settings.yaml`, a purged cookie jar's follow-up, patch rewrites, dependency installs — landed in `~/.dsh/profiles/desktop`. That second home looked authoritative: it carried the full 11 KB patch, five bundles and every model provider, while the live profile was a 1 KB stub with two bundles and no providers. The richer file was the wrong file, so each "fix" was inert, and the user reported "修复都没有生效" three times before the host's own argv identified the real home.
+A 2026-10-31 repair session on a user's DeepSeek Harness desktop install fixed six symptoms in the wrong place before finding that none of the work could have taken effect. The application was reading `DSH_HOME=/Users/zcl/.dsh-trading` with the profile at `~/.dsh-trading/profiles/desktop`, while every edit — a reconstructed `settings.yaml`, a purged cookie jar's follow-up, patch rewrites, dependency installs — landed in `~/.dsh/profiles/desktop`. That second home looked authoritative: it carried the full 11 KB patch, five bundles and every model provider, while the live profile was a 1 KB stub with two bundles and no providers. The richer file was the wrong file, so each "fix" was inert, and the user reported "none of the fixes took effect" three times before the host's own argv identified the real home.
 
 The same session then hit five further traps, each of which produced a plausible but wrong conclusion:
 

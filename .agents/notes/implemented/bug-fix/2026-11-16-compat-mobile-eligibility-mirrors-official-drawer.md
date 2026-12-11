@@ -1,6 +1,6 @@
 # Agent Note: the compat mobile contract mirrors the official drawer eligibility
 
-English | [中文](2026-11-16-compat-mobile-eligibility-mirrors-official-drawer.zh.md)
+English
 
 Status: implemented
 

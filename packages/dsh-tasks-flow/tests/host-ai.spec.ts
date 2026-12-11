@@ -78,9 +78,9 @@ describe('task parse reply extraction', () => {
   })
 
   it('falls back to the pasted text instead of losing it', () => {
-    const source = '会议纪要：下周三前把报价发给张工\n附件在他的邮件里'
+    const source = 'Meeting notes: send the quote to Zhang Gong before next Wednesday\nthe attachment is in his email'
     const draft = draftFromReply('sorry, I cannot parse that', source)
-    expect(draft.title).toBe('会议纪要：下周三前把报价发给张工')
+    expect(draft.title).toBe('Meeting notes: send the quote to Zhang Gong before next Wednesday')
     expect(draft.prompt).toBe(source)
     expect(draft.description).toBe('')
   })

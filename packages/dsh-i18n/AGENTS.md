@@ -1,33 +1,15 @@
 # AGENTS.md — dsh-i18n
 
-DSH web GUI plugin dsh-i18n. 包级规则：只写本包特有约定，不重复根 AGENTS.md 与
-packages/AGENTS.md 的全局/包级规则。
+DSH web GUI plugin dsh-i18n. Package-level rules: only package-specific conventions, no repetition of the global/package-level rules from the root AGENTS.md and packages/AGENTS.md.
 
-## 本包要点
+## Package essentials
 
-- 本包是集中式家族字典包：`src/client/ru/<来源包短名>.ts` 每个来源包一个 ru 字典
-  文件，`src/client/ru/index.ts` 持有「命名空间 id -> 字典」的唯一映射；文件名
-  跟随来源包名（命名空间改名不影响文件名）。host 半区（src/index.ts）是刻意的
-  no-op，浏览器半区只注册家族字典，不渲染 UI、无设置命名空间。俄语语言定义与官方
-  shell 字典由 DSH 自带，本包不得再调用 `addLanguage('ru')` 或覆盖官方命名空间。
-- 维护契约：任何包的 `locales.ts`（或等价字典文件）新增/修改 zh 键后，必须在
-  本包 `src/client/ru/` 镜像对应键并运行 `pnpm i18n:check`；门禁校验 zh/en 键集
-  一致、ru 覆盖每个 ns 的 zh 键集、占位符集合一致。来源包清单与本包映射同步
-  维护：新增家族插件包 = 新增一个 ru 文件 + index.ts 一行 + 脚本清单
-  （scripts/i18n-audit.mjs 的 PACKAGES）一项。
-- 注册语义（对照 @deepseek-ai/dsh-client-locale 0.2.3-alpha.2 验证，类型面与
-  运行时与 0.2.2-rc.3 一致）：
-  `register(ns, 'ru', dict)` 对重复 (ns, locale) 抛错（单一属主），按 ns 逐个
-  catch，抛错的 ns 跳过、其余照常。所有 disposer 幂等，组合释放只释放实际
-  注册成功的项。注意 rc.2 的重复判定是"一次调用的全部 pairs 先查后写"：本包
-  每次只传一个 locale，所以按 ns 的 catch 是安全的；若将来改成一次注册多个
-  语言，同批其它语言会随这一批一起被丢掉。
-- 浏览器 bundle 纯度：对本包只 `import type` @deepseek-ai/*；ru 字典不跨包
-  import（包间无依赖），键集一致性完全由 `pnpm i18n:check` 保证；包内
-  tests/ 做字典内部自洽校验（非空、值为 string、无 CJK、占位符配对），
-  跨包键集对齐以门禁为准，不在包内重复。
+- This package is the centralized family dictionary package: `src/client/ru/<source package short name>.ts` holds one ru dictionary file per source package, and `src/client/ru/index.ts` holds the single "namespace id -> dictionary" mapping; the file name follows the source package name (renaming a namespace does not affect the file name). The host half (src/index.ts) is a deliberate no-op, the browser half only registers family dictionaries, renders no UI and has no settings namespace. The Russian language definition and the official shell dictionaries ship with DSH, so this package must not call `addLanguage('ru')` again or override the official namespace.
+- Maintenance contract: after any package's `locales.ts` (or equivalent dictionary file) adds or changes en keys, the corresponding keys must be mirrored in this package's `src/client/ru/` and `pnpm i18n:check` must be run; the gate verifies that the en/ru key sets match, that ru covers the en key set of every ns, and that the placeholder sets match. The list of source packages and this package's mapping are maintained in sync: adding a family plugin package = adding one ru file + one line in index.ts + one entry in the script list (PACKAGES in scripts/i18n-audit.mjs).
+- Registration semantics (verified against @deepseek-ai/dsh-client-locale 0.2.3-alpha.2, the type surface and runtime match 0.2.2-rc.3): `register(ns, 'ru', dict)` raises an error for a duplicate (ns, locale) (single owner), so catch per ns, skip the ns that threw and let the rest proceed normally. All disposers are idempotent, and composition release only releases the entries that actually registered successfully. Note that the duplicate detection in rc.2 is "all pairs of one call are checked first and then written": this package passes only one locale per call, so catching per ns is safe; if it is ever changed to register several languages at once, the other languages of the same batch would be dropped along with it.
+- Browser bundle purity: for this package only `import type` from @deepseek-ai/*; ru dictionaries are not imported across packages (there are no inter-package dependencies), key set consistency is entirely guaranteed by `pnpm i18n:check`; the package's tests/ performs the internal self-consistency check of the dictionaries (non-empty, values are strings, no CJK, paired placeholders), while cross-package key set alignment is the gate's job and is not repeated inside the package.
 
-## 提交前检查
+## Pre-commit checks
 
 ```sh
 pnpm --filter @linxin666/dsh-i18n typecheck

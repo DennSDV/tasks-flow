@@ -6,7 +6,7 @@ Status: implemented
 
 On the packaged Desktop client (the DeepSeek Harness Electron app, profile
 `desktop`), the Workshop store's one-click install of a community plugin
-failed with `安装失败：error: profile "desktop" is managed exclusively by the
+failed with `Install failed: error: profile "desktop" is managed exclusively by the
 Electron application`.
 
 Live evidence from the running host (pid 63705, argv
@@ -39,11 +39,11 @@ Verification mirrors the CLI path, because a green manager call is not proof
 the profile moved: an install is only `done` once the profile carries a
 dependency it did not carry before, and a removal is only `done` once a
 dependency it carried is gone. A manager that resolved without changing the
-profile is `安装未生效` / `卸载未生效`; a rejected run resolves too — the
+profile is `the install did not take effect` / `the removal did not take effect`; a rejected run resolves too — the
 manager's `change()` wrapper folds it into the returned verdict
 (`application: 'failed'` / `'cancelled'`, `error.code`, `error.diagnostic`) —
 so `nativeManagerFailure()` reads that verdict first and reports its own reason
-(`官方插件管理器安装失败：…` / `卸载失败：…`, including the pnpm diagnostic)
+(`the official plugin manager could not install the plugin: …` / `removal failed: …`, including the pnpm diagnostic)
 before the profile verification runs, exactly as on the update path. The job
 table, `/status` polling, the mutation queue and the browser half's wire
 contract are unchanged, so the Workshop store and the check-for-updates block
@@ -117,10 +117,10 @@ updates and removals.
   through a scripted official manager and the CLI spawn seam throws if it is
   ever used; a manager failure settles the job as an error with the manager's
   message; a folded failure verdict on an install or a removal is reported with
-  its own reason instead of the `安装未生效` / `卸载未生效` no-op text; a green
-  manager run that added no dependency is `安装未生效`; a removal runs through
+  its own reason instead of the `the install did not take effect` / `the removal did not take effect` no-op text; a green
+  manager run that added no dependency is `the install did not take effect`; a removal runs through
   `removeBundle` and the dependency leaves the profile; a green removal that
-  left the dependency is `卸载未生效`; and on a non-desktop profile the CLI
+  left the dependency is `the removal did not take effect`; and on a non-desktop profile the CLI
   stays the writer for install and removal with the manager untouched. The
   native update tests from the previous note keep passing.
 - The writer the fix routes to is verified live in the running profile: the

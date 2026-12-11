@@ -21,7 +21,7 @@ while every decorative overlay around it (wordmark, signal chip) was already
 ## Decision
 
 The rule is deleted. The brand button keeps the host's own click semantics
-(`aria-label="新建会话"`) in both sidebar widths; the skin's chrome layered on
+(`aria-label="New session"`) in both sidebar widths; the skin's chrome layered on
 top of it stays non-interactive, so the whole wordmark area hits the button.
 As a side effect the wide-mode hover frame the skin already drew for that
 button (`:hover:before` stage frame and corner mark) becomes reachable again,
@@ -38,7 +38,7 @@ reenter through this selector.
   sheet, `elementFromPoint` at the wordmark center resolved to the logo row
   div, never the button. After serving the fixed sheet, the same point
   resolves to the button; opening an existing session first and then clicking
-  the wordmark returns the UI to the hero new-session screen with `新会话`
+  the wordmark returns the UI to the hero new-session screen with `New session`
   selected in the sidebar (screenshots captured).
 - The pricing lamp overlapping the button's lower edge keeps its hover
   tooltip; it covers only a few pixels of the hit area.

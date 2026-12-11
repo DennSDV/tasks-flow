@@ -177,7 +177,7 @@ describe('built-in plugin rows', () => {
 
   it('user reads a row by the title its package publishes, with the module under it', async () => {
     // Given a row whose metadata carries a localized title
-    const titled: LoaderEntry = { ...COMPUTER_USE, meta: { title: { en: 'Computer Use', zh: '电脑操作' } } }
+    const titled: LoaderEntry = { ...COMPUTER_USE, meta: { title: { en: 'Computer Use', zh: 'Computer operation' } } }
     const under = deployment({ entries: [titled] })
 
     // When the group renders
@@ -674,7 +674,7 @@ describe('built-in list search and pagination', () => {
     const titled: LoaderEntry = {
       entryId: 'alpha-row',
       moduleName: '@example/alpha',
-      meta: { title: { en: 'Visible Name', zh: '可见名称' } },
+      meta: { title: { en: 'Visible Name', zh: 'Visible name' } },
       enabled: true,
       fiberPhase: 'active',
     }

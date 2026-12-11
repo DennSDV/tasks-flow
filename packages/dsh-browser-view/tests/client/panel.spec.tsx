@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { BrowserViewPanel } from '../../src/client/panel.tsx'
 import { createLiveTitleStore } from '../../src/client/live-title.ts'
-import { en, zh } from '../../src/client/locales.ts'
+import { en } from '../../src/client/locales.ts'
 import { BROWSER_VIEW_API_VERSION } from '../../src/core/protocol.ts'
 import type { BrowserPanelState } from '../../src/core/protocol.ts'
 import { actOn, render, type RenderedTree } from './render.tsx'
@@ -43,7 +43,7 @@ let sockets: FakeSocketFixture
 let channel: ReturnType<typeof createLiveTitleStore>
 
 /** Mount the body the way the sidebar does: as tab content, with no chrome of its own. */
-function mountPanel(dictionary: Record<string, string> = zh): RenderedTree {
+function mountPanel(dictionary: Record<string, string> = en): RenderedTree {
   sockets = createFakeSockets()
   channel = createLiveTitleStore()
   const mounted = render(
@@ -81,11 +81,11 @@ describe('browser view tab body', () => {
     expect(mounted.container.querySelector('h1,h2,h3')).toBeNull()
     const emptyField = mounted.container.querySelector('[data-dsh-part="address"] input') as HTMLInputElement
     expect(emptyField.value).toBe('')
-    expect(emptyField.getAttribute('placeholder')).toBe(zh['panel.url.empty'])
-    expect(mounted.container.querySelector('[data-dsh-part="trace"]')?.textContent).toContain(zh['panel.trace.idle'])
+    expect(emptyField.getAttribute('placeholder')).toBe(en['panel.url.empty'])
+    expect(mounted.container.querySelector('[data-dsh-part="trace"]')?.textContent).toContain(en['panel.trace.idle'])
     const empty = mounted.container.querySelector('[data-dsh-part="empty"]')
-    expect(empty?.textContent).toContain(zh['panel.empty.title'])
-    expect(empty?.textContent).toContain(zh['panel.empty.hint'])
+    expect(empty?.textContent).toContain(en['panel.empty.title'])
+    expect(empty?.textContent).toContain(en['panel.empty.hint'])
     expect(mounted.container.querySelector('img')).toBeNull()
   })
 
@@ -101,7 +101,7 @@ describe('browser view tab body', () => {
     })
 
     const image = mounted.container.querySelector('img')
-    expect(image?.getAttribute('alt')).toBe(zh['panel.frame.alt'])
+    expect(image?.getAttribute('alt')).toBe(en['panel.frame.alt'])
     expect(image?.getAttribute('src')).toBe('data:image/jpeg;base64,/9j/4AAQSkZJRg==')
     expect(image?.getAttribute('width')).toBe('1280')
     expect(image?.getAttribute('height')).toBe('800')
@@ -123,7 +123,7 @@ describe('browser view tab body', () => {
 
     const error = mounted.container.querySelector('[data-dsh-part="error"]')
     expect(error?.getAttribute('role')).toBe('alert')
-    expect(error?.textContent).toContain(zh['panel.error.title'])
+    expect(error?.textContent).toContain(en['panel.error.title'])
     expect(error?.textContent).toContain('Chrome could not be started')
     expect(error?.textContent).toContain('chrome-missing')
     expect(mounted.container.querySelector('img')).toBeNull()
@@ -174,8 +174,8 @@ describe('browser view tab body', () => {
     expect(field.value).toBe('https://example.test/checkout')
     expect(field.readOnly).toBe(true)
     expect(field.getAttribute('title')).toBe('https://example.test/checkout')
-    expect(field.getAttribute('aria-label')).toBe(zh['panel.address.label'])
-    expect(mounted.container.textContent).not.toContain(zh['panel.url.empty'])
+    expect(field.getAttribute('aria-label')).toBe(en['panel.address.label'])
+    expect(mounted.container.textContent).not.toContain(en['panel.url.empty'])
   })
 
   it('user clicks the address field and the whole address is selected for copying', () => {
@@ -205,7 +205,7 @@ describe('browser view tab body', () => {
       sockets.latest().pushState(stateWithTab)
     })
 
-    const refresh = toolbarButton(mounted, zh['panel.toolbar.refresh'])
+    const refresh = toolbarButton(mounted, en['panel.toolbar.refresh'])
     expect(refresh?.disabled).toBe(false)
 
     actOn(() => { refresh?.click() })
@@ -218,7 +218,7 @@ describe('browser view tab body', () => {
     // When the toolbar is drawn
     // Then the refresh control is disabled and clicking it sends no command
     const mounted = mountPanel()
-    const refresh = toolbarButton(mounted, zh['panel.toolbar.refresh'])
+    const refresh = toolbarButton(mounted, en['panel.toolbar.refresh'])
 
     expect(refresh?.disabled).toBe(true)
     actOn(() => { refresh?.click() })
@@ -238,7 +238,7 @@ describe('browser view tab body', () => {
 
     const labels = Array.from(mounted.container.querySelectorAll('[data-dsh-part="toolbar"] button'))
       .map((button) => button.getAttribute('aria-label'))
-    expect(labels).toEqual([zh['panel.toolbar.refresh']])
+    expect(labels).toEqual([en['panel.toolbar.refresh']])
   })
 
   it('user reads the connection state of the panel in the toolbar marker', () => {
@@ -251,21 +251,21 @@ describe('browser view tab body', () => {
     const dot = (): string | null =>
       mounted.container.querySelector('[data-dsh-part="status"] [data-state]')?.getAttribute('data-state') ?? null
 
-    expect(marker()).toContain(zh['panel.status.connecting'])
+    expect(marker()).toContain(en['panel.status.connecting'])
     expect(dot()).toBe('idle')
 
     actOn(() => { sockets.latest().pushStatus('open') })
-    expect(marker()).toContain(zh['panel.status.live'])
+    expect(marker()).toContain(en['panel.status.live'])
     expect(dot()).toBe('done')
 
     actOn(() => { sockets.latest().pushState(stateWithTwoTabs) })
-    expect(marker()).toContain(zh['panel.status.live'])
+    expect(marker()).toContain(en['panel.status.live'])
     expect(dot()).toBe('done')
 
     actOn(() => {
       sockets.latest().pushState({ ...stateWithTab, tabs: [{ ...stateWithTab.tabs[0], loading: true }] })
     })
-    expect(marker()).toContain(zh['panel.status.loading'])
+    expect(marker()).toContain(en['panel.status.loading'])
     expect(dot()).toBe('ongoing')
   })
 
@@ -278,12 +278,12 @@ describe('browser view tab body', () => {
       sockets.latest().pushState({ ...stateWithTab, mode: 'cdp', cdpEndpoint: 'http://127.0.0.1:9222' })
     })
     const status = mounted.container.querySelector('[data-dsh-part="status"]')
-    expect(status?.textContent).toContain(zh['panel.mode.real'])
+    expect(status?.textContent).toContain(en['panel.mode.real'])
     expect(status?.textContent).toContain('http://127.0.0.1:9222')
     expect(status?.getAttribute('title')).toBe('http://127.0.0.1:9222')
 
     actOn(() => { sockets.latest().pushState({ ...stateWithTab, mode: 'isolated' }) })
-    expect(status?.textContent).toContain(zh['panel.mode.isolated'])
+    expect(status?.textContent).toContain(en['panel.mode.isolated'])
     expect(status?.textContent).not.toContain('http://127.0.0.1:9222')
   })
 
@@ -310,18 +310,19 @@ describe('browser view tab body', () => {
   })
 
   it('user switches language and every string of the tab follows', () => {
-    // Given a body mounted with the Chinese dictionary
-    // When it re-renders with the English dictionary
-    // Then the English copy is present and the Chinese one is gone
-    const mounted = mountPanel(zh)
-    expect(mounted.container.textContent).toContain(zh['panel.empty.title'])
+    // Given a body mounted with one set of copy
+    const mounted = mountPanel()
+    expect(mounted.container.textContent).toContain(en['panel.empty.title'])
 
+    // When it re-renders with another set of copy
+    const other = { ...en, 'panel.empty.title': 'No page in sight yet' }
     mounted.rerender(
-      <BrowserViewPanel t={translate(en)} sessionId="session-a" liveTitle={channel} socketFactory={sockets.factory} />,
+      <BrowserViewPanel t={translate(other)} sessionId="session-a" liveTitle={channel} socketFactory={sockets.factory} />,
     )
 
-    expect(mounted.container.textContent).toContain(en['panel.empty.title'])
-    expect(mounted.container.textContent).not.toContain(zh['panel.empty.title'])
+    // Then the new copy replaces the old one
+    expect(mounted.container.textContent).toContain('No page in sight yet')
+    expect(mounted.container.textContent).not.toContain(en['panel.empty.title'])
   })
 
   it('user clicks a tab chip and the host is asked to stream that page', () => {

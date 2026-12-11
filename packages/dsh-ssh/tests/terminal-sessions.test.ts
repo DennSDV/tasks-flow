@@ -200,13 +200,13 @@ describe('host terminal sessions', () => {
   })
 
   it('operator sees split multi-byte UTF-8 chunks decoded intact across packet boundaries', async () => {
-    // Given a connected session receiving a 3-byte Chinese character split across two Buffer chunks
+    // Given a connected session receiving 3-byte characters split across two Buffer chunks
     const shell = fakeShell()
     const registry = new TerminalSessionRegistry({ openShell: async () => shell as unknown as ShellSession })
     const first = fakeSocket()
     await registry.open(first.socket, 'web', { cols: 80, rows: 24 })
     const id = sessionIdOf(first.sent) as string
-    const full = Buffer.from('你好', 'utf8')
+    const full = Buffer.from('€€', 'utf8')
 
     // When the split chunks arrive and a second view later reattaches
     shell.onData?.(full.subarray(0, 2))
@@ -218,8 +218,8 @@ describe('host terminal sessions', () => {
     // Then neither the live output nor the replayed scrollback contains U+FFFD replacement characters
     const liveOutput = first.sent.filter(f => f.type === 'output').map(f => f.data).join('')
     const replayOutput = second.sent.filter(f => f.type === 'output').map(f => f.data).join('')
-    expect(liveOutput).toBe('你好')
-    expect(replayOutput).toBe('你好')
+    expect(liveOutput).toBe('€€')
+    expect(replayOutput).toBe('€€')
   })
 
   it('operator reattaching receives scrollback strictly bounded by maxBufferBytes even for oversized chunks', async () => {
@@ -233,7 +233,7 @@ describe('host terminal sessions', () => {
     // When several small chunks and then a single 10-byte chunk arrive
     shell.onData?.(Buffer.from('12345'))
     shell.onData?.(Buffer.from('67890'))
-    shell.onData?.(Buffer.from('a中文bcd', 'utf8'))
+    shell.onData?.(Buffer.from('a€€bcd', 'utf8'))
     first.deliver({ type: 'detach' })
     const second = fakeSocket()
     registry.attach(second.socket, id, { cols: 80, rows: 24 })
@@ -241,7 +241,7 @@ describe('host terminal sessions', () => {
     // Then the replayed scrollback never exceeds 8 UTF-8 bytes and starts cleanly on a character boundary
     const replayed = second.sent.filter(f => f.type === 'output').map(f => String(f.data)).join('')
     expect(Buffer.byteLength(replayed, 'utf8')).toBeLessThanOrEqual(8)
-    expect(replayed).toBe('文bcd')
+    expect(replayed).toBe('€bcd')
   })
 
   it('operator sending malformed resize dimensions gets safe defaults and dispose releases pending 2FA challenges', async () => {

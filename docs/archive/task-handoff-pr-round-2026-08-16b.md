@@ -1,47 +1,47 @@
-# 任务交接：远程 PR 集中处理轮（2026-08-16b）
+# Task handoff: remote PR batch processing round (2026-08-16b)
 
-> 本文件记录 2026-08-16b PR 集中处理轮的结果。执行原则：只审修复 / 增强型 PR
-> 与内容贡献（社区索引登记）；全新功能 PR 按 CONTRIBUTING.md 直接关闭；
-> 能合入的先本地 worktree 验证再合入，不能合入的回复评论；同时处理远程仓库的
-> bug 报告 issue。执行分支：triage/pr-round-2026-08-16b（基于 origin/main 91a3ed4b）。
+> This file records the outcome of the PR batch processing round of 2026-08-16b. The execution principles: review only fix / enhancement-type PRs
+> and content contributions (community index registrations); close brand-new feature PRs directly per CONTRIBUTING.md;
+> verify what can be merged in a local worktree before merging it, and reply with a comment for what cannot be merged; at the same time handle the
+> bug report issues of the remote repository. The execution branch: triage/pr-round-2026-08-16b (based on origin/main 91a3ed4b).
 
-## PR 处理结果
+## PR processing results
 
-| PR | 类型 | 结论 | 动作 |
+| PR | Type | Conclusion | Action |
 | --- | --- | --- | --- |
-| #227 社区索引 housekeeper | 内容登记 | 已合入 | squash（95a48b75）。作者已按评论把 PR 描述改回 UTF-8，贡献证据检查转绿；本机 worktree 全门禁绿（community:check 同步）；外部仓库 guo6x/dsh-housekeeper 公开、包名 dsh-housekeeper 与条目一致 |
-| #208 docs 手工升级 node_modules | 文档 | 已合入 | squash（fff05217）。作者已按模板重排描述（## 前缀 / - [x] / 反引号 main / 本地验证两字段），证据检查转绿；中英三件套与 docs:check 全绿 |
-| #193 fix(remote-web-ui) mobile presence | 修复 | 已合入 | squash（ec43c0ad）。作者 rebase 到最新 main（eventsHeartbeatMs seam 正确集成）并补 4 个用例（RPC 保活 / SSE 保活 / touchDevice 拒绝 / 无 cookie 不触发）；全门禁绿（remote-web-ui 176/176） |
-| #251 live-stats TPS 合并行 | 增强/修复 | 已合入 | squash（15243e05）。作者按评论拆分为三 PR（#262/#263 独立），本 PR 仅剩 live-stats 合并行；三条打磨项（:has 收窄作用域、槽位常驻、max-width 下限）落地；证据 8 张图可访问；全门禁绿（live-stats 30/30） |
-| #262 LF 规范 + 测试门禁 Windows 可移植性 | 维护/修复 | 已合入 | squash（cc8dd206）。.gitattributes / .editorconfig 与 sync-shared 计数测试 Windows 归一化复核通过；现有 LF 树上为 no-op；全门禁绿（test:scripts 87/87） |
-| #263 fix(remote-web-ui) minimumReleaseAge | 修复 | 已合入 | squash（7e45cf1e）。--config.minimumReleaseAge=0 以 spawn 参数数组传递（无注入面），pnpm 11.9 实测接受该覆盖，三个候选命令全覆盖；全门禁绿（remote-web-ui 176/176） |
-| #264 feat(task-board) run-once + @model | 新特性 | 已关闭 | 评论说明（新能力超出修复/增强范围，需先提 issue 讨论；且未用 PR 模板）后关闭 |
-| #253 liangshen compaction epoch | 增强/修复 | 无新变动 | 作者未按上轮评论补模板，维持请求变更 |
-| #237 社区索引 6 插件 | 内容登记 | 无新变动 | 作者未按上轮评论补模板，维持请求变更 |
-| #209 / #205 | 测试/修复 | 无新变动 | 作者未按上轮评论更新描述 / rebase，维持请求变更 |
-| #6/#63/#91/#101/#104/#105/#168 | — | 无新变动 | 未处理（上轮已回复） |
+| #227 community index housekeeper | Content registration | Merged | squash (95a48b75). The author changed the PR description back to UTF-8 according to the comment and the contribution evidence check turned green; the full gate sequence was green in the local worktree (community:check in sync); the external repository guo6x/dsh-housekeeper is public and the package name dsh-housekeeper matches the entry |
+| #208 docs manual upgrade of node_modules | Documentation | Merged | squash (fff05217). The author rearranged the description per the template (## prefixes / - [x] / backticked main / the two local verification fields) and the evidence check turned green; the English README and docs:check were all green |
+| #193 fix(remote-web-ui) mobile presence | Fix | Merged | squash (ec43c0ad). The author rebased onto the latest main (the eventsHeartbeatMs seam integrates correctly) and added 4 test cases (RPC keep-alive / SSE keep-alive / touchDevice rejection / no cookie does not trigger); all gates were green (remote-web-ui 176/176) |
+| #251 live-stats TPS merge row | Enhancement/fix | Merged | squash (15243e05). The author split it into three PRs per the comments (#262/#263 independent), so this PR keeps only the live-stats merge row; the three polish items (the narrowed :has scope, the permanently resident slot, the max-width lower bound) landed; the 8 evidence images are reachable; all gates were green (live-stats 30/30) |
+| #262 LF convention + the portability of the test gate on Windows | Maintenance/fix | Merged | squash (cc8dd206). The .gitattributes / .editorconfig and the sync-shared count test pass the Windows normalization re-check; it is a no-op on the existing LF tree; all gates were green (test:scripts 87/87) |
+| #263 fix(remote-web-ui) minimumReleaseAge | Fix | Merged | squash (7e45cf1e). `--config.minimumReleaseAge=0` is passed as an argument array (no injection surface), pnpm 11.9 accepts that override in practice, and all three candidate commands are covered; all gates were green (remote-web-ui 176/176) |
+| #264 feat(task-board) run-once + @model | New feature | Closed | Closed after the explanatory comment (a new capability is outside the fix/enhancement scope and needs an issue first to be discussed; and the PR template was not used) |
+| #253 liangshen compaction epoch | Enhancement/fix | No new changes | The author did not complete the template according to the previous round's comments, so the changes requested state is kept |
+| #237 community index 6 plugins | Content registration | No new changes | The author did not complete the template according to the previous round's comments, so the changes requested state is kept |
+| #209 / #205 | Test/fix | No new changes | The authors did not update the description / rebase according to the previous round's comments, so the changes requested state is kept |
+| #6/#63/#91/#101/#104/#105/#168 | — | No new changes | Not handled (they were answered in the previous round) |
 
-## issue 处理结果
+## Issue processing results
 
-| Issue | 结论 | 动作 |
+| Issue | Conclusion | Action |
 | --- | --- | --- |
-| #234 表情包抽屉被面板装饰覆盖 | 跟踪中 | 面板侧已回退（z 降级会压死拖拽手柄）；最终修复在抽屉侧根层渲染（biaoqingbao z-901），issue 保持打开跟踪 |
-| #189 bash/cmd 窗口浮在面板上 | 待补充信息 | 已留言要求补充 DSH/插件版本与终端层级信息，报告者未回复，保持打开 |
+| #234 The sticker drawer is covered by the panel decoration | Tracked | The panel side has been rolled back (a z downgrade would kill the drag handle); the final fix is the root-layer rendering of the drawer side (biaoqingbao z-901), and the issue stays open for tracking |
+| #189 The bash/cmd window floats above the panel | Waiting for more information | A comment asked for the DSH/plugin version and the terminal hierarchy information; the reporter did not reply, so it stays open |
 
-## 本机验证记录
+## Local verification record
 
-- 隔离 worktree /tmp/dsh-triage-16b/pr-<N>，gates 对齐 ci.yml 全序列
-  （install frozen --ignore-scripts → typecheck → gallery/skin-center/community
-  check → build → test → test:scripts → aggregate → docs:check），六项 PR 全绿。
-- 环境：Node v25.8.1 + pnpm 11.9.0（CI 为 Node 22）。
-- 工具修复：scripts/pr-review.mjs 的 readField 曾把「全部通过：typecheck 全绿」
-  这类冒号正文行误判为下一个字段标签，导致 #262（GitHub 证据检查绿）被本地
-  误拒；已改为只在模板既有字段标签处断行并补回归测试（test:scripts 88/88），
-  随本分支合入 main。
+- The isolated worktree /tmp/dsh-triage-16b/pr-<N>, with the gates aligned with the full ci.yml sequence
+  (install frozen --ignore-scripts → typecheck → gallery/skin-center/community
+  check → build → test → test:scripts → aggregate → docs:check), the six PRs were all green.
+- Environment: Node v25.8.1 + pnpm 11.9.0 (CI runs Node 22).
+- Tool fix: the readField of scripts/pr-review.mjs misjudged a colon body line such as
+  "all passed: typecheck all green" as the label of the next field, which made it reject #262 locally by mistake even though the GitHub evidence check was green;
+  it was changed to break the line only at the template's existing field labels and a regression test was added (test:scripts 88/88),
+  and it was merged into main along with this branch.
 
-## 遗留（下轮关注）
+## Left over (watch in the next round)
 
-- #253 / #237 / #209 / #205 作者按评论补齐模板 / rebase 后即可合入。
-- #237 与 #227 同追加 community.json 尾行，合入需顺序 merge 并重新生成 community.ts。
-- #234 等待 biaoqingbao 抽屉侧根层渲染（z-901）落地后关闭。
-- #189 等待报告者补充版本与层级信息。
+- #253 / #237 / #209 / #205 can be merged as soon as their authors complete the template / rebase.
+- #237 and #227 both append a line at the end of community.json, so merging needs a sequential merge and a regeneration of community.ts.
+- #234 is closed once the drawer-side root rendering (z-901) of biaoqingbao lands.
+- #189 waits for the reporter to supply the version and hierarchy information.

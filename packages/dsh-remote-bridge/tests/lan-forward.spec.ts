@@ -16,26 +16,26 @@
  * and the lifecycle rule: a dispose closes the listener and every connection it
  * opened, so the port is free again.
  *
- * 判据被替换，不是被搬走。老插件靠 web-ui 包的 src/gate.ts::isLoopbackClient 与
- * src/routes.ts::isTrustedApiRequest 判「这个请求算不算桌面」——本包没有这套服务端
- * 会话/配对门，也不打算复刻它。局域网侧现在的公网面由入站闸门裁定：闸门只放行
- * /ios/v1，其余请求在闸门这一跳就 404 且不拨上游，而 /ios/v1 的准入是协议自己的
- * 无条件令牌判定（未配对连接只能 hello / pair.begin / pair.finish）。因此原来那两条
- * 「经转发器不会被判为桌面」的用例整例移出本文件，性质由这两处覆盖：
+ * The criterion was replaced, not moved. The old plugin relied on the web-ui package's src/gate.ts::isLoopbackClient and
+ * src/routes.ts::isTrustedApiRequest to decide "does this request count as the desktop" — this package has no such server-side
+ * session/pairing gate and does not plan to replicate it. The public face of the LAN side is now decided by the inbound gate: the gate lets only
+ * /ios/v1 through, every other request gets a 404 at the gate hop without dialling upstream, and the admission of /ios/v1 is the protocol's own
+ * unconditional token decision (an unpaired connection may only hello / pair.begin / pair.finish). The two cases "not judged as the desktop
+ * through the forwarder" are therefore removed from this file as a whole, and the property is covered by these two places:
  *   - tests/ingress-gate.spec.ts
  *       'operator: the whitelist matches the path, not a whole URL'
  *       'operator: an upgrade outside the whitelist is refused and never dialed'
  *       'operator: a plain request is refused even on the served path'
- *   - tests/ingress-gate-forwarding.spec.ts（用本文件的 LanForwarder 串上闸门）
- *       'operator: 非 /ios/v1 的请求在闸门被 404，webServer 一个连接都没有'
- *       'operator: /ios/v1 的升级穿过去，Host 被改写成闸门拨的回环权威'
- * 移出的两个用例名是 'operator: a forged loopback Host does not survive, and the
- * request is not the desktop' 与 'operator: an ordinary LAN request through the
- * forwarder is not the desktop either'。
+ *   - tests/ingress-gate-forwarding.spec.ts (stringing the gate onto this file's LanForwarder)
+ *       'operator: a request that is not /ios/v1 gets a 404 at the gate and the webServer gets no connection at all'
+ *       'operator: the /ios/v1 upgrade passes through and the Host is rewritten to the loopback authority the gate dialled'
+ * The two removed case names are 'operator: a forged loopback Host does not survive, and the
+ * request is not the desktop' and 'operator: an ordinary LAN request through the
+ * forwarder is not the desktop either'.
  *
- * 同一判据在 recordingUpstream 里产生的 client 观测，以及其余两个用例对它的断言，
- * 随判据一并移除；Host 改写与 X-Forwarded-For 的断言原样保留。为使用例名不越过
- * 实际断言，另有两处改名（原 -> 新）：
+ * The client observations the same criterion produced in recordingUpstream, and the assertions
+ * the other two cases made about it, are removed along with the criterion; the assertions about the Host rewrite and
+ * X-Forwarded-For stay as they are. So that the case names do not overstate what is actually asserted, two of them were renamed (old -> new):
  *   'operator: a forged loopback Host is replaced by the LAN authority and the request is not the desktop'
  *     -> 'operator: a forged loopback Host is replaced by the LAN authority'
  *   'operator: the desktop itself still reads as the desktop without the forwarder'

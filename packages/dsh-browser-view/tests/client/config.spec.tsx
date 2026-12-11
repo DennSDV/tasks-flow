@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import type { ConfigPageForm } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { BrowserViewConfig } from '../../src/client/config.tsx'
-import { zh } from '../../src/client/locales.ts'
+import { en } from '../../src/client/locales.ts'
 import { actOn, render, type RenderedTree } from './render.tsx'
 import { translate } from './translate.ts'
 
@@ -34,7 +34,7 @@ describe('browser-view row configuration', () => {
     // When the switch is enabled and a new endpoint is committed
     // Then both field writes use their own paths and the read revision
     const form = formFixture()
-    const mounted = render(<BrowserViewConfig t={translate(zh)} view="page" form={form} />)
+    const mounted = render(<BrowserViewConfig t={translate(en)} view="page" form={form} />)
     tree = mounted
     const toggle = mounted.container.querySelector('input[role="switch"]') as HTMLInputElement
     await act(async () => { toggle.click(); await Promise.resolve() })
@@ -59,7 +59,7 @@ it('operator types an idle window in the row form and the commit writes a whole 
     // When the reader types 0 into the idle field and leaves it
     // Then the write carries the number 0, not the string the field showed
     const form = formFixture({ idleCloseDays: 3 })
-    const mounted = render(<BrowserViewConfig t={translate(zh)} view="page" form={form} />)
+    const mounted = render(<BrowserViewConfig t={translate(en)} view="page" form={form} />)
     tree = mounted
     const idle = mounted.container.querySelectorAll('input[type="text"]')[1] as HTMLInputElement
     expect(idle.value).toBe('3')
@@ -79,9 +79,9 @@ it('operator types an idle window in the row form and the commit writes a whole 
     // Given the Plugins page asks for the row summary
     // When the configuration component renders
     // Then only the localized summary is shown
-    const mounted = render(<BrowserViewConfig t={translate(zh)} view="summary" />)
+    const mounted = render(<BrowserViewConfig t={translate(en)} view="summary" />)
     tree = mounted
-    expect(mounted.container.textContent).toBe(zh['config.summary'])
+    expect(mounted.container.textContent).toBe(en['config.summary'])
     expect(mounted.container.querySelector('input')).toBeNull()
   })
 })

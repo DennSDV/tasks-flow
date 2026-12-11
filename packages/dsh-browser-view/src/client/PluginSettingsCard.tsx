@@ -407,7 +407,8 @@ export function ValueField(props: FieldProps & {
 }
 
 const NON_SKIN_BODY_MARKERS = new Set(['dshSkinCenter', 'dshSidebarCollapsed'])
-// 检测使用使用皮肤，用了皮肤退回原生select样式，防止样式冲突。默认外观下使用优化后的select样式。
+// A skin is in use: fall back to the native select styling to avoid style
+// conflicts. Under the default appearance the optimized select styling is used.
 function isSkinActive(): boolean {
   const datasetList = Object.keys(document.body.dataset)
   const isActive = datasetList.some(key => key.startsWith('dsh') && !NON_SKIN_BODY_MARKERS.has(key))
@@ -428,7 +429,8 @@ const SELECT_CLOSE_MS = 100
  * self-drawn `role="listbox"` popup whose open/close is transition-animated.
  * Cards reach it through BooleanField/ChoiceField; editors outside a card
  * (the side-card prefs) bind it directly through onEdit.
- * 双模式下拉框：皮肤激活时用原生 select，默认外观用自绘动画弹层。
+ * Dual-mode dropdown: the native select when a skin is active, the custom
+ * animated popover under the default appearance.
  */
 export function SelectField(props: {
   id: string
@@ -535,7 +537,7 @@ export function SelectField(props: {
     if (props.disabled && open) close()
   }, [props.disabled, open, close])
 
-  // 使用了皮肤则退回原生select样式防止样式冲突。
+  // A skin is in use: fall back to the native select styling to avoid style conflicts.
   if (isSkinActive()) {
     return (
       <select
@@ -659,7 +661,7 @@ export function SegmentField(props: {
 /** How a small single-choice field presents its options. */
 export type FieldPresentation = 'select' | 'segment'
 
-/** A boolean field: 继承 / 开 / 关. */
+/** A boolean field: inherit / on / off. */
 export function BooleanField(props: FieldProps & {
   /** Copy for the inherit option. */
   inheritLabel: string

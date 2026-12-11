@@ -5,7 +5,7 @@ Status: implemented
 ## Problem
 
 In `dsh-task-board` (#1233):
-1. In DSH WebView2 desktop and web environments, clicking the "Return to session" (`返回会话`) button on top of the task board had no response and left the user stuck on the task board view.
+1. In DSH WebView2 desktop and web environments, clicking the "Return to session" button on top of the task board had no response and left the user stuck on the task board view.
 2. Root cause:
    - `BoardController.closeBoard()` had an early-return guard `if (!this.boardOpen) return`, preventing cleanup notification when internal state drifted or needed active attribute teardown.
    - `openSession()` in `controller.ts` navigated to the execution session but did not explicitly invoke `this.closeBoard()`.

@@ -6,7 +6,7 @@
  * the human page from it, and `scripts/market-worker.test.mjs` fails when a
  * path the router serves has no entry here.
  *
- * `doc` and `status` are the curated Chinese prose and status column of the
+ * `doc` and `status` are the curated English prose and status column of the
  * human page; `operation` is the OpenAPI operation object minus `summary`.
  */
 export const API_ROUTES = [
@@ -14,7 +14,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api",
     "summary": "API service information",
-    "doc": "API 服务信息与目录链接",
+    "doc": "The API service information and the catalog link",
     "status": "200",
     "operation": {
       "responses": {
@@ -28,7 +28,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/health",
     "summary": "Health check",
-    "doc": "健康检查，返回 <code>{ \"ok\": true }</code>",
+    "doc": "The health check, returns <code>{ \"ok\": true }</code>",
     "status": "200",
     "operation": {
       "responses": {
@@ -42,7 +42,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/stats",
     "summary": "Vote counts per kind and asset id; edge-cached one minute and served from the last good counts under storage failures",
-    "doc": "每类（skin / pet / plugin / preset）每个资产的投票数与安装数；边缘缓存 1 分钟，D1 故障时回退最近一次成功计数",
+    "doc": "The vote count and the install count of every asset of each kind (skin / pet / plugin / preset); the edge cache holds one minute, and a D1 failure falls back to the last successful counts",
     "status": "200 / 503",
     "operation": {
       "responses": {
@@ -59,7 +59,7 @@ export const API_ROUTES = [
     "method": "POST",
     "path": "/api/install",
     "summary": "Record one successful Workshop install (skins, pets, community plugins or presets); one event per install, Turnstile-gated",
-    "doc": "记录一次成功的创意工坊安装（皮肤 / 宠物 / 插件 / 预设），Turnstile 校验；字段：<code>kind</code>、<code>asset_id</code>、<code>device_fp</code>、<code>install_id</code>、<code>turnstile_token</code>（资产须为已发布 manifest 成员，正文上限 4 KiB）",
+    "doc": "Records one successful Workshop install (a skin / a pet / a plugin / a preset), verified by Turnstile; the fields: <code>kind</code>, <code>asset_id</code>, <code>device_fp</code>, <code>install_id</code>, <code>turnstile_token</code> (the asset has to be a member of a published manifest, the body limit is 4 KiB)",
     "status": "200 / 400 / 403 / 413",
     "operation": {
       "requestBody": {
@@ -122,7 +122,7 @@ export const API_ROUTES = [
     "method": "POST",
     "path": "/api/like",
     "summary": "Like or unlike an asset (one vote per device, Turnstile-gated)",
-    "doc": "点赞 / 取消点赞（每设备一票，Turnstile 校验；资产须为已发布 manifest 成员，正文上限 4 KiB），字段：<code>kind</code>、<code>asset_id</code>、<code>device_fp</code>、<code>turnstile_token</code>、<code>unlike</code>",
+    "doc": "Like / unlike (one vote per device, verified by Turnstile; the asset has to be a member of a published manifest, the body limit is 4 KiB), the fields: <code>kind</code>, <code>asset_id</code>, <code>device_fp</code>, <code>turnstile_token</code>, <code>unlike</code>",
     "status": "200 / 400 / 403 / 413",
     "operation": {
       "requestBody": {
@@ -183,7 +183,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/turnstile/challenge",
     "summary": "Turnstile challenge page for the market card",
-    "doc": "供市场卡片使用的 Turnstile 挑战页面",
+    "doc": "The Turnstile challenge page for the market cards",
     "status": "200",
     "operation": {
       "responses": {
@@ -197,7 +197,7 @@ export const API_ROUTES = [
     "method": "POST",
     "path": "/api/telemetry/event",
     "summary": "Record one anonymous usage event (site pageview or plugin heartbeat)",
-    "doc": "匿名使用统计上报（站点 pageview / 插件心跳，条目含 name/version/channel））。仅存储客户端随机 ID 的加盐哈希、UTC 日期与条目名，不存 IP；正文上限 16 KiB",
+    "doc": "The anonymous usage statistics report (the site pageview / the plugin heartbeat, the entry holds name/version/channel). Only the salted hash of the random client ID, the UTC date and the entry name are stored, never the IP; the body limit is 16 KiB",
     "status": "200 / 400 / 413 / 503",
     "operation": {
       "requestBody": {
@@ -279,7 +279,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/telemetry/summary",
     "summary": "Aggregate UV/PV summary; counts only, never raw events",
-    "doc": "UV/PV 聚合摘要（仅计数，永不暴露原始事件）。聚合由按日滚存表提供（cron 每 tick 重写今天与昨天并回填缺日，单次聚合量是「天数 × 条目数」，不随事件表增长），结果再由按窗口的汇总缓存提供（cron 轮转预热并按需刷新；30 天内窗口最多滞后 30 分钟，90/365 天窗口最多 12 小时；实时聚合失败或窗口内仍有未回填日期时回退上一份缓存）。日序列为每日去重计数；期间活跃、渠道与版本分布为各日去重计数之和。热门路径与心跳条目支持分页：<code>paths_limit</code>/<code>paths_offset</code>（总量见 <code>site.paths_total</code>）与 <code>items_limit</code>/<code>items_offset</code>（总量见 <code>plugins.totals.items</code>）。配置 <code>TELEMETRY_READ_KEY</code> 后需携带 <code>x-telemetry-key</code> 头（不接受 URL 参数，避免密钥落入日志与浏览器历史）",
+    "doc": "The aggregated UV/PV summary (the counts only, the raw events are never exposed). The aggregation is provided by the daily rollup table (the cron rewrites today and yesterday on every tick and backfills the missing days, so the amount of a single aggregation is \"the number of days × the number of entries\" and it does not grow with the event table), and the result is provided by the per-window summary cache (the cron rotates the warmup and refreshes it on demand; a window of 30 days lags at most 30 minutes and a window of 90/365 days lags at most 12 hours; a failed live aggregation or a date that is still not backfilled in the window falls back to the previous cache). The daily series are the deduplicated daily counts; the active period, the channel and the version distributions are the sums of the deduplicated daily counts. The popular paths and the heartbeat entries support paging: <code>paths_limit</code>/<code>paths_offset</code> (the total is in <code>site.paths_total</code>) and <code>items_limit</code>/<code>items_offset</code> (the total is in <code>plugins.totals.items</code>). After <code>TELEMETRY_READ_KEY</code> is configured, the <code>x-telemetry-key</code> header is required (a URL parameter is not accepted, so that the key does not end up in the logs and in the browser history)",
     "status": "200 / 403 / 503",
     "operation": {
       "description": "Served from per-UTC-day rollup tables that the cron trigger rewrites and backfills; aggregation cost is days x catalog, not days x events. The daily series is an exact per-day distinct count, while interval item, channel and version numbers are the sum of the per-day distinct counts (a window-wide DISTINCT would need every day's visitor set in memory). Windows up to 30 days can lag 30 minutes, 90/365-day windows up to 12 hours; a stale cached window is served when the live aggregation cannot run, and a window whose days are still being backfilled keeps the previous cache row instead of a short series. Each payload carries generated_at (epoch ms when the rollup was computed) and degraded (labels of auxiliary breakdowns skipped: \"channels\" / \"versions\").",
@@ -367,7 +367,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/npm-badge/downloads",
     "summary": "Shields endpoint badge: monthly npm downloads summed over the current and legacy aggregate package names",
-    "doc": "Shields 端点徽章：聚合包新旧两个 npm 名的月下载量合计",
+    "doc": "The Shields endpoint badge: the monthly download sum of the old and the new npm names of the aggregate package",
     "status": "200",
     "operation": {
       "responses": {
@@ -381,7 +381,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/npm-badge/version",
     "summary": "Shields endpoint badge: latest aggregate version across the current and legacy package names",
-    "doc": "Shields 端点徽章：聚合包新旧两个 npm 名中的最新版本",
+    "doc": "The Shields endpoint badge: the latest version among the old and the new npm names of the aggregate package",
     "status": "200",
     "operation": {
       "responses": {
@@ -395,7 +395,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/npm-badge/total",
     "summary": "Shields endpoint badge: all-time cumulative downloads summed over every published family package (both aggregate names and retired names included) across npm, the npmmirror registry, and GitHub release assets",
-    "doc": "Shields 端点徽章：全部已发布家族包（含新旧聚合包名与已退役包名）的全渠道累计下载量合计：npm 官方源 + npmmirror 镜像源 + GitHub Releases 附件",
+    "doc": "The Shields endpoint badge: the all-channel cumulative download sum of every published family package (including the old and the new aggregate package names and the retired package names): the official npm source + the npmmirror mirror source + the GitHub Releases attachments",
     "status": "200",
     "operation": {
       "responses": {
@@ -409,7 +409,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/npm-downloads",
     "summary": "Last-30d npm downloads for every npm-backed plugin in the served manifest; npm registry public data, not Workshop install counts",
-    "doc": "清单内每个带 npm 包名的插件近 30 天 npm 下载量（npm 公开口径，非工坊安装量）",
+    "doc": "The npm downloads of every plugin with an npm package name of the manifest over the last 30 days (the public npm figure, not the Workshop install count)",
     "status": "200 / 503",
     "operation": {
       "responses": {
@@ -426,7 +426,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/telemetry/badge/users",
     "summary": "Shields endpoint badge: all-time distinct heartbeat visitors (anonymous install count); aggregate only, no key required; served from a cron-precomputed D1 row plus a 30 min edge cache, falling back to the last good count under storage failures",
-    "doc": "Shields 端点徽章：匿名心跳的全量去重实例数（用户数），仅聚合计数，无需密钥；读 cron 预计算的单行缓存并经边缘缓存 30 分钟，D1 故障时回退最近一次成功计数",
+    "doc": "The Shields endpoint badge: the fully deduplicated instance count (the user count) of the anonymous heartbeat, the aggregated counts only, no key needed; it reads the single row cache that the cron precomputes and it goes through the edge cache for 30 minutes, and a D1 failure falls back to the last successful counts",
     "status": "200",
     "operation": {
       "responses": {
@@ -440,7 +440,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/skin-center/v2/skins/{skinId}/{asset}",
     "summary": "Skin asset (stylesheet, patches, hooks.mjs, assets/*, preview/*)",
-    "doc": "皮肤资产：<code>stylesheet</code>、<code>patches</code>、<code>hooks.mjs</code>、<code>assets/*</code>、<code>preview/*</code>",
+    "doc": "The skin assets: <code>stylesheet</code>, <code>patches</code>, <code>hooks.mjs</code>, <code>assets/*</code>, <code>preview/*</code>",
     "status": "200 / 404",
     "operation": {
       "parameters": [
@@ -475,7 +475,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/asset-attest",
     "summary": "Asset provenance attestation for one published asset id",
-    "doc": "资产来源证明：按 manifest 中的资产标识返回来源校验信息",
+    "doc": "The asset provenance attestation: it returns the source verification information for an asset identifier of the manifest",
     "status": "200 / 400 / 404",
     "operation": {
       "responses": {
@@ -495,7 +495,7 @@ export const API_ROUTES = [
     "method": "POST",
     "path": "/api/install-batch",
     "summary": "Record one Workshop install covering a bounded set of asset ids; Turnstile-gated",
-    "doc": "一次创意工坊安装覆盖一批资产标识（上限见 <code>MAX_INSTALL_BATCH</code>）；Turnstile 校验，字段：<code>kind</code>、<code>device_fp</code>、<code>install_id</code>、<code>asset_ids</code>、<code>turnstile_token</code>",
+    "doc": "One Workshop install covers a batch of asset identifiers (the limit is in <code>MAX_INSTALL_BATCH</code>); verified by Turnstile, the fields: <code>kind</code>, <code>device_fp</code>, <code>install_id</code>, <code>asset_ids</code>, <code>turnstile_token</code>",
     "status": "200 / 400 / 403 / 413",
     "operation": {
       "requestBody": {
@@ -555,7 +555,7 @@ export const API_ROUTES = [
     "method": "PUT",
     "path": "/api/relay/register",
     "summary": "Register one stable-hostname relay id owned by the calling device",
-    "doc": "注册一个固定域名中继 id（owner 由配对设备指纹声明）",
+    "doc": "Registers a relay id of a fixed domain (the owner is declared by the paired device fingerprint)",
     "status": "200 / 400 / 405",
     "operation": {
       "requestBody": {
@@ -596,7 +596,7 @@ export const API_ROUTES = [
     "method": "POST",
     "path": "/api/relay/unregister",
     "summary": "Release a relay id registered by the calling device",
-    "doc": "释放本设备注册的中继 id",
+    "doc": "Releases the relay id that this device registered",
     "status": "200 / 400 / 405",
     "operation": {
       "requestBody": {
@@ -634,7 +634,7 @@ export const API_ROUTES = [
     "method": "PUT",
     "path": "/api/relay/claim",
     "summary": "Claim one relay lease for an instance and report its transport mode",
-    "doc": "为实例申领租约（隧道、ingress、CNAME）并回报该实例的传输模式",
+    "doc": "Claims a lease for an instance (the tunnel, the ingress, the CNAME) and reports the transport mode of that instance",
     "status": "200 / 400 / 403 / 405 / 429 / 502 / 503",
     "operation": {
       "requestBody": {
@@ -698,7 +698,7 @@ export const API_ROUTES = [
     "method": "POST",
     "path": "/api/relay/release",
     "summary": "Mark one relay lease released without removing its account resources",
-    "doc": "标记租约已释放，保留账户内资源以便再次申领",
+    "doc": "Marks the lease as released and keeps the resources of the account so that they can be claimed again",
     "status": "200 / 400 / 403 / 405 / 503",
     "operation": {
       "requestBody": {
@@ -746,7 +746,7 @@ export const API_ROUTES = [
     "method": "POST",
     "path": "/api/relay/retire",
     "summary": "Remove one relay lease's DNS record, tunnel and row",
-    "doc": "删除租约的 DNS 记录、隧道与数据行（唯一会移除中继来源的路径）",
+    "doc": "Deletes the DNS records, the tunnel and the data rows of the lease (the only path that removes the source of a relay)",
     "status": "200 / 400 / 403 / 405 / 502 / 503",
     "operation": {
       "requestBody": {
@@ -797,7 +797,7 @@ export const API_ROUTES = [
     "method": "GET",
     "path": "/api/relay/bridge",
     "summary": "Open the bridge connector socket of one relay instance (WebSocket upgrade)",
-    "doc": "打开实例的桥连接器 socket（WebSocket 升级，凭据为租约 id 与 secret）",
+    "doc": "Opens the bridge connector socket of an instance (a WebSocket upgrade, the credentials are the lease id and the secret)",
     "status": "101 / 403 / 426 / 429 / 503",
     "operation": {
       "responses": {

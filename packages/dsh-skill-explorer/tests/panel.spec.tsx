@@ -120,7 +120,7 @@ describe('SkillPanel shell', () => {
     // Then the header is the title alone: leaving the panel is the sidebar
     // row's job, like the shell's own Plugins and Schedule pages, so no
     // control here re-renders the whole center column
-    expect(header?.textContent).toBe('技能中心')
+    expect(header?.textContent).toBe('Skill Center')
     expect(mount_.container.querySelector('[data-dsh-center-view-back]')).toBeNull()
     expect(header?.textContent).not.toContain('cwd:')
     mount_.dispose()
@@ -136,7 +136,7 @@ describe('SkillPanel shell', () => {
     // Then the panel root and its tab bar carry the family vocabulary
     expect(panel).toBeInstanceOf(HTMLDivElement)
     const tabs = Array.from(mount_.container.querySelectorAll('[data-dsh-part="tab"]'))
-    expect(tabs.map(tab => tab.textContent)).toEqual(['技能', '创建', '导入'])
+    expect(tabs.map(tab => tab.textContent)).toEqual(['Skills', 'Create', 'Import'])
     expect(tabs[0]?.hasAttribute('data-active')).toBe(true)
     expect(tabs[1]?.hasAttribute('data-active')).toBe(false)
     mount_.dispose()
@@ -158,7 +158,7 @@ describe('SkillPanel shell', () => {
     const header = mount_.container.querySelector('h2')?.parentElement
     expect(header?.querySelector('button')).toBeNull()
     expect(mount_.container.querySelector('[data-dsh-center-view-back]')).toBeNull()
-    expect(mount_.container.textContent).not.toContain('返回会话')
+    expect(mount_.container.textContent).not.toContain('Back to session')
     mount_.dispose()
   })
 
@@ -168,10 +168,10 @@ describe('SkillPanel shell', () => {
     const mount_ = mount(api)
     await flush()
     // When the user switches to the create tab
-    await openTab(mount_.container, '创建')
+    await openTab(mount_.container, 'Create')
     // Then the create form is on screen
     expect(mount_.container.querySelector('form')).toBeInstanceOf(HTMLFormElement)
-    expect(mount_.container.textContent).toContain('创建位置')
+    expect(mount_.container.textContent).toContain('Location')
     mount_.dispose()
   })
 })
@@ -188,13 +188,13 @@ describe('SkillPanel create tab', () => {
     await flush()
     // When the user opens the create tab first and submits a filled form
     const firstCallCount = api.calls()
-    await openTab(mount_.container, '创建')
+    await openTab(mount_.container, 'Create')
     const inputs = mount_.container.querySelectorAll('input')
     await typeInto(inputs[0]!, 'my-workflow')
     await typeInto(inputs[1]!, 'demo skill')
     await typeInto(mount_.container.querySelector('textarea')!, '# steps')
     await act(async () => {
-      const submit = Array.from(mount_.container.querySelectorAll('button')).find(b => b.textContent?.trim() === '创建技能')
+      const submit = Array.from(mount_.container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Create skill')
       submit?.click()
     })
     await flush()
@@ -204,7 +204,7 @@ describe('SkillPanel create tab', () => {
     expect(create.mock.calls[0]![0].name).toBe('my-workflow')
     // The workspace was resolved once (list fetch) and then reused: no second scan.
     expect(api.calls()).toBe(firstCallCount + 1)
-    expect(mount_.container.textContent).toContain('已创建')
+    expect(mount_.container.textContent).toContain('Created')
     mount_.dispose()
   })
 
@@ -215,14 +215,14 @@ describe('SkillPanel create tab', () => {
     api.create = create
     const mount_ = mount(api)
     await flush()
-    await openTab(mount_.container, '创建')
+    await openTab(mount_.container, 'Create')
     await act(async () => {
-      const submit = Array.from(mount_.container.querySelectorAll('button')).find(b => b.textContent?.trim() === '创建技能')
+      const submit = Array.from(mount_.container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Create skill')
       submit?.click()
     })
     // Then nothing reaches the host and the form reports what is missing
     expect(create).not.toHaveBeenCalled()
-    expect(mount_.container.textContent).toContain('技能名/描述/内容不能为空')
+    expect(mount_.container.textContent).toContain('Skill name/description/content must not be empty')
     mount_.dispose()
   })
 })
@@ -232,7 +232,7 @@ describe('SkillPanel loading state', () => {
 
   /** Whether the toolbar currently offers the refresh control. */
   function hasRefresh(container: HTMLElement): boolean {
-    return Array.from(container.querySelectorAll('button')).some(button => button.textContent?.trim() === '刷新')
+    return Array.from(container.querySelectorAll('button')).some(button => button.textContent?.trim() === 'Refresh')
   }
 
   it('user opening the panel sees no refresh control while the list loads', async () => {
@@ -249,14 +249,14 @@ describe('SkillPanel loading state', () => {
     ])
     const mount_ = mount(api)
     // First load: the loading state stands alone, with no refresh control.
-    expect(mount_.container.textContent).toContain('加载中')
+    expect(mount_.container.textContent).toContain('Loading')
     expect(hasRefresh(mount_.container)).toBe(false)
     await act(async () => { releaseInitial?.() })
     await flush()
     expect(hasRefresh(mount_.container)).toBe(true)
     // Refresh in flight: the control disappears again until the list settles.
     await act(async () => {
-      const refresh = Array.from(mount_.container.querySelectorAll('button')).find(button => button.textContent?.trim() === '刷新')
+      const refresh = Array.from(mount_.container.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Refresh')
       refresh?.click()
     })
     expect(hasRefresh(mount_.container)).toBe(false)
@@ -292,7 +292,7 @@ describe('SkillPanel last-good list policy', () => {
     expect(mount_.container.textContent).toContain('demo-skill')
     // When the user refreshes and the call fails
     await act(async () => {
-      const refresh = Array.from(mount_.container.querySelectorAll('button')).find(b => b.textContent?.trim() === '刷新')
+      const refresh = Array.from(mount_.container.querySelectorAll('button')).find(b => b.textContent?.trim() === 'Refresh')
       refresh?.click()
     })
     await flush()
@@ -336,7 +336,7 @@ describe('SkillPanel mutation identity', () => {
     const mount_ = mount(api)
     await flush()
     // When the user presses the row's delete action
-    const deleteButton = Array.from(mount_.container.querySelectorAll('button')).find(button => button.textContent?.trim() === '删除')
+    const deleteButton = Array.from(mount_.container.querySelectorAll('button')).find(button => button.textContent?.trim() === 'Delete')
     await act(async () => {
       deleteButton?.click()
     })
@@ -353,13 +353,13 @@ describe('SkillPanel mutation identity', () => {
     // When the row renders
     const badges = Array.from(mount_.container.querySelectorAll('span'))
     // Then both badges are localized and explain themselves
-    const providerBadge = badges.find(b => b.textContent?.trim() === '文件系统')
+    const providerBadge = badges.find(b => b.textContent?.trim() === 'Filesystem')
     expect(providerBadge).toBeInstanceOf(HTMLSpanElement)
-    expect(providerBadge?.getAttribute('title')).toBe('技能来源：文件系统')
+    expect(providerBadge?.getAttribute('title')).toBe('Skill source: Filesystem')
 
-    const invokableBadge = badges.find(b => b.textContent?.includes('可调用'))
+    const invokableBadge = badges.find(b => b.textContent?.includes('Invokable'))
     expect(invokableBadge).toBeInstanceOf(HTMLSpanElement)
-    expect(invokableBadge?.getAttribute('title')).toBe('模型可自动调用该技能；手动 /skill 指令不受影响')
+    expect(invokableBadge?.getAttribute('title')).toBe('The model can invoke this skill automatically; manual /skill commands remain available')
     mount_.dispose()
   })
 })
@@ -375,11 +375,11 @@ describe('SkillPanel pathless rows (#1842)', () => {
     groups: [{
       key: 'bundled', title: 'System bundled', hint: '', skills: [
         {
-          name: 'provider-skill', description: '插件提供的技能', provider: 'orca', level: 'bundled',
+          name: 'provider-skill', description: 'Plugin-provided skill', provider: 'orca', level: 'bundled',
           fileState: 'provider-file', modelInvocable: true, userInvocable: true,
         },
         {
-          name: 'virtual-skill', description: '运行时注册技能', provider: 'runtime', level: 'runtime',
+          name: 'virtual-skill', description: 'Runtime registered skill', provider: 'runtime', level: 'runtime',
           fileState: 'virtual', modelInvocable: true, userInvocable: true,
         },
       ],
@@ -407,10 +407,10 @@ describe('SkillPanel pathless rows (#1842)', () => {
 
     // Then the provider row states the file is plugin-supplied, and only the
     // truly fileless row claims there is no local file
-    expect(providerRow.textContent).toContain('由插件提供')
-    expect(providerRow.textContent).not.toContain('无本地文件')
-    expect(virtualRow.textContent).toContain('无本地文件')
-    expect(virtualRow.textContent).not.toContain('由插件提供')
+    expect(providerRow.textContent).toContain('Provided by plugin')
+    expect(providerRow.textContent).not.toContain('No local file')
+    expect(virtualRow.textContent).toContain('No local file')
+    expect(virtualRow.textContent).not.toContain('Provided by plugin')
     mount_.dispose()
   })
 
@@ -434,8 +434,8 @@ describe('SkillPanel pathless rows (#1842)', () => {
     // Neither offers a file control the write routes would refuse
     for (const element of [providerRow, virtualRow]) {
       const labels = Array.from(element.querySelectorAll('button')).map(b => b.textContent?.trim())
-      expect(labels).not.toContain('编辑')
-      expect(labels).not.toContain('删除')
+      expect(labels).not.toContain('Edit')
+      expect(labels).not.toContain('Delete')
     }
     mount_.dispose()
   })
@@ -502,7 +502,7 @@ describe('SkillPanel search filter (#1423)', () => {
     await flush()
     await typeSearch(mount_.container, 'zzz')
     expect(rows(mount_.container)).toHaveLength(0)
-    expect(mount_.container.textContent).toContain('没有匹配「zzz」的技能')
+    expect(mount_.container.textContent).toContain('No skills match "zzz"')
     mount_.dispose()
   })
 
@@ -526,7 +526,7 @@ describe('SkillPanel edit flow (#1622)', () => {
 
   it('user editing a skill from its card saves the edited fields', async () => {
     // Given a panel listing one skill, with a host that reads and updates it
-    const read = vi.fn(async (name: string, path: string) => ({ name, path, description: '旧描述', whenToUse: '旧场景', content: '# 旧正文' }))
+    const read = vi.fn(async (name: string, path: string) => ({ name, path, description: 'Old description', whenToUse: 'Old scenario', content: '# Old body' }))
     const update = vi.fn(async (payload: { name: string; path: string; description: string; whenToUse?: string; content: string }) => ({
       ok: true as const,
       name: payload.name,
@@ -538,7 +538,7 @@ describe('SkillPanel edit flow (#1622)', () => {
     await flush()
 
     // When the user opens the card editor (Edit sits next to Delete)
-    const editButton = Array.from(mount_.container.querySelectorAll('button')).find((b) => b.textContent?.trim() === '编辑')
+    const editButton = Array.from(mount_.container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Edit')
     expect(editButton).toBeInstanceOf(HTMLButtonElement)
     await act(async () => { editButton!.click() })
     // Two turns: the host read resolves, then the form re-renders with it.
@@ -547,15 +547,15 @@ describe('SkillPanel edit flow (#1622)', () => {
 
     expect(read).toHaveBeenCalledWith('demo-skill', '/work/demo-skill/SKILL.md')
     // The form is prefilled from the host read, and the name is fixed.
-    const description = Array.from(mount_.container.querySelectorAll('input')).find((input) => input.value === '旧描述') as HTMLInputElement
+    const description = Array.from(mount_.container.querySelectorAll('input')).find((input) => input.value === 'Old description') as HTMLInputElement
     expect(description).toBeInstanceOf(HTMLInputElement)
     expect(Array.from(mount_.container.querySelectorAll('input')).some((input) => input.value === 'demo-skill' && input.readOnly)).toBe(true)
-    expect((mount_.container.querySelector('textarea') as HTMLTextAreaElement).value).toBe('# 旧正文')
+    expect((mount_.container.querySelector('textarea') as HTMLTextAreaElement).value).toBe('# Old body')
 
     // When the user edits the description and submits the form
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
-      setter.call(description, '新描述')
+      setter.call(description, 'New description')
       description.dispatchEvent(new Event('input', { bubbles: true }))
     })
     const form = mount_.container.querySelector('form')!
@@ -569,9 +569,9 @@ describe('SkillPanel edit flow (#1622)', () => {
     expect(update.mock.calls[0]![0]).toMatchObject({
       name: 'demo-skill',
       path: '/work/demo-skill/SKILL.md',
-      description: '新描述',
-      whenToUse: '旧场景',
-      content: '# 旧正文',
+      description: 'New description',
+      whenToUse: 'Old scenario',
+      content: '# Old body',
     })
     // The list refetch settles before the panel goes back to its list view.
     await flush()
@@ -590,13 +590,13 @@ describe('SkillPanel edit flow (#1622)', () => {
     await flush()
 
     // When the user opens the card editor
-    const editButton = Array.from(mount_.container.querySelectorAll('button')).find((b) => b.textContent?.trim() === '编辑')
+    const editButton = Array.from(mount_.container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Edit')
     await act(async () => { editButton!.click() })
     await flush()
     await flush()
 
     // Then the panel reports the failure instead of an empty form
-    expect(mount_.container.textContent).toContain('读取失败：gone')
+    expect(mount_.container.textContent).toContain('Failed to load: gone')
     mount_.dispose()
   })
 })
@@ -658,7 +658,7 @@ function groupToggle(container: HTMLElement, title: string): HTMLElement | undef
 /** The toolbar's facet-panel toggle. */
 function filtersToggle(container: HTMLElement): HTMLElement | undefined {
   return Array.from(container.querySelectorAll<HTMLElement>('[data-dsh-part="filter-bar"] button'))
-    .find(button => button.textContent?.startsWith('筛选'))
+    .find(button => button.textContent?.startsWith('Filters'))
 }
 
 /** A facet chip whose label starts with the given text. */
@@ -683,11 +683,11 @@ describe('SkillPanel source-group collapse (#1881)', () => {
     // When the list renders for the first time
     // Then only the user rows are visible
     expect(renderedNames(mount_.container)).toEqual(['user-on', 'user-off', 'user-virtual'])
-    expect(groupToggle(mount_.container, '用户技能')?.getAttribute('aria-expanded')).toBe('true')
+    expect(groupToggle(mount_.container, 'User skills')?.getAttribute('aria-expanded')).toBe('true')
     // And the global source is folded, still announcing its size
-    const bundled = groupToggle(mount_.container, '系统内置')
+    const bundled = groupToggle(mount_.container, 'System bundled')
     expect(bundled?.getAttribute('aria-expanded')).toBe('false')
-    expect(bundled?.textContent).toContain('1 个')
+    expect(bundled?.textContent).toContain('1')
     mount_.dispose()
   })
 
@@ -697,12 +697,12 @@ describe('SkillPanel source-group collapse (#1881)', () => {
     const mount_ = mount(api)
     await flush()
     // When the user clicks its header
-    await act(async () => { groupToggle(mount_.container, '用户技能')?.click() })
+    await act(async () => { groupToggle(mount_.container, 'User skills')?.click() })
     // Then its rows are gone and the header reports the folded state
     expect(renderedNames(mount_.container)).toEqual([])
-    expect(groupToggle(mount_.container, '用户技能')?.getAttribute('aria-expanded')).toBe('false')
+    expect(groupToggle(mount_.container, 'User skills')?.getAttribute('aria-expanded')).toBe('false')
     // And clicking again restores them
-    await act(async () => { groupToggle(mount_.container, '用户技能')?.click() })
+    await act(async () => { groupToggle(mount_.container, 'User skills')?.click() })
     expect(renderedNames(mount_.container)).toEqual(['user-on', 'user-off', 'user-virtual'])
     mount_.dispose()
   })
@@ -711,13 +711,13 @@ describe('SkillPanel source-group collapse (#1881)', () => {
     // Given a user who folded the user group
     const first = mount(fakeApi([async () => groupedPayload()]))
     await flush()
-    await act(async () => { groupToggle(first.container, '用户技能')?.click() })
+    await act(async () => { groupToggle(first.container, 'User skills')?.click() })
     first.dispose()
     // When the panel is mounted again from the stored view
     const second = mount(fakeApi([async () => groupedPayload()]))
     await flush()
     // Then the fold survived, even though only the bundled rows remain visible
-    expect(groupToggle(second.container, '用户技能')?.getAttribute('aria-expanded')).toBe('false')
+    expect(groupToggle(second.container, 'User skills')?.getAttribute('aria-expanded')).toBe('false')
     expect(renderedNames(second.container)).toEqual([])
     second.dispose()
   })
@@ -733,8 +733,8 @@ describe('SkillPanel facets (#1881)', () => {
     // When the user opens the facet panel
     await openFilters(mount_.container)
     // Then both source groups are offered as chips with their sizes
-    expect(facetChip(mount_.container, '用户技能')?.textContent).toContain('3')
-    expect(facetChip(mount_.container, '系统内置')?.textContent).toContain('1')
+    expect(facetChip(mount_.container, 'User skills')?.textContent).toContain('3')
+    expect(facetChip(mount_.container, 'System bundled')?.textContent).toContain('1')
     mount_.dispose()
   })
 
@@ -744,10 +744,10 @@ describe('SkillPanel facets (#1881)', () => {
     await flush()
     await openFilters(mount_.container)
     // When the user ticks the bundled source
-    await act(async () => { facetChip(mount_.container, '系统内置')?.click() })
+    await act(async () => { facetChip(mount_.container, 'System bundled')?.click() })
     // Then only the bundled group is listed, and it is still folded
     expect(Array.from(mount_.container.querySelectorAll('[data-dsh-part="group-toggle"]')).length).toBe(1)
-    expect(facetChip(mount_.container, '系统内置')?.getAttribute('aria-pressed')).toBe('true')
+    expect(facetChip(mount_.container, 'System bundled')?.getAttribute('aria-pressed')).toBe('true')
     mount_.dispose()
   })
 
@@ -757,7 +757,7 @@ describe('SkillPanel facets (#1881)', () => {
     await flush()
     await openFilters(mount_.container)
     // When the user narrows to disabled skills
-    await act(async () => { facetChip(mount_.container, '已禁用')?.click() })
+    await act(async () => { facetChip(mount_.container, 'Disabled')?.click() })
     // Then only the disabled row survives
     expect(renderedNames(mount_.container)).toEqual(['user-off'])
     mount_.dispose()
@@ -769,7 +769,7 @@ describe('SkillPanel facets (#1881)', () => {
     await flush()
     await openFilters(mount_.container)
     // When the user narrows to skills with no local file
-    await act(async () => { facetChip(mount_.container, '无本地文件')?.click() })
+    await act(async () => { facetChip(mount_.container, 'No local file')?.click() })
     // Then only the fileless registration remains
     expect(renderedNames(mount_.container)).toEqual(['user-virtual'])
     mount_.dispose()
@@ -781,7 +781,7 @@ describe('SkillPanel facets (#1881)', () => {
     await flush()
     await openFilters(mount_.container)
     // When the disabled facet meets a query that only matches enabled rows
-    await act(async () => { facetChip(mount_.container, '已禁用')?.click() })
+    await act(async () => { facetChip(mount_.container, 'Disabled')?.click() })
     await act(async () => {
       const search = mount_.container.querySelector('input[type="search"]') as HTMLInputElement
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
@@ -791,7 +791,7 @@ describe('SkillPanel facets (#1881)', () => {
     // Then the panel names the query it could not satisfy instead of
     // rendering an unexplained blank list
     expect(renderedNames(mount_.container)).toEqual([])
-    expect(mount_.container.textContent).toContain('没有匹配「user-on」的技能')
+    expect(mount_.container.textContent).toContain('No skills match "user-on"')
     mount_.dispose()
   })
 
@@ -800,10 +800,10 @@ describe('SkillPanel facets (#1881)', () => {
     const mount_ = mount(fakeApi([async () => groupedPayload()]))
     await flush()
     await openFilters(mount_.container)
-    await act(async () => { facetChip(mount_.container, '已禁用')?.click() })
-    await act(async () => { facetChip(mount_.container, '无本地文件')?.click() })
+    await act(async () => { facetChip(mount_.container, 'Disabled')?.click() })
+    await act(async () => { facetChip(mount_.container, 'No local file')?.click() })
     // When they clear the facets
-    await act(async () => { facetChip(mount_.container, '清除筛选')?.click() })
+    await act(async () => { facetChip(mount_.container, 'Clear filters')?.click() })
     // Then the whole user group is back
     expect(renderedNames(mount_.container)).toEqual(['user-on', 'user-off', 'user-virtual'])
     mount_.dispose()
@@ -823,7 +823,7 @@ describe('SkillPanel facets (#1881)', () => {
     // Then the stale facet is dropped instead of hiding every row behind a
     // chip the filter bar cannot even show
     expect(renderedNames(mount_.container)).toEqual(['user-on', 'user-off', 'user-virtual'])
-    expect(filtersToggle(mount_.container)?.textContent).toBe('筛选')
+    expect(filtersToggle(mount_.container)?.textContent).toBe('Filters')
     mount_.dispose()
   })
 
@@ -832,7 +832,7 @@ describe('SkillPanel facets (#1881)', () => {
     const first = mount(fakeApi([async () => groupedPayload()]))
     await flush()
     await openFilters(first.container)
-    await act(async () => { facetChip(first.container, '已禁用')?.click() })
+    await act(async () => { facetChip(first.container, 'Disabled')?.click() })
     first.dispose()
     // When the panel is mounted again
     const second = mount(fakeApi([async () => groupedPayload()]))
@@ -863,14 +863,14 @@ describe('SkillPanel duplicate as template (#1881)', () => {
     // When the user clicks the row's duplicate action
     await act(async () => {
       const button = Array.from(mount_.container.querySelectorAll('button'))
-        .find(candidate => candidate.textContent?.trim() === '复制为模板')
+        .find(candidate => candidate.textContent?.trim() === 'Duplicate as template')
       button?.click()
     })
     await flush()
     // Then the create tab is open, prefilled, and says where it came from
     const activeTab = mount_.container.querySelector('[data-dsh-part="tab"][data-active]')
-    expect(activeTab?.textContent).toBe('创建')
-    expect(mount_.container.textContent).toContain('来自模板「demo-skill」')
+    expect(activeTab?.textContent).toBe('Create')
+    expect(mount_.container.textContent).toContain('template "demo-skill"')
     const inputs = Array.from(mount_.container.querySelectorAll<HTMLInputElement>('form input:not([type])'))
     expect(inputs.map(input => input.value)).toEqual(['demo-skill-copy', 'source description', 'source when to use'])
     const textareas = Array.from(mount_.container.querySelectorAll<HTMLTextAreaElement>('form textarea'))
@@ -887,20 +887,20 @@ describe('SkillPanel duplicate as template (#1881)', () => {
     await flush()
     await act(async () => {
       const button = Array.from(mount_.container.querySelectorAll('button'))
-        .find(candidate => candidate.textContent?.trim() === '复制为模板')
+        .find(candidate => candidate.textContent?.trim() === 'Duplicate as template')
       button?.click()
     })
     await flush()
     // When the user clears the template
     await act(async () => {
       const button = Array.from(mount_.container.querySelectorAll('button'))
-        .find(candidate => candidate.textContent?.trim() === '清除模板')
+        .find(candidate => candidate.textContent?.trim() === 'Clear template')
       button?.click()
     })
     // Then the fields are empty and the banner is gone
     const inputs = Array.from(mount_.container.querySelectorAll<HTMLInputElement>('form input:not([type])'))
     expect(inputs.map(input => input.value)).toEqual(['', '', ''])
-    expect(mount_.container.textContent).not.toContain('来自模板')
+    expect(mount_.container.textContent).not.toContain('template')
     mount_.dispose()
   })
 })
@@ -924,7 +924,7 @@ describe('SkillPanel import tab (#1881)', () => {
   async function openImportTab(container: HTMLElement): Promise<void> {
     await act(async () => {
       const button = Array.from(container.querySelectorAll<HTMLElement>('[data-dsh-part="filter-bar"] button'))
-        .find(candidate => candidate.textContent?.trim() === '导入')
+        .find(candidate => candidate.textContent?.trim() === 'Import')
       button?.click()
     })
   }
@@ -936,7 +936,7 @@ describe('SkillPanel import tab (#1881)', () => {
     // When the user clicks the toolbar's import entry
     await openImportTab(mount_.container)
     // Then the import tab is the active one and its form is rendered
-    expect(mount_.container.querySelector('[data-dsh-part="tab"][data-active]')?.textContent).toBe('导入')
+    expect(mount_.container.querySelector('[data-dsh-part="tab"][data-active]')?.textContent).toBe('Import')
     expect(mount_.container.querySelector('input[type="radio"]')).toBeInstanceOf(HTMLInputElement)
     mount_.dispose()
   })
@@ -952,15 +952,15 @@ describe('SkillPanel import tab (#1881)', () => {
     // When the user submits the import
     await act(async () => {
       const button = Array.from(mount_.container.querySelectorAll('button'))
-        .find(candidate => candidate.textContent?.trim() === '开始导入')
+        .find(candidate => candidate.textContent?.trim() === 'Import skills')
       button?.click()
     })
     await flush()
     // Then the summary counts both halves and each candidate says its fate
-    expect(mount_.container.textContent).toContain('已导入 1 个，跳过 1 个。')
+    expect(mount_.container.textContent).toContain('Imported 1, skipped 1.')
     const outcomes = Array.from(mount_.container.querySelectorAll('[data-dsh-part="import-report"] li'))
     expect(outcomes.map(item => item.getAttribute('data-status'))).toEqual(['imported', 'skipped'])
-    expect(outcomes[1].textContent).toContain('该位置已有同名技能')
+    expect(outcomes[1].textContent).toContain('A skill with this name already lives there')
     mount_.dispose()
   })
 
@@ -973,12 +973,12 @@ describe('SkillPanel import tab (#1881)', () => {
     // When the user submits anyway
     await act(async () => {
       const button = Array.from(mount_.container.querySelectorAll('button'))
-        .find(candidate => candidate.textContent?.trim() === '开始导入')
+        .find(candidate => candidate.textContent?.trim() === 'Import skills')
       button?.click()
     })
     await flush()
     // Then the form says which input is missing and nothing was requested
-    expect(mount_.container.textContent).toContain('请填写要导入的目录')
+    expect(mount_.container.textContent).toContain('Enter the directory to import')
     expect(mount_.container.querySelector('[data-dsh-part="import-report"]')).toBeNull()
     mount_.dispose()
   })

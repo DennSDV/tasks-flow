@@ -162,7 +162,7 @@ export function createBrowserTools(deps: BrowserToolDeps): ToolDefinition[] {
       + 'After navigating, call browser_snapshot before clicking anything: refs from before the navigation no longer exist. '
       + 'Without new_tab the call reuses this session\'s current tab, so the console and network buffers start over with the new document. '
       + 'Set new_tab to true to keep the current page and open the URL in an additional tab (browser_tabs then lists both). '
-      + '中文触发词：打开网页、浏览器里看一下、访问这个地址、渲染页面、新标签页。',
+      + 'Chinese triggers: 打开网页、浏览器里看一下、访问这个地址、渲染页面、新标签页.',
     parameters: {
       url: { type: 'string', required: true, description: 'Absolute URL, including data: and about: URLs.' },
       new_tab: {
@@ -205,7 +205,7 @@ export function createBrowserTools(deps: BrowserToolDeps): ToolDefinition[] {
       + 'A ref only identifies the node that existed when that snapshot ran: if the page has navigated or re-rendered since, call browser_snapshot again first, '
       + 'because a stale ref either matches nothing (the tool says so) or matches a different element (the click lands somewhere you did not intend). '
       + 'The click is dispatched as a real mouse event at the element centre, so focus, hover, and trusted-event handlers behave normally. '
-      + '中文触发词：点击、按下按钮、点这个链接。',
+      + 'Chinese triggers: 点击、按下按钮、点这个链接.',
     parameters: {
       ...TARGET_PARAMS,
       tab_id: TAB_ID_PARAM,
@@ -234,7 +234,7 @@ export function createBrowserTools(deps: BrowserToolDeps): ToolDefinition[] {
     description: 'Insert text into the page. Without a target the text goes to whatever is focused; with a ref or selector the tool clicks that element first and then types. '
       + 'This inserts text the way an input method does, so it does not fire per-key handlers by itself: use browser_press afterwards when the page needs Enter, Tab, or a keystroke to commit. '
       + 'Like browser_click, a ref is only valid for the snapshot it came from. '
-      + '中文触发词：输入、填写输入框、在搜索框里打字。',
+      + 'Chinese triggers: 输入、填写输入框、在搜索框里打字.',
     parameters: {
       text: { type: 'string', required: true, description: 'Text to insert.' },
       ...TARGET_PARAMS,
@@ -267,7 +267,7 @@ export function createBrowserTools(deps: BrowserToolDeps): ToolDefinition[] {
     name: 'browser_press',
     description: 'Press one key in the focused element: Enter, Tab, Escape, Backspace, Delete, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown, or a single character. '
       + 'Use it to submit a form after browser_type, to dismiss a dialog, or to move through a list. '
-      + '中文触发词：按回车、按键、提交表单。',
+      + 'Chinese triggers: 按回车、按键、提交表单.',
     parameters: {
       key: { type: 'string', required: true, description: 'Key name from the list above, or one character.' },
       tab_id: TAB_ID_PARAM,
@@ -290,7 +290,7 @@ export function createBrowserTools(deps: BrowserToolDeps): ToolDefinition[] {
     name: 'browser_scroll',
     description: 'Scroll the page by a pixel delta at a viewport point. Positive delta_y scrolls down, negative scrolls up; delta_x scrolls sideways. '
       + 'Use it before a screenshot that must show content below the fold, or to trigger lazy loading before a snapshot. '
-      + '中文触发词：滚动、往下翻、滚动条。',
+      + 'Chinese triggers: 滚动、往下翻、滚动条.',
     parameters: {
       delta_y: { type: 'number', description: 'Vertical scroll distance in CSS pixels; positive is down.' },
       delta_x: { type: 'number', description: 'Horizontal scroll distance in CSS pixels; positive is right.' },
@@ -323,7 +323,7 @@ export function createBrowserTools(deps: BrowserToolDeps): ToolDefinition[] {
       + 'indentation given by depth. The ref numbers from this call are exactly what browser_click accepts. '
       + 'The walk is capped; when the result says truncated, work from the part you have (or scroll and snapshot again) rather than assuming the page is small. '
       + 'Always snapshot before clicking: it is what gives you a valid ref, and it is how you see what an action changed. '
-      + '中文触发词：看看页面结构、DOM、有哪些元素、快照。',
+      + 'Chinese triggers: 看看页面结构、DOM、有哪些元素、快照.',
     parameters: {
       tab_id: TAB_ID_PARAM,
     },
@@ -360,7 +360,7 @@ export function createBrowserTools(deps: BrowserToolDeps): ToolDefinition[] {
       + 'The default is a lossless PNG of the whole visible viewport; scroll first if the region you need is off-screen. '
       + 'The full viewport is coarse to read: one visual token cell on the model side covers roughly 42x42 px of the image. '
       + 'To read detail, call browser_snapshot first, take the box of the node you care about, and capture just that region with clip (rendered at 2x unless scale says otherwise). '
-      + '中文触发词：截图、看一下现在的页面、画面、放大看细节。',
+      + 'Chinese triggers: 截图、看一下现在的页面、画面、放大看细节.',
     parameters: {
       clip: {
         type: 'object',
@@ -464,7 +464,7 @@ title: ${value.title}
     description: 'Return the console entries the tab has captured (log, info, warn, error, debug), newest last. '
       + 'Use it to confirm a script ran, to read a value a page printed, or to find the error behind a page that looks wrong. '
       + 'The buffer is bounded, so a very chatty page only keeps the most recent entries. '
-      + '中文触发词：控制台、console 报错、看看日志。',
+      + 'Chinese triggers: 控制台、console 报错、看看日志.',
     parameters: {
       limit: { type: 'integer', description: 'Maximum trailing entries to return (default 100).' },
       tab_id: TAB_ID_PARAM,
@@ -503,7 +503,7 @@ title: ${value.title}
     description: 'Return the network requests the tab has observed (url, method, status, mime type, failure text), newest last. '
       + 'Use it to check that a page called the endpoint you expected, to see why a resource failed, or to confirm a redirect. '
       + 'Status 0 means the request never received a response; read the failure field in that case. '
-      + '中文触发词：网络请求、接口流量、请求记录。',
+      + 'Chinese triggers: 网络请求、接口流量、请求记录.',
     parameters: {
       limit: { type: 'integer', description: 'Maximum trailing entries to return (default 100).' },
       tab_id: TAB_ID_PARAM,
@@ -545,7 +545,7 @@ title: ${value.title}
     description: 'List the browser tabs this plugin currently has open, with their ids, urls, titles, and loading state. '
       + 'Call it when you need a tab id, when you are unsure whether a browser is running at all, or after the user closed a tab in the panel. '
       + 'In isolated mode it never starts a browser; in real-browser mode it connects to the configured CDP endpoint and discovers existing page tabs. '
-      + '中文触发词：有多少标签页、当前浏览器状态、打开着哪些页面。',
+      + 'Chinese triggers: 有多少标签页、当前浏览器状态、打开着哪些页面.',
     parameters: {},
     output: {
       schema: {
@@ -574,7 +574,7 @@ title: ${value.title}
       + 'Call it when the work in the browser is finished: a tab left open is a page still running on the host and a chip still sitting in the panel, and the next thing anyone sees is somebody else\'s leftover. '
       + 'Without tab_id it closes only tabs this session opened. In isolated mode an explicit tab_id must also belong to this session; in real-browser mode an explicit tab_id may close any listed page, including an adopted one. '
       + 'A session that owns no tab and omits tab_id closes nothing and still succeeds, so cleanup is safe to make unconditionally. '
-      + '中文触发词：关掉网页、关闭标签页、收尾清理。',
+      + 'Chinese triggers: 关掉网页、关闭标签页、收尾清理.',
     parameters: {
       tab_id: {
         type: 'string',

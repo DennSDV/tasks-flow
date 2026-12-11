@@ -9,7 +9,7 @@ Status: implemented
 
 ## Decision
 
-1. Updated root `README.md`, `README.en.md`, `packages/dsh-web-all/README.md`, and `packages/dsh-web-all/README.zh.md` to clearly detail `desktop` profile commands (`dsh plugin --profile desktop add @linxin666/dsh-web-all@latest`, `dsh --profile desktop --dump-config`, and restarting the Desktop client).
+1. Updated root `README.md` and `packages/dsh-web-all/README.md` to clearly detail `desktop` profile commands (`dsh plugin --profile desktop add @linxin666/dsh-web-all@latest`, `dsh --profile desktop --dump-config`, and restarting the Desktop client).
 2. In `packages/dsh-remote-web-ui/src/index.ts`, added a startup log reporting the reachable LAN mobile UI URLs whenever LAN addresses are present.
 
 ## Consequences

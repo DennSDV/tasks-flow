@@ -1,42 +1,41 @@
-# 多代理并行开发资源纪律（multi-agent-resources）
+# Multi-Agent Parallel Development Resource Discipline (multi-agent-resources)
 
-多子代理并行工作流（如 /code-optimization 的 wave 实施）与本机 DSH Web GUI 共享同一台机器的 CPU 与内存。
-本文定义这类工作流的资源上限与复用规则；实测依据见 [archive 测量报告](archive/perf-measurement-multi-agent-gui-lag-20260823.md)。
+Multi-subagent parallel workflows (such as the wave implementation of /code-optimization) share the CPU and memory of the same machine with the local DSH Web GUI.
+This document defines the resource limits and reuse rules for such workflows; the measurement basis is in the [archive measurement report](archive/perf-measurement-multi-agent-gui-lag-20260823.md).
 
-## 适用范围
+## Applicability
 
-- 一个会话同时派出多个实施子代理，且子代理执行 worktree 创建、依赖安装、测试或构建等重负载动作。
-- 运行 DSH 服务（dsh web）的机器同时承载 GUI 交互。
+- A single session dispatches multiple implementation subagents, and the subagents perform heavy actions such as worktree creation, dependency installation, testing or building.
+- The machine running the DSH service (dsh web) also carries the GUI interaction.
 
-## 硬性上限
+## Hard Limits
 
-- **重型实施子代理并发 ≤ 3**。重型 = 子代理内会做 pnpm install / vitest / tsc / 构建之一。
-  实测：3 路并行时 GUI 已出现秒级响应尖峰；5-7 路时中位延迟与尖峰频率显著恶化。
-- 轻量调查类子代理（只读、不跑门禁）不受本条限制。
-- 本仓与宿主都不提供子代理并发上限：官方 `@deepseek-ai/dsh-subagent` 只声明递归深度 `maxDepth`，没有扇出宽度，settings 里也没有子代理相关的键；任务看板执行一棵子树时会在同一次提交里为每个成员各开一条 execution 而不排队，宽度只受卡片总数限制（`packages/dsh-tasks-flow/src/host-service.ts` 的 `dispatchRuns`）。并发数完全由派发者自己把关。
-- 全仓重型门禁（全量 vitest / typecheck / build）由主会话在 wave 结束后串行执行，不与实施子代理并行。
+- **Heavy implementation subagent concurrency <= 3**. Heavy = the subagent runs one of pnpm install / vitest / tsc / a build. Measured: with 3 lanes in parallel the GUI already shows second-level response spikes; at 5-7 lanes the median latency and the spike frequency degrade significantly.
+- Lightweight investigation subagents (read-only, running no gates) are not bound by this rule.
+- Neither this repo nor the host provides a subagent concurrency limit: the official `@deepseek-ai/dsh-subagent` declares only the recursion depth `maxDepth`, with no fan-out width, and the settings have no subagent-related keys either; when the task board executes a subtree it opens one execution per member in the same commit instead of queueing them, so the width is limited only by the total number of cards (`dispatchRuns` in `packages/dsh-tasks-flow/src/host-service.ts`). The concurrency count is entirely the dispatcher's own responsibility.
+- The repo-wide heavy gates (full vitest / typecheck / build) are executed serially by the main session after a wave ends, not in parallel with the implementation subagents.
 
-## 复用规则
+## Reuse Rules
 
-- worktree 内 pnpm install 必须加 --prefer-offline，复用共享 pnpm store，禁止离线下载全量包。
-- 子代理禁止在各自 worktree 内执行 codegraph init；代码索引只在主 checkout 维护一份（每份索引约 75MB SQLite，且构建本身吃 CPU/IO）。
-- worktree 用完立即 git worktree remove，不堆积。
+- The pnpm install inside a worktree must add --prefer-offline, reusing the shared pnpm store and forbidding offline downloads of the full package set.
+- Subagents are forbidden from running codegraph init inside their own worktree; the code index is maintained only once in the main checkout (each index is about 75MB of SQLite, and the build itself eats CPU/IO).
+- Remove a worktree with git worktree remove as soon as it is used up, and do not pile them up.
 
-## 内存预算
+## Memory Budget
 
-- 以 16GB 内存机器为基准：每个重型子代理按 1-1.5GB 常驻 + 测试期瞬时峰值估算。
-- 出发 wave 前查 memory_pressure 的系统空闲百分比；低于 40% 时先降并发再开工。
-- swap 已用量高（>4GB）时，同样并发下的卡顿会显著放大。
+- The baseline is a 16GB memory machine: estimate each heavy subagent at 1-1.5GB resident plus a transient peak during testing.
+- Before launching a wave, check the system free percentage of memory_pressure; below 40% reduce the concurrency first and only then start the work.
+- When the swap usage is high (>4GB), the stutter at the same concurrency is amplified significantly.
 
-## 已知无效的手段
+## Known Ineffective Measures
 
-- 给子代理进程降优先级（nice 19）：实测不能消除 GUI 秒级卡顿，因为瓶颈是内存压力与 swap 抖动而非 CPU 调度。不要把它当修复手段。
+- Lowering the priority of the subagent processes (nice 19): measured not to eliminate the second-level GUI stutter, because the bottleneck is memory pressure and swap thrash rather than CPU scheduling. Do not treat it as a fix.
 
-## 卡顿排查顺序
+## Stutter Troubleshooting Order
 
-GUI 卡顿时按此顺序取证，不要先猜：
+When the GUI stutters, gather evidence in this order rather than guessing first:
 
-1. memory_pressure 空闲百分比与 vm.swapusage 的 swap 增量——最常见的根因。
-2. top / ps 的 CPU 饱和进程（区分负载进程与 DSH 宿主进程）。
-3. DSH 宿主对 / 与 /status 的响应延迟（curl time_total）。
-4. 前端渲染层（CDP longtask / rAF 间隙）——历史会话渲染已分页虚拟化，通常不是根因。
+1. The free percentage of memory_pressure and the swap delta of vm.swapusage — the most common root cause.
+2. The CPU-saturated processes of top / ps (distinguish the workload processes from the DSH host process).
+3. The DSH host's response latency for / and /status (curl time_total).
+4. The front-end rendering layer (CDP longtask / rAF gaps) — the historical session rendering is already paginated and virtualized, so it is usually not the root cause.

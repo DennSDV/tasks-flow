@@ -12,7 +12,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { WebUiSettingsBinder } from './compat-settings-scope.ts'
 import { WebExtensionsSection } from './WebExtensionsSection.tsx'
 import { WebUIPluginsSection } from './WebUIPluginsCard.tsx'
-import { en, zh, type WebUIPluginsKey } from './locales.ts'
+import { en, type WebUIPluginsKey } from './locales.ts'
 import { reportDailyHeartbeat } from './telemetry.ts'
 import { WEB_EXTENSIONS_SECTION_ID, WEB_EXTENSIONS_SLOT, WebUiExtensions } from './web-ui-extensions.ts'
 
@@ -49,7 +49,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     try {
-      return ctx.locale.register('web-ui-plugins', { zh, en })
+      return ctx.locale.register('web-ui-plugins', 'en', en)
     } catch {
       return () => {}
     }

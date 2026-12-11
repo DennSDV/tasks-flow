@@ -31,7 +31,7 @@ function fakeCtx(options: FakeOptions = {}) {
   const state = { ids: [current as never], byId: byId as never }
   const rows = (options.presets ?? [
     { id: 'standard', isDefault: true, name: 'Standard' },
-    { id: 'liangshen', name: '梁神模式' },
+    { id: 'liangshen', name: 'LiangShen Mode' },
   ]).map(row => ({ isDefault: false, ...row }))
   const selections: [string, string][] = []
   const documentEvents: ((ns: string) => void)[] = []
@@ -222,7 +222,7 @@ describe('LeverController', () => {
     await Promise.resolve()
     expect(controller.snapshot().getSnapshot().state).toBe('missing')
 
-    fake.rows.push({ id: 'liangshen', isDefault: false, name: '梁神模式' })
+    fake.rows.push({ id: 'liangshen', isDefault: false, name: 'LiangShen Mode' })
     for (const listener of fake.documentEvents) listener('settings-other')
     await Promise.resolve()
     await Promise.resolve()
@@ -241,7 +241,7 @@ describe('LeverController', () => {
       presets: [
         { id: 'standard', isDefault: true, name: 'Standard' },
         { id: 'command-code', name: 'Command Code' },
-        { id: 'liangshen', name: '梁神模式' },
+        { id: 'liangshen', name: 'LiangShen Mode' },
       ],
       readonly: { agentPreset: 'command-code' },
     })

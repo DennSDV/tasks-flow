@@ -1,14 +1,14 @@
-# dsh-web 发布准备 (Release Preparation)
+# dsh-web Release Preparation
 
-## 范围
+## Scope
 
-本版本统一发布 `packages/` 下由 `scripts/lib/family-packages.mjs` 发现的 18 个公开家族包；根 package.json 与 shared 私有包不发布，根的 `version` 与家族包同步 bump（git 安装仓库根别名 bundle 时，插件管理器显示的就是它）。所有家族包采用统一版本号（当前为 0.4.22），皮肤中心只随包分发 `blue-fantasy`，其余皮肤由 Workshop 按需安装。
+This release publishes the 18 public family packages under `packages/` discovered by `scripts/lib/family-packages.mjs`; the root package.json and the shared private packages are not published, and the root `version` is bumped in sync with the family packages (that is the version the plugin manager shows when the repository root alias bundle is installed via git). All family packages use a unified version number (currently 0.4.22), the Skin Center ships only `blue-fantasy` with the package, and the remaining skins are installed on demand by the Workshop.
 
-看板的四个外部扩展包（`dsh-tasks-flow-github`、`dsh-tasks-flow-team`、`dsh-tasks-flow-ssh`、`dsh-tasks-flow-remote`）不在本仓发布：它们随产品逐个另行交付，本仓只保留看板本体。聚合包 `dsh-web-all` 相应不再挂载这些家族行，`task-board-github` 的子路径导出按退役登记保留为空壳，老 profile 的残留行名照旧静默解析。
+The four external extension packages of the task board (`dsh-tasks-flow-github`, `dsh-tasks-flow-team`, `dsh-tasks-flow-ssh`, `dsh-tasks-flow-remote`) are not published from this repo: they are delivered one by one alongside the product, and this repo keeps only the board itself. The aggregate package `dsh-web-all` accordingly no longer mounts those family rows, the `task-board-github` subpath export is kept as an empty shell per its retirement registration, and the leftover row names in old profiles keep resolving silently as before.
 
-皮肤中心、宠物、社区插件索引与预设中心已拆分为独立仓库并各自发版：`@linxin666/dsh-client-ui-skin-center`（[dsh-skins](https://github.com/zhu1090093659/dsh-skins)）、`@linxin666/dsh-pet`（[dsh-pet](https://github.com/zhu1090093659/dsh-pet)）、`@linxin666/dsh-client-ui-community-plugins`（[dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins)）、`@linxin666/dsh-client-ui-preset-center`（[dsh-presets](https://github.com/zhu1090093659/dsh-presets)）。本仓的聚合包按 semver 依赖它们，`satellites/` 下各 submodule 的 gitlink 固定市场站要拉取的内容。四个卫星仓与本仓发布同一个版本号：卫星先发、本仓后发，聚合包的依赖范围、锁定条目与 gitlink 随对齐一起更新，逐步流程见 [dsh-web-release 技能](../.agents/skills/dsh-web-release/SKILL.md)。
+The Skin Center, the pet, the community plugin index and the preset center have been split into standalone repositories with their own releases: `@linxin666/dsh-client-ui-skin-center` ([dsh-skins](https://github.com/zhu1090093659/dsh-skins)), `@linxin666/dsh-pet` ([dsh-pet](https://github.com/zhu1090093659/dsh-pet)), `@linxin666/dsh-client-ui-community-plugins` ([dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins)), `@linxin666/dsh-client-ui-preset-center` ([dsh-presets](https://github.com/zhu1090093659/dsh-presets)). This repo's aggregate package depends on them by semver, and the gitlinks of the submodules under `satellites/` pin the content the market site pulls. The four satellite repos publish the same version number as this repo: the satellites go first and this repo follows, and the aggregate package's dependency ranges, lock entries and gitlinks are updated together with that alignment; the step-by-step process is in the [dsh-web-release skill](../.agents/skills/dsh-web-release/SKILL.md).
 
-| 目录 | npm 包 | 版本 | 发布状态 |
+| Directory | npm package | Version | Release status |
 | --- | --- | --- | --- |
 | packages/dsh-agents | @linxin666/dsh-agents | 0.4.22 | public |
 | packages/dsh-browser-view | @linxin666/dsh-client-ui-browser-view | 0.4.22 | public |
@@ -29,21 +29,21 @@
 | packages/dsh-win-bash | @linxin666/dsh-win-bash | 0.4.22 | public |
 | packages/dsh-web-settings | @linxin666/dsh-client-ui-web-ui-settings | 0.4.22 | public |
 
-## 外部依赖与迁移说明
+## External Dependencies and Migration Notes
 
-- 无外部第三方聚合依赖：聚合包 `dsh-web-all` 不在 `aggregate.yml` 中内置任何外部第三方 npm 插件；社区插件（如 `dsh-better-sidebar` 等）均通过「设置 → 社区插件」或 `dsh plugin add` 按需安装。
-- 历史聚合包命名迁移：从 `@linxin666/dsh-web-ui-all` 向 `@linxin666/dsh-web-all` 的迁移已在 0.3.3 完成并弃用旧包名，当前统一发布 `@linxin666/dsh-web-all`。
-- 自更新组件移除：`dsh-update`（`@linxin666/dsh-update`）已整包删除（2026-11-06），不再随本仓发布；注册表上保留的最后版本 `0.4.15` 仍可解析且未标记弃用；需要弃用时由包所有者执行 `npm deprecate @linxin666/dsh-update`。插件更新的能力由 DSH 0.2.2-rc.1 起的官方插件页版本检查承担，聚合侧只留 `update` tombstone 子路径与 `retiredPlugins` 登记。
-- 远程访问组件演进与弃用：`dsh-remote-web-ui`（`@linxin666/dsh-remote-web-ui`）已从聚合包 `dsh-web-all` 摘除并进入弃用期（以 tombstone 导出与 `retiredPlugins` 登记静默退役，计划下一版本删除），当前版本仍作为独立包发布供过渡期独立安装；公网与局域网接入栈（中继与隧道）已迁入 `@linxin666/dsh-remote-bridge`。
-- 消息编辑组件移除：`dsh-message-edit`（`@linxin666/dsh-client-ui-message-edit`）已整包删除（2026-11-14），不再随本仓发布；消息编辑与分支重发能力不再提供。该包没有设置项、持久化格式或线协议字段，删除不涉及用户迁移。
+- No external third-party aggregate dependency: the aggregate package `dsh-web-all` does not bundle any external third-party npm plugin in `aggregate.yml`; community plugins (such as `dsh-better-sidebar`) are all installed on demand through "Settings -> Community Plugins" or `dsh plugin add`.
+- Historical aggregate package naming migration: the migration from `@linxin666/dsh-web-ui-all` to `@linxin666/dsh-web-all` was completed in 0.3.3 and the old package name was deprecated; `@linxin666/dsh-web-all` is now published uniformly.
+- Removal of the self-update component: `dsh-update` (`@linxin666/dsh-update`) was deleted as a whole package (2026-11-06) and is no longer published with this repo; the last version left on the registry, `0.4.15`, still resolves and is not marked deprecated; when deprecation is needed the package owner runs `npm deprecate @linxin666/dsh-update`. The plugin update capability is carried by the official plugin page version check from DSH 0.2.2-rc.1 on, and the aggregate side keeps only the `update` tombstone subpath and the `retiredPlugins` registration.
+- Evolution and deprecation of the remote access component: `dsh-remote-web-ui` (`@linxin666/dsh-remote-web-ui`) was removed from the aggregate package `dsh-web-all` and entered its deprecation period (retiring silently via a tombstone export and a `retiredPlugins` registration, with deletion planned for the next version); the current version is still published as a standalone package for standalone installation during the transition; the public network and LAN access stack (relay and tunnel) has moved into `@linxin666/dsh-remote-bridge`.
+- Removal of the message editing component: `dsh-message-edit` (`@linxin666/dsh-client-ui-message-edit`) was deleted as a whole package (2026-11-14) and is no longer published with this repo; the message editing and branch resend capabilities are no longer provided. That package has no settings entries, no persistence format and no wire protocol fields, so its deletion involves no user migration.
 
-## 兼容性边界
+## Compatibility Boundary
 
-所有 `web-ui-*` bundle id、`dsh-web-ui-market`、`/api/dsh-web-ui-settings` 与 `dsh-web-ui-settings-proxy-token` 请求头保持冻结。旧聚合包迁移由插件管理器的更新路径经共享映射执行。皮肤中心对当前工坊安装保持来源验证路径，仅当已安装 manifest 与钩子字节匹配审查通过的生成标识时才恢复预置钩子效果；该门禁已随皮肤中心迁至 dsh-skins 仓。创意工坊目录包含声明式 `whalechan-harness` 皮肤（本地 CC BY-NC-SA 4.0 资产，无执行钩子），其细粒度生成类选择器作为明确记录的前端重新构建兼容性边界保留。
+All `web-ui-*` bundle ids, `dsh-web-ui-market`, `/api/dsh-web-ui-settings` and the `dsh-web-ui-settings-proxy-token` request header stay frozen. The old aggregate package migration is performed by the plugin manager's update path through a shared mapping. The Skin Center keeps its source verification path for the current workshop installs and restores the preset hook effect only when the installed manifest and the hook bytes match the reviewed generation identifier; that gate moved to the dsh-skins repo together with the Skin Center. The Workshop catalog contains the declarative `whalechan-harness` skin (local CC BY-NC-SA 4.0 asset, no execution hook), and its fine-grained generative selectors are kept as an explicitly recorded front-end rebuild compatibility boundary.
 
-本版本具有全新安装、单元迁移与 Linux CI 挂载证据。
+This version has fresh installation, unit migration and Linux CI mount evidence.
 
-## 发布检查门禁
+## Release Check Gates
 
 ```sh
 pnpm sync-shared:check
@@ -61,4 +61,4 @@ pnpm build
 node scripts/verify-version.mjs 0.4.22
 ```
 
-CI 与发布挂载冒烟测试挂载目标为 `@deepseek-ai/dsh@0.2.3-alpha.2`，与家族包通过 `dsh.engines.dsh >=0.2.3-alpha.2` 声明的最低宿主版本一致。
+The mount target of the CI and release mount smoke test is `@deepseek-ai/dsh@0.2.3-alpha.2`, consistent with the minimum host version the family packages declare through `dsh.engines.dsh >=0.2.3-alpha.2`.

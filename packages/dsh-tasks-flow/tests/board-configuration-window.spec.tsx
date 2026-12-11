@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The board's configuration window: the button that opens it, the document it
  * edits, and the two surfaces' shared source of truth.
@@ -20,7 +20,7 @@ import { TasksFlowSettingsCardController } from '../src/client/TasksFlowSettings
 import type { TasksFlowConfigurationFace } from '../src/client/TasksFlowSettingsCard.tsx'
 import { DEFAULT_WORK_REPORT_INSTRUCTION } from '../src/core/work-report.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -30,7 +30,7 @@ beforeEach(() => {
   // The window reads the model catalog over the network; a deployment that
   // serves none must leave the model picker empty rather than fail the mount.
   vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
-  document.documentElement.lang = 'zh'
+  document.documentElement.lang = 'en'
 })
 
 afterEach(() => {
@@ -130,7 +130,7 @@ describe('the board\'s configuration window', () => {
     const button = configurationButton(container)
 
     // Then it carries the button that opens the configuration window
-    expect(button?.textContent).toContain(zh['board.configuration'])
+    expect(button?.textContent).toContain(en['board.configuration'])
   })
 
   it('operator of a deployment with no configuration document sees no configuration button', () => {
@@ -159,9 +159,9 @@ describe('the board\'s configuration window', () => {
     const topics = Array.from(dialog?.querySelectorAll('button[aria-expanded]') ?? []).map(
       button => button.textContent ?? '',
     )
-    expect(topics.some(text => text.includes(zh['settings.enabledTopic']))).toBe(true)
-    expect(topics.some(text => text.includes(zh['settings.cardDefaultsTitle']))).toBe(true)
-    expect(topics.some(text => text.includes(zh['settings.privacyTopic']))).toBe(true)
+    expect(topics.some(text => text.includes(en['settings.enabledTopic']))).toBe(true)
+    expect(topics.some(text => text.includes(en['settings.cardDefaultsTitle']))).toBe(true)
+    expect(topics.some(text => text.includes(en['settings.privacyTopic']))).toBe(true)
   })
 
   it('operator finds the work-report instruction in the window and edits it there', async () => {
@@ -172,7 +172,7 @@ describe('the board\'s configuration window', () => {
 
     // When the operator opens the work-report topic and reads the instruction
     const dialog = container.querySelector('[role="dialog"][data-dsh-part="configuration"]')!
-    await act(async () => { topicRow(dialog, zh['settings.workReportTopic']).click() })
+    await act(async () => { topicRow(dialog, en['settings.workReportTopic']).click() })
     const area = dialog.querySelector('#settings-tasks-flow-work-report-instruction') as HTMLTextAreaElement | null
     expect(area?.value).toBe(DEFAULT_WORK_REPORT_INSTRUCTION)
 
@@ -201,13 +201,13 @@ describe('the board\'s configuration window', () => {
 
     // When the operator opens the first topic and flips the master switch on
     const dialog = container.querySelector('[role="dialog"][data-dsh-part="configuration"]')!
-    await act(async () => { topicRow(dialog, zh['settings.enabledTopic']).click() })
+    await act(async () => { topicRow(dialog, en['settings.enabledTopic']).click() })
     const group = dialog.querySelector('#settings-tasks-flow-enabled')
     expect(group?.getAttribute('role')).toBe('group')
     const on = Array.from(group?.querySelectorAll('button') ?? []).find(
-      button => (button.textContent ?? '').trim() === zh['settings.on'],
+      button => (button.textContent ?? '').trim() === en['settings.on'],
     ) as HTMLButtonElement | undefined
-    expect(on?.textContent?.trim()).toBe(zh['settings.on'])
+    expect(on?.textContent?.trim()).toBe(en['settings.on'])
     await act(async () => { on?.click() })
 
     // Then the change went into the Host's document, not into browser state
@@ -242,7 +242,7 @@ describe('the configuration window surface', () => {
 
     // When the operator types a daily token cap and closes the window before
     // typing has rested
-    await act(async () => { topicRow(container, zh['settings.enabledTopic']).click() })
+    await act(async () => { topicRow(container, en['settings.enabledTopic']).click() })
     const input = container.querySelector('#settings-tasks-flow-spend-budget') as HTMLInputElement | null
     expect(input?.id).toBe('settings-tasks-flow-spend-budget')
     await act(async () => {
@@ -251,7 +251,7 @@ describe('the configuration window surface', () => {
       input!.dispatchEvent(new Event('input', { bubbles: true }))
     })
     const close = Array.from(container.querySelectorAll('button')).find(
-      button => (button.textContent ?? '').includes(zh['config.close']),
+      button => (button.textContent ?? '').includes(en['config.close']),
     )
     await act(async () => { close?.click() })
     await act(async () => { await Promise.resolve() })
@@ -286,6 +286,6 @@ describe('the configuration window surface', () => {
     const text = container.textContent ?? ''
 
     // Then it says so instead of pretending the change would land
-    expect(text).toContain(zh['settings.readOnly'])
+    expect(text).toContain(en['settings.readOnly'])
   })
 })

@@ -9,7 +9,7 @@ The team provider's configuration block is the last topic of the board's own set
 The team block rendered a bare `<div>` instead, and three defects followed from that markup:
 
 - It was a direct child of the `<ul>` — invalid list content — with no card chrome of its own, so it read as a stray fragment of the parent card rather than as a topic beside its siblings.
-- Its rows were a hand-rolled `display: flex; justify-content: space-between` holding a `width: 100%` input. A full-width input inside a flex row takes the line, so the label beside it shrank to its minimum content width and wrapped one or two characters per line (`Hub 地址` broke into `Hub 地` / `址`, `本地兜底等待（分钟）` into three lines), and every input started at a different x, so the column of controls had no shared left edge.
+- Its rows were a hand-rolled `display: flex; justify-content: space-between` holding a `width: 100%` input. A full-width input inside a flex row takes the line, so the label beside it shrank to its minimum content width and wrapped one or two characters per line (the `Hub address` label broke into `Hub add` / `ress`, `Local fallback wait (minutes)` into three lines), and every input started at a different x, so the column of controls had no shared left edge.
 - The capability rows were the same flex row with a long sentence on the right: the label wrapped to two lines while the value wrapped to two lines beside it, and the two interleaved into one unreadable block.
 
 The extension's own CSS module carried all of it (`.section`, `.row`, `.input`), which is why nothing in the shared card slice could correct it: the block never used the card.
@@ -20,7 +20,7 @@ The extension's own CSS module carried all of it (`.section`, `.row`, `.input`),
 
 - The card chrome (border, background, radius, header, disclosure, body insets, the hairline between two `.field` rows) comes from the family slice, never from this package's CSS module.
 - Every row is a `.field`: the label in the head column, the hint under it, and one control in the trailing column, capped by the slice's own container query — below a 440px card the control drops under the text instead of crushing it. A label therefore cannot be squeezed by its control, and the controls share one left edge.
-- A long explanation is a field's `hint`, not the control area: an unavailable capability keeps its name on the label line, its reason under it, and the `不可用` verdict at the trailing edge.
+- A long explanation is a field's `hint`, not the control area: an unavailable capability keeps its name on the label line, its reason under it, and the `Unavailable` verdict at the trailing edge.
 - The card is closed on arrival, like the sibling provider section and the board's own topic cards: the settings page opens as a topic list, and a provider section is one topic of it. A closed card mounts no body at all, so the form costs nothing until a reader opens it.
 - The block still writes through the board's own action channel (`setup-save`, `set-token`, `clear-token`, `refresh`) and keeps its own save row: the card holds no staged draft, so save and discard are no-ops and the card footer reports a refused write.
 - `dsh-task-board-team` joins the shared card trio's consumer list in `scripts/sync-shared.mjs`; the five generated copies (`settings-form.ts`, `PluginSettingsCard.tsx`, `settings-card.module.css`, `SegmentGroup.tsx`, `RangeBubble.tsx`) are committed like every other consumer's. It deliberately takes no copy of `settings-entry-form.ts`: its fields are written through the board, not through a family settings namespace.
@@ -48,4 +48,4 @@ The dedicated-input row for the Host Token is now a normal field with the status
 
 `typecheck` and `build` pass for the package; `pnpm i18n:check`, `pnpm docs:check` and `node scripts/sync-shared.mjs --check` pass.
 
-GUI evidence, same settings page, same 1280x800 viewport and theme, taken from the running host: before the fix the block sat borderless inside the parent card with `Hub 地`/`址` and `团队`/`ID` wrapping and the preset-pin row interleaving with its verdict; after the fix it is a bordered nested card titled 团队协作 with single-line labels, one control column, and the capability reason under its name. The same screenshots show the sibling GitHub card unchanged.
+GUI evidence, same settings page, same 1280x800 viewport and theme, taken from the running host: before the fix the block sat borderless inside the parent card with `Hub add`/`ress` and `Team`/`ID` wrapping and the preset-pin row interleaving with its verdict; after the fix it is a bordered nested card titled Team Collaboration with single-line labels, one control column, and the capability reason under its name. The same screenshots show the sibling GitHub card unchanged.

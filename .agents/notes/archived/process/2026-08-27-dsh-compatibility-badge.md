@@ -9,7 +9,7 @@ The root README badge row presented the ecosystem's own metrics (release, stars,
 
 ## Decision
 
-The root README pair (README.md, README.en.md) carries one more badge in the same centered row: a dynamic shields.io npm version badge reading `DSH | v0.1.2-alpha.2` (slate label segment, indigo value segment, flat-square) pointing to `https://img.shields.io/npm/v/@deepseek-ai/dsh/alpha` and linking to the npm package `@deepseek-ai/dsh`, placed between the users badge and the license badge. The displayed value auto-updates as new releases publish to npm under the `@deepseek-ai/dsh` alpha tag. The badge is presentation, not a machine-checked contract: `dsh.engines.dsh` in packages/dsh-web-all/package.json stays the machine-readable compatibility floor.
+The root README (README.md) carries one more badge in the same centered row: a dynamic shields.io npm version badge reading `DSH | v0.1.2-alpha.2` (slate label segment, indigo value segment, flat-square) pointing to `https://img.shields.io/npm/v/@deepseek-ai/dsh/alpha` and linking to the npm package `@deepseek-ai/dsh`, placed between the users badge and the license badge. The displayed value auto-updates as new releases publish to npm under the `@deepseek-ai/dsh` alpha tag. The badge is presentation, not a machine-checked contract: `dsh.engines.dsh` in packages/dsh-web-all/package.json stays the machine-readable compatibility floor.
 
 ## Alternatives considered
 
@@ -19,7 +19,7 @@ The root README pair (README.md, README.en.md) carries one more badge in the sam
 
 ## Consequences
 
-- The badge row states DSH compatibility at a glance in both languages, auto-updating dynamically from npm.
+- The badge row states DSH compatibility at a glance, auto-updating dynamically from npm.
 - If a DSH release ships before the upgrade flow runs, the badge reflects the latest npm release under the dist-tag.
 - Verification: shields returns the badge with HTTP 200 rendering label DSH and value v0.1.2-alpha.2.
 - Related: [npm badge endpoint](../feature/2026-08-24-npm-badge-endpoint.md) (badge infrastructure precedent and its no-extra-moving-parts rationale), [banner social refresh](2026-08-24-banner-social-refresh.md) (badge-row ownership in the root README).

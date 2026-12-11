@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * This product's own telemetry switch in the settings card.
  *
@@ -12,7 +12,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TasksFlowSettingsCard, type TasksFlowSettingsCardProps } from '../src/client/TasksFlowSettingsCard.tsx'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -32,7 +32,7 @@ class StubEventSource {
 const globalWithEventSource = globalThis as { EventSource?: unknown }
 
 beforeEach(() => {
-  document.documentElement.lang = 'zh'
+  document.documentElement.lang = 'en'
   globalWithEventSource.EventSource = StubEventSource
   localStorage.clear()
 })
@@ -71,7 +71,7 @@ function cardProps(): TasksFlowSettingsCardProps {
     cardDefaultReasoningEffort: field,
   }
   return {
-    t: (key: string) => (zh as Record<string, string>)[key] ?? key,
+    t: (key: string) => (en as Record<string, string>)[key] ?? key,
     renderSlot: () => undefined,
     dispatch: async () => false,
     useTasksFlowSettingsCard: (select: (snapshot: unknown) => unknown) => select(state),
@@ -111,8 +111,8 @@ function header(container: HTMLElement, label: string): HTMLButtonElement {
 
 /** Open the card and its privacy topic, as the operator does. */
 function openPrivacyTopic(container: HTMLElement): void {
-  act(() => { header(container, zh['settings.title']).click() })
-  act(() => { header(container, zh['settings.privacyTopic']).click() })
+  act(() => { header(container, en['settings.title']).click() })
+  act(() => { header(container, en['settings.privacyTopic']).click() })
 }
 
 describe('tasks-flow settings: the telemetry switch', () => {
@@ -125,8 +125,8 @@ describe('tasks-flow settings: the telemetry switch', () => {
 
     // Then the row names what it sends and carries a switch that rests on the
     // reporting state, which is the default
-    expect(container.textContent).toContain(zh['settings.telemetryTitle'])
-    expect(container.textContent).toContain(zh['settings.telemetryDescription'])
+    expect(container.textContent).toContain(en['settings.telemetryTitle'])
+    expect(container.textContent).toContain(en['settings.telemetryDescription'])
     const control = container.querySelector('[role="switch"]')
     expect(control?.getAttribute('aria-checked')).toBe('true')
   })
@@ -171,6 +171,6 @@ describe('tasks-flow settings: the telemetry switch', () => {
     openPrivacyTopic(container)
 
     // Then the row says that another signal stops this product's heartbeat
-    expect(container.textContent).toContain(zh['settings.telemetrySuppressedElsewhere'])
+    expect(container.textContent).toContain(en['settings.telemetrySuppressedElsewhere'])
   })
 })

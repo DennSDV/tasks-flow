@@ -47,7 +47,7 @@ for grp in ['baseline','cap']:
     g = groups[grp]
     n = len(g)
     c = Counter(r['label'] for r in g)
-    print(f'=== 官方端点 {grp} (n={n}) ===')
+    print(f'=== official endpoint {grp} (n={n}) ===')
     print(f'  minimal-like: {c.get("minimal-like",0)} ({c.get("minimal-like",0)/n:.0%})  standard-like: {c.get("standard-like",0)}  ambiguous: {c.get("ambiguous",0)}')
     for r in g:
         print(f'    {r["d"]} {r["label"]:13s} we={r["we"]:2d} lm={r["lm"]:2d} mt={r["mt"]}')

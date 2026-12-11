@@ -196,5 +196,5 @@ The `light` reviewer does not get its limits from the prompt. The board masks th
 - The constant for the length of a `result`, and the exact wording of every validation message.
 - Whether the re-review after a return is narrowed to the returned point or is a full level review that starts from it.
 - The schema version of the ledger migration and the place of the return counter on the card.
-- The wording of the labels in `zh` / `en` / `ru`, and the Chinese counterpart and sidecar of this note.
+- The wording of the labels in `en` / `ru`.
 - How the level selector reads next to the test gate's Auto/Manual switch.

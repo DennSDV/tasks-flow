@@ -1,25 +1,25 @@
-# v0.4.5 发布验证快照（2026-10-05）
+# v0.4.5 Release Validation Snapshot (2026-10-05)
 
-冻结记录：v0.4.5 的实际发布路径、发布后核验结果，以及一次说明校正。发布流程的当前契约由 [dsh-web-release 技能](../../.agents/skills/dsh-web-release/SKILL.md) 与 [release.yml](../../.github/workflows/release.yml) 拥有，本文件不改写它们。
+A frozen record: the actual release path of v0.4.5, the post-release verification results, and one description correction. The current contract of the release process is owned by the [dsh-web-release skill](../../.agents/skills/dsh-web-release/SKILL.md) and [release.yml](../../.github/workflows/release.yml); this file does not rewrite them.
 
-## 结果
+## Results
 
-- 四个卫星仓（dsh-skins、dsh-pet、dsh-community-plugins、dsh-presets）先各自发布 `0.4.5` 并创建 GitHub Release；本仓随后打 tag。
-- 本仓 17 个家族包（16 个公开家族包 + 根别名包 `@linxin666/dsh-web-all`）与根 `version` 发布 `0.4.5`，`scripts/verify-registry.mjs 0.4.5` 首次尝试即全部解析，`dist-tags.latest` 为 `0.4.5`。
-- tag `v0.4.5` 为附注 tag（`d637a12e`），指向发布提交 `a6da00a4`；发布后 `dev` / `main` / `origin/dev` / `origin/main` 同为含说明校正的 `1e47ad06`。
-- 双语说明见 [v0.4.5 release notes](../release-notes/v0.4.5.md)。发布管线一次通过（run `37282567026`），含 mount smoke 与 GitHub Release。
-- 旧聚合包 `@linxin666/dsh-web-ui-all` 的 dual-publish 窗口已关闭，脚本输出 `skip ... transition window complete`；该包保持 `deprecated`，未发布新版本。
-- 桌面安装包车道（`desktop-release.yml`）已在本仓移除（`64beab4a`，早于 v0.4.4），v0.4.5 不涉及。
+- The four satellite repositories (dsh-skins, dsh-pet, dsh-community-plugins, dsh-presets) each released `0.4.5` first and created a GitHub Release; this repository was tagged afterwards.
+- This repository's 17 family packages (16 public family packages plus the root alias package `@linxin666/dsh-web-all`) and the root `version` published `0.4.5`; `scripts/verify-registry.mjs 0.4.5` resolved all of them on the first attempt, and `dist-tags.latest` is `0.4.5`.
+- The tag `v0.4.5` is an annotated tag (`d637a12e`) pointing at the release commit `a6da00a4`; after the release `dev` / `main` / `origin/dev` / `origin/main` are all at `1e47ad06`, which carries the description correction.
+- The release notes are in [the v0.4.5 release notes](../release-notes/v0.4.5.md). The release pipeline passed on the first run (run `37282567026`), including the mount smoke test and the GitHub Release.
+- The dual-publish window of the old aggregate package `@linxin666/dsh-web-ui-all` is closed; the script prints `skip ... transition window complete`; that package stays `deprecated` and publishes no new version.
+- The desktop installer lane (`desktop-release.yml`) has been removed from this repository (`64beab4a`, earlier than v0.4.4), so v0.4.5 does not touch it.
 
-## 说明校正
+## Description correction
 
-首次提交的 `docs/release-notes/v0.4.5.md` 在「重要变更」段写成「宿主下限仍为 `>=0.2.0-rc.2`，与 `0.4.4` 一致」，与事实不符：`0.4.4` 声明的是 `>=0.2.0-rc.1`，本版本随官方 cohort 推进把下限提升到 `>=0.2.0-rc.2`（提交 `b1802651`）。
+The first committed `docs/release-notes/v0.4.5.md` wrote in the "important changes" section that "the host floor is still `>=0.2.0-rc.2`, the same as `0.4.4`", which contradicts the facts: `0.4.4` declared `>=0.2.0-rc.1`, and this version raises the floor to `>=0.2.0-rc.2` along with the official cohort (commit `b1802651`).
 
-- tag 推送后、npm 发布前发现该错误；发布管线按 tag 指向的树读取 `docs/release-notes/v0.4.5.md`，已无法在本次 run 内替换。
-- 处置：修正文件后以 `1e47ad06` 提交到 `dev` 并快进 `main`（不移动、不重推 tag），再用 `gh release edit v0.4.5 --notes-file docs/release-notes/v0.4.5.md` 校正已创建的 GitHub Release。
-- 已复核 Release 正文改为「下限提升到 `>=0.2.0-rc.2`、`0.4.4` 为 `>=0.2.0-rc.1`」且 `user-mention` 计数为 0。
+- The error was found after the tag was pushed and before the npm publish; the release pipeline reads `docs/release-notes/v0.4.5.md` from the tree the tag points at, so it could no longer be replaced within that run.
+- Handling: after correcting the file, it was committed to `dev` as `1e47ad06` and fast-forwarded to `main` (without moving or re-pushing the tag), and then the already created GitHub Release was corrected with `gh release edit v0.4.5 --notes-file docs/release-notes/v0.4.5.md`.
+- It was re-checked that the Release body now reads "the floor is raised to `>=0.2.0-rc.2`, `0.4.4` is `>=0.2.0-rc.1`" and that the `user-mention` count is 0.
 
-## 后续可考虑
+## Possible follow-ups
 
-- 发布说明里的「下限/cohort」类事实应与 `packages/dsh-web-all/package.json` 的 `dsh.engines.dsh` 逐条核对后再提交；本仓的 cohort 移动提交（`b1802651`）修改了下限但未同步 release-notes 模板提示。
-- 发版提交后、推送 tag 前增加一次「说明与 `engines.dsh` 一致性」自检，可避免发布后只能靠 `gh release edit` 校正。
+- Facts of the "floor / cohort" kind in the release notes should be checked line by line against the `dsh.engines.dsh` of `packages/dsh-web-all/package.json` before committing; the cohort-moving commit of this repository (`b1802651`) changed the floor but did not sync the release-notes template hint.
+- Adding a "the notes agree with `engines.dsh`" self-check after the release commit and before the tag push would avoid having to correct the release after the fact with `gh release edit`.

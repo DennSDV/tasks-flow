@@ -112,7 +112,7 @@ async function run(ctx: Context): Promise<void> {
 
   const mod = await waitForSkinCenter()
   if (mod === undefined) {
-    renderNotice('皮肤试穿模块加载失败，请刷新重试。')
+    renderNotice('The skin try-on module failed to load; please refresh and try again.')
     return
   }
   const skinCenter = mod as { bootSkinRuntime(options?: object): SkinRuntime }
@@ -154,12 +154,12 @@ function renderToolbar(store: SkinRuntime, theme: ThemeLike | undefined): void {
 
   const back = el('a')
   back.href = new URL('../', location.href).href
-  back.textContent = '◀ 市场'
-  back.title = '返回 dsh-market.com'
+  back.textContent = '◀ Market'
+  back.title = 'Back to dsh-market.com'
   bar.append(back)
 
   const select = el('select')
-  select.setAttribute('aria-label', '选择皮肤')
+  select.setAttribute('aria-label', 'Choose a skin')
   const active = currentSkinId()
   refreshOptions(select, store, active)
   select.addEventListener('change', () => {
@@ -177,10 +177,10 @@ function renderToolbar(store: SkinRuntime, theme: ThemeLike | undefined): void {
   const toggle = el('div')
   toggle.className = 'dsh-tryon-toggle'
   const light = el('button')
-  light.textContent = '亮'
+  light.textContent = 'Light'
   light.setAttribute('aria-pressed', String(!isDark()))
   const dark = el('button')
-  dark.textContent = '暗'
+  dark.textContent = 'Dark'
   dark.setAttribute('aria-pressed', String(isDark()))
   light.addEventListener('click', () => {
     try { theme?.setTheme('light') } catch { /* body-attr fallback below */ }
@@ -201,8 +201,8 @@ function renderToolbar(store: SkinRuntime, theme: ThemeLike | undefined): void {
   dl.className = 'dsh-tryon-download'
   dl.target = '_blank'
   dl.rel = 'noopener'
-  dl.textContent = '下载'
-  dl.title = '下载该皮肤文件包'
+  dl.textContent = 'Download'
+  dl.title = 'Download this skin package'
   if (active !== null) dl.href = downloadUrl(active)
   bar.append(dl)
 
@@ -222,7 +222,7 @@ function refreshOptions(select: HTMLSelectElement, store: SkinRuntime, active: s
   select.textContent = ''
   const stock = el('option')
   stock.value = ''
-  stock.textContent = '默认外观'
+  stock.textContent = 'Default appearance'
   select.append(stock)
   for (const s of sorted) {
     const opt = el('option')

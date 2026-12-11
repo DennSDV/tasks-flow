@@ -1,48 +1,47 @@
-# 任务交接：皮肤相关远程 PR 集中处理轮（2026-08-17）
+# Task handoff: remote PR batch processing round for skins (2026-08-17)
 
-> 本文件记录 2026-08-17 皮肤 PR 集中处理轮的结果。执行分支：
-> triage/pr-skins-2026-08-17（基于当时最新本地 main af9e2bfc；worktree 验证
-> 基线随 origin/main 滚动更新）。并发纪律：每 PR 一个独立 worktree
-> （/tmp/dsh-triage-skins-17/pr-<N>，从 PR head 检出），合并由单一维护者
-> 串行执行；合入前逐个 rebase 到最新 origin/main，冲突按「保留双方」解决；
-> 共享 main 检出树同时被其他会话占用（pet 气泡会话跳转 WIP），本轮不与其
-> 抢占 main，PR 合并走 GitHub squash 落 origin/main。
+> This file records the outcome of the skin PR batch processing round of 2026-08-17. The execution branch:
+> triage/pr-skins-2026-08-17 (based on the then-latest local main af9e2bfc; the worktree verification
+> baseline rolls forward with origin/main). The concurrency discipline: one separate worktree per PR
+> (/tmp/dsh-triage-skins-17/pr-<N>, checked out from the PR head), the merges are executed serially by a single maintainer;
+> before merging, each one is rebased onto the latest origin/main and the conflicts are resolved by "keep both"; the
+> shared main checkout tree is occupied by another session at the same time (the pet bubble session jump WIP), so this round does not
+> contend for main with it, and the PR merges land on origin/main through a GitHub squash.
 
-## PR 处理结果
+## The PR processing results
 
-| PR | 类型 | 结论 | 动作 |
+| PR | Type | Conclusion | Action |
 | --- | --- | --- | --- |
-| #209 test(skins) 交易终端审查后续 | 测试/文档 | 已合入 | 维护者补正 PR 描述（最新代码确认行 + Local Validation 章节结构）后证据门禁转绿；head rebase 回推作者分支（1acd2126 -> f27f187b）；trading 25/25、docs:check 全绿；squash 1e90f81e |
-| #304 fix(skins) managed patch 移入 profile | 修复 | 已合入 | rebase 冲突（dsh-skins/package.json 描述+版本 vs 0.1.19 发布）按保留双方解决（PR 措辞 + main 版本）；skin-center 99/99、test:scripts 91/91、typecheck、skin-center:check、docs:check 全绿；head 回推（e04877da -> 534c9633）；squash f57b766a |
-| #355 docs 自定义壁纸皮肤指南 | 文档 | 待作者补描述 | 内容逐项核对与实现一致（ModuleLoader 契约 / skin.json 校验 / DSH_SKINS_DIR / scrim / BACKDROP 白名单 / 编译期列表快照），docs:check 绿；PR 描述缺模板章节致证据门禁红，已评论要求补全（涉及包/PR 类型/最新代码确认/AI 披露/仓库规范/本地验证）+ 2 条不阻塞建议（token 值与 blue-fantasy 不一致需改措辞或照抄、补 budget 登记） |
-| #347 feat(skins) whale-mom 皮肤 | 新皮肤 | 待作者补 1 行 | 全部门禁绿（3/3、gallery/skin-center 11 in sync、aggregate、docs、emoji）；skin-center lib/client.js.map 冲突保留双方（main 注册表 + whale-mom 条目）；preview 目检正常；阻塞项：BACKDROP_SKIN_IDS 未登记 whale-mom，皮肤中心对当前皮肤会显示「不读取此变量」的错误提示，要求加一行并重建 skin-center bundle |
-| #340 feat(skins) matrix 皮肤 | 新皮肤 | 待作者修复 | 门禁全绿（4/4、gallery/skin-center 11 in sync、aggregate、docs、emoji）；阻塞 2 项：scripts/dsh-skin SKINS 未登记 matrix（README 文档化的 dsh-skin use matrix 直接报 unknown skin）；matrix 强制暗色观察者 + 数字雨 canvas 在试穿其他皮肤时不被 try-on 收回；小项：README「DPR capped at 2」无对应实现、skin.json order:10 与 miku 重复 |
-| #358 feat(skins) Violet Evergarden 皮肤 | 新皮肤（DRAFT） | 待作者补许可与试穿互操作 | 门禁全绿（3/3、gallery/skin-center 11 in sync、aggregate、docs、emoji）；WebGL 生命周期扎实（资源全删、rAF 取消、visibility 暂停/恢复、reduced-motion、DPR 上限 1.35）；阻塞 2 项：包内无 LICENSE/NOTICE 且素材提取自 Wallpaper Engine 预览 3022080536（第三方壁纸 + 京阿尼 IP，需授权说明，与 #6 同口径）；.dsh-violet-scene 包装层无 data-skin-chrome 标记、试穿收回时退回流内撑开页面；建议：包体 4.4MB（blue-fantasy 328KB）需压缩、转 ready、补录屏 |
-| #6 feat 鲸鱼娘工坊皮肤 | 新皮肤（DRAFT） | 不合并（维持阻塞） | head 自 08-13 未变：CC BY-NC-SA 与仓库 BSD-3-Clause 分发冲突、titlebar-brand.ts 复刻官方 BrandWordmark 缺授权；另 CONFLICTING + DRAFT。评论重申口径，许可裁决通过后 rebase + 转 ready 再走完整验证 |
+| #209 test(skins) the follow-up of the trading terminal review | Test/documentation | Merged | After the maintainer corrected the PR description (the latest code confirmation line + the Local Validation section structure) the evidence gate turned green; the head was rebased and pushed back to the author's branch (1acd2126 -> f27f187b); trading 25/25 and docs:check were all green; squash 1e90f81e |
+| #304 fix(skins) the managed patch moves into the profile | Fix | Merged | The rebase conflict (the description+version of dsh-skins/package.json vs the 0.1.19 release) was resolved by keeping both (the PR wording + the main version); skin-center 99/99, test:scripts 91/91, typecheck, skin-center:check and docs:check were all green; the head was pushed back (e04877da -> 534c9633); squash f57b766a |
+| #355 docs the custom wallpaper skin guide | Documentation | Waiting for the author to complete the description | The content was checked item by item against the implementation (the ModuleLoader contract / the skin.json validation / DSH_SKINS_DIR / the scrim / the BACKDROP allowlist / the compile-time list snapshot), and docs:check is green; the missing template sections in the PR description turned the evidence gate red, and a comment asks for them to be completed (covering the package/PR type/the latest code confirmation/the AI disclosure/the repository convention/the local verification) plus 2 non-blocking suggestions (the token values are inconsistent with blue-fantasy and need a rewording or a verbatim copy, and the budget registration) |
+| #347 feat(skins) the whale-mom skin | New skin | Waiting for the author to add 1 line | All gates are green (3/3, gallery/skin-center 11 in sync, aggregate, docs, emoji); the skin-center lib/client.js.map conflict was resolved by keeping both (the main registry + the whale-mom entry); the preview looks correct on inspection; the blocking item: BACKDROP_SKIN_IDS does not register whale-mom, so the skin center shows an error note saying it does not read that variable for the current skin, and it asks for one line to be added and the skin-center bundle rebuilt |
+| #340 feat(skins) the matrix skin | New skin | Waiting for the author to fix it | The gates are all green (4/4, gallery/skin-center 11 in sync, aggregate, docs, emoji); 2 blocking items: scripts/dsh-skin SKINS does not register matrix (the dsh-skin use matrix documented in the README reports an unknown skin directly); the forced dark observer of matrix + the digital rain canvas are not retracted by the try-on when another skin is tried on; minor item: the README's "DPR capped at 2" has no corresponding implementation, and skin.json order:10 duplicates miku |
+| #358 feat(skins) the Violet Evergarden skin | New skin (DRAFT) | Waiting for the author to add the license and the try-on interoperability | All gates are green (3/3, gallery/skin-center 11 in sync, aggregate, docs, emoji); the WebGL lifecycle is solid (the resources are all deleted, the rAF is cancelled, visibility pauses/resumes, reduced-motion, the DPR is capped at 1.35); 2 blocking items: the package has no LICENSE/NOTICE and the assets are extracted from the Wallpaper Engine preview 3022080536 (a third-party wallpaper + a Kyoto Animation IP, which needs an authorization note, the same wording as #6); the .dsh-violet-scene wrapper layer has no data-skin-chrome marker, and when the try-on retracts it falls back to stretching the page in the flow; recommendation: the package is 4.4MB (blue-fantasy is 328KB) and needs compression, turning it to ready, and a screen recording |
+| #6 feat the whale-girl workshop skin | New skin (DRAFT) | Not merged (the block is kept) | The head has not changed since 08-13: the CC BY-NC-SA license conflicts with the BSD-3-Clause distribution of the repository, and the titlebar-brand.ts replica of the official BrandWordmark lacks an authorization; plus CONFLICTING and DRAFT. The comment restates the wording, and after the license ruling passes a rebase + turning to ready run the full verification again |
 
-## 本机验证记录
+## The local verification record
 
-- 每 PR 独立 worktree：/tmp/dsh-triage-skins-17/pr-<N>，pnpm install
-  --frozen-lockfile --ignore-scripts（3-5s，共享 pnpm store），门禁按受影响面跑
-  （受影响包 test + typecheck + docs/aggregate/gallery/skin-center/test:scripts），
-  全部绿，见上表。
-- #304 冲突按保留双方解决（PR 的 profile 措辞 + main 的 0.1.19 版本），
-  #347 的 skin-center lib/client.js.map 冲突按保留双方解决（main 注册表 +
-  whale-mom 条目），两者均经对应 --check 验证。
-- 合并树（origin/main f57b766a）全量门禁：typecheck、test:scripts、docs:check、
-  community:check、skin-center:check、gallery:check、aggregate:check 全绿（见
-  本轮归档提交前的主线 worktree 验证）。
+- One separate worktree per PR: /tmp/dsh-triage-skins-17/pr-<N>, pnpm install
+  --frozen-lockfile --ignore-scripts (3-5s, the shared pnpm store), the gates are run for the affected surface
+  (the affected package test + typecheck + docs/aggregate/gallery/skin-center/test:scripts),
+  all green, see the table above.
+- The #304 conflict was resolved by keeping both (the profile wording of the PR + the 0.1.19 version of main),
+  and the skin-center lib/client.js.map conflict of #347 was resolved by keeping both (the main registry +
+  the whale-mom entry); both were verified by the corresponding --check.
+- The merge tree (origin/main f57b766a) full gates: typecheck, test:scripts, docs:check,
+  community:check, skin-center:check, gallery:check and aggregate:check were all green (see the main line
+  worktree verification before this round's archive commit).
 
-## 遗留（下轮关注）
+## Left over (watch in the next round)
 
-- #347 补 BACKDROP_SKIN_IDS 一行 + 重建 skin-center bundle 后即可合入；
-- #340 补 dsh-skin SKINS 条目 + try-on 中和（canvas 隐藏 / 强制暗色可暂停）
-  后即可合入；小项一并处理；
-- #358 补 LICENSE/NOTICE 与素材授权说明、场景包装层加 data-skin-chrome（或
-  try-on 登记）后转 ready 即可合入；建议顺带压缩 4.4MB 包体；
-- #355 作者补全 PR 描述模板后即可合入（内容已复核通过）；
-- #6 维持阻塞直至作者答复许可两项；
-- 本地 main 追赶：origin/main 已含 #209/#304 合并；本地 main 由并行会话占用
-  （ahead 2 pet commits + 未提交 WIP），该会话提交/同步时自行 ff/merge
-  origin/main 即完成本地 main 追赶，无需重复合并。
-
+- #347 can be merged after the BACKDROP_SKIN_IDS line is added and the skin-center bundle is rebuilt;
+- #340 can be merged after the dsh-skin SKINS entry is added and the try-on is neutralized (the canvas hidden / the forced dark can be paused);
+  the minor items are handled at the same time;
+- #358 can be merged after the LICENSE/NOTICE and the asset authorization note are added and the scene wrapper layer gets data-skin-chrome (or a
+  try-on registration) and it is turned to ready; compressing the 4.4MB package is recommended along the way;
+- #355 can be merged after the author completes the PR description template (the content has already passed the review);
+- #6 stays blocked until the author answers the two licensing items;
+- The local main catches up: origin/main already contains the #209/#304 merges; the local main is occupied by a parallel session
+  (2 pet commits ahead + uncommitted WIP), and that session completes the local main catch-up by doing a ff/merge of
+  origin/main itself when it commits/synchronizes, so no repeated merge is needed.

@@ -109,9 +109,9 @@ function applyImpl(ctx: Context): void {
     const timer = setTimeout(() => {
       void gateway.repairProfileRowNames().then((repaired) => {
         if (repaired.length === 0) return
-        console.warn('[plugin-manager] 已修复 profile 中失效的行名：' + repaired.map(row => `${row.id}（${row.from} → ${row.to}）`).join('、'))
+        console.warn('[plugin-manager] repaired the stale row names in the profile: ' + repaired.map(row => `${row.id} (${row.from} → ${row.to})`).join(', '))
       }).catch((error: unknown) => {
-        console.error('[plugin-manager] profile 行名修复失败：' + (error instanceof Error ? error.message : String(error)))
+        console.error('[plugin-manager] the profile row-name repair failed: ' + (error instanceof Error ? error.message : String(error)))
       })
     }, 1500)
     return () => { clearTimeout(timer) }

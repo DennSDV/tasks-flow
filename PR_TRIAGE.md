@@ -1,70 +1,54 @@
-# PR_TRIAGE — PR 分类与审批路由
+# PR_TRIAGE — PR Classification and Approval Routing
 
-本文件定义 dsh-web 仓库 PR 的自动分类与分派路由机制：PR 打开后由
-`.github/workflows/auto-assign-pr-reviewers.yml` 按 PR 描述勾选的类别（`PR 类别（PR Category）`）、
-变更文件与标题匹配分类，自动把对应协作者设为负责人（assignee）并请求其审查，
-与 [ISSUE_TRIAGE.md](ISSUE_TRIAGE.md) 中 Issue 的自动分派对应。
+This file defines the automatic classification and dispatch routing mechanism for PRs in the dsh-web repository: after a PR is opened, `.github/workflows/auto-assign-pr-reviewers.yml` classifies it based on the category checked in the PR description (the `PR Category` section), the changed files, and the title, and automatically sets the matching collaborator as the assignee and requests their review, corresponding to the automatic dispatch of Issues in [ISSUE_TRIAGE.md](ISSUE_TRIAGE.md).
 
-## 路由配置
+## Routing Configuration
 
-分类与审批者的映射在 `.github/pr-review-routes.json`：
+The mapping from categories to approvers lives in `.github/pr-review-routes.json`:
 
-| 字段 | 说明 |
+| Field | Description |
 | --- | --- |
-| `routes[].name` | 分类唯一名，出现在路由日志与评论中 |
-| `routes[].label` | 分类的中文展示名 |
-| `routes[].types` | PR 描述「PR 类别（PR Category）」中勾选项的标签列表，勾中任一项即匹配 |
-| `routes[].authors` | PR 作者登录名列表，作者是其中任一用户即匹配（可选维度，用于需要按作者转交的场景） |
-| `routes[].paths` | 变更文件 glob 列表（`*` 不跨目录，`**` 跨目录），命中任一文件即匹配 |
-| `routes[].title` | 标题正则（大小写不敏感），可选 |
-| `routes[].reviewers` | GitHub 用户名列表，命中后请求这些用户审查 |
-| `routes[].assignees` | GitHub 用户名列表，命中后把这些用户设为 PR 负责人（可选） |
+| `routes[].name` | The unique name of the category; it appears in the routing logs and the comments |
+| `routes[].label` | The display name of the category |
+| `routes[].types` | The list of labels of the checked items in the "PR Category" field of the PR description; any checked item matches |
+| `routes[].authors` | The list of PR author login names; the author matching any of them matches (an optional dimension, used for scenarios that need a handover by author) |
+| `routes[].paths` | The list of changed-file globs (`*` does not cross directories, `**` crosses them); any matching file matches |
+| `routes[].title` | A title regular expression (case-insensitive), optional |
+| `routes[].reviewers` | The list of GitHub user names; when matched, review is requested from these users |
+| `routes[].assignees` | The list of GitHub user names; when matched, these users are set as the PR assignees (optional) |
 
-匹配规则：`authors`、`types`、`paths` 与 `title` 任一命中即匹配；多个分类可同时命中，
-负责人与审查者各取并集；PR 作者本人会被过滤（避免自审，作者本人命中的路由贡献
-空集，由其他命中的路由接管），draft PR 不触发。工作流从 base 分支读取配置
-（PR 自身无法修改自己的路由），读取失败时跳过并记录警告。
+Matching rule: a match occurs when any of `authors`, `types`, `paths`, and `title` matches; several categories can match at the same time, and the assignees and reviewers are each the union of the matches; the PR author themselves is filtered out (to avoid self-review; a route matched only by the author contributes an empty set and is taken over by the other matching routes), and draft PRs do not trigger anything. The workflow reads the configuration from the base branch (a PR cannot modify its own routing), and skips it with a warning when the read fails.
 
-## 当前路由
+## Current Routes
 
-| name | 分类 | 类别勾选 | 负责人 / 审批者 |
+| name | Category | Checked item | Assignee / approver |
 | --- | --- | --- | --- |
-| `plugins` | 插件功能（任务看板 / 右侧面板 / 远程 Web UI / SSH / 设置 / 聚合包） | 插件功能 | zhu1090093659 |
-| `maintenance` | 维护 / 其他 | 维护 / 其他 | zhu1090093659 |
+| `plugins` | Plugin features (task board / right panel / remote Web UI / SSH / settings / aggregate package) | Plugin features (task board / right panel / remote Web UI / SSH / settings / aggregate package) | zhu1090093659 |
+| `maintenance` | Maintenance / other | Maintenance / other | zhu1090093659 |
 
-未命中任何分类的 PR 由 `defaultRoute` 兜底，交给 zhu1090093659。
+A PR that matches no category falls back to `defaultRoute`, which goes to zhu1090093659.
 
-皮肤 / 皮肤中心、社区插件索引与预设三类没有路由：这三类内容贡献已迁至独立仓，按这三类提交到本仓的 PR 由 `.github/workflows/reject-non-content-pr.yml` 关闭并重定向到 [dsh-skins](https://github.com/zhu1090093659/dsh-skins) / [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins) / [dsh-presets](https://github.com/zhu1090093659/dsh-presets)；勾「新宠物收录」类型的 PR 同样重定向到 [dsh-pet](https://github.com/zhu1090093659/dsh-pet)。该工作流按模板标签前缀识别勾选项，模板可以在标签后追加说明文字。本仓库不再接受任何外部内容贡献，外部 PR 一律由该工作流关闭并指向对应独立仓或 Issue。当前处于临时开放期：除上述四类重定向外，外部 PR 不关闭；恢复方式见 [CONTRIBUTING.md](CONTRIBUTING.md) 的「临时开放期」小节。
+Skins / Skin Center, the community plugin index, and presets have no route: those three kinds of content contributions have moved to their own repositories, so a PR of these three kinds submitted to this repository is closed by `.github/workflows/reject-non-content-pr.yml` and redirected to [dsh-skins](https://github.com/zhu1090093659/dsh-skins) / [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins) / [dsh-presets](https://github.com/zhu1090093659/dsh-presets); a PR that checks the "new pet inclusion" type is likewise redirected to [dsh-pet](https://github.com/zhu1090093659/dsh-pet). The workflow recognizes the checked items by the label prefix in the template, and the template may append explanatory text after the label. This repository no longer accepts any external content contribution; external PRs are closed by that workflow and pointed at the matching separate repository or Issue. The repository is currently in a temporary open window: apart from the four redirect categories above, external PRs are not closed; see the "Temporary Open Window" section of [CONTRIBUTING.md](CONTRIBUTING.md) for how to restore the previous behavior.
 
-新增分类：在 `routes` 追加条目并同步本表格；纯按标题路由可只写 `title`，
-例如 `{"name": "community", "title": "^社区", "reviewers": ["zhu1090093659"]}`；
-按类别路由可只写 `types`，值为 PR 描述「PR 类别」勾选项的标签（须与模板一致），例如
-`{"name": "<分类名>", "types": ["<PR 类别勾选项标签>"], "assignees": ["<用户名>"], "reviewers": ["<用户名>"]}`；
-按作者转交可只写 `authors`：`{"name": "maintainer", "authors": ["Aa728848"], "reviewers": ["zhu1090093659"]}`（当前未启用）。
+Adding a category: append an entry to `routes` and keep this table in sync; routing purely by title only needs `title`, for example `{"name": "community", "title": "^community", "reviewers": ["zhu1090093659"]}`; routing by category only needs `types`, whose value is the label of the checked item in the "PR Category" field of the PR description (it must match the template), for example `{"name": "<category name>", "types": ["<PR category checked item label>"], "assignees": ["<user name>"], "reviewers": ["<user name>"]}`; routing by author handover only needs `authors`: `{"name": "maintainer", "authors": ["Aa728848"], "reviewers": ["zhu1090093659"]}` (not enabled currently).
 
-## 自动化行为
+## Automated Behavior
 
-- 触发：`pull_request_target` 的 `opened` / `reopened` / `synchronize` /
-  `ready_for_review`；
-- 命中后调用 `pulls.requestReviewers` 请求审查，并调用
-  `issues.addAssignees` 把 `assignees` 中的用户设为 PR 负责人；
-- `opened` 时另发布一条分类路由说明评论（负责人与审查者）；
-- 无命中时不设置负责人、不请求审查者，只记录日志。
+- Trigger: `opened` / `reopened` / `synchronize` / `ready_for_review` of `pull_request_target`;
+- On a match it calls `pulls.requestReviewers` to request a review, and calls `issues.addAssignees` to set the users in `assignees` as the PR assignees;
+- On `opened` it also publishes a category routing comment (the assignees and the reviewers);
+- On no match it sets no assignee, requests no reviewer, and only logs.
 
-## 合并门禁
+## Merge Gates
 
-`dev` 与 `main` 分支保护：必需状态检查为 `CI checks` / `plugin-mount` /
-`Validate PR contribution evidence`（GitHub Actions，strict 关闭）；
-**必需人工审批为 0** —— 检查全绿后，具有 write 权限的协作者（如 Aa728848）
-即可自行合并 PR（含自己提交的 PR），无需等待维护者审批；维护者仍可随时
-追加审查。
+`dev` and `main` branch protection: the required status checks are `CI checks` / `plugin-mount` / `Validate PR contribution evidence` (GitHub Actions, with strict turned off); **the number of required human approvals is 0** — once the checks are green, a collaborator with write permission (such as Aa728848) can merge the PR on their own (including a PR they submitted), without waiting for a maintainer approval; maintainers can still add a review at any time.
 
-## 维护者速查
+## Maintainer Quick Reference
 
 ```sh
-# 手动请求审查
+# Request a review manually
 gh pr edit <n> -R DennSDV/tasks-flow --add-reviewer Aa728848
 
-# 查看某 PR 的变更文件
+# Show the changed files of a PR
 gh api repos/DennSDV/tasks-flow/pulls/<n>/files --jq '.[].filename'
 ```

@@ -51,7 +51,7 @@ Reusing the package's existing loopback proxy (`loopback-proxy.ts`) for the LAN 
 - A failed bind is a reported LAN outage carrying a reason on the status frame, not a dead host.
 - A machine that still carries a legacy `0.0.0.0` block needs one manual edit, because the host refuses that value before this plugin loads and the cleanup therefore never runs there. Every other legacy block is removed automatically, and the README keeps the manual instruction for that one shape.
 - The native `/api` surface is no longer reachable from a LAN authority, so a LAN browser rides `/remote`; the boundary above and the README security model state it.
-- The forwarder is now security-relevant code: it must keep discarding the client's Host and forwarding headers, and `packages/dsh-remote-web-ui/AGENTS.md` carries that rule together with the requirement that a change to it moves the bilingual README and the package tests.
+- The forwarder is now security-relevant code: it must keep discarding the client's Host and forwarding headers, and `packages/dsh-remote-web-ui/AGENTS.md` carries that rule together with the requirement that a change to it moves the README and the package tests.
 
 ## Testing
 

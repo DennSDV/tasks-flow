@@ -85,7 +85,7 @@ async function renderDetail(
 }
 
 function editButtonOf(container: HTMLElement): HTMLButtonElement | undefined {
-  return [...container.querySelectorAll('button')].find(button => button.textContent === '编辑')
+  return [...container.querySelectorAll('button')].find(button => button.textContent === 'Edit')
 }
 
 function setFieldValue(element: HTMLInputElement | HTMLTextAreaElement, value: string): void {
@@ -102,7 +102,7 @@ describe('task content editing before execution (issue #1110)', () => {
     const editButton = editButtonOf(container)
     expect(editButton).toBeDefined()
     await act(async () => { editButton!.click() })
-    expect(container.querySelector('[role="dialog"][aria-label="编辑任务"]')).not.toBeNull()
+    expect(container.querySelector('[role="dialog"][aria-label="Edit Task"]')).not.toBeNull()
   })
 
   it('hides the edit button for a running task', async () => {
@@ -124,14 +124,14 @@ describe('task content editing before execution (issue #1110)', () => {
     expect(editButton?.textContent).toBe(t('detail.edit'))
     await act(async () => { editButton!.click() })
     // Then the edit dialog opens
-    expect(container.querySelector('[role="dialog"][aria-label="编辑任务"]')?.getAttribute('aria-label')).toBe('编辑任务')
+    expect(container.querySelector('[role="dialog"][aria-label="Edit Task"]')?.getAttribute('aria-label')).toBe('Edit Task')
   })
 
   it('saves edited content through the controller and closes', async () => {
     const updateTask = vi.fn(async () => true)
     const { container } = await renderDetail(task(), updateTask)
     await act(async () => { editButtonOf(container)!.click() })
-    const dialog = container.querySelector('[role="dialog"][aria-label="编辑任务"]')
+    const dialog = container.querySelector('[role="dialog"][aria-label="Edit Task"]')
     const title = dialog!.querySelector('input') as HTMLInputElement
     const textareas = dialog!.querySelectorAll('textarea')
     expect(title.value).toBe('Task A')
@@ -151,7 +151,7 @@ describe('task content editing before execution (issue #1110)', () => {
     // The save closes the overlay on its exit leg: the surface leaves once its
     // reversible exit transition has run, not on the click's own tick.
     await vi.waitFor(() => {
-      expect(container.querySelector('[role="dialog"][aria-label="编辑任务"]')).toBeNull()
+      expect(container.querySelector('[role="dialog"][aria-label="Edit Task"]')).toBeNull()
     })
   })
 
@@ -159,13 +159,13 @@ describe('task content editing before execution (issue #1110)', () => {
     const updateTask = vi.fn(async () => true)
     const { container } = await renderDetail(task(), updateTask)
     await act(async () => { editButtonOf(container)!.click() })
-    const dialog = container.querySelector('[role="dialog"][aria-label="编辑任务"]')
+    const dialog = container.querySelector('[role="dialog"][aria-label="Edit Task"]')
     await act(async () => { setFieldValue(dialog!.querySelector('input') as HTMLInputElement, '   ') })
     const save = dialog!.querySelector('button[type="submit"]') as HTMLButtonElement
     await act(async () => { save.click() })
     expect(updateTask).not.toHaveBeenCalled()
-    expect(container.textContent).toContain('标题不能为空')
-    expect(container.querySelector('[role="dialog"][aria-label="编辑任务"]')).not.toBeNull()
+    expect(container.textContent).toContain('Title is required')
+    expect(container.querySelector('[role="dialog"][aria-label="Edit Task"]')).not.toBeNull()
   })
 
   it('stays open with the Host error when the update is rejected', async () => {
@@ -174,17 +174,17 @@ describe('task content editing before execution (issue #1110)', () => {
       return false
     })
     await act(async () => { editButtonOf(container)!.click() })
-    const dialog = container.querySelector('[role="dialog"][aria-label="编辑任务"]')
+    const dialog = container.querySelector('[role="dialog"][aria-label="Edit Task"]')
     const save = dialog!.querySelector('button[type="submit"]') as HTMLButtonElement
     await act(async () => { save.click() })
     expect(container.textContent).toContain('task has already been executed')
-    expect(container.querySelector('[role="dialog"][aria-label="编辑任务"]')).not.toBeNull()
+    expect(container.querySelector('[role="dialog"][aria-label="Edit Task"]')).not.toBeNull()
   })
 })
 
 describe('session reuse toggle (#1419)', () => {
   function reuseCheckbox(container: HTMLElement): HTMLInputElement {
-    const label = [...container.querySelectorAll('label')].find(node => node.textContent?.includes('在同一对话继续'))
+    const label = [...container.querySelectorAll('label')].find(node => node.textContent?.includes('Continue in the same conversation'))
     expect(label).toBeDefined()
     return label!.querySelector('input') as HTMLInputElement
   }
@@ -218,9 +218,9 @@ describe('schedule zone editing', () => {
     }))
 
     // When the user picks a different zone and then the Host default
-    openFormSection(container, '定时运行')
+    openFormSection(container, 'Scheduled Runs')
     const zoneSelect = [...container.querySelectorAll<HTMLSelectElement>('select')]
-      .find(candidate => candidate.getAttribute('aria-label') === '时区')!
+      .find(candidate => candidate.getAttribute('aria-label') === 'Time zone')!
     expect(zoneSelect.value).toBe('Asia/Shanghai')
     await act(async () => {
       zoneSelect.value = 'Europe/London'
@@ -244,9 +244,9 @@ describe('schedule plan editing', () => {
     const { container, controller } = await renderDetail(task())
 
     // When the user picks the one-shot plan
-    openFormSection(container, '定时运行')
+    openFormSection(container, 'Scheduled Runs')
     const modeSelect = [...container.querySelectorAll<HTMLSelectElement>('select')]
-      .find(candidate => candidate.getAttribute('aria-label') === '调度方式')!
+      .find(candidate => candidate.getAttribute('aria-label') === 'Mode')!
     expect(modeSelect.value).toBe('cron')
     await act(async () => {
       modeSelect.value = 'once'
@@ -256,7 +256,7 @@ describe('schedule plan editing', () => {
     // Then the editor offers a datetime field and the switch submitted a
     // future instant (its default), not a past one
     const atInput = container.querySelector<HTMLInputElement>('input[type="datetime-local"]')!
-    expect(atInput.getAttribute('aria-label')).toBe('执行时间')
+    expect(atInput.getAttribute('aria-label')).toBe('Run at')
     expect(controller.setSchedule).toHaveBeenCalledWith('t1', { mode: 'once', at: expect.any(Number) })
 
     // And a chosen wall clock is parsed in the rule zone and persisted. A
@@ -278,12 +278,12 @@ describe('schedule plan editing', () => {
     }))
 
     // Then the ledger's own budget is shown, not a client-side guess
-    openFormSection(container, '定时运行')
+    openFormSection(container, 'Scheduled Runs')
     expect(container.textContent).toContain('1/2')
 
     // When the user clears the cap
     const capSelect = [...container.querySelectorAll<HTMLSelectElement>('select')]
-      .find(candidate => candidate.getAttribute('aria-label') === '次数上限')!
+      .find(candidate => candidate.getAttribute('aria-label') === 'Run limit')!
     expect(capSelect.value).toBe('2')
     await act(async () => {
       capSelect.value = 'unlimited'
@@ -292,7 +292,7 @@ describe('schedule plan editing', () => {
     expect(controller.setSchedule).toHaveBeenCalledWith('t1', { maxRuns: null })
 
     // And cancelling the future plan disarms it
-    const cancel = [...container.querySelectorAll('button')].find(button => button.textContent === '关闭调度')!
+    const cancel = [...container.querySelectorAll('button')].find(button => button.textContent === 'Cancel schedule')!
     await act(async () => { cancel.click() })
     expect(controller.setSchedule).toHaveBeenCalledWith('t1', { enabled: false })
   })
@@ -314,10 +314,10 @@ describe('schedule plan editing', () => {
     }))
 
     // Then the detail states both the planned instant and how it ended
-    openFormSection(container, '定时运行')
+    openFormSection(container, 'Scheduled Runs')
     const atInput = container.querySelector<HTMLInputElement>('input[type="datetime-local"]')!
     expect(atInput.value).toBe('2026-10-09T04:00')
-    expect(container.textContent).toContain('调度已结束')
-    expect(container.textContent).toContain('单次计划已执行')
+    expect(container.textContent).toContain('Schedule ended')
+    expect(container.textContent).toContain('the one-shot ran')
   })
 })

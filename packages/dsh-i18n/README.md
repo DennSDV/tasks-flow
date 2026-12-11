@@ -1,7 +1,5 @@
 # dsh-i18n · Family Russian Dictionaries for DeepSeek Harness (DSH)
 
-English | [中文](README.zh.md)
-
 <p align="center">
   <img src="https://img.shields.io/npm/v/@linxin666/dsh-i18n?style=flat-square" alt="Version">
   &nbsp;

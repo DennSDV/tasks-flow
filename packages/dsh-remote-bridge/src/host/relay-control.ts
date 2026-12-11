@@ -149,8 +149,8 @@ export function relayClaimBody(request: RelayClaimRequest): string {
     new_secret: request.newSecret,
     origin: { port: request.port },
     plugin: request.pluginVersion === undefined ? undefined : { version: request.pluginVersion },
-    // 没有授权就不带这个键，也不写 null：第二会合点把「没有授权」与「授权验不过」
-    // 分成两个答案，而 null 只会掉进后者。
+    // Without a grant this key is left out rather than written as null: the second meeting point tells "no grant" and
+    // "the grant did not verify" apart, and null would fall into the latter.
     ...(typeof grant === 'string' && grant !== '' ? { grant } : {}),
   })
 }

@@ -18,7 +18,6 @@
     "./src/*": "./src/*",
     "./locale/en.json": "./locale/en.json",
     "./locale/ru.json": "./locale/ru.json",
-    "./locale/zh.json": "./locale/zh.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -91,9 +90,7 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale",
-    "README.md",
-    "README.zh.md",
-    "README.i18n.yaml"
+    "README.md"
   ],
   "license": "Apache-2.0",
   "repository": {

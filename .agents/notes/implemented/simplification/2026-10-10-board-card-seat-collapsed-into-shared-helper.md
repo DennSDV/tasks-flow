@@ -18,7 +18,7 @@ The shared `PluginCardSeat` carries an optional `children: Record<string, unknow
 
 Seat selection, the re-entrancy latch, the `slots/changed` reconciliation and the refusal warning are the shared helper's, so the family has one implementation of "how a card picks its seat" and the board's copy of the helper finally has a caller.
 
-[The seat note](../bug-fix/2026-09-17-family-plugin-card-seat-follows-the-loaded-group.md) is refreshed in both languages: the official keyed seat it names is `plugins.bundle.config` (the 0.1.6-alpha.2 cohort removed `settings.plugin.item`), and the packages that share the decision are the three the manifest lists.
+[The seat note](../bug-fix/2026-09-17-family-plugin-card-seat-follows-the-loaded-group.md) is refreshed: the official keyed seat it names is `plugins.bundle.config` (the 0.1.6-alpha.2 cohort removed `settings.plugin.item`), and the packages that share the decision are the three the manifest lists.
 
 ## Context & Efficiency Impact
 

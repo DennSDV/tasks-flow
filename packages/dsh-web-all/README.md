@@ -1,7 +1,5 @@
 # dsh-web-all · Official All-in-One Plugin Bundle for DeepSeek Harness (DSH) Web GUI
 
-English | [中文](README.zh.md)
-
 <p align="center">
   <img src="https://img.shields.io/npm/v/@linxin666/dsh-web-all?style=flat-square" alt="Version">
   &nbsp;

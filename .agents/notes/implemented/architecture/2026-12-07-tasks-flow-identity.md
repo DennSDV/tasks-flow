@@ -29,7 +29,7 @@ The plugin is named **Tasks Flow** (`tasks_flow`), and every identifier it owns 
 | proxy-token variable and header | `DSH_TASKS_FLOW_PROXY_TOKEN`, `x-dsh-tasks-flow-proxy-token` |
 | package constant | `TASKS_FLOW_PACKAGE = '@local/dsh-tasks-flow'` |
 | agent preset id | `tasks-flow-dispatcher` |
-| user-visible titles | `任务流` / `Tasks Flow` / `Поток задач` |
+| user-visible titles | `Tasks Flow` / `Поток задач` |
 
 The on-disk registry moves with the name: the ledger, the scheduler sidecar, and the lock that guards them move from `$DSH_HOME/task-board-sdv` to `$DSH_HOME/tasks-flow`, and the former directory is removed. The new directory keeps its own lock, so the plugin never shares the upstream board's ledger lock.
 

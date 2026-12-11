@@ -28,7 +28,7 @@ and no `Origin` or `sec-fetch-site` at all. The board's own
 
 `browserSameOriginMarker` returned false for it, the guard answered
 `403 {"ok":false,"error":"forbidden"}`, and the panel rendered its
-`board.hostError.unauthorized` copy ('登录状态已失效，请刷新页面后重试') - on the
+  `board.hostError.unauthorized` copy ('Your login session has expired, please refresh the page and retry') - on the
 desktop only, while the same page over an http origin worked.
 
 Measured on the running desktop host: a marker-less `GET /api/task-board/state`

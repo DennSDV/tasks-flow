@@ -9,7 +9,7 @@ import {
 
 // ---------------------------------------------------------------- parseNumstat
 
-test(`parseNumstat 解析常规行与二进制行`, () => {
+test(`parseNumstat parses the regular lines and the binary lines`, () => {
   const stat = parseNumstat(`10\t20\ta.ts\n-\t-\tb.png\n0\t3\tc.ts`)
   assert.equal(stat.files.length, 3)
   assert.equal(stat.files[0].added, 10)
@@ -21,14 +21,14 @@ test(`parseNumstat 解析常规行与二进制行`, () => {
   assert.equal(stat.totalDeleted, 23)
 })
 
-test(`parseNumstat 忽略空行与无效行`, () => {
+test(`parseNumstat ignores the empty lines and the invalid lines`, () => {
   const stat = parseNumstat(`\n\t\t\n  garbage`)
   assert.equal(stat.files.length, 0)
 })
 
 // ---------------------------------------------------------------- parseNameStatus
 
-test(`parseNameStatus 解析 A/M/D`, () => {
+test(`parseNameStatus parses A/M/D`, () => {
   const out = parseNameStatus(`A\tnew.ts\nM\told.ts\nD\tgone.ts`)
   assert.deepEqual(out, [
     { status: `A`, path: `new.ts` },
@@ -39,7 +39,7 @@ test(`parseNameStatus 解析 A/M/D`, () => {
 
 // ---------------------------------------------------------------- checkSize
 
-test(`规模上限：恰好等于上限通过，超过拒绝`, () => {
+test(`the size limit: exactly at the limit passes, above it is rejected`, () => {
   assert.equal(checkSize({ totalAdded: 10000, totalDeleted: 100 }).length, 0)
   assert.equal(checkSize({ totalAdded: 10001, totalDeleted: 100 }).length, 1)
   const f = checkSize({ totalAdded: 10001, totalDeleted: 100 })
@@ -47,20 +47,20 @@ test(`规模上限：恰好等于上限通过，超过拒绝`, () => {
   assert.equal(f[0].rule, `size`)
 })
 
-test(`删除同样受上限约束`, () => {
+test(`the deletions are bound by the limit as well`, () => {
   const f = checkSize({ totalAdded: 10, totalDeleted: 10001 })
   assert.equal(f.length, 1)
-  assert.match(f[0].message, /删除/)
+  assert.match(f[0].message, /deleted/)
 })
 
-test(`自定义上限生效`, () => {
+test(`a custom limit takes effect`, () => {
   assert.equal(checkSize({ totalAdded: 50, totalDeleted: 0 }, 100, 100).length, 0)
   assert.equal(checkSize({ totalAdded: 150, totalDeleted: 0 }, 100, 100).length, 1)
 })
 
 // ---------------------------------------------------------------- checkForbiddenFiles
 
-test(`禁止路径：node_modules 与密钥文件拒绝`, () => {
+test(`forbidden paths: node_modules and the key files are rejected`, () => {
   const f = checkForbiddenFiles([
     { path: `.pnpm-store/v11/files/01/abc`, binary: false },
     { path: `packages/x/node_modules/pkg/index.js`, binary: false },
@@ -71,7 +71,7 @@ test(`禁止路径：node_modules 与密钥文件拒绝`, () => {
   assert.ok(f.every((x) => x.severity === `reject`))
 })
 
-test(`非白名单二进制拒绝，白名单二进制放行`, () => {
+test(`a binary outside the allowlist is rejected, a binary inside it passes`, () => {
   const f = checkForbiddenFiles([
     { path: `assets/evil.exe`, binary: true },
     { path: `assets/ok.png`, binary: true },
@@ -81,7 +81,7 @@ test(`非白名单二进制拒绝，白名单二进制放行`, () => {
   assert.match(f[0].message, /evil\.exe/)
 })
 
-test(`超大文本文件拒绝，超大媒体文件警告`, () => {
+test(`an oversized text file is rejected, an oversized media file warns`, () => {
   const f = checkForbiddenFiles([
     { path: `big.ts`, binary: false },
     { path: `big.png`, binary: true },
@@ -94,7 +94,7 @@ test(`超大文本文件拒绝，超大媒体文件警告`, () => {
 
 // ---------------------------------------------------------------- addedLinesFromDiff
 
-test(`diff 新增行提取：文件与行号正确`, () => {
+test(`diff added-line extraction: the file and the line number are correct`, () => {
   const diff = [
     `diff --git a/a.ts b/a.ts`,
     `--- a/a.ts`,
@@ -114,7 +114,7 @@ test(`diff 新增行提取：文件与行号正确`, () => {
   ])
 })
 
-test(`diff 新增行提取：忽略 '\\ No newline at end of file' 标记`, () => {
+test(`diff added-line extraction: the '\\ No newline at end of file' marker is ignored`, () => {
   const diff = [
     `diff --git a/f.txt b/f.txt`,
     `--- a/f.txt`,
@@ -130,7 +130,7 @@ test(`diff 新增行提取：忽略 '\\ No newline at end of file' 标记`, () =
 
 // ---------------------------------------------------------------- checkSecrets
 
-test(`密钥扫描：命中拒绝，测试目录降级警告`, () => {
+test(`the secret scan: a match is rejected, a test directory downgrades it to a warning`, () => {
   const diff = [
     `diff --git a/src/api.ts b/src/api.ts`,
     `@@ -1 +1 @@`,
@@ -145,7 +145,7 @@ test(`密钥扫描：命中拒绝，测试目录降级警告`, () => {
   assert.equal(f[1].severity, `warn`)
 })
 
-test(`私钥块命中`, () => {
+test(`a private key block matches`, () => {
   const diff = `diff --git a/k b/k\n@@ -1 +1 @@\n+-----BEGIN RSA PRIVATE KEY-----`
   const f = checkSecrets(diff)
   assert.equal(f.length, 1)
@@ -154,7 +154,7 @@ test(`私钥块命中`, () => {
 
 // ---------------------------------------------------------------- checkEmoji
 
-test(`emoji 扫描：命中拒绝`, () => {
+test(`the emoji scan: a match is rejected`, () => {
   const diff = `diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n+hello \u{1F600} world`
   const f = checkEmoji(diff)
   assert.equal(f.length, 1)
@@ -162,14 +162,14 @@ test(`emoji 扫描：命中拒绝`, () => {
   assert.match(f[0].message, /U\+1F600/)
 })
 
-test(`emoji 扫描：纯文本通过`, () => {
+test(`the emoji scan: plain text passes`, () => {
   const diff = `diff --git a/a.ts b/a.ts\n@@ -1 +1 @@\n+plain text`
   assert.equal(checkEmoji(diff).length, 0)
 })
 
-// ---------------------------------------------------------------- 工作流与 lockfile
+// ---------------------------------------------------------------- workflow and lockfile
 
-test(`修改 CI 工作流拒绝`, () => {
+test(`a modified CI workflow is rejected`, () => {
   const f = checkWorkflowChanges([
     { status: `M`, path: `.github/workflows/ci.yml` },
     { status: `M`, path: `src/index.ts` },
@@ -178,7 +178,7 @@ test(`修改 CI 工作流拒绝`, () => {
   assert.equal(f[0].rule, `ci-files`)
 })
 
-test(`lockfile 变更提示`, () => {
+test(`a lockfile change is reported`, () => {
   const f = checkLockfile([
     { status: `M`, path: `pnpm-lock.yaml` },
     { status: `M`, path: `README.md` },
@@ -191,159 +191,162 @@ test(`lockfile 变更提示`, () => {
 
 function makeBody(overrides = {}) {
   const parts = [
-    `## 摘要（Summary）`,
-    `添加测试功能`,
-    `## 涉及包（Affected Packages）`,
-    `- [x] 任务看板 packages/dsh-tasks-flow`,
-    `## PR 类别（PR Category）`,
-    `- [x] 插件功能（任务看板 / Git 图谱 / 右侧面板 / 远程 Web UI / SSH / 设置 / 聚合包）`,
-    `## PR 类型（PR Type）`,
-    `- [x] 面向用户的功能或行为变更`,
-    ...(overrides.visual ? [`- [x] 视觉修复（UI / 视觉类问题的修复）`] : []),
-    `## 最新代码确认（Latest Codebase Confirmation）`,
-    `- [x] 我已基于最新 \`dev\` 分支开发，或在提交前已 rebase / 合并最新 \`dev\`。`,
-    `## 测试证据与上游同步（Test Evidence & Upstream Sync）`,
-    `- [x] 我提供了自己本地测试的证据（执行的命令 / 测试结果 / 运行截图）。`,
-    `- [x] 我已同步上游最新 \`dev\` 分支（\`git fetch origin && git rebase origin/dev\`），并附上同步后重新测试通过的证据（视觉 / 用户可见变更附截图）。`,
+    `## Summary`,
+    `Add a test feature`,
+    `## Affected Packages`,
+    `- [x] Task board packages/dsh-tasks-flow`,
+    `## PR Category`,
+    `- [x] Plugin features (task board / right panel / remote Web UI / SSH / settings / aggregate package)`,
+    `## PR Type`,
+    `- [x] User-facing feature or behavior change`,
+    ...(overrides.visual ? [`- [x] Visual fix (fixes of UI / visual issues)`] : []),
+    `## Latest Codebase Confirmation`,
+    `- [x] I developed on the latest \`dev\` branch, or I rebased / merged the latest \`dev\` before committing.`,
+    `## Test Evidence & Upstream Sync`,
+    `- [x] I provided evidence of my own local testing (the commands executed / test results / runtime screenshots).`,
+    `- [x] I synced the latest upstream \`dev\` branch (\`git fetch origin && git rebase origin/dev\`) and attached evidence that the tests pass again after the sync (screenshots for visual / user-visible changes).`,
     ...(overrides.visual ? [
-      `## 视觉修复要求（Visual Fix Requirements）`,
-      `- [x] 我提供了修复完成后的截图（完成态或修复前后对比）。`,
-      `- [x] 修复使用的 AI 模型支持图像输入（多模态模型）；未使用 AI 编码时此项视为满足。`,
+      `## Visual Fix Requirements`,
+      `- [x] I provided a screenshot of the finished fix (the finished state or a before/after comparison).`,
+      `- [x] The AI model used for the fix supports image input (a multimodal model); this item counts as satisfied when no AI coding was used.`,
     ] : []),
-    `## AI 编码披露（AI Coding Disclosure）`,
-    `- [x] 部分 AI 辅助：AI 帮助编写或修改了部分编程改动。`,
-    `使用的 AI 模型：DeepSeek`,
-    `使用的编码 Agent 工具：DSH`,
-    `## 本地验证（Local Validation）`,
-    `执行的命令：pnpm build`,
-    `结果摘要：通过`,
-    `## 用户可见变更证据（Local Feature Evidence）`,
-    `证据：`,
+    `## AI Coding Disclosure`,
+    `- [x] Partially AI-assisted: AI helped write or modify some of the programming changes.`,
+    `AI model used: DeepSeek`,
+    `Coding agent tool used: DSH`,
+    `## Local Validation`,
+    `Commands executed: pnpm build`,
+    `Result summary: passed`,
+    `## Local Feature Evidence`,
+    `Evidence:`,
     `![screenshot](https://github.com/user-attachments/assets/abc123)`,
   ].join(`\n`)
   return { ...overrides, body: overrides.body ?? parts }
 }
 
-test(`完整模板通过`, () => {
+test(`a complete template passes`, () => {
   const pr = makeBody({ author: { login: `someone` } })
   assert.equal(checkTemplate(pr, `owner`).length, 0)
 })
 
-test(`摘要为空拒绝`, () => {
+test(`an empty summary is rejected`, () => {
   const pr = makeBody({ author: { login: `someone` }, body: `` })
   const f = checkTemplate(pr, `owner`)
-  assert.ok(f.some((x) => x.message.includes(`摘要`)))
+  assert.ok(f.some((x) => x.message.includes(`summary`)))
 })
 
-test(`PR 类别未勾选拒绝`, () => {
-  // 真实场景：贡献者保留模板选项但未勾选（`- [ ]`），而非删除整行。
+test(`an unchecked PR Category is rejected`, () => {
+  // The real case: the contributor keeps the template option but does not
+  // check it (`- [ ]`) instead of deleting the whole line.
   const body = makeBody({ author: { login: `someone` } }).body
-    .replace(/^- \[x\] 插件功能/m, `- [ ] 插件功能`)
+    .replace(/^- \[x\] Plugin features/m, `- [ ] Plugin features`)
   const f = checkTemplate({ body, author: { login: `someone` } }, `owner`)
-  assert.ok(f.some((x) => x.message.includes(`PR 类别`)))
+  assert.ok(f.some((x) => x.message.includes(`PR Category`)))
 })
 
-test(`AI 披露未勾选拒绝`, () => {
+test(`an unchecked AI disclosure is rejected`, () => {
   let body = makeBody().body
-  body = body.replace(/^- \[x\] 部分 AI 辅助.*$/m, ``)
-  body = body.replace(/^使用的 AI 模型：.*$/m, ``)
+  body = body.replace(/^- \[x\] Partially AI-assisted.*$/m, ``)
+  body = body.replace(/^AI model used:.*$/m, ``)
   const pr = { body, author: { login: `someone` } }
   const f = checkTemplate(pr, `owner`)
-  assert.ok(f.some((x) => x.message.includes(`AI 编码披露`)))
+  assert.ok(f.some((x) => x.message.includes(`AI Coding Disclosure`)))
 })
 
-test(`声明 AI 但模型为空拒绝`, () => {
-  const body = makeBody().body.replace(/^使用的 AI 模型：.*$/m, `使用的 AI 模型：`)
+test(`AI declared but the model is empty is rejected`, () => {
+  const body = makeBody().body.replace(/^AI model used:.*$/m, `AI model used:`)
   const pr = { body, author: { login: `someone` } }
   const f = checkTemplate(pr, `owner`)
-  assert.ok(f.some((x) => x.message.includes(`AI 模型`)))
+  assert.ok(f.some((x) => x.message.includes(`AI model`)))
 })
 
-test(`外部贡献者 PR 无测试截图拒绝；仓库所有者豁免`, () => {
+test(`an external contributor PR without a test screenshot is rejected; the repository owner is exempt`, () => {
   const noEvidence = makeBody({ author: { login: `someone` } }).body
     .replace(/^!\[screenshot\].*$/m, ``)
   const f1 = checkTemplate({ body: noEvidence, author: { login: `someone` } }, `owner`)
-  assert.ok(f1.some((x) => x.message.includes(`证据`)))
+  assert.ok(f1.some((x) => x.message.includes(`evidence`)))
   const f2 = checkTemplate({ body: noEvidence, author: { login: `owner` } }, `owner`)
-  assert.ok(!f2.some((x) => x.message.includes(`证据`)))
+  assert.ok(!f2.some((x) => x.message.includes(`evidence`)))
 })
 
-test(`外部贡献者 PR 未勾选自测证据 / 上游同步项拒绝；所有者豁免`, () => {
+test(`an external contributor PR without the self-test evidence / upstream sync item is rejected; the owner is exempt`, () => {
   let body = makeBody({ author: { login: `someone` } }).body
-  body = body.replace(/^- \[x\] 我提供了自己本地测试的证据.*$/m, ``)
+  body = body.replace(/^- \[x\] I provided evidence of my own local testing.*$/m, ``)
   const f1 = checkTemplate({ body, author: { login: `someone` } }, `owner`)
-  assert.ok(f1.some((x) => x.message.includes(`自测证据`)))
-  body = body.replace(/^- \[x\] 我已同步上游最新.*$/m, ``)
+  assert.ok(f1.some((x) => x.message.includes(`self-test evidence`)))
+  body = body.replace(/^- \[x\] I synced the latest upstream.*$/m, ``)
   const f2 = checkTemplate({ body, author: { login: `someone` } }, `owner`)
-  assert.ok(f2.some((x) => x.message.includes(`上游同步`)))
+  assert.ok(f2.some((x) => x.message.includes(`upstream sync`)))
   const f3 = checkTemplate({ body, author: { login: `owner` } }, `owner`)
-  assert.ok(!f3.some((x) => x.message.includes(`上游同步`)))
+  assert.ok(!f3.some((x) => x.message.includes(`upstream sync`)))
 })
 
-test(`视觉修复 PR：未勾选完成截图 / 多模态声明拒绝`, () => {
+test(`a visual fix PR: without the finished screenshot / the multimodal declaration is rejected`, () => {
   let body = makeBody({ author: { login: `someone` }, visual: true }).body
-  body = body.replace(/^- \[x\] 我提供了修复完成后的截图.*$/m, ``)
+  body = body.replace(/^- \[x\] I provided a screenshot of the finished fix.*$/m, ``)
   const f1 = checkTemplate({ body, author: { login: `someone` } }, `owner`)
-  assert.ok(f1.some((x) => x.message.includes(`完成截图`)))
-  body = body.replace(/^- \[x\] 修复使用的 AI 模型支持图像输入.*$/m, ``)
+  assert.ok(f1.some((x) => x.message.includes(`finished screenshot`)))
+  body = body.replace(/^- \[x\] The AI model used for the fix supports image input.*$/m, ``)
   const f2 = checkTemplate({ body, author: { login: `someone` } }, `owner`)
-  assert.ok(f2.some((x) => x.message.includes(`多模态`)))
+  assert.ok(f2.some((x) => x.message.includes(`multimodal`)))
 })
 
-test(`视觉修复 PR：纯文本模型拒绝，多模态模型通过，所有者豁免`, () => {
+test(`a visual fix PR: a text-only model is rejected, a multimodal model passes, the owner is exempt`, () => {
   const makeVisual = (model) => makeBody({ author: { login: `someone` }, visual: true }).body
-    .replace(/^使用的 AI 模型：.*$/m, `使用的 AI 模型：` + model)
+    .replace(/^AI model used:.*$/m, `AI model used: ` + model)
   const f1 = checkTemplate({ body: makeVisual(`deepseek-chat`), author: { login: `someone` } }, `owner`)
-  assert.ok(f1.some((x) => x.message.includes(`多模态`)))
+  assert.ok(f1.some((x) => x.message.includes(`multimodal`)))
   const f2 = checkTemplate({ body: makeVisual(`DeepSeek-VL2`), author: { login: `someone` } }, `owner`)
-  assert.ok(!f2.some((x) => x.message.includes(`多模态`)))
+  assert.ok(!f2.some((x) => x.message.includes(`multimodal`)))
   const f3 = checkTemplate({ body: makeVisual(`deepseek-chat`), author: { login: `owner` } }, `owner`)
-  assert.ok(!f3.some((x) => x.message.includes(`多模态`)))
+  assert.ok(!f3.some((x) => x.message.includes(`multimodal`)))
 })
 
-test(`文本类改动可不附截图`, () => {
+test(`a text-only change needs no screenshot`, () => {
   let body = makeBody({ author: { login: `someone` } }).body
   body = body
-    .replace(/^- \[x\] 面向用户的功能或行为变更.*$/m, `- [x] 维护 / 重构`)
+    .replace(/^- \[x\] User-facing feature or behavior change.*$/m, `- [x] Maintenance / refactoring`)
     .replace(/^!\[screenshot\].*$/m, ``)
   const f = checkTemplate({ body, author: { login: `someone` } }, `owner`)
-  assert.ok(!f.some((x) => x.message.includes(`证据`)))
+  assert.ok(!f.some((x) => x.message.includes(`evidence`)))
 })
 
-test(`本地验证为空拒绝`, () => {
+test(`an empty Local Validation is rejected`, () => {
   const body = makeBody().body
-    .replace(/^执行的命令：.*$/m, `执行的命令：`)
-    .replace(/^结果摘要：.*$/m, `结果摘要：`)
+    .replace(/^Commands executed:.*$/m, `Commands executed:`)
+    .replace(/^Result summary:.*$/m, `Result summary:`)
   const pr = { body, author: { login: `someone` } }
   const f = checkTemplate(pr, `owner`)
-  assert.ok(f.some((x) => x.message.includes(`本地验证`)))
+  assert.ok(f.some((x) => x.message.includes(`Local Validation`)))
 })
 
-test(`本地验证值支持代码围栏与列表格式（不误判字段边界）`, () => {
-  // 回归：readField 曾把 "- xxx：yyy" 这类列表行误判为下一个字段标签，
-  // 导致按模板填写（代码围栏 + 列表格式）的 PR 被误拒。
+test(`the Local Validation value supports the code fence and the list format (no field boundary is mistaken)`, () => {
+  // Regression: readField once mistook a list line such as "- xxx: yyy" for the
+  // next field label, which rejected a PR filled in according to the template
+  // (a code fence + a list format).
   const body = makeBody().body
-    .replace(`执行的命令：pnpm build`, `执行的命令：\n\n\u0060\u0060\u0060bash\npnpm install\npnpm --filter @linxin666/dsh-remote-bridge test\n\u0060\u0060\u0060\n`)
-    .replace(`结果摘要：通过`, `结果摘要：\n\n- typecheck：通过。\n- test：157/158 通过。`)
+    .replace(`Commands executed: pnpm build`, `Commands executed:\n\n\u0060\u0060\u0060bash\npnpm install\npnpm --filter @linxin666/dsh-remote-bridge test\n\u0060\u0060\u0060\n`)
+    .replace(`Result summary: passed`, `Result summary:\n\n- typecheck: passed.\n- test: 157/158 passed.`)
   const pr = { body, author: { login: `someone` } }
   const f = checkTemplate(pr, `owner`)
-  assert.ok(!f.some((x) => x.message.includes(`本地验证`)))
+  assert.ok(!f.some((x) => x.message.includes(`Local Validation`)))
 })
 
-test(`本地验证值不以冒号正文行误判字段边界`, () => {
-  // 回归：readField 曾把 "全部通过：typecheck 全绿" 这类摘要正文行误判为
-  // 下一个字段标签，导致结果摘要被读为空（GitHub 证据检查可正常解析）。
+test(`the Local Validation value does not mistake a body line with a colon for a field boundary`, () => {
+  // Regression: readField once mistook a summary body line such as "all
+  // green: typecheck passes" for the next field label, which made the result
+  // summary read as empty (the GitHub evidence check parses it correctly).
   const body = makeBody().body
-    .replace(`执行的命令：pnpm build`, `执行的命令：\n\n\u0060\u0060\u0060bash\npnpm typecheck\npnpm test:scripts\n\u0060\u0060\u0060\n`)
-    .replace(`结果摘要：通过`, `结果摘要：\n\n全部通过：typecheck 全绿；test:scripts 87/87。`)
+    .replace(`Commands executed: pnpm build`, `Commands executed:\n\n\u0060\u0060\u0060bash\npnpm typecheck\npnpm test:scripts\n\u0060\u0060\u0060\n`)
+    .replace(`Result summary: passed`, `Result summary:\n\nAll green: typecheck passes; test:scripts 87/87.`)
   const pr = { body, author: { login: `someone` } }
   const f = checkTemplate(pr, `owner`)
-  assert.ok(!f.some((x) => x.message.includes(`本地验证`)))
+  assert.ok(!f.some((x) => x.message.includes(`Local Validation`)))
 })
 
 // ---------------------------------------------------------------- checkCommits
 
-test(`提交信息检查`, () => {
+test(`the commit message check`, () => {
   const f = checkCommits([
     { messageHeadline: `feat(ssh): add tunnel support` },
     { messageHeadline: `random commit message` },
@@ -356,7 +359,7 @@ test(`提交信息检查`, () => {
 
 // ---------------------------------------------------------------- finalVerdict
 
-test(`verdict 优先级`, () => {
+test(`the verdict priority`, () => {
   assert.equal(finalVerdict([], { failures: [] }), `PASS`)
   assert.equal(finalVerdict([{ severity: `warn` }], { failures: [] }), `WARN`)
   assert.equal(finalVerdict([{ severity: `reject` }], { failures: [] }), `REJECT`)
@@ -367,7 +370,7 @@ test(`verdict 优先级`, () => {
 
 // ---------------------------------------------------------------- parseArgs
 
-test(`参数解析`, () => {
+test(`the argument parsing`, () => {
   const o = parseArgs([`94`, `117`, `--open`, `--skip-build`, `--json`, `--concurrency`, `4`])
   assert.deepEqual(o.prs, [94, 117])
   assert.equal(o.open, true)

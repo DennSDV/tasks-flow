@@ -269,7 +269,7 @@ export interface ConnectionHarness {
   readonly approvals: ApprovalRegistry
   readonly ownerPeer: GatewayPeer
   readonly questions: QuestionClaims
-  /** 整页卡（§35）的卡表，套件用它断言「仍持有」与「已结算」。 */
+  /** The card table of the full-page cards (§35), which the suites use to assert "still held" and "already settled". */
   readonly ui: UiCards
   readonly extensions: RemoteBridgeRegistry
   readonly logs: string[]
@@ -290,14 +290,14 @@ export interface HarnessOptions {
   readonly permissions?: SessionPermissions
   /** Job registry source; the default models a host with no job plugin mounted. */
   readonly jobs?: JobRegistryFace
-  /** 用量读数源；默认是一个宿主服务一个都没挂载、也从未观察过任何会话的服务。 */
+  /** The source of the usage readings; by default a service with no host service mounted at all and no session ever observed. */
   readonly usage?: UsageService
   /** Coalescing window of the job roster; the default is the production one. */
   readonly jobsFlushMs?: number
   readonly heartbeatMs?: number
   /** Id source for the call ids the question channel mints; the default is random. */
   readonly questionIds?: (byteLength: number) => string
-  /** 整页卡的卡表；默认每个 harness 自己一份，套件可换一份来驱动「已被别处结算」的路径。 */
+  /** The card table of the full-page cards; by default one per harness, and a suite may swap in another one to drive the "settled elsewhere" path. */
   readonly ui?: UiCards
   /** The extension seam's method registry, when the suite inspects it. */
   readonly extensions?: RemoteBridgeRegistry
@@ -316,10 +316,10 @@ export interface HarnessOptions {
   /** The roster-change hook the standing watchers are armed from. */
   readonly onPushRegistered?: () => void
   /**
-   * 第二会合点在协议面上的那一半（`relay.tier.v1`）。
+    * The half of the second meeting point on the protocol side (`relay.tier.v1`).
    *
-   * 缺省是没有第二会合点：握手与 `relay.grant` 都与这条通道出现之前逐字相同，
-   * 所以每一个既有套件的上下文都没有变。
+    * By default there is no second meeting point: the handshake and `relay.grant` are word for word the same as before this
+    * channel existed, so the context of every existing suite is unchanged.
    */
   readonly relay?: RelayTierFace
 }
@@ -377,23 +377,23 @@ export function titlesDouble(table: Record<string, string>, live: readonly strin
 }
 
 /**
- * 用量服务一个 harness 挂的那一份。
+ * The usage service one harness mounts.
  *
- * 没挂任何宿主服务、也没观察过任何会话：`usage.session` 因此只会对活会话存储
- * 里有的会话作答，`usage.balance` 只会回 `no-credential`。需要别的读数的套件
- * 自己构造一份传进来。
+ * No host service mounted and no session ever observed: `usage.session` therefore only answers for the sessions in the live
+ * session store, and `usage.balance` only answers `no-credential`. A suite that needs another reading
+ * builds one itself and passes it in.
  */
 export function usageOf(options: HarnessOptions, log: (message: string) => void, faces: () => UsageFaces = () => ({})): UsageService {
   return options.usage ?? new UsageService({ faces, now: () => Date.now(), log })
 }
 
 /**
- * 一个 harness 挂的那份整页卡卡表（§35）。
+ * The card table of the full-page cards one harness mounts (§35).
  *
- * 缺省时每个 harness 自己一份新的：一条动作只属于发起它的那个工具调用，套件之间
- * 不共享卡表，所以「仍持有」这种断言读到的永远是本次构造的事实。
- * @param options - 套件选项。
- * @returns 卡表。
+ * By default one fresh one per harness: an action belongs only to the tool call that started it, the suites do not
+ * share a card table, so an assertion like "still held" always reads the fact of this very construction.
+ * @param options - the options of the suite.
+ * @returns the card table.
  */
 export function uiOf(options: HarnessOptions): UiCards {
   return options.ui ?? new UiCards()

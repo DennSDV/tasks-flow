@@ -71,7 +71,7 @@ loader-side name check is host behaviour.
 
 - A profile whose bundle renamed a row's package gets that row's
   configuration and enablement back on the next boot, and the repair is
-  reported in the host log (`已修复 profile 中失效的行名`) so the change is
+  reported in the host log (`repaired stale row names in the profile`) so the change is
   visible rather than silent.
 - The plugin manager writes one file it did not write before (the profile
   layer). The write goes through the same backup + tmp + rename path as every

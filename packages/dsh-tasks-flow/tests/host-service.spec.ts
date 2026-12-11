@@ -359,7 +359,7 @@ describe('single-session runs', () => {
     service.apply('run-1', { kind: 'run', taskId: 'root' })
     await flushLaunchChain()
     ledger.applyRequest('backfill-a', {
-      kind: 'record-external-outcome', taskId: 'a', result: 'failed', initiatedBy: 'parent-agent', summary: '数据源不可用',
+      kind: 'record-external-outcome', taskId: 'a', result: 'failed', initiatedBy: 'parent-agent', summary: 'the data source is unavailable',
     })
     const rootExecution = ledger.state().tasks.find(task => task.id === 'root')?.executions.at(-1)?.id
     if (rootExecution === undefined) throw new Error('the run opened no execution')

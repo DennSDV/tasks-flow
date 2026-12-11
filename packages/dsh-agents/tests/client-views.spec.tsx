@@ -200,10 +200,10 @@ describe('the squad form', () => {
     await flush()
     const form = must(page.container, '[data-dsh-part="team-form"]')
     typeInto(must(form, 'input') as HTMLInputElement, 'Architecture review')
-    typeInto(must(form, 'textarea') as HTMLTextAreaElement, '评审架构')
+    typeInto(must(form, 'textarea') as HTMLTextAreaElement, 'Review the architecture')
     click(buttonByText(form as HTMLElement, t('form.generate')))
     await flush()
-    expect(transport.describes).toEqual([{ name: 'Architecture review', intent: '评审架构' }])
+    expect(transport.describes).toEqual([{ name: 'Architecture review', intent: 'Review the architecture' }])
     expect((must(form, 'textarea') as HTMLTextAreaElement).value).toBe('Two reviewers and one builder.')
   })
 

@@ -1,124 +1,122 @@
-# 如何把新插件加入全家桶
+# How to Add a New Plugin to the Whole Family
 
-本指南说明如何把一个新插件加入 dsh-web 全家桶，使其可以被聚合插件包（`dsh-web-all`）一键装齐，也可独立安装。
+This guide explains how to add a new plugin to the dsh-web whole family, so that it can be installed all at once by the aggregate plugin package (`dsh-web-all`), and can also be installed standalone.
 
-## 流程
+## Process
 
-### 1. 脚手架生成
+### 1. Scaffolding Generation
 
 ```sh
 node scripts/dsh-plugin-new <name>
 ```
 
-在 `packages/<name>/` 生成标准 bundle 骨架（`<name>` 限小写字母、数字、单连字符，如 `dsh-tasks-flow`），并替换模板中的 `__NAME__` 占位。生成的结构：
+It generates a standard bundle skeleton in `packages/<name>/` (`<name>` is limited to lowercase letters, digits and single hyphens, such as `dsh-tasks-flow`), and replaces the `__NAME__` placeholder in the template. The generated structure:
 
 ```text
 packages/<name>/
-├── cordis.patch.yml   # 插件行（- insert: - id: ui-<name> / name: ...）
-├── package.json       # dsh.bundle.patch 清单 + dsh.client 声明
+├── cordis.patch.yml   # plugin row (- insert: - id: ui-<name> / name: ...)
+├── package.json       # dsh.bundle.patch manifest + dsh.client declaration
 ├── src/
-│   ├── index.ts       # host 半区（node 进程侧）
-│   └── client.ts      # browser 半区（Web GUI 侧）
+│   ├── index.ts       # host half (node process side)
+│   └── client.ts      # browser half (Web GUI side)
 ├── tsconfig.json
 ├── tsdown.config.ts
-├── README.md          # 英文版（含 H1 后语言切换行）
-├── README.zh.md       # 中文版（结构与英文镜像）
-├── README.i18n.yaml   # 配对一致性记录（docs/i18n.md）
-└── AGENTS.md          # 包级 AI 指令（可选，复杂包建议写）
+├── README.md          # the English documentation (the only in-repo language)
+└── AGENTS.md          # package-level AI instructions (optional, recommended for complex packages)
 ```
 
-### 2. 实现插件逻辑
+### 2. Implementing the Plugin Logic
 
-- host 半区 `src/index.ts`：导出 cordis 插件，运行在 dsh host 进程（例如系统提示词公告、真实任务执行等）。
-- browser 半区 `src/client.ts`：Web GUI 侧的 UI 逻辑，经 package.json 的 `dsh.client` 声明注入运行时。
-- 形态参照 `packages/dsh-tasks-flow/`：`dsh.bundle.patch` 指向包内 `cordis.patch.yml`；`dsh.client` 声明 `inject`（所需官方运行时服务，如 `@deepseek-ai/dsh-client-connection`、`@deepseek-ai/dsh-client-ui-layout` 等）与 `platform: "web"`。
+- host half `src/index.ts`: exports the cordis plugin, runs in the dsh host process (for example system prompt announcements, real task execution, etc.).
+- browser half `src/client.ts`: the UI logic on the Web GUI side, injected into the runtime through the `dsh.client` declaration in package.json.
+- Take `packages/dsh-tasks-flow/` as the reference shape: `dsh.bundle.patch` points at the package's `cordis.patch.yml`; `dsh.client` declares `inject` (the required official runtime services, such as `@deepseek-ai/dsh-client-connection`, `@deepseek-ai/dsh-client-ui-layout`, etc.) and `platform: "web"`.
 
-### 3. 注册进聚合包
+### 3. Registering into the Aggregate Package
 
-把 `- ../<name>` 追加到 `packages/dsh-web-all/aggregate.yml` 的 `patchFrom` 和 `deps` 两段：
+Append `- ../<name>` to both the `patchFrom` and the `deps` sections of `packages/dsh-web-all/aggregate.yml`:
 
-- `patchFrom`：该包的 `cordis.patch.yml` insert 行会被汇总进聚合包 patch；
-- `deps`：解析为包名写入聚合包 `package.json` 的 `dependencies`（`workspace:*`）。
+- `patchFrom`: the package's `cordis.patch.yml` insert rows are aggregated into the aggregate package's patch;
+- `deps`: resolved into package names written into the aggregate package's `package.json` `dependencies` (`workspace:*`).
 
-皮肤（新增或改动）不需要进任何 aggregate.yml：皮肤是纯资产目录，位于独立仓 [dsh-skins](https://github.com/zhu1090093659/dsh-skins) 的 `skins/<id>/`（市场构建与预览的共同来源，本仓以 submodule `satellites/dsh-skins` 的 gitlink 固定要读的提交）；npm 包 `files` 白名单只随发默认皮肤 `blue-fantasy`，其余皮肤由市场按需安装到 `$DSH_HOME/skins/<id>/` 后由皮肤中心管理。皮肤仓的 CI 跑 `skin-center:check`，本仓在 `pnpm market:fetch` 之后运行 `pnpm market:build` 刷新 market/dist。皮肤启用互斥由 `dsh-skin use` 管理（客户端原子切换，不改 cordis.patch.yml）。
+Skins (new or changed) do not need to go into any aggregate.yml: a skin is a pure asset directory located in `skins/<id>/` of the standalone repo [dsh-skins](https://github.com/zhu1090093659/dsh-skins) (the common source of the market build and the previews; this repo pins the commit to read via the gitlink of the submodule `satellites/dsh-skins`); the npm package `files` allowlist ships only the default skin `blue-fantasy`, and the remaining skins are installed on demand by the market into `$DSH_HOME/skins/<id>/` and then managed by the Skin Center. The skin repo's CI runs `skin-center:check`; this repo runs `pnpm market:build` after `pnpm market:fetch` to refresh market/dist. Skin enablement exclusivity is managed by `dsh-skin use` (an atomic client switch that does not touch cordis.patch.yml).
 
-### 4. 重新生成聚合包
+### 4. Regenerating the Aggregate Package
 
-聚合行 id 自动加 `web-ui-` 前缀，可与独立包共存；规则见 [packages/AGENTS.md](../packages/AGENTS.md)。
+Aggregate row ids automatically get the `web-ui-` prefix and can coexist with standalone packages; the rules are in [packages/AGENTS.md](../packages/AGENTS.md).
 
 ```sh
-node scripts/aggregate.mjs          # 重新生成聚合包 cordis.patch.yml + 依赖
-node scripts/aggregate.mjs --check  # 校验模式：漂移即失败（CI 用）
+node scripts/aggregate.mjs          # regenerates the aggregate package cordis.patch.yml + dependencies
+node scripts/aggregate.mjs --check  # check mode: fails on drift (used by CI)
 ```
 
-### 5. 构建验证
+### 5. Build Verification
 
 ```sh
-pnpm install   # workspace 链接
-pnpm -r build  # 全仓构建
+pnpm install   # workspace links
+pnpm -r build  # whole-repo build
 ```
 
-> **前置要求**：类型来源是官方 NPM SDK——`@deepseek-ai/*` 官方 NPM SDK 包（scope registry 为
-> registry.npmjs.org），**不依赖任何 DSH 源码 checkout**。首次构建前：
-> 1. 若仍使用私有 scope 认证，设置环境变量 `export NPM_TOKEN='<token>'`（真实令牌只放环境变量，勿提交）；
->    当前 SDK 已结束内测，公开包通常无需令牌即可安装；
-> 2. token 放**用户级 `~/.npmrc`**（`//registry.npmjs.org/:_authToken=${NPM_TOKEN}`，由 pnpm 展开
->    环境变量）；项目 `.npmrc` 只留 scope 映射（`@deepseek-ai:registry=https://registry.npmjs.org/`，
->    已在 `.gitignore` 中）。注意：项目级 `.npmrc` 里的 `${NPM_TOKEN}` 占位符在 pnpm 11 下不会被
->    展开、被忽略，不承担认证职责；
-> 3. 所有 pnpm/npm 命令必须在设置了 `NPM_TOKEN` 的环境中执行（fresh shell 需自行 export）。
-> 缺失时 `pnpm install` 无法拉取私有 SDK 包，`pnpm -r build` / `pnpm typecheck` 会失败。
+> **Prerequisites**: the type source is the official NPM SDK — the `@deepseek-ai/*` official NPM SDK packages (the scope registry is
+> registry.npmjs.org), **without depending on any DSH source checkout**. Before the first build:
+> 1. If private scope authentication is still in use, set the environment variable `export NPM_TOKEN='<token>'` (put the real token only in the environment variable, never commit it);
+>    the current SDK has finished its closed beta, and the public packages usually need no token to install;
+> 2. Put the token in the **user-level `~/.npmrc`** (`//registry.npmjs.org/:_authToken=${NPM_TOKEN}`, expanded by pnpm from the
+>    environment variable); the project `.npmrc` keeps only scope mappings (`@deepseek-ai:registry=https://registry.npmjs.org/`,
+>    already in `.gitignore`). Note: the `${NPM_TOKEN}` placeholder in the project-level `.npmrc` is neither expanded nor honored under pnpm 11,
+>    so it carries no authentication duty;
+> 3. All pnpm/npm commands must run in an environment where `NPM_TOKEN` is set (a fresh shell must export it itself).
+> Without them `pnpm install` cannot pull the private SDK packages, and `pnpm -r build` / `pnpm typecheck` fail.
 
-### 6. 本地验证
+### 6. Local Verification
 
-两种方式任选：
+Choose either of the two ways:
 
 ```sh
-# 方式 A：用 link-profile 脚本把全家桶全部包链接进 profile（推荐；脚本自动处理 @linxin666 命名空间）
-node scripts/link-profile.mjs            # 链接/刷新全家桶；--dry-run 预览
+# Way A: use the link-profile script to link all packages of the whole family into the profile (recommended; the script handles the @linxin666 namespace automatically)
+node scripts/link-profile.mjs            # links/refreshes the whole family; --dry-run to preview
 
-# 方式 B：只把聚合包本身注册进 profile（聚合包的 workspace:* 依赖会回退解析到 npm 已发布版本，
-# 因此请先确认 npm 上的 @linxin666/dsh-* 为最新且可用，或先用方式 A 链接全部子包）
+# Way B: register only the aggregate package itself into the profile (the aggregate package's workspace:* dependencies fall back to the published npm versions,
+# so first confirm that @linxin666/dsh-* on npm is the latest and usable, or link all sub-packages with Way A first)
 dsh plugin --profile web add link:<dsh-web>/packages/dsh-web-all
 ```
 
-重启 `dsh web`，确认聚合包插件行挂载生效。调试阶段也可先单独安装单包（`link:<dsh-web>/packages/<name>`）验证。
+Restart `dsh web` and confirm that the aggregate package's plugin row is mounted. During debugging you can also install a single package standalone first (`link:<dsh-web>/packages/<name>`) to verify.
 
-> 注意：profile 目录不是 pnpm workspace，聚合包 package.json 里的 `workspace:*` 依赖无法就地解析，
-> 会回退拉取 npm 已发布的版本——若 npm 版本滞后或损坏（如历史上的 dsh-pet 0.1.1 缺 chunk），
-> 会出现「宿主已挂载但 UI 不显示」的现象。此时用 `node scripts/link-profile.mjs` 把仓库构建产物
-> 链接进 `~/.dsh/profiles/node_modules/@linxin666/`，即可让全部子包走本地代码。
+> Note: the profile directory is not a pnpm workspace, so the `workspace:*` dependencies in the aggregate package's package.json cannot be resolved in place
+> and fall back to pulling the published npm versions — if the npm version lags or is broken (such as the historical dsh-pet 0.1.1 missing a chunk),
+> you get the phenomenon of "the host has mounted it but the UI does not show". In that case use `node scripts/link-profile.mjs` to link the repository's build output
+> into `~/.dsh/profiles/node_modules/@linxin666/`, so that all sub-packages run the local code.
 >
-> 卫星包（`satellites/*`）只有在自己的检出里执行过 `pnpm install` 之后才可链接：随仓库提交的 `lib/` 不证明依赖可解析，链接一个未安装的检出会让宿主启动报 `ERR_MODULE_NOT_FOUND`（dsh-skins 缺 `jpeg-js`，dsh-pet 缺 `clsx`）。脚本只链接可加载的检出，未安装时链接聚合包解析到的已安装副本，插件照常工作；在该卫星仓库执行 `pnpm install` 后重跑脚本即可让本地检出生效。
+> The satellite packages (`satellites/*`) can only be linked after `pnpm install` has been executed in their own checkout: the `lib/` committed with the repository does not prove that the dependencies resolve, and linking an uninstalled checkout makes the host startup report `ERR_MODULE_NOT_FOUND` (dsh-skins lacks `jpeg-js`, dsh-pet lacks `clsx`). The script links only loadable checkouts; when nothing is installed it links the installed copy that the aggregate package resolves to, and the plugin still works; after running `pnpm install` in that satellite repository, re-running the script makes the local checkout take effect.
 
-## 第三方插件准入原则
+## Third-Party Plugin Admission Principles
 
-家族仓库欢迎社区插件，但收编必须透明：
+The family repository welcomes community plugins, but adopting one must be transparent:
 
-1. **活跃且有上游的第三方 → 不搬代码**。优先 fork 到 dsh-external 组织维护（保留上游关联，可随时 merge 上游更新），或作为依赖引用；全家桶只注册其安装入口。
-2. **收编条件**（无活跃上游、上游已停更、或作者明确授权组织托管）：
-   - 用 `git subtree add` 迁入，保留完整 git 历史；
-   - **必须**保留上游 LICENSE 文件与作者署名（包内 LICENSE、README 作者声明）；
-   - 在包 README 记录来源仓库与迁移日期；
-   - 版权归原作者，本仓库仅托管，不主张版权。
-3. **合规红线**：无 LICENSE、作者未授权、或版权归属不明的代码，一律不收编。
+1. **An active third party with an upstream -> do not move the code**. Prefer forking it to the dsh-external organization for maintenance (keeping the upstream association so upstream updates can be merged at any time), or referencing it as a dependency; the whole family only registers its install entry.
+2. **Admission conditions** (no active upstream, the upstream is no longer maintained, or the author explicitly authorizes organization hosting):
+   - Migrate it in with `git subtree add`, keeping the complete git history;
+   - The upstream LICENSE file and the author attribution **must** be preserved (the package's LICENSE, the README author statement);
+   - Record the source repository and the migration date in the package README;
+   - The copyright stays with the original author; this repository only hosts it and claims no copyright.
+3. **Compliance red line**: code with no LICENSE, without the author's authorization, or with unclear copyright ownership is never adopted.
 
-### 社区插件索引登记
+### Registering in the Community Plugin Index
 
-第三方插件作者可把自己的插件登记进创意工坊商店的插件目录（设置 → 创意工坊 → 插件）与 dsh-market.com 创意工坊站：
+Third-party plugin authors can register their plugin in the Workshop store's plugin catalog (Settings -> Workshop -> Plugins) and on the dsh-market.com Workshop site:
 
-1. 在 [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins) 仓根目录的 `community.json` 追加条目：`id` / `name` / `nameEn` / `author` / `repo`（https:// 仓库 URL）必填，`description` / `descriptionEn` / `npm` 可选；`category`（一级分类）与 `subcategory`（二级分类）可选，合法枚举见该仓 `scripts/community-index.cjs` 的 `CATEGORIES` 与 `SUBCATEGORIES`，且 `subcategory` 只在 `category` 已填时被接受——分类与二级分类一同驱动创意工坊的两级筛选；
-2. 在该仓运行 `pnpm community:check` 校验数据（CI 门禁同款校验）；
-3. 运行 `node scripts/market-build` 重新生成 `market/dist` 清单（`manifest/plugins.json` 由 community.json 派生）并提交生成物（`market:check` 校验一致）。
+1. Append an entry to `community.json` in the root of the [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins) repo: `id` / `name` / `nameEn` / `author` / `repo` (the https:// repo URL) are required, `description` / `descriptionEn` / `npm` are optional; `category` (top-level category) and `subcategory` (second-level category) are optional, the legal enumerations are in that repo's `scripts/community-index.cjs` under `CATEGORIES` and `SUBCATEGORIES`, and `subcategory` is accepted only when `category` is already filled in — the category and the second-level category together drive the Workshop's two-level filtering;
+2. Run `pnpm community:check` in that repo to validate the data (the same validation as the CI gate);
+3. Run `node scripts/market-build` to regenerate the `market/dist` manifest (`manifest/plugins.json` is derived from community.json) and commit the generated output (`market:check` verifies consistency).
 
-索引只收录链接、不搬代码，条目版权归原作者，由维护者审核合并。
+The index only collects links and never moves code; the entries' copyright stays with the original author, and the maintainer reviews and merges them.
 
-## 插件规范要点
+## Key Points of the Plugin Specification
 
-- **package.json 的 `dsh.bundle.patch` 声明**：指向包内 `cordis.patch.yml`，这是官方 bundle 清单，`dsh plugin` 依赖它识别与挂载插件。
-- **`dsh.engines.dsh` 最低运行时声明**（issue #754）：每个发布包必须在 `dsh` 对象内声明 `"engines": { "dsh": ">=X.Y.Z[-rc.N]" }`（如 `"dsh": ">=0.1.1-rc.1"`），唯一支持形式为 `>= <semver>`（顶层 `engines.dsh` 是插件管理器兼容读取的备用位，新声明统一用 `dsh.engines.dsh`）。该字段随 npm 清单发布，插件管理器在更新检查与更新前读取并据此提示/拦截；`scripts/family-dsh-engines.test.mjs` 强制每个家族包（含聚合包 `dsh-web-all`）与插件模板都声明，且声明的下限不得低于插件模板的 cohort 下限。SDK cohort 升级时必须同步提升所有包的该字段：宿主版本门槛跟随当前适配的 cohort，根 README 徽章与 CI 挂载冒烟道使用同一版本（决策见 [dsh-host-floor-tracks-cohort](../.agents/notes/implemented/architecture/2026-09-01-dsh-host-floor-tracks-cohort.zh.md)）。
-- **`@deepseek-ai/dsh` 宿主 peer 声明**：每个发布包还必须在 `peerDependencies` 中声明 `"@deepseek-ai/dsh": ">=X.Y.Z[-rc.N]"`，与 `dsh.engines.dsh` 下限同值（同以插件模板的 cohort 下限为源），唯一支持形式同样是 `>= <semver>`。它让 npm 解析器在安装插件时直接看到宿主版本要求，与插件管理器读取的 `dsh.engines.dsh` 互为补充；`scripts/family-dsh-engines.test.mjs` 强制每个家族包（含聚合包 `dsh-web-all`）与插件模板都声明，且不低于 cohort 下限。宿主是全局安装（profile 树里没有 `@deepseek-ai/dsh`，且 `autoInstallPeers: false`），该 peer 因此只用于声明与告警，不会被自动安装。
-- **cordis.patch.yml insert 行格式**（包名用家族 scope `@linxin666`，与 npm 发布名一致）：
+- **The `dsh.bundle.patch` declaration in package.json**: it points at the package's `cordis.patch.yml`, the official bundle manifest on which `dsh plugin` depends to identify and mount plugins.
+- **The `dsh.engines.dsh` minimum runtime declaration** (issue #754): every published package must declare `"engines": { "dsh": ">=X.Y.Z[-rc.N]" }` inside the `dsh` object (such as `"dsh": ">=0.1.1-rc.1"`), and the only supported form is `>= <semver>` (the top-level `engines.dsh` is a fallback slot read by the plugin manager for compatibility, and new declarations uniformly use `dsh.engines.dsh`). That field ships with the npm manifest, and the plugin manager reads it during the update check and before the update in order to warn or block; `scripts/family-dsh-engines.test.mjs` forces every family package (including the aggregate package `dsh-web-all`) and the plugin template to declare it, and the declared floor must not be lower than the plugin template's cohort floor. When the SDK cohort is upgraded, that field must be raised in all packages in lockstep: the host version floor follows the currently adapted cohort, and the root README badge and the CI mount smoke lane use the same version (the decision is in [dsh-host-floor-tracks-cohort](../.agents/notes/implemented/architecture/2026-09-01-dsh-host-floor-tracks-cohort.md)).
+- **The `@deepseek-ai/dsh` host peer declaration**: every published package must also declare `"@deepseek-ai/dsh": ">=X.Y.Z[-rc.N]"` in `peerDependencies`, with the same value as the `dsh.engines.dsh` floor (both take the plugin template's cohort floor as their source), and the only supported form is again `>= <semver>`. It lets the npm resolver see the host version requirement directly when a plugin is installed, complementing the `dsh.engines.dsh` that the plugin manager reads; `scripts/family-dsh-engines.test.mjs` forces every family package (including the aggregate package `dsh-web-all`) and the plugin template to declare it, and it must not be lower than the cohort floor. The host is installed globally (there is no `@deepseek-ai/dsh` in the profile tree, and `autoInstallPeers: false`), so that peer is only a declaration and a warning and is never installed automatically.
+- **The insert row format of cordis.patch.yml** (the package name uses the family scope `@linxin666`, matching the published npm name):
 
 ```yaml
 - insert:
@@ -126,32 +124,15 @@ dsh plugin --profile web add link:<dsh-web>/packages/dsh-web-all
       name: '@linxin666/dsh-client-ui-<name>'
 ```
 
-- **类型来源（只能基于官方 NPM SDK）**：各包把用到的 `@deepseek-ai/*` 包声明为 `devDependencies`
-  （`^0.2.3-alpha.2`；cordis 用 `~4.2.0-alpha.1`），TS 从 node_modules 自动解析类型
-  （SDK 包的 `exports["."].types` 统一指向 `lib/types/index.d.ts`，client 半区子路径
-  `./client` 同理）。**禁止** tsconfig `extends` / `paths` / `references` 指向任何 DSH 源码
-  checkout（历史形态：`../../../test-zhu1090093659` 相对路径、`~/.dsh/source/current` 绝对
-  paths —— 均已废除）。tsconfig 为自包含单项目：`moduleResolution: "bundler"` +
-  `allowImportingTsExtensions`（emit 项目另加 `rewriteRelativeImportExtensions: true`，
-  参照 `packages/dsh-tasks-flow/tsconfig.json`）。构建/类型/测试全部以 node_modules 的 SDK 包为
-  唯一类型来源，克隆后无需任何源码 checkout 即可构建。
-- **浏览器 client 半区**：`@deepseek-ai/*/client` 子路径由 SDK 包 exports 提供（闭包工厂产物，
-  运行时经 `window.__ModuleLoader__` 加载）。官方 SDK 尚未发布的槽位（如
-  `conversation.input.selector.*`）用**模块形式**的本地 augmentation 补齐类型
-  （`import type {}` + `declare module '@deepseek-ai/dsh-client-ui-slots'`，参照
-  `packages/dsh-liangshen/src/client/index.ts`），SDK 发布对应槽位后移除。
-- **构建预设**：统一走仓库内单一共享副本 `shared/tsdown.client.ts`（平台模块表
-  `shared/web-platform.ts`），各包 `tsdown.config.ts` 引用它并传参（`libExternal` /
-  `companions` 等）。**禁止**再复制预设到包内。
-- **测试基建**：vitest 配置需 `server.deps.inline: [/@deepseek-ai\//]`（SDK 包走 vite 转译，
-  处理 CSS）；client 半区闭包工厂在测试中不可直接 import——用 `vitest.setup.ts` 的最小
-  `__ModuleLoader__` stub（`packages/dsh-tasks-flow/vitest.setup.ts`）或 `vi.mock` 替换
-  （`packages/dsh-ssh/tests/connection-pool.test.ts` 的 service mock）。
-- **设置页插件配置（20260811+ 可选能力）**：DSH web 的插件管理页为每个 bundle 的页面提供一片配置区（`plugins.bundle.config` 槽，按 bundle 包名分派）。Web 插件组、皮肤中心、社区插件、桌面宠物各注册一级设置分区（`settings.section`，`label` 用 thunk 跟随语言，内容直接展开）；Web 插件组声明 `web-ui.plugin.item` 子槽归组 tasks-flow 等卡片。插件接入只需两步：
-  1. **host 半区**：插件的 `Config`（schemastery）就是它的设置面——`@deepseek-ai/dsh-settings` 按 profile entry 自身的 schema 生成设置表单，因此注册命名空间、`installSection`、`setSource`、`onChange` 都不再存在。需要可编辑的字段必须标记 `.volatile()`（只有 `@deepseek-ai/schemastery` 提供；未标记 volatile 的 entry 根本不生成表单），并在插件运行时通过宿主交付的引用读取当前值，用 `loader/volatile-update` 事件让已派生的行为跟随已提交的修改，无需重启。
-  2. **browser 半区**：注入 `configForms`（`@deepseek-ai/dsh-client-ui-settings` 提供 `ctx.configForms`），`ctx.configForms.get(entryId)` 读写该 profile entry 自身的配置——设置命名空间即所属 profile entry id，不再由插件自选名称；一次写入返回布尔值，`false` 表示宿主拒绝或跳过，必须当作保存失败上报。然后注册卡片：家族归组用 `web-ui.plugin.item`，官方 bundle 配置页用 `plugins.bundle.config`，一级菜单用 `settings.section`（自行 `declare module '@deepseek-ai/dsh-client-ui-slots'` 声明该槽，shape 与官方一致；`order` 用 100+；一级分区卡片加 `alwaysOpen` 直接展开）。样板见 `packages/dsh-tasks-flow`（自包含 staged 表单，不依赖兄弟 UI 包）。家族插件用共享的 `installPluginCard`（`shared/client/settings/plugin-card-seat.ts`）选席位：`dsh-web-settings` 已加载（`ctx.get('webUiSettings')` 有值）时进 `web-ui.plugin.item`，否则进官方 keyed 槽 `plugins.bundle.config`（key 用自身 bundle 包名）；**不要**用「官方席位是否已声明」判定——官方插件面属于 harness bundle，其席位在每个 web 构建上都先于外部插件声明，据此判定会让家族分区永远为空。家族插件经 `dsh-web-settings` 的 `webUiSettings` 绑定时按包身份别名表把家族 namespace 解析成所属 entry id，再走原生 `configForms`；解析不到时回落到该包的 loopback HTTP 桥。
-- **皮肤类插件**：皮肤已迁至独立仓 [dsh-skins](https://github.com/zhu1090093659/dsh-skins)，用该仓的 `node scripts/dsh-skin-new.cjs <id>` 脚手架生成纯资产目录（皮肤规范见该仓 README），不经过本流程第 3-4 步的 `dsh-web-all` 注册。皮肤中心（skin-center）虽是皮肤聚合，其 GUI 是一级设置分区（设置 → 皮肤中心），自带启用开关。
+- **Type source (only the official NPM SDK may be used)**: each package declares the `@deepseek-ai/*` packages it uses as `devDependencies` (`^0.2.3-alpha.2`; cordis uses `~4.2.0-alpha.1`), and TS resolves the types automatically from node_modules (the SDK packages' `exports["."].types` uniformly point at `lib/types/index.d.ts`, and the client half's `./client` subpath likewise). A tsconfig `extends` / `paths` / `references` pointing at any DSH source checkout is **forbidden** (historical shapes: the relative path `../../../test-zhu1090093659`, the absolute paths `~/.dsh/source/current` — all abolished). The tsconfig is a self-contained single project: `moduleResolution: "bundler"` + `allowImportingTsExtensions` (an emit project additionally sets `rewriteRelativeImportExtensions: true`, see `packages/dsh-tasks-flow/tsconfig.json`). Build, types and tests all take the node_modules SDK packages as their only type source, so a fresh clone can be built without any source checkout.
+- **The browser client half**: the `@deepseek-ai/*/client` subpath is provided by the SDK package exports (a closure factory artifact, loaded at runtime through `window.__ModuleLoader__`). Slots the official SDK has not published yet (such as `conversation.input.selector.*`) get their types from a local augmentation in **module form** (`import type {}` + `declare module '@deepseek-ai/dsh-client-ui-slots'`, see `packages/dsh-liangshen/src/client/index.ts`), and it is removed once the SDK publishes the matching slot.
+- **Build preset**: it always goes through the single shared copy in the repository `shared/tsdown.client.ts` (the platform module table `shared/web-platform.ts`); each package's `tsdown.config.ts` references it and passes parameters (`libExternal` / `companions`, etc.). Copying the preset into a package is **forbidden**.
+- **Test infrastructure**: the vitest config needs `server.deps.inline: [/@deepseek-ai\//]` (SDK packages go through vite's transform, which handles CSS); the client half's closure factory cannot be imported directly in tests — use the minimal `__ModuleLoader__` stub from `vitest.setup.ts` (`packages/dsh-tasks-flow/vitest.setup.ts`) or replace it with `vi.mock` (the service mock in `packages/dsh-ssh/tests/connection-pool.test.ts`).
+- **Plugin configuration on the settings page (an optional capability since 20260811)**: DSH web's plugin management page provides a configuration area for each bundle's page (the `plugins.bundle.config` slot, dispatched by bundle package name). The Web plugin group, the Skin Center, the community plugins and the desktop pet each register a top-level settings section (`settings.section`, with `label` using a thunk to follow the language, content expanded directly); the Web plugin group declares the `web-ui.plugin.item` child slot to group cards such as tasks-flow. Integrating a plugin takes two steps:
+  1. **host half**: the plugin's `Config` (schemastery) is its settings surface — `@deepseek-ai/dsh-settings` generates the settings form from the profile entry's own schema, so registering a namespace, `installSection`, `setSource` and `onChange` no longer exist. A field that has to be editable must be marked `.volatile()` (only `@deepseek-ai/schemastery` provides it; an entry not marked volatile generates no form at all), and the plugin reads the current value at runtime through the reference delivered by the host, using the `loader/volatile-update` event so that already-derived behavior follows the committed change without a restart.
+  2. **browser half**: inject `configForms` (`@deepseek-ai/dsh-client-ui-settings` provides `ctx.configForms`), and `ctx.configForms.get(entryId)` reads and writes the configuration of that profile entry itself — the settings namespace is the owning profile entry id and is no longer a name the plugin picks itself; a write returns a boolean, and `false` means the host refused or skipped, which must be reported as a save failure. Then register the card: family grouping uses `web-ui.plugin.item`, the official bundle configuration page uses `plugins.bundle.config`, and a top-level menu uses `settings.section` (declare that slot yourself with `declare module '@deepseek-ai/dsh-client-ui-slots'`, with the same shape as the official one; `order` uses 100+; a top-level section card adds `alwaysOpen` to expand directly). See `packages/dsh-tasks-flow` for the template (a self-contained staged form that does not depend on a sibling UI package). Family plugins use the shared `installPluginCard` (`shared/client/settings/plugin-card-seat.ts`) to pick their seat: when `dsh-web-settings` is loaded (`ctx.get('webUiSettings')` has a value) they go into `web-ui.plugin.item`, otherwise into the official keyed slot `plugins.bundle.config` (the key is the bundle package name itself); **do not** decide by "whether the official seat has been declared" — the official plugin surface belongs to the harness bundle, and its seat is declared on every web build before the external plugins, so deciding by that would leave the family section permanently empty. When a family plugin binds through `dsh-web-settings`' `webUiSettings`, the family namespace is resolved into the owning entry id via the package identity alias table and then goes through the native `configForms`; when it cannot be resolved it falls back to that package's loopback HTTP bridge.
+- **Skin-type plugins**: skins have moved to the standalone repo [dsh-skins](https://github.com/zhu1090093659/dsh-skins), where the `node scripts/dsh-skin-new.cjs <id>` scaffold generates a pure asset directory (the skin specification is in that repo's README), and they do not go through the `dsh-web-all` registration of steps 3-4 of this process. The Skin Center (skin-center), although an aggregation of skins, has a GUI that is a top-level settings section (Settings -> Skin Center), with its own enable switch.
 
-## 移植 harness 插件的挂载约束
+## Mounting Constraints When Porting a Harness Plugin
 
-聚合包 insert 行不带 `config`，loader 调 `apply` 前会用插件 schema 默认值填充配置；`apply` 若无条件加载时校验会把填充后的空配置当配置而抛错，profile 加载失败。应改为：组合条目配置了关键字段才在加载时校验，否则调用时提示「未配置」（settings section 提交仍严格校验）。
+The aggregate package's insert rows carry no `config`, and the loader fills the configuration with the plugin schema defaults before calling `apply`; if `apply` unconditionally validates on load, it treats the filled empty configuration as a configuration and throws, and the profile fails to load. It should be changed to: validate on load only when the composite entry configures the key fields, and otherwise report "not configured" at call time (a settings section submission still validates strictly).

@@ -16,7 +16,7 @@ While wiring pnpm in, verification exposed a second, pre-existing defect: the st
 
 **The toolchain is asserted and smoke-checked at every layer.** `build-runtime.mjs` requires `npm`/`pnpm` entry points in all three staged payloads (alongside `node`); `after-pack.cjs` requires them inside the packaged app; `desktop-release.yml` gained a smoke step that prepends the staged `node-mac-arm64/bin` to PATH and runs `node --version`, `npm --version`, and `pnpm --version` from the payload itself before installers are built. The Windows payload is presence-checked only — it cannot execute on the macOS runner.
 
-`desktop/README.md` / `README.zh.md` drop the pnpm known-limitation and document the bundled toolchain.
+`desktop/README.md` drops the pnpm known-limitation and document the bundled toolchain.
 
 ## Testing
 

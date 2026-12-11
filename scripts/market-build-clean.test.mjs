@@ -70,6 +70,17 @@ function copyCommittedTree(dir) {
     mkdirSync(dirname(to), { recursive: true })
     cpSync(from, to, { recursive: true, ...options })
   }
+  // Every in-repo package manifest, because market-build reads the package
+  // name out of it to decide whether a community index entry points at code
+  // this repository actually ships. Without the manifests the build keeps the
+  // upstream repo URL and the rebuilt manifest differs from the committed one.
+  for (const name of readdirSync(join(ROOT, 'packages'))) {
+    const manifest = join(ROOT, 'packages', name, 'package.json')
+    if (!existsSync(manifest)) continue
+    const to = join(dir, 'packages', name, 'package.json')
+    mkdirSync(dirname(to), { recursive: true })
+    cpSync(manifest, to)
+  }
   // Resolve the skin-center lib imports exactly as a pnpm checkout would.
   // A workspace link keeps its dependencies inside the package; a registry
   // install keeps its dependencies beside it in the pnpm store.

@@ -5,7 +5,7 @@ Archived: 2026-09-04
 
 ## Problem
 
-The agent workflow instructions loaded every session — the user-layer global file `~/.dsh/AGENTS.md` (symlinked as `~/.zcode/AGENTS.md`), the DSH workflow skills under `~/.dsh/skills/`, `~/.agents/skills/dsh-parallel-dev`, and `~/.codex/AGENTS.md` — carried duplication accumulated across merges: three parallel Mem0 sections, a bilingual restatement of the same working-style rules, and roughly 9 KB of verbatim shared blocks between `pr-issue-maintenance` and `existing-feature-improvement`. This text is paid on every session start, including the scheduled maintenance automation that runs `pr-issue-maintenance`.
+The agent workflow instructions loaded every session — the user-layer global file `~/.dsh/AGENTS.md` (symlinked as `~/.zcode/AGENTS.md`), the DSH workflow skills under `~/.dsh/skills/`, `~/.agents/skills/dsh-parallel-dev`, and `~/.codex/AGENTS.md` — carried duplication accumulated across merges: three parallel Mem0 sections, a restatement of the same working-style rules in two languages, and roughly 9 KB of verbatim shared blocks between `pr-issue-maintenance` and `existing-feature-improvement`. This text is paid on every session start, including the scheduled maintenance automation that runs `pr-issue-maintenance`.
 
 ## Decision
 

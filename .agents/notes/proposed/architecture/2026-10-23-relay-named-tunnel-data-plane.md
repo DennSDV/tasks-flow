@@ -118,7 +118,7 @@ These were run before this note was written and need no change to any resource.
 
 | Probe | Command | Reading | What it settles |
 | --- | --- | --- | --- |
-| A valid-format id with no registration | `curl -s -o /dev/null -w '%{http_code}' https://<16-hex>.dsh-market.com/x` | `503`, body contains the bilingual offline page, `x-robots-tag: noindex`, `cf-ray` in SJC | The wildcard route, not DNS, answers any relay hostname |
+| A valid-format id with no registration | `curl -s -o /dev/null -w '%{http_code}' https://<16-hex>.dsh-market.com/x` | `503`, body contains the localized offline page, `x-robots-tag: noindex`, `cf-ray` in SJC | The wildcard route, not DNS, answers any relay hostname |
 | A two-level hostname over TLS | `curl -sv https://x.y.dsh-market.com/` | `sslv3 alert handshake failure`, exit code 000 | Universal SSL covers one level only |
 | The same two-level name over DNS | DoH query `name=x.y.dsh-market.com&type=A` | `Status 0` with two edge addresses | The depth limit is the certificate, not DNS |
 | The zone's route table | `GET /zones/{zone_id}/workers/routes` | one pattern, `*.dsh-market.com/*` | One row can be the whole data-plane dependency |
@@ -176,7 +176,7 @@ Run these after step 4 of the migration, with one adopted instance and one phone
 
 - The atomic step is real: instances that never adopt lose the stable hostname at the route narrowing, and their phones need a new QR from the desktop. The adoption gate and the release note are the only mitigation, and a population that outgrows one window points back to option A.
 - The Cloudflare API token can create and delete every tunnel in the account; a leaked Worker secret is account-wide tunnel damage, bounded only by a dedicated tunnel namespace and a rotation cadence.
-- Deleting the wildcard Workers custom domain removes the bilingual offline page, so a registered but stopped instance now shows Cloudflare's own tunnel-down error instead.
+- Deleting the wildcard Workers custom domain removes the localized offline page, so a registered but stopped instance now shows Cloudflare's own tunnel-down error instead.
 - One tunnel per profile means the account's tunnel count and the number of connectors on a host grow with adoption, and the adoption window runs two connectors per instance.
 - The route narrowing also hands `tv.dsh-market.com` back to its own custom domain: today that hostname is caught by the wildcard route and forwarded to the telemetry-view worker through the service binding that `cloudflare.config.ts` documents, so the telemetry dashboard has to be re-verified on its own binding before the narrowing ships.
 - Whether a Worker subrequest to `<uuid>.cfargotunnel.com` succeeds is unverified (to check in phase 1); if it does not, a rollback cannot be one-sided and both sides must move inside one window.

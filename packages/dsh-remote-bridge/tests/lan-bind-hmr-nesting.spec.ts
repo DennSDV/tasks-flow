@@ -1,19 +1,19 @@
 /**
- * 旧版受管块的清理，以及它为什么必须离开调用方的帧（issues #1751 / #1754）。
+ * The cleanup of the legacy managed block, and why it must leave the caller's frame (issues #1751 / #1754).
  *
- * 原案是「设置保存驱动 sync 写 cordis.patch.yml，配置监视器重入宿主排他的 HMR
- * 事务」。本包没有写回路径（局域网边缘是运行时转发器），也没有设置保存驱动的
- * sync；留下来的唯一一次文件操作是删掉旧版本写的那个块。下面三条钉住的是它的
- * 结构性质，全部按行为断言。
+ * The original plan was "a settings save drives a sync that writes cordis.patch.yml, and a configuration watcher re-enters the host's exclusive HMR
+ * transaction". This package has no write-back path (the LAN edge is a runtime forwarder) and no settings-save-driven
+ * sync; the only file operation left is deleting the block the old version wrote. The three properties pinned below are its
+ * structural nature, all of them asserted by behavior.
  */
 import { describe, expect, it } from 'vitest'
 import { bridgeWiringPlanOf, createLegacyBlockCleaner, resolveBridgeConfig } from '../src/index.ts'
 
-/** 一处空的进程环境。 */
+/** An empty process environment. */
 const NO_ENV: NodeJS.ProcessEnv = {}
 
-describe('旧版受管块的清理：一次进程一次，只删不写', () => {
-  it('operator: 清理排进推迟队列，跑过一次之后重复调用是空操作', () => {
+describe('the cleanup of the legacy managed block: once per process, delete only and never write', () => {
+  it('operator: the cleanup is queued as deferred and a repeated call after it ran is a no-op', () => {
     // Given a cleaner that records where its work actually runs
     const deferred: (() => void)[] = []
     const removed: string[] = []
@@ -40,7 +40,7 @@ describe('旧版受管块的清理：一次进程一次，只删不写', () => {
     expect(cleaner.cleanup).toEqual({ removed: true, host: '192.168.1.5', port: 3080 })
   })
 
-  it('operator: 清理失败只记一行，绝不抛回调用方', () => {
+  it('operator: a failing cleanup writes one line and never throws back to the caller', () => {
     // Given a profile file that cannot be rewritten
     const logs: string[] = []
     const cleaner = createLegacyBlockCleaner({
@@ -58,7 +58,7 @@ describe('旧版受管块的清理：一次进程一次，只删不写', () => {
     expect(cleaner.cleanup).toBeUndefined()
   })
 
-  it('operator: 清理不看局域网开关，开关没设也照样跑一次', () => {
+  it('operator: the cleanup ignores the LAN switch and runs once even when the switch is unset', () => {
     // Given a profile whose lanBind toggle was never flipped
     const removed: string[] = []
     const cleaner = createLegacyBlockCleaner({

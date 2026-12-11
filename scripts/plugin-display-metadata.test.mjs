@@ -23,12 +23,10 @@ const ROOT = join(SCRIPT_DIR, '..')
 const PACKAGES_DIR = join(ROOT, 'packages')
 
 /** Languages the plugin page requires; ru and friends are optional extras. */
-const REQUIRED_LANGUAGES = ['en', 'zh']
+const REQUIRED_LANGUAGES = ['en']
 const LOCALE_EXPORT_PREFIX = './locale/'
 const ICON_EXTENSIONS = new Set(['.svg', '.png', '.jpg', '.jpeg', '.webp'])
 const MAX_ICON_BYTES = 256 * 1024
-const MAX_ZH_DESCRIPTION_HAN = 20
-const HAN_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/gu
 
 /** Every directory under packages/ that carries a package.json manifest. */
 function packageDirs() {
@@ -121,23 +119,6 @@ test('every locale file carries only a non-empty meta title and description', ()
         assert.ok(value.trim().length > 0, `${label} meta.${field} must not be empty`)
       }
     }
-  }
-})
-
-test('zh copy differs from en copy and keeps its description short and Chinese', () => {
-  for (const dir of packageDirs()) {
-    const rel = relOf(dir)
-    const metaOf = (lang) => readJson(join(dir, 'locale', `${lang}.json`), `${rel}/locale/${lang}.json`).meta
-    const en = metaOf('en')
-    const zh = metaOf('zh')
-    assert.notEqual(zh.title, en.title, `${rel} locale/zh.json meta.title must differ from en title "${en.title}", it is rendered for Chinese users`)
-    assert.notEqual(zh.description, en.description, `${rel} locale/zh.json meta.description must differ from the English description`)
-    const han = zh.description.match(HAN_RE) ?? []
-    assert.ok(han.length > 0, `${rel} locale/zh.json meta.description must contain Chinese characters, got "${zh.description}"`)
-    assert.ok(
-      han.length <= MAX_ZH_DESCRIPTION_HAN,
-      `${rel} locale/zh.json meta.description carries ${han.length} Chinese characters, above the ${MAX_ZH_DESCRIPTION_HAN} the plugin card renders: "${zh.description}"`,
-    )
   }
 })
 

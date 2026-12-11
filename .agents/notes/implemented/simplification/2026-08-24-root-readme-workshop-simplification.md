@@ -8,7 +8,7 @@ The root README expanded multiple skins, pet screenshots and the Liang Shen Mode
 
 ## Decision
 
-The bilingual root README pair keeps only one dark Blue Fantasy screenshot and a short description. Catalogs, previews and source links for other skins, Wallpaper Engine wallpapers and whale-girl pet assets point to the Workshop. The README no longer presents or explains Liang Shen Mode; its install command, npm table entry and license-attribution row are also removed from this aggregate README. Pets and skins remain separate Workshop categories so the whale-girl pet is not described as a skin.
+The root README keeps only one dark Blue Fantasy screenshot and a short description. Catalogs, previews and source links for other skins, Wallpaper Engine wallpapers and whale-girl pet assets point to the Workshop. The README no longer presents or explains Liang Shen Mode; its install command, npm table entry and license-attribution row are also removed from this aggregate README. Pets and skins remain separate Workshop categories so the whale-girl pet is not described as a skin.
 
 ## Alternatives considered
 
@@ -24,11 +24,11 @@ The bilingual root README pair keeps only one dark Blue Fantasy screenshot and a
 
 - The README is shorter, while dsh-market.com owns complete skin and pet previews and source entry points.
 - Blue Fantasy remains the only skin shown in the root README and continues to ship with the skins-center package; other skins install on demand from the Workshop.
-- The root README pair is maintained manually and is outside the packages/docs triplet gate, so both sides still require manual comparison of headings, tables, links and images before delivery.
+- The root README is maintained manually and is outside the packages/docs gate, so it still requires a manual review of headings, tables, links and images before delivery.
 - Skin image assets and existing generators remain unchanged; documentation simplification does not remove any skin or Workshop asset.
 - Partially superseded by [root README SEO pass and signature feature sections](../../archived/process/2026-08-25-root-readme-seo-feature-sections.md): LiangShen Mode returned to the root README (feature section, install command, npm table row and license row); the skins and pets catalog simplification still stands.
 - Further superseded in part by [root README feature focus and the DSH Desktop section](../process/2026-09-10-root-readme-feature-focus-and-desktop.md): the reassembled LiangShen Mode presentation was removed again together with the rescue-mode and external-archive sections; the skins and pets catalog simplification still stands.
 
 ## Testing
 
-This change only edits the root README.md and README.en.md. A full-text review confirms that Liang Shen Mode, per-skin catalog blocks and redundant skin screenshot references are removed while the Blue Fantasy screenshot and Workshop link remain.
+This change only edits the root README.md. A full-text review confirms that Liang Shen Mode, per-skin catalog blocks and redundant skin screenshot references are removed while the Blue Fantasy screenshot and Workshop link remain.

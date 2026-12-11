@@ -15,7 +15,6 @@ The `dsh-update` plugin rendered the check-for-updates trigger in the sidebar fo
   - **Wide expanded mode (`wide === true`)**: The button expands into a pill button (`border-radius: 999px`, `flex: none; width: auto; padding: 0 10px; gap: 6px;`), rendering the icon and text side by side and suppressing the floating corner dot to avoid visual clutter.
   - **Rail collapsed mode (`wide === false`, 56px rail)**: Retains the 36px circular geometry, hides the text label, and preserves the top-right corner dot badge so 56px rail layout is not disturbed.
 - **Internationalization (i18n)**:
-  - Chinese (`zh`): `'update.badge': '有更新'`
   - English (`en`): `'update.badge': 'Update available'`
   - Russian (`ru`): `'update.badge': 'Есть обновление'` (synchronized in `packages/dsh-i18n/src/client/ru/update.ts`).
 

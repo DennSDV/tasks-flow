@@ -136,9 +136,9 @@ function approvalPayload(prompt: PendingPromptView, state: ApprovalState = 'open
  */
 export const QUESTION_CLAIM_GRACE_MS = 60_000
 
-// 同一个窗口也覆盖 §35 的整页卡：卡片同样只在「最后一次配对设备离开」时启动，只在
-// 确有卡片被持有时启动，桥卸载时立即释放。窗口长度不新造旋钮——手机回来答题的时间
-// 预算对提问与对卡片是同一件事，两处各写一个六万毫秒的常量只会让它们漂开。
+// The same window covers the full-page cards of §35 as well: a card likewise starts only when "the last paired device left", starts only
+// when a card really is held, and is released immediately when the bridge unloads. The window length does not invent a new knob — the time budget
+// for a phone to come back and answer is the same thing for a question and for a card, and a 60-second constant written twice would only let them drift apart.
 
 /** Which path a user question takes right now (§11.3). */
 type QuestionMode = 'online' | 'offline' | 'nobody'
@@ -176,8 +176,8 @@ export class BridgeHub {
    */
   #questionReleaseTimer: NodeJS.Timeout | undefined
   /**
-   * 整页卡（§35）的那一个释放窗口。卡表是全局的，所以一个定时器覆盖每一张卡，
-   * 同一时刻只可能有一个；它与 {@link #questionReleaseTimer} 各管各的通道。
+   * The one release window for the full-page cards (§35). The card table is global, so one timer covers every card,
+   * and at any moment there can be only one; it and {@link #questionReleaseTimer} each mind their own channel.
    */
   #uiReleaseTimer: NodeJS.Timeout | undefined
 
@@ -240,8 +240,8 @@ export class BridgeHub {
     // the host's chain decides and the question's own deadline still holds — but
     // only once the window in which the phone can come back for it has run out.
     if (this.#options.questions.size > 0) this.#armQuestionRelease()
-    // 一张已经被手机看到的整页卡拿同一个窗口（§35.5），理由与提问逐字相同：那条
-    // 工具调用唯一的答案通道就是这张卡，手机在系统挂起它的时候什么都没拒绝。
+    // A full-page card the phone has already seen takes the same window (§35.5), for word-for-word the same reason: that
+    // tool call's only answer channel is that card, and the phone refused nothing while the system suspended it.
     if (this.#options.ui.size > 0) this.#armUiRelease()
   }
 
@@ -537,8 +537,8 @@ export class BridgeHub {
     // Unloading is not a phone going away: nothing can come back for these
     // claims, so every window is dropped and the release happens right here.
     this.#cancelQuestionRelease()
-    // 卸载不是「手机离开了」：这些卡再也等不到动作，所以窗口立刻作废，释放就在
-    // 这里发生（§35.5「桥卸载立即释放」），不留定时器。
+    // Unloading is not "the phone went away": these cards can never be waited for any more, so the window is void at once and the release happens
+    // right here (§35.5 "the bridge releases immediately on unload"), leaving no timer behind.
     this.#cancelUiRelease()
     for (const connection of [...this.#connections]) {
       this.#connections.delete(connection)

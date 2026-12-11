@@ -1,226 +1,127 @@
-# 贡献指南（Contributing）
+# Contributing Guide
 
-欢迎为 dsh-web（DSH Web GUI 插件与皮肤全家桶）贡献代码。本文件是贡献者的
-入口；仓库的全部规则与机制以 [AGENTS.md](AGENTS.md)（及其分层指令）为准，
-冲突时以 AGENTS.md 为准。
+Welcome to contributing code to dsh-web (the DSH Web GUI plugin and skin bundle). This file is the contributor's entry point; all rules and mechanisms of the repository are defined in [AGENTS.md](AGENTS.md) (and its layered instructions), and AGENTS.md wins in case of a conflict.
 
-## 分支与合入流程
+## Branches and Merge Flow
 
-- `dev` 是开发分支（集成分支）：本地开发与远程 PR 统一以 `dev` 为
-  目标分支；`dev` 上测试通过后，由维护者合入 `main`。
-- PR 打开后由 `.github/workflows/auto-assign-pr-reviewers.yml` 按 PR 描述中
-  勾选的「PR 类别」自动分派：把对应协作者设为负责人并请求其审查，未命中任何
-  类别时交给 `defaultRoute` 兜底；Wallpaper Engine / WebGL / 渲染器代码在
-  [dsh-skins](https://github.com/zhu1090093659/dsh-skins) 仓，本仓只保留其
-  Issue 类别。路由规则见 [PR_TRIAGE.md](PR_TRIAGE.md)。
-- 合并门禁：`dev` / `main` 要求 4 个必需检查全绿（`CI checks`、`plugin-mount`、`Validate PR contribution evidence`、`guard-agent-notes`），**不要求人工审批**；
-  具有 write 权限的协作者检查通过后即可自行合并（含自己的 PR），无需等待
-  维护者审批。
-- `main` 是稳定分支：只接收从 `dev` 合入且测试通过的代码。
-- 提 PR 一律以 `dev` 为 base，不要以 `main` 为 base。
+- `dev` is the development branch (the integration branch): local development and remote PRs both target `dev`; once the tests pass on `dev`, a maintainer merges it into `main`.
+- After a PR is opened, `.github/workflows/auto-assign-pr-reviewers.yml` assigns reviewers automatically based on the "PR category" checked in the PR description: the matching collaborator is set as the owner and asked for a review, and an unmatched PR falls back to `defaultRoute`; Wallpaper Engine / WebGL / renderer code lives in the [dsh-skins](https://github.com/zhu1090093659/dsh-skins) repository, so this repository only keeps its issue category. The routing rules are in [PR_TRIAGE.md](PR_TRIAGE.md).
+- Merge gates: `dev` / `main` require all 4 required checks to be green (`CI checks`, `plugin-mount`, `Validate PR contribution evidence`, `guard-agent-notes`), and **no human approval is required**; a collaborator with write permission may merge on their own once the checks pass (including their own PR), without waiting for a maintainer approval.
+- `main` is the stable branch: it only receives code merged from `dev` that passed the tests.
+- Always open a PR with `dev` as the base, never with `main`.
 
-## PR 范围：内容贡献全部在独立仓
+## PR Scope: Content Contributions Live in Separate Repositories
 
-### 临时开放期（2026-10-27 起）
+### Temporary Open Window (from 2026-10-27)
 
-- 这是一段临时窗口：标准政策不因此改变，开放期结束后行为回到标准政策。
-- 开放期内：除四类内容贡献外，外部 PR 不再被自动关闭，可直接提交；纯文档 PR 同样接收。
-- 证据要求照旧：模板必填项与 `pr-contribution-rules.yml` 仍会校验，缺证据时评论要求补充，不关闭 PR。
-- 恢复方式：把 `.github/workflows/reject-non-content-pr.yml` 与 `.github/workflows/reject-docs-pr.yml` 顶部的 `ACCEPT_EXTERNAL_PRS` 改回 `'false'`，行为与临时开放期之前完全一致。
+- This is a temporary window: the standard policy does not change because of it, and the behavior returns to the standard policy once the window closes.
+- During the window: apart from the four kinds of content contributions, external PRs are no longer auto-closed and can be submitted directly; documentation-only PRs are accepted too.
+- The evidence requirements are unchanged: the template required fields and `pr-contribution-rules.yml` still validate them, and a PR missing evidence gets a comment asking for it rather than being closed.
+- How to restore: set `ACCEPT_EXTERNAL_PRS` at the top of `.github/workflows/reject-non-content-pr.yml` and `.github/workflows/reject-docs-pr.yml` back to `'false'`; the behavior then matches exactly the state before the temporary window.
 
-### 标准政策
+### Standard Policy
 
-本仓库对外部贡献者**不再接受**任何直接 PR。四类内容贡献都在各自的独立仓提交
-（下表），其余改动请先提 Issue 讨论；插件功能、文档、测试、维护等范围内的 PR 同样
-不接受直接提交。
+This repository **no longer accepts** any direct PR from external contributors. All four kinds of content contributions are submitted in their own repositories (the table below); for anything else, open an issue first; PRs covering plugin features, documentation, tests, or maintenance are not accepted as direct submissions either.
 
-- **插件申请（社区插件索引登记）**：第三方插件由作者在自己的仓库按官方
-  cordis bundle 标准实现，然后向
-  [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins)
-  仓提交索引登记——在该仓根目录的 `community.json` 追加条目，运行
-  `pnpm community:check` 校验后随该仓 PR 提交；
-- **皮肤增加（新皮肤收录）**：新皮肤作为纯资产提交到
-  [dsh-skins](https://github.com/zhu1090093659/dsh-skins) 仓的 `skins/<id>/`，
-  收录到我们部署的 dsh-market.com 服务器（Workshop 商店）供用户按需安装——
-  **默认安装不带**：skin-center npm 包只随附 `blue-fantasy`，新皮肤由用户经
-  Workshop 按需安装到 `$DSH_HOME/skins/<id>/`。**低质皮肤 PR 不予接受**（没有
-  背景图、仅简单改色且样式存在明显问题，如暗色缺失、对比度不足、布局
-  错位），请完善样式并附亮 / 暗试穿截图后再提交；
-- **宠物增加（新宠物收录）**：按宠物契约在
-  [dsh-pet](https://github.com/zhu1090093659/dsh-pet) 仓的 `assets/<id>/` 新增
-  （`pet.json` manifest + 图集，可选语音包 / 预览 / 装饰），随该仓 PR 提交。
-- **预设增加（agent 预设收录）**：按
-  [dsh-presets](https://github.com/zhu1090093659/dsh-presets) 仓的
-  [presets README](https://github.com/zhu1090093659/dsh-presets/blob/main/presets/README.md)
-  发布格式新增 `presets/<id>/`（`preset.yml` + `agent.cordis.yml`）并登记
-  `catalog.json`，收录到我们部署的 dsh-market.com 服务器（Workshop）供用户按需
-  安装——**默认安装不带**。预设是代码：composition 可挂载 npm 插件、加载预设
-  目录内文件、执行 `!!js` 表达式，启用后运行在 DSH 宿主进程内，评审重点审核
-  composition 实际加载内容与用途。
+- **Plugin applications (community plugin index registration)**: third-party plugins are implemented by their authors in their own repositories following the official cordis bundle standard, and then registered in the [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins) repository — by appending an entry to the `community.json` at the root of that repository, validating it with `pnpm community:check`, and submitting it with that repository's PR;
+- **Skin additions (new skin inclusion)**: a new skin is submitted as a pure asset to `skins/<id>/` in the [dsh-skins](https://github.com/zhu1090093659/dsh-skins) repository, and is then included in the dsh-market.com server we deploy (the Workshop store) for users to install on demand — **not part of the default install**: the skin-center npm package ships only `blue-fantasy`, and new skins are installed on demand by the user through the Workshop into `$DSH_HOME/skins/<id>/`. **Low-quality skin PRs are not accepted** (no backdrop, only a simple recolor, and obvious style problems such as missing dark mode, insufficient contrast, or misaligned layout); refine the styles and attach light / dark try-on screenshots before submitting;
+- **Pet additions (new pet inclusion)**: add them under `assets/<id>/` in the [dsh-pet](https://github.com/zhu1090093659/dsh-pet) repository following the pet contract (`pet.json` manifest plus the sprite sheet, with optional voice pack / preview / decorations), and submit them with that repository's PR.
+- **Preset additions (agent preset inclusion)**: add `presets/<id>/` (`preset.yml` plus `agent.cordis.yml`) in the [dsh-presets](https://github.com/zhu1090093659/dsh-presets) repository following its [presets README](https://github.com/zhu1090093659/dsh-presets/blob/main/presets/README.md) publishing format, register the entry in `catalog.json`, and it is included in the dsh-market.com server we deploy (the Workshop) for users to install on demand — **not part of the default install**. A preset is code: its composition can mount npm plugins, load files from the preset directory, and run `!!js` expressions, and once enabled it runs inside the DSH host process, so the review focuses on what the composition actually loads and what it is used for.
 
-按上述类别向本仓提交的 PR 会被
-`.github/workflows/reject-non-content-pr.yml` 关闭并重定向到对应独立仓；其余
-范围外的 PR 同样被自动关闭（仅文档类 PR 由 `reject-docs-pr.yml` 处理）；仓库
-所有者、机器人与拥有写权限的协作者（维护者）的 PR 不受此限制。
+PRs submitted to this repository under the categories above are closed by `.github/workflows/reject-non-content-pr.yml` and redirected to the matching separate repository; PRs outside those scopes are auto-closed as well (documentation-only PRs are handled by `reject-docs-pr.yml`); PRs from the repository owner, bots, and write-permission collaborators (maintainers) are not subject to this restriction.
 
-## 开发前置
+## Development Prerequisites
 
-- Node.js >= 22 与 pnpm 11；
-- 插件只基于官方 NPM SDK（`@deepseek-ai/*`），**禁止修改 DSH 源码**、禁止
-  tsconfig 指向任何 DSH 源码 checkout；
-- 认证：token 放用户级 `~/.npmrc`，项目 `.npmrc` 只留 scope 映射（详见
-  [docs/plugins.md](docs/plugins.md)）。
+- Node.js >= 22 and pnpm 11;
+- Plugins are built only on the official NPM SDK (`@deepseek-ai/*`); **modifying DSH source code is forbidden**, and so is pointing a tsconfig at any DSH source checkout;
+- Authentication: keep the token in the user-level `~/.npmrc`, and leave only scope mappings in the project `.npmrc` (see [docs/plugins.md](docs/plugins.md)).
 
-## 快速开始
+## Quick Start
 
 ```sh
 git clone https://github.com/DennSDV/tasks-flow.git
 cd dsh-web
-git checkout dev                                 # 开发基线：dev 分支
-git fetch origin && git rebase origin/dev        # 提交 / 提 PR 前同步最新 dev
+git checkout dev                                 # development baseline: the dev branch
+git fetch origin && git rebase origin/dev        # sync the latest dev before committing / opening a PR
 pnpm install
 pnpm -r build
-pnpm typecheck && pnpm test && pnpm docs:check   # 提交前必过
+pnpm typecheck && pnpm test && pnpm docs:check   # must pass before committing
 ```
 
-四个卫星仓（`dsh-skins` / `dsh-pet` / `dsh-community-plugins` / `dsh-presets`）以 git submodule 挂在 `satellites/`，市场构建按各自的 gitlink 固定提交拉取内容。默认不需要检出：要就地改卫星仓内容时才 `git submodule update --init satellites/<仓名>`。该命令把工作树停在 gitlink 固定的提交上（detached HEAD），要提交改动先切到该仓的默认分支：`git -C satellites/<仓名> checkout main`。检出停在该固定提交时 `pnpm market:fetch` 直接复制该工作树；检出离开固定提交（切了分支，或提交了自己的改动）时，默认运行会明确提示并仍按固定提交构建，`pnpm market:fetch --local` 才读取该工作树——这样构建出的 `market/dist` 来自未固定内容，不得提交。
+The four satellite repositories (`dsh-skins` / `dsh-pet` / `dsh-community-plugins` / `dsh-presets`) are attached as git submodules under `satellites/`, and the market build fetches their content at the commit pinned by each gitlink. Checking them out is not needed by default: run `git submodule update --init satellites/<repo>` only when you need to edit a satellite repository's content in place. That command leaves the working tree at the commit pinned by the gitlink (detached HEAD); to commit a change, first switch to that repository's default branch: `git -C satellites/<repo> checkout main`. When the checkout stays at the pinned commit, `pnpm market:fetch` copies that working tree directly; when the checkout has left the pinned commit (a branch was switched, or your own change was committed), the default run warns explicitly and still builds from the pinned commit, and only `pnpm market:fetch --local` reads that working tree — a `market/dist` built that way comes from unpinned content and must not be committed.
 
-**卫星仓的改动必须在卫星仓提交。** `satellites/<仓名>` 是独立的 git 仓库，
-在本仓写下的文件改动不会被本仓的 `git add` 收走：只 `git add` 本仓会把它们的
-工作树留在 dirty 状态（`git status` 显示 `m satellites/<仓名>`），下次检出/清理
-就可能丢失。改完卫星仓（含随源码一起重新生成的 `lib/`）后：
+**Changes to a satellite repository must be committed in the satellite repository.** `satellites/<repo>` is an independent git repository, so file changes written there are not picked up by this repository's `git add`: staging only this repository leaves their working tree dirty (`git status` shows `m satellites/<repo>`), and the next checkout or cleanup may lose them. After finishing a satellite repository change (including the regenerated `lib/` that ships with the sources):
 
-1. 在卫星仓提交：`git -C satellites/<仓名> add -A && git -C satellites/<仓名> commit`；
-2. **把该提交推到卫星仓的远程**：`git -C satellites/<仓名> push origin main`；
-3. 回到本仓把新的 gitlink 一起提交：`git add satellites/<仓名> && git commit`。
+1. Commit in the satellite repository: `git -C satellites/<repo> add -A && git -C satellites/<repo> commit`;
+2. **Push that commit to the satellite repository's remote**: `git -C satellites/<repo> push origin main`;
+3. Come back to this repository and commit the new gitlink: `git add satellites/<repo> && git commit`.
 
-三步缺一不可——只提交卫星仓，本仓仍指向旧提交，其他检出与市场构建读到的还是改动前的
-内容；只提交 gitlink 则根本不成立（卫星仓的提交才是被固定的对象）。漏掉第 2 步最隐蔽：
-本地检出的工作树停在该提交上，`pnpm market:fetch` 直接复制它、构建照常成功，但拉取内容时
-的 tarball 回退只按 SHA 寻址该提交，于是只存在于本地的提交让每一个全新克隆与 CI 的
-`pnpm market:fetch` 得到 `HTTP 404`——移动钉扎的那一次运行成功，掩盖了后续所有运行的失败。
-卫星仓内改动的验收与门禁在该仓自己的 CI 跑（见该仓 `AGENTS.md`）。
+All three steps are required — committing only the satellite repository leaves this repository pointing at the old commit, so other checkouts and the market build still read the pre-change content; committing only the gitlink does not hold at all (the satellite repository's commit is the thing being pinned). Skipping step 2 is the most insidious: the locally checked-out working tree sits at that commit, `pnpm market:fetch` copies it, the build succeeds as usual, but the tarball fallback used when fetching content addresses that commit by SHA alone, so a commit that exists only locally makes every fresh clone and every CI `pnpm market:fetch` receive an `HTTP 404` — the one run that moved the pin succeeds and masks the failure of every later run. Acceptance and gates for changes inside a satellite repository run in that repository's own CI (see its `AGENTS.md`).
 
-推送钩子 [scripts/git-pre-push-gitlinks.sh](scripts/git-pre-push-gitlinks.sh) 在这种推送发生前拦下它并打印修复命令，安装方式与取舍见 [gitlink 推送守卫](.agents/notes/implemented/process/2026-10-20-gitlink-push-guard.md)。
+The push hook [scripts/git-pre-push-gitlinks.sh](scripts/git-pre-push-gitlinks.sh) blocks such a push before it happens and prints the repair command; the installation method and the trade-offs are in [the gitlink push guard](.agents/notes/implemented/process/2026-10-20-gitlink-push-guard.md).
 
-**卫星仓的 `main` 受分支规则集保护**：只有仓库所有者与拥有 write 权限的协作者可以直接 push，其他贡献者必须对该仓的 `main` 开 PR，由该仓 CI 作业转绿后合入。规则集始终要求 PR、禁止强推与删除，且不要求人工审批；豁免名单与决策见 [卫星分支推送策略 Note](.agents/notes/implemented/process/2026-10-04-satellite-main-branch-push-policy.md)。
+**The `main` branch of a satellite repository is protected by the branch ruleset**: only the repository owner and collaborators with write permission may push directly; other contributors must open a PR against that repository's `main` and merge it after its CI job turns green. The ruleset always requires a PR and forbids force pushes and deletion, and it does not require human approval; the exemption list and the decision are in [the satellite branch push policy note](.agents/notes/implemented/process/2026-10-04-satellite-main-branch-push-policy.md).
 
-**桌面宿主读到的是哪份卫星副本**：全家桶聚合包按 semver 声明这四个卫星包
-（`^0.4.6`），`pnpm install` 因此把聚合包 `node_modules/@linxin666` 下的符号链接指到
-pnpm store 的已发布 tarball。桌面宿主解析聚合 patch 行贡献的外部行时从聚合包自身的
-node_modules 出发——仅提交卫星仓并重启，GUI 加载的仍是发布版旧代码。在本地检出开发
-卫星内容后重跑 `node scripts/link-profile.mjs`：它会把这些 store 链接改指到本地卫星
-（仅当该卫星已构建 `lib/` 且版本满足声明的范围），随后重启 DSH 生效。
+**Which copy of a satellite the desktop host reads**: the aggregate bundle declares these four satellite packages by semver (`^0.4.6`), so `pnpm install` points the symlinks under the aggregate package's `node_modules/@linxin666` at the published tarballs in the pnpm store. When the desktop host resolves the external rows contributed by the aggregate patch rows, it starts from the aggregate package's own node_modules — committing only the satellite repository and restarting still loads the published old code in the GUI. After checking out the satellite content for local development, run `node scripts/link-profile.mjs` again: it repoints those store links at the local satellites (only when that satellite has a built `lib/` and its version satisfies the declared range), and restarting DSH then applies the change.
 
-## 提交规范
+## Commit Convention
 
-提交信息格式 `type(scope): subject`，type 用 `feat` / `fix` / `chore` /
-`docs` / `test` / `refactor` / `perf`，scope 是包名或主题，关联 issue 时
-subject 末尾追加 `(#123)`。示例：`fix(tasks-flow,ssh): hide composer under
-active panel (#76 #87)`。提交信息禁止 emoji（全仓规则）。
+Commit message format `type(scope): subject`, where type is `feat` / `fix` / `chore` / `docs` / `test` / `refactor` / `perf`, scope is the package name or topic, and `(#123)` is appended to the subject when an issue is referenced. Example: `fix(tasks-flow,ssh): hide composer under active panel (#76 #87)`. Emoji in commit messages are forbidden (a repository-wide rule).
 
-## 提 PR 前检查清单
+## Pre-PR Checklist
 
-1. **门禁全绿**：`pnpm typecheck` / `pnpm test` / `pnpm test:scripts` /
-   `pnpm docs:check`；涉及聚合包或市场时另跑
-   `pnpm aggregate:check` / `pnpm market:check`。
-2. **文档同步**：改包 README 必须同 PR 维护中英双语三件套（`README.md` +
-   `README.zh.md` + `README.i18n.yaml`），改完任一侧后重录配对记录：
+1. **All gates green**: `pnpm typecheck` / `pnpm test` / `pnpm test:scripts` / `pnpm docs:check`; additionally run `pnpm aggregate:check` / `pnpm market:check` when the aggregate package or the market is involved.
+2. **Documentation sync**: changing a package README must keep its English README updated in the same PR; every package keeps exactly one English `README.md`, with no Chinese twin, no pairing record, and no language switcher line.
+3. **No emoji**: code, comments, documentation, and commit messages must not contain emoji (CI checks the whole tree).
+4. **One-off records** (task handoffs, validation snapshots) go into `docs/archive/`, not into the long-lived documentation directory.
+5. **Fill the PR template**: summary, packages involved, **PR category (required, it decides which collaborator the PR is auto-assigned to)**, type, latest-code confirmation, AI coding disclosure, repository rules check, local validation results; **test evidence and upstream sync are required**: provide evidence of your own local testing, plus evidence that the tests pass again after syncing the latest upstream `dev` branch (`git fetch origin && git rebase origin/dev`). Text-only changes need no screenshot; **visual fixes / user-visible changes must attach screenshots** (a visual fix needs a screenshot of the finished state or a before/after comparison), and a visual fix must be done with a multimodal AI model that supports image input — visual PRs fixed with a text-only model (such as deepseek-chat / deepseek-reasoner / gpt-3.5) are not accepted. PRs missing the above evidence are not accepted.
+6. **AI coding disclosure**: when using AI coding, honestly disclose the model and the tools in the PR template.
 
-```sh
-pnpm docs:write-pair <包目录名>   # 如 dsh-ssh 或 dsh-usage
-```
+## How the Four Kinds of Content Contributions Work
 
-3. **无 emoji**：代码、注释、文档、提交信息均不得出现 emoji（CI 有全树
-   检查）。
-4. **一次性记录**（任务交接、验证快照）放 `docs/archive/`，不进长期文档目录。
-5. **按模板填 PR**：摘要、涉及包、**PR 类别（必填，决定自动分派给哪位
-   协作者）**、类型、最新代码确认、AI 编码披露、仓库规范检查、本地验证结果；**测试证据与上游同步必填**：提供自己本地测试
-   的证据，并附上同步上游最新 `dev` 分支（`git fetch origin && git
-   rebase origin/dev`）后重新测试通过的证据。文本类改动可不附截图；
-   **视觉修复 / 用户可见变更必须附截图**（视觉修复还需完成态或修复前后
-   对比截图），且视觉修复必须使用支持图像输入的多模态 AI 模型完成——
-   使用纯文本模型（如 deepseek-chat / deepseek-reasoner / gpt-3.5）修复
-   的视觉类 PR 不予接受。缺少上述证据的 PR 不予接受。
-6. **AI 编码披露**：使用 AI 编码时在 PR 模板中如实披露模型与工具。
+### Plugin Applications (Community Plugin Index Registration)
 
-## 四类内容贡献怎么做
+The plugin is implemented in the contributor's own repository (official cordis bundle standard: `dsh.bundle.patch` pointing at `cordis.patch.yml`, a `dsh.client` browser half, built only on the `@deepseek-ai/*` NPM SDK, without modifying DSH source code), and then registered in the [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins) repository: append an entry to the `community.json` at the root of that repository, validate it with `pnpm community:check`, and submit it with that repository's PR.
 
-### 插件申请（社区插件索引登记）
+### Skin Additions (New Skin Inclusion)
 
-插件在贡献者自己的仓库实现（官方 cordis bundle 标准：`dsh.bundle.patch`
-指向 `cordis.patch.yml`、`dsh.client` 浏览器半区、仅基于
-`@deepseek-ai/*` NPM SDK，不修改 DSH 源码），然后向
-[dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins)
-仓提交索引登记：在该仓根目录的 `community.json` 追加条目，运行
-`pnpm community:check` 校验后随该仓 PR 提交。
+Generate the pure-asset skeleton (without package.json) in the [dsh-skins](https://github.com/zhu1090093659/dsh-skins) repository with `node scripts/dsh-skin-new.cjs <id>`, validate it with `node scripts/dsh-skin.cjs`, and complete it per the skin contract (skin.json v2, skin.css token remapping, optional patches.css / hooks.mjs / assets/), produce `preview/{light,dark}.png` as the repository README requires, and submit it with that repository's PR once `pnpm skin-center:check` passes. The skin is included in the dsh-market.com server we deploy (the Workshop) for users to install on demand, and it is not part of the default install (see the PR scope above).
 
-### 皮肤增加（新皮肤收录）
+### Pet Additions (New Pet Inclusion)
 
-在 [dsh-skins](https://github.com/zhu1090093659/dsh-skins) 仓用
-`node scripts/dsh-skin-new.cjs <id>` 生成纯资产骨架（无 package.json），
-`node scripts/dsh-skin.cjs` 校验后按皮肤契约完善（skin.json v2、
-skin.css token 重映射，可选 patches.css / hooks.mjs / assets/），按该仓
-README 生成 `preview/{light,dark}.png`，`pnpm skin-center:check` 通过后随
-该仓 PR 提交。皮肤收录到我们部署的 dsh-market.com 服务器（Workshop）供
-用户按需安装，默认安装不带（见上文 PR 范围）。
+Pets have moved to their own repository [dsh-pet](https://github.com/zhu1090093659/dsh-pet): add one under `assets/<id>/` following that repository's README pet contract (`pet.json` v2 plus an 8-column x 9-row sprite sheet, with optional `previews/`, `voice.json`, and state decorations), complete the normalized tests for that manifest and the build artifacts in that repository, keep that repository's English README updated, and submit it with that repository's PR after `pnpm test` and `pnpm typecheck` pass there.
 
-### 宠物增加（新宠物收录）
+### Preset Additions (Agent Preset Inclusion)
 
-宠物已迁至独立仓 [dsh-pet](https://github.com/zhu1090093659/dsh-pet)：按该仓 README 的宠物契约
-在 `assets/<id>/` 下新增（`pet.json` v2 + 8 列 × 9 行图集，
-可选 `previews/`、`voice.json` 与状态装饰），在该仓补齐该 manifest 的归一化
-测试与构建产物，同步维护该仓 README 中英三件套，运行该仓的
-`pnpm test` 与 `pnpm typecheck` 后随该仓 PR 提交。
+Presets have moved to their own repository [dsh-presets](https://github.com/zhu1090093659/dsh-presets): copy `presets/_template/` to `presets/<id>/` following that repository's CONTRIBUTING (the directory name is the preset id and must match `^[a-z0-9][a-z0-9-]*$`, with the official built-in ids reserved), edit `preset.yml` (display copy, single-line scalars) and `agent.cordis.yml` (the composition, with the service row placed in a group that has an isolate realm), register the entry in `catalog.json` (id / author / version are required), and submit it with that repository's PR after `pnpm preset:check` and `pnpm test` pass there. The market build reads that repository's `presets/` through the submodule pin, so after a preset is merged there a maintainer still has to move the `satellites/dsh-presets` gitlink in this repository and rebuild `market/dist` for it to reach dsh-market.com. Once enabled, a preset runs inside the DSH host process, and the PR description must explain what the composition mounts and why.
 
-### 预设增加（agent 预设收录）
+### Scope Boundaries
 
-预设已迁至独立仓 [dsh-presets](https://github.com/zhu1090093659/dsh-presets)：
-按该仓 CONTRIBUTING 把 `presets/_template/` 复制为 `presets/<id>/`（目录名即
-预设 id，匹配 `^[a-z0-9][a-z0-9-]*$`，官方内置 id 保留），编辑 `preset.yml`
-（展示文案，单行标量）与 `agent.cordis.yml`（composition，service 行置于带
-isolate realm 的 group 内），在 `catalog.json` 登记条目（id / author / version
-必填），运行该仓的 `pnpm preset:check` 与 `pnpm test` 后随该仓 PR 提交。市场
-构建按 submodule 钉扎读取该仓的 `presets/`，因此预设在该仓合并后，还要由维护者
-移动本仓 `satellites/dsh-presets` 的 gitlink 并重建 `market/dist` 才到达
-dsh-market.com。预设启用后运行在 DSH 宿主进程内，PR 描述需说明 composition
-挂载了什么、为什么。
+Adding a new built-in plugin package or a brand-new feature is not a content contribution: only issues are accepted, and after confirmation a maintainer implements them (the scaffolding commands such as `node scripts/dsh-plugin-new <name>` are for maintainers). When adding or removing packages internally, or changing the skin manifest, update the release manifest snapshot in [docs/publish-prep.md](docs/publish-prep.md) at the same time.
 
-### 范围边界
+## Documentation System
 
-新增内置插件包 / 全新功能不属于内容贡献：仅接受 Issue，确认后由维护者
-实现（`node scripts/dsh-plugin-new <name>` 等脚手架命令供维护者使用）。
-内部新增 / 删除包或改皮肤清单时，同步更新
-[docs/publish-prep.md](docs/publish-prep.md) 的发布清单快照。
+The repository uses layered instructions (progressive context); read them as needed before writing code / documentation:
 
-## 文档体系
-
-仓库采用分层指令（渐进式上下文），写代码 / 写文档前按需阅读：
-
-| 文件 | 内容 | 何时读 |
+| File | Content | When to read |
 | --- | --- | --- |
-| [AGENTS.md](AGENTS.md) | 布局、命令、全局约定、开发与贡献流程 | 每个会话 |
-| [packages/AGENTS.md](packages/AGENTS.md) | 包级规则：SDK 约束、bundle 形态、测试纪律 | 改 packages/ 前 |
-| [docs/AGENTS.md](docs/AGENTS.md) | 文档标准：结构分层、写作规则、i18n 配对 | 写文档前 |
-| 各包 `AGENTS.md` | 该包特有规则（如 dsh-ssh 安全模型） | 改对应包前 |
-| [docs/architecture.md](docs/architecture.md) | 架构总览与运行时全景 | 了解整体架构时 |
-| [docs/plugins.md](docs/plugins.md) | 新插件入桶规范与脚手架 | 新增或改造插件时 |
-| [docs/development.md](docs/development.md) | 日常开发与发布流程 | 需要细节时 |
-| [docs/i18n.md](docs/i18n.md) | 双语文档配对契约 | 改 README 时 |
+| [AGENTS.md](AGENTS.md) | Layout, commands, global conventions, development and contribution flow | Every session |
+| [packages/AGENTS.md](packages/AGENTS.md) | Package-level rules: SDK constraints, bundle shape, test discipline | Before changing packages/ |
+| [docs/AGENTS.md](docs/AGENTS.md) | Documentation standards: structural layering, writing rules, i18n pairing | Before writing documentation |
+| Each package's `AGENTS.md` | Rules specific to that package (such as the dsh-ssh security model) | Before changing the matching package |
+| [docs/architecture.md](docs/architecture.md) | Architecture overview and the runtime panorama | When you need the overall architecture |
+| [docs/plugins.md](docs/plugins.md) | Rules for adding a new plugin to the bundle and the scaffolding | When adding or reshaping a plugin |
+| [docs/development.md](docs/development.md) | Day-to-day development and release flow | When you need the details |
+| [docs/i18n.md](docs/i18n.md) | The localization contract (one language per document) | When changing a README |
 
-## 发布
+## Release
 
-发布由维护者推送 `vX.Y.Z` tag 触发（`.github/workflows/release.yml`），tag 是
-版本唯一来源；`scripts/verify-version.mjs` 校验每个包版本与 tag 一致。
-贡献者无需关心发布，但新增包时必须保证包版本与仓库版本节奏一致。
+Releases are triggered by a maintainer pushing a `vX.Y.Z` tag (`.github/workflows/release.yml`), and the tag is the single source of the version; `scripts/verify-version.mjs` validates that every package version matches the tag. Contributors do not need to care about releases, but when adding a package they must keep the package version aligned with the repository's release cadence.
 
-## Issue 与讨论
+## Issues and Discussions
 
-- Bug / 功能请求用 [Issue 模板](.github/ISSUE_TEMPLATE/standard_issue.yml) 提交，
-  Bug 用「Bug 报告」表单（自动附加 `bug` 标签），需附截图、冒烟测试与引用代码；
-- 社区交流见根 README 的「社区」小节；
-- 提 Issue 前先按标签检索（`bug` / `enhancement` / `question` /
-  `good first issue` / `duplicate`）并搜索关键词，确认没有重复再提交；
-- 标签体系、分类标准与关闭流程见 [ISSUE_TRIAGE.md](ISSUE_TRIAGE.md)；
-- 已解决、重复或已回答的 Issue 会被维护者关闭并附说明，如需继续跟进请
-  在评论区说明或重开。
+- Bug reports and feature requests are submitted with the [issue template](.github/ISSUE_TEMPLATE/standard_issue.yml); bugs use the "Bug report" form (which applies the `bug` label automatically) and need a screenshot, a smoke test, and the referenced code;
+- For community discussion see the "Community" section of the root README;
+- Before opening an issue, search by label (`bug` / `enhancement` / `question` / `good first issue` / `duplicate`) and search for keywords to confirm there is no duplicate;
+- The label system, categorization rules, and closing flow are in [ISSUE_TRIAGE.md](ISSUE_TRIAGE.md);
+- Resolved, duplicate, or answered issues are closed by a maintainer with an explanation; to keep following up, comment on the issue or reopen it.

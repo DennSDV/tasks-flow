@@ -1,13 +1,13 @@
 ---
 name: dsh-web-documentation
-description: Use when adding or editing dsh-web README files, docs, AGENTS.md instructions, user-facing configuration text, or bilingual documentation pairs.
+description: Use when adding or editing dsh-web README files, docs, AGENTS.md instructions, user-facing configuration text, or other documentation files.
 whenToUse: A dsh-web task changes documentation, instructions, README content, configuration guidance, or public behavior that must be documented.
 user-invocable: true
 ---
 
 # Documenting dsh-web
 
-Documentation describes current behavior and is part of the shipped interface. Read [docs/AGENTS.md](../../../docs/AGENTS.md) before writing; it is the source of truth for document placement, structure, and bilingual pairing.
+Documentation describes current behavior and is part of the shipped interface. Read [docs/AGENTS.md](../../../docs/AGENTS.md) before writing; it is the source of truth for document placement and structure.
 
 ## Keep ownership clear
 
@@ -15,20 +15,11 @@ Documentation describes current behavior and is part of the shipped interface. R
 - Keep one fact in its owning document and link to it elsewhere. Put temporary handoffs and validation snapshots in `docs/archive/`, not long-lived documentation.
 - Describe behavior, prerequisites, configuration, failure modes, limitations, and security consequences that users or maintainers need. Do not preserve a change narrative in current-state documents.
 
-## Maintain bilingual README pairs
+## Keep one language
 
-For an in-scope package README change, update all three files together:
-
-```text
-README.md
-README.zh.md
-README.i18n.yaml
-```
-
-Keep headings, lists, tables, links, code blocks, and both language-switcher lines structurally aligned. Re-record only after both language versions accurately describe the same behavior:
+Every README ships as a single English `README.md`. The retired `README.zh.md` and `README.i18n.yaml` must not come back: there is no pairing step, no sidecar, and no language-switcher line. An in-scope README change is one file, and the repository gate checks it:
 
 ```sh
-pnpm docs:write-pair <owning-package-or-skin-directory>
 pnpm docs:check
 ```
 

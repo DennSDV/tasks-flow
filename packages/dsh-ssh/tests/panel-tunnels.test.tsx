@@ -218,7 +218,7 @@ describe('TunnelsTab polling contract', () => {
     const view = await mount(api)
     const select = view.container.querySelector('select') as HTMLSelectElement
     const portInput = view.container.querySelector('input[type="number"]') as HTMLInputElement
-    const startButton = [...view.container.querySelectorAll('button')].find(b => b.textContent === '新建隧道') as HTMLButtonElement
+    const startButton = [...view.container.querySelectorAll('button')].find(b => b.textContent === 'New tunnel') as HTMLButtonElement
 
     await act(async () => {
       Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')?.set?.call(select, 'db')

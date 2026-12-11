@@ -8,7 +8,7 @@ Superseded by [the retirement note](2026-10-17-liangshen-guard-retirement.md): t
 
 ## New evidence (published after the earlier note)
 
-The earlier note's third reason for removal was "the persona's reflection-fuse discipline is sufficient to suppress发散 thinking". DeepSeek-V4.1-Flash (released 2026-09-10) disproved it:
+The earlier note's third reason for removal was "the persona's reflection-fuse discipline is sufficient to suppress divergent thinking". DeepSeek-V4.1-Flash (released 2026-09-10) disproved it:
 
 - **DSH Discussion #5976**: v4.1-flash falls into a reasoning degeneration loop under very long context at max effort (zero-output turns, no automatic fuse, manual abort required); the same configuration on v4-flash ran 3000+ steps without recurring. The report's own conclusion: a model-side generation degeneration, but the exposed guard-layer gap "**can be filled by a plugin without touching the core**". In that state the persona discipline is fully ineffective — the discipline text itself has left the effective context, and only an outside force helps.
 - **Official effort-cost data** (V4.1 model card / tech report): effort 25→100 costs ~2.5× output tokens; 60–80 already recovers most accuracy; the last step to 100 lengthens trajectories 1.6–1.8×. Neither "pinned high/max" nor "pinned low for execution" is optimal; the optimum is **leave the user's level alone by default + step one notch down when degeneration fires**.

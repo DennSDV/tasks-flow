@@ -182,7 +182,7 @@ describe('dsh-liangshen preset declaration', () => {
     expect(definition.id).toBe('liangshen')
     // Display text comes from the preset's own preset.yml, so the roster shows
     // the same name an installed copy would.
-    expect(definition.name).toBe('梁神模式')
+    expect(definition.name).toBe('LiangShen Mode')
     expect(definition.order).toBe(4)
     expect(definition.plugins.length).toBeGreaterThan(20)
     // Relative module names point inside the bundled preset directory: the

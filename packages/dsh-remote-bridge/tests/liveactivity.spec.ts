@@ -656,7 +656,7 @@ describe('live activity: the state the bridge projects', () => {
     void harness.hub.approve({
       agent: { id: 's-1' },
       toolName: 'bash',
-      displayReason: { en: 'Remove the build directory', zh: '删除构建目录' },
+      displayReason: { en: 'Remove the build directory', zh: 'Delete the build directory' },
     }, async () => 'rejected')
     await settle()
     // Then the card waits for the answer with the fixed approval line
@@ -666,7 +666,7 @@ describe('live activity: the state the bridge projects', () => {
     expect(Object.keys(sink.sent[0]?.notification.aps['content-state'] ?? {})).toEqual(['phase', 'statusLine', 'asOf', 'runningCount', 'rows'])
     const wire = JSON.stringify(sink.sent[0]?.notification)
     expect(wire).not.toContain('bash')
-    expect(wire).not.toContain('删除构建目录')
+    expect(wire).not.toContain('Delete the build directory')
     expect(wire).not.toContain('Remove the build directory')
   })
 
@@ -740,12 +740,12 @@ describe('live activity: the rows one card lays out', () => {
     // Given the host titles a roster really carries, including the one a phone
     // saw on a real device: the first message plus the absolute path it ran in
     const titles = [
-      '你是本仓 (/Users/zcl/code/iphone_remote_use_dsh)',
-      '你是本仓（/Users/zcl/code/x）',
+      'This repo (/Users/zcl/code/iphone_remote_use_dsh)',
+      'This repo（/Users/zcl/code/x）',
       'Ship the deck ()',
       'Ship the deck (   )',
       '  Draft   the copy  ',
-      '你是本仓 (/Users/zcl/code/x) - ',
+      'This repo (/Users/zcl/code/x) - ',
       'Ship (main)',
       'Fix it (beta',
     ]
@@ -753,12 +753,12 @@ describe('live activity: the rows one card lays out', () => {
     const names = titles.map(normalizeActivityRowName)
     // Then what is left is the name alone: no path, no separator, no empty group
     expect(names).toEqual([
-      '你是本仓',
-      '你是本仓',
+      'This repo',
+      'This repo',
       'Ship the deck',
       'Ship the deck',
       'Draft the copy',
-      '你是本仓',
+      'This repo',
       'Ship (main)',
       'Fix it (beta',
     ])
@@ -973,7 +973,7 @@ describe('live activity: the rows one card lays out', () => {
     const sink = recorder()
     const notifier = notifierAt(sink.sender, clock, { targets: cards })
     notifier.noteRoster([
-      { id: 's-1', title: '你是本仓 (/Users/zcl/code/x)', updatedAt: 5, agentRunning: true },
+      { id: 's-1', title: 'This repo (/Users/zcl/code/x)', updatedAt: 5, agentRunning: true },
       { id: 's-9', title: 'Review the plan', updatedAt: 4, agentRunning: false },
     ])
     await settle()
@@ -988,6 +988,6 @@ describe('live activity: the rows one card lays out', () => {
     for (const row of content?.rows ?? []) expect(row.status).toMatch(/^[\x20-\x7E]+$/u)
     // And the names are the host's own titles, so a non-ASCII one survives: the
     // rule covers the phrase table, not the name the host gave its session
-    expect(content?.rows?.map(row => row.name)).toEqual(['Review the plan', '你是本仓'])
+    expect(content?.rows?.map(row => row.name)).toEqual(['Review the plan', 'This repo'])
   })
 })

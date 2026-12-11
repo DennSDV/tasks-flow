@@ -23,4 +23,4 @@ Session storage runs on the stock jsonl backend with no opt-in path back to RDB 
 
 ## Testing
 
-`node scripts/aggregate.mjs` regenerates the patch (20 source blocks, 21 rows); the lockfile resolves zero `@morlay/*` packages; `scripts/aggregate.test.mjs` asserts the negative guard; the docs pair checks pass after `verify-docs --write` re-records the bilingual hashes.
+`node scripts/aggregate.mjs` regenerates the patch (20 source blocks, 21 rows); the lockfile resolves zero `@morlay/*` packages; `scripts/aggregate.test.mjs` asserts the negative guard; the docs checks pass.

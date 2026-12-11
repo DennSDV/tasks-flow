@@ -1,7 +1,5 @@
 # dsh-ssh · Web SSH Terminal, SFTP Transfer & Remote Operations for DeepSeek Harness (DSH)
 
-English | [中文](README.zh.md)
-
 <p align="center">
   <img src="https://img.shields.io/npm/v/@linxin666/dsh-ssh?style=flat-square" alt="Version">
   &nbsp;

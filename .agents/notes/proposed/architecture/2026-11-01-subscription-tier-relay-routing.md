@@ -1,6 +1,6 @@
 # Agent Note: Subscription-Tier-Based Relay Routing
 
-English | [中文](2026-11-01-subscription-tier-relay-routing.zh.md)
+English
 
 Status: proposed
 

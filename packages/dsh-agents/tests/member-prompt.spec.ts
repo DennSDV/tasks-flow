@@ -46,13 +46,13 @@ describe('assemble identity', () => {
 
 describe('brief lookup', () => {
   const view = (): MemberPromptView => ({
-    teams: [team([member('member-a', '  你是寻冬。  '), member('member-b')])],
+    teams: [team([member('member-a', '  You are Xundong.  '), member('member-b')])],
     runs: [run('run-1', 'session-1', NOW), run('run-2', 'session-2', NOW + 10, 'member-b')],
   })
 
   it('user gets the brief of the member whose session this assembly is', () => {
     // Given a member run session, When its assembly is looked up, Then the trimmed brief comes back.
-    expect(memberBriefFor({ agent: { id: 'session-1' } }, view())).toBe('你是寻冬。')
+    expect(memberBriefFor({ agent: { id: 'session-1' } }, view())).toBe('You are Xundong.')
   })
 
   it('user gets nothing for a member that carries no brief', () => {

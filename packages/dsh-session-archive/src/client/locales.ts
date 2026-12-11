@@ -1,7 +1,7 @@
 /**
- * dsh-session-archive locale dictionaries (zh/en). The zh dictionary is the
- * key source; `en` mirrors its full key set (packages/AGENTS.md bilingual
- * discipline). Russian copy ships centrally in dsh-i18n.
+ * dsh-session-archive locale dictionaries. The English dictionary is the key
+ * source; a language pack may add its own dictionary for the same namespace.
+ * Russian copy ships centrally in dsh-i18n.
  * @module @linxin666/dsh-session-archive/client/locales
  */
 
@@ -12,142 +12,11 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
 /** Dictionary namespace this package registers. */
 export const NS = 'dsh-web-ui-session-archive'
 
-/** Chinese copy (key source). */
-export const zh = {
-  'arch.nav': '已归档会话',
-  'arch.title': '会话归档管理',
-  'arch.refresh': '刷新',
-  'arch.refreshing': '刷新中…',
-  'arch.loading': '正在加载会话列表…',
-  'arch.error': '加载失败：{error}',
-  'arch.retry': '重试',
-  'arch.close': '关闭',
-  'arch.empty': '当前条件下没有会话',
-  'arch.page.prev': '上一页',
-  'arch.page.next': '下一页',
-  'arch.page.info': '第 {page} / {pages} 页 · 共 {n} 条',
-  'arch.results.count': '共 {n} 条会话',
-  'arch.filter.all': '全部',
-  'arch.filter.active': '未归档',
-  'arch.filter.archived': '已归档',
-  'arch.filter.workspace': '工作区',
-  'arch.filter.workspace.any': '全部工作区',
-  'arch.filter.workspace.none': '不属于任何工作区',
-  'arch.filter.search': '搜索标题或会话 ID',
-  'arch.filter.issues': '仅看异常会话',
-  'arch.sort': '排序',
-  'arch.sort.lastActivity': '最后活动时间',
-  'arch.sort.archivedAt': '归档时间',
-  'arch.sort.createdAt': '创建时间',
-  'arch.sort.title': '标题',
-  'arch.sort.size': '占用空间',
-  'arch.sort.asc': '最早优先',
-  'arch.sort.desc': '最新优先',
-  'arch.row.noTitle': '（无标题）',
-  'arch.row.lastActivity': '最后活动：{time}',
-  'arch.row.lastActivity.unknown': '最后活动：未知',
-  'arch.row.archivedAt': '归档时间：{time}',
-  'arch.row.archivedAt.unknown': '归档时间：未知',
-  'arch.row.archivedAt.backfilled': '（补记）',
-  'arch.row.size': '大小：{size}',
-  'arch.row.children': '{n} 个子会话',
-  'arch.row.created': '创建于 {time}',
-  'arch.status.running': '运行中',
-  'arch.status.blank': '空白',
-  'arch.status.archived': '已归档',
-  'arch.status.active': '普通',
-  'arch.status.subagent': '子会话',
-  'arch.issue.no-title': '缺少标题',
-  'arch.issue.no-archive-time': '归档时间未知',
-  'arch.issue.unreadable': '元数据不完整',
-  'arch.issue.no-data': '无会话数据',
-  'arch.op.archive': '归档',
-  'arch.op.unarchive': '取消归档',
-  'arch.op.delete': '删除',
-  'arch.op.preview': '预览',
-  'arch.select.all': '全选当前结果',
-  'arch.select.clear': '清空选择',
-  'arch.select.selected': '已选 {n} 项',
-  'arch.select.holdNote': '已选 {selected} 项，其中 {outside} 项不在当前筛选结果中，操作时仍会包含它们',
-  'arch.batch.archive': '批量归档',
-  'arch.batch.unarchive': '批量取消归档',
-  'arch.batch.delete': '批量删除',
-  'arch.batch.deleteBlocked': '所选会话均受宿主保护，无法删除',
-  'arch.confirm.deleteTitle': '删除会话',
-  'arch.confirm.direct': '直接选中：{n} 个会话',
-  'arch.confirm.descendants': '因父子关系一并删除：{n} 个会话',
-  'arch.confirm.total': '最终删除总数：{n} 个会话',
-  'arch.confirm.skipped': '将被跳过的受保护会话：{n} 个',
-  'arch.confirm.freed': '预计释放空间：{size}',
-  'arch.confirm.irrecoverable': '物理删除不可恢复，会话内容将永久丢失，且无法从回收站找回。',
-  'arch.confirm.strongCheck': '我已知晓此操作不可恢复',
-  'arch.confirm.confirm': '确认删除',
-  'arch.confirm.cancel': '取消',
-  'arch.batch.title.archive': '批量归档',
-  'arch.batch.title.unarchive': '批量取消归档',
-  'arch.batch.title.delete': '批量删除',
-  'arch.batch.progress': '进度：{processed} / {total}',
-  'arch.batch.ok': '成功：{n}',
-  'arch.batch.skipped': '跳过：{n}',
-  'arch.batch.failed': '失败：{n}',
-  'arch.batch.freed': '已释放空间：{size}',
-  'arch.batch.running': '正在处理…',
-  'arch.batch.finished': '已完成',
-  'arch.batch.skipSummary': '跳过明细：{summary}',
-  'arch.batch.withError': '已完成（部分请求失败）',
-  'arch.batch.retryFailed': '仅重试失败项',
-  'arch.batch.reason': '原因',
-  'arch.reason.running': '会话正在运行',
-  'arch.reason.attached': '会话仍被 DSH 进程占用，重启服务或关闭该会话后可删除',
-  'arch.reason.current': '会话当前正在查看',
-  'arch.reason.in-flight': '会话正被其他操作处理',
-  'arch.reason.not-found': '会话不存在',
-  'arch.reason.already-archived': '会话已归档',
-  'arch.reason.not-archived': '会话未归档',
-  'arch.reason.family-protected': '会话族中存在受保护成员，已整族跳过',
-  'arch.reason.unreadable': '无法读取会话数据',
-  'arch.reason.missing-seam': '当前 SDK 环境不支持该操作',
-  'arch.reason.busy': '其他操作正在进行',
-  'arch.reason.error': '操作失败',
-  'arch.preview.title': '会话预览',
-  'arch.preview.messages': '共 {n} 条对话消息',
-  'arch.preview.empty': '该会话没有可展示的对话内容',
-  'arch.preview.loadError': '预览加载失败：{error}',
-  'arch.preview.basic': '基本信息',
-  'arch.preview.excerpt': '对话摘要（前几条）',
-  'arch.auto.title': '自动维护',
-  'arch.auto.defaultOff': '自动归档与自动删除默认关闭；未启用时不会修改任何会话状态。',
-  'arch.auto.archiveToggle': '自动归档超过阈值未活动的会话',
-  'arch.auto.archiveDays': '未活动天数阈值',
-  'arch.auto.deleteToggle': '自动物理删除超过保留期的归档会话',
-  'arch.auto.deleteDays': '归档保留天数',
-  'arch.auto.recordManualToggle': '为外部归档的会话补记归档时间',
-  'arch.auto.recordManualNote': '默认关闭。开启后，在这些会话被本插件首次观测到的时刻补记一条归档时间，它们会从此开始进入保留期倒计时，到期后可能被自动删除；列表中的归档时间会标注（补记）。关闭时不会写入任何台账。',
-  'arch.auto.days.unit': '天',
-  'arch.auto.invalidDays': '天数必须是 {min} 到 {max} 之间的整数',
-  'arch.auto.preview': '按当前配置预览',
-  'arch.auto.preview.loading': '正在统计…',
-  'arch.auto.preview.archive': '预计自动归档：{n} 个会话',
-  'arch.auto.preview.delete': '预计自动删除：{n} 个会话，释放 {size}',
-  'arch.auto.preview.none': '按当前配置没有会话需要处理',
-  'arch.auto.runArchive': '立即执行一次自动归档',
-  'arch.auto.runDelete': '立即执行一次自动清理',
-  'arch.auto.lastArchive': '上次自动归档：{time}，共 {total}（成功 {ok} / 跳过 {skipped} / 失败 {failed}）',
-  'arch.auto.lastDelete': '上次自动清理：{time}，共 {total}（成功 {ok} / 跳过 {skipped} / 失败 {failed}）',
-  'arch.auto.nextRun': '下次预计检查：{time}',
-  'arch.auto.neverRun': '尚未运行',
-  'arch.auto.basis': '口径说明：自动归档按会话最后活动时间判断（不是创建时间）；自动删除按归档时间判断（不是文件时间）。归档时间未知的历史归档会话不会被自动删除，恢复后再次归档将重新计算保留期。运行中、当前正在查看以及有运行中子会话的会话始终受保护。',
-  'arch.auto.cycleRunning': '自动检查正在运行…',
-  'arch.auto.saveFailed': '保存失败：宿主未接受该设置，请重试',
-  'arch.auto.runError': '执行失败：{error}',
-  'arch.time.unknown': '未知',
-  'arch.current.badge': '当前',
-}
 
-export type ArchKey = keyof typeof zh
+export type ArchKey = keyof typeof en
 
 /** English mirror (same key set). */
-export const en: Record<ArchKey, string> = {
+export const en = {
   'arch.nav': 'Archived sessions',
   'arch.title': 'Session Archive Manager',
   'arch.refresh': 'Refresh',
@@ -286,30 +155,23 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 
 /**
- * Unwired fallback dictionary, picked by the document language at call time.
- * A zh/en-only pick, so it can only ever answer the two languages this
- * package ships: it stays in force exactly while the locale service seat
- * below is unwired.
+ * Unwired fallback dictionary, in force exactly while the locale service
+ * seat below is unwired.
  */
 export function dictionary(): Record<ArchKey, string> {
-  // Chinese keeps the Chinese table; every other UI language falls back to English.
-  const lang = (typeof document !== 'undefined' && document.documentElement.lang !== '' ? document.documentElement.lang : 'zh').toLowerCase()
-  return lang.startsWith('zh') ? zh : en
+  return en
 }
 
 /**
  * Locale-service translate seat, wired by the browser apply() through
  * ctx.locale.bind(NS) (setRuntimeTranslate). The bound function resolves the
  * ACTIVE language at call time, so every card surface reads the dictionary
- * the host currently serves: this package's zh/en plus any language a pack
- * registers for this namespace (dsh-i18n's ru), walked along that language's
- * declared fallback chain. Reading the document language instead sent every
- * non-en language into the zh branch, which left the card body Chinese while
- * the nav label of the same namespace localized correctly.
+ * the host currently serves: this package's English dictionary plus any
+ * language a pack registers for this namespace (dsh-i18n's Russian), walked
+ * along that language's declared fallback chain.
  *
- * Undefined until wired, so the document-language fallback above stays in
- * force when the locale service is absent or a caller runs before the
- * plugin mounts.
+ * Undefined until wired, so the fallback above stays in force when the locale
+ * service is absent or a caller runs before the plugin mounts.
  */
 let runtimeT: Translate<string> | undefined
 

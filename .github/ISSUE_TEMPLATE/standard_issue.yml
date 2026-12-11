@@ -1,95 +1,95 @@
-name: 功能请求或问题 (Request or question)
-description: 请求新功能、更新文档或提出项目问题。
+name: Feature request or question
+description: Request a new feature, update the documentation, or raise a question about the project.
 title: "[Issue]: "
 body:
   - type: markdown
     attributes:
       value: |
-        请保持本模板完整并填写所有必填部分。删除必填部分的 Issue 将被自动关闭。Bug 请使用「Bug 报告」表单，并附截图、冒烟测试、引用代码。
+        Please keep this template complete and fill in every required section. An issue that removes a required section is closed automatically. For bugs, use the "Bug report" form and attach a screenshot, a smoke test, and the referenced code.
 
-        提交前请先搜索确认没有重复：[搜索现有 Issue](https://github.com/DennSDV/tasks-flow/issues?q=is%3Aissue)
+        Search for an existing issue before submitting: [search existing issues](https://github.com/DennSDV/tasks-flow/issues?q=is%3Aissue)
   - type: checkboxes
     id: duplicate-check
     attributes:
-      label: 提交前查重
-      description: 提交前请先搜索确认没有重复的 Issue。
+      label: Duplicate check before submitting
+      description: Search first and confirm that no existing issue covers the same problem.
       options:
-        - label: 我已搜索过 open/closed 的 Issue，确认本 Issue 没有重复。
+        - label: I have searched the open/closed issues and confirm this issue is not a duplicate.
           required: true
   - type: dropdown
     id: plugin
     attributes:
-      label: 涉及插件
-      description: 选择问题涉及的插件或区域；不确定可选「其他」。
+      label: Affected plugin
+      description: Choose the plugin or area the problem belongs to; choose "Other" when unsure.
       options:
-        - 任务看板 (dsh-tasks-flow)
-        - 右侧面板 (dsh-aionui-panel)
-        - SSH 远程运维 (dsh-ssh)
-        - 宠物 (dsh-pet)
-        - 皮肤 / 皮肤中心 (dsh-skins)
-        - 创意工坊 / 市场 (dsh-market)
-        - 壁纸 / 渲染器（Wallpaper Engine / WebGL / 背景场景）
-        - 技能浏览器 (dsh-skill-explorer)
-        - 国际化多语言 (dsh-i18n)
-        - 聚合包 / 安装 (dsh-web-all / dsh-web-settings)
-        - 其他 / 不确定
+        - Task board (dsh-tasks-flow)
+        - Right panel (dsh-aionui-panel)
+        - SSH remote operations (dsh-ssh)
+        - Pets (dsh-pet)
+        - Skins / Skin Center (dsh-skins)
+        - Workshop / Market (dsh-market)
+        - Wallpaper / Renderer (Wallpaper Engine / WebGL / background scene)
+        - Skill explorer (dsh-skill-explorer)
+        - Internationalization (dsh-i18n)
+        - Aggregate package / install (dsh-web-all / dsh-web-settings)
+        - Other / unsure
     validations:
       required: true
   - type: dropdown
     id: issue-type
     attributes:
-      label: Issue 类型
-      description: 选择最接近的分类。
+      label: Issue type
+      description: Choose the closest category.
       options:
-        - 功能请求
-        - 文档
-        - 问题
-        - 其他
+        - Feature request
+        - Documentation
+        - Question
+        - Other
     validations:
       required: true
   - type: textarea
     id: summary
     attributes:
-      label: 摘要
-      description: 用一两句话描述问题或请求。
-      placeholder: 问题或请求的变更是什么？
+      label: Summary
+      description: Describe the problem or the request in one or two sentences.
+      placeholder: What is the change you are asking for?
     validations:
       required: true
   - type: textarea
     id: expected-outcome
     attributes:
-      label: 预期结果
-      description: 描述问题解决后应达成的效果。
-      placeholder: 你期望的结果是什么？
+      label: Expected outcome
+      description: Describe the effect the issue should reach once it is resolved.
+      placeholder: What result did you expect?
     validations:
       required: true
   - type: textarea
     id: details-reproduction
     attributes:
-      label: 详情 / 复现步骤
-      description: 若是 Bug，请给出复现步骤；若是请求，请说明使用场景与约束。
+      label: Details / reproduction steps
+      description: For a bug, give the reproduction steps; for a request, describe the use case and the constraints.
       placeholder: |
-        1. 打开 ...
-        2. 点击 ...
-        3. 出现 ...
+        1. Open ...
+        2. Click ...
+        3. ...
     validations:
       required: true
   - type: textarea
     id: environment
     attributes:
-      label: 环境信息
-      description: DSH 版本、浏览器、插件名称与版本、操作系统及关键配置。与具体环境无关时填 N/A。
+      label: Environment information
+      description: DSH version, browser, plugin name and version, operating system, and the key configuration. Fill in N/A when it does not depend on a specific environment.
       placeholder: |
-        - DSH 版本:
-        - 浏览器:
-        - 插件名称 / 版本:
-        - 操作系统:
+        - DSH version:
+        - Browser:
+        - Plugin name / version:
+        - Operating system:
     validations:
       required: true
   - type: textarea
     id: additional-context
     attributes:
-      label: 补充信息
-      description: 如有截图、日志、链接或其他上下文，请补充。
+      label: Additional information
+      description: Add screenshots, logs, links, or any other context you have.
     validations:
       required: false

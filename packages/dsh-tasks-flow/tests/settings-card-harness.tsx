@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Shared mounts for the settings-card specs: one writable card snapshot, the
  * props both card shells render from, a mount that tracks its roots so a spec
  * can tear them down, and an EventSource seat that records every channel a card
@@ -13,13 +13,13 @@ import {
 } from '../src/client/TasksFlowSettingsCard.tsx'
 import type { PluginSettingsCardProps } from '../src/client/PluginSettingsCard.tsx'
 import type { CardShell } from '../src/client/settings-form.ts'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-/** Copy lookup over the Chinese dictionary the card registers. */
+/** Copy lookup over the English dictionary the card registers. */
 export function t(key: string): string {
-  return (zh as Record<string, string>)[key] ?? key
+  return (en as Record<string, string>)[key] ?? key
 }
 
 const roots: Root[] = []
@@ -44,7 +44,7 @@ const globalWithEventSource = globalThis as { EventSource?: unknown }
 
 /** Install the locale and event-channel seats a card needs before it mounts. */
 export function setupCardEnvironment(): void {
-  document.documentElement.lang = 'zh'
+  document.documentElement.lang = 'en'
   globalWithEventSource.EventSource = StubEventSource
 }
 
@@ -109,7 +109,7 @@ export const PROVIDER_CARD_LABEL = 'Provider section'
 export function cardProps(withProvider = false, runLaunchWidth = ''): TasksFlowSettingsCardProps {
   const state = cardState(runLaunchWidth)
   return {
-    t: (key: string) => (zh as Record<string, string>)[key] ?? key,
+    t: (key: string) => (en as Record<string, string>)[key] ?? key,
     renderSlot: () => withProvider
       ? (
         <li data-testid="provider-seat">

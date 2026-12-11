@@ -101,17 +101,17 @@ The official support the store was not using:
 - Verified live end to end on the running packaged Desktop host (the very
   host this change was written for), by driving the real GUI over the DevTools
   protocol with the app's own session cookie:
-  1. `设置 → 创意工坊 → 插件` rendered the store card; an installed plugin's row
+  1. `Settings → Workshop → Plugins` rendered the store card; an installed plugin's row
      showed the new manage action, which only renders when `pluginNavigation`
      was bridged — so the running host publishes the official surfaces.
-  2. Clicking 一键安装 on 免费搜索 created the profile dependency
+  2. Clicking Install with one click on Free Search created the profile dependency
      `dsh-free-search ^0.4.39` and a NEW official-manager operation log
      (`operation-NjSgmD/pnpm.log`, pnpm v11.7.0) — the install was performed by
      the official in-process manager, not the CLI, and the card flipped to
-     已安装 + 在插件页管理.
-  3. Clicking 在插件页管理 opened that bundle's page in the official Plugins
-     panel (dsh-free-search v0.4.39, 卸载 available).
-  4. `卸载` + its confirmation removed the bundle through the same official
+     Installed + Manage in the Plugins page.
+  3. Clicking Manage in the Plugins page opened that bundle's page in the official Plugins
+     panel (dsh-free-search v0.4.39, Uninstall available).
+  4. `Uninstall` + its confirmation removed the bundle through the same official
      manager, and the profile returned to exactly its pre-test dependency set
      (`@eddyskywalker/dsh-chatgpt-subscription`, `dsh-better-sidebar`,
      `dsh-llm-verifier`, `dsh-web`).

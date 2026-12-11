@@ -13,7 +13,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { apply } from '../src/client/index.ts'
-import { en, zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 interface Registration {
   name: string
@@ -89,7 +89,7 @@ function mountClient(foreign: Seat[] = []): MountedClient {
     configForms: { get: () => configForm },
     locale: {
       register: () => () => {},
-      bind: () => (key: string) => (zh as Record<string, string>)[key] ?? key,
+      bind: () => (key: string) => (en as Record<string, string>)[key] ?? key,
     },
     slots: {
       inject: (_name: string, run: () => unknown) => {
@@ -166,13 +166,13 @@ describe('archived-sessions section identity', () => {
   })
 
   it('user reads the archive nav copy on that entry', () => {
-    // Given the plugin's browser half mounted with the zh locale bound
+    // Given the plugin's browser half mounted with the en locale bound
     const label = section(mountClient())?.options.label as (() => string) | undefined
 
     // When the seated section's label is resolved
     // Then the entry renders the archive nav copy in both languages
     expect(typeof label).toBe('function')
-    expect(label?.()).toBe('已归档会话')
+    expect(label?.()).toBe('Archived sessions')
     expect(en['arch.nav']).toBe('Archived sessions')
   })
 

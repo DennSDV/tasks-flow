@@ -8,25 +8,25 @@ import { FREEZE_FIELD_BYTE_LIMIT, parseFreezeRequest } from '../src/core/freeze-
 function freeze(goal: string, progress: string, next: string): string {
   return [
     '<<<FREEZE',
-    '目标:',
+    'Goal:',
     goal,
-    '进度:',
+    'Progress:',
     progress,
-    '下一步:',
+    'Next:',
     next,
     '>>>FREEZE',
     '',
   ].join('\n')
 }
 
-const VALID = freeze('修复登录按钮样式', '已完成红色按钮', '处理暗色主题')
+const VALID = freeze('Fix the login button style', 'The red button is done', 'Handle the dark theme')
 
 describe('parseFreezeRequest happy path', () => {
   it('parses a well-formed request into goal/progress/next', () => {
     const result = parseFreezeRequest(VALID)
     expect(result).toMatchObject({
       ok: true,
-      snapshot: { goal: '修复登录按钮样式', progress: '已完成红色按钮', next: '处理暗色主题' },
+      snapshot: { goal: 'Fix the login button style', progress: 'The red button is done', next: 'Handle the dark theme' },
     })
   })
 
@@ -39,45 +39,45 @@ describe('parseFreezeRequest happy path', () => {
   })
 
   it('ignores text outside the freeze block', () => {
-    const text = '前置说明\n' + VALID + '后续说明'
+    const text = 'Preface\n' + VALID + 'Trailing note'
     const result = parseFreezeRequest(text)
-    expect(result).toMatchObject({ ok: true, snapshot: { goal: '修复登录按钮样式' } })
+    expect(result).toMatchObject({ ok: true, snapshot: { goal: 'Fix the login button style' } })
   })
 
   it('supports multi-line section bodies', () => {
-    const text = freeze('目标一\n目标二', '步骤1\n步骤2', '下一步A')
+    const text = freeze('Goal one\nGoal two', 'Step 1\nStep 2', 'Next A')
     const result = parseFreezeRequest(text)
     expect(result).toMatchObject({
       ok: true,
-      snapshot: { goal: '目标一\n目标二', progress: '步骤1\n步骤2', next: '下一步A' },
+      snapshot: { goal: 'Goal one\nGoal two', progress: 'Step 1\nStep 2', next: 'Next A' },
     })
   })
 })
 
 describe('parseFreezeRequest structure errors', () => {
   it('rejects text without any freeze block', () => {
-    const result = parseFreezeRequest('没有冻结块')
+    const result = parseFreezeRequest('no freeze block')
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.code).toBe('missing-block')
   })
 
   it('rejects an unterminated freeze block', () => {
-    const result = parseFreezeRequest('<<<FREEZE\n目标:\nx')
+    const result = parseFreezeRequest('<<<FREEZE\nGoal:\nx')
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.code).toBe('unterminated-block')
   })
 
   it('rejects a block missing a required section', () => {
-    const result = parseFreezeRequest(['<<<FREEZE', '目标:', 'x', '进度:', 'y', '>>>FREEZE'].join('\n'))
+    const result = parseFreezeRequest(['<<<FREEZE', 'Goal:', 'x', 'Progress:', 'y', '>>>FREEZE'].join('\n'))
     expect(result.ok).toBe(false)
     if (!result.ok) {
       expect(result.error.code).toBe('missing-section')
-      expect(result.error.message).toContain('下一步')
+      expect(result.error.message).toContain('Next')
     }
   })
 
   it('rejects duplicated sections', () => {
-    const result = parseFreezeRequest(['<<<FREEZE', '目标:', 'x', '目标:', 'y', '进度:', 'z', '下一步:', 'w', '>>>FREEZE'].join('\n'))
+    const result = parseFreezeRequest(['<<<FREEZE', 'Goal:', 'x', 'Goal:', 'y', 'Progress:', 'z', 'Next:', 'w', '>>>FREEZE'].join('\n'))
     expect(result.ok).toBe(false)
     if (!result.ok) expect(result.error.code).toBe('duplicate-section')
   })
@@ -85,13 +85,13 @@ describe('parseFreezeRequest structure errors', () => {
 
 describe('redaction gate', () => {
   it('redacts Bearer credentials into a marker, keeping the rest', () => {
-    const text = freeze('调用 API', '带 Authorization: Bearer abc123XYZdef456 请求成功', '重试')
+    const text = freeze('Call the API', 'with Authorization: Bearer abc123XYZdef456 the request succeeded', 'Retry')
     const result = parseFreezeRequest(text)
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.snapshot.progress).not.toContain('abc123XYZdef456')
       expect(result.snapshot.progress).toContain('[REDACTED]')
-      expect(result.snapshot.progress).toContain('请求成功')
+      expect(result.snapshot.progress).toContain('the request succeeded')
       expect(result.warnings).toEqual(['redacted'])
     }
   })
@@ -116,7 +116,7 @@ describe('redaction gate', () => {
 
   it('redacts PEM private key blocks entirely', () => {
     const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\n-----END RSA PRIVATE KEY-----'
-    const result = parseFreezeRequest(freeze('g', '密钥如下 ' + pem, 'n'))
+    const result = parseFreezeRequest(freeze('g', 'the key follows ' + pem, 'n'))
     expect(result.ok).toBe(true)
     if (result.ok) {
       expect(result.snapshot.progress).not.toContain('MIIEowIBAAKCAQEA')
@@ -134,8 +134,8 @@ describe('redaction gate', () => {
 
 describe('taint gate: slash-prefixed DSH command lines', () => {
   it('rejects the whole snapshot when any line starts with /', () => {
-    for (const field of ['目标', '进度', '下一步']) {
-      const text = freeze(field === '目标' ? '/implement 开始' : 'g', field === '进度' ? '/kill 123' : 'p', field === '下一步' ? '/stop' : 'n')
+    for (const field of ['Goal', 'Progress', 'Next']) {
+      const text = freeze(field === 'Goal' ? '/implement start' : 'g', field === 'Progress' ? '/kill 123' : 'p', field === 'Next' ? '/stop' : 'n')
       const result = parseFreezeRequest(text)
       expect(result.ok, field).toBe(false)
       if (!result.ok) expect(result.error.code).toBe('dsh-command-line')
@@ -143,7 +143,7 @@ describe('taint gate: slash-prefixed DSH command lines', () => {
   })
 
   it('allows slashes that are not at line start', () => {
-    const result = parseFreezeRequest(freeze('读 /etc/hosts 文件', '路径 a/b/c', 'n'))
+    const result = parseFreezeRequest(freeze('read the /etc/hosts file', 'path a/b/c', 'n'))
     expect(result.ok).toBe(true)
   })
 
@@ -166,7 +166,7 @@ describe('taint gate: slash-prefixed DSH command lines', () => {
 
 describe('size gate: 8 KiB per field', () => {
   it('rejects a field larger than the byte limit with a clear error', () => {
-    const big = '字'.repeat(Math.ceil(FREEZE_FIELD_BYTE_LIMIT / 3) + 10)
+    const big = '\u20ac'.repeat(Math.ceil(FREEZE_FIELD_BYTE_LIMIT / 3) + 10)
     const result = parseFreezeRequest(freeze(big, 'p', 'n'))
     expect(result.ok).toBe(false)
     if (!result.ok) {
@@ -184,7 +184,7 @@ describe('size gate: 8 KiB per field', () => {
 
   it('measures UTF-8 bytes, not UTF-16 code units', () => {
     const bytes = (s: string) => new TextEncoder().encode(s).length
-    const goal = '汉'
+    const goal = '\u20ac'
     expect(bytes(goal)).toBe(3)
     const result = parseFreezeRequest(freeze(goal.repeat(2731), 'p', 'n')) // 8193 bytes
     expect(result.ok).toBe(false)

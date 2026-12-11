@@ -18,8 +18,8 @@ Users installing skins from the Workshop or manual directories into `$DSH_HOME/s
   - Added `uninstallUserSkin(id, opts)`: validates safe ID format (preventing directory traversal / path escapes), removes `$DSH_HOME/skins/<id>` atomically with `rmSync`, and evicts the catalog cache. Builtin skins (`origin === 'builtin'`) are protected and cannot be deleted (returns 400 `cannot-uninstall-builtin`).
   - Mounted `POST /api/skin-center/v2/skins/:id/uninstall` guarded by `requireSameOrigin`. If the uninstalled skin is currently marked as active in `active.json`, it automatically resets active state to stock (`null`).
 - **GUI Controls & Feedback** (`packages/skins/skin-center/src/client/SkinCenter.tsx`, `skin-center.module.css`, `locales.ts`):
-  - Header Toolbar: added "Verify Integrity" / "验证完整性" button next to the theme preview toggles. Clicking triggers full verification and automatic repair, displaying a success banner ("Successfully repaired N skin(s)") on auto-repair, and refreshing the active runtime.
-  - Skin Cards: user skins display an "Uninstall" / "卸载" button with a two-step confirmation flow ("Confirm" / "确定" and "Cancel" / "取消"). Uninstalling an active or currently tried-on skin automatically reverts DOM state to official default first.
+  - Header Toolbar: added a "Verify Integrity" button next to the theme preview toggles. Clicking triggers full verification and automatic repair, displaying a success banner ("Successfully repaired N skin(s)") on auto-repair, and refreshing the active runtime.
+  - Skin Cards: user skins display an "Uninstall" button with a two-step confirmation flow ("Confirm" and "Cancel"). Uninstalling an active or currently tried-on skin automatically reverts DOM state to official default first.
   - Integrity Status Badges: cards with verification reports show status badges (`badgeSuccess`, `badgeWarning`, `badgeDanger`) and detailed error notes (`integrityNote`) for tampered or missing files.
 
 ## Alternatives Considered

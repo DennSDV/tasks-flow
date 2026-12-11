@@ -239,13 +239,12 @@ test('relay proxy never caches a non-200 for a hashed asset path', async () => {
   }
 })
 
-test('relay proxy serves a bilingual offline page only to a browser navigation', async () => {
+test('relay proxy serves an offline page only to a browser navigation', async () => {
   const db = relayDb()
   const response = await proxy(db, '/', { method: 'GET', headers: { accept: 'text/html,application/xhtml+xml' } })
   assert.equal(response.status, 503)
   assert.equal(response.headers.get('x-robots-tag'), 'noindex')
   const html = await response.text()
-  assert.match(html, /远程实例当前离线/)
   assert.match(html, /currently offline/)
   // A device asks for data, not a document: the same dead id answers the frozen
   // failure body instead (see scripts/market-relay-failure-json.test.mjs).

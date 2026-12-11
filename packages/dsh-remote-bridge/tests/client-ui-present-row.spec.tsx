@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The `ui_present` transcript card (protocol §35.11): the one keyed registration
  * it contributes, the exact frame it renders at each stage, the two sources it
@@ -23,12 +23,12 @@ import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { UiPresentRow } from '../src/client/UiPresentRow.tsx'
 import { PRESENT_TOOL, TOOLVIEW_SLOT, registerPresentToolview } from '../src/client/toolview-slot.ts'
 import { CARD_MAX_HEIGHT, CARD_MIN_HEIGHT } from '../src/client/ui-card.ts'
-import { zh, type RemoteBridgeKey } from '../src/client/locales.ts'
+import { en, type RemoteBridgeKey } from '../src/client/locales.ts'
 
 const PAGE = '<!doctype html><html><head></head><body><p>card body</p></body></html>'
 
-/** Translate stub over the zh dictionary: the copy a zh GUI shows. */
-const t: PropsLocale<'remote-bridge'>['t'] = (key) => zh[key as RemoteBridgeKey] ?? key
+/** Translate stub over the English dictionary: the copy the GUI shows. */
+const t: PropsLocale<'remote-bridge'>['t'] = (key) => en[key as RemoteBridgeKey] ?? key
 
 /** @returns the card frame, or throws when the row drew none. */
 function requireFrame(): HTMLIFrameElement {
@@ -132,8 +132,8 @@ describe('the running call', () => {
     // Then the header still waits for the operator and the body is the page
     expect(card?.getAttribute('data-state')).toBe('open')
     expect(card?.textContent).toContain('Pick one')
-    expect(card?.textContent).toContain(zh['card.waiting'])
-    expect(noticeText()).toBe(zh['card.answerOnPhone'])
+    expect(card?.textContent).toContain(en['card.waiting'])
+    expect(noticeText()).toBe(en['card.answerOnPhone'])
 
     const frame = requireFrame()
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts')
@@ -181,7 +181,7 @@ describe('the running call', () => {
     // When the page posts the very action it would send on the phone
     postFromFrame(frame, { type: 'submit', payload: { choice: 'a' } })
     // Then the card says where answering happens, and no request left this row
-    expect(noticeText()).toBe(zh['card.interacted'])
+    expect(noticeText()).toBe(en['card.interacted'])
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
@@ -193,7 +193,7 @@ describe('the running call', () => {
     // When it arrives
     act(() => { window.dispatchEvent(event) })
     // Then the card keeps waiting for an answer it never asked this window for
-    expect(noticeText()).toBe(zh['card.answerOnPhone'])
+    expect(noticeText()).toBe(en['card.answerOnPhone'])
   })
 })
 
@@ -235,7 +235,7 @@ describe('the refusals', () => {
     render(<UiPresentRow phase="start" block={{ args: { html: 'a'.repeat(262_145) } }} t={t} />)
     // Then no frame exists and the refusal is visible
     expect(document.querySelector('iframe')).toBeNull()
-    expect(noticeText()).toBe(zh['card.oversize'])
+    expect(noticeText()).toBe(en['card.oversize'])
   })
 
   it('operator gets a neutral line for a call that carries no page', () => {
@@ -244,7 +244,7 @@ describe('the refusals', () => {
     render(<UiPresentRow phase="result" block={{ meta: {} }} t={t} />)
     // Then nothing is framed and the row keeps one plain sentence
     expect(document.querySelector('iframe')).toBeNull()
-    expect(noticeText()).toBe(zh['card.empty'])
+    expect(noticeText()).toBe(en['card.empty'])
   })
 })
 

@@ -12,7 +12,7 @@ The block is gone from the settings surface. `PetSettingsCardController` no long
 
 The host side keeps every fact it already had: the registry still records structured diagnostics during its startup scan, `PetService.diagnostics()` and the `GET /api/pet/diagnostics` route still answer, and `node scripts/dsh-pet validate <dir>` still fails structure errors and lists content warnings. What is removed is one presentation of them — the settings page — not the diagnostics themselves. `dsh-pet` README (en/zh) therefore stops pointing at "Settings > Pet directory diagnostics" and points at the CLI validator instead.
 
-The reference sweep covers: `satellites/dsh-pet` `src/client/PetSettingsCard.tsx`, `src/client/locales.ts`, `src/client/settings-section.module.css`, the deleted `tests/pet-diagnostics.spec.tsx`, the diagnostics stubs in `tests/pet-section.spec.tsx`, `tests/pet-settings-dispose.spec.tsx`, `src/client/PetSettingsCard.test.tsx`, both READMEs and their `README.i18n.yaml` pairing record, plus `packages/dsh-i18n/src/client/ru/pet.ts`.
+The reference sweep covers: `satellites/dsh-pet` `src/client/PetSettingsCard.tsx`, `src/client/locales.ts`, `src/client/settings-section.module.css`, the deleted `tests/pet-diagnostics.spec.tsx`, the diagnostics stubs in `tests/pet-section.spec.tsx`, `tests/pet-settings-dispose.spec.tsx`, `src/client/PetSettingsCard.test.tsx`, the package README, plus `packages/dsh-i18n/src/client/ru/pet.ts`.
 
 ## Alternatives considered
 

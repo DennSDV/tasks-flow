@@ -172,7 +172,8 @@ export async function telemetrySummary(env, days, page = {}) {
   // same append-only rollups.
   //
   // Interval item and dimension numbers are the sum of the per-day distinct
-  // counts (按日去重求和), not a distinct count over the whole window: a
+  // counts (the sum of the per-day distinct counts), not a distinct count
+  // over the whole window: a
   // window-wide COUNT(DISTINCT visitor) needs the visitor sets of every day
   // in memory, which is exactly what D1 ran out of.
   await assertRollupCoverage(env, since, today)

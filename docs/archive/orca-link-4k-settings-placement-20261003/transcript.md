@@ -29,7 +29,7 @@ browser-only DSH Web shell) was served on a local port and driven with
 Playwright on the installed Microsoft Edge at the two viewports above.
 
 - The settings dialog is the real one, opened through the shell's own
-  `设置` control.
+  Settings control.
 - The stylesheet is the committed, build-transformed skin stylesheet from
   `market/dist/tryon-assets/skins/orca-link/`, loaded exactly as the skin
   centre loads it.

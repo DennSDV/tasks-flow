@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-The Token 银行 tab minted whale yuan from the DeepSeek official family only, so any profile whose usage sat anywhere else saw an empty note while the ledger plainly recorded its tokens. Issue #1831 surfaced it with one gateway route: the fix enumerated that single route id beside the official family, which left the next profile — someone paying for Kimi For Coding, GLM Coding Plan or MiniMax, or relaying through another provider — still facing an empty note. The mint set was a code-level list of route ids, so every new provider needed a release to mint, and any route rename silently emptied the bank again.
+The Token Bank tab minted whale yuan from the DeepSeek official family only, so any profile whose usage sat anywhere else saw an empty note while the ledger plainly recorded its tokens. Issue #1831 surfaced it with one gateway route: the fix enumerated that single route id beside the official family, which left the next profile — someone paying for Kimi For Coding, GLM Coding Plan or MiniMax, or relaying through another provider — still facing an empty note. The mint set was a code-level list of route ids, so every new provider needed a release to mint, and any route rename silently emptied the bank again.
 
 ## Decision
 
@@ -45,7 +45,7 @@ zh and en hint / empty-state copy describe the "all models" scope, and the ru mi
 - A profile buying subscription plans or relaying elsewhere now mints; the empty state appears only when the ledger holds no tokens at all. `faceValue()` still lifts any non-zero total to a minimum denomination of 1.
 - Because spend stays official-family only, a subscription-only profile mints a note whose spend line reads ¥0.00 until an official balance observation exists. The copy says "estimated spend" and the package README states the split, so the note never claims the subscription's price.
 - "Mint family" is no longer a term in the code, the tests or the copy: the package README (en / zh), the root README pair, the zh / en / ru bank copy, and the [Token Bank note](2026-09-10-whale-yuan-voucher-token-bank.md) all speak of every provider, with the official-family restriction stated only for the spend line.
-- Supersession: this note consolidates the fully superseded whitelist note (2026-10-07, "The Token Bank mints an explicit route whitelist") — the route-id-rather-than-adapter-family rationale, the standing accounting / probe split, and the structural cost gate move here — and that note's triplet is deleted; no other file linked to it.
+- Supersession: this note consolidates the fully superseded whitelist note (2026-10-07, "The Token Bank mints an explicit route whitelist") — the route-id-rather-than-adapter-family rationale, the standing accounting / probe split, and the structural cost gate move here — and that note is deleted; no other file linked to it.
 
 ## Testing
 

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { shellEnvironment } from '../src/shell.ts'
 
-const NON_ASCII_HOME = 'C:\\Users\\测试用户'
+const NON_ASCII_HOME = 'C:\\Users\\Ünïcödé'
 
 describe('shell environment HOME', () => {
   it('user without an inherited HOME gets the non-ASCII Node home byte for byte', () => {
@@ -31,7 +31,7 @@ describe('shell environment HOME', () => {
 
   it('user with an explicit HOME keeps that exact value', () => {
     // Given an explicit home that differs from the account profile,
-    const base = { HOME: 'D:\\profiles\\既有配置', USERPROFILE: NON_ASCII_HOME }
+    const base = { HOME: 'D:\\profiles\\prôfîlé', USERPROFILE: NON_ASCII_HOME }
     // When the pinned shell's environment is built,
     const env = shellEnvironment({ bin: 'C:\\payload\\usr\\bin' }, 'C:\\Temp\\shell', base)
     // Then the caller's existing choice wins over the OS fallback.

@@ -1,52 +1,52 @@
 ---
 name: dsh-web-community-plugin-developer
-description: Develop a DSH community plugin in the contributor's own repository, and register it in the community plugin index owned by the dsh-community-plugins repository — the index is community.json at that repository's root, its gate is pnpm community:check (node scripts/community-index.cjs --check), and the pull request goes to that repository. dsh-web itself consumes the published @linxin666/dsh-client-ui-community-plugins package and reads the community content pinned by the submodule gitlink when building the market. Use when the user asks to develop a community plugin (社区插件), register/index/接入 a community plugin into the dsh web GUI, update community.json, or asks how community plugins get listed in the settings page.
-whenToUse: 用户要开发/新建一个社区插件、把第三方插件登记进社区插件索引、更新 community.json，或询问社区插件如何进入 dsh web GUI 的「社区插件」列表。不适用于：皮肤（dsh-skins 仓库的 dsh-skin-developer skill）、宠物（dsh-pet 仓库的 dsh-pet-developer skill）、dsh-web 家族插件本身的开发（走 packages/AGENTS.md 与 scripts/dsh-plugin-new）。
+description: Develop a DSH community plugin in the contributor's own repository, and register it in the community plugin index owned by the dsh-community-plugins repository — the index is community.json at that repository's root, its gate is pnpm community:check (node scripts/community-index.cjs --check), and the pull request goes to that repository. dsh-web itself consumes the published @linxin666/dsh-client-ui-community-plugins package and reads the community content pinned by the submodule gitlink when building the market. Use when the user asks to develop a community plugin, register/index/integrate a community plugin into the dsh web GUI, update community.json, or asks how community plugins get listed in the settings page.
+whenToUse: The user wants to develop or create a community plugin, register a third-party plugin in the community plugin index, update community.json, or asks how community plugins reach the "Community Plugins" list in the dsh web GUI. Not applicable to: skins (the dsh-skin-developer skill in the dsh-skins repository), pets (the dsh-pet-developer skill in the dsh-pet repository), or the development of the dsh-web family plugins themselves (follow packages/AGENTS.md and scripts/dsh-plugin-new).
 disable-model-invocation: true
 ---
 
-# 社区插件开发者（dsh-community-plugins 社区插件索引）
+# Community Plugin Developer (dsh-community-plugins community plugin index)
 
-索引与门禁都在 [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins) 仓库，在 dsh-web 里它是子模块 `satellites/dsh-community-plugins`：索引是该仓库根目录的 `community.json`，校验脚本是 `scripts/community-index.cjs`（附测试），客户端代码在 `src/`。条目字段契约、生成流程与贡献流程以该仓库的 [CONTRIBUTING.md](https://github.com/zhu1090093659/dsh-community-plugins/blob/main/CONTRIBUTING.md) 和 [README.md](https://github.com/zhu1090093659/dsh-community-plugins/blob/main/README.md) / [README.zh.md](https://github.com/zhu1090093659/dsh-community-plugins/blob/main/README.zh.md) 为准，本技能不重复。
+The index and its gate live in the [dsh-community-plugins](https://github.com/zhu1090093659/dsh-community-plugins) repository; inside dsh-web it is the submodule `satellites/dsh-community-plugins`: the index is that repository's root `community.json`, the validation script is `scripts/community-index.cjs` (with tests), and the client code is in `src/`. The entry field contract, the generation flow and the contribution flow are owned by that repository's [CONTRIBUTING.md](https://github.com/zhu1090093659/dsh-community-plugins/blob/main/CONTRIBUTING.md) and [README.md](https://github.com/zhu1090093659/dsh-community-plugins/blob/main/README.md); this skill does not repeat them.
 
-## 1. 路径 A：插件本体在贡献者自己的仓库
+## 1. Path A: the plugin itself lives in the contributor's own repository
 
-社区插件的实现完全在贡献者自己的仓库完成，索引只登记元数据并链接过去，dsh-web 不打包第三方代码。插件形态遵循官方 cordis bundle 标准，分层与 exports 约定见 `packages/AGENTS.md`，入桶要点见 `docs/plugins.md`。
+A community plugin is implemented entirely in the contributor's own repository. The index only records metadata and links to it; dsh-web does not bundle third-party code. The plugin form follows the official cordis bundle standard; see `packages/AGENTS.md` for the layering and exports conventions and `docs/plugins.md` for the points that matter when a plugin enters the aggregate bundle.
 
-## 2. 路径 B：登记进索引（命令全部在 dsh-community-plugins 仓库里执行）
+## 2. Path B: registering in the index (every command runs in the dsh-community-plugins repository)
 
 ```sh
-git submodule update --init satellites/dsh-community-plugins   # 在 dsh-web 克隆里取得工作树；也可以直接 clone 该仓库
-git -C satellites/dsh-community-plugins checkout main          # 上一步停在 gitlink 固定的提交（detached），改动提交到 main
+git submodule update --init satellites/dsh-community-plugins   # get the worktree in a dsh-web clone; or clone that repository directly
+git -C satellites/dsh-community-plugins checkout main          # the previous step stops at the commit the gitlink pins (detached); commit the changes to main
 cd satellites/dsh-community-plugins
 pnpm install
-pnpm community:check   # = node scripts/community-index.cjs --check，索引漂移门禁
+pnpm community:check   # = node scripts/community-index.cjs --check, the index drift gate
 pnpm typecheck
 pnpm test
 pnpm build
 ```
 
-`community.json` 的条目怎么写由该仓库的脚本与文档定义；改完条目跑上面的门禁与测试。
+How a `community.json` entry is written is defined by that repository's scripts and documentation; after editing an entry, run the gate and the tests above.
 
-## 3. dsh-web 这一侧
+## 3. The dsh-web side
 
-- dsh-web 以已发布 npm 包 `@linxin666/dsh-client-ui-community-plugins` 消费社区插件索引；索引条目的改动是向 dsh-community-plugins 提 PR，不是向 dsh-web 提，`.github/workflows/reject-non-content-pr.yml` 会关闭投错仓库的 PR 并指向正确仓库。
-- 市场输入里的 community 内容，取自子模块 gitlink 记录的那个提交；`market-inputs.lock.json` 把 community 输入映射到 `satellites/dsh-community-plugins` 的仓库根（`.`）。
-- `pnpm market:fetch` 把 pinned 内容物化进 `.market-inputs/`：子模块工作树正好在 pinned 提交上就复制它，否则下载该提交的 tarball，所以从未初始化子模块的克隆行为一致。
-- `pnpm market:fetch --local` 从已初始化的子模块工作树物化它当前所在的提交，用来把你自己的改动送进市场构建；不在 pinned 提交上的检出在不加 `--local` 时会被忽略（运行时输出会说明）。这样构建出的 `market/dist` 来自未 pin 的内容，不得提交。
-- 开发循环：编辑 `satellites/dsh-community-plugins/community.json`，然后 `pnpm market:fetch --local` 与 `pnpm market:build`，从 `market/dist` 看市场产物；`pnpm market:check` 校验已提交的 `market/dist` 与 pinned 输入一致。
+- dsh-web consumes the community plugin index through the published npm package `@linxin666/dsh-client-ui-community-plugins`; a change to an index entry is a pull request to dsh-community-plugins, not to dsh-web, and `.github/workflows/reject-non-content-pr.yml` closes pull requests aimed at the wrong repository and points them at the right one.
+- The community content in the market inputs comes from the commit the submodule gitlink records; `market-inputs.lock.json` maps the community input to the repository root (`.`) of `satellites/dsh-community-plugins`.
+- `pnpm market:fetch` materializes the pinned content into `.market-inputs/`: when the submodule worktree sits exactly on the pinned commit it copies it, otherwise it downloads that commit's tarball, so a clone that never initialized the submodule behaves the same.
+- `pnpm market:fetch --local` materializes the commit the initialized submodule worktree currently sits on, which is how you feed your own changes into the market build; a checkout that is not on the pinned commit is ignored without `--local` (the runtime output says so). The `market/dist` built that way comes from unpinned content and must not be committed.
+- Development loop: edit `satellites/dsh-community-plugins/community.json`, then run `pnpm market:fetch --local` and `pnpm market:build` and look at the market artifacts in `market/dist`; `pnpm market:check` verifies that the committed `market/dist` matches the pinned inputs.
 
-## 4. 验收清单
+## 4. Acceptance checklist
 
-- [ ] 插件本体在贡献者自己的仓库，索引里只登记元数据
-- [ ] `community.json` 条目通过该仓库的 `scripts/community-index.cjs`
-- [ ] 在 dsh-community-plugins 里 `pnpm community:check`、`pnpm typecheck`、`pnpm test` 通过
-- [ ] PR 开在 dsh-community-plugins（不是 dsh-web），按该仓库 CONTRIBUTING.md 的要求附证据
-- [ ] 改动需要进市场时，`market/dist` 已用 pinned 内容重建并提交，`pnpm market:check` 通过；用 `--local` 构建的产物没有提交
+- [ ] The plugin itself lives in the contributor's own repository; the index only records metadata
+- [ ] The `community.json` entry passes that repository's `scripts/community-index.cjs`
+- [ ] `pnpm community:check`, `pnpm typecheck`, `pnpm test` pass in dsh-community-plugins
+- [ ] The pull request is opened in dsh-community-plugins (not dsh-web), with the evidence that repository's CONTRIBUTING.md asks for
+- [ ] When the change needs to reach the market, `market/dist` is rebuilt from the pinned content and committed, and `pnpm market:check` passes; artifacts built with `--local` are not committed
 
-## 5. 常见坑
+## 5. Common pitfalls
 
-- **把第三方插件代码提交进 dsh-web**：索引只登记元数据，实现留在贡献者仓库。
-- **把索引改动投到 dsh-web**：`reject-non-content-pr.yml` 会关闭该 PR 并指向 dsh-community-plugins。
-- **在 dsh-web 里找 `pnpm community:check`**：它是 dsh-community-plugins 的命令，`cd satellites/dsh-community-plugins` 之后才有。
-- **提交 `--local` 构建出的 `market/dist`**：它来自未 pin 的内容，`pnpm market:check` 会失败。
+- **Committing third-party plugin code into dsh-web**: the index only records metadata; the implementation stays in the contributor's repository.
+- **Opening the index change against dsh-web**: `reject-non-content-pr.yml` closes that pull request and points at dsh-community-plugins.
+- **Looking for `pnpm community:check` inside dsh-web**: it is a dsh-community-plugins command and only exists after `cd satellites/dsh-community-plugins`.
+- **Committing a `market/dist` built with `--local`**: it comes from unpinned content and `pnpm market:check` fails.

@@ -115,7 +115,7 @@ describe('HostsTab unmount race (main-CI flake)', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     await act(async () => { root.render(<HostsTab api={api} onConnect={() => undefined} />) })
-    const testButton = [...container.querySelectorAll('button')].find(button => button.textContent === '测试') as HTMLButtonElement
+    const testButton = [...container.querySelectorAll('button')].find(button => button.textContent === 'Test') as HTMLButtonElement
     await act(async () => { testButton.click() })
     await act(async () => { root.unmount() })
     rejectLate!(new Error('late test failure'))
@@ -173,7 +173,7 @@ describe('HostsTab grouped view', () => {
     expect(container.textContent).not.toContain('web-1.example.com')
     expect(container.textContent).toContain('dev-1.example.com')
     // The batch action tests every member of the group.
-    const batchButton = [...container.querySelectorAll('section button')].find(button => button.textContent === '测试全部')
+    const batchButton = [...container.querySelectorAll('section button')].find(button => button.textContent === 'Test all')
     await act(async () => { (batchButton as HTMLButtonElement).click() })
     expect(vi.mocked(api.testHost).mock.calls.length).toBeGreaterThan(0)
   })
@@ -214,18 +214,18 @@ describe('HostsTab proxy transport surfaces', () => {
     const container = await renderTab(api)
     // The badge marks the host whose transport is a ProxyCommand, and its
     // tooltip carries the command itself.
-    const badge = [...container.querySelectorAll('span')].find(el => el.textContent === '代理')
+    const badge = [...container.querySelectorAll('span')].find(el => el.textContent === 'proxy')
     expect(badge).toBeDefined()
     expect(badge?.getAttribute('title')).toBe('corp proxy %h %p')
     expect(container.textContent).toContain('via-proxy.example.com')
 
-    const importButton = [...container.querySelectorAll('button')].find(button => button.textContent === '导入 ~/.ssh/config')!
+    const importButton = [...container.querySelectorAll('button')].find(button => button.textContent === 'Import ~/.ssh/config')!
     await act(async () => { importButton.click() })
     await act(async () => { await Promise.resolve() })
-    expect(container.textContent).toContain('解析 3 个配置块')
+    expect(container.textContent).toContain('Parsed 3 blocks')
     expect(container.textContent).toContain('*.cluster')
-    expect(container.textContent).toContain('通配符 pattern，需手动配置')
-    expect(container.textContent).toContain('别名已存在')
+    expect(container.textContent).toContain('wildcard pattern — configure it by hand')
+    expect(container.textContent).toContain('alias already configured')
   })
 })
 
@@ -269,20 +269,20 @@ describe('HostsTab agent forwarding', () => {
     container.querySelector('input[type="checkbox"]') as HTMLInputElement
 
   const saveButtonOf = (container: HTMLElement): HTMLButtonElement =>
-    [...container.querySelectorAll('button')].find(button => button.textContent === '保存') as HTMLButtonElement
+    [...container.querySelectorAll('button')].find(button => button.textContent === 'Save') as HTMLButtonElement
 
   it('user saves a new host with agent forwarding enabled', async () => {
     // Given the create form opened from an empty host list
     const api = makeApi([])
     const container = await renderTab(api)
-    const addButton = [...container.querySelectorAll('button')].find(button => button.textContent === '新增主机') as HTMLButtonElement
+    const addButton = [...container.querySelectorAll('button')].find(button => button.textContent === 'Add host') as HTMLButtonElement
     await act(async () => { addButton.click() })
 
     // When the user fills the required fields and ticks agent forwarding
-    await typeInto(fieldOf(container, '别名').querySelector('input') as HTMLInputElement, 'build-1')
-    await typeInto(fieldOf(container, '主机地址').querySelector('input') as HTMLInputElement, 'build-1.example.com')
-    await typeInto(fieldOf(container, '用户名').querySelector('input') as HTMLInputElement, 'deploy')
-    await typeInto(fieldOf(container, '私钥路径').querySelector('input') as HTMLInputElement, '~/.ssh/id_ed25519')
+    await typeInto(fieldOf(container, 'Alias').querySelector('input') as HTMLInputElement, 'build-1')
+    await typeInto(fieldOf(container, 'Host').querySelector('input') as HTMLInputElement, 'build-1.example.com')
+    await typeInto(fieldOf(container, 'User').querySelector('input') as HTMLInputElement, 'deploy')
+    await typeInto(fieldOf(container, 'Private key path').querySelector('input') as HTMLInputElement, '~/.ssh/id_ed25519')
     expect(checkboxOf(container).checked).toBe(false)
     await act(async () => { checkboxOf(container).click() })
     await act(async () => { saveButtonOf(container).click() })
@@ -297,7 +297,7 @@ describe('HostsTab agent forwarding', () => {
     // Given a stored host whose summary reports forwarding as on
     const api = makeApi([makeHost('build-1', { forwardAgent: true })])
     const container = await renderTab(api)
-    const editButton = [...container.querySelectorAll('button')].find(button => button.textContent === '编辑') as HTMLButtonElement
+    const editButton = [...container.querySelectorAll('button')].find(button => button.textContent === 'Edit') as HTMLButtonElement
     await act(async () => { editButton.click() })
     expect(checkboxOf(container).checked).toBe(true)
 
@@ -324,8 +324,8 @@ describe('HostsTab agent forwarding', () => {
     const badges = [...container.querySelectorAll('span[data-kind="forward-agent"]')]
 
     // Then exactly the forwarding host carries it, with its security hint
-    expect(badges.map(badge => badge.textContent)).toEqual(['Agent 转发'])
-    expect(badges[0]!.getAttribute('title')).toBe('仅对可信主机开启：远端可用本机私钥签名（等价 ssh -A）。')
+    expect(badges.map(badge => badge.textContent)).toEqual(['agent-fwd'])
+    expect(badges[0]!.getAttribute('title')).toBe('Enable only for hosts you trust: the remote can sign with your local private keys (equivalent to ssh -A).')
     const rowOfBuild = [...container.querySelectorAll('tr')].find(row => row.textContent?.includes('build-1.example.com'))!
     const rowOfPlain = [...container.querySelectorAll('tr')].find(row => row.textContent?.includes('plain-1.example.com'))!
     expect(rowOfBuild.contains(badges[0]!)).toBe(true)
@@ -378,14 +378,14 @@ describe('HostsTab agent forwarding', () => {
     })
 
     // When the user triggers Test all for the group and only b-host settles first
-    const batchButton = [...container.querySelectorAll('section button')].find(b => b.textContent === '测试全部') as HTMLButtonElement
+    const batchButton = [...container.querySelectorAll('section button')].find(b => b.textContent === 'Test all') as HTMLButtonElement
     let batchPromise!: Promise<void>
     await act(async () => {
       batchButton.click()
       await Promise.resolve()
       batchPromise = Promise.resolve()
     })
-    const buttonsMidFlight = [...container.querySelectorAll('tbody tr button')].filter(b => b.textContent === '连接测试中…')
+    const buttonsMidFlight = [...container.querySelectorAll('tbody tr button')].filter(b => b.textContent === 'Testing connection…')
     expect(buttonsMidFlight).toHaveLength(2)
 
     await act(async () => {
@@ -397,8 +397,8 @@ describe('HostsTab agent forwarding', () => {
     const rows = [...container.querySelectorAll('tbody tr')]
     const rowA = rows.find(r => r.textContent?.includes('a-host.example.com'))!
     const rowB = rows.find(r => r.textContent?.includes('b-host.example.com'))!
-    expect(rowA.textContent).toContain('连接测试中…')
-    expect(rowB.textContent).toContain('连接成功')
+    expect(rowA.textContent).toContain('Testing connection…')
+    expect(rowB.textContent).toContain('Connected')
 
     await act(async () => {
       resolveA({ ok: true, latencyMs: 8 })
@@ -426,7 +426,7 @@ describe('HostsTab agent forwarding', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(350) })
 
       // When the user deletes the filtered host
-      const deleteButton = [...container.querySelectorAll('button')].find(b => b.textContent === '删除') as HTMLButtonElement
+      const deleteButton = [...container.querySelectorAll('button')].find(b => b.textContent === 'Delete') as HTMLButtonElement
       await act(async () => {
         deleteButton.click()
         await Promise.resolve()

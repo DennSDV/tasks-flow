@@ -153,7 +153,7 @@ describe('family rows and their subpath tombstones', () => {
       expect(manifest.exports[`./${sub}/icon`]).toBe('./icon.svg')
       const descriptions: Record<string, string> = {}
       const titles: Record<string, string> = {}
-      for (const locale of ['en', 'ru', 'zh']) {
+      for (const locale of ['en', 'ru']) {
         const target = `./shell-metadata/${sub}/locale/${locale}.json`
         expect(manifest.exports[`./${sub}/locale/${locale}.json`]).toBe(target)
         const metadata = JSON.parse(readFileSync(join(PACKAGE_DIR, 'shell-metadata', sub, 'locale', `${locale}.json`), 'utf8')) as { meta?: { title?: string; description?: string } }
@@ -171,14 +171,13 @@ describe('family rows and their subpath tombstones', () => {
         expect(description).not.toBe(metadata.meta?.title)
         descriptions[locale] = description
       }
-      // The Chinese note must stay on one line under the title
-      const han = [...descriptions.zh].filter(char => /\p{Script=Han}/u.test(char)).length
-      expect(han).toBeGreaterThan(0)
-      expect(han).toBeLessThanOrEqual(20)
-      expect(descriptions.zh).not.toBe(descriptions.en)
+      // The note must stay on one line under the title
+      const words = descriptions.en.split(/\s+/).filter(word => word !== '').length
+      expect(words).toBeGreaterThan(0)
+      expect(words).toBeLessThanOrEqual(20)
+      expect(descriptions.ru).not.toBe(descriptions.en)
       // The label is translated rather than the English string again; ru has no
       // title of its own and reuses en.
-      expect(titles.zh).not.toBe(titles.en)
       expect(titles.ru).toBe(titles.en)
     }
   })
@@ -191,7 +190,7 @@ describe('family rows and their subpath tombstones', () => {
     for (const family of ['desktop-launcher', 'dsh-perf', 'describe-image', 'doctor', 'model-capabilities']) {
       expect(manifest.exports['./' + family], family + ' must not keep a subpath export').toBeUndefined()
       expect(manifest.exports['./' + family + '/icon'], family + ' must not keep an icon export').toBeUndefined()
-      for (const locale of ['en', 'ru', 'zh']) {
+      for (const locale of ['en', 'ru']) {
         expect(manifest.exports['./' + family + '/locale/' + locale + '.json'], family + ' ' + locale + ' must not keep a locale export').toBeUndefined()
       }
       expect(existsSync(join(PACKAGE_DIR, 'shell-metadata', family)), family + ' must not keep a shell-metadata directory').toBe(false)

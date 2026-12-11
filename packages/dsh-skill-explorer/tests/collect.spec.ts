@@ -19,16 +19,16 @@ function write(path: string, content: string): void {
 }
 
 write(join(PROJ, '.git', 'keep'), '')
-write(join(PROJ, '.dsh', 'skills', 'poc-first', 'SKILL.md'), '---\nname: poc-first\ndescription: 快速 POC 与先找简单方案的工作方式。\n---\n# 正文\n')
+write(join(PROJ, '.dsh', 'skills', 'poc-first', 'SKILL.md'), '---\nname: poc-first\ndescription: Fast POC and a workflow that prefers the simple solution.\n---\n# Body\n')
 // A file with no frontmatter: the official provider discards it, so the panel
 // must not list it (regression input kept deliberately).
-write(join(PROJ, '.dsh', 'skills', 'no-frontmatter', 'SKILL.md'), '# 无 frontmatter 的技能\n\n正文。\n')
+write(join(PROJ, '.dsh', 'skills', 'no-frontmatter', 'SKILL.md'), '# Skill without frontmatter\n\nBody.\n')
 // A file whose frontmatter name violates the official grammar (trailing hyphen).
-write(join(PROJ, '.dsh', 'skills', 'bad-name', 'SKILL.md'), '---\nname: bad-\ndescription: 非法技能名\n---\n')
-write(join(PROJ, '.agents', 'skills', 'agent-proj', 'SKILL.md'), '---\nname: agent-proj\ndescription: 项目 agents 技能\n---\n')
-write(join(HOME, 'skills', 'user-tool', 'SKILL.md'), '---\nname: user-tool\ndescription: 用户级技能\n---\n')
-write(join(AGENTS, 'skills', 'agent-user', 'SKILL.md'), '---\nname: agent-user\ndescription: 用户 agents 技能\n---\n')
-write(join(CUSTOM, 'my-custom', 'SKILL.md'), '---\nname: my-custom\ndescription: 自定义目录技能\n---\n')
+write(join(PROJ, '.dsh', 'skills', 'bad-name', 'SKILL.md'), '---\nname: bad-\ndescription: Invalid skill name\n---\n')
+write(join(PROJ, '.agents', 'skills', 'agent-proj', 'SKILL.md'), '---\nname: agent-proj\ndescription: Project agents skill\n---\n')
+write(join(HOME, 'skills', 'user-tool', 'SKILL.md'), '---\nname: user-tool\ndescription: User-level skill\n---\n')
+write(join(AGENTS, 'skills', 'agent-user', 'SKILL.md'), '---\nname: agent-user\ndescription: User agents skill\n---\n')
+write(join(CUSTOM, 'my-custom', 'SKILL.md'), '---\nname: my-custom\ndescription: Custom directory skill\n---\n')
 
 // Symlink support is environment-dependent: Windows needs Developer Mode and
 // some sandboxed Linux runners disallow symlinks, so probe once and skip the
@@ -44,14 +44,14 @@ try {
 }
 write(
   join(AGENTS, 'skills', 'block-desc', 'SKILL.md'),
-  ['---', 'name: block-desc', 'description: >-', '  块标量的', '  多行描述。', 'whenToUse: >', '  块标量', '  适用场景', '---', ''].join('\n'),
+  ['---', 'name: block-desc', 'description: >-', '  Block scalar', '  multi-line description.', 'whenToUse: >', '  Block scalar', '  applicable scenario', '---', ''].join('\n'),
 )
 
 const REGISTRY_SKILLS: RegistrySkill[] = [
   {
     name: 'poc-first',
-    description: '注册表描述',
-    whenToUse: '注册表的 whenToUse',
+    description: 'Registry description',
+    whenToUse: 'Registry whenToUse',
     provider: 'filesystem',
     source: 'project-dsh',
     resourceBase: { kind: 'directory', path: join(PROJ, '.dsh', 'skills', 'poc-first') },
@@ -59,8 +59,8 @@ const REGISTRY_SKILLS: RegistrySkill[] = [
   },
   {
     name: 'computer-use',
-    description: '操作本地桌面窗口',
-    whenToUse: '桌面应用交互',
+    description: 'Operate local desktop windows',
+    whenToUse: 'Desktop application interaction',
     provider: 'orca',
     source: 'bundled',
     // The official registry reports the provider's real instruction file in
@@ -72,7 +72,7 @@ const REGISTRY_SKILLS: RegistrySkill[] = [
   },
   {
     name: 'embedded-hello',
-    description: '运行时注册技能',
+    description: 'Runtime registered skill',
     provider: 'runtime',
     source: 'runtime',
     invocation: { modelInvocable: true, userInvocable: true },
@@ -107,7 +107,7 @@ describe('collectSkills', () => {
     expect(complete).toBe(true)
     const byName = Object.fromEntries(skills.map((s) => [s.name, s]))
     expect(byName['poc-first'].level).toBe('project-dsh')
-    expect(byName['poc-first'].whenToUse).toBe('注册表的 whenToUse')
+    expect(byName['poc-first'].whenToUse).toBe('Registry whenToUse')
     expect(byName['poc-first'].path).toBe(join(PROJ, '.dsh', 'skills', 'poc-first', 'SKILL.md'))
     // The panel shows exactly the skills the model receives: a file the
     // official provider discards (no frontmatter, invalid name) is absent.
@@ -120,7 +120,7 @@ describe('collectSkills', () => {
     expect(byName['computer-use'].level).toBe('bundled')
     expect(byName['computer-use'].provider).toBe('orca')
     expect(byName['embedded-hello'].level).toBe('runtime')
-    expect(byName['block-desc'].description).toBe('块标量的 多行描述。')
+    expect(byName['block-desc'].description).toBe('Block scalar multi-line description.')
     expect(skills.length).toBe(8)
   })
 
@@ -291,9 +291,9 @@ describe('cross-root precedence', () => {
     const home = join(tmp, 'home')
     const custom = join(tmp, 'custom')
     write(join(proj, '.git', 'keep'), '')
-    write(join(proj, '.dsh', 'skills', 'shared-name', 'SKILL.md'), '---\nname: shared-name\ndescription: 项目版本\n---\n')
-    write(join(home, 'skills', 'shared-name', 'SKILL.md'), '---\nname: shared-name\ndescription: 用户版本\n---\n')
-    write(join(custom, 'shared-name', 'SKILL.md'), '---\nname: shared-name\ndescription: 自定义版本\n---\n')
+    write(join(proj, '.dsh', 'skills', 'shared-name', 'SKILL.md'), '---\nname: shared-name\ndescription: Project version\n---\n')
+    write(join(home, 'skills', 'shared-name', 'SKILL.md'), '---\nname: shared-name\ndescription: User version\n---\n')
+    write(join(custom, 'shared-name', 'SKILL.md'), '---\nname: shared-name\ndescription: Custom version\n---\n')
     const registry = { snapshot: async () => ({ skills: [] as RegistrySkill[], complete: true }) }
     for (let round = 0; round < 8; round += 1) {
       const { skills } = await collectSkills({
@@ -306,7 +306,7 @@ describe('cross-root precedence', () => {
       })
       const winner = skills.find((s) => s.name === 'shared-name')
       expect(winner?.level).toBe('project-dsh')
-      expect(winner?.description).toBe('项目版本')
+      expect(winner?.description).toBe('Project version')
     }
     rmSync(tmp, { recursive: true, force: true })
   })
@@ -388,7 +388,7 @@ describe('provider file vs virtual classification (#1842)', () => {
         snapshot: async () => ({
           skills: [{
             name: 'resource-only',
-            description: '资源目录但不是文件',
+            description: 'Resource directory but not a file',
             source: 'bundled',
             provider: 'orca',
             resourceBase: { kind: 'directory', path: join(TMP, 'resources', 'resource-only') },
@@ -414,7 +414,7 @@ describe('provider file vs virtual classification (#1842)', () => {
       agentsHome: AGENTS,
       registry: {
         snapshot: async () => ({
-          skills: [{ name: 'blank-path', description: '空路径', source: 'runtime', provider: 'runtime', path: '   ' }],
+          skills: [{ name: 'blank-path', description: 'Empty path', source: 'runtime', provider: 'runtime', path: '   ' }],
           complete: true,
         }),
       },
@@ -506,8 +506,8 @@ describe('official acceptance and precedence (aligned with dsh-skill)', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'skill-explorer-accept-'))
     const proj = join(tmp, 'proj')
     write(join(proj, '.git', 'keep'), '')
-    write(join(proj, '.dsh', 'skills', 'good-skill', 'SKILL.md'), '---\nname: good-skill\ndescription: 合法技能\n---\n')
-    write(join(proj, '.dsh', 'skills', 'no-front', 'SKILL.md'), '# 无 frontmatter\n')
+    write(join(proj, '.dsh', 'skills', 'good-skill', 'SKILL.md'), '---\nname: good-skill\ndescription: Valid skill\n---\n')
+    write(join(proj, '.dsh', 'skills', 'no-front', 'SKILL.md'), '# No frontmatter\n')
     write(join(proj, '.dsh', 'skills', 'no-desc', 'SKILL.md'), '---\nname: no-desc\n---\n')
     // When the skill center collects the roots
     const { skills } = await collectSkills({
@@ -545,7 +545,7 @@ describe('official acceptance and precedence (aligned with dsh-skill)', () => {
     const proj = join(tmp, 'proj')
     const agents = join(tmp, 'agents')
     write(join(proj, '.git', 'keep'), '')
-    write(join(agents, 'skills', 'dup-skill', 'SKILL.md'), '---\nname: dup-skill\ndescription: 用户版本\n---\n')
+    write(join(agents, 'skills', 'dup-skill', 'SKILL.md'), '---\nname: dup-skill\ndescription: User version\n---\n')
     // When the skill center merges the registry over the scan
     const { skills } = await collectSkills({
       cwd: proj,
@@ -555,7 +555,7 @@ describe('official acceptance and precedence (aligned with dsh-skill)', () => {
       agentsHome: agents,
       registry: {
         snapshot: async () => ({
-          skills: [{ name: 'dup-skill', description: '运行时版本', source: 'runtime', provider: 'runtime' }],
+          skills: [{ name: 'dup-skill', description: 'Runtime version', source: 'runtime', provider: 'runtime' }],
           complete: true,
         }),
       },
@@ -563,7 +563,7 @@ describe('official acceptance and precedence (aligned with dsh-skill)', () => {
     // Then the official winner (runtime) is the entry shown
     const winner = skills.find((s) => s.name === 'dup-skill')
     expect(winner?.level).toBe('runtime')
-    expect(winner?.description).toBe('运行时版本')
+    expect(winner?.description).toBe('Runtime version')
     rmSync(tmp, { recursive: true, force: true })
   })
 
@@ -573,7 +573,7 @@ describe('official acceptance and precedence (aligned with dsh-skill)', () => {
     const tmp = mkdtempSync(join(tmpdir(), 'skill-explorer-rank2-'))
     const proj = join(tmp, 'proj')
     write(join(proj, '.git', 'keep'), '')
-    write(join(proj, '.dsh', 'skills', 'dup2-skill', 'SKILL.md'), '---\nname: dup2-skill\ndescription: 项目版本\n---\n')
+    write(join(proj, '.dsh', 'skills', 'dup2-skill', 'SKILL.md'), '---\nname: dup2-skill\ndescription: Project version\n---\n')
     // When the skill center merges the registry over the scan
     const { skills } = await collectSkills({
       cwd: proj,
@@ -583,7 +583,7 @@ describe('official acceptance and precedence (aligned with dsh-skill)', () => {
       agentsHome: join(tmp, 'agents'),
       registry: {
         snapshot: async () => ({
-          skills: [{ name: 'dup2-skill', description: '内置版本', source: 'bundled', provider: 'dsh-office' }],
+          skills: [{ name: 'dup2-skill', description: 'Bundled version', source: 'bundled', provider: 'dsh-office' }],
           complete: true,
         }),
       },
@@ -591,7 +591,7 @@ describe('official acceptance and precedence (aligned with dsh-skill)', () => {
     // Then the project entry wins and keeps its editable path
     const winner = skills.find((s) => s.name === 'dup2-skill')
     expect(winner?.level).toBe('project-dsh')
-    expect(winner?.description).toBe('项目版本')
+    expect(winner?.description).toBe('Project version')
     expect(winner?.path).toBe(join(proj, '.dsh', 'skills', 'dup2-skill', 'SKILL.md'))
     rmSync(tmp, { recursive: true, force: true })
   })
@@ -602,12 +602,12 @@ describe('official acceptance and precedence (aligned with dsh-skill)', () => {
     const proj = join(tmp, 'proj')
     const home = join(tmp, 'home')
     write(join(proj, '.git', 'keep'), '')
-    write(join(home, 'skills', 'real-skill', 'SKILL.md'), '---\nname: real-skill\ndescription: 真实技能\n---\n')
+    write(join(home, 'skills', 'real-skill', 'SKILL.md'), '---\nname: real-skill\ndescription: Real skill\n---\n')
     // The reserved entry is a directory literally named .system under the user
     // root, holding its own SKILL.md at that level — the shape the official
     // provider's skipSystem guards. Nesting it any deeper would make the case
     // pass vacuously, because neither reader descends two levels.
-    write(join(home, 'skills', '.system', 'SKILL.md'), '---\nname: internal-skill\ndescription: 内部记录\n---\n')
+    write(join(home, 'skills', '.system', 'SKILL.md'), '---\nname: internal-skill\ndescription: Internal record\n---\n')
     // When the skill center collects the roots
     const { skills } = await collectSkills({
       cwd: proj,
@@ -640,11 +640,11 @@ describe('linked skill roots (symlink directories/files)', () => {
     // A real shared skill directory, linked into the user skills root.
     const shared = join(tmp, 'shared', 'linked-skill')
     mkdirSync(shared, { recursive: true })
-    writeFileSync(join(shared, 'SKILL.md'), '---\nname: linked-skill\ndescription: 通过符号链接挂进来的技能\n---\n', 'utf8')
+    writeFileSync(join(shared, 'SKILL.md'), '---\nname: linked-skill\ndescription: Skill mounted through a symlink\n---\n', 'utf8')
     // A real shared .md file, linked individually.
     const sharedFile = join(tmp, 'shared', 'linked-file.md')
     mkdirSync(join(tmp, 'shared'), { recursive: true })
-    writeFileSync(sharedFile, '---\nname: linked-file\ndescription: 单文件符号链接技能\n---\n', 'utf8')
+    writeFileSync(sharedFile, '---\nname: linked-file\ndescription: Single-file symlink skill\n---\n', 'utf8')
     const userSkills = join(HOME, 'skills')
     mkdirSync(userSkills, { recursive: true })
     symlinkSync(shared, join(userSkills, 'linked-skill'), 'dir')
@@ -712,10 +712,10 @@ describe('linked skill roots (symlink directories/files)', () => {
 describe('writeSkillFile', () => {
   it('single-quotes free-text scalars so colons and quotes stay parseable', async () => {
     const tmp = mkdtempSync(join(tmpdir(), 'skill-explorer-write-'))
-    const target = await writeSkillFile(join(tmp, 'base'), 'quoted-skill', '任务: 分析 a: b', "it's 引号", '正文')
+    const target = await writeSkillFile(join(tmp, 'base'), 'quoted-skill', 'task: analyze a: b', "it's quoted", 'Body')
     const raw = readFileSync(target, 'utf8')
-    expect(raw).toContain("description: '任务: 分析 a: b'")
-    expect(raw).toContain("whenToUse: 'it''s 引号'")
+    expect(raw).toContain("description: 'task: analyze a: b'")
+    expect(raw).toContain("whenToUse: 'it''s quoted'")
     expect(raw).toContain('name: quoted-skill')
     rmSync(tmp, { recursive: true, force: true })
   })
@@ -727,8 +727,8 @@ describe('custom skill roots from the live skill-filesystem row (#1801)', () => 
     // Given custom roots declared on the skill-filesystem loader row (the
     // official documented placement) and NOT on this plugin's own config
     const rowRoot = join(TMP, 'row-custom')
-    write(join(rowRoot, 'row-alpha', 'SKILL.md'), '---\nname: row-alpha\ndescription: 行配置的技能\n---\n')
-    write(join(rowRoot, 'row-beta', 'SKILL.md'), '---\nname: row-beta\ndescription: 另一个行配置技能\n---\n')
+    write(join(rowRoot, 'row-alpha', 'SKILL.md'), '---\nname: row-alpha\ndescription: Row-configured skill\n---\n')
+    write(join(rowRoot, 'row-beta', 'SKILL.md'), '---\nname: row-beta\ndescription: Another row-configured skill\n---\n')
     const loaderEntries = [
       {
         options: { id: 'skill-filesystem', name: '@deepseek-ai/dsh-skill-filesystem', config: { customSkillDirs: [rowRoot] } },

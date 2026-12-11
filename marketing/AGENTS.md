@@ -1,17 +1,17 @@
 # AGENTS.md — marketing/
 
-本目录存放 dsh-web 的宣传片工程：项目对外展示用的视频素材、工程文件与成片，在本机生成，不进版本库。片子内容与仓库代码互不影响。
+This directory holds the dsh-web promo-video project: the video assets, project files and finished cuts used to present the project publicly. They are generated locally and do not enter version control. The film content and the repository code do not affect each other.
 
-## 目录结构
+## Directory structure
 
-一个片子一个子目录，目录名即片子标识；工程内的设计稿、脚本与素材都留在该子目录里，不散落到仓库其他地方。
+One film per subdirectory, and the directory name is the film's identifier; the design drafts, scripts and assets of a project stay inside its subdirectory and do not scatter elsewhere in the repository.
 
-## 版本控制
+## Version control
 
-- 片子目录逐条写进根 [.gitignore](../.gitignore)，格式为 `/marketing/<片子>/`；新增片子时补一行，成片与素材不进仓库。
-- `marketing/` 本身不在忽略范围内，所以本文件这类目录级规则正常入库。
-- [.oxlintrc.json](../.oxlintrc.json) 的 `ignorePatterns` 已含 `marketing/`，本目录的脚本不参与仓库 lint。
+- Each film directory is written into the root [.gitignore](../.gitignore) as its own line, in the form `/marketing/<film>/`; add a line when a new film appears, so the finished cuts and the assets stay out of the repository.
+- `marketing/` itself is not ignored, so a directory-level rule file like this one is committed normally.
+- The `ignorePatterns` of [.oxlintrc.json](../.oxlintrc.json) already covers `marketing/`; the scripts in this directory do not take part in the repository lint.
 
-## 边界
+## Boundaries
 
-片子改动不触碰 `packages/`、`market/`、`docs/`，也不进发布产物；仓库内的界面截图归 `docs/screenshots/`，与这里无关。
+A film change touches neither `packages/`, `market/` nor `docs/`, and does not enter the release artifacts; the repository's interface screenshots belong to `docs/screenshots/`, which is unrelated to this directory.

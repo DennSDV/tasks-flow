@@ -1,59 +1,12 @@
 /**
- * Lever copy: zh-first dictionary with an English counterpart. The zh side is
- * the key-set source of truth; `packages/dsh-i18n` mirrors the keys into the
- * centralized ru dictionary and `pnpm i18n:check` enforces the parity.
+ * Lever copy: an English dictionary. The English side is the key-set source of
+ * truth; `packages/dsh-i18n` mirrors the keys into the centralized ru
+ * dictionary and `pnpm i18n:check` enforces the parity.
  */
 
-/** Lever copy, key source of truth. */
-export const zh = {
-  'lever.a11y': '梁神模式拨杆',
-  'lever.name': '梁神模式',
-  'lever.hint.pull': '拨下拨杆：开启「梁神模式」',
-  'lever.hint.push': '上拨拨杆：返回「{preset}」',
-  'lever.hint.locked': '会话已开始，模式不可再更改',
-  'lever.hint.missing': '未找到「梁神模式」预设，请先启用该插件行',
-  'lever.state.on': '梁神模式',
-  'lever.state.off': '普通模式',
-  'lever.busy': '正在切换…',
-  'lever.failed.locked': '会话已经开始，模式已锁定',
-  'lever.failed.missing': '没有找到「梁神模式」预设',
-  'lever.failed.timeout': '切换超时，请重试',
-  'lever.failed.failed': '切换失败：{reason}',
-  'burst.line1': '三秒，三辈子的代码',
-  'burst.line2': '文言文 · 二进制 · 摩斯电码',
-  'settings.title': '梁神模式',
-  'settings.description': '梁神模式的开关、工具面与调度身份。',
-  'settings.enabled': '总开关',
-  'settings.enabledHint': '关掉后不再声明预设。',
-  'settings.announceToAgent': '公告给 agent',
-  'settings.announceToAgentHint': '每一轮系统提示都带上本插件公告。',
-  'settings.presentation': '工具面',
-  'settings.presentationHint': 'ptc 把工具收进 run_code，native 保留原生清单。',
-  'settings.dispatcher': '调度身份',
-  'settings.dispatcherHint': '按调度 Agent 工作：分诊、访谈、派发子代理。',
-  'settings.pagedToolPatterns': '按需工具族',
-  'settings.pagedToolPatternsHint': '逗号分隔，每项以单个 * 结尾。命中这些前缀的工具默认不进上下文，需要时用 tool_activate 按需加载。留空继承出厂 7 项：mcp__*, browser_*, task_board_*, team_*, squad*, ui_*, ssh_*。',
-  'settings.pagedToolPatternsInvalid': '每项须是非空前缀并以单个 * 结尾，逗号分隔，例如 task_board_*。',
-  'settings.idleReclaimSteps': '空闲收回步数',
-  'settings.idleReclaimStepsHint': '连续 N 步没有成功调用的已激活工具族会过期，但只在下次激活或压缩时收回——这些时机前缀缓存本就要重建，因此不新增缓存重建；收回前仍常驻可用，再次调用即续命。0 或留空 = 不收回（出厂行为）。',
-  'settings.idleReclaimStepsInvalid': '填一个非负整数（步数），例如 30；0 或留空表示不收回。',
-  'settings.on': '开',
-  'settings.off': '关',
-  'settings.inherit': '继承',
-  'settings.overridden': '已修改',
-  'settings.reset': '恢复默认',
-  'settings.notExposed': '这个版本的 DSH 没有开放梁神模式的设置。',
-  'settings.readOnly': '设置只读。',
-  'settings.expand': '展开设置',
-  'settings.collapse': '收起设置',
-  'settings.saveFailed': '没有保存成功。',
-  'settings.invalidValue': '填一个可用的值。',
-  'presentation.ptc': 'ptc',
-  'presentation.native': 'native',
-}
 
-/** English counterpart; the key set mirrors {@link zh} exactly. */
-export const en: Record<keyof typeof zh, string> = {
+/** The English dictionary, the key-set source of truth for this namespace. */
+export const en = {
   'lever.a11y': 'LiangShen mode lever',
   'lever.name': 'LiangShen mode',
   'lever.hint.pull': 'Pull the lever down to turn on LiangShen mode',
@@ -101,4 +54,4 @@ export const en: Record<keyof typeof zh, string> = {
 }
 
 /** Every key in the locale catalog. */
-export type LiangShenKey = keyof typeof zh
+export type LiangShenKey = keyof typeof en

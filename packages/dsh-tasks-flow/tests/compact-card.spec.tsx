@@ -106,7 +106,7 @@ describe('Given issue-synced cards', () => {
     const task: TaskRecord = {
       ...baseTask,
       title: '[Bug]: Price estimate doubles on holidays',
-      description: '### 提交前查重\n\n- [x] 我已搜索过 open/closed 的 Issue，确认本 Issue 没有重复。\n\n### 涉及插件\n\n其他\n\n### 摘要\n\nEstimate is twice the real cost.\n\n<img src="https://example.invalid/a.png" />\n\n### 补充信息\n\n_No response_',
+      description: '### Duplicate check\n\n- [x] I have searched the open/closed issues and confirmed this issue is not a duplicate.\n\n### Affected plugin\n\nOther\n\n### Summary\n\nEstimate is twice the real cost.\n\n<img src="https://example.invalid/a.png" />\n\n### Extra information\n\n_No response_',
     }
     // When the card renders.
     const container = mount(<TaskCard task={task} pending={false} onClick={() => {}} />)
@@ -115,7 +115,7 @@ describe('Given issue-synced cards', () => {
     expect(card.querySelector('[data-dsh-part="card-kind"]')?.textContent).toBe('Bug')
     expect(titleOf(card)).toBe('Price estimate doubles on holidays')
     expect(card.querySelector('[data-dsh-part="card-excerpt"]')?.textContent).toBe('Estimate is twice the real cost.')
-    expect(card.textContent).not.toContain('提交前查重')
+    expect(card.textContent).not.toContain('Duplicate check')
   })
   it('user sees a done card whose last run failed labelled as set by hand, in words', () => {
     // Given a card in Done whose latest execution failed (the issue closed upstream).

@@ -1,5 +1,5 @@
 /**
- * The Whale-yuan voucher (鲸元券): the profile's retained ledger totals
+ * The Whale-yuan voucher: the profile's retained ledger totals
  * stamped onto the banknote artwork as a denomination, ready
  * to save or share. The canvas copy is deliberately locale-neutral (digits,
  * latin captions, ISO dates) so the exported image needs no dictionary;

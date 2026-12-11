@@ -68,12 +68,12 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => {
 
 import { COMMUNITY_INVITE_URL, PairPanel, type PairCopyState, type PairPanelState } from '../src/client/PairPanel.tsx'
 import type { PairOriginSource } from '../src/core/pair-address.ts'
-import { en, zh, type RemoteBridgeKey } from '../src/client/locales.ts'
+import { en, type RemoteBridgeKey } from '../src/client/locales.ts'
 
-/** Translate stub over the zh dictionary, with {param} interpolation. */
+/** Translate stub over the English dictionary, with {param} interpolation. */
 function makeTranslate(): PropsLocale<'remote-bridge'>['t'] {
   return (key, params) => {
-    let text: string = zh[key as RemoteBridgeKey] ?? key
+    let text: string = en[key as RemoteBridgeKey] ?? key
     for (const [name, value] of Object.entries(params ?? {})) text = text.replaceAll(`{${name}}`, String(value))
     return text
   }
@@ -165,12 +165,12 @@ describe('protocol v1 pairing panel', () => {
     const live = mount(state, { now: ISSUED_AT + 1_000 })
     // Then the live render counts down and the past-deadline render states the
     // expiry outright, on the same symbol
-    expect(screen.getByText('剩余 29 秒')).toBeInstanceOf(HTMLElement)
+    expect(screen.getByText('29 s left')).toBeInstanceOf(HTMLElement)
     expect(live.container.querySelector('[data-dsh-part="qr"]')?.hasAttribute('data-expired')).toBe(false)
     cleanup()
     const dead = mount(state, { now: ISSUED_AT + WINDOW_MS + 1_000 })
-    expect(screen.getByText(zh['pair.expired'])).toBeInstanceOf(HTMLElement)
-    expect(screen.queryByText('剩余 29 秒')).toBeNull()
+    expect(screen.getByText(en['pair.expired'])).toBeInstanceOf(HTMLElement)
+    expect(screen.queryByText('29 s left')).toBeNull()
     expect(dead.container.querySelector('[data-dsh-part="qr"]')?.hasAttribute('data-expired')).toBe(true)
   })
 
@@ -181,7 +181,7 @@ describe('protocol v1 pairing panel', () => {
     const slot = reading.container.querySelector('[data-dsh-part="qr"]')
     // Then the card and the symbol's own box are already there, holding a
     // placeholder instead of the symbol
-    expect(screen.getByText(zh['state.reading'])).toBeInstanceOf(HTMLElement)
+    expect(screen.getByText(en['state.reading'])).toBeInstanceOf(HTMLElement)
     expect(slot).toBeInstanceOf(HTMLElement)
     expect(slot?.querySelector('svg')).toBeNull()
   })
@@ -194,10 +194,10 @@ describe('protocol v1 pairing panel', () => {
     // Then the symbol still carries the whole {token,url} document so one scan sets
     // both halves, while the durable public hostname is nowhere in the rendered text
     expect(qr?.getAttribute('data-dsh-qr-value')).toBe(PAYLOAD_URL)
-    expect(panel.container.textContent).toContain(zh['origin.public'])
+    expect(panel.container.textContent).toContain(en['origin.public'])
     expect(panel.container.textContent).not.toContain(ORIGIN)
     expect(panel.container.textContent).not.toContain('dsh-market.com')
-    expect(panel.container.querySelector('[data-tone="plain"]')?.textContent).toBe(zh['origin.public'])
+    expect(panel.container.querySelector('[data-tone="plain"]')?.textContent).toBe(en['origin.public'])
     // And nothing outside the symbol carries it either: a title, an aria-label or
     // a data attribute added later would leak just as a sentence does
     expect(markupWithoutSymbol(panel.container)).not.toContain(ORIGIN)
@@ -210,7 +210,7 @@ describe('protocol v1 pairing panel', () => {
       // When the panel renders
       const panel = mount(liveCode(ORIGIN, PAYLOAD_URL, source))
       // Then both read as the public kind, and neither prints the hostname
-      expect(panel.container.querySelector('[data-tone="plain"]')?.textContent).toBe(zh['origin.public'])
+      expect(panel.container.querySelector('[data-tone="plain"]')?.textContent).toBe(en['origin.public'])
       expect(markupWithoutSymbol(panel.container)).not.toContain('dsh-market.com')
       cleanup()
     }
@@ -224,8 +224,8 @@ describe('protocol v1 pairing panel', () => {
     // When the panel renders its address line
     // Then the literal decides the kind, not the host's own word for it
     const address = panel.container.querySelector('[data-tone="plain"]')
-    expect(address?.textContent).toBe(zh['origin.lan'].replace('{origin}', lan))
-    expect(panel.container.textContent).not.toContain(zh['origin.public'])
+    expect(address?.textContent).toBe(en['origin.lan'].replace('{origin}', lan))
+    expect(panel.container.textContent).not.toContain(en['origin.public'])
   })
 
   it('operator on a host whose address source this panel does not know still reads no hostname', () => {
@@ -234,7 +234,7 @@ describe('protocol v1 pairing panel', () => {
     const panel = mount(liveCode(ORIGIN, PAYLOAD_URL))
     // When the panel renders its address line
     // Then an unknown source is treated as public rather than printed
-    expect(panel.container.textContent).toContain(zh['origin.public'])
+    expect(panel.container.textContent).toContain(en['origin.public'])
     expect(panel.container.textContent).not.toContain(ORIGIN)
     expect(markupWithoutSymbol(panel.container)).not.toContain(ORIGIN)
   })
@@ -247,9 +247,9 @@ describe('protocol v1 pairing panel', () => {
     // Then it names that literal, because a private address answers only inside the
     // network this page is already on
     const address = panel.container.querySelector('[data-tone="plain"]')
-    expect(address?.textContent).toBe(zh['origin.lan'].replace('{origin}', lan))
+    expect(address?.textContent).toBe(en['origin.lan'].replace('{origin}', lan))
     // And the public kind is not stated anywhere beside it
-    expect(panel.container.textContent).not.toContain(zh['origin.public'])
+    expect(panel.container.textContent).not.toContain(en['origin.public'])
   })
 
   it('operator on a host without a public address is told to fill the relay in by hand', () => {
@@ -259,10 +259,10 @@ describe('protocol v1 pairing panel', () => {
     const address = panel.container.querySelector('[data-tone="warning"]')
     // Then it names the missing address, the hand-filled relay, and why this page
     // cannot be the address the phone uses
-    expect(address?.textContent).toContain('没有找到公网地址')
-    expect(address?.textContent).toContain('公网中继')
+    expect(address?.textContent).toContain('No public address found')
+    expect(address?.textContent).toContain('public relay')
     expect(address?.textContent).toContain(HOST)
-    expect(address?.textContent).toContain('只有本机能连')
+    expect(address?.textContent).toContain('reachable only from this machine')
   })
 
   it('operator sees the single-use hint under the code', () => {
@@ -270,20 +270,20 @@ describe('protocol v1 pairing panel', () => {
     const panel = mount(liveCode(null, null))
     // When the panel renders its supporting group
     // Then the one-shot rule is on screen instead of only in the README
-    expect(panel.container.textContent).toContain(zh['pair.usedHint'])
+    expect(panel.container.textContent).toContain(en['pair.usedHint'])
   })
 
   it('operator can copy a live code and cannot copy an expired one', () => {
     // Given a live code, then the same code past its deadline
     const live = mount(liveCode(null, null))
     // When each render's copy action is looked up by the name it offers
-    const liveCopy = within(live.container).getByRole('button', { name: zh['action.copy'] })
+    const liveCopy = within(live.container).getByRole('button', { name: en['action.copy'] })
     // Then copy follows the deadline instead of handing out a dead string: the
     // action is there in both renders, and only its availability moves
     expect(liveCopy.hasAttribute('disabled')).toBe(false)
     cleanup()
     const dead = mount(liveCode(null, null), { now: ISSUED_AT + WINDOW_MS + 1_000 })
-    const deadCopy = within(dead.container).getByRole('button', { name: zh['action.copy'] })
+    const deadCopy = within(dead.container).getByRole('button', { name: en['action.copy'] })
     expect(deadCopy.hasAttribute('disabled')).toBe(true)
   })
 
@@ -300,7 +300,7 @@ describe('protocol v1 pairing panel', () => {
       const panel = mount(state)
       // Then there is no copy action to press, not even a switched-off one: an
       // action that cannot run is not on screen to be read or tabbed to
-      expect(within(panel.container).queryByRole('button', { name: zh['action.copy'] })).toBeNull()
+      expect(within(panel.container).queryByRole('button', { name: en['action.copy'] })).toBeNull()
       expect(panel.container.querySelector('[data-dsh-part="copy"]')).toBeNull()
       cleanup()
     }
@@ -318,8 +318,8 @@ describe('protocol v1 pairing panel', () => {
     const failed = mount(liveCode(null, null), { copy: 'failed' })
     // Then the same region carries each outcome in words, so the result is
     // spoken instead of only redrawn on the focused button
-    expect(within(copied.container).getByRole('status').textContent).toBe(zh['action.copied'])
-    expect(within(failed.container).getByRole('status').textContent).toBe(zh['action.copyFailed'])
+    expect(within(copied.container).getByRole('status').textContent).toBe(en['action.copied'])
+    expect(within(failed.container).getByRole('status').textContent).toBe(en['action.copyFailed'])
   })
 
   it('operator asked to act again gets a new code from a live code and a retry from a refusal', () => {
@@ -328,18 +328,18 @@ describe('protocol v1 pairing panel', () => {
     // When each render's primary action is read
     const mintAgain = live.container.querySelector('[data-dsh-part="refresh"]')
     // Then a live code is replaced on demand, while a failed read is retried
-    expect(mintAgain?.textContent).toContain(zh['pair.refresh'])
+    expect(mintAgain?.textContent).toContain(en['pair.refresh'])
     cleanup()
     const failed = mount({ kind: 'failed', status: 500 })
     const retry = failed.container.querySelector('[data-dsh-part="refresh"]')
-    expect(retry?.textContent).toContain(zh['action.retry'])
+    expect(retry?.textContent).toContain(en['action.retry'])
   })
 
   it('operator sees the three panel actions as library variants of one control', () => {
     // Given a live code on screen
     const panel = mount(liveCode(null, null))
     // When the actions are inspected
-    const close = screen.getByRole('button', { name: zh['action.close'] })
+    const close = screen.getByRole('button', { name: en['action.close'] })
     // Then close, copy and mint are all the official control, sized alike, with
     // the one filled primary for the action that replaces the code
     expect(close.getAttribute('data-variant')).toBe('ghost')
@@ -355,7 +355,7 @@ describe('protocol v1 pairing panel', () => {
     const panel = mount(liveCode(null, null), { copy: 'copied' })
     // When the copy action is read back
     // Then its label and its glyph report the result in place
-    expect(screen.getByRole('button', { name: zh['action.copied'] })).toBeInstanceOf(HTMLElement)
+    expect(screen.getByRole('button', { name: en['action.copied'] })).toBeInstanceOf(HTMLElement)
     expect(panel.container.querySelector('[data-dsh-part="copy"] [data-icon="check"]')).toBeInstanceOf(HTMLElement)
   })
 
@@ -365,8 +365,8 @@ describe('protocol v1 pairing panel', () => {
     // When the panel renders that state
     const alert = panel.container.querySelector('[data-dsh-part="notice"][role="alert"]')
     // Then it names the condition, offers no code, and offers nothing to press
-    expect(alert?.textContent).toContain(zh['forbidden.title'])
-    expect(alert?.textContent).toContain('http://127.0.0.1:<端口>')
+    expect(alert?.textContent).toContain(en['forbidden.title'])
+    expect(alert?.textContent).toContain('http://127.0.0.1:<port>')
     expect(panel.container.querySelector('[data-dsh-part="qr"]')).toBeNull()
     expect(panel.container.querySelector('[data-dsh-part="refresh"]')).toBeNull()
   })
@@ -380,8 +380,8 @@ describe('protocol v1 pairing panel', () => {
     const unreachable = mount({ kind: 'unreachable' })
     const unreachableText = unreachable.container.querySelector('[data-dsh-part="notice"]')?.textContent ?? ''
     // Then neither is silent, each names its own cause, and both are announced
-    expect(failedText).toContain('宿主返回了 HTTP 500')
-    expect(unreachableText).toContain('请求没有到达宿主')
+    expect(failedText).toContain('The host answered HTTP 500')
+    expect(unreachableText).toContain('The request never reached the host')
     expect(unreachable.container.querySelector('[data-dsh-part="notice"]')?.getAttribute('role')).toBe('alert')
   })
 
@@ -392,9 +392,9 @@ describe('protocol v1 pairing panel', () => {
     // Then the title names the app and its platform, and the subtitle names the
     // beta the code is for, in the operator's words instead of the wire
     // protocol's
-    expect(screen.getByText('iOS App 配对')).toBeInstanceOf(HTMLElement)
+    expect(screen.getByText('iOS app pairing')).toBeInstanceOf(HTMLElement)
     expect(panel.container.textContent).toContain(
-      '用 iOS App（内测）扫描二维码，把 iPhone 连到这台电脑上。配对码只在本机显示。',
+      'Scan the QR code with the iOS app (beta) to connect an iPhone to this computer. The code is shown only on this machine.',
     )
   })
 
@@ -412,11 +412,11 @@ describe('protocol v1 pairing panel', () => {
     for (const state of states) {
       // When each renders
       const panel = mount(state)
-      const invite = within(panel.container).getByRole('link', { name: zh['community.invite'] })
+      const invite = within(panel.container).getByRole('link', { name: en['community.invite'] })
       // Then the invitation is on screen in all of them, the sentence itself is
       // the target, it closes the body, and it leaves for the community in its
       // own tab without handing the opener over
-      expect(invite.textContent).toBe(zh['community.invite'])
+      expect(invite.textContent).toBe(en['community.invite'])
       expect(invite.getAttribute('href')).toBe(COMMUNITY_INVITE_URL)
       expect(invite.getAttribute('target')).toBe('_blank')
       expect(invite.getAttribute('rel')).toBe('noopener noreferrer')
@@ -439,16 +439,11 @@ describe('protocol v1 pairing panel', () => {
       const panel = mount(state)
       const text = panel.container.textContent ?? ''
       // Then no state names the wire protocol or its version marker
-      expect(text).not.toContain('协议')
       expect(text.toLowerCase()).not.toContain('protocol')
       cleanup()
     }
-    // And no key of either dictionary carries the term either, so a state added
+    // And no key of the dictionary carries the term either, so a state added
     // later cannot bring it back through a sentence this suite never renders
-    for (const [key, value] of Object.entries(zh)) {
-      expect(value, key).not.toContain('协议')
-      expect(value.toLowerCase(), key).not.toContain('protocol')
-    }
     for (const [key, value] of Object.entries(en)) {
       expect(value.toLowerCase(), key).not.toContain('protocol')
     }

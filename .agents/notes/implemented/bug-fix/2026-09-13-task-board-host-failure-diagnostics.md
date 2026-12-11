@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-Issue #1528 reported a board whose Host half had never mounted: the panel showed `Host 操作失败：Unexpected token 'o', "not found" is not valid JSON`, the task list stayed empty forever, and the on-disk evidence was a 0-byte `ledger-v2.lock` whose mtime was two days old while the running Host had started later.
+Issue #1528 reported a board whose Host half had never mounted: the panel showed `Host operation failed: Unexpected token 'o', "not found" is not valid JSON`, the task list stayed empty forever, and the on-disk evidence was a 0-byte `ledger-v2.lock` whose mtime was two days old while the running Host had started later.
 
 Two defects produced that. The browser transport parsed every response as JSON, so the core webserver's plain-text `not found` for an unmounted `/api` path became the user-visible error. And `HostTaskLedger.acquireLock` treated an unreadable lock as fatal, so a leftover from an unclean shutdown stopped the whole Host half from mounting until a human deleted the file.
 

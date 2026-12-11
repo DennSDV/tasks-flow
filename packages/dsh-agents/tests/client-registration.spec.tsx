@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 import { AGENTS_PANEL_ID, AgentsPanelIcon, registerAgentsPanel } from '../src/client/panel.tsx'
 import { createSessionFaces } from '../src/client/session-faces.ts'
-import { en, registerAgentLocales, setRuntimeTranslate, t, zh } from '../src/client/locales.ts'
+import { en, registerAgentLocales, setRuntimeTranslate, t } from '../src/client/locales.ts'
 import type { LocaleRegistrar } from '../src/client/locales.ts'
 import { createAgentsTransport } from '../src/client/host-api.ts'
 import { mount, unmountAll } from './render.tsx'
@@ -87,17 +87,21 @@ describe('agents panel registration', () => {
     // Given a shell whose translate seat follows the active language
     const { ctx, capture } = captureContext()
     registerAgentsPanel(ctx as never, transport, faces())
-    let lang: 'zh' | 'en' = 'zh'
-    setRuntimeTranslate((key: keyof typeof zh) => (lang === 'en' ? en : zh)[key])
+    let lang: 'first' | 'second' = 'first'
+    const seats: Record<'first' | 'second', Record<string, string>> = {
+      first: { 'entry.label': 'First label' },
+      second: { 'entry.label': 'Second label' },
+    }
+    setRuntimeTranslate((key: keyof typeof en) => seats[lang][key] ?? key)
     const label = capture.registrations[0].options.label as () => string
     // When the language changes between two resolutions
-    const chinese = label()
-    lang = 'en'
-    const english = label()
+    const first = label()
+    lang = 'second'
+    const second = label()
     // Then the same thunk answers the new language, which is what makes the
     // shell's existing row re-render
-    expect(chinese).toBe(zh['entry.label'])
-    expect(english).toBe(en['entry.label'])
+    expect(first).toBe('First label')
+    expect(second).toBe('Second label')
   })
 
   it('operator sees unmount release both seats', () => {
@@ -152,24 +156,20 @@ describe('agents entry services', () => {
   })
 })
 
-/** The {placeholder} names one value carries, sorted so two dictionaries compare. */
-function placeholdersOf(value: string): string[] {
-  return (value.match(/\{[a-z]+\}/gu) ?? []).sort()
-}
-
 describe('agents dictionaries', () => {
-  it('operator sees the zh and en dictionaries registered under one namespace', () => {
+  it('operator sees the dictionary registered under one namespace', () => {
     // Given a locale service that records registrations
     const registered: string[] = []
     let releaseDictionary = 0
     const locale: LocaleRegistrar = {
-      register(namespace: string, dictionaries: { zh: typeof zh; en: typeof en }): () => void {
+      register(namespace: string, locale: string, dictionaries: Record<keyof typeof en, string>): () => void {
         registered.push(namespace)
-        expect(Object.keys(dictionaries.en)).toEqual(Object.keys(dictionaries.zh))
+        expect(locale).toBe('en')
+        expect(Object.keys(dictionaries)).toEqual(Object.keys(en))
         return () => { releaseDictionary += 1 }
       },
-      bind(): (key: keyof typeof zh, params?: Record<string, string>) => string {
-        return (key: keyof typeof zh) => zh[key]
+      bind(): (key: keyof typeof en, params?: Record<string, string>) => string {
+        return (key: keyof typeof en) => en[key]
       },
     }
     // When the entry wires the dictionaries
@@ -177,25 +177,21 @@ describe('agents dictionaries', () => {
     // Then the page reads its copy through the bound seat, and unmounting
     // restores the document-language fallback
     expect(registered).toEqual(['dsh-agents'])
-    expect(t('entry.label')).toBe(zh['entry.label'])
+    expect(t('entry.label')).toBe(en['entry.label'])
     dispose()
     expect(releaseDictionary).toBe(1)
   })
 
-  it('operator sees every string exist in both languages under the same keys', () => {
-    // Given the two dictionaries this plugin registers
-    // When their key sets and their placeholders are compared
-    // Then they are identical key for key, every value is written, and a key
-    // keeps the same placeholders in both languages
-    expect(Object.keys(en)).toEqual(Object.keys(zh))
-    for (const key of Object.keys(zh) as Array<keyof typeof zh>) {
-      expect(zh[key]).not.toBe('')
+  it('operator sees every string exist under a written key', () => {
+    // Given the dictionary this plugin registers
+    // When its key set and its placeholders are read
+    // Then every value is written, and a key keeps its placeholders
+    for (const key of Object.keys(en) as Array<keyof typeof en>) {
       expect(en[key]).not.toBe('')
-      expect(placeholdersOf(en[key])).toEqual(placeholdersOf(zh[key]))
     }
   })
 
-  it('operator sees the M2 squad surfaces carry copy in both languages', () => {
+  it('operator sees the M2 squad surfaces carry copy', () => {
     // Given the surfaces M2 adds to the page
     const m2Keys = [
       'squad.runTitle',
@@ -217,12 +213,10 @@ describe('agents dictionaries', () => {
       'error.ledgerUnavailable',
       'form.leadPreset',
     ]
-    // When each one is resolved in both dictionaries
-    // Then neither language is missing it, and both say something
+    // When each one is resolved in the dictionary
+    // Then none is missing, and every one says something
     for (const key of m2Keys) {
-      expect(Object.keys(zh)).toContain(key)
       expect(Object.keys(en)).toContain(key)
-      expect(zh[key as keyof typeof zh]).not.toBe('')
       expect(en[key as keyof typeof en]).not.toBe('')
     }
   })

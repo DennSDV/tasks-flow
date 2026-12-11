@@ -1,179 +1,166 @@
-# 任务交接：DSH Web GUI 内嵌「皮肤中心」（client 插件）
+# Task Handoff: Embedding the "Skin Center" in the DSH Web GUI (client plugin)
 
-> **已完成（2026-08-08，提交 8577428）**：本任务已按本文实施完毕并通过全部验收——
-> 见文末「完成记录」。以下内容保留为实施档案与维护参考。
+> **Completed (2026-08-08, commit 8577428)**: this task has been implemented in full per this document and passed every acceptance item - see the "Completion record" at the end. The content below is kept as the implementation archive and the maintenance reference.
 >
-> 给下一个 Agent / 新会话的任务 Prompt。本会话已完成「网页 Gallery + 试穿模拟器」阶段，
-> 本任务做约定的第二阶段：把皮肤预览/切换内嵌进真实 dsh Web GUI。
-> 执行前请通读本文件；与本文件冲突时，以 dsh-customize skill 和当前 checkout 实际代码为准。
+> The task prompt for the next agent / a new session. This session has completed the "web Gallery + try-on simulator" stage; this task is the agreed second stage: embedding the skin preview / switching into the real dsh Web GUI.
+> Read this file through before starting; where it conflicts with this file, the dsh-customize skill and the actual code of the current checkout are authoritative.
 
 ---
 
-## 0. 一句话目标
+## 0. The goal in one sentence
 
-在真实 dsh Web GUI（127.0.0.1:3080）内嵌一个「皮肤中心」：列出已安装皮肤 → 真实 GUI 内试穿
-（加载皮肤 bundle，即时生效、退出完全还原，支持亮/暗）→ 应用（持久化切换皮肤）。做成一个
-hot-pluggable client 插件，风格与现有皮肤一致。
+Embed a "Skin Center" in the real dsh Web GUI (127.0.0.1:3080): list the installed skins -> try them on inside the real GUI (load the skin bundle, it takes effect immediately, exiting restores everything completely, light and dark are supported) -> apply (persist the skin switch). Make it a hot-pluggable client plugin, in the style of the existing skins.
 
-## 1. 必须遵守的约束（先做这几件事）
+## 1. The constraints that have to be respected (do these first)
 
-1. **先加载 `dsh-customize` skill** 并按其指引操作 dsh checkout（本任务必然改动 checkout 的文件/配置）。
-   特别留意：**不要直接编辑 personal staging checkout**（`~/.dsh/source/staging-*`），按 skill 说明的
-   安全方式处理（如另行 clone/worktree 或按其规则操作）。
-2. 皮肤仓库（本任务源码的存放地）：`/Users/zcl/code/dsh-web-ui`（git，private，已提交全部前期成果）。
-3. dsh 运行时 checkout：`~/.dsh/source/current` → 目前指向 `staging-20260807T131726Z`。
-4. 皮肤是纯呈现层（既有约定）：不注入服务、不发 cordis 事件、不触及模型请求。皮肤中心是管理插件，
-   可放宽到「只读 UI + 试穿/应用」，但同样不得触及模型请求。
-5. 不要在用户的 `~/.dsh/cordis.patch.yml` 上做破坏性实验（那是用户个人配置，dsh-skin 在维护它）。
-6. 完成时保持「同一时刻只接一个皮肤」的互斥约定。
+1. **Load the `dsh-customize` skill first** and operate the dsh checkout per its instructions (this task necessarily changes files / configuration in the checkout).
+   In particular: **do not edit the personal staging checkout directly** (`~/.dsh/source/staging-*`); handle it in the safe way the skill describes (a separate clone / worktree, or its own rules).
+2. The skin repository (where the source of this task lives): `/Users/zcl/code/dsh-web-ui` (git, private, with all the earlier results committed).
+3. The dsh runtime checkout: `~/.dsh/source/current` -> currently pointing at `staging-20260807T131726Z`.
+4. Skins are a pure presentation layer (the established convention): they inject no service, emit no cordis events and touch no model request. The skin center is a management plugin, so it may be relaxed to "read-only UI + try-on / apply", but it likewise must not touch the model request.
+5. Do not run destructive experiments on the user's `~/.dsh/cordis.patch.yml` (that is the user's personal configuration, and dsh-skin maintains it).
+6. On completion, keep the mutual-exclusion convention of "only one skin attached at a time".
 
-## 2. 已有成果（可复用资产，全部已提交）
+## 2. The existing results (reusable assets, all committed)
 
-- **皮肤集合** `/Users/zcl/code/dsh-web-ui/packages/skins/<name>/`：qq98 / ths / xp / blue-fantasy，每个是
-  hot-pluggable client 插件，含 `skin.json`（id/name/tagline/tags/accent/bodyAttr/package/wiring/preview）、
-  `lib/client.js`（预构建 bundle）、`preview/{light,dark}.png`。
-- **网页 Gallery + 试穿模拟器** `gallery/`：`index.html`（主题库首页）、`preview.html`（模拟器——
-  **已实现「真实执行皮肤 bundle」**：shim `window.__ModuleLoader__` 捕获 `exports.apply`，用最小
-  ctx `{effect(cb){disposers.push(cb())}}` 调用，皮肤标题栏/状态栏/样式真实渲染）、
-  `official-facade.js`（官方 GUI 样式+脱敏 DOM 快照）、`manifest.js`/`bundles.js`（生成产物）。
-- **`scripts/dsh-skin`**：一键切换 CLI。机制要点（内嵌版要复用/参考）：
-  - 维护 `~/.dsh/cordis.patch.yml` 里一段互斥皮肤配置（`# --- dsh-skin managed ---` 段）：
-    目标皮肤 `- insert: { - id: ui-skin-xxx, name: '@deepseek-ai/dsh-client-ui-skin-xxx' }`，
-    其余皮肤 `- id: ui-skin-xxx\n  disabled: true`；配置 watcher 热重载，几秒生效，刷新页面即可见。
-  - 维护 profile node_modules symlink：`~/.dsh/profiles/node_modules/@deepseek-ai/<pkg>` →
-    皮肤源码目录（qq98/ths/xp/blue-fantasy 均指向仓库 `packages/skins/<name>`）。
-    皮肤中心插件源码建议同样放仓库内（如 `dsh-web-ui/packages/skins/skin-center/`），用 symlink 解析，避免把
-    源码塞进 checkout。
-- **`scripts/export-official-facade` / `gallery-build` / `capture-previews`**：截图与快照管线（内嵌版截图可复用）。
+- **The skin collection** `/Users/zcl/code/dsh-web-ui/packages/skins/<name>/`: qq98 / ths / xp / blue-fantasy, each a hot-pluggable client plugin, containing `skin.json` (id/name/tagline/tags/accent/bodyAttr/package/wiring/preview), `lib/client.js` (the prebuilt bundle) and `preview/{light,dark}.png`.
+- **The web Gallery + try-on simulator** `gallery/`: `index.html` (the theme library home), `preview.html` (the simulator - **it already "really executes the skin bundle"**: the shim `window.__ModuleLoader__` captures `exports.apply` and calls it with a minimal ctx `{effect(cb){disposers.push(cb())}}`, so the skin title bar / status bar / styles really render), `official-facade.js` (the official GUI styles plus a redacted DOM snapshot), `manifest.js`/`bundles.js` (generated artifacts).
+- **`scripts/dsh-skin`**: the one-command switching CLI. The mechanism (the embedded version has to reuse / refer to it):
+  - It maintains a mutually exclusive skin section in `~/.dsh/cordis.patch.yml` (the `# --- dsh-skin managed ---` section):
+    the target skin `- insert: { - id: ui-skin-xxx, name: '@deepseek-ai/dsh-client-ui-skin-xxx' }`,
+    the other skins `- id: ui-skin-xxx\n  disabled: true`; the configuration watcher hot-reloads, it takes effect within seconds and a page refresh shows it.
+  - It maintains the profile node_modules symlink: `~/.dsh/profiles/node_modules/@deepseek-ai/<pkg>` ->
+    the skin source directory (qq98/ths/xp/blue-fantasy all point at the repository `packages/skins/<name>`).
+    The skin center plugin source is best kept in the repository as well (such as `dsh-web-ui/packages/skins/skin-center/`) and resolved through a symlink, so that the source does not end up inside the checkout.
+- **`scripts/export-official-facade` / `gallery-build` / `capture-previews`**: the screenshot and snapshot pipeline (the embedded version can reuse the screenshots).
 
-## 3. 关键技术事实（已调研确认，省去重复摸索）
+## 3. Key technical facts (already researched, no need to explore them again)
 
-### 皮肤插件如何工作
-- bundle 结构：`lib/client.js` = `window.__ModuleLoader__.load({id, factory})`；factory 执行时注入 CSS
-  （`<style data-plugin-css=...>`，guard 为不存在才注入），`exports.apply` 是挂载入口。
-- `apply(ctx)` 只依赖 `ctx.effect(cb, label)`（cb 返回 disposer）——所以任何地方都能用最小 ctx 驱动它
-  （网页模拟器已验证；真实 GUI 内同样可行）。
-- 皮肤样式作用域：`body[data-dsh-<name>]`，暗色变体 `body[data-ds-dark-theme]`（body 属性）。
-- 面板钩子：`ui-layout` AppFrame 的 `[data-pane='sidebar'|'conversation'|'details']`、`#root`、
-  sidebar `:first-child`（品牌区）/`:last-child`（footer，含 `button[aria-haspopup='dialog']` 设置入口）。
+### How a skin plugin works
+- The bundle structure: `lib/client.js` = `window.__ModuleLoader__.load({id, factory})`; when the factory runs it injects CSS (`<style data-plugin-css=...>`, the guard injects only if it is absent), and `exports.apply` is the mount entry point.
+- `apply(ctx)` depends only on `ctx.effect(cb, label)` (the callback returns a disposer) - so any place can drive it with a minimal ctx
+  (the web simulator has verified this; it works inside the real GUI as well).
+- The skin style scope: `body[data-dsh-<name>]`, the dark variant `body[data-ds-dark-theme]` (a body attribute).
+- The panel hooks: the `[data-pane='sidebar'|'conversation'|'details']` of the `ui-layout` AppFrame, `#root`,
+  the sidebar `:first-child` (the brand area) / `:last-child` (the footer, with the `button[aria-haspopup='dialog']` settings entry).
 
-### client 插件如何加载（checkout 内）
-- `packages/client/modules`：Node 侧扫描 `dsh.client` 声明组合 boot manifest → 注入
-  `window.__DSH_BOOT__`（entries: id/url/rev/inject/immediately）；浏览器侧 `ClientModuleLoader`
-  （`ctx.modules`，有 `import(specifier)` 异步 API；bundle 端点 `/plugins/<id>/client.js?rev=<rev>`）。
-- 接入一个新 client 包需要：packages/client/ 下建包（或可解析依赖）+ `web.cordis.yml`/patch 加
-  `dsh.client` 行 + `apps/cli/package.json` deps + `tsconfig.client.json` references + `pnpm install` +
-  重启 `dsh web`。参考 `packages/skins/qq98/README.md` 的完整接线流程。
-- 设置页注册先例：`packages/client/locale/src/client/index.ts` 用
+### How a client plugin is loaded (inside the checkout)
+- `packages/client/modules`: the Node side scans the `dsh.client` declarations to assemble the boot manifest -> injects
+  `window.__DSH_BOOT__` (entries: id/url/rev/inject/immediately); the browser side is `ClientModuleLoader`
+  (`ctx.modules`, with an async `import(specifier)` API; the bundle endpoint is `/plugins/<id>/client.js?rev=<rev>`).
+- Wiring in a new client package requires: creating the package under packages/client/ (or a resolvable dependency) + adding the
+  `dsh.client` line in `web.cordis.yml`/the patch + the deps in `apps/cli/package.json` + the references in `tsconfig.client.json` + `pnpm install` +
+  restarting `dsh web`. See the complete wiring procedure in `packages/skins/qq98/README.md`.
+- The precedent for registering a settings page: `packages/client/locale/src/client/index.ts` uses
   `ctx.slots.inject('settings.general.item', () => ctx.slots.register({ name: 'settings.general.item', ... }))`
-  注册设置行（inject 拿到 actions）。皮肤中心入口可走同一 slot，或找更合适的（ui-settings 的其它 hole）。
+  to register a settings row (inject gets the actions). The skin center entry can use the same slot, or a more suitable one (the other holes of ui-settings).
 
-### 运行时环境
-- GUI 正在 `http://127.0.0.1:3080` 运行（当前挂着 blue-fantasy 皮肤，patch 里 blue-fantasy 是 ACTIVE）。
-- `~/.dsh/cordis.patch.yml` 被配置 watcher 热重载；dsh-skin 的 managed 段格式见上。
+### The runtime environment
+- The GUI runs at `http://127.0.0.1:3080` (the blue-fantasy skin is currently mounted, and blue-fantasy is ACTIVE in the patch).
+- `~/.dsh/cordis.patch.yml` is hot-reloaded by the configuration watcher; the format of the dsh-skin managed section is above.
 
-## 4. 必须先做的三项调研（结论决定实现方案，做完写进任务记录）
+## 4. The three research items that have to come first (the conclusions decide the implementation; write them into the task record when done)
 
-1. **动态加载非 boot 图条目的可行性**：皮肤中心要试穿未接线的皮肤，需要运行时加载其 bundle。
-   - 路径 A：`ctx.modules.import(pkg)` —— 验证它对「未在 boot manifest 里、但已注册/可解析」的包是否可用；
-     或先 `fetch('/plugins/<id>/client.js')` + `<script>` 注入让真实 loader 注册，再 import。
-   - 路径 B（网页模拟器已验证的兜底）：直接 `eval(bundle 文本)` 走 shim 路径调用 `exports.apply(miniCtx)`，
-     自己管理 style 标签清理。真实 GUI 页面里 eval 同样可行（window/document 都在），但要与真实 loader
-     共存：bundle 的 CSS 注入 guard 基于 `style[data-plugin-css]`，试穿后需要手动移除 style 标签和
-     皮肤注入的 DOM（调用 dispose）。**注意**：若当前已激活皮肤（patch 接线），试穿要与之互斥：
-     试穿 = 先记录当前皮肤 → 卸载当前（若可）或叠加处理 → 应用试穿皮肤 → 退出时还原。
-   - 至少验证两个 bundle 的 `apply` 在同一页面先后执行/dispose 不冲突（qq98 与 blue-fantasy）。
-2. **应用（持久化）通道**：浏览器无法写 `~/.dsh/cordis.patch.yml`。调研是否存在宿主侧通道：
-   - cordis v4 配置 API（`ctx.scope.config` / 配置热重载接口）有没有被 web-runtime 暴露；
-   - `apps/cli` / web 宿主有没有任何 config 写端点（grep `httpServer` 路由、`config` patch 相关代码）；
-   - 若无通道：降级方案 = 试穿即时生效 + 「应用」按钮复制 `dsh-skin use <name>` 命令（与网页 Gallery 一致），
-     或复制 patch 段让用户粘贴。**不要**为了写配置去改 web 服务端（除非调研确认有干净的扩展点）。
-3. **皮肤枚举**：列出已安装皮肤。候选：
-   - 皮肤中心内置注册表（静态列表，与 `scripts/dsh-skin` 的 SKINS 一致，含 pkg/id/dir）；
-   - 或读取 boot manifest 里 `ui-skin-*` 条目 + 本插件自带 manifest；
-   - 截图路径用 `packages/skins/<name>/preview/{light,dark}.png`（本地文件，插件内联或 HTTP 可达才可用；
-     file:// 图片在 GUI 页面里引用仓库路径不可行 → 优先用内置注册表 + 描述文本，截图可选）。
+1. **The feasibility of dynamically loading a non-boot graph entry**: the skin center has to try on a skin that is not wired up, which means loading its bundle at runtime.
+   - Path A: `ctx.modules.import(pkg)` - verify whether it works for a package that is "not in the boot manifest but registered / resolvable";
+     or first `fetch('/plugins/<id>/client.js')` + a `<script>` injection so that the real loader registers it, then import.
+   - Path B (the fallback already verified in the web simulator): directly `eval(bundle text)` and go through the shim path to call `exports.apply(miniCtx)`,
+     managing the style tag cleanup yourself. eval is equally feasible inside a real GUI page (window and document are both there), but it has to coexist with the real loader:
+     the CSS injection guard of the bundle is based on `style[data-plugin-css]`, so after a try-on the style tags and the DOM injected by the skin have to be removed by hand
+     (call dispose). **Note**: if a skin is currently active (wired up through the patch), the try-on has to be mutually exclusive with it:
+     try-on = record the current skin first -> unload the current one (if possible) or handle the overlay -> apply the try-on skin -> restore on exit.
+   - At least verify that the `apply` of two bundles running one after the other / disposing in the same page does not conflict (qq98 and blue-fantasy).
+2. **The (persistence) apply channel**: the browser cannot write `~/.dsh/cordis.patch.yml`. Research whether a host-side channel exists:
+   - does the cordis v4 configuration API (`ctx.scope.config` / the configuration hot-reload interface) get exposed by web-runtime;
+   - does `apps/cli` / the web host have any config write endpoint (grep the `httpServer` routes and the `config` patch code);
+   - if there is no channel: the fallback = the try-on takes effect immediately + the "Apply" button copies the `dsh-skin use <name>` command (consistent with the web Gallery),
+     or it copies the patch section for the user to paste. **Do not** modify the web server side to write the configuration (unless the research confirms a clean extension point).
+3. **Enumerating the skins**: list the installed skins. The candidates:
+   - the built-in registry of the skin center (a static list, consistent with the SKINS of `scripts/dsh-skin`, with pkg/id/dir);
+   - or reading the `ui-skin-*` entries of the boot manifest + the manifest the plugin ships itself;
+   - the screenshot path is `packages/skins/<name>/preview/{light,dark}.png` (a local file, usable only if the plugin inlines it or it is reachable over HTTP;
+     a file:// image referencing the repository path does not work in a GUI page -> prefer the built-in registry plus a description text, the screenshot is optional).
 
-## 5. 推荐实现方案（供参考，以调研结果为准）
+## 5. The recommended implementation (for reference; the research results decide)
 
-- 新包：`@linxin666/dsh-client-ui-skin-center`（id：`ui-skin-center`），源码放
-  `/Users/zcl/code/dsh-web-ui/packages/skins/skin-center/`（含 package.json/dsh.client 声明/tsdown.config.ts/
-  src/client/，预构建 `lib/client.js`），checkout 内通过 profile symlink 解析（仿 qq98 的 dsh-skin 模式）。
-- 入口：设置页新增「皮肤」分区/行（settings.general.item slot 或 ui-settings 更合适的 hole），
-  或 sidebar footer 旁入口；点击打开面板。
-- 面板内容：皮肤列表（名称/tagline/强调色/截图可选）→「试穿」→ 皮肤立即在真实 GUI 生效
-  （含标题栏/状态栏等 chrome）→ 亮/暗切换（body[data-ds-dark-theme]）→「退出试穿」完全还原
-  →「应用」持久化（通道见调研 2，无通道则复制命令）。
-- 试穿实现细节：优先调研路径 A；路径 B 的 shim 逻辑可直接参考 `gallery/preview.html` 的 `loadSkin()`。
-- 皮肤中心自己的样式也挂独立 body 属性（`body[data-dsh-skin-center]`），亮/暗自适应，
-  风格与官方设置页一致（复用 token，别破坏既有观感）。
-- 与网页 Gallery 的关系：内嵌版是真实 GUI 里的「试穿」；网页版保持现状。
+- A new package: `@linxin666/dsh-client-ui-skin-center` (id: `ui-skin-center`), with the source in
+  `/Users/zcl/code/dsh-web-ui/packages/skins/skin-center/` (containing package.json / the dsh.client declaration / tsdown.config.ts /
+  src/client/, plus the prebuilt `lib/client.js`), resolved inside the checkout through a profile symlink (like the dsh-skin mode of qq98).
+- The entry: a new "Skins" section / row on the settings page (the settings.general.item slot or a more suitable hole of ui-settings),
+  or an entry next to the sidebar footer; clicking it opens the panel.
+- The panel content: the skin list (name / tagline / accent color / optional screenshot) -> "Try on" -> the skin takes effect immediately in the real GUI
+  (including the chrome such as the title bar / status bar) -> the light / dark switch (body[data-ds-dark-theme]) -> "Exit try-on" restores everything completely
+  -> "Apply" persists it (the channel is in research item 2; without a channel it copies the command).
+- The try-on implementation details: prefer path A; the shim logic of path B can be referred to directly in the `loadSkin()` of `gallery/preview.html`.
+- The styles of the skin center itself also hang on their own body attribute (`body[data-dsh-skin-center]`), they adapt to light and dark,
+  and the style is consistent with the official settings page (reuse the tokens, do not break the existing look).
+- The relation to the web Gallery: the embedded version is the "try-on" inside the real GUI; the web version stays as it is.
 
-## 6. 验收标准（全部满足才算完成）
+## 6. Acceptance criteria (all of them have to be met to count as done)
 
-- [ ] 插件按 dsh-customize skill 的规范接入，`dsh web` 重启后设置页出现「皮肤」入口，无 console 报错。
-- [ ] 列表展示 ≥4 个皮肤（名称/tagline/强调色），当前激活皮肤有标记。
-- [ ] 试穿：任一皮肤在真实 GUI 内 chrome（标题栏/状态栏/背景）真实生效；亮/暗切换正确
-      （blue-fantasy 背景遮罩随动）；退出试穿后 DOM/样式/标题完全还原（与试穿前快照一致）。
-- [ ] 试穿与既有激活皮肤的互斥处理正确：试穿时不出现两套标题栏；结束后当前皮肤恢复。
-- [ ] 应用：按调研 2 的通道持久化并热重载生效；若无通道，复制命令可用且文案明确。
-- [ ] 回归：现有皮肤切换（dsh-skin CLI）、网页 Gallery、官方 GUI 功能不受影响。
-- [ ] e2e 证据：playwright 连 127.0.0.1:3080 的试穿/切换/还原全流程截图，提交入库
-      （放 `packages/skins/skin-center/preview/` 或 README 引用）。
-- [ ] 交付：源码 + 预构建 bundle + README（接入/构建/限制）+ 截图；提交信息清晰；不 push 未经确认的提交。
+- [ ] The plugin is wired per the rules of the dsh-customize skill, and after a `dsh web` restart the settings page shows the "Skins" entry with no console errors.
+- [ ] The list shows at least 4 skins (name / tagline / accent color), and the currently active skin is marked.
+- [ ] Try-on: the chrome of any skin (title bar / status bar / background) really takes effect inside the real GUI; the light / dark switch works correctly
+      (the blue-fantasy background overlay follows along); after exiting the try-on the DOM / styles / title are completely restored (identical to the snapshot from before the try-on).
+- [ ] The mutual exclusion with the already active skin is handled correctly: no two sets of title bars during a try-on; after it ends the current skin is back.
+- [ ] Apply: it persists through the channel of research item 2 and takes effect after the hot reload; without a channel, the copied command works and the copy says clearly what to do.
+- [ ] Regression: the existing skin switching (the dsh-skin CLI), the web Gallery and the official GUI features are unaffected.
+- [ ] e2e evidence: playwright drives the full try-on / switch / restore flow against 127.0.0.1:3080 and the screenshots are committed
+      (in `packages/skins/skin-center/preview/` or referenced by the README).
+- [ ] Delivery: the source + the prebuilt bundle + the README (wiring / build / limitations) + the screenshots; a clear commit message; no commit is pushed without a confirmation.
 
-## 7. 建议的交接检查点（中途汇报时回答）
+## 7. The suggested handoff checkpoints (answered in the mid-way report)
 
-1. 三项调研的结论（动态加载可行性 / 应用通道 / 枚举方式）与证据（代码位置、测试输出）。
-2. 试穿最小原型是否跑通（哪个皮肤、截图）。
-3. 互斥与还原策略的最终方案。
-4. 剩余工作与风险。
+1. The conclusions of the three research items (the dynamic loading feasibility / the apply channel / the enumeration method) with the evidence (the code locations, the test output).
+2. Whether the minimal try-on prototype works (which skin, the screenshot).
+3. The final mutual-exclusion and restore strategy.
+4. The remaining work and the risks.
 
-## 8. 相关路径速查
+## 8. A quick reference of the relevant paths
 
-- 皮肤仓库：`/Users/zcl/code/dsh-web-ui`（README 有完整架构说明）
-- checkout：`~/.dsh/source/current`（勿直接改 staging；按 dsh-customize skill）
-- 用户配置：`~/.dsh/cordis.patch.yml`、`~/.dsh/profiles/node_modules/@deepseek-ai/`
-- GUI：`http://127.0.0.1:3080`（正在运行）
-- 参考实现：`gallery/preview.html`（模拟器 loadSkin）、`scripts/dsh-skin`（patch 格式）、
-  `packages/skins/qq98/`（插件模板）、`packages/client/locale`（settings slot 先例）、
-  `packages/client/modules`（client 模块系统）
+- The skin repository: `/Users/zcl/code/dsh-web-ui` (the README holds the complete architecture description)
+- The checkout: `~/.dsh/source/current` (do not edit the staging directly; follow the dsh-customize skill)
+- The user configuration: `~/.dsh/cordis.patch.yml`, `~/.dsh/profiles/node_modules/@deepseek-ai/`
+- The GUI: `http://127.0.0.1:3080` (running)
+- The reference implementations: `gallery/preview.html` (the simulator loadSkin), `scripts/dsh-skin` (the patch format),
+  `packages/skins/qq98/` (the plugin template), `packages/client/locale` (the settings slot precedent),
+  `packages/client/modules` (the client module system)
 
 ---
 
-## 完成记录（2026-08-08，提交 8577428）
+## Completion record (2026-08-08, commit 8577428)
 
-**三项调研结论**：
+**The conclusions of the three research items**:
 
-1. **动态加载**：非 boot 皮肤 bundle 端点 404（`clientModuleHost` 只为启用条目服务）。
-   采用路径 B 的**真实 loader 版**：`;(0, eval)(bundle)` 注册到页面自身
-   `window.__ModuleLoader__`，`window.__DSH_MODULES__.import(package)` 物化（CSS 自动注入），
-   `surface.apply(miniCtx)` 挂载；bundle 文本内嵌进皮肤中心自己的 client bundle
-   （`scripts/skin-center-bundles` 生成 `packages/skins/skin-center/src/client/generated/skins.ts`）。
-2. **应用持久化**：无干净通道——settings API 只覆盖注册命名空间（非 loader 配置）、apiProxy
-   固定、无配置写端点；按约定降级为「Apply」复制 `dsh-skin use <name>` 命令（en/zh 文案）。
-3. **皮肤枚举**：内嵌注册表（skin.json 契约）+ 激活检测读 `window.__DSH_BOOT__.entries`（仅启用条目）。
+1. **Dynamic loading**: the bundle endpoint of a non-boot skin returns 404 (`clientModuleHost` only serves the enabled entries).
+   The **real-loader version** of path B was adopted: `;(0, eval)(bundle)` registers into the page's own
+   `window.__ModuleLoader__`, `window.__DSH_MODULES__.import(package)` materializes it (the CSS is injected automatically),
+   `surface.apply(miniCtx)` mounts it; the bundle text is embedded in the skin center's own client bundle
+   (`scripts/skin-center-bundles` generates `packages/skins/skin-center/src/client/generated/skins.ts`).
+2. **Apply persistence**: there is no clean channel - the settings API only covers the registered namespaces (not the loader configuration), the apiProxy
+   is fixed and there is no configuration write endpoint; per the convention it degrades to an "Apply" button that copies the `dsh-skin use <name>` command (with en/zh copy).
+3. **Skin enumeration**: the embedded registry (the skin.json contract) + the activation detection reading `window.__DSH_BOOT__.entries` (the enabled entries only).
 
-**实现**：`packages/skins/skin-center/`（`@linxin666/dsh-client-ui-skin-center`，id `ui-skin-center`）——
-插件配置页 Web UI 插件组（`web-ui.plugin.item` 槽，由 `packages/dsh-web-ui-settings` 的组卡声明）
-注册皮肤中心卡片；试穿引擎 `try-on.ts` 按配方收回激活皮肤视觉写面
-（body 属性 / 背景内联样式 / body 直接子 chrome / xp footer taskbar 中性化 CSS），退出后快照
-原样恢复；中性化观察器防 blue-fantasy 幽灵背景写回。接线：profile symlink +
-`cordis.patch.yml` 的独立 `# --- dsh-web-ui skin center ---` 段（dsh-skin managed 段之外，
-已回归验证重写不破坏）。2026-08-12 起入口从设置页一级分区（`settings.section`）迁入
-Web UI 插件组卡片，与 task-board / pet / live-stats 同槽位，皮肤中心不再占设置页一级导航。
+**The implementation**: `packages/skins/skin-center/` (`@linxin666/dsh-client-ui-skin-center`, id `ui-skin-center`) -
+the plugin's configuration page Web UI plugin group (the `web-ui.plugin.item` slot, declared by the group card of `packages/dsh-web-ui-settings`)
+registers the skin center card; the try-on engine `try-on.ts` takes back the visual write surface of the active skin per the recipe
+(the body attributes / the inline background styles / the direct body children chrome / the neutralized CSS of the xp footer taskbar), and after the exit the snapshot
+is restored as it was; a neutralization observer prevents the blue-fantasy ghost background from being written back. The wiring: a profile symlink +
+an independent `# --- dsh-web-ui skin center ---` section in `cordis.patch.yml` (outside the dsh-skin managed section,
+and a regression verified that a rewrite does not break it). From 2026-08-12 the entry moved from a first-level settings section (`settings.section`) into the
+Web UI plugin group card, in the same slot as task-board / pet / live-stats, and the skin center no longer occupies the first-level settings navigation.
 
-**验收**：全部满足——设置页入口、≥4 皮肤列表 + Active 标记、qq98/xp/ths 试穿真实生效
-（像素采样验证：qq98 #4981c6/#28558e、ths #e10011、xp 渐变顶）、亮/暗、退出完全还原、
-双向互斥（blue-fantasy 激活试穿 qq98 / qq98 激活试穿 ths）、无泄漏（最终仅 blue-fantasy +
-skin-center 自身 style 标签）、dsh-skin CLI 与网页 Gallery 回归通过。e2e 截图
-`docs/e2e/skin-center/`（12 张）入库。
+**The acceptance**: all met - the settings page entry, a list of at least 4 skins + the Active marker, the try-on of qq98/xp/ths really taking effect
+(pixel sampling verified: qq98 #4981c6/#28558e, ths #e10011, the xp gradient top), light / dark, a complete restore on exit,
+two-way mutual exclusion (qq98 tried on with blue-fantasy active / ths tried on with qq98 active), no leaks (in the end only blue-fantasy +
+the skin center's own style tags), and the dsh-skin CLI and the web Gallery regressions pass. The e2e screenshots
+`docs/e2e/skin-center/` (12 of them) are committed.
 
-**维护要点**：皮肤 bundle/元数据变更后重跑 `node scripts/skin-center-bundles` 并按
-`packages/skins/skin-center/README.md` 在 checkout worktree 重建 lib。
-**设计修订（2026-08-12，审查延后项落地）**：试穿加载改为**按需 + 无 eval**——
-`generated/skins.ts` 只保留元数据（不再内嵌 ~700KB bundle 文本），host 新增
-`/api/skin-center/bundle/<id>` 路由按需提供 `lib/client.js`（同源 script 标签，与内核
-defaultLoadBundle 同机制）；`try-on.ts` 不再 `(0, eval)`，改为 script 注册 +
-`__DSH_MODULES__.import` 物化。冷启动不再解析内嵌 base64；生成文件不含构建机绝对路径；
-CSP 无需 `unsafe-eval`。
+**The maintenance notes**: after a change to a skin bundle / its metadata, rerun `node scripts/skin-center-bundles` and rebuild the lib in the checkout worktree per
+`packages/skins/skin-center/README.md`.
+**The design revision (2026-08-12, the deferred review item landed)**: the try-on loading became **on-demand + eval-free** -
+`generated/skins.ts` keeps only the metadata (it no longer embeds the ~700KB bundle text), and the host adds a
+`/api/skin-center/bundle/<id>` route that serves `lib/client.js` on demand (a same-origin script tag, the same mechanism as the kernel's
+defaultLoadBundle); `try-on.ts` no longer does `(0, eval)` and instead registers via a script and materializes through
+`__DSH_MODULES__.import`. The cold start no longer parses an embedded base64; the generated file holds no absolute path of the build machine;
+the CSP does not need `unsafe-eval`.

@@ -6,12 +6,12 @@ import { UsageService } from '../src/core/usage.ts'
 import { hostWebOrigin, LoopbackUsage, USAGE_OVERVIEW_PATH } from '../src/host/usage-stats.ts'
 import { answerOf, makeConnection, requestFrame, type ConnectionHarness } from './support/harness.ts'
 
-/** 宿主台账的一格，五个桶按那个插件的 `UsageTokenTotals` 写。 */
+/** One cell of the host ledger, with the five buckets written the way that plugin writes its `UsageTokenTotals`. */
 function totalsOf(input: number, output: number, cacheRead: number, cacheWrite: number, reasoning: number): Record<string, number> {
   return { inputTokens: input, outputTokens: output, cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite, reasoningTokens: reasoning, calls: 1, cost: 0 }
 }
 
-/** 一份 `dsh-usage` 的 `/overview` 应答体，形状照那个插件的 `UsageOverviewView`。 */
+/** The answer body of a `/overview` of `dsh-usage`, shaped like that plugin's `UsageOverviewView`. */
 function overviewOf(options: { readonly today: string; readonly rows: { readonly date: string; readonly totals: Record<string, number> }[]; readonly availableDays?: readonly string[] }): Record<string, unknown> {
   return {
     updatedAt: 1_700_000_000_000,
@@ -25,7 +25,7 @@ function overviewOf(options: { readonly today: string; readonly rows: { readonly
   }
 }
 
-/** 一份带观测花费的 `/overview` 应答体：两天用量、两个可查日子、一笔观测花费。 */
+/** The answer body of an `/overview` with an observed spend: two days of usage, two queryable days, one observed spend. */
 function ledgerOverview(): Record<string, unknown> {
   return {
     updatedAt: 1_700_000_000_000,
@@ -43,7 +43,7 @@ function ledgerOverview(): Record<string, unknown> {
   }
 }
 
-/** 一台脚本化的宿主：答什么由套件说，读了几次由它记。 */
+/** A scripted host: the suite says what it answers and it records how often it was read. */
 interface ScriptedHost {
   readonly calls: string[]
   readonly transport: UsageStatsTransport
@@ -69,7 +69,7 @@ function hostOf(script: {
   }
 }
 
-/** 一份用量服务，台账那一格接着给出来的宿主。 */
+/** A usage service, with the host that hands out the ledger half. */
 function usageOver(host: UsageStatsTransport | undefined, clock: { now: number }): UsageService {
   return new UsageService({
     faces: () => ({}),
@@ -79,7 +79,7 @@ function usageOver(host: UsageStatsTransport | undefined, clock: { now: number }
   })
 }
 
-/** 一次握手：宣告给定的能力。 */
+/** One handshake: it declares the given capabilities. */
 async function greet(harness: ConnectionHarness, cap: readonly string[]): Promise<void> {
   await harness.connection.handleText(requestFrame(1, 'hello', { proto: 1, cap: [...cap] }))
 }

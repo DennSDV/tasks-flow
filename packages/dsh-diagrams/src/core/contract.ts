@@ -12,7 +12,8 @@
  * `<hash>_<local>` CSS Module class patterns: an `_infostring` element carrying
  * the raw fence infostring, and a `_language` span, which shows the language
  * only when the highlighter knows it - an unsupported language (mermaid among
- * them) renders a localized placeholder such as `代码块` or `Code block`
+ * them) renders a localized placeholder such as the Chinese code-block label or
+ * `Code block`
  * instead.
  * @module @linxin666/dsh-client-ui-diagrams/core/contract
  */

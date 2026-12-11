@@ -1,102 +1,102 @@
-# 决策备忘录：配对手机即全量 /api 凭证（2026-08-23）
+# Decision Memo: A Paired Phone Is a Full `/api` Credential (2026-08-23)
 
-冻结记录一次安全语义审查的结论与候选方案。本备忘录不改代码、不改长期文档，仅把决策输入存档，供人工决策（见文末「需人工决策」）。历史快照，不修改长期文档。
+A frozen record of the conclusion and the candidate options of a security-semantics review. This memo changes no code and no long-lived documentation; it only archives the decision inputs for a human decision (see "Needs a human decision" at the end). A historical snapshot; the long-lived documentation is not modified.
 
-## 结论先行
+## Conclusion first
 
-配对设备 cookie 是「SDK 特权集之外的全量 /api 凭证」：它通过本插件的 api/gate 后直达宿主 ApiProxy，任何方法（会话、工作区及宿主暴露的其他域）都可用；`/m/api` 白名单只约束手机 UI 自己走的那条代理通道，不约束该 cookie 的凭证效力。特权 15 方法（settings.*、credentials.*、agentPreset.*、host.pickDirectory/openPath、llm.discoverModels）由安装的 SDK 自己在 /api 桥上钉死为仅 loopback，因此「全量」的实际下限是这 15 项之外的一切（含完整会话控制权）。
+The paired-device cookie is "a full `/api` credential outside the SDK privileged set": it passes this plugin's api/gate and goes straight to the host ApiProxy, so every method (sessions, workspaces and the other domains the host exposes) is available; the `/m/api` allowlist only constrains the proxy channel the phone UI itself uses, and it does not constrain the reach of that cookie's credential. The 15 privileged methods (settings.*, credentials.*, agentPreset.*, host.pickDirectory/openPath, llm.discoverModels) are pinned by the installed SDK itself on the `/api` bridge to loopback only, so the practical floor of "full" is everything outside those 15 items (including full session control).
 
-与桌面 /remote 通道的声明不一致：/remote 通道把请求改写成回环形状再转发，会骗过 SDK 的 loopback 检查，所以它必须自带 loopback-only 拒绝；而手机直连 /api 保留原始 Host，拒绝由 SDK 原生提供。结果是同一枚凭证在两条通道上的声明强度不同（手机被描述为「受白名单限制、特权域不可达」，实际凭证未按域裁剪），且没有任何一方声明「第三方客户端拿 cookie 直连 /api」这一面的边界。
+This contradicts the declared behavior of the desktop `/remote` channel: the `/remote` channel rewrites the request into a loopback shape before forwarding it, which defeats the SDK's loopback check, so it has to carry its own loopback-only rejection; the phone connecting straight to `/api` keeps the original Host, and the rejection comes natively from the SDK. The result is that the same credential has a different strength of declaration on the two channels (the phone is described as "restricted by an allowlist, privileged domains unreachable", while the actual credential is not cut down by domain), and neither side declares the boundary of "a third-party client holding the cookie connects straight to `/api`".
 
-攻击路径成立的前提是 /api Host 围栏对该 origin 打开（`--host 0.0.0.0` 时 SDK 自动信任局域网字面量，或配置了 `--trusted-host`）；在该姿态下，LAN 明文嗅探无 Secure 属性的 cookie 即获得会话级控制权。威胁不是「管理后台被改」，而是「会话与 agent 控制权被接管」；最高价值的 settings/credentials 面由 SDK 兜底，本插件对此没有声明。
+The attack path holds only if the `/api` Host fence is open to that origin (with `--host 0.0.0.0` the SDK trusts LAN literals automatically, or `--trusted-host` is configured); in that posture, a cookie without the Secure attribute sniffed in cleartext on the LAN yields session-level control. The threat is not "the admin backend is modified" but "session and agent control is taken over"; the highest-value settings/credentials surface is covered by the SDK, and this plugin declares nothing about it.
 
-## 问题陈述与证据
+## Problem statement and evidence
 
-### 1. /m/api 白名单只约束该代理，注释自认凭证是全量
+### 1. The `/m/api` allowlist only constrains that proxy, and the comment admits the credential is full
 
-- [mobile-api.ts](../../packages/dsh-remote-web-ui/src/mobile-api.ts) 31-38：注释原文「the paired-device cookie also passes the global api/gate for the full ApiProxy surface (gate.ts), so a paired phone is a full-control credential: the allowlist only constrains this /m/api proxy, not the cookie's reach.」——插件自身已承认该事实。
-- 38-50：`MOBILE_ALLOWLIST` 仅 10 个方法（workspace.list、agentPreset.list、session.create/list/history/search/prompt/models/selectModel/rename），加上本地应答的 `mobile.preferences`（57 行）。
-- 151-153：白名单外的方法在 /m/api 上 403（`method ${method} is not exposed to the mobile surface`）。
-- 9-19（头注释安全模型）：宣称「privileged domains (settings, credentials, host actions, goals, subagents, …) are never reachable from the phone」——只对 /m/api 代理面成立，与 31-38 的自认矛盾。
+- [mobile-api.ts](../../packages/dsh-remote-web-ui/src/mobile-api.ts) 31-38: the comment reads verbatim "the paired-device cookie also passes the global api/gate for the full ApiProxy surface (gate.ts), so a paired phone is a full-control credential: the allowlist only constrains this /m/api proxy, not the cookie's reach." - the plugin itself already admits the fact.
+- 38-50: `MOBILE_ALLOWLIST` holds only 10 methods (workspace.list, agentPreset.list, session.create/list/history/search/prompt/models/selectModel/rename), plus the locally answered `mobile.preferences` (line 57).
+- 151-153: a method outside the allowlist gets a 403 on `/m/api` (`method ${method} is not exposed to the mobile surface`).
+- 9-19 (the head comment's security model): it claims "privileged domains (settings, credentials, host actions, goals, subagents, ...) are never reachable from the phone" - that holds only for the `/m/api` proxy surface and contradicts the self-admission in 31-38.
 
-### 2. api/gate：配对 cookie 通过全量 /api
+### 2. api/gate: the paired cookie passes the full `/api`
 
-- [gate.ts](../../packages/dsh-remote-web-ui/src/gate.ts) 81-99：`makeGateListener` 对非 loopback 请求只做一件事——`return isPairedDeviceRequest(service, request) ? next() : false`（97 行）。
-- 87-88：loopback（127.0.0.1 桌面）直接 `next()`，不查 cookie。
-- 94-96：注释「this listener only covers /api」——该门只覆盖 /api 前缀，方法级不设任何白名单。
-- [index.ts](../../packages/dsh-remote-web-ui/src/index.ts) 381-382：`ctx.on('api/gate', gate)` 挂载；282-285：插件关闭时门保持挂载（关闭 `enabled` 会把门变成「全拒非 loopback」而非放开门），说明该门确实是 /api 面的最后关口。
-- 113：`isPairedDeviceRequest` = 读 cookie + `service.touchDevice(deviceId)`。
+- [gate.ts](../../packages/dsh-remote-web-ui/src/gate.ts) 81-99: `makeGateListener` does only one thing for a non-loopback request - `return isPairedDeviceRequest(service, request) ? next() : false` (line 97).
+- 87-88: loopback (the 127.0.0.1 desktop) calls `next()` directly, without checking the cookie.
+- 94-96: the comment "this listener only covers /api" - the gate covers only the /api prefix and sets no method-level allowlist.
+- [index.ts](../../packages/dsh-remote-web-ui/src/index.ts) 381-382: `ctx.on('api/gate', gate)` mounts it; 282-285: the gate stays mounted while the plugin is disabled (turning `enabled` off would turn the gate into "reject every non-loopback request" instead of opening it), which shows that the gate really is the last checkpoint on the `/api` surface.
+- 113: `isPairedDeviceRequest` = read the cookie + `service.touchDevice(deviceId)`.
 
-### 3. 桌面 /remote 通道专门拦截 loopback-only 方法
+### 3. The desktop `/remote` channel intercepts the loopback-only methods on purpose
 
-- [remote-methods.ts](../../packages/dsh-remote-web-ui/src/remote-methods.ts) 39-62：`LOOPBACK_ONLY_METHODS` 15 项，注释说明「mirrored from client-connection's PRIVILEGED_METHODS (pinned by tests/remote-contract.spec.ts against the installed SDK)」（41-43），并称「matching the SDK's own stance that the configuration plane is loopback-same-origin only」（43-44）。
-- [remote-api.ts](../../packages/dsh-remote-web-ui/src/remote-api.ts) 110-132：`loopbackOnlyDenial`——`/api/pair/*`（111-113）、`/api/update/*`（114-116）、plugin-manager（117-119）、desktop-launcher（120-122）、settings-bridge（123-125）拒绝转发；126-130：`/api/<method>` 无子段形态且命中该集合时拒绝（129 行「stays unreachable from a paired remote desktop」）。
-- 头注释 9-22：`/remote` 是「cookie 门控后改写成回环形状重发到 127.0.0.1」，所以 SDK 的 loopback 检查对 /remote 失效，通道必须自带拒绝（19-22）。
-- 测试钉住：[tests/remote-contract.spec.ts](../../packages/dsh-remote-web-ui/tests/remote-contract.spec.ts) 25-27（集合与安装 SDK 完全一致）、[tests/remote-api.spec.ts](../../packages/dsh-remote-web-ui/tests/remote-api.spec.ts) 337-344（每个方法 403）、[tests/gate.spec.ts](../../packages/dsh-remote-web-ui/tests/gate.spec.ts)（门的策略）。
+- [remote-methods.ts](../../packages/dsh-remote-web-ui/src/remote-methods.ts) 39-62: `LOOPBACK_ONLY_METHODS` holds 15 items, and the comment states "mirrored from client-connection's PRIVILEGED_METHODS (pinned by tests/remote-contract.spec.ts against the installed SDK)" (41-43), and calls it "matching the SDK's own stance that the configuration plane is loopback-same-origin only" (43-44).
+- [remote-api.ts](../../packages/dsh-remote-web-ui/src/remote-api.ts) 110-132: `loopbackOnlyDenial` - `/api/pair/*` (111-113), `/api/update/*` (114-116), plugin-manager (117-119), desktop-launcher (120-122), settings-bridge (123-125) refuse to forward; 126-130: a `/api/<method>` with no sub-segment shape that hits the set is rejected (line 129 "stays unreachable from a paired remote desktop").
+- Head comment 9-22: `/remote` is "the cookie-gated channel that rewrites into a loopback shape and resends to 127.0.0.1", so the SDK's loopback check does not apply to `/remote` and the channel has to carry its own rejection (19-22).
+- Pinned by tests: [tests/remote-contract.spec.ts](../../packages/dsh-remote-web-ui/tests/remote-contract.spec.ts) 25-27 (the set is exactly the installed SDK's), [tests/remote-api.spec.ts](../../packages/dsh-remote-web-ui/tests/remote-api.spec.ts) 337-344 (a 403 per method), [tests/gate.spec.ts](../../packages/dsh-remote-web-ui/tests/gate.spec.ts) (the gate's policy).
 
-### 4. 手机同源直连 /api 不经上述拦截
+### 4. The phone connects same-origin straight to `/api`, bypassing the interception above
 
-手机浏览器与桌面都在宿主 origin 上。手机 UI 走 /m/api（由本插件路由、被白名单限制），但同一 origin 上直接 `POST /api/<method>` 的请求只经过：本插件 api/gate（cookie 通过）→ SDK 的 /api 桥（Host 围栏 + 特权集 loopback 检查）。`/m/api` 白名单和 `/remote` 拒绝逻辑都不在这条链路上。index.ts 242-246：手机 /api 流量走 /m/api 通道的动机是「该通道不受连接信任围栏约束」（可分发插件不能改围栏），而不是「手机没有 /api 凭证」。
+The phone browser and the desktop sit on the same host origin. The phone UI goes through `/m/api` (routed by this plugin and restricted by the allowlist), but a request that posts `POST /api/<method>` directly on the same origin passes through only: this plugin's api/gate (the cookie passes) -> the SDK's `/api` bridge (Host fence + privileged-set loopback check). Neither the `/m/api` allowlist nor the `/remote` rejection logic is on that chain. index.ts 242-246: the reason the phone's `/api` traffic goes through the `/m/api` channel is "that channel is not bound by the connection trust fence" (a distributable plugin cannot change the fence), not "the phone has no `/api` credential".
 
-### 5. cookie 属性：长寿命、无 Secure、明文可嗅
+### 5. Cookie attributes: long-lived, no Secure, cleartext sniffable
 
-- [routes.ts](../../packages/dsh-remote-web-ui/src/routes.ts) 84：`const COOKIE_MAX_AGE_SEC = 365 * 24 * 60 * 60`（31536000 秒）。
-- 328-336：Set-Cookie 明确「No Secure attribute: LAN pairing runs over plain HTTP (the cookie must work there)」，属性为 `Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`（334 行）。
-- `Path=/`：cookie 随宿主 origin 的每个请求发送，/m/api、/remote、/api 通用。
-- [index.ts](../../packages/dsh-remote-web-ui/src/index.ts) 273-276：LAN base 一律 `http://<address>:<port>`（明文）。
-- 有效期实际由会话活性主导：[pairing.ts](../../packages/dsh-remote-web-ui/src/pairing.ts) 54-55 默认 `idleExpireMs` = 7 天；438-441 `touchDevice` 把 `lastSeenAt` 刷新为当前时间——任何持 cookie 的请求（包括攻击者的）都续活会话；14-17 stop()/revoke 是主动撤销的唯一途径（routes.ts 340-345：stop 端点带 loopbackFence，仅本机可撤销）。
-- SameSite=Lax 只挡浏览器跨站子请求携带 cookie，不挡同 LAN 上带显式 Cookie 头的脚本/curl 重放。
+- [routes.ts](../../packages/dsh-remote-web-ui/src/routes.ts) 84: `const COOKIE_MAX_AGE_SEC = 365 * 24 * 60 * 60` (31536000 seconds).
+- 328-336: the Set-Cookie states explicitly "No Secure attribute: LAN pairing runs over plain HTTP (the cookie must work there)", with the attributes `Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000` (line 334).
+- `Path=/`: the cookie is sent with every request of the host origin, so `/m/api`, `/remote` and `/api` share it.
+- [index.ts](../../packages/dsh-remote-web-ui/src/index.ts) 273-276: a LAN base is always `http://<address>:<port>` (cleartext).
+- The effective lifetime is in fact governed by session activity: [pairing.ts](../../packages/dsh-remote-web-ui/src/pairing.ts) 54-55 default `idleExpireMs` = 7 days; 438-441 `touchDevice` refreshes `lastSeenAt` to the current time - any request holding the cookie (including an attacker's) keeps the session alive; 14-17 stop()/revoke is the only way to revoke it proactively (routes.ts 340-345: the stop endpoint carries loopbackFence, so only the local machine can revoke).
+- SameSite=Lax only stops the browser from sending the cookie on a cross-site subrequest; it does not stop a script/curl replay with an explicit Cookie header on the same LAN.
 
-### 6. SDK 侧事实（安装版本 0.1.1-rc.2）
+### 6. SDK-side facts (installed version 0.1.1-rc.2)
 
-安装的 `@deepseek-ai/dsh-client-connection@0.1.1-rc.2` dist 中（node_modules/.pnpm 路径，长期文档不引 node_modules 行号，此处仅作为行为依据）：
+In the dist of the installed `@deepseek-ai/dsh-client-connection@0.1.1-rc.2` (the node_modules/.pnpm path; the long-lived documentation does not cite node_modules line numbers, so this is cited here only as the basis for the behavior):
 
-- `PRIVILEGED_METHODS` = 上述 15 项，与插件 `LOOPBACK_ONLY_METHODS` 完全一致（remote-contract.spec.ts 25-27 保证）。
-- /api 桥处理器对命中集合的方法执行 `isTrustedApiRequest(request, [])`——空信任列表只放行 loopback Host——优先于转发（dist 注释：「Methods gated to loopback even on a trusted-host deployment」，「trustedHosts is a DNS-rebinding fence, explicitly not authentication, so the whole configuration plane stays loopback-same-origin」）。
-- 结论：直连 /api 时特权 15 方法被 SDK 原生拒绝，与插件姿态一致；但 SDK 检查只认 Host 形态（含 sec-fetch-site 非 cross-site），不认「调用者是谁」——cookie 持有人在 SDK 眼中就是普通非特权调用者，特权集之外全部放行。
+- `PRIVILEGED_METHODS` = the 15 items above, exactly matching the plugin's `LOOPBACK_ONLY_METHODS` (guaranteed by remote-contract.spec.ts 25-27).
+- The `/api` bridge handler runs `isTrustedApiRequest(request, [])` for a method that hits the set - an empty trust list lets only a loopback Host through - before forwarding (dist comment: "Methods gated to loopback even on a trusted-host deployment", "trustedHosts is a DNS-rebinding fence, explicitly not authentication, so the whole configuration plane stays loopback-same-origin").
+- Conclusion: on a straight `/api` connection the 15 privileged methods are rejected natively by the SDK, which matches the plugin's posture; but the SDK check only looks at the Host shape (including a non-cross-site sec-fetch-site), not at "who the caller is" - in the SDK's eyes the cookie holder is an ordinary unprivileged caller, and everything outside the privileged set is let through.
 
-## 攻击路径
+## Attack path
 
-1. 前提：`dsh web --host 0.0.0.0`（README.zh.md 81 行记载 SDK 自动信任局域网字面量）或配置 `--trusted-host`，使 /api 桥接受该 origin。默认 127.0.0.1 绑定时该路径不可达（只有 /m/api 可用）。
-2. 嗅探：手机在 LAN 明文中使用 QR/面板给出的 `http://<lan-ip>:<port>`（index.ts 273-276）访问 /m/ 与 /m/api，每个请求携带 `Cookie: <cookieName>=<deviceId>`（Path=/ 且无 Secure）。同网段、共享 AP、恶意路由器、ARP 欺骗均可在路径上读到此值；Set-Cookie 更是在配对 accept 时明文下发一次。
-3. 重放：攻击者直接用该值请求 `POST http://<lan-ip>:<port>/api/<method>`（任意 Host 头与 origin，不经 /m/api，也不经 /remote）。api/gate 通过（cookie 有效 → next()，gate.ts 97 行）；SDK /api 桥放行特权集之外的一切方法 → 完整 ApiProxy（会话创建/历史/搜索/发消息/模型切换、工作区列举、宿主暴露的其他域）。
-4. 持久性：攻击者持续使用即持续 `touchDevice` 续活（pairing.ts 438-441），7 天空闲过期（54-55）只惩罚静止；365 天 Max-Age 只是浏览器端不丢失。唯一退出是 loopback 面板 stop()/revoke（routes.ts 340-345）。
-5. 观察口：姿态探测（index.ts 384-410）只在「/api 围栏开放」时对面板/日志报警（408-410「unpaired clients reach the full host API」），不检测 cookie 是否被第三方持有；对「已配对凭证泄露」无信号。
+1. Precondition: `dsh web --host 0.0.0.0` (the README records that the SDK trusts LAN literals automatically) or a configured `--trusted-host`, so that the `/api` bridge accepts that origin. With the default 127.0.0.1 binding this path is unreachable (only `/m/api` is usable).
+2. Sniffing: on the phone, in LAN cleartext, the QR code / panel gives `http://<lan-ip>:<port>` (index.ts 273-276) for `/m/` and `/m/api`, and every request carries `Cookie: <cookieName>=<deviceId>` (Path=/ and no Secure). The same subnet, a shared AP, a malicious router or ARP spoofing can read this value on the path; the Set-Cookie itself is handed out once in cleartext when the pairing is accepted.
+3. Replay: the attacker uses that value directly to request `POST http://<lan-ip>:<port>/api/<method>` (any Host header and origin, neither through `/m/api` nor through `/remote`). The api/gate passes (the cookie is valid -> next(), gate.ts line 97); the SDK's `/api` bridge lets through every method outside the privileged set -> the full ApiProxy (session create/history/search/send message/model switch, workspace listing, the other domains the host exposes).
+4. Persistence: as long as the attacker keeps using the cookie, `touchDevice` keeps the session alive (pairing.ts 438-441); the 7-day idle expiry (54-55) only punishes inactivity; the 365-day Max-Age only means the browser does not drop it. The only exit is the loopback panel's stop()/revoke (routes.ts 340-345).
+5. Observation window: the posture probe (index.ts 384-410) only alarms the panel / log when the "/api fence is open" (408-410 "unpaired clients reach the full host API"); it does not detect whether the cookie is held by a third party, so there is no signal for "a paired credential leaked".
 
-缓解现状：SDK 特权 15 方法 loopback-only（settings/credentials/agentPreset 写域、host 对话框、llm.discoverModels 的探测面）；SameSite=Lax 挡浏览器跨站；stop()/revoke 可即时切断；7 天空闲过期兜底。这些都不改变「白名单外、特权集外的 /api 域对 cookie 持有人完全开放」这一事实。
+Current mitigations: the SDK's 15 privileged methods are loopback-only (the settings/credentials/agentPreset write domains, the host dialog, the probing surface of llm.discoverModels); SameSite=Lax stops cross-site browser cases; stop()/revoke cuts the link immediately; the 7-day idle expiry is the backstop. None of these changes the fact that "the `/api` domains outside the allowlist and outside the privileged set are fully open to the cookie holder".
 
-## 与桌面通道声明的不一致
+## Inconsistency with the desktop channel's declaration
 
-- /remote 通道声明（remote-api.ts 14-16、remote-methods.ts 43-44）：SDK 的 loopback-only 特权方法「对已配对远程桌面保持不可达」——因为该通道把请求改写为回环形状（remote-api.ts 4-7、19-22），SDK 的 Host 检查会被骗过，拒绝必须由通道自持。
-- 手机面声明（mobile-api.ts 12-14；README.zh.md 75 行）：手机受 cookie 与显式白名单门控，「settings/credentials/host-action 域手机永远不可达」。
-- 用户可读声明（README.zh.md 16 行）：「通用 settings.*、credentials.* 和 llm.discoverModels RPC 方法仍然仅限 loopback」；README.zh.md 81 行已知限制承认「/api 路由本体属于 SDK」及其姿态探测。
-- 不一致点一：手机与桌面持同一凭证，两条通道的「受限」由不同机制实现（/remote 自持拒绝 vs /api 靠 SDK 原生），而 README 与注释把「受限」描述成手机的属性，未说明其在直连 /api 时只剩 SDK 特权集这一拼图。
-- 不一致点二：凭证本身未按域裁剪——离开 UI 通道后，它的效力由「SDK 特权集 + /api Host 围栏」决定，插件层的白名单/拒绝只作用于各自通道。任何带 cookie 的第三方客户端（curl、桥接脚本、未来插件）走 /api 直连即绕过插件声明。
-- 根因：插件的 /remote 通道必须自持拒绝（因为回环改写骗过 SDK），直连 /api 不需要（SDK 原生兜底），于是「拒绝逻辑有两处真相」；插件的注释只交代了 /remote 一侧，未交代 SDK 一侧的实际边界。测试钉住的是 /remote 与 SDK 集合（remote-contract.spec.ts），没有钉住「直连 /api + cookie」这一面的行为（它现在由 SDK 兜底，无人断言）。
+- The `/remote` channel declares (remote-api.ts 14-16, remote-methods.ts 43-44): the SDK's loopback-only privileged methods "stay unreachable from a paired remote desktop" - because that channel rewrites the request into a loopback shape (remote-api.ts 4-7, 19-22), the SDK's Host check is fooled, so the rejection has to be carried by the channel itself.
+- The phone-side declaration (mobile-api.ts 12-14; the README): the phone is gated by the cookie and an explicit allowlist, "the settings/credentials/host-action domains are never reachable from the phone".
+- The user-readable declaration (the README): "the generic settings.*, credentials.* and llm.discoverModels RPC methods remain loopback-only"; the README's known limitations acknowledge that "/api routing itself belongs to the SDK" along with its posture detection.
+- Inconsistency one: the phone and the desktop hold the same credential, and the "restriction" of the two channels is implemented by different mechanisms (`/remote` carries its own rejection vs `/api` relying on the SDK's native one), while the README and the comments describe "restricted" as an attribute of the phone and never state that on a straight `/api` connection only the SDK privileged set remains of that puzzle.
+- Inconsistency two: the credential itself is not cut down by domain - once it leaves the UI channel, its reach is decided by "the SDK privileged set + the `/api` Host fence", and the plugin-level allowlist / rejections only apply to their own channels. Any third-party client holding the cookie (curl, a bridging script, a future plugin) connects straight to `/api` and thereby bypasses the plugin's declaration.
+- Root cause: the plugin's `/remote` channel has to carry its own rejection (because the loopback rewrite fools the SDK), while a straight `/api` does not (the SDK covers it natively), so "the rejection logic has two sources of truth"; the plugin's comments only account for the `/remote` side and never for the actual boundary on the SDK side. What the tests pin is the `/remote` set and the SDK set (remote-contract.spec.ts); nothing pins the behavior of the "straight `/api` + cookie" side (it is covered by the SDK today, and nobody asserts it).
 
-## 候选方案
+## Candidate options
 
-### 方案 A：下沉 loopback-only 到 api/gate
+### Option A: push the loopback-only rule down into api/gate
 
-把 /remote 通道此刻自持的 loopback-only 拒绝（remote-methods.ts 46-62 集合 + remote-api.ts 126-130 的形态判断）下沉到插件门（gate.ts），使「非 loopback 请求命中集合即 403」成为 /api 面上的插件级保证。
+Move the loopback-only rejection that the `/remote` channel carries today (the set in remote-methods.ts 46-62 plus the shape check in remote-api.ts 126-130) down into the plugin gate (gate.ts), so that "a non-loopback request that hits the set gets a 403" becomes a plugin-level guarantee on the `/api` surface.
 
-- 行为影响：配对流（/m/api、/remote、桌面 loopback）零变化——正常 /m/api 不涉及该集合，/remote 已有同样拒绝，桌面 loopback 不受门约束；直连 /api 的 cookie 持有人将失去特权集访问——但 SDK 现在已如此拒绝，因此运行行为几乎无差异。真正的边际价值是纵深防御：SDK 检查被某版本移除/改写（或在 SDK 引入真认证层前，Host 围栏被其他途径绕过）时不再依赖 SDK 内部拼图。
-- 兼容风险：与 SDK 原生检查构成「两处真相」——未来 SDK 若把某方法移出特权集（先例：模型目录 `llm.providers`/`llm.models` 被 SDK 明确移出，「deliberately NOT here」），插件钉住的集合会先于 SDK 拒绝（或双方漂移不一致），表现为新的 403 或放行，且方向不可预测；需要 remote-contract.spec.ts 之外再增加一条反向契约（插件集合不得大于 SDK 集合）；实现需精确匹配 `/api/<method>` 无子段形态，并确认兄弟路由（/api/pair/* 等）不入门；属安全语义改动，按 packages/AGENTS.md 必须同步 README 安全模型与门测试，工作量中等；若 SDK 未来引入真认证层并由其接管 /api 准入，本方案退化为冗余。
+- Behavioral impact: zero change for the paired flows (`/m/api`, `/remote`, desktop loopback) - a normal `/m/api` does not touch the set, `/remote` already has the same rejection, and the desktop loopback is not bound by the gate; a cookie holder connecting straight to `/api` loses access to the privileged set - but the SDK already rejects it that way, so the runtime behavior barely differs. The real marginal value is defense in depth: when the SDK check is removed or rewritten by some version (or when the Host fence is bypassed by another route before the SDK gains a real authentication layer), the plugin no longer depends on the SDK's internal puzzle.
+- Compatibility risk: it forms a "two sources of truth" with the SDK's native check - should the SDK move a method out of the privileged set in the future (precedent: the model catalog `llm.providers`/`llm.models` was explicitly moved out by the SDK, "deliberately NOT here"), the set the plugin pins would reject before the SDK does (or the two drift apart), which shows up as a new 403 or as an allowance, with an unpredictable direction; it needs a reverse contract in addition to remote-contract.spec.ts (the plugin's set must not be larger than the SDK's set); the implementation has to match the `/api/<method>` shape with no sub-segment exactly, and confirm that the sibling routes (such as /api/pair/*) do not enter the gate; this is a security-semantics change, so per packages/AGENTS.md the README security model and the gate tests must be updated in the same pass, and the workload is moderate; if the SDK later introduces a real authentication layer that takes over `/api` admission, this option degrades into redundancy.
 
-### 方案 B：文档如实声明「配对 = SDK 特权集之外的全量控制权」
+### Option B: state in the documentation that "pairing = full control outside the SDK privileged set"
 
-修改 mobile-api.ts 头注释与 README 安全模型/已知限制：明确「/m/api 白名单只约束手机 UI 通道；配对 cookie 本身是通过 /api 的凭证，特权集之外一切方法对任何持 cookie 者可达；LAN 明文下 cookie 可被嗅探，365 天 Max-Age 与使用即续活；停止/撤销是唯一即时出口；建议使用隧道/HTTPS 路径或按需 stop()」。
+Change the head comment of mobile-api.ts and the README security model / known limitations, making it explicit that "the `/m/api` allowlist only constrains the phone UI channel; the paired cookie is itself a credential through `/api`, and every method outside the privileged set is reachable by anyone holding the cookie; over LAN cleartext the cookie can be sniffed, with a 365-day Max-Age and use-based renewal; stopping/revoking is the only immediate exit; use a tunnel/HTTPS path or call stop() on demand".
 
-- 行为影响：零代码行为变化，只改表述；现有「privileged domains never reachable from the phone」「手机永远不可达」等过度承诺被撤下或限定于 /m/api 通道。
-- 兼容风险：极低；属于 packages/AGENTS.md 安全语义文档要求（README 中英配对 + README.i18n.yaml 重录 + `pnpm docs:write-pair` + `pnpm docs:check`）；措辞风险在「如实声明」与「吓退用户」之间的平衡，需人工把关；只要保留 SDK 兜底表述（settings/credentials 仍仅 loopback）即为准确。
+- Behavioral impact: no code behavior change, only wording; the over-promises such as "privileged domains never reachable from the phone" and "the phone never reaches them" are withdrawn or limited to the `/m/api` channel.
+- Compatibility risk: very low; it belongs to the security-semantics documentation requirement of packages/AGENTS.md (a README security model update + `pnpm docs:check`); the wording risk is the balance between "stating it truthfully" and "scaring users away", which needs human review; as long as the SDK's backstop statement is kept (settings/credentials remain loopback-only) the wording is accurate.
 
-### 方案 C：维持现状
+### Option C: keep the status quo
 
-保留现有注释与 README 表述，不做任何变更。
+Keep the existing comments and README wording, change nothing.
 
-- 行为影响：无。
-- 兼容风险：风险不在运行时而在「承诺」——维护者与审计方会持续按「手机受白名单限制」的声明推断攻击面，导致安全评审反复标记或误判；用户从 README 得到的安全预期高于凭证实际强度；本问题已由插件自己的注释（mobile-api.ts 31-38）承认，属于「代码自认、文档外宣」分歧，是长期文档债。
+- Behavioral impact: none.
+- Compatibility risk: the risk is not in the runtime but in the "promise" - maintainers and auditors keep inferring the attack surface from the "the phone is restricted by an allowlist" declaration, so security reviews keep flagging or misjudging it; the security expectation users take from the README is stronger than the actual strength of the credential; the problem is already admitted by the plugin's own comments (mobile-api.ts 31-38), which makes it a "the code admits it, the documentation advertises the opposite" divergence and long-lived documentation debt.
 
-## 需人工决策
+## Needs a human decision
 
-本备忘录只固化问题与选项，处置由人决定。当前判断：该缺陷不构成紧急阻断（SDK 已把最高价值域固定在 loopback），但属既有「安全语义与凭证实际强度不符」问题，建议尽快采纳方案 B（零行为风险，立即消除承诺偏差）；方案 A 仅当团队愿意维护第二条集合真相、且接受与 SDK 内部演进的绑定成本时跟进，否则应等待 SDK 引入真认证层后由宿主侧统一解决；方案 C 不推荐（把已知不一致继续留在代码与文档里）。另需人决定的独立项：cookie 生命周期（31536000 是否下调、是否在可用通道上补 Secure）与「LAN 明文是硬需求」的权衡是否重新审视。
+This memo only fixes the problem and the options; the disposition is for a human to decide. Current assessment: the defect is not an urgent blocker (the SDK already pins the highest-value domains to loopback), but it belongs to the existing "security semantics do not match the actual strength of the credential" class, so option B should be adopted soon (zero behavioral risk, it removes the promise divergence at once); option A is worth following only if the team is willing to maintain a second source of truth for the set and accepts the coupling cost to the SDK's internal evolution, and otherwise it should wait until the SDK introduces a real authentication layer and the host resolves it centrally; option C is not recommended (it leaves the known inconsistency in the code and the documentation). Separate items that also need a human decision: the cookie lifetime (whether 31536000 is lowered, and whether Secure is added on the usable channels) and whether the weighing of "LAN cleartext is a hard requirement" is looked at again.

@@ -14,7 +14,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
-import { en, zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import { STATUS_KEY } from '../src/client/board/status-key.ts'
 import { readHiddenColumns, visibleColumns } from '../src/client/board/column-visibility.ts'
 import {
@@ -290,14 +290,10 @@ describe('the board window', () => {
 })
 
 describe('the copy', () => {
-  it('operator sees both new columns named in every language the board ships', () => {
-    // Given the locale tables the board ships
+  it('operator sees both new columns named', () => {
+    // Given the locale table the board ships
     // When the column titles and move labels are read
-    // Then the column titles and the move labels exist in zh and en
-    expect(zh['board.status.test']).toBe('测试中')
-    expect(zh['board.status.review']).toBe('评审中')
-    expect(zh['status.move.test']).toBe('移到测试中')
-    expect(zh['status.move.review']).toBe('移到评审中')
+    // Then the column titles and the move labels exist
     expect(en['board.status.test']).toBe('Test')
     expect(en['board.status.review']).toBe('Review')
     expect(en['status.move.test']).toBe('Move to Test')

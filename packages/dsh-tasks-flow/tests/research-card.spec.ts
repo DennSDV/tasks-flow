@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
 import { expectedResultRequired, mergeForbidden } from '../src/core/card-kind.ts'
 import { ALL_TASK_TYPES, type NewTaskInput, type TaskRecord } from '../src/core/tasks.ts'
-import { en, zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 const NOW = 1_700_000_000_000
 
@@ -117,16 +117,14 @@ describe('the research card in the create path', () => {
 })
 
 describe('the label of every kind this build knows', () => {
-  it('operator sees a label for every kind, in both dictionaries', () => {
+  it('operator sees a label for every kind', () => {
     // Given the kinds this build knows
     // When the board asks for the label of each of them
-    // Then every kind has a label of its own in the source dictionary and in
-    // its mirror: a kind without one would be painted with an empty label,
-    // and no type check would ever say so
+    // Then every kind has a label of its own in the dictionary: a kind
+    // without one would be painted with an empty label, and no type check
+    // would ever say so
     for (const kind of ALL_TASK_TYPES) {
-      expect(typeof zh[`type.${kind}` as keyof typeof zh], `zh type.${kind}`).toBe('string')
       expect(typeof en[`type.${kind}` as keyof typeof en], `en type.${kind}`).toBe('string')
-      expect((zh[`type.${kind}` as keyof typeof zh] as string).trim().length, `zh type.${kind}`).toBeGreaterThan(0)
       expect((en[`type.${kind}` as keyof typeof en] as string).trim().length, `en type.${kind}`).toBeGreaterThan(0)
     }
   })

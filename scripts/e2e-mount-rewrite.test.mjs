@@ -92,8 +92,8 @@ test('auto mode: published deps stay on npm, unpublished deps rewrite to file:',
   assert.equal(pkg.dependencies['dsh-external-fixture'], '0.13.0')
   assert.equal(packed.length, 1)
   assert.match(packed[0], /dsh-b$/)
-  assert.ok(report.some(line => line.includes('npm 已发布')))
-  assert.ok(report.some(line => line.includes('npm 未发布')))
+  assert.ok(report.some(line => line.includes('is published on npm')))
+  assert.ok(report.some(line => line.includes('is not published on npm')))
 })
 
 test('auto mode: two unpublished deps rewrite to distinct tarballs', async () => {
@@ -115,7 +115,7 @@ test('auto mode: two unpublished deps rewrite to distinct tarballs', async () =>
   assert.match(tgzB, /^file:.*dsh-b\.tgz$/)
   assert.notEqual(tgzA, tgzB)
   assert.equal(packed.length, 2)
-  assert.ok(report.every(line => line.includes('npm 未发布')))
+  assert.ok(report.every(line => line.includes('is not published on npm')))
 })
 
 test('auto mode: pack returning the same tarball twice fails loudly', async () => {
@@ -135,7 +135,7 @@ test('auto mode: pack returning the same tarball twice fails loudly', async () =
         return first
       },
     }),
-    /已占用的 tarball/,
+    /already used tarball/,
   )
 })
 
@@ -179,7 +179,7 @@ test('auto mode: unpublished dep missing from the workspace fails loudly', async
   const pkgPath = makeTarballPkg(path.join(tmp, 'tarball'))
   await assert.rejects(
     rewriteDependencies({ pkgPath, root, checkPublished: async () => false }),
-    /找不到 workspace 包/,
+    /no workspace package was found/,
   )
 })
 
@@ -199,7 +199,7 @@ test('auto mode: unpublished private workspace dep fails loudly (never publishab
   })
   await assert.rejects(
     rewriteDependencies({ pkgPath, root, checkPublished: async () => false }),
-    /private（永远不会发布）/,
+    /private \(it will never be published\)/,
   )
 })
 
@@ -233,7 +233,7 @@ test('family-dir mode: a workspace package the directory misses fails loudly', a
   const pkgPath = makeTarballPkg(path.join(tmp, 'tarball'))
   await assert.rejects(
     rewriteDependencies({ pkgPath, root, familyDir }),
-    /缺少本地 tarball/,
+    /the local tarball is missing/,
   )
 })
 
@@ -258,7 +258,7 @@ test('family-dir mode: a family package outside this workspace stays on the regi
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
   assert.match(pkg.dependencies['@linxin666/dsh-a'], /^file:.*dsh-a\.tgz$/)
   assert.equal(pkg.dependencies['@linxin666/dsh-pet'], '^0.3.24')
-  assert.ok(report.some(line => line.includes('保持 registry 安装')))
+  assert.ok(report.some(line => line.includes('keeps the registry install')))
 })
 
 test('auto mode: nested unpublished family deps rewrite inside the packed tarball', async () => {
@@ -353,7 +353,7 @@ test('auto mode: a range dependency with a published match stays on the registry
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
   assert.equal(pkg.dependencies['@linxin666/dsh-satellite'], '^0.3.24')
   assert.equal(packed.length, 0)
-  assert.ok(report.some(line => line.includes('npm 已发布')))
+  assert.ok(report.some(line => line.includes('is published on npm')))
 })
 
 test('auto mode: a range with no published match and no workspace package fails loudly', async () => {
@@ -371,8 +371,7 @@ test('auto mode: a range with no published match and no workspace package fails 
       root,
       checkPublished: async (_name, spec) => resolvesFromPublished(spec, ['0.2.0']),
     }),
-    /找不到 workspace 包/,
+    /no workspace package was found/,
   )
 })
-
 

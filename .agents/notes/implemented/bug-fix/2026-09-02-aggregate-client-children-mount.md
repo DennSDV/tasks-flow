@@ -6,8 +6,8 @@ Status: implemented
 
 After the fault-isolation shell (2026-09-01, `4b25dd771`) took effect on a
 restarted host, every family client surface vanished from the web GUI: the
-first-level settings sections (Workshop, Skin Center, 使用统计, Web 插件,
-宠物), the pet dock, and the task-board/ssh surfaces were gone, while the
+first-level settings sections (Workshop, Skin Center, Usage Statistics, Web Plugins,
+Pet), the pet dock, and the task-board/ssh surfaces were gone, while the
 direct-mounted rows (dsh-i18n, dsh-better-sidebar, @linxin666/dsh-perf,
 @eddyskywalker/dsh-chatgpt-subscription, @linxin666/dsh-session-archive)
 kept working.
@@ -56,7 +56,7 @@ mirror of the host shell:
   a rebuilt application entry in place (fiber teardown plus re-apply, no page
   reload; only bootstrap entries force a reload), and a successor that
   inherited a dead instance's claims mounted nothing at all (2026-09-24
-  report: 使用统计, Web 插件, 创意工坊 and 已归档会话 gone from the settings
+  report: Usage Statistics, Web Plugins, Creative Workshop and Archived Sessions gone from the settings
   nav until the page was manually reloaded).
 - A family surface is fiber-owned, not document-owned. dsh-task-board binds
   its DOM mounts (sidebar row and board container) and its settings-form
@@ -84,14 +84,14 @@ mirror of the host shell:
 ## Verification
 
 - Live GUI (profile `web`, after a page refresh only — no restart): the
-  settings nav restored (Web 插件 / 皮肤 / 宠物 / 创意工坊 / 使用统计 return
-  beside Codex 订阅 / 侧边卡片 / 会话归档管理), the pet dock and task-board
+  settings nav restored (Web Plugins / Skins / Pet / Creative Workshop / Usage Statistics return
+  beside Codex Subscription / Side Cards / Session Archive Management), the pet dock and task-board
   DOM fingerprints present, and no degraded console lines.
 - In-place replacement, measured on the running host (2026-09-24): touching
   the aggregate bundle that still held the pre-fix artifact kills every family
-  surface in the open page (`entry.label` row, no usage foot card, and 使用统计 /
-  创意工坊 / Web 插件 / 已归档会话 gone from the settings nav); the same
-  treatment on the fixed artifact leaves one 任务看板 row, the usage foot card
+  surface in the open page (`entry.label` row, no usage foot card, and Usage Statistics /
+  Creative Workshop / Web Plugins / Archived Sessions gone from the settings nav); the same
+  treatment on the fixed artifact leaves one Task Board row, the usage foot card
   and the complete settings nav in place, with no reload and no duplicates. The
   one exception is that transition itself — a page whose predecessor was the
   pre-fix bundle still needs one reload, because that dead instance never

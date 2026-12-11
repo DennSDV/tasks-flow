@@ -1,95 +1,75 @@
-# ISSUE_TRIAGE — Issue 分类标准与处理流程
+# ISSUE_TRIAGE — Issue Classification Standard and Handling Flow
 
-本文件定义 dsh-web 仓库的 Issue 标签体系、分类标准与处理流程，供维护者
-与贡献者共同使用。目标是让每个 Open Issue 可检索、可认领、可追溯。
+This file defines the Issue label system, classification standard, and handling flow of the dsh-web repository, for the shared use of maintainers and contributors. The goal is to make every open Issue searchable, claimable, and traceable.
 
-## 标签体系
+## Label System
 
-| 标签 | 含义 | 何时打上 |
+| Label | Meaning | When to apply it |
 | --- | --- | --- |
-| `bug` | 功能不符合预期、报错、兼容性问题 | 有明确的错误现象或复现步骤 |
-| `enhancement` | 新功能请求、现有功能改进建议 | 请求新增能力或改进体验 |
-| `documentation` | 文档改进（README / docs / 注释） | 内容缺失、过时或表述不清 |
-| `question` | 使用疑问，非缺陷也非功能请求 | 需要解答「怎么用 / 为什么」 |
-| `good first issue` | 适合新手贡献者的入门任务 | 范围小、有明确验收标准、不依赖深层上下文 |
-| `duplicate` | 与已有 Issue 重复 | 内容与既有 open/closed Issue 相同或高度重叠 |
-| `help wanted` | 需要社区协助 | 维护者确认接受外部 PR 且暂无排期 |
-| `invalid` | 非本仓库问题或无法复现 | 环境问题、误报、缺信息且无法跟进 |
-| `wontfix` | 明确不做 | 超出仓库范围（如需要修改 DSH 核心）或经讨论否决 |
+| `bug` | The feature does not behave as expected, an error occurs, or there is a compatibility problem | There is a clear failure symptom or reproduction steps |
+| `enhancement` | A new feature request or a suggestion to improve an existing feature | It requests a new capability or a better experience |
+| `documentation` | Documentation improvement (README / docs / comments) | Content is missing, outdated, or unclear |
+| `question` | A usage question, neither a defect nor a feature request | It needs an answer to "how do I use it / why" |
+| `good first issue` | An entry task suitable for a new contributor | Small scope, clear acceptance criteria, no dependency on deep context |
+| `duplicate` | A duplicate of an existing Issue | The content is the same as, or heavily overlaps with, an existing open/closed Issue |
+| `help wanted` | Community help is needed | A maintainer confirmed that external PRs are accepted and there is no schedule yet |
+| `invalid` | Not a problem of this repository, or not reproducible | An environment problem, a false report, or missing information that cannot be followed up on |
+| `wontfix` | Explicitly not going to be done | Out of the repository scope (for example it would require modifying the DSH core) or rejected after discussion |
 
-标签命名与 GitHub 默认一致，仓库内不新建临时标签；新增标签需在
-`ISSUE_TEMPLATE` 与本文档同步登记。
+Label names match the GitHub defaults, and no temporary labels are created inside the repository; a new label must be registered in `ISSUE_TEMPLATE` and in this document at the same time.
 
-## 分类流程
+## Classification Flow
 
-新 Issue 创建后按以下顺序处理：
+After a new Issue is created, handle it in this order:
 
-1. **查重**：检索 `duplicate` 标签与标题关键词；若与既有 open/closed Issue
-   重复，打 `duplicate` 并关闭，评论附上原 Issue 链接。
-2. **定类型**：按标题前缀与正文模板判断 `bug` / `enhancement` /
-   `documentation` / `question`，打对应标签。
-3. **补信息**：Bug 报告正文缺复现步骤、环境信息、截图、冒烟测试或代码引用时，评论请作者补充，并保留
-   `question` 或 `bug` 标签等待回复。
-4. **新手任务**：范围小、验收明确的任务追加 `good first issue`；涉及深层
-   插件架构或需要修改 DSH 核心的不标。
-5. **开放认领**：确认开放社区协助、暂无维护者排期的任务追加 `help wanted`；
-   已被维护者认领或计划排期的任务不标该标签。
+1. **Duplicate check**: search the `duplicate` label and title keywords; if it duplicates an existing open/closed Issue, apply `duplicate` and close it, commenting with the link to the original Issue.
+2. **Determine the type**: judge `bug` / `enhancement` / `documentation` / `question` from the title prefix and the body template, and apply the matching label.
+3. **Request missing information**: when a Bug report body lacks reproduction steps, environment information, screenshots, a smoke test, or code references, comment asking the author to supply them, and keep the `question` or `bug` label while waiting for a reply.
+4. **Entry task**: append `good first issue` to a task with small scope and clear acceptance; do not add it to tasks that touch the deep plugin architecture or would require modifying the DSH core.
+5. **Open for claiming**: append `help wanted` to a task that is confirmed open to community help and has no maintainer schedule; do not add it to a task already claimed by a maintainer or planned for a schedule.
 
-## 关闭标准
+## Closing Standard
 
-满足任一条件即可关闭，关闭时必须附说明评论：
+An Issue may be closed as soon as any one of the conditions below is met, and closing must always come with an explanatory comment:
 
-- **已实现**：功能已合入 main（本地开发与远程 PR 先合入 `dev` 集成分支、
-  测试通过后合入 `main`）并发布，评论注明 commit / merge / 版本号；
-- **重复**：评论附原 Issue 链接；
-- **已解答**：`question` 类已有结论，评论给出答案；
-- **过时**：所依赖的功能或机制已变更、不再适用；
-- **超范围**：需要修改 DSH 核心源码或不属于本仓库职责，评论说明原因
-  （可用 `wontfix` 标签）。
+- **Implemented**: the feature has been merged into main (local development and remote PRs are merged into the `dev` integration branch first, and into `main` after the tests pass) and released; the comment names the commit / merge / version number;
+- **Duplicate**: the comment includes the link to the original Issue;
+- **Answered**: a `question` type Issue has a conclusion, and the comment gives the answer;
+- **Outdated**: the feature or mechanism it depends on has changed and no longer applies;
+- **Out of scope**: it would require modifying the DSH core source or is not this repository's responsibility; the comment explains why (the `wontfix` label can be used).
 
-关闭理由通过 GitHub 的 `completed` / `not_planned` 状态记录，保持可追溯。
-作者认为关闭有误时可在评论区说明，维护者重新评估。
+The closing reason is recorded through the GitHub `completed` / `not_planned` states, so it stays traceable. When an author believes the closure is wrong, they can say so in the comments and a maintainer re-evaluates.
 
-## 维护者操作速查
+## Maintainer Quick Reference
 
 ```sh
-# 打标签（多个逗号分隔）
+# Apply labels (several, comma-separated)
 gh issue edit <n> -R DennSDV/tasks-flow --add-label "bug,good first issue"
 
-# 关闭并说明（completed / not_planned）
+# Close with an explanation (completed / not_planned)
 gh api -X PATCH repos/DennSDV/tasks-flow/issues/<n> \
   -f state=closed -f state_reason=completed
-gh issue comment <n> -R DennSDV/tasks-flow --body "说明"
+gh issue comment <n> -R DennSDV/tasks-flow --body "explanation"
 
-# 列出待分类的 Open Issue
+# List the open Issues that still need classification
 gh issue list -R DennSDV/tasks-flow --state open \
   --json number,title,labels --jq '.[] | select(.labels|length==0)'
 ```
 
-## 自动化
+## Automation
 
-自动化工作流在 Issue 创建时自动初筛、分配并可直接关闭，无需人工确认；作者可
-通过评论请求重开，由维护者评估：
+The automation workflows pre-screen, assign, and can close Issues automatically when an Issue is created, without human confirmation; the author can request a reopen through a comment, which a maintainer evaluates:
 
-- `.github/workflows/auto-assign-issues.yml`：新建 Issue 触发，排除 pull request 载荷，并将每个 Issue 的负责人统一替换为协作者
-  `Aa728848`；它不读取 PR 分类路由，也没有所有者兜底；
-- `.github/workflows/stale-assignment.yml`：每天检查开放项目，但只处理带 `pull_request` 载荷的 PR；分配给协作者且超过 14 天没有其评论或
-  审查活动的 PR 自动转给仓库所有者，Issue 不参与该升级；
-- `.github/workflows/issue-dedup.yml`：对疑似重复的 Issue 自动打 `duplicate`
-  标签，评论附原 Issue 链接并关闭（`not_planned`）；作者可回复说明差异请求
-  重开；
-- `.github/workflows/issue-template-enforcer.yml`：Bug 报告必填段（含截图、冒烟测试、引用代码）缺失或无效、或未带 `bug` 标签时
-  自动评论说明并关闭（`not_planned`），补充完整后可请求重开；
-- 自动化只做初筛，人工标签补充与「重开 / 不重开」的最终决定由维护者确认。
+- `.github/workflows/auto-assign-issues.yml`: triggered when a new Issue is created, excluding pull request payloads, and it uniformly replaces the assignee of every Issue with the collaborator `Aa728848`; it does not read the PR category routing and has no owner fallback;
+- `.github/workflows/stale-assignment.yml`: checks the open items every day, but it only handles PRs carrying a `pull_request` payload; a PR assigned to a collaborator that has had no comment or review activity from them for more than 14 days is handed over to the repository owner, while Issues do not take part in that escalation;
+- `.github/workflows/issue-dedup.yml`: automatically applies the `duplicate` label to a suspected duplicate Issue, comments with the link to the original Issue, and closes it (`not_planned`); the author can reply explaining the difference to request a reopen;
+- `.github/workflows/issue-template-enforcer.yml`: when the required parts of a Bug report (including screenshots, a smoke test, and referenced code) are missing or invalid, or the Issue has no `bug` label, it automatically comments an explanation and closes it (`not_planned`); a complete supplement can request a reopen;
+- The automation only does the pre-screening; the final decision on manual label completion and on "reopen / do not reopen" is made by a maintainer.
 
-## 贡献者指引
+## Contributor Guide
 
-- 提 Issue 前先检索标签与关键词，确认没有重复；
-- 本仓不接受外部直接提交的 PR：四类内容贡献均已迁至各自的独立仓（见
-  [CONTRIBUTING.md](CONTRIBUTING.md) 的「PR 范围」），插件功能等其余改动也请先以
-  Issue 提交讨论，由维护者处理。当前处于临时开放期：除上述四类重定向外，外部 PR 不关闭；恢复方式见 [CONTRIBUTING.md](CONTRIBUTING.md) 的「临时开放期」小节。
-- 用 [Issue 模板](.github/ISSUE_TEMPLATE/standard_issue.yml) 提交；Bug 报告用
-  「Bug 报告」表单提交，自动附加 `bug` 标签，并包含复现步骤、环境信息、截图、冒烟测试、引用代码；
-- 想认领任务，优先挑选 `good first issue` 或 `help wanted`，在评论区留言；
-- 已关闭的 Issue 若问题仍然存在，请重开并补充最新信息，不要开新 Issue
-  重复描述。
+- Before opening an Issue, search the labels and keywords to confirm there is no duplicate;
+- This repository does not accept direct PR submissions from external contributors: all four kinds of content contributions have moved to their own repositories (see the "PR Scope" section of [CONTRIBUTING.md](CONTRIBUTING.md)), and other changes such as plugin features should be discussed first through an Issue and handled by a maintainer. The repository is currently in a temporary open window: apart from the four redirect categories above, external PRs are not closed; see the "Temporary Open Window" section of [CONTRIBUTING.md](CONTRIBUTING.md) for how to restore the previous behavior.
+- Submit with the [Issue template](.github/ISSUE_TEMPLATE/standard_issue.yml); a Bug report is submitted with the "Bug report" form, which automatically applies the `bug` label, and it must include reproduction steps, environment information, screenshots, a smoke test, and referenced code;
+- To claim a task, prefer picking a `good first issue` or `help wanted` one and leave a comment;
+- If the problem still exists after an Issue is closed, reopen it and add the latest information instead of opening a new Issue that repeats the description.

@@ -103,16 +103,17 @@ export function loadRelayIdentity(profile: string, home: string = dshHome(), ran
 }
 
 /**
- * 读一份**已经存在**的身份，绝不生成。
+ * Read an identity that **already exists**, never generate one.
  *
- * 与 {@link loadRelayIdentity} 的唯一区别就在这里：文件不在、或读不出合法的
- * id/secret 时返回 undefined，既不 mint 也不写盘，目录也不会被创建。关掉 relay 的
- * 挂载路径靠它收掉上一次挂载留下的注册行与租约——挂载本身不是「申请一份新身份」的
- * 理由，一个从没配过 relay 的宿主不该因为挂载就在 $DSH_HOME 里落下一份密钥文件。
- * 坏文件同样原样留在盘上：等 relay 真的打开时由 loadRelayIdentity 按既有语义重新生成。
- * @param profile - 受管 profile。
- * @param home - DSH home（测试注入）。
- * @returns 已存在的身份，或 undefined（没有可用身份，且什么都没写）。
+ * The only difference from {@link loadRelayIdentity} lies here: when the file is absent, or no valid
+ * id/secret can be read out of it, undefined is returned — neither a mint nor a write to disk, and the
+ * directory is not created either. The mount path of a host with the relay turned off relies on it to take
+ * away the registration rows and leases left over from the previous mount — the mount itself is no reason
+ * to "ask for a new identity", and a host that never configured a relay must not drop a key file into $DSH_HOME just because it mounted.
+ * A bad file stays on disk as it is: when the relay is really opened, loadRelayIdentity regenerates it with the existing semantics.
+ * @param profile - the managed profile.
+ * @param home - the DSH home (injected by tests).
+ * @returns the existing identity, or undefined (no usable identity, and nothing was written).
  */
 export function readExistingRelayIdentity(profile: string, home: string = dshHome()): RelayIdentity | undefined {
   const file = relayIdentityFile(profile, home)
@@ -123,7 +124,7 @@ export function readExistingRelayIdentity(profile: string, home: string = dshHom
     if (typeof parsed.secret !== 'string' || !RELAY_SECRET_RE.test(parsed.secret)) return undefined
     return { id: parsed.id, secret: parsed.secret }
   } catch {
-    // 读不出来就是没有可用身份：这条路径什么都不做，也不写盘。
+    // Unreadable means there is no usable identity: this path does nothing and writes nothing to disk.
     return undefined
   }
 }

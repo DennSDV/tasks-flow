@@ -102,7 +102,7 @@ describe('interactive reply bridge', () => {
     // Then the greeting announces both names after every existing one, and the minor counts it
     const hello = answerOf(harness, 1).r as { minor: number; capabilities: string[] }
     expect(hello.minor).toBe(MINOR)
-    // hello 的应答里新增两项能力名（§35.1）：既有项位置不动，两个新名字追加在末尾。
+    // Two new capability names in the hello answer (§35.1): the existing ones keep their place and the two new names are appended at the end.
     expect(hello.capabilities.slice(-3)).toEqual(['ui.v1', 'ui.list.v1', 'session.attachment.path.v1'])
   })
 

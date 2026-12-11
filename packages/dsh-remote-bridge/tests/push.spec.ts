@@ -52,7 +52,7 @@ function notifierAt(sender: Recorder['sender'] | undefined, clock: { now: number
   return new PushNotifier({
     targets: () => [PHONE],
     ...(sender === undefined ? {} : { sender }),
-    titles: id => (id === 's-1' ? '重构推送通道' : undefined),
+    titles: id => (id === 's-1' ? 'Refactor the push channel' : undefined),
     now: () => clock.now,
   })
 }
@@ -366,7 +366,7 @@ describe('push channel: what is sent and when', () => {
     // Then one notification says a turn ended
     expect(sink.sent).toHaveLength(1)
     expect(sink.sent[0]?.notification).toEqual({
-      aps: { alert: { title: '重构推送通道', body: '回合结束' }, sound: 'default' },
+      aps: { alert: { title: 'Refactor the push channel', body: 'Turn ended' }, sound: 'default' },
       s: 's-1',
       st: 'turn-end',
       url: 'whale://session/s-1',
@@ -378,7 +378,7 @@ describe('push channel: what is sent and when', () => {
     // Then the second notification is the abnormal one, and it carries no reason text
     expect(sink.sent).toHaveLength(2)
     expect(sink.sent[1]?.notification.st).toBe('turn-error')
-    expect(sink.sent[1]?.notification.aps.alert.body).toBe('回合异常结束')
+    expect(sink.sent[1]?.notification.aps.alert.body).toBe('Turn ended with an error')
     // And the state is the only thing that names the failure: no reason text rides along
     expect(Object.keys(sink.sent[1]?.notification ?? {}).sort()).toEqual(['aps', 's', 'st', 'url'])
   })
@@ -393,7 +393,7 @@ describe('push channel: what is sent and when', () => {
     const push = new PushNotifier({
       targets: () => addresses,
       sender: sink.sender,
-      titles: id => (id === 's-1' ? '重构推送通道' : undefined),
+      titles: id => (id === 's-1' ? 'Refactor the push channel' : undefined),
       now: () => clock.now,
     })
     // When one turn ends
@@ -404,7 +404,7 @@ describe('push channel: what is sent and when', () => {
     expect(sink.sent[0]?.target).toBe(PHONE)
     // And the payload is that one event's
     expect(sink.sent[0]?.notification).toEqual({
-      aps: { alert: { title: '重构推送通道', body: '回合结束' }, sound: 'default' },
+      aps: { alert: { title: 'Refactor the push channel', body: 'Turn ended' }, sound: 'default' },
       s: 's-1',
       st: 'turn-end',
       url: 'whale://session/s-1',
@@ -512,7 +512,7 @@ describe('push channel: the payload carries no session content', () => {
     void harness.hub.approve({
       agent: { id: 's-1' },
       toolName: 'bash',
-      displayReason: { en: 'Remove the build directory', zh: '删除构建目录' },
+      displayReason: { en: 'Remove the build directory', zh: 'Delete the build directory' },
     }, async () => 'rejected')
     await settle()
     // Then the notification exists
@@ -523,11 +523,11 @@ describe('push channel: the payload carries no session content', () => {
     expect(Object.keys(notification.aps.alert).sort()).toEqual(['body', 'title'])
     // And not one word of the approval itself crossed: no reason, no tool name, no text
     const wire = JSON.stringify(notification)
-    expect(wire).not.toContain('删除构建目录')
+    expect(wire).not.toContain('Delete the build directory')
     expect(wire).not.toContain('Remove the build directory')
     expect(wire).not.toContain('bash')
     // And the state is the fixed one this event carries
-    expect(notification.aps.alert.body).toBe('有待确认的审批')
+    expect(notification.aps.alert.body).toBe('An approval is waiting for confirmation')
     expect(notification.st).toBe('approval')
   })
 
@@ -558,7 +558,7 @@ describe('push channel: the payload carries no session content', () => {
     expect(wire).not.toContain('Which deck should ship?')
     expect(wire).not.toContain('Pick exactly one.')
     expect(sink.sent[0]?.notification.st).toBe('question')
-    expect(sink.sent[0]?.notification.aps.alert.body).toBe('有待回答的问题')
+    expect(sink.sent[0]?.notification.aps.alert.body).toBe('A question is waiting for an answer')
   })
 
   it('operator builds the payload directly and it says only what the protocol allows', () => {
@@ -567,14 +567,14 @@ describe('push channel: the payload carries no session content', () => {
     const notification = buildPushNotification('turn-end', 'session-abc', { title: 'Refactor the push channel', workspace: 'dsh-web' })
     // Then the payload is the documented five keys and one deep link
     expect(notification).toEqual({
-      aps: { alert: { title: 'Refactor the push channel', body: '回合结束' }, sound: 'default' },
+      aps: { alert: { title: 'Refactor the push channel', body: 'Turn ended' }, sound: 'default' },
       w: 'dsh-web',
       s: 'session-abc',
       st: 'turn-end',
       url: 'whale://session/session-abc',
     })
     // And a session with no name falls back to the fixed status line rather than to an empty string
-    expect(buildPushNotification('approval', 'x').aps.alert.title).toBe('有待确认的审批')
+    expect(buildPushNotification('approval', 'x').aps.alert.title).toBe('An approval is waiting for confirmation')
   })
 
   it('operator names the approval category so a banner can draw its two buttons', () => {
@@ -585,7 +585,7 @@ describe('push channel: the payload carries no session content', () => {
     // Then it is the documented payload with that one category added inside aps
     expect(approval).toEqual({
       aps: {
-        alert: { title: 'Refactor the push channel', body: '有待确认的审批' },
+        alert: { title: 'Refactor the push channel', body: 'An approval is waiting for confirmation' },
         sound: 'default',
         category: 'dev.dsh.Whale.category.approval',
       },

@@ -1,14 +1,15 @@
 # AGENTS.md — __NAME__
 
-DSH web GUI plugin __NAME__. 包级规则：只写本包特有约定，不重复根 AGENTS.md 与
-packages/AGENTS.md 的全局/包级规则。
+The DSH web GUI plugin __NAME__. The package-level rules: write only the
+conventions specific to this package, and do not repeat the global or the
+package-level rules of the root AGENTS.md and of packages/AGENTS.md.
 
-## 本包要点
+## The points of this package
 
-- <!-- 本包实现什么、挂载到哪些界面位置 -->
-- <!-- 跨目录结构约定（src/host、src/client、src/core 分区） -->
+- <!-- what this package implements and the interface places it is mounted at -->
+- <!-- the cross-directory structure conventions (the src/host, src/client, src/core zones) -->
 
-## 提交前检查
+## The checks before the commit
 
 ```sh
 pnpm --filter @linxin666/dsh-client-ui-__NAME__ typecheck

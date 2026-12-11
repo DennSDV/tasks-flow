@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * Motion lifecycle of a card body: opening mounts the body before the motion
  * ends, closing keeps it mounted until the motion has run out, and reopening
@@ -8,7 +8,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PluginSettingsCard } from '../src/client/PluginSettingsCard.tsx'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import {
   SHELL_BODY_MARKER,
   headers,
@@ -22,7 +22,7 @@ import {
 const BODY_MOTION_MS = 180
 
 /** What the card body holds while it is mounted, or null while none is. */
-const BODY_COPY = zh['settings.enabledHintBrief']
+const BODY_COPY = en['settings.enabledHintBrief']
 
 beforeEach(() => {
   setupCardEnvironment()

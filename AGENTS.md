@@ -25,7 +25,7 @@ pnpm typecheck
 pnpm test:scripts
 pnpm test:standards   # business test discipline: BDD structure, deterministic time, assertion quality
 pnpm docs:check
-pnpm i18n:check   # zh/en/ru key parity + no CJK outside comments in client copy (scripts/i18n-audit.mjs)
+pnpm i18n:check   # en/ru key parity + no CJK outside comments in client copy (scripts/i18n-audit.mjs)
 pnpm emoji:check   # no pictographs in hand-written sources (scripts/emoji-audit.mjs)
 pnpm aggregate:check
 pnpm market:fetch   # materialize the pinned skin / pet / community content into .market-inputs/
@@ -60,7 +60,7 @@ CI changes follow the [CI optimization checklist](.agents/notes/implemented/proc
 - Do not use emoji in code, comments, documentation, UI text, scripts, or commit messages.
 - Market API trust: client-asserted headers (for example `x-dsh-market-client`) are not a trust boundary; anonymous likes must stay Turnstile-gated and written through one D1 batch.
 - Keep each fact in its owning document. Update documentation when behavior changes, and put temporary handoffs or validation snapshots in `docs/archive/`.
-- Plugin package READMEs require English, Chinese, and `README.i18n.yaml`; skin asset READMEs require English and Chinese. Follow [docs/AGENTS.md](docs/AGENTS.md) for the contract.
+- Plugin package READMEs require one English `README.md`; the retired `README.zh.md` and `README.i18n.yaml` must not come back. Follow [docs/AGENTS.md](docs/AGENTS.md) for the contract.
 
 ## Development Workflow
 
@@ -68,39 +68,29 @@ CI changes follow the [CI optimization checklist](.agents/notes/implemented/proc
 - Browser or GUI verification uses the browser tools the session mounts; Playwright is the fallback when none are mounted (or the check needs scripted repetition the tools lack) and stays the committed mount gate `pnpm test:mount`. Procedure: [dsh-web-web-qa](.agents/skills/dsh-web-web-qa/SKILL.md).
 - [Agent Note rules](.agents/notes/README.md) own decision-record requirements; the coding skill owns context use, delegation, failure recovery, navigation, and task-specific validation.
 - Before modifying existing subsystems or architectures, search `.agents/notes/implemented/` for the Owning Note to review past constraints and rejected alternatives. Updating the note that already owns a decision satisfies the rule; create a new note only when no note owns it. Keep implemented notes current with shipped reality in the present tense (One home per fact).
-- Agent 的代码改动涉及 Wallpaper Engine / 渲染器域时，通知负责该域的协作者 Aa728848（EDDYCRAZY-CC）；该域的代码（`src/client/wallpaper.ts`、`src/we-player-source.ts` 及其测试）已随皮肤中心迁至 [dsh-skins](https://github.com/zhu1090093659/dsh-skins)，域归属见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- When an agent's code change touches the Wallpaper Engine / renderer domain, notify the collaborator Aa728848 (EDDYCRAZY-CC) who owns that domain; the code of that domain (`src/client/wallpaper.ts`, `src/we-player-source.ts` and their tests) has moved with the Skin Center to [dsh-skins](https://github.com/zhu1090093659/dsh-skins); the domain ownership is described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 运行中的 DSH 服务
+## Running DSH Service
 
-- 会话运行期间不得中断或重启当前正在运行的 DSH 服务（`dsh web` 及其宿主进程）：禁止
-  `kill` / `pkill` / `SIGTERM`，禁止抢占其端口另起替代实例。
-- 改动需要服务重启才生效时（例如 bundle 行或 `cordis.patch.yml` 变化），不要自行
-  重启；改为在交付报告中明确标注「需要用户重启 DSH 服务后生效」，由用户自行
-  重启验证。页面刷新、只读探测等不打扰服务的验证不受此限制。
-- 需要另起宿主来验证时（探针、QA 实例），让该实例使用自己的 `DSH_HOME`（约定
-  `/tmp/dsh-verify-<topic>`），并在本会话内停掉它启动的每个进程：任务看板账本只允许
-  一个写入者，残留实例会剥夺用户正在使用的看板。共享服务报告外来占用者时先归因
-  pid 再终止，只处理本探测可归因的进程。隔离与回收的完整理由见
-  [2026-10-02-shared-dsh-home-probe-isolation](.agents/notes/implemented/process/2026-10-02-shared-dsh-home-probe-isolation.md)。
+- The DSH service currently running (`dsh web` and its host process) must not be interrupted or restarted during a session: no `kill` / `pkill` / `SIGTERM`, and no starting a replacement instance that takes over its port.
+- When a change only takes effect after a service restart (for example a bundle row or a `cordis.patch.yml` change), do not restart it yourself; instead mark it explicitly in the delivery report as "requires the user to restart the DSH service before it takes effect" and let the user restart and verify. Verifications that do not disturb the service, such as page refreshes and read-only probes, are not affected by this limit.
+- When another host instance is needed for verification (a probe, a QA instance), let that instance use its own `DSH_HOME` (by convention `/tmp/dsh-verify-<topic>`) and stop every process it starts within this session: the task board ledger allows only one writer, and a leftover instance takes the board away from the user in use. When a shared service reports a foreign occupant, attribute the pid first and then terminate it, handling only processes that this probe can attribute. The full rationale for isolation and cleanup is in [2026-10-02-shared-dsh-home-probe-isolation](.agents/notes/implemented/process/2026-10-02-shared-dsh-home-probe-isolation.md).
 
 ## Branches, Commits, and PRs
 
-- 本项目唯一的远程仓库是 `https://github.com/DennSDV/tasks-flow`（`origin`）；任何其他仓库都不是本项目的远程仓库，不要向其推送、创建 PR 或修改其仓库元数据（如 About 描述）。
-- `origin` 的 url / pushurl 禁止改指向任何 fork 或第三方仓库（2026-08-31 事故：PR fork 流程遗留 `remote.origin.pushurl` 指向作者 fork，下一次 `git push origin dev` 会静默打到错误仓库）。向贡献者 fork 推送只用一次性命名 remote（`git remote add <name> <fork-url>`）或直接 URL；推送前 `git remote -v` 的 fetch/push 必须都指向规范仓库。首次在新检出开发时安装推送保护钩子：`ln -sf ../../scripts/git-pre-push-guard.sh .git/hooks/pre-push`。
-- 推送 `satellites/` gitlink 前，它钉住的那个卫星仓提交必须已经在卫星仓远程上：先 `git -C satellites/<仓名> push origin main`，再提交并推送本仓的 pin。钉住只存在于本地的提交时，本地 `market:fetch` 直接复制工作树、`market:check` 照常变绿，而全新克隆与 CI 按 SHA 取 tarball 会拿到 `HTTP 404`。
-- 推送钩子 `scripts/git-pre-push-gitlinks.sh` 拦下这种推送并打印修复命令，与 origin 守卫并列安装（串联写法见脚本头部）。判断与取舍见 [gitlink 推送守卫](.agents/notes/implemented/process/2026-10-20-gitlink-push-guard.md)。
+- The only remote repository of this project is `https://github.com/DennSDV/tasks-flow` (`origin`); no other repository is a remote of this project, so do not push to it, open PRs against it, or modify its repository metadata (such as the About description).
+- The url / pushurl of `origin` must never be repointed at any fork or third-party repository (2026-08-31 incident: the PR fork flow left `remote.origin.pushurl` pointing at the author's fork, so the next `git push origin dev` silently went to the wrong repository). Pushing to a contributor fork uses only a one-time named remote (`git remote add <name> <fork-url>`) or a direct URL; before pushing, both fetch and push of `git remote -v` must point at the canonical repository. When first developing in a fresh checkout, install the push protection hook: `ln -sf ../../scripts/git-pre-push-guard.sh .git/hooks/pre-push`.
+- Before pushing a `satellites/` gitlink, the satellite repository commit it pins must already exist on that satellite remote: first run `git -C satellites/<repo> push origin main`, then commit and push this repository's pin. When the pinned commit exists only locally, the local `market:fetch` copies the working tree and `market:check` stays green, while a fresh clone and CI fetching the tarball by SHA get an `HTTP 404`.
+- The push hook `scripts/git-pre-push-gitlinks.sh` blocks such a push and prints the repair command; it is installed side by side with the origin guard (see the script header for how to chain them). The judgement and trade-offs are described in [the gitlink push guard](.agents/notes/implemented/process/2026-10-20-gitlink-push-guard.md).
 - `dev` is the integration branch, and the only branch this repository carries. Rebase on `origin/dev` before submitting a PR; there is no `main` branch here to integrate into.
-- 同步远程仓库代码时，本地与远程的同步对象只能是 `dev` 分支：`git fetch origin dev`，
-  需要整合时把本地 `dev` rebase 或 merge 到 `origin/dev`。禁止把 `main` / `origin/main`
-  作为本地 `dev` 的同步来源或重基目标——`main` 只通过维护者集成接收 `dev` 的
-  测试内容，agent 不向 main 同步，也不以 main 重写本地 dev 的历史。
+- When syncing remote repository code, the only branch that may be synchronized locally and remotely is `dev`: `git fetch origin dev`, and to integrate, rebase or merge the local `dev` onto `origin/dev`. It is forbidden to use `main` / `origin/main` as the sync source or rebase target of the local `dev` — `main` only receives the test content of `dev` through maintainer integration, agents do not sync to main, and do not rewrite local dev history with main.
 - Use Conventional Commits: `type(scope): subject`, with types such as `feat`, `fix`, `docs`, `test`, `refactor`, and `chore`. Do not include emoji.
-- 改动默认直接提交到 `dev`（本地提交即可；需要时推送 `origin/dev`），**PR 不是强制流程**——只有需要评审或走合入流程时才开 PR。若开 PR：target 必须是 `dev`，并按 [.github/pull_request_template.md](.github/pull_request_template.md) 填写 scope、变更类型、上游同步、AI 披露、本地测试证据与用户可见证据。
-- README changes update all paired files and run `pnpm docs:write-pair <package-directory>`. Package registry changes also update `docs/publish-prep.md` and regenerate `packages/dsh-web-all/aggregate.yml` with `node scripts/aggregate.mjs`.
+- Changes are committed directly to `dev` by default (a local commit is enough; push `origin/dev` when needed), **a PR is not a mandatory flow** — open one only when review or the merge process requires it. When opening a PR: the target must be `dev`, and fill in the scope, change type, upstream sync, AI disclosure, local test evidence, and user-visible evidence according to [.github/pull_request_template.md](.github/pull_request_template.md).
+- Package registry changes also update `docs/publish-prep.md` and regenerate `packages/dsh-web-all/aggregate.yml` with `node scripts/aggregate.mjs`.
 
 ## Release
 
-Only an explicit current release request authorizes publication; CI/configuration repair, available credentials, and enabled workflows do not. Follow [dsh-web-release](.agents/skills/dsh-web-release/SKILL.md) for unified versions, dev-to-main release integration, tag-driven gates, npm switching, and bilingual release notes. Do not bypass that process with ad-hoc version edits.
+Only an explicit current release request authorizes publication; CI/configuration repair, available credentials, and enabled workflows do not. Follow [dsh-web-release](.agents/skills/dsh-web-release/SKILL.md) for unified versions, dev-to-main release integration, tag-driven gates, npm switching, and release notes. Do not bypass that process with ad-hoc version edits.
 
 ## Instruction Layers
 

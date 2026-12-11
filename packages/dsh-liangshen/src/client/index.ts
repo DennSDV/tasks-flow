@@ -30,7 +30,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { LiangShenLever } from './LiangShenLever.tsx'
 import { LeverController } from './lever-controller.ts'
 import { LiangShenSettingsCard, LiangShenSettingsCardController, type LiangShenSettings } from './LiangShenSettingsCard.tsx'
-import { en, zh, type LiangShenKey } from './locales.ts'
+import { en, type LiangShenKey } from './locales.ts'
 import { installPluginCard } from './plugin-card-seat.ts'
 import { createServedEntryForm } from './settings-entry-form.ts'
 
@@ -177,7 +177,7 @@ export { LIANGSHEN_PRESET_ID, leverState, restoreTarget, type LeverFacts, type L
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }

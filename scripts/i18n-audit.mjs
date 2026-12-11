@@ -2,25 +2,26 @@
 /**
  * i18n audit gate for the dsh-web monorepo.
  *
- * The zh dictionaries under the packages' src/client dirs are the key-source
- * of truth; every consumer copy (en, and the ru dictionaries carried centrally
- * by packages/dsh-i18n) must track them. This gate verifies mechanically:
+ * The en dictionaries under the packages' src/client dirs are the key-source
+ * of truth; every consumer copy (the ru dictionaries carried centrally by
+ * packages/dsh-i18n) must track them. This gate verifies mechanically:
  *
- *   - zh/en key parity per plugin namespace (missing keys list both sides);
- *   - {placeholder} set parity across zh / en / ru per key;
+ *   - every namespace's ru dictionary covers that namespace's en key set
+ *     (missing keys list both sides);
+ *   - {placeholder} set parity between en and ru per key;
  *   - no CJK outside comments in client files (string literals, template
  *     literals, regex literals and JSX text all count; comments never do) —
  *     per-line opt-out via an `i18n-allow: <reason>` trailing comment, whole
  *     file via an `i18n-allow:` comment in the leading comment block;
  *   - every namespace's ru dictionary (packages/dsh-i18n/src/client/ru)
- *     covers at least the ns's zh key set (extras are reported, not fatal).
+ *     covers at least the ns's en key set (extras are reported, not fatal).
  *
  * Host-half files (src/index.ts, src/core/) are scanned too but only warn:
  * they are agent-facing copy and comments, not user-facing UI.
  *
  * Usage:
  *   node scripts/i18n-audit.mjs --check     # gate mode (default): exit 1 on any failure
- *   node scripts/i18n-audit.mjs --template  # emit { ns: { key: { zh, en } } } JSON for translation
+ *   node scripts/i18n-audit.mjs --template  # emit { ns: { key: en } } JSON for translation
  *   node scripts/i18n-audit.mjs --report    # per-ns key counts, ru coverage, exemptions
  *
  * Dictionary modules are real TS files loaded through type stripping; when
@@ -41,27 +42,27 @@ const ALLOW_MARKER = 'i18n-allow:'
 /**
  * The audited locale sources, one entry per plugin package. `files` pairs a
  * client-side dictionary module with its export shape:
- *   - 'zh-en': `export const zh` + `export const en` in one module;
- *   - 'dictionaries': `export const dictionaries = { zh, en }` (locale-keyed).
+ *   - 'en': `export const en` in one module (the key source of truth);
+ *   - 'dictionaries': `export const dictionaries = { en }` (locale-keyed).
  * A package's namespaces are merged across its files (a package may ship
  * several dictionary modules registering into one namespace). Namespace ids
  * are NOT listed here: they are derived from each package's client entry so
  * the gate follows the code instead of a hand-maintained copy.
  */
 const PACKAGES = [
-  { pkg: 'dsh-agents', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-browser-view', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-liangshen', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-market', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-plugin-manager', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-remote-bridge', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-session-id', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-session-archive', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-skill-explorer', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-ssh', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-tasks-flow', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-usage', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
-  { pkg: 'dsh-web-settings', files: [{ file: 'src/client/locales.ts', shape: 'zh-en' }] },
+  { pkg: 'dsh-agents', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-browser-view', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-liangshen', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-market', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-plugin-manager', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-remote-bridge', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-session-id', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-session-archive', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-skill-explorer', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-ssh', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-tasks-flow', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-usage', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
+  { pkg: 'dsh-web-settings', files: [{ file: 'src/client/locales.ts', shape: 'en' }] },
 ]
 
 /** Package that carries the third-language (ru) dictionaries centrally. */
@@ -209,8 +210,8 @@ export function placeholdersOf(text) {
 
 /**
  * Symmetric key-set diff of two dictionaries.
- * @param {Record<string, string>} a - reference (zh).
- * @param {Record<string, string>} b - mirror (en/ru).
+ * @param {Record<string, string>} a - reference (en).
+ * @param {Record<string, string>} b - mirror (ru).
  * @returns {{ missingInB: string[], missingInA: string[] }}
  */
 export function diffKeySets(a, b) {
@@ -237,20 +238,20 @@ export function diffPlaceholders(a, b) {
 }
 
 /**
- * The error lines for placeholder mismatches between the zh source of truth and
- * one other dictionary. One formatter for every comparison on purpose: the zh/en
- * and zh/ru loops each carried their own copy of this template, and the zh/en
- * copy interpolated a loop variable that does not exist in its scope, so a
- * mismatch crashed the gate instead of reporting it.
- * @param pkg - the package the zh dictionary came from (the ru side names itself).
+ * The error lines for placeholder mismatches between the en source of truth and
+ * one other dictionary. One formatter for every comparison on purpose: the
+ * comparison loops used to carry their own copy of this template, and one copy
+ * interpolated a loop variable that does not exist in its scope, so a mismatch
+ * crashed the gate instead of reporting it.
+ * @param pkg - the package the en dictionary came from (the ru side names itself).
  * @param ns - the locale namespace.
  * @param issues - mismatches reported by {@link diffPlaceholders}.
- * @param other - the dictionary compared against zh, as its report label ("en", "ru").
+ * @param other - the dictionary compared against en, as its report label ("ru").
  * @returns one error line per mismatched key.
  */
 export function placeholderMismatchErrors(pkg, ns, issues, other) {
   return issues.map(({ key, onlyA, onlyB }) =>
-    `[${pkg}] ns "${ns}" key "${key}": placeholder mismatch zh vs ${other} (zh-only: ${onlyA.join(', ') || 'none'}; ${other}-only: ${onlyB.join(', ') || 'none'})`)
+    `[${pkg}] ns "${ns}" key "${key}": placeholder mismatch en vs ${other} (en-only: ${onlyA.join(', ') || 'none'}; ${other}-only: ${onlyB.join(', ') || 'none'})`)
 }
 
 /* ------------------------------------------------------------------ *
@@ -312,29 +313,27 @@ function constStrings(mod) {
 }
 
 function dictionaryOf(mod, shape) {
-  if (shape === 'zh-en') {
-    if (mod.zh === undefined || mod.en === undefined) throw new Error('module does not export zh/en')
-    return { zh: mod.zh, en: mod.en }
+  if (shape === 'en') {
+    if (mod.en === undefined) throw new Error('module does not export en')
+    return { en: mod.en }
   }
-  if (mod.dictionaries === undefined || mod.dictionaries.zh === undefined || mod.dictionaries.en === undefined) {
-    throw new Error('module does not export dictionaries.zh/dictionaries.en')
+  if (mod.dictionaries === undefined || mod.dictionaries.en === undefined) {
+    throw new Error('module does not export dictionaries.en')
   }
-  return { zh: mod.dictionaries.zh, en: mod.dictionaries.en }
+  return { en: mod.dictionaries.en }
 }
 
-/** Load every audited package: merged zh/en dictionaries plus derived ns. */
+/** Load every audited package: merged en dictionary plus derived ns. */
 async function loadPackages() {
   const loaded = []
   for (const entry of PACKAGES) {
     const pkgDir = join(PACKAGES_DIR, entry.pkg)
-    const zh = {}
     const en = {}
     const constTable = {}
     for (const { file, shape } of entry.files) {
       const mod = await importTs(join(pkgDir, file))
       Object.assign(constTable, constStrings(mod))
       const dict = dictionaryOf(mod, shape)
-      Object.assign(zh, dict.zh)
       Object.assign(en, dict.en)
     }
     const entrySource = readFileSync(join(pkgDir, 'src/client/index.ts'), 'utf8')
@@ -348,7 +347,7 @@ async function loadPackages() {
       .join('\n')
     const ns = deriveNamespace(entrySource, constTable) ?? deriveNamespace(dictionarySources, constTable)
     if (ns === undefined) throw new Error(`${entry.pkg}: cannot derive locale namespace from src/client/index.ts or its dictionary modules`)
-    loaded.push({ pkg: entry.pkg, ns, zh, en })
+    loaded.push({ pkg: entry.pkg, ns, en })
   }
   return loaded
 }
@@ -449,11 +448,10 @@ function checkMode(packages, ruDictionaries) {
   const warnings = []
   const exemptions = []
 
-  for (const { pkg, ns, zh, en } of packages) {
-    const diff = diffKeySets(zh, en)
-    if (diff.missingInB.length > 0) errors.push(`[${pkg}] ns "${ns}": keys missing in en (${diff.missingInB.length}): ${diff.missingInB.join(', ')}`)
-    if (diff.missingInA.length > 0) errors.push(`[${pkg}] ns "${ns}": keys missing in zh but present in en (${diff.missingInA.length}): ${diff.missingInA.join(', ')}`)
-    errors.push(...placeholderMismatchErrors(pkg, ns, diffPlaceholders(zh, en), 'en'))
+  for (const { pkg, ns, en } of packages) {
+    for (const [key, value] of Object.entries(en)) {
+      if (typeof value !== 'string') errors.push(`[${pkg}] ns "${ns}" key "${key}": en value is not a string`)
+    }
   }
 
   for (const file of walkClientFiles()) {
@@ -478,25 +476,25 @@ function checkMode(packages, ruDictionaries) {
   }
 
   const ruByNs = new Map(Object.entries(ruDictionaries))
-  for (const { pkg, ns, zh } of packages) {
+  for (const { pkg, ns, en } of packages) {
     const ru = ruByNs.get(ns)
     if (ru === undefined) {
       errors.push(`[${I18N_PACKAGE}] ns "${ns}" (from ${pkg}): no ru dictionary`)
       continue
     }
-    const diff = diffKeySets(zh, ru)
+    const diff = diffKeySets(en, ru)
     if (diff.missingInB.length > 0) {
-      errors.push(`[${I18N_PACKAGE}] ns "${ns}": ru missing ${diff.missingInB.length} zh keys: ${diff.missingInB.join(', ')}`)
+      errors.push(`[${I18N_PACKAGE}] ns "${ns}": ru missing ${diff.missingInB.length} en keys: ${diff.missingInB.join(', ')}`)
     }
     if (diff.missingInA.length > 0) {
-      warnings.push(`[${I18N_PACKAGE}] ns "${ns}": ru carries ${diff.missingInA.length} keys absent from zh (dead keys): ${diff.missingInA.join(', ')}`)
+      warnings.push(`[${I18N_PACKAGE}] ns "${ns}": ru carries ${diff.missingInA.length} keys absent from en (dead keys): ${diff.missingInA.join(', ')}`)
     }
     for (const [key, value] of Object.entries(ru)) {
       if (typeof value === 'string' && CJK_RE.test(value)) {
         errors.push(`[${I18N_PACKAGE}] ns "${ns}" key "${key}": CJK inside a ru value (untranslated copy or wrong dict?)`)
       }
     }
-    errors.push(...placeholderMismatchErrors(I18N_PACKAGE, ns, diffPlaceholders(zh, ru), 'ru'))
+    errors.push(...placeholderMismatchErrors(I18N_PACKAGE, ns, diffPlaceholders(en, ru), 'ru'))
   }
   const unknownNs = [...ruByNs.keys()].filter((ns) => !packages.some((p) => p.ns === ns))
   for (const ns of unknownNs) warnings.push(`[${I18N_PACKAGE}] ru dictionary for unknown ns "${ns}" (no audited package registers it)`)
@@ -506,10 +504,10 @@ function checkMode(packages, ruDictionaries) {
 
 function templateMode(packages) {
   const out = {}
-  for (const { ns, zh, en } of packages) {
+  for (const { ns, en } of packages) {
     const nsOut = {}
-    for (const key of Object.keys(zh).sort()) {
-      nsOut[key] = { zh: zh[key], en: en[key] ?? '' }
+    for (const key of Object.keys(en).sort()) {
+      nsOut[key] = { en: en[key] }
     }
     out[ns] = nsOut
   }
@@ -518,23 +516,23 @@ function templateMode(packages) {
 
 function reportMode(packages, ruDictionaries, audit) {
   const ruByNs = new Map(Object.entries(ruDictionaries))
-  console.log('| ns | package | zh | en | ru | ru coverage |')
-  console.log('| --- | --- | --- | --- | --- | --- |')
-  for (const { pkg, ns, zh, en } of packages) {
+  console.log('| ns | package | en | ru | ru coverage |')
+  console.log('| --- | --- | --- | --- | --- |')
+  for (const { pkg, ns, en } of packages) {
     const ru = ruByNs.get(ns)
     const ruKeys = ru === undefined ? 0 : Object.keys(ru).length
-    const covered = ru === undefined ? 0 : Object.keys(zh).filter((k) => k in ru).length
-    const total = Object.keys(zh).length
+    const covered = ru === undefined ? 0 : Object.keys(en).filter((k) => k in ru).length
+    const total = Object.keys(en).length
     const pct = total === 0 ? 'n/a' : `${Math.round((covered / total) * 100)}%`
-    console.log(`| ${ns} | ${pkg} | ${Object.keys(zh).length} | ${Object.keys(en).length} | ${ruKeys} | ${pct} |`)
+    console.log(`| ${ns} | ${pkg} | ${Object.keys(en).length} | ${ruKeys} | ${pct} |`)
   }
-  const totalZh = packages.reduce((sum, p) => sum + Object.keys(p.zh).length, 0)
+  const totalEn = packages.reduce((sum, p) => sum + Object.keys(p.en).length, 0)
   const totalCovered = packages.reduce((sum, p) => {
     const ru = ruByNs.get(p.ns)
-    return sum + (ru === undefined ? 0 : Object.keys(p.zh).filter((k) => k in ru).length)
+    return sum + (ru === undefined ? 0 : Object.keys(p.en).filter((k) => k in ru).length)
   }, 0)
   console.log('')
-  console.log(`Total zh keys: ${totalZh}; ru-covered: ${totalCovered} (${totalZh === 0 ? 'n/a' : Math.round((totalCovered / totalZh) * 100)}%)`)
+  console.log(`Total en keys: ${totalEn}; ru-covered: ${totalCovered} (${totalEn === 0 ? 'n/a' : Math.round((totalCovered / totalEn) * 100)}%)`)
   console.log('')
   if (audit.exemptions.length > 0) {
     console.log('Exemptions:')
@@ -547,9 +545,9 @@ function reportMode(packages, ruDictionaries, audit) {
 const HELP = `
 Usage: node scripts/i18n-audit.mjs [--check] [--template] [--report] [--help]
 
-  --check     Gate mode (default): zh/en parity, placeholder parity, client CJK
+  --check     Gate mode (default): en value sanity, placeholder parity, client CJK
               scan, ru coverage. Exit 1 on any failure.
-  --template  Print { ns: { key: { zh, en } } } JSON for translation work.
+  --template  Print { ns: { key: { en } } } JSON for translation work.
   --report    Per-namespace key counts, ru coverage and the exemption list.
   --help      This text.
 `.trim()
@@ -587,7 +585,7 @@ async function main() {
     process.exit(1)
   }
   const ruKeys = packages.reduce((sum, p) => sum + Object.keys(ruDictionaries[p.ns] ?? {}).length, 0)
-  console.log(`[i18n-audit] OK: ${packages.length} namespaces, ${packages.reduce((s, p) => s + Object.keys(p.zh).length, 0)} zh keys, ${ruKeys} ru keys, ${audit.exemptions.length} exemption(s), ${audit.warnings.length} host-half warning(s)`)
+  console.log(`[i18n-audit] OK: ${packages.length} namespaces, ${packages.reduce((s, p) => s + Object.keys(p.en).length, 0)} en keys, ${ruKeys} ru keys, ${audit.exemptions.length} exemption(s), ${audit.warnings.length} host-half warning(s)`)
 }
 
 // When run directly — including after the type-stripping re-exec, where the

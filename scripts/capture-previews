@@ -89,7 +89,7 @@ async function main() {
   const useServer = args.includes('--serve')
 
   const manifest = JSON.parse(fs.readFileSync(path.join(MARKET_DIST, 'manifest.js'), 'utf8')
-    .replace(/^\/\*[\s\S]*?\*\/\s*/, '')   // 头部生成注释
+    .replace(/^\/\*[\s\S]*?\*\/\s*/, '')   // the generated header comment
     .replace(/^window\.SKIN_MANIFEST = /, '')
     .replace(/;\s*$/, ''))
   let skins = manifest.skins
@@ -101,7 +101,9 @@ async function main() {
   const base = useServer ? await serve() : 'file://' + MARKET_DIST
   console.log(`capture-previews: ${skins.length} skins × {light,dark} @ ${base}`)
 
-  // hooks 动态场景皮肤清单（作用于 capture 渲染，不影响模拟器默认行为）
+  // The list of the skins whose scene is drawn dynamically by the hooks (it
+  // applies to the capture rendering and does not affect the default behavior
+  // of the simulator)
   const HOOK_SCENE_SKINS = ['maid-atelier', 'orca-link']
 
   const { chromium } = loadPlaywright()
@@ -118,8 +120,9 @@ async function main() {
     for (const theme of ['light', 'dark']) {
       const url = `${base}/preview.html?skin=${skin.id}&theme=${theme}&chrome=0`
       await page.goto(url, { waitUntil: 'networkidle' })
-      // 等皮肤样式注入完成：模拟器在 <html> 上写 data-dsh-skin（与真实加载器
-      // 的作用域属性一致），或渲染错误横幅。
+      // Wait until the injection of the skin styles is done: the simulator
+      // writes data-dsh-skin on the <html> (the same scope attribute as the
+      // real loader), or it renders the error banner.
       await page.waitForFunction(() => {
         const err = document.getElementById('skinErr')
         if (err && err.style.display === 'block') return true
@@ -130,8 +133,10 @@ async function main() {
         return el && el.style.display === 'block' ? el.textContent : null
       })
       if (errText) throw new Error(`${skin.id}/${theme}: ${errText}`)
-      // 等声明式背景画真正解码完成（冷启动首次加载 1600x900 WebP 可能慢于
-      // 固定等待，只等 data-dsh-skin 会先于 renderSkinBackdrop 命中）
+      // Wait until the declarative background painting is really decoded (on a
+      // cold start the first load of the 1600x900 WebP can be slower than a
+      // fixed wait, and waiting only for data-dsh-skin would hit before
+      // renderSkinBackdrop)
       await page.waitForFunction(() => {
         const layer = document.getElementById('skin-backdrop')
         if (!layer) return true
@@ -141,10 +146,13 @@ async function main() {
         if (video) return video.readyState >= 2
         return true
       }, undefined, { timeout: 15000 })
-      await page.waitForTimeout(300) // 让 scrim/过渡稳定
-      // 部分皮肤的角色场景由 hooks.mjs 动态绘制（如 maid-atelier 的宫殿+双女仆），
-      // 模拟器默认不执行皮肤 JS；capture 时对这类皮肤用最小 ctx shim 运行 apply()，
-      // 让预览与真实观感一致（需 --serve：模块加载走 http）。
+      await page.waitForTimeout(300) // let the scrim and the transition settle
+      // The character scene of some skins is drawn dynamically by hooks.mjs
+      // (the palace and the two maids of maid-atelier, for example); the
+      // simulator does not run the skin JS by default, so the capture runs
+      // apply() with a minimal ctx shim for those skins, to make the preview
+      // match the real look (--serve is required: the module load goes over
+      // http).
       if (useServer && HOOK_SCENE_SKINS.indexOf(skin.id) !== -1) {
         await page.evaluate(async (id) => {
           const mod = await import('/assets/skins/' + id + '/hooks.mjs?t=' + Date.now())

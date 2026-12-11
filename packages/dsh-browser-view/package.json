@@ -17,7 +17,6 @@
     },
     "./src/*": "./src/*",
     "./locale/en.json": "./locale/en.json",
-    "./locale/zh.json": "./locale/zh.json",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -88,8 +87,6 @@
     "lib",
     "cordis.patch.yml",
     "README.md",
-    "README.zh.md",
-    "README.i18n.yaml",
     "icon.svg",
     "locale"
   ],

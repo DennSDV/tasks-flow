@@ -229,7 +229,7 @@ describe('CliGateway install verification (B8)', () => {
     const { jobId } = gateway.install('link:/nonexistent/path')
     const job = await settle(gateway, jobId)
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('未新增任何依赖')
+    expect(job.error).toContain('gained no new dependency')
   })
 
   it('a successful install lands the row and reports done', async () => {
@@ -254,7 +254,7 @@ describe('CliGateway install verification (B8)', () => {
     const { jobId } = gateway.remove('dsh-memoir')
     const job = await settle(gateway, jobId)
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('卸载未生效')
+    expect(job.error).toContain('the uninstall did not take effect')
   })
 })
 
@@ -310,7 +310,7 @@ describe('CliGateway legacy aggregate migration', () => {
     const job = await settle(gateway, jobId)
 
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('迁移后的启动预检失败')
+    expect(job.error).toContain('the post-migration startup pre-check failed')
     const manifest = readManifest(facts.profileDir)
     expect(manifest.dependencies[legacy]).toBeUndefined()
     expect(manifest.dependencies[current]).toBe('1.0.0')
@@ -376,9 +376,9 @@ describe('CliGateway legacy aggregate migration rollback', () => {
     // Then the report says the rollback did not finish and names the command
     // that clears it, instead of claiming a rollback that never happened
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('回滚未完成')
+    expect(job.error).toContain('the rollback did not complete')
     expect(job.error).toContain(`dsh plugin --profile web remove ${current}`)
-    expect(job.error).not.toContain('已回滚到旧包')
+    expect(job.error).not.toContain('it was rolled back to the old package')
     // ... and the legacy package was not re-added on top of the new one: the
     // profile keeps one aggregate, never both declaring the same row ids
     expect(calls.some(args => args[3] === 'add' && args[4]?.startsWith(legacy))).toBe(false)
@@ -407,8 +407,8 @@ describe('CliGateway duplicate entry id rollback (B5)', () => {
     const { jobId } = gateway.install('collision-pkg')
     const job = await settle(gateway, jobId)
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('冲突')
-    expect(job.error).toContain('已自动回滚')
+    expect(job.error).toContain('conflicts with the entry id of an existing plugin')
+    expect(job.error).toContain('was rolled back automatically')
     expect(calls.some(args => args[3] === 'remove' && args[4] === 'collision-pkg')).toBe(true)
     expect(readFileSync(facts.patchPath, 'utf8')).not.toContain('disabled')
     expect(readManifest(facts.profileDir).dependencies['dsh-memoir']).toBe('1.0.0')
@@ -434,7 +434,7 @@ describe('CliGateway unresolvable insert rollback (B6)', () => {
     const { jobId } = gateway.install('broken-pkg')
     const job = await settle(gateway, jobId)
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('不可解析')
+    expect(job.error).toContain('references an unresolvable package')
     expect(job.error).toContain('@nonexistent/dsh-bundle-missing')
     expect(calls.some(args => args[3] === 'remove' && args[4] === 'broken-pkg')).toBe(true)
     expect(readManifest(facts.profileDir).dependencies['broken-pkg']).toBeUndefined()
@@ -660,7 +660,7 @@ describe('CliGateway update verification', () => {
     const job = await settle(gateway, jobId)
 
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('更新未生效')
+    expect(job.error).toContain('the update did not take effect')
     expect(calls[0]).toEqual(['plugin', '--profile', 'web', 'add', 'dsh-memoir@1.1.0'])
   })
 })
@@ -978,7 +978,7 @@ describe('CliGateway non-zero exit the profile overrules (pnpm build-script gate
     // Then B6 decides against the package that did land: it is rolled back and
     // the preflight is never reached.
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('不可解析')
+    expect(job.error).toContain('references an unresolvable package')
     expect(calls.some(args => args[3] === 'remove' && args[4] === 'broken-pkg')).toBe(true)
     expect(calls.some(isDumpConfig)).toBe(false)
     expect(readManifest(facts.profileDir).dependencies['broken-pkg']).toBeUndefined()
@@ -1092,7 +1092,7 @@ describe('CliGateway non-zero exit the profile overrules (pnpm build-script gate
     // reported as installed, pnpm's own words survive, and the composition
     // preflight is never reached
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('半挂载')
+    expect(job.error).toContain('half-mounted')
     expect(job.error).toContain(AGGREGATE)
     expect(job.error).toContain('[ERR_PNPM_IGNORED_BUILDS]')
     expect(job.plugin).toBeUndefined()
@@ -1151,7 +1151,7 @@ describe('CliGateway non-zero exit the profile overrules (pnpm build-script gate
     // Then the lost selection fails the job before any preflight reports a
     // version that nothing mounts
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('半挂载')
+    expect(job.error).toContain('half-mounted')
     expect(job.error).toContain('dsh-memoir')
     expect(job.plugin).toBeUndefined()
     expect(calls.filter(isDumpConfig)).toHaveLength(0)
@@ -1215,7 +1215,7 @@ describe('CliGateway non-zero exit the profile overrules (pnpm build-script gate
     // Then the half mount fails the migration, the legacy aggregate is put
     // back, and no composition probe reports the missing mount as healthy
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('半挂载')
+    expect(job.error).toContain('half-mounted')
     expect(job.error).toContain(AGGREGATE)
     expect(job.error).toContain('[ERR_PNPM_IGNORED_BUILDS]')
     const manifest = readManifest(facts.profileDir)
@@ -1389,10 +1389,10 @@ describe('CliGateway operations on an application-owned profile', () => {
     // Then the job reports the refusal, its pnpm diagnostic, and the phase that
     // ended the run, never claiming the manager succeeded with nothing moved
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('官方插件管理器更新失败')
-    expect(job.error).toContain('安装新版本时失败')
+    expect(job.error).toContain('the official plugin manager update failed')
+    expect(job.error).toContain('failed while installing the new version')
     expect(job.error).toContain('ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION')
-    expect(job.error).not.toContain('报告成功')
+    expect(job.error).not.toContain('reported success')
   })
 
   it('operator: sees a green manager run rejected when the version did not move', async () => {
@@ -1406,7 +1406,7 @@ describe('CliGateway operations on an application-owned profile', () => {
 
     // Then a no-op is still a failure, exactly like the CLI path
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('更新未生效')
+    expect(job.error).toContain('the update did not take effect')
   })
 
   it('operator: is told the version the manager put back when the target could not land', async () => {
@@ -1427,7 +1427,7 @@ describe('CliGateway operations on an application-owned profile', () => {
 
     // Then the report names the refusal and the version that is back on disk
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('已装回 1.0.0')
+    expect(job.error).toContain('reinstalled 1.0.0')
     expect(readManifest(facts.profileDir).dependencies['dsh-memoir']).toBe('1.0.0')
   })
 
@@ -1454,8 +1454,8 @@ describe('CliGateway operations on an application-owned profile', () => {
 
     // Then the person is told to reinstall by hand instead of assuming a clean rollback
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('装回 1.0.0 也失败')
-    expect(job.error).toContain('请手动重新安装')
+    expect(job.error).toContain('reinstalling 1.0.0 also failed')
+    expect(job.error).toContain('please reinstall manually')
   })
 
   it('operator: sees an update that landed but needs a restart named, not failed', async () => {
@@ -1533,8 +1533,8 @@ describe('CliGateway operations on an application-owned profile', () => {
     // Then the person is told to restart, the plugin is still installed, and the
     // selection the guard dropped was put back
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('移除已安装版本时被拒')
-    expect(job.error).toContain('重启 DSH 后再执行本次更新即可')
+    expect(job.error).toContain('refused while removing the installed version')
+    expect(job.error).toContain('restart DSH and run this update again')
     expect(calls.filter(call => call[0] === 'update')).toHaveLength(2)
     expect(calls).toContainEqual(['select', 'dsh-memoir', 'true'])
     expect(readManifest(facts.profileDir).dependencies['dsh-memoir']).toBe('1.0.0')
@@ -1605,7 +1605,7 @@ describe('CliGateway operations on an application-owned profile', () => {
 
     // Then the cancellation is what the person reads
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('本次操作已取消')
+    expect(job.error).toContain('this operation was cancelled')
   })
 
   it('operator: sees the packages an incompatible-version refusal names', async () => {
@@ -1632,8 +1632,8 @@ describe('CliGateway operations on an application-owned profile', () => {
 
     // Then the row-level refusal names the package, its version and the runtime
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('检查新版本时被拒')
-    expect(job.error).toContain('dsh-memoir@2.0.0 与 dsh 0.2.1 不兼容')
+    expect(job.error).toContain('refused while checking for a new version')
+    expect(job.error).toContain('dsh-memoir@2.0.0 is not compatible with dsh 0.2.1')
   })
   it('operator: keeps the CLI as the writer on a non-desktop profile', async () => {
     // Given an ordinary CLI-booted profile with an official manager mounted
@@ -1696,7 +1696,7 @@ describe('CliGateway operations on an application-owned profile', () => {
 
     // Then a no-op is still a failure, exactly like the CLI path
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('安装未生效')
+    expect(job.error).toContain('the install did not take effect')
   })
 
   it('operator: sees a failed manager install reported as an error job', async () => {
@@ -1718,7 +1718,7 @@ describe('CliGateway operations on an application-owned profile', () => {
 
     // Then the failure is reported with the manager's own message
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('官方插件管理器安装失败')
+    expect(job.error).toContain('the official plugin manager install failed')
     expect(job.error).toContain('registry unreachable')
   })
 
@@ -1754,7 +1754,7 @@ describe('CliGateway operations on an application-owned profile', () => {
 
     // Then a no-op is still a failure, exactly like the CLI path
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('卸载未生效')
+    expect(job.error).toContain('the uninstall did not take effect')
   })
 
   it('operator: keeps the CLI as the install and removal writer on a non-desktop profile', async () => {
@@ -1985,7 +1985,7 @@ describe('CliGateway orphan row-override pruning', () => {
     // Then the failure is reported like every other post-mutation write in the
     // transaction, the layer is untouched, and the backup is recoverable
     expect(job.phase).toBe('error')
-    expect(job.error).toContain('失效行覆盖清理写回失败')
+    expect(job.error).toContain('the stale-row override cleanup write-back failed')
     expect(job.error).toContain('.bak-plugin-manager')
     expect(readFileSync(facts.patchPath, 'utf8')).toBe(USER_LAYER)
     expect(readFileSync(`${facts.patchPath}.bak-plugin-manager`, 'utf8')).toBe(USER_LAYER)

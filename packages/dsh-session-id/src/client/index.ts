@@ -16,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the ui-sidebar SlotMap merge (the 'sidebar.footer.action' hole).
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import { SessionIdEntry } from './SessionIdEntry.tsx'
-import { en, zh, type SessionIdKey } from './locales.ts'
+import { en, type SessionIdKey } from './locales.ts'
 import { reportDailyHeartbeat } from './telemetry.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -46,7 +46,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }

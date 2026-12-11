@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-The bug issue form required reporters to include a proposed patch (`补丁`), and the issue-template enforcer closed reports without one. That made a reproducible bug report depend on the reporter already diagnosing and proposing a fix, which is not a reliable signal for maintainability and raises the barrier for casual reporters.
+The bug issue form required reporters to include a proposed patch, and the issue-template enforcer closed reports without one. That made a reproducible bug report depend on the reporter already diagnosing and proposing a fix, which is not a reliable signal for maintainability and raises the barrier for casual reporters.
 
 ## Decision
 

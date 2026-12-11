@@ -11,7 +11,7 @@ Users installing the family had no authoritative answer to "which DSH host versi
 The family's declared host floor is the cohort the family currently adapts to, and its surfaces name that same version. dsh-web's latest release line always tracks the host's latest npm version, so the floor moves with every cohort bump. Concretely, at the alpha.3 cohort:
 
 - Every family package and the plugin scaffold declare `dsh.engines.dsh >=0.1.2-alpha.3`; the plugin manager reads this floor at install/update checks and prompts or blocks older hosts.
-- The root README badge (Chinese and English) states the requirement statically — a shields static badge rendering `DSH >=0.1.2-alpha.3`, still linking to the npm package — replacing the live dist-tag badge.
+- The root README badge states the requirement statically — a shields static badge rendering `DSH >=0.1.2-alpha.3`, still linking to the npm package — replacing the live dist-tag badge.
 - The CI and release mount-smoke lanes pin `@deepseek-ai/dsh@0.1.2-alpha.3`: the lanes mount into the host version users are required to run, and docs/publish-prep.md states the same fact.
 - The plugin scaffold's `@deepseek-ai/*` devDependencies align to `^0.1.2-alpha.3`, so new plugins scaffold on the adapted cohort.
 - Every family package and the plugin scaffold also declare the host as a peer dependency — `peerDependencies["@deepseek-ai/dsh"]` at the same `>=0.1.2-alpha.3` literal — so an npm-resolution consumer reads the requirement without asking the plugin manager.

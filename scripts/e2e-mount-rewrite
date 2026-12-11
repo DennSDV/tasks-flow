@@ -84,7 +84,7 @@ function packWorkspace(pkgDir, outDir) {
   execFileSync(pnpm, ['pack', '--pack-destination', dest], { cwd: pkgDir, stdio: 'pipe', shell: process.platform === 'win32' })
   const names = fs.readdirSync(dest).filter(name => name.endsWith('.tgz'))
   if (names.length !== 1) {
-    throw new Error('pnpm pack 未产出唯一 tarball（' + pkgDir + '）: ' + names.join(', '))
+    throw new Error('pnpm pack produced no unique tarball (' + pkgDir + '): ' + names.join(', '))
   }
   return path.join(dest, names[0])
 }
@@ -147,26 +147,26 @@ async function rewriteManifestDeps(pkgPath, opts, state, prefix) {
       // still a loud failure.
       if (!familyDirTgz(name, opts, state)) {
         if (findWorkspacePackage(opts.root, name)) {
-          throw new Error('缺少本地 tarball：' + name)
+          throw new Error('the local tarball is missing: ' + name)
         }
-        report.push(name + ' 不在本仓 workspace，保持 registry 安装')
+        report.push(name + ' is not a workspace package of this repository, it keeps the registry install')
         continue
       }
       const tgz = await ensureFamilyDirTgz(name, opts, state)
       pkg.dependencies[name] = 'file:' + tgz
-      report.push(name + ' → file:' + tgz + '（family-dir 全覆盖）')
+      report.push(name + ' -> file:' + tgz + ' (the family-dir full override)')
     }
   } else {
     const check = opts.checkPublished ?? checkPublished
     for (const name of familyNames) {
       const version = pkg.dependencies[name]
       if (await check(name, version)) {
-        report.push(name + '@' + version + ' npm 已发布（保持 registry 安装）')
+        report.push(name + '@' + version + ' is published on npm (it keeps the registry install)')
         continue
       }
       const tgz = await ensurePackedTgz(name, version, opts, state)
       pkg.dependencies[name] = 'file:' + tgz
-      report.push(name + '@' + version + ' npm 未发布 → file:' + tgz + '（发布窗口本地 tarball）')
+      report.push(name + '@' + version + ' is not published on npm -> file:' + tgz + ' (the local tarball of the publication window)')
     }
   }
 
@@ -187,9 +187,9 @@ async function patchTarball(tgz, opts, state) {
   try {
     const pkgPath = path.join(staging, 'package', 'package.json')
     if (!fs.existsSync(pkgPath)) {
-      throw new Error('tarball 缺少 package/package.json：' + tgz)
+      throw new Error('the tarball has no package/package.json: ' + tgz)
     }
-    await rewriteManifestDeps(pkgPath, opts, state, '[嵌套] ')
+    await rewriteManifestDeps(pkgPath, opts, state, '[nested] ')
     repackTarball(tgz, staging)
   } catch (error) {
     fs.rmSync(staging, { recursive: true, force: true })
@@ -224,7 +224,7 @@ async function ensurePackedTgz(name, version, opts, state) {
     return state.pendingPath.get(key)
   }
   const dir = findWorkspacePackage(opts.root, name)
-  if (!dir) throw new Error('npm 未发布且仓库内找不到 workspace 包：' + name)
+  if (!dir) throw new Error('it is not published on npm and no workspace package was found in the repository: ' + name)
   // A private workspace package can never be published: the auto-mode
   // publish-window pack must not mask it, or the aggregate ships a
   // registry dependency that fails every consumer install.
@@ -232,15 +232,15 @@ async function ensurePackedTgz(name, version, opts, state) {
   try {
     manifest = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
   } catch (error) {
-    throw new Error('workspace 包清单不可读：' + name + '（' + error.message + '）')
+    throw new Error('the manifest of the workspace package is unreadable: ' + name + ' (' + error.message + ')')
   }
   if (manifest.private === true) {
-    throw new Error('npm 未发布且 workspace 包为 private（永远不会发布）：' + name + ' —— 公有聚合包不能依赖私有包')
+    throw new Error('it is not published on npm and the workspace package is private (it will never be published): ' + name + ' - a public aggregate package must not depend on a private package')
   }
   const pack = opts.pack ?? packWorkspace
   const tgz = pack(dir, state.packOut)
   if (state.packedTgz.has(tgz)) {
-    throw new Error('pack 给 ' + name + ' 返回了已占用的 tarball：' + tgz)
+    throw new Error('the pack returned an already used tarball for ' + name + ': ' + tgz)
   }
   state.packedTgz.add(tgz)
   state.inProgress.add(key)
@@ -278,7 +278,7 @@ async function ensureFamilyDirTgz(name, opts, state) {
   if (cached) return cached
   if (state.inProgress.has(key)) return state.pendingPath.get(key)
   const src = familyDirTgz(name, opts, state)
-  if (!src) throw new Error('缺少本地 tarball：' + name)
+  if (!src) throw new Error('the local tarball is missing: ' + name)
   const dest = fs.mkdtempSync(path.join(state.scratch, 'family-'))
   const copy = path.join(dest, path.basename(src))
   fs.copyFileSync(src, copy)
@@ -309,7 +309,7 @@ async function rewriteDependencies(opts) {
   const { pkgPath } = opts
   const log = opts.log ?? (() => {})
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'))
-  if (!pkg.dependencies) throw new Error('tarball package.json 没有 dependencies')
+  if (!pkg.dependencies) throw new Error('the package.json of the tarball has no dependencies')
   const report = []
 
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
@@ -334,7 +334,7 @@ function parseArgs(argv) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   if (!opts.pkgPath) {
-    console.error('用法: node scripts/e2e-mount-rewrite <tarball package.json> [--root DIR] [--family-dir DIR]')
+    console.error('Usage: node scripts/e2e-mount-rewrite <tarball package.json> [--root DIR] [--family-dir DIR]')
     process.exit(1)
   }
   try {
@@ -355,4 +355,3 @@ module.exports = {
   packWorkspace,
   FAMILY_SCOPE,
 }
-

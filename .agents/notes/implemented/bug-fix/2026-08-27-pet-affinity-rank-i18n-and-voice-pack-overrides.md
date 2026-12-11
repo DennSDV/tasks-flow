@@ -5,7 +5,7 @@ Status: implemented
 ## Problem
 
 In `dsh-pet` (#1226):
-1. In non-Chinese environments (e.g. `lang="en"`), pet affinity rank names (`幼鲸` through `鲸生共渡`) were hardcoded in Chinese, leaving the hover panel partially untranslated.
+1. In non-Chinese environments (e.g. `lang="en"`), pet affinity rank names (from "Calf" through "Swimming Together") were hardcoded in Chinese, leaving the hover panel partially untranslated.
 2. Voice packs (`.voice.json`) lacked top-level schema slots for `remarks` (pat/feed dialogue pools) and `ranks` (affinity tier names), preventing custom packs from overriding dialogue and rank titles cleanly.
 
 ## Decision

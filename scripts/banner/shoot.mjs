@@ -1,7 +1,6 @@
 // Regenerate docs/dsh-web-social.jpg (1280x640, GitHub social preview) from banner.html.
-// The README banners are supplied artwork: docs/dsh-web-banner.png (English, used by
-// README.en.md) and docs/dsh-web-banner.zh.jpg (Chinese, used by README.md). This script
-// must not overwrite them.
+// The README banner is supplied artwork: docs/dsh-web-banner.png (English, used by
+// README.md). This script must not overwrite it.
 // Usage: node scripts/banner/shoot.mjs
 import { chromium } from 'playwright'
 import { fileURLToPath } from 'node:url'

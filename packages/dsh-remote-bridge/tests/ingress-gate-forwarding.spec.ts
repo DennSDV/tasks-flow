@@ -1,9 +1,9 @@
 /**
- * 局域网转发器 -> 入站闸门 -> webServer 这一段。
+ * The stretch LAN forwarder -> inbound gate -> webServer.
  *
- * 转发器的上游是闸门时，公网侧能看见的东西只剩一条路径：不是 /ios/v1 的请求在
- * 闸门这一跳就被 404，webServer 一个连接都不会收到；只有 /ios/v1 的升级能穿过去，
- * 而且它的 Host 被改写成闸门自己拨的那个回环权威。真实 socket，不用桩。
+ * When the upstream of the forwarder is the gate, only one path remains visible on the public side: a request that is not /ios/v1 is
+ * answered with a 404 at the gate hop and the webServer receives not a single connection; only the /ios/v1 upgrade passes through,
+ * and its Host is rewritten to the loopback authority the gate dialled itself. Real sockets, no stubs.
  */
 import { createServer, type IncomingMessage } from 'node:http'
 import { connect, type AddressInfo } from 'node:net'
@@ -12,14 +12,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { INGRESS_NOT_FOUND_BODY, createIngressGate } from '../src/host/ingress-gate.ts'
 import { LanForwarder } from '../src/host/lan-forward.ts'
 
-/** 每个用例打开的东西，按开起来的反序拆掉。 */
+/** What every case opened, torn down in the reverse order of opening. */
 const cleanups: (() => Promise<void> | void)[] = []
 
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup()
 })
 
-/** 一个假的 webServer：数连接，并把 /ios/v1 的升级接住。 */
+/** A fake webServer: counts the connections and catches the /ios/v1 upgrade. */
 interface FakeWebServer {
   port: number
   connections: () => number
@@ -27,8 +27,8 @@ interface FakeWebServer {
 }
 
 /**
- * 起一个假 webServer。
- * @returns 端口、连接计数与收到的升级请求。
+ * Start a fake webServer.
+ * @returns the port, the connection count and the upgrade requests received.
  */
 async function fakeWebServer(): Promise<FakeWebServer> {
   let connections = 0
@@ -43,7 +43,7 @@ async function fakeWebServer(): Promise<FakeWebServer> {
     upgrades.push(request)
     held.add(socket)
     socket.on('close', () => { held.delete(socket) })
-    // 答完 101 就收线：这一段测的是穿透与 Host 改写，两端都不必留住连接。
+    // Answer 101 and close the line: this stretch tests the pass-through and the Host rewrite, and neither end has to keep the connection.
     socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
@@ -57,8 +57,8 @@ async function fakeWebServer(): Promise<FakeWebServer> {
 }
 
 /**
- * 起一个闸门加一个指向它的转发器。
- * @returns 假 webServer 与转发器的监听端口。
+ * Start a gate and a forwarder pointing at it.
+ * @returns the listening port of the fake webServer and of the forwarder.
  */
 async function gateBehindForwarder(): Promise<{ upstream: FakeWebServer; forwardPort: number }> {
   const upstream = await fakeWebServer()
@@ -73,10 +73,10 @@ async function gateBehindForwarder(): Promise<{ upstream: FakeWebServer; forward
 }
 
 /**
- * 发一个普通 HTTP/1.1 请求，收完整条应答。
- * @param port - 转发器的监听端口。
- * @param path - 请求路径。
- * @returns 服务端答的原文。
+ * Send an ordinary HTTP/1.1 request and read the whole answer.
+ * @param port - the listening port of the forwarder.
+ * @param path - the request path.
+ * @returns the raw text the server answered.
  */
 function plainRequest(port: number, path: string): Promise<string> {
   return new Promise<string>((resolve, reject) => {
@@ -91,10 +91,10 @@ function plainRequest(port: number, path: string): Promise<string> {
 }
 
 /**
- * 发一个 WebSocket 升级，只收状态行。
- * @param port - 转发器的监听端口。
- * @param path - 请求路径。
- * @returns 状态行，例如 'HTTP/1.1 101 Switching Protocols'。
+ * Send a WebSocket upgrade and read only the status line.
+ * @param port - the listening port of the forwarder.
+ * @param path - the request path.
+ * @returns the status line, for example 'HTTP/1.1 101 Switching Protocols'.
  */
 function upgradeRequest(port: number, path: string): Promise<string> {
   return new Promise<string>((resolve, reject) => {
@@ -116,8 +116,8 @@ function upgradeRequest(port: number, path: string): Promise<string> {
   })
 }
 
-describe('转发器把公网面钉在闸门上', () => {
-  it('operator: 非 /ios/v1 的请求在闸门被 404，webServer 一个连接都没有', async () => {
+describe('the forwarder pins the public face to the gate', () => {
+  it('operator: a request that is not /ios/v1 gets a 404 at the gate and the webServer gets no connection at all', async () => {
     // Given a forwarder whose upstream is the gate
     const { upstream, forwardPort } = await gateBehindForwarder()
     // When a LAN client asks for a path the bridge does not serve
@@ -129,7 +129,7 @@ describe('转发器把公网面钉在闸门上', () => {
     expect(upstream.connections()).toBe(0)
   })
 
-  it('operator: /ios/v1 的升级穿过去，Host 被改写成闸门拨的回环权威', async () => {
+  it('operator: the /ios/v1 upgrade passes through and the Host is rewritten to the loopback authority the gate dialled', async () => {
     // Given the same chain
     const { upstream, forwardPort } = await gateBehindForwarder()
     // When the phone's upgrade arrives at the forwarder

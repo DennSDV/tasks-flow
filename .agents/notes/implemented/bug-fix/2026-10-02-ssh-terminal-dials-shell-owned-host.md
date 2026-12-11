@@ -6,7 +6,7 @@ Status: implemented
 
 The `dsh-ssh` terminal tab could not be used at all inside the official DSH
 Desktop application. Clicking "Connect" reported
-`终端已退出（<alias>）当前页面不支持 WebSocket（应用外壳只转发 HTTP）…` on the
+  `The terminal has exited (<alias>); this page does not support WebSocket (the app shell only forwards HTTP)…` on the
 0.2.0-rc.2 desktop client, while every other surface of the same panel - host
 list, exec, SFTP transfer, tunnels - worked. The user-visible expectation is
 "can use the terminal to connect to a remote host", on the desktop client too.

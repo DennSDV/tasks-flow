@@ -1,93 +1,77 @@
-# PR 草稿：任务看板任务级执行目标（按仓库 PR 模板填写）
+# PR Draft: Task-Level Execution Targets for the Task Board (filled in per the repository PR template)
 
-> 归档用途的一次性记录。已按本文内容创建 Issue #256 与 PR #257
-> （https://github.com/zhu1090093659/dsh-web-ui/pull/257，分支
-> feat/task-board-execution-targets），最终 PR 描述以 GitHub 为准。
+> A one-off record kept for the archive. Issue #256 and PR #257 have been created with the content of this document
+> (https://github.com/zhu1090093659/dsh-web-ui/pull/257, branch
+> feat/task-board-execution-targets); the final PR description on GitHub is authoritative.
 
-## 摘要（Summary）
+## Summary
 
-为任务看板（dsh-task-board）增加任务级执行目标：每个任务可钉住 工作区 /
-模式（agent 预设）/ 权限（沙箱预设）三项设置，执行时由 ExecutionService
-在发送 Prompt 前应用；留空回退运行时默认（最近工作区 / 部署预设 / 会话默认）。
-钉不住的目标（工作区缺失、会话非空白、预设被锁、权限命令无人认领）在发
-Prompt 前失败并把原因写进执行记录，任务不会悄悄按未要求的设置运行。
-属于对现有插件执行能力的增强（不是新增包 / 全新插件），按 CONTRIBUTING 的
-范围规则可直接提 PR。对应 Issue：#256「任务看板：任务级执行目标——工作区 /
-模式 / 权限（#125 子集与延伸）」，提交信息 subject 末尾追加 (#256)。
+Add task-level execution targets to the task board (dsh-task-board): every task can pin three settings - the workspace, the mode (agent preset) and the permissions (sandbox preset) - and the ExecutionService applies them before sending the prompt when the task runs; leaving them empty falls back to the runtime defaults (the most recent workspace / the deployed preset / the session default).
+A target that cannot be honored (a missing workspace, a non-blank session, a locked preset, a permission command nobody claims) fails before the prompt is sent and the reason is written into the execution record, so a task never quietly runs with settings that were not asked for.
+This is an enhancement of an existing plugin's execution capability (not a new package and not a brand-new plugin), and under the scope rules of CONTRIBUTING it can be submitted as a PR directly. The matching issue: #256 "Task board: task-level execution targets - workspace / mode / permissions (a subset of and an extension to #125)", and the commit subject ends with (#256).
 
-## 范围合规说明（Scope Justification）
+## Scope Justification
 
-本 PR 按 CONTRIBUTING 的接受范围归类为「修复 + 增强 / 优化」，而非全新功能：
+This PR is classified under the acceptance scope of CONTRIBUTING as "fix + enhancement / optimization" rather than a brand-new feature:
 
-1. **正确性修复（bug fix）**：任务执行取「最近使用的工作区」（recentWorkspaceId），
-   在多工作区切换场景下任务会在错误的项目目录里执行——这正是 #125 P1 记录的
-   正确性问题。本 PR 让任务可钉住工作区、执行前校验存在性、失效即报错，修复
-   「任务跑错目录」这一用户可感知的缺陷。
-2. **现有能力的增强（enhancement）**：模式与权限不是新功能面，而是对既有
-   「真实执行」能力的参数化——此前用户每次执行前都要先手动切换会话预设、
-   手动改权限，本 PR 把这两步变成任务的可选配置；三项字段全部可选、缺省
-   行为与现状完全一致，数据模型向后兼容（键 dsh.taskBoard.v1 与旧数据均不变）。
-3. **边界克制**：不新增包、不改 DSH 源码、不新增存储通道、不引入新的运行时
-   服务，全部复用官方 SDK 既有契约（workspaces.connectWorkspace /
-   agentPresets.select / session.command）；#125 其余范围（台账 host 化、归档、
-   Agent 入口）刻意不在本 PR 内。
+1. **A correctness fix (bug fix)**: a task execution takes the "most recently used workspace" (recentWorkspaceId), so in a multi-workspace switching scenario the task runs in the wrong project directory - which is exactly the correctness problem recorded as P1 in #125. This PR lets a task pin its workspace, validates the existence before the execution and reports an error when it is invalid, which fixes the user-visible defect "the task runs in the wrong directory".
+2. **An enhancement of an existing capability**: the mode and the permissions are not a new feature surface but a parameterization of the existing "real execution" capability - previously the user had to switch the session preset by hand and change the permissions by hand before every execution, and this PR turns those two steps into optional task configuration; all three fields are optional, the default behavior is exactly the current one, and the data model stays backward compatible (the key dsh.taskBoard.v1 and the old data are unchanged).
+3. **Restrained boundaries**: no new package, no change to the DSH source, no new storage channel and no new runtime service; everything reuses the existing contracts of the official SDK (workspaces.connectWorkspace / agentPresets.select / session.command); the rest of the scope of #125 (the ledger host-ization, archiving, the agent entry point) is deliberately left out of this PR.
 
-## 涉及包（Affected Packages）
+## Affected Packages
 
-- [x] 任务看板 packages/dsh-task-board
-- [ ] Git 图谱 packages/dsh-git-graph
-- [ ] 右侧面板 packages/dsh-aionui-panel
-- [ ] 远程 Web UI packages/dsh-remote-web-ui
-- [ ] SSH 远程运维 packages/dsh-ssh
-- [ ] 实时令牌统计 packages/dsh-live-stats
-- [ ] 宠物 packages/dsh-pet
-- [ ] 皮肤 / 皮肤中心 packages/dsh-skins / packages/skins
-- [ ] 聚合包 / 设置 packages/dsh-web-ui-all / packages/dsh-web-ui-settings
-- [ ] 其他（请说明）
+- [x] Task board packages/dsh-task-board
+- [ ] Git graph packages/dsh-git-graph
+- [ ] Right panel packages/dsh-aionui-panel
+- [ ] Remote Web UI packages/dsh-remote-web-ui
+- [ ] SSH remote operations packages/dsh-ssh
+- [ ] Live token statistics packages/dsh-live-stats
+- [ ] Pet packages/dsh-pet
+- [ ] Skins / skin center packages/dsh-skins / packages/skins
+- [ ] Aggregate package / settings packages/dsh-web-ui-all / packages/dsh-web-ui-settings
+- [ ] Other (please specify)
 
-## PR 类型（PR Type）
+## PR Type
 
-- [x] 面向用户的功能或行为变更
-- [ ] Bug 修复
-- [x] 增强 / 优化（现有功能的改进、性能 / 体验优化）
-- [ ] 仅文档
-- [ ] 维护 / 重构
+- [x] A user-facing feature or behavior change
+- [ ] Bug fix
+- [x] Enhancement / optimization (an improvement of an existing feature, a performance or experience optimization)
+- [ ] Documentation only
+- [ ] Maintenance / refactoring
 
-## 最新代码确认（Latest Codebase Confirmation）
+## Latest Codebase Confirmation
 
-- [x] 我已基于最新 main 分支开发，或在提交前已 rebase / 合并最新 main。
+- [x] I developed on top of the latest main branch, or I rebased / merged the latest main before committing.
 
-同步命令：git fetch origin && git pull --ff-only（已执行：a7716d8 -> 3647a33，
-工作区与 origin/main 一致）。关联 Issue：#256。
+Sync command: git fetch origin && git pull --ff-only (already run: a7716d8 -> 3647a33, the working tree matches origin/main). Related issue: #256.
 
-## AI 编码披露（AI Coding Disclosure）
+## AI Coding Disclosure
 
-- [x] 完全 AI 编码：全部编程改动由 AI 产出，并由贡献者接受 / 审查。
+- [x] Fully AI-coded: all programming changes were produced by the AI and accepted / reviewed by the contributor.
 
-使用的 AI 模型：DeepSeek（deepseek-chat 系列）
+The AI model used: DeepSeek (the deepseek-chat series)
 
-使用的编码 Agent 工具：DeepSeek Harness
+The coding agent tool used: DeepSeek Harness
 
-## 仓库规范检查（Repo Rules）
+## Repo Rules
 
-- [x] 未修改 DSH 官方源码，仅基于官方 NPM SDK（@deepseek-ai/*）开发。
-- [x] 未新增指向 DSH 源码 checkout 的 tsconfig extends / paths / references。
-- [x] 新增包目录以 dsh- 前缀命名（本次未新增包）。
-- [x] 所有新增 / 修改文件不含任何 emoji 字符（按 ci.yml 同语义全树扫描通过）。
-- [x] 改动包 README 时同步维护中英双语三件套（README.md / README.zh.md /
-  README.i18n.yaml）并运行 pnpm docs:check（已通过，配对 hash 已重录）。
+- [x] The official DSH source was not modified; the development was based only on the official NPM SDK (@deepseek-ai/*).
+- [x] No tsconfig extends / paths / references pointing at a DSH source checkout were added.
+- [x] A new package directory is named with the dsh- prefix (no new package was added this time).
+- [x] All new / modified files contain no emoji character (the whole-tree scan with the same semantics as in ci.yml passes).
+- [x] When a package README is changed, the English/Chinese triplet is maintained in step (README.md / README.zh.md / README.i18n.yaml) and pnpm docs:check is run (it passed, the pairing hash was re-recorded).
 
-## 贡献者版权声明（Contributor Copyright）
+## Contributor Copyright
 
-N/A（未新增插件 / 皮肤，维持现有版权归属）。
+N/A (no new plugin / skin added, the existing copyright attribution is kept).
 
-## 社区插件索引登记（Community Plugin Index）
+## Community Plugin Index
 
-N/A。
+N/A.
 
-## 本地验证（Local Validation）
+## Local Validation
 
-执行的命令：
+The commands that were run:
 
 ```bash
 pnpm typecheck
@@ -97,85 +81,65 @@ pnpm test
 pnpm test:scripts
 pnpm runtime-deps:check && pnpm aggregate:check
 pnpm docs:check
-# emoji 全树扫描（与 ci.yml 内嵌脚本同语义）
+# the whole-tree emoji scan (with the same semantics as the inline script in ci.yml)
 pnpm --filter @linxin666/dsh-client-ui-task-board test
 ```
 
-结果摘要：
+Result summary:
 
-- typecheck / build / gallery:check / skin-center:check / community:check /
-  runtime-deps:check / aggregate:check / docs:check：全部通过。
-- pnpm test：dsh-task-board 153/153 通过；全仓仅 dsh-pet 1 例失败，为存量
-  Windows 平台问题（registry.test.ts 的 codexPetsDir 用 POSIX 路径断言，
-  Linux CI 不受影响，与本次改动无关，git 工作区未触及 dsh-pet）。
-- pnpm test:scripts：81/83 通过；2 例失败均为存量 Windows 平台问题
-  （dsh-skin use 的 symlink EPERM 需管理员权限；sync-shared.test.mjs 用
-  /src/client/ 正斜杠过滤 Windows 反斜杠路径），Linux CI 不受影响，与本次
-  改动无关。
-- emoji 全树扫描：通过。
+- typecheck / build / gallery:check / skin-center:check / community:check / runtime-deps:check / aggregate:check / docs:check: all pass.
+- pnpm test: dsh-task-board passes 153/153; the only failure in the whole repository is one case in dsh-pet, a pre-existing Windows platform problem (registry.test.ts asserts a POSIX path in codexPetsDir, the Linux CI is not affected, it is unrelated to this change, and the git working tree did not touch dsh-pet).
+- pnpm test:scripts: 81/83 pass; the 2 failures are both pre-existing Windows platform problems (the symlink EPERM of dsh-skin use needs administrator rights; sync-shared.test.mjs filters Windows backslash paths with the /src/client/ forward slash), the Linux CI is not affected, and both are unrelated to this change.
+- the whole-tree emoji scan: passes.
 
-## 用户可见变更证据（Local Feature Evidence）
+## Local Feature Evidence
 
-证据：待补——需在本机 GUI 完成一轮人工验证后附截图（仓库所有者自审 PR 无
-硬性截图门禁，但按 CONTRIBUTING 要求补齐）。验证路径：
+Evidence: to be added - a screenshot has to be attached after a round of manual verification in the local GUI (the repository owner self-reviews the PR with no hard screenshot gate, but it is filled in as CONTRIBUTING requires). The verification path:
 
-1. 本机 web profile 已 link 到本仓库（web-ui-all -> dsh-task-board），
-   packages/dsh-task-board 已 pnpm build。
-2. 重启 dsh web（host 半边播报文案变更需重启；client bundle 页面刷新加载）。
-3. 看板 -> 新建任务：出现 工作区/模式/权限 三个下拉；钉住三项后执行；验证
-   执行会话落在指定工作区、列表行显示指定预设、会话权限选择器显示指定权限；
-   有效组合（如 完全访问）与失败场景（如钉住已删除的工作区）各截一张图。
+1. The local web profile is already linked to this repository (web-ui-all -> dsh-task-board), and packages/dsh-task-board has been built with pnpm build.
+2. Restart dsh web (the host-side announcement copy change needs a restart; the client bundle loads on a page refresh).
+3. Board -> create task: the three dropdowns Workspace / Mode / Permissions appear; after pinning all three, run the task; verify that the execution session lands in the specified workspace, that the list row shows the specified preset and that the session permission selector shows the specified permission; take one screenshot of a valid combination (such as full access) and one of a failure scenario (such as pinning a deleted workspace).
 
-## PR 证据补充操作清单（PR #257）
+## PR Evidence Supplement Checklist (PR #257)
 
-### 一、准备（一次性）
+### 1. Preparation (one-off)
 
-1. 确认本地已构建：packages/dsh-task-board 已 pnpm build（本 PR 已含）。
-2. 重启 dsh web：退出当前 dsh web 进程后重新启动（host 半边播报文案需重启；
-   client bundle 页面刷新后加载）。注意：重启会断开当前对话页面，刷新后恢复
-   （会话数据持久化）；若重启后端口变化，localStorage 同源变化会让旧任务暂时
-   不可见，确认端口与之前一致（本机 127.0.0.1:11488）。
-3. 刷新页面，确认侧边栏「任务看板」入口仍在、任务账本仍在。
+1. Confirm the local build: packages/dsh-task-board has been built with pnpm build (this PR includes it).
+2. Restart dsh web: quit the current dsh web process and start it again (the host-side announcement copy needs a restart; the client bundle loads after a page refresh). Note: the restart breaks the current conversation page, which comes back after the refresh (the session data is persisted); if the port changes after the restart, the same-origin localStorage change makes the old tasks temporarily invisible, so confirm that the port is the same as before (locally 127.0.0.1:11488).
+3. Refresh the page and confirm that the "Task board" entry in the sidebar is still there and that the task ledger is still there.
 
-### 二、功能验证（对应 PR 描述的验证路径）
+### 2. Feature verification (against the verification path of the PR description)
 
-1. 新建任务弹窗：出现 工作区 / 模式 / 权限 三个下拉；工作区列出全部工作区，
-   模式列出 agent 预设名单（损坏预设置灰），权限列出 会话默认 / 只读 /
-   工作区可写 / 完全访问。
-2. 钉住三项后点执行：执行会话落在指定工作区下；会话列表行显示指定预设；
-   会话顶部权限选择器显示指定权限；卡片最终落 已完成 / 已失败。
-3. 详情页「执行设置」区域可修改、可清空；刷新页面后钉子仍在。
-4. 失败场景（可选加分）：把任务钉到一个已删除的工作区后执行，卡片落「已失败」，
-   执行记录显示 task workspace is not available 原因。
+1. The create-task dialog: the three dropdowns Workspace / Mode / Permissions appear; the workspace lists all workspaces, the mode lists the agent preset names (a broken preset is greyed out), and the permissions list Session default / Read only / Workspace writable / Full access.
+2. After pinning the three, click run: the execution session lands under the specified workspace; the session list row shows the specified preset; the permission selector at the top of the session shows the specified permission; the card ends up Done / Failed.
+3. The "Execution settings" section of the detail page can be edited and cleared; after a page refresh the pins are still there.
+4. Failure scenario (an optional bonus): pin the task to a deleted workspace and then run it; the card ends up "Failed" and the execution record shows the reason task workspace is not available.
 
-### 三、截图清单
+### 3. Screenshot list
 
-至少 4 张（Win+Shift+S 或浏览器截图，png/jpg 均可）：
+At least 4 screenshots (Win+Shift+S or a browser screenshot, png/jpg both work):
 
-1. 新建任务弹窗（三个下拉同框）。
-2. 任务详情页「执行设置」区域。
-3. 执行成功：卡片状态 + 会话列表里执行会话落在指定工作区、预设名正确。
-4. 失败场景：卡片「已失败」+ 执行记录里的失败原因。
+1. The create-task dialog (the three dropdowns in one frame).
+2. The "Execution settings" section of the task detail page.
+3. A successful run: the card state plus the execution session in the session list landing in the specified workspace, with the correct preset name.
+4. The failure scenario: the card "Failed" plus the failure reason in the execution record.
 
-### 四、贴进 PR
+### 4. Paste them into the PR
 
-1. 打开 PR #257 页面，点描述区右上角编辑按钮。
-2. 把截图拖进「用户可见变更证据（Local Feature Evidence）」的「证据：」后面，
-   GitHub 自动上传并生成 user-attachments 链接（contribution-rules bot 的正则
-   认这种链接）。
-3. 保存描述；bot 在 PR edited 后会重新校验。
+1. Open the PR #257 page and click the edit button in the top right of the description area.
+2. Drag the screenshots in behind the "Evidence:" of the "Local Feature Evidence" section; GitHub uploads them automatically and generates user-attachments links (the regex of the contribution-rules bot accepts this kind of link).
+3. Save the description; the bot re-validates after the PR is edited.
 
-### 五、预期结果
+### 5. Expected result
 
-- CI（Ubuntu）全绿（本地那 3 例 Windows 平台失败在 CI 不存在）。
-- contribution-rules bot 校验通过（证据补齐后）。
-- 等仓库所有者审查合并。
+- CI (Ubuntu) is all green (the 3 local Windows platform failures do not exist in CI).
+- The contribution-rules bot validation passes (after the evidence is filled in).
+- Wait for the repository owner to review and merge.
 
-### 六、最终状态（2026-08-16）
+### 6. Final state (2026-08-16)
 
-用户已提供新建任务弹窗实测截图，提交为
-docs/pr-evidence/tb-newtask-execution-targets.png（截图显示：工作区=dsh-web-ui、
-模式=部署默认、权限=工作区可写），并链入 PR #257 证据区。PR 检查全部转绿：
-CI checks success，Enforce PR Contribution Rules success（最新一次运行），
-mergeable_state=clean。剩余动作：仓库所有者审查合并。
-
+The user has provided a screenshot of the create-task dialog measured on a real instance, submitted as
+docs/pr-evidence/tb-newtask-execution-targets.png (the screenshot shows: Workspace=dsh-web-ui,
+Mode=deployed default, Permissions=workspace writable), and it is linked into the evidence section of PR #257. All the PR checks turned green:
+CI checks success, Enforce PR Contribution Rules success (the most recent run),
+mergeable_state=clean. The remaining action: the repository owner reviews and merges.

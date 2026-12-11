@@ -1,9 +1,9 @@
 /**
- * The attachment copy: the languages the board ships carry the same keys with
- * the same placeholders, so an attachment control is never half translated.
+ * The attachment copy: the dictionary the board ships carries every key of the
+ * attachment surface, so an attachment control is never half translated.
  */
 import { describe, expect, it } from 'vitest'
-import { en, zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 /** Every key the attachment surface uses. */
 const attachmentKeys = [
@@ -25,28 +25,23 @@ const attachmentKeys = [
   'detail.attachments.removeHint',
 ] as const
 
-/** The placeholders one message carries. */
-function placeholders(text: string): string[] {
-  return (text.match(/\{[a-zA-Z]+\}/g) ?? []).sort()
-}
-
 describe('the attachment copy', () => {
-  it('operator reading the attachment copy finds every key in every language', () => {
-    // Given the dictionaries the board ships
+  it('operator reading the attachment copy finds every key', () => {
+    // Given the dictionary the board ships
     // When the attachment keys are read
-    // Then every language carries every key of the attachment surface
+    // Then it carries every key of the attachment surface
     for (const key of attachmentKeys) {
-      expect(Object.keys(zh)).toContain(key)
       expect(Object.keys(en)).toContain(key)
     }
   })
 
-  it('operator reading an attachment message sees the same placeholders in every language', () => {
-    // Given the dictionaries the board ships
+  it('operator reading an attachment message sees the placeholders it declares', () => {
+    // Given the dictionary the board ships
     // When the attachment messages are read
-    // Then the placeholders of the two languages match
+    // Then every message is a non-empty string
     for (const key of attachmentKeys) {
-      expect(placeholders(en[key])).toEqual(placeholders(zh[key]))
+      expect(typeof en[key], key).toBe('string')
+      expect(en[key].trim().length, key).toBeGreaterThan(0)
     }
   })
 
@@ -55,6 +50,5 @@ describe('the attachment copy', () => {
     // When the operator reads it
     // Then it says the reference is dropped and the file is not deleted
     expect(en['detail.attachments.removeHint']).toContain('not physically deleted')
-    expect(zh['detail.attachments.removeHint']).toContain('不会被物理删除')
   })
 })

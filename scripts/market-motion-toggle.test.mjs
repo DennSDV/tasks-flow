@@ -1,15 +1,20 @@
 /**
- * 背景动效开关行为回归（市场站 hero 背景）。
+ * The behavior regression of the background motion switch (the hero
+ * background of the market site).
  *
- * 卡片的两个验收点在这里被钉住：
- *   1. 背景动效缺省不开启；
- *   2. 开关状态落到 localStorage，刷新后不被默认值覆盖回「开启」；
- *   3. 「关闭」是真正的关闭：停 RAF、清点击涟漪、canvas 退回不可见，
- *      不再是「暂停但保留最后一帧」的名不副实状态。
+ * The acceptance points of the card are pinned here:
+ *   1. The background motion is not on by default;
+ *   2. The state of the switch lands in localStorage, and a refresh does not
+ *      overwrite it back to "on" with the default value;
+ *   3. "off" really turns it off: the RAF stops, the click ripples are
+ *      cleared, the canvas falls back to invisible, and it is no longer a
+ *      "paused but the last frame is kept" state that does not match its name.
  *
- * 做法：用最小 DOM/WebGL 桩在 Node 里执行真实的 market/src/app.js（不复制其逻辑），
- * 观察 RAF 调度次数、canvas 的 ready 类与 localStorage 落盘值。
- * 桩是 backing store 而不是 module mock：断言落在真实脚本的产物上。
+ * The method: a minimal DOM/WebGL stub runs the real market/src/app.js in Node
+ * (its logic is not copied), and the number of the RAF scheduling, the ready
+ * class of the canvas and the value stored in localStorage are observed.
+ * The stub is a backing store and not a module mock: the assertions land on
+ * the products of the real script.
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -21,7 +26,7 @@ import { fileURLToPath } from 'node:url'
 const SRC = path.join(fileURLToPath(new URL('..', import.meta.url)), 'market', 'src', 'app.js')
 const MOTION_KEY = 'dsh-market-motion'
 
-/** 记录 RAF 调度与取消的最小动画循环桩。 */
+/** A minimal animation loop stub that records the RAF scheduling and cancellation. */
 function makeRaf() {
   const pending = new Map()
   let nextId = 1
@@ -33,7 +38,7 @@ function makeRaf() {
       return id
     },
     cancelAnimationFrame(id) { pending.delete(id) },
-    /** 推进一帧：跑掉当前待执行回调，并统计它是否又排了新的一帧。 */
+    /** Advances one frame: it runs the pending callback and counts whether it scheduled another frame. */
     tick(now) {
       const entry = [...pending.entries()][0]
       if (!entry) return false
@@ -49,8 +54,9 @@ function makeRaf() {
 }
 
 /**
- * 建一个够 app.js 跑起来的页面环境。
- * glEnabled 决定 WebGL 是否可用；reduceMotion 决定系统偏好。
+ * Builds a page environment that is enough for app.js to run.
+ * glEnabled decides whether WebGL is available; reduceMotion decides the
+ * system preference.
  */
 function makePage({ glEnabled = true, reduceMotion = false, stored = null } = {}) {
   const raf = makeRaf()
@@ -75,7 +81,8 @@ function makePage({ glEnabled = true, reduceMotion = false, stored = null } = {}
     addEventListener() {}, removeEventListener() {},
   }
 
-  // WebGL 桩：只实现 app.js 实际调用的方法；drawArrays 记录绘制次数。
+  // The WebGL stub: it only implements the methods that app.js actually
+  // calls; drawArrays records the number of the draws.
   let draws = 0
   const gl = {
     VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, COMPILE_STATUS: 3, LINK_STATUS: 4,
@@ -92,8 +99,9 @@ function makePage({ glEnabled = true, reduceMotion = false, stored = null } = {}
     getExtension: () => null, getParameter: () => 'TestRenderer',
   }
 
-  // 应用层 bind() 会挂到 #search / #sort / #savedFilter / #motion 上；
-  // 这里给出可点击的最小元素，#motion 的点击就是访客的操作。
+  // The application layer bind() hangs on #search / #sort / #savedFilter /
+  // #motion; the minimal clickable elements are given here, and the click on
+  // #motion is the action of the visitor.
   function element(id) {
     return {
       id,
@@ -168,8 +176,9 @@ function makePage({ glEnabled = true, reduceMotion = false, stored = null } = {}
   window.document = document
   document.defaultView = window
 
-  // app.js 以裸全局调用 requestAnimationFrame / performance / navigator，
-  // 所以桩既要挂在 window 上，也要作为 vm context 的全局属性。
+  // app.js calls requestAnimationFrame / performance / navigator as bare
+  // globals, so the stub has to hang on the window and to be a global
+  // property of the vm context as well.
   const context = vm.createContext({
     window,
     document,
@@ -194,86 +203,89 @@ function makePage({ glEnabled = true, reduceMotion = false, stored = null } = {}
   return { context, window, canvas, els, raf, store, get draws() { return draws } }
 }
 
-/** 执行 app.js，得到可断言的页面。 */
+/** Runs app.js and returns the assertable page. */
 function boot(options) {
   const page = makePage(options)
   vm.runInContext(fs.readFileSync(SRC, 'utf8'), page.context, { filename: 'app.js' })
   return page
 }
 
-test('访客首次打开市场站时背景动效是关闭的，动画循环不启动', () => {
-  // Given 一个没有任何本地偏好的访客
+test('the background motion is off when a visitor opens the market site for the first time, and the animation loop does not start', () => {
+  // Given a visitor without any local preference
   const page = boot()
 
-  // When 页面完成启动
-  // Then 开关关闭、无待执行帧、canvas 不可见
-  assert.equal(page.window.marketWave.isEnabled(), false, '缺省必须关闭')
-  assert.equal(page.raf.scheduled, 0, '缺省关闭时不应有排队的动画帧')
-  assert.equal(page.canvas.classList.contains('ready'), false, '缺省关闭时 canvas 不可见')
+  // When the page has finished booting
+  // Then the switch is off, there is no pending frame and the canvas is invisible
+  assert.equal(page.window.marketWave.isEnabled(), false, 'it must be off by default')
+  assert.equal(page.raf.scheduled, 0, 'there must be no queued animation frame when it is off by default')
+  assert.equal(page.canvas.classList.contains('ready'), false, 'the canvas must be invisible when it is off by default')
 })
 
-test('访客开启背景动效后，刷新页面仍保持开启', () => {
-  // Given 一个此前手动开启过背景动效的访客
+test('the background motion stays on after a refresh once the visitor has turned it on', () => {
+  // Given a visitor who turned the background motion on by hand before
   const page = boot({ stored: '1' })
 
-  // When 页面完成启动
-  // Then 动效按上次的偏好继续运行
-  assert.equal(page.window.marketWave.isEnabled(), true, '持久化的开启应被恢复')
+  // When the page has finished booting
+  // Then the motion keeps running with the previous preference
+  assert.equal(page.window.marketWave.isEnabled(), true, 'the persisted "on" must be restored')
 })
 
-test('访客关闭背景动效后，刷新页面不会被缺省值覆盖回开启', () => {
-  // Given 一个明确关闭过背景动效的访客
+test('the background motion is not overwritten back to "on" by the default value after a refresh once the visitor has turned it off', () => {
+  // Given a visitor who explicitly turned the background motion off
   const page = boot({ stored: '0' })
 
-  // When 页面完成启动
-  // Then 保持关闭
-  assert.equal(page.window.marketWave.isEnabled(), false, '持久化的关闭应被恢复')
+  // When the page has finished booting
+  // Then it stays off
+  assert.equal(page.window.marketWave.isEnabled(), false, 'the persisted "off" must be restored')
 })
 
-test('访客点击页脚开关后，状态写入本地存储并驱动动效', () => {
-  // Given 一个默认关闭且尚无本地记录的访客
+test('the state lands in the local storage and drives the motion after the visitor clicks the footer switch', () => {
+  // Given a visitor who is off by default and has no local record yet
   const page = boot()
-  assert.equal(page.store.has(MOTION_KEY), false, '未操作前不写存储')
+  assert.equal(page.store.has(MOTION_KEY), false, 'nothing is written before the action')
 
-  // When 访客点击页脚开关
+  // When the visitor clicks the footer switch
   page.els.motion.click()
 
-  // Then 动效运行、状态落盘、按钮文案与可访问性状态同步
-  assert.equal(page.window.marketWave.isEnabled(), true, '点击后应开启动效')
-  assert.equal(page.store.get(MOTION_KEY), '1', '开启应写入 localStorage')
-  assert.equal(page.els.motion.getAttribute('aria-pressed'), 'true', '按钮可访问状态应同步')
-  assert.equal(page.els.motion.textContent, '背景动效：开启', '按钮文案应与实际状态一致')
+  // Then the motion runs, the state lands in the storage, and the button text
+  // and the accessibility state are in sync
+  assert.equal(page.window.marketWave.isEnabled(), true, 'the motion must be on after the click')
+  assert.equal(page.store.get(MOTION_KEY), '1', 'the "on" must be written into localStorage')
+  assert.equal(page.els.motion.getAttribute('aria-pressed'), 'true', 'the accessibility state of the button must be in sync')
+  assert.equal(page.els.motion.textContent, 'Background motion: on', 'the button text must match the actual state')
 
-  // And 再点一次回到关闭，关闭同样落盘（刷新后不会被覆盖回开启）
+  // And one more click goes back to off, and the "off" lands in the storage as
+  // well (a refresh does not overwrite it back to "on")
   page.els.motion.click()
-  assert.equal(page.store.get(MOTION_KEY), '0', '关闭应写入 localStorage')
-  assert.equal(page.els.motion.textContent, '背景动效：关闭', '关闭文案应与实际状态一致')
+  assert.equal(page.store.get(MOTION_KEY), '0', 'the "off" must be written into localStorage')
+  assert.equal(page.els.motion.textContent, 'Background motion: off', 'the "off" text must match the actual state')
 })
 
-test('系统偏好减少动效时，背景动效即使被开启也保持关闭', () => {
-  // Given 一个开启了动效但系统要求减少动效的访客
+test('the background motion stays off even when it was turned on while the system prefers a reduced motion', () => {
+  // Given a visitor who turned the motion on but whose system asks for a
+  // reduced motion
   const page = boot({ stored: '1', reduceMotion: true })
 
-  // When 页面完成启动
-  // Then 系统偏好优先，动效不运行
-  assert.equal(page.window.marketWave.isEnabled(), false, '系统偏好应压过用户选择')
-  assert.equal(page.raf.scheduled, 0, '系统偏好下不应排队动画帧')
+  // When the page has finished booting
+  // Then the system preference wins and the motion does not run
+  assert.equal(page.window.marketWave.isEnabled(), false, 'the system preference must win over the user choice')
+  assert.equal(page.raf.scheduled, 0, 'there must be no queued animation frame under the system preference')
 })
 
-test('访客关闭背景动效时，动画循环停止且不再绘制帧', () => {
-  // Given 一个正在运行背景动效的页面
+test('the animation loop stops and draws no more frames when the visitor turns the background motion off', () => {
+  // Given a page whose background motion is running
   const page = boot({ stored: '1' })
-  assert.equal(page.raf.scheduled > 0, true, '开启后应有动画帧排队')
+  assert.equal(page.raf.scheduled > 0, true, 'there must be queued animation frames after it was turned on')
 
-  // When 访客关闭动效并让时间推进
+  // When the visitor turns the motion off and the time advances
   const before = page.draws
   page.window.marketWave.setEnabled(false)
   page.raf.tick(16)
   page.raf.tick(32)
 
-  // Then 循环停止、canvas 不可见、不再产生新帧
-  assert.equal(page.raf.scheduled, 0, '关闭后不应再有排队动画帧')
-  assert.equal(page.raf.frames, 0, '关闭后不应再执行动画帧')
-  assert.equal(page.draws, before, '关闭后不应再绘制')
-  assert.equal(page.canvas.classList.contains('ready'), false, '关闭后 canvas 应退回不可见')
+  // Then the loop stops, the canvas is invisible and no new frame is produced
+  assert.equal(page.raf.scheduled, 0, 'there must be no queued animation frame after it was turned off')
+  assert.equal(page.raf.frames, 0, 'no animation frame must run after it was turned off')
+  assert.equal(page.draws, before, 'nothing must be drawn after it was turned off')
+  assert.equal(page.canvas.classList.contains('ready'), false, 'the canvas must fall back to invisible after it was turned off')
 })

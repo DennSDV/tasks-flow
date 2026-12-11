@@ -80,7 +80,7 @@ Two root causes:
 `node --test scripts/sync-shared.test.mjs` 4/4 (copy counts 110 -> 112,
 client trio 39 -> 41); `node scripts/aggregate.mjs --check` OK; repo-wide
 `pnpm typecheck` and `pnpm i18n:check` green. Live GUI (127.0.0.1:3080):
-under the orca-link skin and the default appearance all six Web 插件 cards
+under the orca-link skin and the default appearance all six Web Plugins cards
 plus the pet card render full-width disclosure headers (`display: flex`,
 522px), nine settings-card stylesheets inject (8 aggregate + perf
 standalone), fields/badges/hints carry the shared chrome, the native-select

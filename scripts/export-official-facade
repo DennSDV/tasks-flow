@@ -2,26 +2,32 @@
 'use strict'
 
 /**
- * export-official-facade — 从「正在运行的官方 dsh web GUI」导出官方界面骨架，
- * 供市场站皮肤试穿模拟器使用（基于官方 UI，而非手写示意）。
+ * export-official-facade - exports the skeleton of the official interface from
+ * the "running official dsh web GUI", for the skin try-on simulator of the
+ * market site (based on the official UI, not on a hand-drawn mock).
  *
- * 产物 market/src/official-facade.js：
+ * The product market/src/official-facade.js:
  *   window.OFFICIAL_FACADE = {
- *     meta:    导出时间 / 来源 URL / 标题 / 体积
- *     css:     官方全部样式（去重，排除皮肤样式；暗色经 body[data-ds-dark-theme] 生效）
- *     skeleton:官方 #root DOM 的脱敏结构（保留 class / data-* / role / aria 状态 /
- *              内联布局样式 / svg；剥离全部文本与敏感属性）
+ *     meta:    the export time / the source URL / the title / the size
+ *     css:     all the official styles (deduplicated, the skin styles excluded;
+ *              the dark theme applies through body[data-ds-dark-theme])
+ *     skeleton:the redacted structure of the official #root DOM (the class /
+ *              data-* / role / aria state / the inline layout styles / svg are
+ *              kept; all the text and the sensitive attributes are stripped)
  *   }
  *
- * 前置：本机 dsh web 正在运行（默认 http://127.0.0.1:3080），页面处于主界面。
+ * Prerequisite: the local dsh web is running (http://127.0.0.1:3080 by
+ * default), and the page is on the main interface.
  *
- * 用法：
- *   node scripts/export-official-facade                  # 默认 3080
+ * Usage:
+ *   node scripts/export-official-facade                  # 3080 by default
  *   node scripts/export-official-facade --url http://127.0.0.1:3080
- *   node scripts/export-official-facade --check          # 校验产物与当前 GUI 一致
+ *   node scripts/export-official-facade --check          # verifies that the product matches the current GUI
  *
- * 版本漂移：升级/更换 checkout 后重新运行本脚本并提交新的 facade（模拟器即
- * 与官方界面同步）。皮肤样式与皮肤注入的 DOM 一律不进入产物。
+ * Version drift: after an upgrade or a checkout change, run this script again
+ * and commit the new facade (the simulator is then in sync with the official
+ * interface). The skin styles and the DOM injected by the skins never enter
+ * the product.
  */
 
 const fs = require('node:fs')
@@ -50,11 +56,15 @@ async function collect() {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     await page.goto(url, { waitUntil: 'networkidle', timeout: 25000 })
     await page.waitForTimeout(2500)
-    // 折叠 aionui 右侧面板：试穿模拟器聚焦 conversation 主体，把 explorer 与
-    // preview 两列都折叠（track=0px、visibility:hidden），不展示右侧面板。
-    // 绝不强制展开：否则无内容的面板列会占掉大块宽度并压缩 conversation。
-    // grid 为「sidebar center details preview explorer」五轨，把末尾两轨
-    // （preview、explorer）归零、隐藏列，其余轨（sidebar/center/details）原样保留。
+    // Collapse the aionui right panel: the try-on simulator focuses on the
+    // conversation body, so both the explorer and the preview columns are
+    // collapsed (track=0px, visibility:hidden) and the right panel is not
+    // shown.
+    // It is never forced open: otherwise the empty panel columns would take up
+    // a lot of width and squeeze the conversation.
+    // The grid has five tracks, "sidebar center details preview explorer";
+    // the last two tracks (preview, explorer) are zeroed and their columns
+    // are hidden, the other tracks (sidebar/center/details) are kept as they are.
     await page.evaluate(() => {
       const frame = document.querySelector('[data-dsh-frame]')
       const previewCol = document.querySelector('[data-aionui-preview-col]')
@@ -65,9 +75,11 @@ async function collect() {
         previewCol.style.visibility = 'hidden'
         explorerCol.style.visibility = 'hidden'
       }
-      // 折叠后隐藏 drag handle：真实 GUI 折叠时 aionui 的 applyGrid 会把 handle
-      // 设为 display:none；这里直接改 grid 不触发 applyGrid，必须显式隐藏，
-      // 否则骨架里会残留一条 12px 竖线。
+      // Hide the drag handle after the collapse: when the real GUI collapses,
+      // the applyGrid of aionui sets the handle to display:none; here the grid
+      // is changed directly, which does not trigger applyGrid, so the handle
+      // must be hidden explicitly, otherwise a 12px vertical line would remain
+      // in the skeleton.
       const explorerHandle = document.querySelector('.aionui-explorer-handle')
       const previewHandle = document.querySelector('.aionui-preview-handle')
       if (explorerHandle) explorerHandle.style.display = 'none'
@@ -75,7 +87,8 @@ async function collect() {
     })
     await page.waitForTimeout(500)
     return await page.evaluate(() => {
-      // --- 官方 CSS（跳过皮肤样式标签，按规则文本去重） ---
+      // --- the official CSS (the skin style tags are skipped, the rules are
+      // deduplicated by their text) ---
       const isSkin = (el) => !!(el && (el.getAttribute('data-plugin') || '').includes('ui-skin'))
       const seen = new Set()
       let css = ''
@@ -84,12 +97,14 @@ async function collect() {
         try {
           if (isSkin(s.ownerNode)) continue
           for (const r of s.cssRules) addRule(r.cssText)
-        } catch { /* 跨域/不可读，跳过 */ }
+        } catch { /* cross-origin or unreadable, skipped */ }
       }
 
-      // --- 骨架：脱敏 #root（结构/类名/布局内联样式保留；文本与敏感属性剥离） ---
+      // --- the skeleton: the redacted #root (the structure / the class names /
+      // the inline layout styles are kept; the text and the sensitive
+      // attributes are stripped) ---
       const root = document.getElementById('root')
-      if (!root) throw new Error('no #root — 页面不在主界面（需要登录/会话）')
+      if (!root) throw new Error('no #root - the page is not on the main interface (a login or a session is required)')
       const KEEP_ATTR = new Set([
         'class', 'style', 'type', 'disabled', 'tabindex', 'role', 'id',
         'placeholder', 'rows', 'cols', 'wrap', 'spellcheck', 'autocomplete',
@@ -98,7 +113,9 @@ async function collect() {
       ])
       const clone = root.cloneNode(true)
       const walk = (el) => {
-        // SVG 子树：保留全部呈现属性（viewBox/d/fill/stroke/href…），否则图标会变空壳
+        // The SVG subtree: all the presentation attributes are kept
+        // (viewBox/d/fill/stroke/href...), otherwise the icons become empty
+        // shells
         const inSvg = el.closest && el.closest('svg')
         if (!inSvg) {
           for (const a of [...el.attributes]) {
@@ -124,14 +141,14 @@ async function main() {
   try {
     data = await collect()
   } catch (err) {
-    console.error(`export-official-facade: 无法从 ${url} 导出（dsh web 在跑、页面在主界面吗？）`)
+      console.error(`export-official-facade: it could not be exported from ${url} (is dsh web running and the page on the main interface?)`)
     console.error(err && err.message)
     process.exit(1)
   }
 
   const content = [
     '/* Generated by scripts/export-official-facade — do not edit by hand. */',
-    '/* 官方 dsh web GUI 的样式 + 脱敏 DOM 快照；试穿模拟器基于它渲染默认外观。 */',
+    '/* The styles of the official dsh web GUI + the redacted DOM snapshot; the try-on simulator renders the default look from it. */',
     'window.OFFICIAL_FACADE = ' + JSON.stringify({
       meta: {
         generated: new Date().toISOString().slice(0, 10),
@@ -149,22 +166,25 @@ async function main() {
   if (check) {
     const prev = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : null
     if (!prev) {
-      console.error('market/src/official-facade.js 不存在（先运行 export-official-facade）')
+      console.error('market/src/official-facade.js does not exist (run export-official-facade first)')
       process.exit(1)
     }
     const prevFacade = JSON.parse(prev
       .replace(/^[\s\S]*?window\.OFFICIAL_FACADE = /, '')
       .replace(/;\s*$/, ''))
-    // 活 GUI 的 DOM 会随使用状态抖动（浮层/portal 挂载卸载），骨架差异只警告不阻断；
-    // CSS 规则集合变了才说明 checkout 升级过（HMR 可能改变注入顺序，故按集合比对）。
+    // The DOM of the live GUI jitters with the usage state (the overlays and the
+    // portals mount and unmount), so a skeleton difference only warns and does
+    // not block; only a changed set of CSS rules means that the checkout was
+    // upgraded (the HMR may change the injection order, so the comparison is
+    // done on the set).
     const ruleSet = (css) => css.split('\n').filter(Boolean).sort().join('\n')
     if (ruleSet(prevFacade.css) !== ruleSet(data.css)) {
-      console.error('market/src/official-facade.js 的 CSS 与当前 GUI 不一致（checkout 升级了？重新运行 export-official-facade）')
+      console.error('the CSS of market/src/official-facade.js does not match the current GUI (was the checkout upgraded? run export-official-facade again)')
       process.exit(1)
     }
     const drift = Math.abs(prevFacade.skeleton.length - data.skeleton.length)
     if (drift > 64) {
-      console.warn(`骨架与当前 GUI 状态差异较大（±${drift}B，通常因导出时的界面状态不同；如需同步可重新导出）`)
+      console.warn(`the skeleton differs a lot from the current GUI state (±${drift}B, usually because of a different interface state at the export; export it again if you need to sync it)`)
     }
     console.log('official facade up to date')
     process.exit(0)
@@ -173,7 +193,7 @@ async function main() {
   fs.mkdirSync(path.dirname(OUT), { recursive: true })
   fs.writeFileSync(OUT, content)
   const kb = (n) => (n / 1024).toFixed(0) + 'KB'
-  console.log(`export-official-facade: css ${kb(Buffer.byteLength(data.css))} + skeleton ${kb(Buffer.byteLength(data.skeleton))} → ${path.relative(ROOT, OUT)}`)
+    console.log(`export-official-facade: css ${kb(Buffer.byteLength(data.css))} + skeleton ${kb(Buffer.byteLength(data.skeleton))} -> ${path.relative(ROOT, OUT)}`)
 }
 
 main().catch((err) => { console.error(err); process.exit(1) })

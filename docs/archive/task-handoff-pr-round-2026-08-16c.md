@@ -1,41 +1,41 @@
-# 任务交接：远程 PR 集中处理轮（2026-08-16c）
+# Task handoff: remote PR batch processing round (2026-08-16c)
 
-> 本文件记录 2026-08-16c PR 集中处理轮的结果。执行原则：只审修复 / 增强型 PR
-> 与内容贡献（社区索引登记）；全新功能 PR 按 CONTRIBUTING.md 直接关闭；
-> 能合入的先本地 worktree 验证再合入，不能合入的回复评论；同时处理远程仓库的
-> bug 报告 issue。执行分支：triage/pr-round-2026-08-16c（基于 origin/main 9ccc56b4）。
+> This file records the outcome of the PR batch processing round of 2026-08-16c. The execution principles: review only fix / enhancement-type PRs
+> and content contributions (community index registrations); close brand-new feature PRs directly per CONTRIBUTING.md;
+> verify what can be merged in a local worktree before merging it, and reply with a comment for what cannot be merged; at the same time handle the
+> bug report issues of the remote repository. The execution branch: triage/pr-round-2026-08-16c (based on origin/main 9ccc56b4).
 
-## PR 处理结果
+## PR processing results
 
-| PR | 类型 | 结论 | 动作 |
+| PR | Type | Conclusion | Action |
 | --- | --- | --- | --- |
-| #268 feat(dsh-pet) 鲸鱼娘皮肤切换 | 新特性 | 已关闭 | 评论说明（settings 新字段 + skin atlas 注册属于宠物功能的全新能力，超出修复/增强范围，需先提 issue 讨论）后关闭 |
-| #269 皮肤扩展兼容机制（任意 scope 发现 + manifest） | 新特性 | 已关闭（追记） | 合并后到达（0388ac3），按同一原则评论说明后关闭：开放扩展机制属全新能力，需先提 issue 讨论；证据检查亦为红 |
-| #253 / #237 / #209 / #205 | — | 无新变动 | 作者未按上轮评论更新，维持请求变更 |
-| #6/#63/#91/#101/#104/#105/#168 | — | 无新变动 | 未处理（上轮已回复） |
+| #268 feat(dsh-pet) whale-girl skin switching | New feature | Closed | Closed after the explanatory comment (a new settings field plus a skin atlas registration is a brand-new pet capability, outside the fix/enhancement scope, and it needs an issue first to be discussed) |
+| #269 skin extension compatibility mechanism (arbitrary scope discovery + manifest) | New feature | Closed (added later) | It arrived after the merge (0388ac3) and was closed after the explanatory comment by the same principle: opening an extension mechanism is a brand-new capability and has to be discussed in an issue first; the evidence check was red as well |
+| #253 / #237 / #209 / #205 | — | No new changes | The authors did not update according to the previous round's comments, so the changes requested state is kept |
+| #6/#63/#91/#101/#104/#105/#168 | — | No new changes | Not handled (they were answered in the previous round) |
 
-## issue 处理结果
+## Issue processing results
 
-| Issue | 结论 | 动作 |
+| Issue | Conclusion | Action |
 | --- | --- | --- |
-| #267 换肤后 web 端无法再次打开（duplicate loader entry id: ui-skin-blue-fantasy） | 已修复 | 本分支修复：遗留 skin insert 行清理改为按行识别（不依赖旧注释行 / 缩进 / scope 格式）并折叠空 insert 块；useSkin 写盘前核对目标 id 的 insert 行数，已有同名行时跳过本层 insert、只写互斥 disabled 行。commit e1fceec7，skin-center 85/85。issue 关闭（completed）并留言附恢复步骤 |
-| #266 梁神模式优化建议（按模型双分支） | 设计分享 | 留言记录为预设后续升级参考，保持打开跟踪 |
-| #234 / #189 / #164 | 跟踪中 | 无新变动（#234 等 biaoqingbao 抽屉侧根层渲染；#189 等报告者补充版本信息；#164 上游范围） |
+| #267 The web side cannot open again after a skin change (duplicate loader entry id: ui-skin-blue-fantasy) | Fixed | Fixed on this branch: the cleanup of the leftover skin insert rows changed to a row-by-row identification (it no longer depends on the old comment line / indentation / scope format) and the empty insert blocks are collapsed; useSkin checks the number of insert rows of the target id before writing to disk and skips this layer's insert when a row of the same name already exists, writing only the mutually exclusive disabled row. Commit e1fceec7, skin-center 85/85. The issue is closed (completed) and a comment leaves the recovery steps |
+| #266 Liangshen mode optimization suggestions (two branches by model) | Design sharing | Recorded in a comment as a reference for a later preset upgrade, kept open for tracking |
+| #234 / #189 / #164 | Tracked | No new changes (#234 waits for the drawer-side root rendering of biaoqingbao; #189 waits for the reporter to supply the version information; #164 is the upstream scope) |
 
-## 本机验证记录
+## Local verification record
 
-- skin-center 包构建 + 单测（85/85，含 2 个新回归用例）、test:scripts（88/88）、
-  skin-center:check（10 skins in sync）全绿；lib/index.js bundle 与源码同 PR
-  提交（diff 无路径噪声）。
-- 环境：Node v25.8.1 + pnpm 11.9.0（CI 为 Node 22）。
+- The skin-center package build + unit tests (85/85, including 2 new regression cases), test:scripts (88/88) and
+  skin-center:check (10 skins in sync) were all green; the lib/index.js bundle is committed together with the source in the same PR
+  (the diff carries no path noise).
+- Environment: Node v25.8.1 + pnpm 11.9.0 (CI runs Node 22).
 
-## 遗留（下轮关注）
+## Left over (watch in the next round)
 
-- #253 / #237 / #209 / #205 作者按评论补齐模板 / rebase 后即可合入。
-- #237 与 #227 同追加 community.json 尾行，合入需顺序 merge 并重新生成 community.ts。
-- #234 等待 biaoqingbao 抽屉侧根层渲染（z-901）落地后关闭；#189 等待报告者补充
-  版本与层级信息。
-- #267 若报告者升级 0.1.16 并按恢复步骤后仍复现，按其贴回的补丁与 profile
-  manifest 继续跟进（可能涉及 19043d79 install-layout 兜底之外的边角）。
-- 可选：scripts/dsh-skin CLI 的 stripLegacySkinRows 与 use 路径可同步本轮的
-  行级清理与同名 insert 自愈。
+- #253 / #237 / #209 / #205 can be merged as soon as their authors complete the template / rebase.
+- #237 and #227 both append a line at the end of community.json, so merging needs a sequential merge and a regeneration of community.ts.
+- #234 is closed once the drawer-side root rendering (z-901) of biaoqingbao lands; #189 waits for the reporter to supply
+  the version and hierarchy information.
+- If the reporter of #267 upgrades to 0.1.16 and it still reproduces after following the recovery steps, follow it up with the patch they post back and the profile
+  manifest (it may involve an edge case beyond the 19043d79 install-layout fallback).
+- Optional: the stripLegacySkinRows of the scripts/dsh-skin CLI and the use path can adopt this round's
+  row-level cleanup and the self-healing of a same-name insert.

@@ -8,7 +8,7 @@ Continuation cards need a trustworthy bridge from free-text agent output to stru
 
 ## Decision
 
-`packages/dsh-task-board/src/core/freeze-snapshot.ts` is a pure-function module (issue #3). `parseFreezeRequest` extracts the system-prompt-agreed `<<<FREEZE ... >>>FREEZE` block with required `目标:` / `进度:` / `下一步:` sections (duplicates and missing sections are structural errors), then applies a three-part gate before returning the snapshot:
+`packages/dsh-task-board/src/core/freeze-snapshot.ts` is a pure-function module (issue #3). `parseFreezeRequest` extracts the system-prompt-agreed `<<<FREEZE ... >>>FREEZE` block with required `Goal:` / `Progress:` / `Next step:` sections (duplicates and missing sections are structural errors), then applies a three-part gate before returning the snapshot:
 
 - **Redaction**: PEM private key blocks, Bearer credentials, and common token shapes (OpenAI `sk-`, GitHub `ghp_`, GitLab `glpat-`, Slack `xox*`, AWS `AKIA`) collapse to `[REDACTED]`; any hit sets the `redacted` warning. Redaction is lossy by design and never blocks the freeze.
 - **Taint**: any line whose first non-blank character is `/` in any field rejects the whole request (`dsh-command-line`), per ADR 0001's rule that frozen text must not carry DSH command lines. Slashes elsewhere (paths like `a/b/c`) stay allowed.

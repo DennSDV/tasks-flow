@@ -170,12 +170,12 @@ describe('SkillPanel workspace presentation and filtering', () => {
     const rowB = Array.from(rows).find((r) => r.textContent?.includes('proj-skill-b'))
     expect(rowB).toBeDefined()
     expect(rowB?.textContent).toContain('ws-b')
-    expect(rowB?.textContent).toContain('工作区隔离')
+    expect(rowB?.textContent).toContain('Workspace isolated')
 
     const rowA = Array.from(rows).find((r) => r.textContent?.includes('proj-skill-a'))
     expect(rowA).toBeDefined()
     expect(rowA?.textContent).toContain('ws-a')
-    expect(rowA?.textContent).not.toContain('工作区隔离')
+    expect(rowA?.textContent).not.toContain('Workspace isolated')
 
     // Test filter selection
     await act(async () => {

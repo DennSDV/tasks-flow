@@ -18,7 +18,7 @@ All 14 PRs were closed with one Chinese redirect comment each. The user confirme
 
 The `pr-issue-maintenance` skill was updated in the same run:
 
-- `pr-review-common.md` gained a `卫星仓（内容仓）` section: what each satellite carries, that their integration branch is `main`, that misdirected PRs in dsh-web are auto-closed by `reject-non-content-pr.yml` while pre-split leftovers are handled manually with a redirect comment plus closure, and that listing on dsh-market.com still requires the dsh-web gitlink move plus a market rebuild.
+- `pr-review-common.md` gained a `Satellite repository (content repository)` section: what each satellite carries, that their integration branch is `main`, that misdirected PRs in dsh-web are auto-closed by `reject-non-content-pr.yml` while pre-split leftovers are handled manually with a redirect comment plus closure, and that listing on dsh-market.com still requires the dsh-web gitlink move plus a market rebuild.
 - The content gate's stale in-repo paths (`packages/skins/skin-center/skins/`, `packages/dsh-pet/assets/`, `packages/dsh-pet/THIRD_PARTY_NOTICES.md`) now point at the satellite repositories; the gates themselves are unchanged.
 - The stale common-rules path `~/.dsh/skills/pr-issue-maintenance/pr-review-common.md` was corrected to `~/.agents/skills/pr-issue-maintenance/pr-review-common.md` in both `pr-issue-maintenance/SKILL.md` and `existing-feature-improvement/SKILL.md`, which share the file.
 

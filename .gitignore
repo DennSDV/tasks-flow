@@ -1,10 +1,10 @@
-# 依赖与构建产物
+# Dependencies and build artifacts
 node_modules/
 
-# npm 认证配置（含令牌引用，禁止提交）
+# npm auth configuration (contains token references, must not be committed)
 .npmrc
 
-# 本地工具缓存与环境残留
+# Local tool caches and environment leftovers
 *.log
 coverage/
 .DS_Store
@@ -13,44 +13,44 @@ coverage/
 /main.js
 /preload.js
 
-# GUI 测试截图
+# GUI test screenshots
 gui-test-screenshots/
 
-# 本地性能调试脚本
+# Local performance debugging scripts
 .dsh/perf/
 
-# 本地调试探针脚本（不入库）
+# Local debugging probe scripts (not committed)
 .dsh/*.js
 .dsh/*.py
 
-# 评审提示草稿：本地资料，不上传
+# Review prompt drafts: local material, not uploaded
 REVIEW-PROMPT.md
-# 营销视频工程：本地生成，不上传
+# Marketing video projects: locally generated, not uploaded
 /marketing/dsh-web-ui-promo-60s/
 /marketing/dsh-tasks-flow-promo/
 
-# pnpm 11 项目内包存储（本地依赖缓存，不入库）
+# pnpm 11 in-project package store (local dependency cache, not committed)
 .pnpm-store/
 
-# 市场内容源（scripts/market-fetch-inputs.mjs 按 market-inputs.lock.json 拉取）
+# Market content sources (pulled by scripts/market-fetch-inputs.mjs per market-inputs.lock.json)
 .market-inputs/
 
-# 挂载冒烟产物（scripts/e2e-mount.sh）
+# Mount smoke-test artifacts (scripts/e2e-mount.sh)
 *.tgz
 playwright-report/
 test-results/
 
-# Cloudflare Workers 本地状态（wrangler dev 缓存，不入库）
+# Cloudflare Workers local state (wrangler dev cache, not committed)
 .wrangler/
 
-# cf CLI 的构建与类型产物（cf build 输出与 cf workers types 生成，不入库）
+# cf CLI build and type artifacts (cf build output and cf workers types generation, not committed)
 .cloudflare/
 
-# 构建产物（tsdown 输出）
+# Build artifacts (tsdown output)
 packages/dsh-usage/lib/
 
 # local wrangler dev secrets (market worker)
 .dev.vars
 
-# 梁神模式评测运行产物（本地临时报告，含本机路径，不入库）
+# LiangShen Mode evaluation run artifacts (local temporary reports with machine paths, not committed)
 .benchmark-results/

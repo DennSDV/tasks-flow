@@ -148,19 +148,19 @@ describe('buildInventory', () => {
     })
     // Index covers neither enrichable session; only the per-session files do.
     writeProjcache(host.home, { 'session-unrelated': { title: 'index only' } })
-    writeProjcacheSessionFile(host.home, 'session-oldarchived', { title: '早安', createdAt: 1788049691263, cwd: '/Users/demo' })
-    writeProjcacheSessionFile(host.home, 'session-olderver', { title: '晚安全' })
+    writeProjcacheSessionFile(host.home, 'session-oldarchived', { title: 'Good morning', createdAt: 1788049691263, cwd: '/Users/demo' })
+    writeProjcacheSessionFile(host.home, 'session-olderver', { title: 'Good night, safe' })
 
     const cache = new Map<string, ProjcacheFileEntry | null>()
     const sources = { ...host.sources(), projcacheFiles: cache }
     const built = await buildInventory(sources, AbortSignal.timeout(5000))
     const old = built.rows.find((row) => row.id === 'session-oldarchived')
-    expect(old?.title).toBe('早安')
+    expect(old?.title).toBe('Good morning')
     expect(old?.createdAt).toBe(1788049691263)
     expect(old?.cwd).toBe('/Users/demo')
     expect(old?.issues).toContain('unreadable')
     const older = built.rows.find((row) => row.id === 'session-olderver')
-    expect(older?.title).toBe('晚安全')
+    expect(older?.title).toBe('Good night, safe')
     // A session with neither dir, feed row, nor file stays a flagged ghost row.
     const barefoot = built.rows.find((row) => row.id === 'session-barefoot')
     expect(barefoot?.issues).toContain('no-data')
@@ -169,7 +169,7 @@ describe('buildInventory', () => {
     // Cache hit: removing the files between passes keeps the facts.
     rmSync(join(host.home, 'storages', 'session_projcache', 'sessions'), { recursive: true, force: true })
     const again = await buildInventory(sources, AbortSignal.timeout(5000))
-    expect(again.rows.find((row) => row.id === 'session-olderver')?.title).toBe('晚安全')
+    expect(again.rows.find((row) => row.id === 'session-olderver')?.title).toBe('Good night, safe')
   })
 
   it('readProjcacheFile tolerates corrupt and missing files', async () => {
@@ -207,14 +207,14 @@ describe('buildInventory', () => {
     const bare = '3f0a1c2e-5d4b-4a19-9c7e-8b2d6f1a4c70'
     const id = `session-${bare}`
     const host = createFakeHost({ archivedSessionIds: [id], dirs: [id] })
-    writeProjcacheSessionFile(host.home, bare, { title: '裸拼写', createdAt: 1788049691263, cwd: '/Users/demo' })
+    writeProjcacheSessionFile(host.home, bare, { title: 'Bare spelling', createdAt: 1788049691263, cwd: '/Users/demo' })
 
     // When one inventory pass reads the fallback
     const built = await buildInventory(host.sources(), AbortSignal.timeout(5000))
     const row = built.rows.find((entry) => entry.id === id)
 
     // Then the row carries every fact that file holds and is no longer flagged
-    expect(row?.title).toBe('裸拼写')
+    expect(row?.title).toBe('Bare spelling')
     expect(row?.createdAt).toBe(1788049691263)
     expect(row?.cwd).toBe('/Users/demo')
     expect(row?.issues).not.toContain('no-title')

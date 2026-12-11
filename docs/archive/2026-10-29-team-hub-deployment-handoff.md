@@ -26,7 +26,7 @@ nginx owns `443` for `hub.chatwithai.icu` and forwards to `127.0.0.1:18788` with
 ## Local Host and agents
 
 - Local Host: `host_zclmac`, token located at `/tmp/team-hub-secrets/host_token` (72 characters), `token_hash` stored in the hub database.
-- Host status: `online`, `client_version` `0.4.12`, registered 4 agents (`xundong` / 寻冬, `michun` / 觅春, `zhixia` / 知夏, `luoqiu` / 落秋, each with its own preset).
+- Host status: `online`, `client_version` `0.4.12`, registered 4 agents (`xundong` / Xundong, `michun` / Michun, `zhixia` / Zhixia, `luoqiu` / Luoqiu, each with its own preset).
 
 ## Verification status
 

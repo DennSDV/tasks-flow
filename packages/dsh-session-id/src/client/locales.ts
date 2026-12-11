@@ -1,34 +1,15 @@
 /**
- * Locale dictionaries for the session-id plugin. `zh` is the key-set source of
- * truth; `en` keeps a full key-for-key mirror (packages/AGENTS.md bilingual
- * rules). Registered through ctx.locale.register(NS, { zh, en }).
+ * Locale dictionaries for the session-id plugin. The English dictionary is the
+ * key-set source of truth; a language pack may add its own dictionary for the
+ * same namespace. Registered through ctx.locale.register(NS, 'en', en).
  */
 
-/** Simplified Chinese dictionary (key-set source of truth). */
-export const zh = {
-  'entry.label': '会话 ID',
-  'panel.title': '会话 ID',
-  'panel.empty': '暂无会话',
-  'panel.noMatches': '无匹配会话',
-  'panel.search.placeholder': '搜索标题或 ID…',
-  'panel.search.aria': '搜索会话',
-  'panel.close': '关闭',
-  'panel.copy': '复制',
-  'panel.copied': '已复制',
-  'panel.copyFailed': '复制失败，请重试',
-  'panel.current': '当前',
-  'panel.updatedAt': '更新于 {t}',
-  'panel.time.now': '刚刚',
-  'panel.time.minutes': '{n} 分钟前',
-  'panel.time.hours': '{n} 小时前',
-  'panel.time.days': '{n} 天前',
-}
 
 /** The session-id namespace key union. */
-export type SessionIdKey = keyof typeof zh
+export type SessionIdKey = keyof typeof en
 
-/** English dictionary, key-for-key complete against zh. */
-export const en: Record<SessionIdKey, string> = {
+/** The English dictionary, the key-set source of truth for this namespace. */
+export const en = {
   'entry.label': 'Session ID',
   'panel.title': 'Session IDs',
   'panel.empty': 'No sessions',

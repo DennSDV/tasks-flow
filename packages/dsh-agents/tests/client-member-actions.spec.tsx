@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * The member actions: 点播 (start the member's own session), 打开会话, and the
- * member form that writes through the same frozen contract.
+ * The member actions: on-demand run (start the member's own session), open
+ * session, and the member form that writes through the same frozen contract.
  *
  * Every failure the run flow can meet is driven here through the injected
  * transport, so the card's honesty about a refused run (unknown preset, no

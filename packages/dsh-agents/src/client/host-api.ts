@@ -232,7 +232,7 @@ export interface AgentsTransport {
   deleteTeam(teamId: string): Promise<void>
   saveMember(teamId: string, member: MemberDraft): Promise<TeamDefinition>
   deleteMember(teamId: string, memberId: string): Promise<TeamDefinition>
-  /** Start the member's own session (点播). */
+  /** Start the member's own session (on demand). */
   run(teamId: string, memberId: string, firstMessage?: string): Promise<RunRecord>
   /** Start one whole squad: the Lead session whose model spawns the teammates. */
   runSquad(request: SquadRunRequestBody): Promise<RunRecord>

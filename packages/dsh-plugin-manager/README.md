@@ -1,7 +1,5 @@
 # dsh-plugin-manager · Client Plugin Manager & Lifecycle Control UI for DeepSeek Harness (DSH)
 
-English | [中文](README.zh.md)
-
 <p align="center">
   <img src="https://img.shields.io/npm/v/@linxin666/dsh-client-ui-plugin-manager?style=flat-square" alt="Version">
   &nbsp;

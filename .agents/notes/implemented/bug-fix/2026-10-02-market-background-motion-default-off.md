@@ -13,13 +13,13 @@ The background motion is off unless the visitor turns it on, and the choice is r
 - `localStorage` key `dsh-market-motion` holds `'1'` or `'0'`; a missing or unparsable value means off. It is read once at the top of `market/src/app.js` and is the single source both the WebGL layer and the application layer read.
 - The WebGL block sizes the drawing buffer but draws no first frame and starts no loop; the first frame is decided by the application layer's `applyMotion()` during `boot()`. With motion off the animation loop never starts at all.
 - `window.marketWave.setEnabled(false)` is a real close: it stops the loop, clears the queued click ripples, and removes the canvas `.ready` class so the canvas falls back to `opacity: 0`. `isEnabled()` was added so tests and QA can read the layer's real state instead of inferring it.
-- `prefers-reduced-motion: reduce` still wins over the stored choice; the footer button is disabled and reads 背景动效：已遵循系统设置.
-- The footer button ships in the document as the off state (`aria-pressed="false"`, 背景动效：关闭) so the first paint already matches the real state instead of flashing 开启 before `boot()` corrects it.
+- `prefers-reduced-motion: reduce` still wins over the stored choice; the footer button is disabled and reads Background motion: follows the system setting.
+- The footer button ships in the document as the off state (`aria-pressed="false"`, Background motion: off) so the first paint already matches the real state instead of flashing "on" before `boot()` corrects it.
 
 ## Alternatives considered
 
 - Keep the default on and only persist the toggle: rejected. It fixes the refresh bug but leaves the cost on every first visit, which is the larger part of the problem: the shader is a per-frame full-viewport pass, and a first-time visitor pays it before ever seeing the effect they are being billed for.
-- Pause the loop but keep the last frame, and describe it accurately in the copy: rejected. A retained full-viewport drawing buffer keeps the compositor work and the GPU memory alive, so the cheap-looking option is the expensive one. Calling that 关闭 would also have been the misleading label the change was meant to remove.
+- Pause the loop but keep the last frame, and describe it accurately in the copy: rejected. A retained full-viewport drawing buffer keeps the compositor work and the GPU memory alive, so the cheap-looking option is the expensive one. Calling that "off" would also have been the misleading label the change was meant to remove.
 - Ship the frame-cost adaptive degradation (drop the star and meteor layers when frames run long) together with the default: deferred. Once the loop does not run at all for the default visitor, the adaptive path only affects people who explicitly opted in, and a quieter but still continuous opt-in effect is the acceptable cost for that group. It stays available as a follow-up if opted-in frame cost turns out to matter.
 - Thin the fragment shader: deferred for the same reason. Its cost is only paid when motion is on, and shrinking it would trade away the opt-in experience to speed up the state nobody is in by default.
 

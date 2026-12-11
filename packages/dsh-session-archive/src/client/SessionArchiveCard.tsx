@@ -1,5 +1,5 @@
 /**
- * The 会话归档管理 first-level settings section: full inventory list with
+ * The Session Archive Manager first-level settings section: full inventory list with
  * filters/search/sort, cross-result multi-select, batch archive/unarchive/
  * physical delete with progress and per-session reasons, session preview,
  * and the automatic-maintenance settings panel.

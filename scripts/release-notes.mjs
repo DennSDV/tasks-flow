@@ -5,17 +5,15 @@
  * Collects conventional-commit subjects across the whole previous-tag..
  * release-tag range (including work merged in on side branches), groups them
  * into New Features / Bug Fixes / Other Changes sections, and renders the
- * notes in a split bilingual layout (v0.2.6+): the default view is Chinese
- * (summary, section headings, footer), and the English equivalents live in
- * a collapsible <details> block the reader clicks open. Each bullet keeps
- * its authored commit subject in both views. Links (#123) issue references,
- * and skips merge commits and the chore(release) bump commit itself.
+ * notes as a single English document (summary, section headings, footer).
+ * Each bullet keeps its authored commit subject. Links (#123) issue
+ * references, and skips merge commits and the chore(release) bump commit
+ * itself.
  *
- * Bilingual convention (v0.2.6+): the maintainer translates the default-view
- * items into Chinese and the <details> items into English, and commits the
- * result at docs/release-notes/<tag>.md; the release workflow prefers that
- * committed file and uses this script's authored-subject draft only as a
- * fallback. For an already-created release, update the body with:
+ * Convention: the maintainer edits the result and commits it at
+ * docs/release-notes/<tag>.md; the release workflow prefers that committed
+ * file and uses this script's authored-subject draft only as a fallback. For
+ * an already-created release, update the body with:
  *   gh release edit <tag> --notes-file docs/release-notes/<tag>.md
  *
  * Usage:
@@ -100,62 +98,36 @@ export function bulletOf(row, repo) {
 }
 
 /**
- * Render the full markdown notes body for one release. The notes are
- * bilingual with a split layout (v0.2.6+): the default view shows the
- * Chinese summary, section headings and footer, and the English equivalents
- * live inside a collapsible <details> block the reader clicks open. Each
- * bullet keeps its authored commit subject in both views (the repo mixes
- * Chinese and English subjects); the maintainer translates the default-view
- * items into Chinese and the details items into English in
- * docs/release-notes/<tag>.md.
+ * Render the full markdown notes body for one release. The notes are a
+ * single English document: a summary line, the three section headings and a
+ * footer. Each bullet keeps its authored commit subject.
  */
 export function renderNotes(version, rows, repo) {
   const bySection = { feat: [], fix: [], other: [] }
   for (const row of rows) bySection[sectionOf(row)].push(row)
 
-  const enParts = [
+  const parts = [
     bySection.feat.length > 0 ? pluralize(bySection.feat.length, 'new feature', 'new features') : '',
     bySection.fix.length > 0 ? pluralize(bySection.fix.length, 'bug fix', 'bug fixes') : '',
     bySection.other.length > 0 ? pluralize(bySection.other.length, 'other change', 'other changes') : '',
   ].filter((part) => part !== '').join(', ')
-  const zhParts = [
-    bySection.feat.length > 0 ? bySection.feat.length + ' 项新功能' : '',
-    bySection.fix.length > 0 ? bySection.fix.length + ' 项修复' : '',
-    bySection.other.length > 0 ? bySection.other.length + ' 项其他改动' : '',
-  ].filter((part) => part !== '').join('、')
 
-  const zhSections = [
-    ['新功能', bySection.feat],
-    ['修复', bySection.fix],
-    ['其他改动', bySection.other],
-  ]
-  const enSections = [
+  const sections = [
     ['New Features', bySection.feat],
     ['Bug Fixes', bySection.fix],
     ['Other Changes', bySection.other],
   ]
 
   const lines = []
-  lines.push(zhParts !== '' ? '本次发布包含 ' + zhParts + '。' : '本次发布没有需要说明的功能性变更。', '')
-  for (const [title, sectionRows] of zhSections) {
-    if (sectionRows.length === 0) continue
-    lines.push('### ' + title, '')
-    for (const row of sectionRows) lines.push(bulletOf(row, repo))
-    lines.push('')
-  }
-
-  lines.push('<details>', '<summary>English</summary>', '')
-  lines.push(enParts !== '' ? 'This release contains ' + enParts + '.' : 'No user-facing changes in this release.')
+  lines.push(parts !== '' ? 'This release contains ' + parts + '.' : 'No user-facing changes in this release.')
   lines.push('')
-  for (const [title, sectionRows] of enSections) {
+  for (const [title, sectionRows] of sections) {
     if (sectionRows.length === 0) continue
     lines.push('### ' + title, '')
     for (const row of sectionRows) lines.push(bulletOf(row, repo))
     lines.push('')
   }
-  lines.push('---', '', 'Generated automatically by the release pipeline (scripts/release-notes.mjs).', '', '</details>', '')
-
-  lines.push('---', '', '由发布管线自动生成（scripts/release-notes.mjs）。')
+  lines.push('---', '', 'Generated automatically by the release pipeline (scripts/release-notes.mjs).')
   return lines.join('\n')
 }
 
@@ -197,6 +169,7 @@ function previousTag(cwd, tag) {
     const found = execFileSync('git', ['describe', '--tags', '--abbrev=0', '--match', 'v*', tag + '^'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
     return found === '' ? null : found
   } catch {
+    // Fall through to the constant.
     return null
   }
 }

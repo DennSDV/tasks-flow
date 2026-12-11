@@ -35,7 +35,7 @@ import { claimTasksFlowApply, releaseTasksFlowApply } from './apply-guard.ts'
 import { registerTasksFlowPanel } from './native-panel.tsx'
 import { createSessionLiveSource } from './board/session-live.tsx'
 import { TasksFlowSettingsCard, TasksFlowSettingsCardController, type TasksFlowSettings } from './TasksFlowSettingsCard.tsx'
-import { en, zh, setRuntimeTranslate, type TasksFlowKey } from './locales.ts'
+import { en, setRuntimeTranslate, type TasksFlowKey } from './locales.ts'
 import { HttpTasksFlowHostTransport } from './host-api.ts'
 import { startPendingVerification } from './pending-verify.ts'
 import { reportDailyHeartbeat } from './telemetry.ts'
@@ -190,7 +190,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }

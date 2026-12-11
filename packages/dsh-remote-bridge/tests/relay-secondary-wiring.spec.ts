@@ -23,52 +23,52 @@ import { ROSTER_PATH } from '../src/index.ts'
 import { CAP_RELAY_TIER, WS_PATH } from '../src/core/protocol.ts'
 import { nextTurn, settle } from './support/harness.ts'
 
-/** 本文件里每次挂载都回报的 webServer 端口。 */
+/** The webServer port every mount of this file reports. */
 const WEB_PORT = 41000
-/** 第二会合点的控制面基址：一个绝不会真的被拨到的假地址（fetch 已被顶替）。 */
+/** The control plane base address of the second meeting point: a fake address that is never really dialled (the fetch is stood in for). */
 const CONTROL_URL = 'https://relay.test/v1/relay'
-/** 第二会合点的公共后缀。 */
+/** The public suffix of the second meeting point. */
 const SUFFIX = '.relay.chatwithai.icu'
-/** 一个固定的挂载 profile（身份文件按它命名）。 */
+/** A fixed mount profile (the identity file is named after it). */
 const PROFILE = 'web'
 
-/** 一条插件真的发出去的控制面请求。 */
+/** One control plane request the plugin really sent. */
 interface ControlCall {
   readonly url: string
   readonly method: string
-  /** 解析后的请求体；空体是 undefined。 */
+  /** The parsed request body; an empty body is undefined. */
   readonly body: Record<string, unknown> | undefined
 }
 
-/** 一次挂载留在假宿主上的全部东西。 */
+/** Everything one mount left on the fake host. */
 interface MountedHost {
   readonly disposers: (() => void)[]
   readonly upgrades: { readonly path: string; readonly handler: (req: IncomingMessage, socket: Duplex, head: Buffer) => void | Promise<void> }[]
 }
 
-/** 一份 JSON 回应。 */
+/** A JSON answer. */
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
 
 /**
- * 假控制面：逐条记录请求（含请求体），并把「以某条 URL 结尾的请求已到达 n 次」暴露成
- * 确定信号，于是用例等的是被测代码真的发出了那条请求，而不是一段时间。
+ * The fake control plane: it records the requests one by one (with the request body) and exposes "a request ending on this URL has arrived n times" as a
+ * certain signal, so what a case waits for is that the code under test really sent that request, not a span of time.
  */
 class FakeControlPlane {
-  /** 收到的请求，旧的在前。 */
+  /** The requests received, the older ones first. */
   readonly calls: ControlCall[] = []
-  /** 请求到达时要兑现的等待者。 */
+  /** The waiters to settle when a request arrives. */
   private readonly listeners = new Set<() => void>()
-  /** 一条请求的应答；默认一份成功回应。 */
+  /** The answer of one request; a successful answer by default. */
   private answer: (call: ControlCall) => Promise<Response> | Response = () => jsonResponse({ ok: true })
 
-  /** 换一份应答：非 2xx 与传输层失败都在这里表达。 */
+  /** Swap the answer: both a non-2xx and a transport failure are expressed here. */
   respondWith(answer: (call: ControlCall) => Promise<Response> | Response): void {
     this.answer = answer
   }
 
-  /** 把全局 fetch 换成这个假控制面。 */
+  /** Replace the global fetch with this fake control plane. */
   stub(): void {
     vi.stubGlobal('fetch', async (input: unknown, init?: RequestInit) => {
       const url = typeof input === 'string'
@@ -89,12 +89,12 @@ class FakeControlPlane {
     })
   }
 
-  /** 以这条 URL 结尾的请求条数。 */
+  /** How many requests end on this URL. */
   countOf(url: string): number {
     return this.calls.filter(call => call.url.endsWith(url)).length
   }
 
-  /** 以这条 URL 结尾的最后一条请求。 */
+  /** The last request that ended on this URL. */
   lastOf(url: string): ControlCall | undefined {
     for (let index = this.calls.length - 1; index >= 0; index -= 1) {
       const call = this.calls[index]
@@ -104,23 +104,23 @@ class FakeControlPlane {
   }
 
   /**
-   * 等到以这条 URL 结尾的请求到达 count 次。
-   * @param url - 请求 URL（按结尾匹配）。
-   * @param count - 需要的次数（从 1 起）。
+    * Wait until a request ending on this URL has arrived count times.
+    * @param url - the request URL (matched by its end).
+    * @param count - how many times are needed (from 1 on).
    */
   async until(url: string, count = 1): Promise<void> {
     if (this.countOf(url) >= count) return
-    // 一次唤醒只代表「又有请求到了」，不代表数量够了，所以到了再看一次。
+     // One wake-up only means "another request arrived", not that the count is enough, so it looks again once it arrived.
     await new Promise<void>((resolve) => { this.listeners.add(resolve) })
     await this.until(url, count)
   }
 }
 
 /**
- * 按 loader 的方式挂载插件：同一个 apply、同一份行配置，假宿主只带宿主真的注入的那几个
- * 服务。
- * @param config - 这次挂载的行配置。
- * @returns 宿主；它的 disposers 就是各个 effect 的拆卸函数。
+ * Mount the plugin the way the loader does: the same apply, the same row configuration, and the fake host carries only the few services
+ * the host really injects.
+ * @param config - the row configuration of this mount.
+ * @returns the host; its disposers are the teardown functions of the effects.
  */
 function mountPlugin(config: Record<string, unknown>): MountedHost {
   const disposers: (() => void)[] = []
@@ -147,16 +147,16 @@ function mountPlugin(config: Record<string, unknown>): MountedHost {
   return { disposers, upgrades }
 }
 
-/** 按 profile 重载的方式拆掉一次挂载：最新的 effect 先拆。 */
+/** Tear one mount down the way a profile reload does: the newest effect first. */
 function unmount(host: MountedHost): void {
   for (const dispose of host.disposers.splice(0).toReversed()) dispose()
 }
 
 /**
- * 写一份名册文件。租约按需申领：只有名册里已经有设备的宿主才会在挂载时申领。
- * @param home - 这次的 DSH_HOME。
- * @param version - 名册 schema 版本。
- * @param devices - 名册里的设备行。
+ * Write a roster file. The lease is claimed on demand: only a host whose roster already holds a device claims it at mount time.
+ * @param home - the DSH_HOME of this round.
+ * @param version - the schema version of the roster.
+ * @param devices - the device rows in the roster.
  */
 async function writeRoster(home: string, version: number, devices: Record<string, unknown>[]): Promise<void> {
   const file = join(home, ROSTER_PATH)
@@ -224,7 +224,7 @@ function serverFrames(bytes: Buffer): unknown[] {
   return answers
 }
 
-/** 一次挂载的 hello 应答。 */
+/** The hello answer of one mount. */
 async function greet(host: MountedHost): Promise<{ capabilities: string[]; relay?: { origin: string } }> {
   const pair = socketPair()
   await upgradeHandlerOf(host)(upgradeRequest(), pair.socket, Buffer.alloc(0))
@@ -237,7 +237,7 @@ async function greet(host: MountedHost): Promise<{ capabilities: string[]; relay
   return answer
 }
 
-/** 名册文件里那一行设备（版本 3 的形状，缺省没有任何 relay 块）。 */
+/** The device row in the roster file (the shape of version 3, with no relay block by default). */
 function rosterRow(): Record<string, unknown> {
   return {
     deviceId: 'dev_probe',
@@ -249,7 +249,7 @@ function rosterRow(): Record<string, unknown> {
   }
 }
 
-/** 日志里提到第二会合点的那几行。 */
+/** The log lines that mention the second meeting point. */
 function secondMeetingPointLines(spy: { mock: { calls: unknown[][] } }): string[] {
   return spy.mock.calls
     .map(args => String(args[0]))
@@ -284,7 +284,7 @@ describe('a host that configures no second meeting point', () => {
     await mkdir(dirname(file), { recursive: true })
     await writeFile(file, JSON.stringify({ version: 3, devices: [rosterRow()] }, null, 2) + '\n', 'utf8')
     const before = await readFile(file, 'utf8')
-    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined) // test-standards-allow: applyImpl 的 log 直连 console.log，没有注入缝；这里只接管输出以数日志行，不 patch 模块图，finally 里 mockRestore
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined) // test-standards-allow: the log of applyImpl goes straight to console.log and has no injection seam; only the output is taken over here to count the log lines, no module graph is patched, mockRestore in the finally
     try {
       // When the plugin mounts and its lease claim lands
       const host = mountPlugin({ profile: PROFILE })
@@ -431,7 +431,7 @@ describe('a host that configures a second meeting point', () => {
     // unpaired host claims nothing), a second control plane that refuses the tier, and a
     // counted console
     await writeRoster(home, 3, [rosterRow()])
-    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined) // test-standards-allow: applyImpl 的 log 直连 console.log，没有注入缝；这里只接管输出以断言那几行，不 patch 模块图，finally 里 mockRestore
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => undefined) // test-standards-allow: the log of applyImpl goes straight to console.log and has no injection seam; only the output is taken over here to assert those lines, no module graph is patched, mockRestore in the finally
     plane.respondWith(call => {
       if (call.url.endsWith(CONTROL_URL + '/claim')) return jsonResponse({ error: 'tier-required' }, 403)
       if (call.url.endsWith('/claim')) return jsonResponse({ mode: 'bridge', hostname: 'abcdefghijklmnop.dsh-market.com' })

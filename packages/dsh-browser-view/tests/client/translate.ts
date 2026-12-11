@@ -9,7 +9,8 @@ export type TestDictionary = Record<string, string>
 
 /**
  * Bind a dictionary to a translate function.
- * @param dictionary - copy source (zh is the key-set source of truth).
+ * @param dictionary - copy source (the English dictionary is the key-set
+ *   source of truth).
  * @returns the `t` seat the component expects.
  */
 export function translate(dictionary: TestDictionary): (key: string, params?: Record<string, unknown>) => string {

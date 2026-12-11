@@ -36,7 +36,7 @@ Both `buildConnectConfig`'s agent branch and the forwarding resolution share thi
 - An existing Windows host that relies on the old implicit `pageant` default now dials the native pipe instead. Such a host must set its agent path to `pageant` explicitly; the stored profile is not migrated, because the stored value was never written — it was inferred at connect time.
 - The auto-detect wording in `form.agentPathHint` and `form.authKeepHint` now matches the behavior in all three languages: the path hint names the Windows named pipe, and the keep hint no longer claims an empty agent path preserves the previous authentication.
 - The package `AGENTS.md` states the rule that produced the bug, so a later "secrets are never echoed" cleanup cannot re-absorb `agentPath`.
-- README (both languages) documents the new endpoint order in the capability table and the security model.
+- README documents the new endpoint order in the capability table and the security model.
 
 ## Testing
 

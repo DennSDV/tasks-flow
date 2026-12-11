@@ -76,60 +76,60 @@ async function homeMarkdown(env) {
       read('/manifest/presets.json'),
     ])
     const lines = [
-      '# DSH Web UI 创意工坊',
+      '# DSH Web UI Workshop',
       '',
-      'dsh-market.com — DSH Web UI 社区皮肤、宠物、插件与 Agent 预设的一站式创意工坊。',
-      '本文件是站点的 Markdown 表示，通过内容协商（Accept: text/markdown）提供给智能体。',
+      'dsh-market.com - the one-stop workshop of the DSH Web UI community skins, pets, plugins and agent presets.',
+      'This file is the Markdown representation of the site, served to the agents through the content negotiation (Accept: text/markdown).',
       '',
-      '- API 目录: https://dsh-market.com/.well-known/api-catalog',
-      '- OpenAPI 描述: https://dsh-market.com/openapi.json',
-      '- API 文档: https://dsh-market.com/api-docs.html',
-      '- 网站地图: https://dsh-market.com/sitemap.xml',
+      '- API catalog: https://dsh-market.com/.well-known/api-catalog',
+      '- OpenAPI description: https://dsh-market.com/openapi.json',
+      '- API documentation: https://dsh-market.com/api-docs.html',
+      '- Sitemap: https://dsh-market.com/sitemap.xml',
       '',
-      '## 皮肤 (Skins)',
+      '## Skins',
       '',
     ]
     const skinsItems = Array.isArray(skins.items) ? skins.items : []
-    if (!skinsItems.length) lines.push('暂无皮肤。')
+    if (!skinsItems.length) lines.push('No skins yet.')
     for (const s of skinsItems.sort((a, b) => (a.rank - b.rank) || String(a.id).localeCompare(String(b.id)))) {
       lines.push('### ' + (s.name || s.id) + ' (' + s.id + ')')
-      if (s.nameEn) lines.push('- 英文名: ' + s.nameEn)
-      lines.push('- 作者: ' + (s.author || '未知'))
-      if (s.version) lines.push('- 版本: ' + s.version)
-      if (Array.isArray(s.tags) && s.tags.length) lines.push('- 标签: ' + s.tags.join(', '))
-      if (s.tagline) lines.push('- 简介: ' + s.tagline)
-      if (s.description) lines.push('- 说明: ' + s.description)
-      lines.push('- 实时试穿: https://dsh-market.com/tryon/?skin=' + encodeURIComponent(s.id))
+      if (s.nameEn) lines.push('- English name: ' + s.nameEn)
+      lines.push('- Author: ' + (s.author || 'unknown'))
+      if (s.version) lines.push('- Version: ' + s.version)
+      if (Array.isArray(s.tags) && s.tags.length) lines.push('- Tags: ' + s.tags.join(', '))
+      if (s.tagline) lines.push('- Tagline: ' + s.tagline)
+      if (s.description) lines.push('- Description: ' + s.description)
+      lines.push('- Live try-on: https://dsh-market.com/tryon/?skin=' + encodeURIComponent(s.id))
       lines.push('')
     }
-    lines.push('## 宠物 (Pets)', '')
+    lines.push('## Pets', '')
     const petsItems = Array.isArray(pets.items) ? pets.items : []
-    if (!petsItems.length) lines.push('暂无宠物。')
+    if (!petsItems.length) lines.push('No pets yet.')
     for (const p of petsItems.sort((a, b) => (a.rank - b.rank) || String(a.id).localeCompare(String(b.id)))) {
       lines.push('### ' + (p.displayName || p.id) + ' (' + p.id + ')')
-      if (p.description) lines.push('- 说明: ' + p.description)
+      if (p.description) lines.push('- Description: ' + p.description)
       lines.push('')
     }
-    lines.push('## 插件 (Plugins)', '')
+    lines.push('## Plugins', '')
     const pluginItems = Array.isArray(plugins.items) ? plugins.items : []
-    if (!pluginItems.length) lines.push('暂无插件。')
+    if (!pluginItems.length) lines.push('No plugins yet.')
     for (const p of pluginItems.sort((a, b) => (a.rank - b.rank) || String(a.id).localeCompare(String(b.id)))) {
       lines.push('### ' + (p.name || p.id) + ' (' + p.id + ')')
-      lines.push('- 分类: ' + (p.category || 'other'))
-      if (p.description) lines.push('- 说明: ' + p.description)
-      if (p.repo) lines.push('- 仓库: ' + p.repo)
+      lines.push('- Category: ' + (p.category || 'other'))
+      if (p.description) lines.push('- Description: ' + p.description)
+      if (p.repo) lines.push('- Repository: ' + p.repo)
       if (p.npm) lines.push('- npm: ' + p.npm)
       lines.push('')
     }
-    lines.push('## Agent 预设 (Presets)', '')
+    lines.push('## Agent Presets', '')
     const presetItems = Array.isArray(presets.items) ? presets.items : []
-    if (!presetItems.length) lines.push('暂无预设。')
+    if (!presetItems.length) lines.push('No presets yet.')
     for (const pr of presetItems.sort((a, b) => (a.rank - b.rank) || String(a.id).localeCompare(String(b.id)))) {
       lines.push('### ' + (pr.name || pr.id) + ' (' + pr.id + ')')
-      if (pr.nameEn) lines.push('- 英文名: ' + pr.nameEn)
-      if (pr.author) lines.push('- 作者: ' + pr.author)
-      if (pr.category) lines.push('- 分类: ' + pr.category)
-      if (pr.description) lines.push('- 说明: ' + pr.description)
+      if (pr.nameEn) lines.push('- English name: ' + pr.nameEn)
+      if (pr.author) lines.push('- Author: ' + pr.author)
+      if (pr.category) lines.push('- Category: ' + pr.category)
+      if (pr.description) lines.push('- Description: ' + pr.description)
       lines.push('')
     }
     const body = lines.join('\n')

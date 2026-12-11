@@ -1,63 +1,64 @@
-# 任务交接：远程 PR 集中处理轮（2026-08-17）
+# Task Handoff: Remote PR Triage Round (2026-08-17)
 
-> 本文件记录 2026-08-17 PR 集中处理轮的结果。执行原则：只审修复 / 增强型 PR
-> 与内容贡献（社区索引登记、文档、测试、皮肤）；全新功能 PR 按 CONTRIBUTING.md
-> 直接关闭（有维护者回复的除外）；同时处理远程仓库的 bug 报告 issue（冒烟测试 +
-> 引用代码 + 补丁三要素齐全的本地验证后修复）。执行分支：
-> triage/pr-round-2026-08-17（基于 origin/main f57b766a；worktree 验证基线随
-> origin/main 滚动更新）。并发纪律：每 PR 一个独立 worktree
-> （/tmp/dsh-triage-17/pr-<N>，从 PR head 检出），合并由单一维护者串行执行；
-> 合入前逐个 rebase 到最新 origin/main，冲突按「保留双方」解决后 head 回推
-> 作者分支（force-with-lease 校验旧 head）。共享文件（community.json /
-> skin-center 生成产物）的 PR 串行处理。并行功能轮会话（feat/feature-round-2026-08-17b）
-> 同步在跑，本轮的关闭 / 合并与其按「同一 PR 不双人操作」切分执行。
+> This file records the outcome of the PR triage round of 2026-08-17. Working principle: only fix / enhancement PRs
+> and content contributions (community index registrations, documentation, tests, skins) are reviewed; brand-new
+> feature PRs are closed directly per CONTRIBUTING.md (except those already answered by a maintainer); bug-report
+> issues from the remote repository are handled at the same time (a fix is applied after local validation with all
+> three of smoke test, referenced code and patch). Execution branch:
+> triage/pr-round-2026-08-17 (based on origin/main f57b766a; the worktree validation baseline rolls forward with
+> origin/main). Concurrency discipline: one separate worktree per PR
+> (/tmp/dsh-triage-17/pr-<N>, checked out from the PR head), and the merges are executed serially by a single
+> maintainer; before merging, each one is rebased onto the latest origin/main, conflicts are resolved by "keep both
+> sides" and the head is pushed back to the author branch (force-with-lease verifies the old head). PRs touching
+> shared files (community.json / skin-center generated artifacts) are handled serially. The parallel feature-round
+> session (feat/feature-round-2026-08-17b) runs at the same time, and this round's close / merge split follows the
+> "no two people work on the same PR" rule.
 
-## PR 处理结果
+## PR triage results
 
-| PR | 类型 | 结论 | 动作 |
+| PR | Type | Verdict | Action |
 | --- | --- | --- | --- |
-| #368 community 注册 dsh-auto-memory | 内容登记 | 已合入 | squash（e9a76e62）。上游公开、npm @a9i5k4/dsh-auto-memory 0.1.26 可达、条目与上游 README 一致；community:check 15 entries in sync |
-| #357 community 注册 dsh-memoir | 内容登记 | 已合入 | squash（7a3116a4）。上游公开、v0.4.1 能力（BM25 检索 / 记忆诊断面板）与条目一致；npm 未发布故条目无 npm 字段（契约允许）；与 #368 在 community.json 尾部冲突，rebase 后按保留双方解决（auto-memory + memoir 并存，16 entries，community-index 重生成），head 回推作者分支（6054ebd4，force-with-lease 校验 f02fbef1） |
-| #366 feat(describe-image) 思考档位后缀 | 增强 | 已合入 | squash（84e5c119）。148/148、typecheck、docs:check 全绿；未知后缀（OpenRouter :free / Replicate :version）原样保留、无后缀不发思考字段；3 条 LOW 小项留档（后缀列表与正则重复定义、'model :off' 尾部空格、双后缀 last-wins 与文档措辞） |
-| #370 docs 手工升级清单扩展 | 文档 | 待作者修正 | 评论 2 处事实修正：community-plugins 是 0.1.18 起的新子包（非 0.1.19）；四个皮肤包 0.1.19 仍独立发布、link-profile 链接到 packages/skins/<name> 源目录、无「版本不匹配」强制校验，步骤 3 需改写 |
-| #369 fix(aionui) 恢复展开目录重灌 | 修复 | 待作者补一行 | 代码复验通过（210/210、typecheck、docs:check；rebase 干净）；唯一阻塞：PR 描述「最新代码确认」未勾选标准行致证据检查红，评论要求改为标准勾选行 |
-| #347 feat(skins) whale-mom 皮肤 | 新皮肤 | 已合入 | squash（3bcdb348）。BACKDROP_SKIN_IDS 已登记 + bundle 重建，whale-mom 3/3、skin-center 99/99、skin-center/gallery/aggregate/docs 全绿；与 main 的生成产物冲突（lib/client.js.map）按保留双方解决（重建 bundle 同时含 main 文案修复与 whale-mom 条目），head 回推作者分支（e0fb14eb，force-with-lease 校验 0793ff1c） |
-| #340 feat(skins) matrix 皮肤 | 新皮肤 | 已合入 | squash（57bf8b98）。dsh-skin 注册表、试穿中和（NEUTRALIZE_CSS + captureAndRetractActive）、DPR 上限、order 去重全部落实；matrix 6/6、skin-center 101/101、test:scripts 91/91、skin-center/gallery/aggregate/docs 全绿（12 skins）；map/gallery/skins.ts 生成产物冲突按保留双方重建（matrix + whale-mom + main 文案并存），head 回推作者分支（370d50ad，force-with-lease 校验 c1132282） |
-| #355 docs 自定义壁纸皮肤指南 | 文档 | 待作者改一行 | token 值 23/23 与 blue-fantasy 一致、预算已登记、docs:check 与 test:scripts 全绿、模板补齐；唯一遗留：第四节「滑块只对白名单皮肤显示」与实现不符（滑杆全部渲染、白名单只决定提示与生效），已评论要求改为「显示但对非白名单皮肤不生效」 |
-| #373 feat(community-plugins) 市场 API 接入 | 全新功能 | 已关闭 | 并行功能轮会话关闭（无评论）；本会话补发标准关闭评论：全新功能超出范围 + 外部 PR 不得改 .github/workflows / CONTRIBUTING / PR 模板 + 证据检查红，指引 #365 讨论 |
-| #364 feat(task-board) Host 调度 + 息屏保活 | 全新功能 | 已关闭 | 评论说明后关闭：#344 同口径（#313 讨论准入），已确认本 PR 未改 CI 文件、模板完整——仅准入问题 |
-| #367 feat(remote-web-ui) 消息编辑 + 自动重试 (#316) | 全新功能 | 已关闭 | 维护者侧已有同主题本地实现（feat/issue-316-edit-retry，待人工审核），外部重复实现关闭；思路留作 #316 对照 |
-| #276 / #237 / #205 / #168 / #104 / #101 / #6 / #358 | — | 无新变动 | 作者未按上轮评论更新，维持既有状态（下轮继续跟踪） |
+| #368 community registers dsh-auto-memory | content registration | merged | squash (e9a76e62). Upstream is public, npm @a9i5k4/dsh-auto-memory 0.1.26 is reachable, and the entry matches the upstream README; community:check 15 entries in sync |
+| #357 community registers dsh-memoir | content registration | merged | squash (7a3116a4). Upstream is public, the v0.4.1 capabilities (BM25 retrieval / memory diagnostics panel) match the entry; it is not published to npm, so the entry carries no npm field (the contract allows this); it conflicts with #368 at the tail of community.json, resolved after the rebase by keeping both sides (auto-memory + memoir side by side, 16 entries, community-index regenerated), head pushed back to the author branch (6054ebd4, force-with-lease verifying f02fbef1) |
+| #366 feat(describe-image) reasoning-effort suffix | enhancement | merged | squash (84e5c119). 148/148, typecheck and docs:check all green; unknown suffixes (OpenRouter :free / Replicate :version) are kept as they are, and no reasoning field is sent when there is no suffix; three LOW items are filed away (the suffix list and the regex are defined twice, 'model :off' has a trailing space, double suffixes are last-wins and the wording in the documentation says otherwise) |
+| #370 docs manual upgrade checklist extension | documentation | awaiting the author's correction | two factual corrections in a comment: community-plugins is a new sub-package since 0.1.18 (not 0.1.19); the four skin packages 0.1.19 are still published independently, link-profile links to the packages/skins/<name> source directory, and there is no forced "version mismatch" check, so step 3 needs a rewrite |
+| #369 fix(aionui) restore expanded directory reload | fix | awaiting one line from the author | the code re-verification passed (210/210, typecheck, docs:check; clean rebase); the only blocker: the PR description did not tick the standard "latest code confirmed" line, so the evidence check is red, and the comment asks for the standard ticked line instead |
+| #347 feat(skins) whale-mom skin | new skin | merged | squash (3bcdb348). BACKDROP_SKIN_IDS is registered and the bundle rebuilt, whale-mom 3/3, skin-center 99/99, skin-center/gallery/aggregate/docs all green; the generated-artifact conflict with main (lib/client.js.map) was resolved by keeping both sides (the rebuilt bundle carries both the main copy fix and the whale-mom entry), head pushed back to the author branch (e0fb14eb, force-with-lease verifying 0793ff1c) |
+| #340 feat(skins) matrix skin | new skin | merged | squash (57bf8b98). The dsh-skin registry, the try-on neutralization (NEUTRALIZE_CSS + captureAndRetractActive), the DPR cap and the order de-duplication are all in place; matrix 6/6, skin-center 101/101, test:scripts 91/91, skin-center/gallery/aggregate/docs all green (12 skins); the map/gallery/skins.ts generated-artifact conflict was resolved by keeping both sides and rebuilding (matrix + whale-mom + the main copy side by side), head pushed back to the author branch (370d50ad, force-with-lease verifying c1132282) |
+| #355 docs custom wallpaper skin guide | documentation | awaiting one line from the author | the token values 23/23 match blue-fantasy, the budget is registered, docs:check and test:scripts are all green and the template is complete; the only leftover: section four's "the slider is shown only for whitelisted skins" does not match the implementation (all sliders render, the whitelist only decides the hint and the effect), and the comment asks for it to be changed to "shown, but not effective for non-whitelisted skins" |
+| #373 feat(community-plugins) market API integration | brand-new feature | closed | closed by the parallel feature-round session (without a comment); this session adds the standard closing comment: brand-new features are out of scope + external PRs must not touch .github/workflows / CONTRIBUTING / the PR template + the evidence check is red, pointing at the #365 discussion |
+| #364 feat(task-board) Host scheduling + screen-on keepalive | brand-new feature | closed | closed after the comment: same yardstick as #344 (#313 discusses the admission), this PR is confirmed to touch no CI file, and the template is complete - only the admission question is at issue |
+| #367 feat(remote-web-ui) message editing + automatic retry (#316) | brand-new feature | closed | the maintainer side already has a local implementation of the same topic (feat/issue-316-edit-retry, awaiting human review), so the external duplicate is closed; the idea is kept as a reference for #316 |
+| #276 / #237 / #205 / #168 / #104 / #101 / #6 / #358 | - | no new changes | the authors did not update after the previous round's comments, so the existing state is maintained (tracked in the next round) |
 
-## issue 处理结果
+## Issue triage results
 
-| Issue | 结论 | 动作 |
+| Issue | Verdict | Action |
 | --- | --- | --- |
-| #363 remote-web-ui 隧道未就绪卡 lan-required | 已修复 | 冒烟测试 + 引用代码 + 补丁三要素齐全，本地复现路径成立；修复 28f3553a（lan-required 也订阅 SSE、running 跳变自动重新 issue、fence 来源不订阅 + 3 个回归测试，remote-web-ui 204/204）合入 main 后关闭（completed） |
-| #359 / #356 皮肤应用提示误导 + 热切换诉求 | 部分修复 | 提示文案修复 df60a749（区分开发模式刷新 / 打包版重启）合入 main；免重启热切换与 DSH_SKINS_DIR 动态列表属增强，保持打开跟踪（enhancement） |
-| #374 / #365 | 已分类 | 打 enhancement 标签 |
-| #302 / #303 / #292 / #234 / #189 / #317 | 跟踪中 | 无新信息（#302 待 #205、#303 待 #101、#292 待 #104、#234 待抽屉侧根层渲染、#189 待报告者补信息、#317 待报告者复现证据），保持打开 |
+| #363 remote-web-ui tunnel not ready card lan-required | fixed | smoke test, referenced code and patch are all present and the local reproduction path holds; the fix 28f3553a (lan-required also subscribes to SSE, a running transition re-issues automatically, the fence source does not subscribe + 3 regression tests, remote-web-ui 204/204) was merged into main and the issue closed (completed) |
+| #359 / #356 misleading skin apply hint + hot-switch request | partially fixed | the hint copy fix df60a749 (distinguishing a dev-mode refresh from a packaged restart) was merged into main; restart-free hot switching and a dynamic DSH_SKINS_DIR list are enhancements and stay open for tracking (enhancement) |
+| #374 / #365 | classified | labelled enhancement |
+| #302 / #303 / #292 / #234 / #189 / #317 | under tracking | no new information (#302 waits for #205, #303 waits for #101, #292 waits for #104, #234 waits for drawer-side root-level rendering, #189 waits for more information from the reporter, #317 waits for reproduction evidence from the reporter), they stay open |
 
-## 本机验证记录
+## Local validation record
 
-- 每 PR 独立 worktree（/tmp/dsh-triage-17/pr-<N>），pnpm install
-  --frozen-lockfile --ignore-scripts（3-5s，共享 pnpm store），门禁按受影响面跑
-  （受影响包 test + typecheck + docs/community/skin-center/gallery/aggregate/
-  test:scripts 相关项），结果见上表。
-- #357 与 #368 的 community.json 尾部冲突按保留双方解决（cloud-sync + auto-memory
-  + memoir 三条目并存），community-index 重生成后 16 entries in sync，head 回推
-  作者分支。
-- #363 修复走本地 worktree（wip/triage-fix-363）实现并提交后 rebase 推 main；
-  #359/#356 文案修复同路径（wip/triage-fix-356，含 lib 客户端 bundle 重建）。
-- 合并树（origin/main 随合并滚动更新）逐次核对：合并与推送均由本轮单一口径
-  串行执行，推送前 rebase 最新 origin/main。
+- One separate worktree per PR (/tmp/dsh-triage-17/pr-<N>), pnpm install
+  --frozen-lockfile --ignore-scripts (3-5s, shared pnpm store), and the gates run over the affected surface
+  (the affected package's test + typecheck + docs/community/skin-center/gallery/aggregate/
+  test:scripts related items); the results are in the table above.
+- The community.json tail conflict between #357 and #368 was resolved by keeping both sides (cloud-sync + auto-memory
+  + memoir, three entries side by side), community-index regenerated gives 16 entries in sync, and the head was pushed
+  back to the author branch.
+- The #363 fix went through a local worktree (wip/triage-fix-363) and, after being implemented and committed, was
+  rebased and pushed to main; the #359/#356 copy fix took the same path (wip/triage-fix-356, including a rebuilt lib
+  client bundle).
+- The merge tree (origin/main rolls forward with the merges) was checked each time: the merges and the pushes were
+  both executed serially under this round's single yardstick, rebased onto the latest origin/main before the push.
 
-## 遗留（下轮关注）
+## Left over (watch in the next round)
 
-- #370 作者按评论修正两处事实后即可合入；#369 补标准勾选行后即可合入；
-- #355 作者改完第四节措辞后即可合入；
-- #205（对应 #302）、#276、#237、#104（对应 #292）、#101（对应 #303）等作者
-  补完模板 / 拆分后继续处理；
-- #6 / #358 维持许可裁决阻塞；#358 已转 ready，待作者补 LICENSE/NOTICE 与
-  授权说明、场景包装层 data-skin-chrome 后复审；
-- #359 / #356 的热切换与动态列表诉求待维护者评估常驻模块方案。
+- #370 can be merged once the author corrects the two facts from the comments; #369 as soon as the standard ticked line is added;
+- #355 as soon as the author rewrites the wording of section four;
+- #205 (paired with #302), #276, #237, #104 (paired with #292), #101 (paired with #303) and the others continue to be handled once the authors fill in the template or split them;
+- #6 / #358 stay blocked on the license ruling; #358 has moved to ready and awaits a re-review once the author adds LICENSE/NOTICE and the authorization statement and the scene wrapper layer data-skin-chrome;
+- the hot-switch and dynamic-list requests of #359 / #356 await the maintainer's assessment of a resident module approach.

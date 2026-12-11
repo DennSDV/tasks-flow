@@ -29,7 +29,7 @@ export interface MemberCardProps {
   /** A page-level action is in flight; every action on the card is disabled. */
   busy: boolean
   notice: MemberNotice | undefined
-  /** Start this member's own session (点播). */
+  /** Start this member's own session (on demand). */
   onRun: () => void
   /** Switch the GUI to an existing session; absent when the deployment has none. */
   onOpenSession: ((sessionId: string) => void) | undefined

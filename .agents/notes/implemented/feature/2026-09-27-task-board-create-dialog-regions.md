@@ -6,7 +6,7 @@ Status: implemented
 
 Every task dialog (create, duplicate, edit, subtask) stacked all of its fields in one column: title, description and run prompt, labels, the freeze block, handover references, the workspace / agent-preset / permission / model pins, session reuse, goal runs and the cron schedule. Inside a 520 px modal with `max-height: calc(100vh - 96px); overflow-y: auto` the form therefore always scrolled, and the execution settings most cards never touch pushed the prompt and the footer actions out of view.
 
-The same field was also misnamed: the agent-preset pin was labelled "Mode" ("模式"), a word that explains nothing about what it selects, while its roster rows for the deployment's built-in presets carry no display name at all — the picker listed bare ids (`standard`, `ptc`, `minimal`, `cordis`) beside user presets.
+The same field was also misnamed: the agent-preset pin was labelled "Mode", a word that explains nothing about what it selects, while its roster rows for the deployment's built-in presets carry no display name at all — the picker listed bare ids (`standard`, `ptc`, `minimal`, `cordis`) beside user presets.
 
 ## Decision
 

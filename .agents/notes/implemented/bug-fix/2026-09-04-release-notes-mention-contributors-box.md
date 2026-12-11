@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-The v0.3.14 release page grew a Contributors sidebar box attributing the release to `@deepseek-ai` (the org, whale avatar, linking to github.com/deepseek-ai). The user spotted it and asked whether parsing had gone wrong. No commit in `v0.3.13..v0.3.14` involves that account: the repo `/contributors` endpoint, commit author/committer emails, and `Co-authored-by` trailers are all clean. The actual trigger: the committed bilingual notes contained the raw token `@deepseek-ai` (from the commit subject "move @deepseek-ai cohort to 0.1.2-rc.1"), GitHub renders such tokens in release bodies as organization **@mentions**, and the release page lists mentioned accounts in a sidebar "Contributors" box. Releases v0.3.11-v0.3.13 had no mention in their bodies and no box.
+The v0.3.14 release page grew a Contributors sidebar box attributing the release to `@deepseek-ai` (the org, whale avatar, linking to github.com/deepseek-ai). The user spotted it and asked whether parsing had gone wrong. No commit in `v0.3.13..v0.3.14` involves that account: the repo `/contributors` endpoint, commit author/committer emails, and `Co-authored-by` trailers are all clean. The actual trigger: the committed release notes contained the raw token `@deepseek-ai` (from the commit subject "move @deepseek-ai cohort to 0.1.2-rc.1"), GitHub renders such tokens in release bodies as organization **@mentions**, and the release page lists mentioned accounts in a sidebar "Contributors" box. Releases v0.3.11-v0.3.13 had no mention in their bodies and no box.
 
 ## Decision
 

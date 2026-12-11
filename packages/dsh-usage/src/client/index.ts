@@ -1,5 +1,5 @@
 /**
- * dsh-usage browser half — seats the first-level 使用统计 settings section
+ * dsh-usage browser half — seats the first-level Usage Statistics settings section
  * (below the Workshop entry) plus the compact usage glance card below the
  * sidebar's Settings row. The section polls the host overview only while it
  * is open; the foot card runs its own relaxed loop because the sidebar foot
@@ -20,7 +20,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { createUsageStore, type UsageStoreInstance } from './usage-store.ts'
 import { UsageSectionCard, type UsageSectionFace, type UsageSettings } from './UsageSectionCard.tsx'
 import { mountUsageFootCard } from './foot-card-mount.tsx'
-import { NS, en, zh } from './locales.ts'
+import { NS, en } from './locales.ts'
 import { installUsageSection, openIntegratedUsageSettings } from './section-integration.ts'
 import { createServedEntryForm } from './settings-entry-form.ts'
 import { UsageSettingsCardController } from './usage-settings-card.ts'
@@ -109,7 +109,7 @@ declare module '@deepseek-ai/cordis' {
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }

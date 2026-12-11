@@ -35,10 +35,11 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: dev
-          # GITHUB_TOKEN 无法绕过 integration-branch-policy（dev/main 要求 PR，
-          # bypass 名单仅含两个用户），因此这里使用有 bypass 权限的 PAT；
-          # checkout 会把该 token 持久化为 push 凭据，使 bot 能直接推到 dev，
-          # 不再产生 chore/contributors-sync 分支和 PR。
+          # GITHUB_TOKEN cannot bypass integration-branch-policy (dev/main
+          # require a PR, the bypass list holds only two users), so a PAT with
+          # bypass rights is used here; checkout persists that token as the
+          # push credential, which lets the bot push straight to dev without
+          # producing a chore/contributors-sync branch and PR.
           token: ${{ secrets.CONTRIBUTORS_PUSH_PAT }}
           fetch-depth: 0
 
@@ -60,15 +61,16 @@ jobs:
 
       - name: Commit and push to dev if changed
         run: |
-          if git diff --quiet -- README.md README.en.md; then
+          if git diff --quiet -- README.md; then
             echo "Contributor list unchanged; nothing to commit."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md README.en.md
+          git add README.md
           git commit -m "docs(readme): sync contributor list from GitHub API"
-          # 若期间 dev 有他人提交则先 rebase；push 由 checkout 持久化的 PAT
-          # 执行（bypass 名单内用户），可直接进入 dev。
+          # Rebase first when someone else pushed to dev in the meantime; the
+          # push is executed with the PAT persisted by checkout (a user on the
+          # bypass list), so it goes straight into dev.
           git pull --rebase origin dev
           git push origin HEAD:dev

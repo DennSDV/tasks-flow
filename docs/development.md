@@ -1,146 +1,112 @@
-# 开发流程（development）
+# Development Workflow (development)
 
-dsh-web 是 DeepSeek Harness Web 的插件 monorepo（皮肤以「皮肤」插件的资产包形式存在）。本文定义
-贡献者日常流程；仓库规则见根 [AGENTS.md](../AGENTS.md)，包级规则见
-[packages/AGENTS.md](../packages/AGENTS.md)，文档标准见 [AGENTS.md](AGENTS.md)。
+dsh-web is the plugin monorepo of DeepSeek Harness Web (skins exist as asset packs of the "skins" plugin). This document defines the contributor's daily workflow; repository rules are in the root [AGENTS.md](../AGENTS.md), package-level rules are in [packages/AGENTS.md](../packages/AGENTS.md), and documentation standards are in [AGENTS.md](AGENTS.md).
 
-## 环境准备
+## Environment Preparation
 
-- Node.js ^24.22.3 || >= 26.13.1 与 pnpm 11；
-- 依赖解析官方 NPM SDK（registry.npmjs.org）。仍使用私有 scope 认证时需
-  `NPM_TOKEN` 环境变量（真实令牌只放环境变量，勿提交）；token 配置放
-  用户级 `~/.npmrc`，项目 `.npmrc` 只留 scope 映射（见
-[plugins.md](plugins.md)）。
+- Node.js ^24.22.3 || >= 26.13.1 and pnpm 11;
+- Dependencies resolve the official NPM SDK (registry.npmjs.org). When still using private scope authentication you need the `NPM_TOKEN` environment variable (put the real token only in the environment variable, never commit it); token configuration goes into the user-level `~/.npmrc`, and the project `.npmrc` keeps only scope mappings (see [plugins.md](plugins.md)).
 
-## 分支模型
+## Branch Model
 
-- `dev`：开发分支（集成分支），本地开发与远程 PR 的统一目标；提交 /
-  提 PR 前先 `git fetch origin && git rebase origin/dev` 同步上游最新代码。
-- `main`：稳定分支，只接收从 `dev` 合入且测试通过的代码；`dev` 上
-  验证通过后由维护者合入 `main`（发布 tag 仍从 `main` 打）。
+- `dev`: the development branch (the integration branch), the uniform target of local development and remote PRs; before committing / opening a PR, sync the latest upstream code with `git fetch origin && git rebase origin/dev`.
+- `main`: the stable branch, which only receives code merged from `dev` that passed the tests; after `dev` passes verification, the maintainer merges it into `main` (the release tag is still cut from `main`).
 
-## 日常循环
+## Daily Loop
 
 ```sh
 pnpm install
-pnpm build             # 全仓构建
-pnpm dev:watch         # 监听重编浏览器产物（dsh web 宿主自动刷新 GUI）
-pnpm typecheck         # 全仓类型检查（原生编译器）
-pnpm lint              # 语法级 lint（Oxlint，不需要类型程序）
-pnpm test              # 全仓单测
-pnpm test:standards    # 测试纪律门禁（BDD 结构 / 确定性时间 / 断言质量）
-pnpm docs:check        # 文档一致性（链接 / README / i18n 配对）
-pnpm i18n:check        # 双语与第三语言俄语键集一致性及 CJK 泄漏审计
-pnpm emoji:check       # 手写源码无表情符号审计
-pnpm libs:check        # 校验已提交 lib/ 产物与源码指纹一致性
-pnpm coverage:check    # 覆盖率棘轮（Tier 2，各包按核数有界并发跑，上限二）
+pnpm build             # build the whole repo
+pnpm dev:watch         # watch and rebuild browser artifacts (the dsh web host refreshes the GUI itself)
+pnpm typecheck         # whole-repo type check (native compiler)
+pnpm lint              # syntax-level lint (Oxlint, needs no type program)
+pnpm test              # whole-repo unit tests
+pnpm test:standards    # test discipline gate (BDD structure / deterministic time / assertion quality)
+pnpm docs:check        # documentation consistency (links / README / single-language rule)
+pnpm i18n:check        # English/Russian key-set parity plus the CJK leak audit
+pnpm emoji:check       # pictograph audit of hand-written sources
+pnpm libs:check        # verifies the committed lib/ artifacts match the source fingerprints
+pnpm coverage:check    # coverage ratchet (Tier 2, bounded concurrency per core count, cap of two)
 ```
 
-改动提交前至少跑 `pnpm typecheck && pnpm lint && pnpm test && pnpm test:standards && pnpm docs:check && pnpm i18n:check`；涉及聚合包或市场时运行对应 `pnpm aggregate:check` / `pnpm market:check`；皮肤、宠物与社区插件索引的门禁在各自的独立仓运行；CI 会全量跑所有门禁。
+Before committing a change, run at least `pnpm typecheck && pnpm lint && pnpm test && pnpm test:standards && pnpm docs:check && pnpm i18n:check`; when the aggregate package or the market is involved, run the matching `pnpm aggregate:check` / `pnpm market:check`; the gates for skins, pets and the community plugin index run in their own standalone repos; CI runs all gates in full.
 
-## 测试与门禁
+## Testing and Gates
 
-业务测试纪律是仓库契约，由 `scripts/test-standards.mjs` 机械执行，规则与理由写在脚本头部：`no-arbitrary-sleep`（确定性时间用 `vi.useFakeTimers()` 配 `advanceTimersByTime()` 或带超时的 `waitFor`，不写 `setTimeout` / `sleep` 等待）、`no-ad-hoc-mock`（不用 `vi.mock` / `vi.spyOn` 打补丁，注入假实现或用真实后端）、`bdd-title`（`it` / `test` 标题以被测角色开头，如 `user ...`）、`given-when-then`（测试体写明前置条件、动作与可观察结果）、`call-count-only-assertion`（只断言调用次数不构成验证）、`tautological-assertion`（`toBeDefined()` 之类只重申值存在）。
+Business test discipline is a repository contract, mechanically enforced by `scripts/test-standards.mjs`, with the rules and their rationale written in the script header: `no-arbitrary-sleep` (for deterministic time use `vi.useFakeTimers()` with `advanceTimersByTime()` or `waitFor` with a timeout, never `setTimeout` / `sleep` waits), `no-ad-hoc-mock` (no `vi.mock` / `vi.spyOn` patching, inject a fake implementation or use the real backend), `bdd-title` (`it` / `test` titles start with the role under test, e.g. `user ...`), `given-when-then` (the test body states the precondition, the action and the observable result), `call-count-only-assertion` (asserting only the call count is not verification), `tautological-assertion` (`toBeDefined()` and the like merely restate that a value exists).
 
-历史测试按「文件 → 规则 → 计数」记入 `scripts/test-standards-baseline.json`：新测试文件从零基线开始，全部规则即刻生效；已有文件的计数只允许下降，修正后运行 `pnpm test:standards:write` 收紧基线。确需例外时在违规行尾或文件头部注释块写 `test-standards-allow: <原因>`，与 `i18n-allow:` 同一约定。
+Historical tests are recorded as "file -> rule -> count" in `scripts/test-standards-baseline.json`: a new test file starts from a zero baseline and all rules apply immediately; the counts of existing files may only go down, and after a fix run `pnpm test:standards:write` to tighten the baseline. When an exception is genuinely needed, write `test-standards-allow: <reason>` at the end of the offending line or in a comment block at the head of the file, the same convention as `i18n-allow:`.
 
-仓库工具测试（`scripts/`）只受机械规则约束，业务行为测试（`packages/`、`tests/`）适用全部规则；纯算法单测放在前者，用户可见行为放在后者。
+Repository tool tests (`scripts/`) are bound only by the mechanical rules, while business behavior tests (`packages/`, `tests/`) are subject to all rules; put pure algorithm unit tests in the former and user-visible behavior in the latter.
 
-覆盖率棘轮由 `scripts/coverage-gate.mjs` 执行：逐包跑 `vitest --coverage`，把 lines / statements / functions / branches 记入 `scripts/coverage-baseline.json`，任一指标低于基线超过 0.5 个百分点即失败（插桩本身有约 0.04 个百分点的抖动，故留容差），提升后运行 `pnpm coverage:write` 收紧。全部包都解析到 vitest 4.x；六个自带 vitest 的包同时声明同主版本的 `@vitest/coverage-v8`，其余包由根 devDependency 经 Node 解析提供；升级某包 vitest 主版本必须同步升级其 provider，否则门禁直接报错而不是静默跳过。门禁传 `--coverage.excludeAfterRemap`：内联了第三方依赖的构建产物（如聚合包的 shell bundle 内联 `@deepseek-ai/schemastery` 与 cosmokit）否则会把依赖自身的未映射文件算进该包，把 dsh-web-all 从约 92% 压到约 51%。生成副本不计入所属包的覆盖率：`scripts/sync-shared.mjs` 的 MANIFEST 把 `shared/client/settings` 与 `shared/host` 的模块逐字节复制进消费包，门禁经其 `copyEntries()` 派生 `--coverage.exclude`，把 `packages/<包>/` 下的每个副本从该包分母剔除（统一规则，不按文件挑选，MANIFEST 新增副本自动生效）；共享源的行为证据在 `shared/tests`（`settings-form`、`mount-once`、`plugin-settings-card`、`range-bubble` 等），由 shared 包自己的 vitest 随 `pnpm test` 运行，取舍见 [覆盖率只计本包代码](../.agents/notes/implemented/testing/2026-10-27-coverage-covers-own-code.md)。基线必须在 CI 侧也成立：包内有条件运行的测试（如 `dsh` 不在 PATH 时跳过的 benchmark 用例、解析不到已安装宿主时跳过的真实启动用例）会让本机覆盖率高于 Linux runner，两侧不一致时按 CI 的较低值记录。
+The coverage ratchet is executed by `scripts/coverage-gate.mjs`: it runs `vitest --coverage` per package and records lines / statements / functions / branches in `scripts/coverage-baseline.json`; it fails as soon as any metric is more than 0.5 percentage points below the baseline (instrumentation itself jitters by about 0.04 percentage points, hence the tolerance), and after an improvement run `pnpm coverage:write` to tighten it. All packages resolve to vitest 4.x; the six packages that ship their own vitest also declare `@vitest/coverage-v8` of the same major version, while the remaining packages get it through the root devDependency resolved by Node; upgrading a package's vitest major version must upgrade its provider in lockstep, otherwise the gate fails outright instead of skipping silently. The gate passes `--coverage.excludeAfterRemap`: build artifacts that inline third-party dependencies (such as the aggregate package's shell bundle inlining `@deepseek-ai/schemastery` and cosmokit) would otherwise count the dependencies' own unmapped files into that package, dropping dsh-web-all from about 92% to about 51%. Generated copies do not count toward the coverage of the package they belong to: the MANIFEST of `scripts/sync-shared.mjs` copies the modules of `shared/client/settings` and `shared/host` byte-for-byte into the consuming packages, and the gate derives `--coverage.exclude` from its `copyEntries()`, removing every copy under `packages/<package>/` from that package's denominator (a uniform rule rather than a per-file pick, so new copies in the MANIFEST take effect automatically); behavioral evidence for the shared source lives in `shared/tests` (`settings-form`, `mount-once`, `plugin-settings-card`, `range-bubble`, etc.), run by the shared package's own vitest as part of `pnpm test`, and the trade-off is described in [coverage counts only the package's own code](../.agents/notes/implemented/testing/2026-10-27-coverage-covers-own-code.md). The baseline must also hold on the CI side: tests that only run conditionally inside a package (such as benchmark cases skipped when `dsh` is not in PATH, or real startup cases skipped when no installed host can be resolved) make the local coverage higher than the Linux runner's, and when the two sides disagree, record the lower CI value.
 
-门禁分两层：`ci.yml` 是 PR 门禁，把全部检查拆成三条并行通道——`Static checks`（文本规则 / lint / 类型检查 / 构建）、`Unit tests`（四个分片）、`Consistency gates`（已提交产物与文档一致性）——再由沿用旧名的 `CI checks` 汇聚 job 汇总，因此必需检查的墙钟是三条通道的最大值而不是总和；`nightly.yml` 是 Tier 2，每晚补充 PR 单趟看不到的证据——覆盖率棘轮与全量测试三连跑（flake 检测）。本地复现单个分片用 `node scripts/test-shard.mjs <分片> 4`，分片划分与权重表在 `scripts/test-shard.mjs`；取舍依据见 [CI 优化清单](../.agents/notes/implemented/process/2026-10-14-ci-parallel-lanes-and-optimization-checklist.md)。
+The gates have two layers: `ci.yml` is the PR gate, splitting all checks into three parallel lanes — `Static checks` (text rules / lint / type check / build), `Unit tests` (four shards) and `Consistency gates` (consistency of committed artifacts and documentation) — which are then aggregated by the `CI checks` job that keeps the old name, so the wall-clock time of a required check is the maximum of the three lanes rather than their sum; `nightly.yml` is Tier 2 and adds the evidence a single PR run cannot see — the coverage ratchet and three consecutive full test runs (flake detection). Reproduce a single shard locally with `node scripts/test-shard.mjs <shard> 4`; the shard split and the weight table are in `scripts/test-shard.mjs`; the trade-off rationale is in the [CI optimization checklist](../.agents/notes/implemented/process/2026-10-14-ci-parallel-lanes-and-optimization-checklist.md).
 
-测试环境里的 storage 由 `shared/vitest.setup.ts` 统一修好（Node 25 在全局定义了 `localStorage`，那个残桩会存活到 DOM 测试里，机理见该文件头部）；包自带的 vitest setup 必须接上它——用 `shared/vitest.config.ts`、import `shared/vitest.setup.ts`，或加进 `scripts/sync-shared.mjs` 的副本清单——否则该包在 Node 25 上跑的是降级路径，覆盖率随之偏低。
+The storage in the test environment is fixed once and for all by `shared/vitest.setup.ts` (Node 25 defines `globalThis.localStorage`, and that stub would survive into the DOM tests; the mechanism is described in that file's header); a package's own vitest setup must hook into it — use `shared/vitest.config.ts`, import `shared/vitest.setup.ts`, or add it to the copy list in `scripts/sync-shared.mjs` — otherwise that package runs the degraded path on Node 25 and its coverage comes out lower.
 
-失败路径审计是业务特性的交付要求，以下分支必须各有测试，或在交付说明中写明其不可达：并发与幂等（重复提交、竞态、锁过期）、资源耗尽（余额不足、缺货、限流）、基础设施故障（死锁重试、事务回滚、连接中断）、第三方故障（假实现返回 500、网关超时、熔断降级）、校验与安全（越权租户、签名篡改、非法状态流转）。
+Auditing failure paths is a delivery requirement of business features, and each of the following branches must have its own test, or its unreachability must be stated in the delivery notes: concurrency and idempotency (duplicate submission, races, lock expiry), resource exhaustion (insufficient balance, out of stock, rate limiting), infrastructure failures (deadlock retry, transaction rollback, dropped connections), third-party failures (a fake implementation returning 500, gateway timeout, circuit-breaker degradation), and validation and security (cross-tenant access, signature tampering, illegal state transitions).
 
-## 常见任务
+## Common Tasks
 
-### 审核远程 PR
+### Reviewing Remote PRs
 
-维护者可用 `node scripts/pr-review.mjs` 本地批量审核外部 PR（一次多个，
-如 `--open` 审核全部 open PR）：先做静态硬性检查（规模上限新增/删除各
-1 万行直接拒绝、禁止提交依赖缓存与密钥、emoji 扫描、PR 模板必填项、
-密钥扫描、CI 文件保护），再在工作区 worktree 上按 CI 门禁序列构建验证
-（序列与 `.github/workflows/ci.yml` 一致）。worktree 建在 `~/remote-e2e/pr-<N>`
-（同 head 复用，跑完保留便于排查），定期用 `pnpm pr:review --cleanup` 或手动
-`rm -rf ~/remote-e2e` 清理。
+Maintainers can use `node scripts/pr-review.mjs` to review external PRs in batch locally (several at once, such as `--open` to review all open PRs): first it runs the static hard checks (a size cap of 10,000 added and 10,000 deleted lines rejects a PR outright, committing dependency caches and secrets is forbidden, emoji scan, mandatory PR template fields, secret scan, CI file protection), then it builds and verifies on a workspace worktree following the CI gate sequence (the sequence is identical to `.github/workflows/ci.yml`). The worktree is created at `~/remote-e2e/pr-<N>` (reused for the same head and kept after the run to ease troubleshooting) and is cleaned up periodically with `pnpm pr:review --cleanup` or manually with `rm -rf ~/remote-e2e`.
 
-外部 PR 的模板硬检查含「测试证据与上游同步」与「视觉修复要求」：贡献者
-必须提供自己本地测试的证据，并附上同步上游最新 `dev` 分支后重新测试
-通过的证据；文本类改动可不附截图，视觉修复 / 用户可见变更必须附截图，
-且视觉修复必须使用支持图像输入的多模态模型完成（纯文本模型如
-deepseek-chat / deepseek-reasoner / gpt-3.5 直接拒绝）。缺失即 REJECT；
-`.github/workflows/pr-contribution-rules.yml` 在 CI 侧同步拦截（评论 + 挂红）。
+The template hard checks for external PRs include "test evidence and upstream sync" and "visual fix requirements": the contributor must provide evidence of their own local testing, plus evidence that the tests pass again after syncing the latest upstream `dev` branch; text-only changes need no screenshot, but visual fixes / user-visible changes must include a screenshot, and a visual fix must be done with a multimodal model that supports image input (pure text models such as deepseek-chat / deepseek-reasoner / gpt-3.5 are rejected outright). A miss is a REJECT; `.github/workflows/pr-contribution-rules.yml` blocks it on the CI side as well (comment plus a red check).
 
-皮肤、宠物与社区插件索引的 PR 投到各自的独立仓（
-`.github/workflows/reject-non-content-pr.yml` 会关闭投错仓库的 PR），
-相应检查由那些仓库自己的 CI 跑；本仓的硬检查与视觉修复要求只针对本仓接收的改动。
-用法与 verdict 语义见脚本头部注释；`pnpm pr:review --help` 查看全部选项。
+PRs for skins, pets and the community plugin index go to their own standalone repos (`.github/workflows/reject-non-content-pr.yml` closes PRs filed against the wrong repo), and the corresponding checks run in those repositories' own CI; this repo's hard checks and visual fix requirements apply only to the changes this repo accepts. See the script header comment for usage and verdict semantics; `pnpm pr:review --help` shows all options.
 
-### 修改 shared 运行时模块
+### Modifying the shared Runtime Modules
 
-shared/ 是 settings 卡片、轮询护栏、DSH_HOME 解析等跨包模块的唯一事实源；各包内的
-同名文件是 scripts/sync-shared.mjs 生成的同步副本。改 shared 源后运行
-node scripts/sync-shared.mjs 并把副本一并提交；pnpm test:scripts 的 drift 门禁防止副本漂移。
+shared/ is the only source of truth for cross-package modules such as settings cards, polling guardrails and DSH_HOME resolution; the files with the same name inside the packages are synced copies generated by scripts/sync-shared.mjs. After changing a shared source, run node scripts/sync-shared.mjs and commit the copies along with it; the drift gate of pnpm test:scripts prevents copies from drifting.
 
-### 新增插件包
+### Adding a Plugin Package
 
 ```sh
-node scripts/dsh-plugin-new <name>   # 生成 packages/<name>/ 骨架
+node scripts/dsh-plugin-new <name>   # generates the packages/<name>/ skeleton
 ```
 
-然后按 [plugins.md](plugins.md) 把包注册进聚合包（aggregate.yml 的
-`patchFrom` 与 `deps`），跑 `node scripts/aggregate.mjs` 重新生成聚合包。
-新包必须自带 README 三件套（`README.md` + `README.zh.md` +
-`README.i18n.yaml`）与测试。
+Then register the package in the aggregate package as described in [plugins.md](plugins.md) (the `patchFrom` and `deps` of aggregate.yml) and run `node scripts/aggregate.mjs` to regenerate the aggregate package. A new package must ship one English `README.md` and tests.
 
-### 新增皮肤
+### Adding a Skin
 
-皮肤与宠物的骨架、契约校验在各自的独立仓（dsh-skins / dsh-pet）内运行；本仓库消费
-它们发布的 npm 包，市场内容取自 dsh-skins 子模块（钉版见
-[market-inputs.lock.json](../market-inputs.lock.json)）。预览图由 `scripts/capture-previews`
-直接写进该子模块的工作树：
+The skeletons and contract checks for skins and pets run inside their own standalone repos (dsh-skins / dsh-pet); this repository consumes the npm packages they publish, and the market content comes from the dsh-skins submodule (the pins are in [market-inputs.lock.json](../market-inputs.lock.json)). Preview images are written by `scripts/capture-previews` directly into that submodule's working tree:
 
 ```sh
-node scripts/capture-previews <id>   # 重拍 satellites/dsh-skins/skins/<id>/preview/{light,dark}.jpg
-pnpm market:fetch                    # 子模块 gitlink 指向新提交后，缓存输入过期并重新物化
-pnpm market:build                    # 刷新市场产物（market/dist）
-node scripts/skins-montage.mjs       # 重排根 README 皮肤一览图（docs/images/skins-montage.png）
+node scripts/capture-previews <id>   # retakes satellites/dsh-skins/skins/<id>/preview/{light,dark}.jpg
+pnpm market:fetch                    # after the submodule gitlink points at a new commit, the cached inputs expire and are rematerialized
+pnpm market:build                    # refreshes the market artifacts (market/dist)
+node scripts/skins-montage.mjs       # re-lays out the root README skin overview image (docs/images/skins-montage.png)
 ```
 
-预览图随皮肤源码提交在 dsh-skins 仓，本仓随后提交该子模块的新钉版与 `market/dist`，`pnpm market:check` 校验两者一致。要在提交进 dsh-skins 之前先看市场效果，用 `pnpm market:fetch --local --force` 读子模块工作树；由未 pin 内容生成的 `market/dist` 不得提交。
-皮肤启用互斥由 dsh-skins 仓的 `dsh-skin use` 管理（客户端原子切换，不改
-cordis.patch.yml）；skin-center npm 包只随附 `blue-fantasy`，其余皮肤由用户经
-Workshop 按需安装到 `$DSH_HOME/skins/<id>/`。
+The preview images are committed with the skin sources in the dsh-skins repo, and this repo then commits the submodule's new pin and `market/dist`, with `pnpm market:check` verifying that the two agree. To see the market effect before committing to dsh-skins, use `pnpm market:fetch --local --force` to read the submodule working tree; a `market/dist` generated from unpinned content must not be committed. Skin enablement exclusivity is managed by the `dsh-skin use` command in the dsh-skins repo (an atomic client switch that does not touch cordis.patch.yml); the skin-center npm package ships only `blue-fantasy`, and the remaining skins are installed by the user on demand via the Workshop into `$DSH_HOME/skins/<id>/`.
 
-### 本地验证（挂载进 dsh web）
+### Local Verification (mounting into dsh web)
 
 ```sh
-node scripts/link-profile.mjs      # 把全家桶链接进 web profile
-dsh plugin --profile web add link:<仓库绝对路径>/packages/dsh-web-all
-dsh web                            # 重启后侧边栏出现插件入口
+node scripts/link-profile.mjs      # links the whole family into the web profile
+dsh plugin --profile web add link:<absolute repo path>/packages/dsh-web-all
+dsh web                            # after the restart the plugin entry appears in the sidebar
 ```
 
-## 发布
+## Release
 
-发布流程见 [publish-prep.md](publish-prep.md) 与 .github/workflows/
-release.yml：推送 vX.Y.Z tag 触发发布，tag 是版本唯一来源，
-`scripts/verify-version.mjs` 在发布前校验每个包版本与 tag 一致。
+The release process is described in [publish-prep.md](publish-prep.md) and .github/workflows/release.yml: pushing a vX.Y.Z tag triggers the release, the tag is the single source of the version, and `scripts/verify-version.mjs` verifies that every package's version matches the tag before the release.
 
-### 多代理并行开发资源纪律
+### Multi-Agent Parallel Development Resource Discipline
 
-多子代理并发工作流（如 wave 批量实施、并行 worktree 开发）与本机 DSH Web GUI 共享同一台机器的 CPU 与内存。具体并发硬上限、worktree 管理与防卡顿规则见 [multi-agent-resources.md](multi-agent-resources.md)。
+Multi-subagent concurrent workflows (such as wave batch implementation and parallel worktree development) share the CPU and memory of the same machine with the local DSH Web GUI. The concrete concurrency hard limits, worktree management and anti-stall rules are in [multi-agent-resources.md](multi-agent-resources.md).
 
-## 架构与跨包指引
+## Architecture and Cross-Package Guidance
 
-- 架构总览与全景图见 [architecture.md](architecture.md)；
-- 新插件脚手架与入桶流程见 [plugins.md](plugins.md)；
-- 匿名安装遥测机制见 [telemetry.md](telemetry.md)；
-- 双语文档配对契约见 [i18n.md](i18n.md)。
+- The architecture overview and the full-picture diagrams are in [architecture.md](architecture.md);
+- The new plugin scaffolding and the bundling process are in [plugins.md](plugins.md);
+- The anonymous install telemetry mechanism is in [telemetry.md](telemetry.md);
+- The localization contract is in [i18n.md](i18n.md).
 
-## 文档纪律
+## Documentation Discipline
 
-- 任何改动触及 README / AGENTS.md / docs/ 描述的行为时，同 PR 更新文档；
-- 改包 README 任一侧后，同步另一侧并 `pnpm docs:write-pair <包名>`；
-- 一次性记录（任务交接、验证快照）放 `docs/archive/`，不进长期文档目录。
+- When a change touches behavior described in a README / AGENTS.md / docs/, update the documentation in the same PR;
+- A package keeps exactly one English `README.md`; there is no pairing side to sync and no `pnpm docs:write-pair` step;
+- One-off records (task handoffs, validation snapshots) go into `docs/archive/`, not into the long-lived docs directory.

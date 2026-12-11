@@ -3,11 +3,11 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { SessionIdEntry } from '../src/client/SessionIdEntry.tsx'
-import { zh, type SessionIdKey } from '../src/client/locales.ts'
+import { en, type SessionIdKey } from '../src/client/locales.ts'
 
-/** Minimal translate over the zh dictionary. */
+/** Minimal translate over the English dictionary. */
 function makeTranslate() {
-  return (key: string) => zh[key as SessionIdKey] ?? key
+  return (key: string) => en[key as SessionIdKey] ?? key
 }
 
 /** Minimal sessions-list read source (empty snapshot). */
@@ -32,9 +32,9 @@ describe('SessionIdEntry', () => {
     render(<SessionIdEntry wide={wide} list={makeList()} t={makeTranslate()} />)
     // The label survives only as the accessible name / tooltip, never as
     // visible text content beside the icon.
-    const trigger = screen.getByRole('button', { name: zh['entry.label'] })
+    const trigger = screen.getByRole('button', { name: en['entry.label'] })
     expect(trigger.textContent).toBe('')
-    expect(trigger.getAttribute('title')).toBe(zh['entry.label'])
+    expect(trigger.getAttribute('title')).toBe(en['entry.label'])
     expect(trigger.querySelector('svg')).toBeTruthy()
     expect(trigger.getAttribute('data-dsh-plugin')).toBe('session-id')
     expect(trigger.getAttribute('data-dsh-part')).toBe('entry')

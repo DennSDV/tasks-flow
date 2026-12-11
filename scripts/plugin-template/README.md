@@ -1,7 +1,5 @@
 # @linxin666/dsh-client-ui-__NAME__
 
-English | [中文](README.zh.md)
-
 DSH web GUI plugin __NAME__ — scaffolded from scripts/plugin-template. Replace
 this file with the real description once the plugin is implemented.
 

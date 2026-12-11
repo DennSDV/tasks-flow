@@ -1,41 +1,41 @@
-# 任务交接：远程 PR 集中处理轮（2026-08-16d）
+# Task handoff: remote PR batch processing round (2026-08-16d)
 
-> 本文件记录 2026-08-16d PR 集中处理轮的结果。执行原则：只审修复 / 增强型 PR
-> 与内容贡献（社区索引登记）；全新功能 PR 按 CONTRIBUTING.md 直接关闭；
-> 能合入的先本地 worktree 验证再合入，不能合入的回复评论；同时处理远程仓库的
-> bug 报告 issue。执行分支：triage/pr-round-2026-08-16d（基于 origin/main
-> 5f7da01c，含同步 main 的 squash 合并 f3951e8d / fcb0ac90）。
+> This file records the outcome of the PR batch processing round of 2026-08-16d. The execution principles: review only fix / enhancement-type PRs
+> and content contributions (community index registrations); close brand-new feature PRs directly per CONTRIBUTING.md;
+> verify what can be merged in a local worktree before merging it, and reply with a comment for what cannot be merged; at the same time handle the
+> bug report issues of the remote repository. The execution branch: triage/pr-round-2026-08-16d (based on origin/main
+> 5f7da01c, including the squash merges f3951e8d / fcb0ac90 that synchronize main).
 
-## PR 处理结果
+## PR processing results
 
-| PR | 类型 | 结论 | 动作 |
+| PR | Type | Conclusion | Action |
 | --- | --- | --- | --- |
-| #273 fix(aionui-panel) raw 路由 Range/验证器打磨 | 修复/增强 | 已合入 | squash（fcb0ac90）。作者 EricWang1358 按模板完整填写，CI 与贡献证据检查双绿；本机隔离 worktree 全门禁 PASS。多区间 Range 按 RFC 7233 回 200 全量、raw 路由补 ETag/Last-Modified（304/If-Range）、修正测试标签 issue 笔误（#236 → #239） |
-| #253 liangshen compaction 回落到受控阶段 + 降级替代抛错 | 增强/修复 | 已合入 | squash（f3951e8d）。作者按上轮评论补齐模板并 force-push，贡献证据检查转绿；本机隔离 worktree 全门禁 PASS（compaction/end 回落、边界后新信号再晋升、缺失 shell/tool 降级 warnOnce） |
-| #270 Feat/mermaid plugin | 新特性 | 已关闭 | 评论说明后关闭：全新功能插件（新增 mermaid 包 + 扩展 shared 构建预设）需先经 issue #255 讨论并获维护者确认；52 文件 / +4235 行 / 约 7 MB 内联资产且与 main 冲突 |
-| #237 / #209 / #205 / #6 / #63 / #91 / #101 / #104 / #105 / #168 | — | 无新变动 | 作者未按上轮评论更新，维持既有状态 |
+| #273 fix(aionui-panel) raw route Range / validator polish | Fix/enhancement | Merged | squash (fcb0ac90). The author EricWang1358 filled in the template completely, CI and the contribution evidence check are both green; the full gate sequence passed in an isolated local worktree. The multi-range Range answers 200 with the full body per RFC 7233, the raw route gains ETag/Last-Modified (304/If-Range), and the issue number typo in the test label is fixed (#236 → #239) |
+| #253 liangshen compaction falls back to a controlled stage + the degraded alternative throws | Enhancement/fix | Merged | squash (f3951e8d). The author completed the template and force-pushed according to the previous round's comments, and the contribution evidence check turned green; the full gate sequence passed in an isolated local worktree (the compaction/end fallback, the promotion again after a new signal past the boundary, the warnOnce degradation when the shell/tool is missing) |
+| #270 Feat/mermaid plugin | New feature | Closed | Closed after the explanatory comment: a brand-new feature plugin (a new mermaid package plus an extension of the shared build preset) has to be discussed in issue #255 and confirmed by the maintainer first; 52 files / +4235 lines / about 7 MB of inline assets and it conflicts with main |
+| #237 / #209 / #205 / #6 / #63 / #91 / #101 / #104 / #105 / #168 | — | No new changes | The authors did not update according to the previous round's comments, so the existing state is kept |
 
-## issue 处理结果
+## Issue processing results
 
-| Issue | 结论 | 动作 |
+| Issue | Conclusion | Action |
 | --- | --- | --- |
-| #274 梁神模式首轮环境感知缺失（能力类提问答错、晋升后自我矛盾） | 已处理，保持打开跟踪 | 本分支新增门控开关 phase1FirstCallInstruction（默认关，e73b4685）：开启后向 phase-1 persona 追加「先做一次 Minimal 原生工具调用再作答」的指令，promoted 阶段不注入；README 中英同步记录开关与默认形态下的限制；新增 5 个单测（77/77）。评论说明启用方式与验证口径，等待报告者按 analyze-session.mjs 指标跑门控开/关对照后再决定是否默认开启 |
+| #274 The first-round environment awareness of the Liangshen mode is missing (a capability question answered wrong, self-contradiction after promotion) | Handled, kept open for tracking | This branch adds the gating switch phase1FirstCallInstruction (off by default, e73b4685): when it is on, the phase-1 persona gets the instruction to make one Minimal native tool call before answering, and the promoted stage is not injected; the README records the switch and the limitation in the default form in both languages; 5 new unit tests (77/77). A comment explains how to enable it and the verification criteria, and it waits for the reporter to run the on/off comparison by the metrics of analyze-session.mjs before deciding whether to enable it by default |
 
-## 本机验证记录
+## Local verification record
 
-- PR #253 / #273：pr-review.mjs 在 ~/remote-e2e/pr-253、pr-273 隔离 worktree 跑
-  全门禁序列（install frozen --ignore-scripts → typecheck → gallery /
+- PR #253 / #273: pr-review.mjs ran the full gate sequence in the isolated worktrees ~/remote-e2e/pr-253 and pr-273
+  (install frozen --ignore-scripts → typecheck → gallery /
   skin-center / community check → build → test → test:scripts → aggregate →
-  docs:check），两项 PASS、零 findings。
-- 本分支 #274 改动：liangshen vitest 77/77、全仓 typecheck、test:scripts
-  （88/88）、docs:check、liangshen 包构建全绿；agent.cordis.yml 结构校验通过；
-  新增行无 emoji。
-- 环境：Node v25.8.1 + pnpm 11.9.0（CI 为 Node 22）。
+  docs:check), both PASS with zero findings.
+- The #274 change of this branch: liangshen vitest 77/77, the whole-repo typecheck, test:scripts
+  (88/88), docs:check and the liangshen package build were all green; the agent.cordis.yml structural check passed;
+  the new lines carry no emoji.
+- Environment: Node v25.8.1 + pnpm 11.9.0 (CI runs Node 22).
 
-## 遗留（下轮关注）
+## Left over (watch in the next round)
 
-- #274 等待报告者 / 社区按 issue 约定的指标跑门控开/关对照：若稳定性不劣于
-  98/99 基准再评估默认开启，否则维持现状（限制说明已文档化）。
-- #237 / #209 / #205 作者按评论补齐模板 / rebase 后即可合入；#237 与 #227 同
-  追加 community.json 尾行，合入需顺序 merge 并重新生成 community.ts。
-- #189 等待报告者补充版本与层级信息；#234 等待 biaoqingbao 抽屉侧根层渲染。
+- #274 waits for the reporter / the community to run the on/off gating comparison by the metrics agreed in the issue: if the stability is no worse than
+  the 98/99 baseline, enabling it by default is evaluated again, otherwise the status quo is kept (the limitation is already documented).
+- #237 / #209 / #205 can be merged as soon as their authors complete the template / rebase; #237 and #227 both
+  append a line at the end of community.json, so merging needs a sequential merge and a regeneration of community.ts.
+- #189 waits for the reporter to supply the version and hierarchy information; #234 waits for the drawer-side root rendering of biaoqingbao.

@@ -24,7 +24,7 @@ import { apply, _resetDegradedRouteForTest } from '../src/shell.ts'
 
 const PACKAGE_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)), '..')
 
-const LOCALES = ['en', 'ru', 'zh']
+const LOCALES = ['en', 'ru']
 
 interface FamilyRow {
   id: string

@@ -13,7 +13,7 @@ function publishedQuestion(transport: RecordingTransport): { sessionId: string; 
 
 /** One pending approval as the host's waterfall carries it. */
 function hostApproval(overrides: Partial<ApprovalRequestLike> = {}): ApprovalRequestLike {
-  return { agent: { id: 's-1' }, toolName: 'bash', displayReason: { en: 'run a command', zh: '运行命令' }, ...overrides }
+  return { agent: { id: 's-1' }, toolName: 'bash', displayReason: { en: 'run a command', zh: 'Run a command' }, ...overrides }
 }
 
 /** The next answerer when the bridge delegates: the fail-closed default. */
@@ -86,13 +86,13 @@ describe('approval bridge', () => {
   it('user answering a claimed question gives the agent exactly that decision', async () => {
     // Given a hub whose question was published to a paired device
     const harness = makeHub()
-    const pending = harness.hub.approve({ agent: { id: 's-1' }, toolName: 'bash', displayReason: { en: 'run a command', zh: '运行命令' } }, async () => 'unavailable')
+    const pending = harness.hub.approve({ agent: { id: 's-1' }, toolName: 'bash', displayReason: { en: 'run a command', zh: 'Run a command' } }, async () => 'unavailable')
     const question = publishedQuestion(harness.transport)
     // When the user allows it once
     await harness.connection.handleText(requestFrame(1, 'approval.resolve', { id: question.id, decision: 'allowed-once' }))
     // Then the agent receives that decision and the phone saw the question in its own language
     expect(question.sessionId).toBe('s-1')
-    expect(question.summary).toBe('运行命令')
+    expect(question.summary).toBe('Run a command')
     expect(await pending).toBe('allowed-once')  })
 
   it('user rejecting a claimed question gives the agent a refusal', async () => {
@@ -153,13 +153,13 @@ describe('approval bridge', () => {
   it('operator reads the question summary in the operator language before the tool name', () => {
     // Given three questions, one localized in Chinese, one only in English, one not localized at all
     const summaries = [
-      approvalSummary({ agent: { id: 's-1' }, toolName: 'bash', displayReason: { en: 'run a command', zh: '运行命令' } }),
+      approvalSummary({ agent: { id: 's-1' }, toolName: 'bash', displayReason: { en: 'run a command', zh: 'Run a command' } }),
       approvalSummary({ agent: { id: 's-1' }, toolName: 'bash', displayReason: { en: 'run a command' } }),
       approvalSummary({ agent: { id: 's-1' }, toolName: 'bash' }),
     ]
     // When the phone's summary line is built
     // Then the Chinese presentation wins, then English, then the tool name
-    expect(summaries).toEqual(['运行命令', 'run a command', 'bash'])
+    expect(summaries).toEqual(['Run a command', 'run a command', 'bash'])
   })
 
   it('operator abandons every pending question when the bridge unloads', async () => {

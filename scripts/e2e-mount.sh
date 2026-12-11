@@ -1,42 +1,65 @@
 #!/usr/bin/env bash
 # =============================================================================
-# dsh-web 聚合包挂载冒烟编排（CI + 本地）：
+# The smoke orchestration of the mount of the dsh-web aggregate package
+# (CI + local):
 #
-#   1. `pnpm pack` 打出聚合包 tarball（workspace:* 依赖被 pnpm 改写为真实
-#      版本号，与发布产物一致）；
-#   2. 用官方 CLI 把 tarball 真实挂载进一个全新 scratch profile
-#      （`dsh plugin --profile web add file:<tarball>`，与用户安装路径一致）；
-#   3. 启动真实 `dsh web`（keyless，--port 0 取 OS 分配端口）；
-#   4. 运行 tests/e2e 无头渲染 lane（Playwright Chromium）：以宿主官方帧
-#      锚定启动、断言不内置的 better-sidebar 与被排除的 archive-manager 都
-#      缺席、无崩溃标记（alpha 分支不内置任何右侧面板插件；archive-manager
-#      仍为 alpha.2 排除）。
+#   1. `pnpm pack` produces the tarball of the aggregate package (the
+#      workspace:* dependencies are rewritten by pnpm into the real version
+#      numbers, the same as in the published artifacts);
+#   2. The official CLI really mounts the tarball into a brand new scratch
+#      profile (`dsh plugin --profile web add file:<tarball>`, the same path
+#      as the install path of a user);
+#   3. A real `dsh web` starts (keyless, --port 0 takes the port assigned by
+#      the OS);
+#   4. The tests/e2e headless rendering lane runs (Playwright Chromium): it
+#      starts anchored on the official frame of the host, asserts that
+#      better-sidebar (not built in) and archive-manager (excluded) are both
+#      absent, and that there is no crash marker (the alpha branch does not
+#      build in any right panel plugin; archive-manager is still excluded as
+#      alpha.2).
 #
-# 用法：
+# Usage:
 #   bash scripts/e2e-mount.sh
 #
-# 依赖改写（scripts/e2e-mount-rewrite，默认 auto 模式）：聚合包 tarball 里
-# 已在 npm 发布的 @linxin666/* 依赖保持 registry 安装（门禁原语义不变），
-# 仅尚未发布的新包（推送 → 发布窗口）自动打包仓库 workspace 改写为 file:
-# tarball——窗口期不再必红。改写为 file: 的家族 tarball 会被递归打补丁：它
-# 自己的 @linxin666/* 依赖（如 dsh-skins → dsh-client-ui-skin-center）走
-# 同一套规则，避免嵌套边在 npm 传播完成前回落到未发布的 registry 版本。
+# The dependency rewrite (scripts/e2e-mount-rewrite, the auto mode by
+# default): the @linxin666/* dependencies of the aggregate tarball that are
+# already published on npm keep the registry install (the original semantics
+# of the gate do not change), and only the new packages that are not published
+# yet (push -> the publication window) are packed from the repository
+# workspace and rewritten into a file: tarball - so the window no longer
+# always fails. The family tarballs that are rewritten into file: are patched
+# recursively: their own @linxin666/* dependencies (such as dsh-skins ->
+# dsh-client-ui-skin-center) follow the same rules, which avoids a nested
+# edge falling back to an unpublished registry version before the npm
+# propagation has completed.
 #
-# 环境变量（均可省略）：
-#   DSH_CMD             dsh 命令；缺省 PATH 上的 `dsh`，回退 npx 拉官方包
-#   WEB_UI_ALL_DIR      聚合包目录；缺省 packages/dsh-web-all
-#   FAMILY_TGZS_DIR     本地家族 tarball 目录（手工覆盖，优先级高于 auto
-#                       模式）：给出时把聚合包 tarball 里本仓 workspace 构建的
-#                       @linxin666/* 依赖改写为 file:<目录内同名 tarball>（验证
-#                       仓库当前构建，而非 npm 已发布版本）。已迁出为独立仓库、
-#                       从 npm 消费的家族包（宠物 / 皮肤中心 / 社区索引）仍走
-#                       registry；workspace 包缺 tarball 仍是硬失败。
-#   PORT                固定端口（默认 0 = OS 分配，从日志解析 URL）
-#   DSH_HOME_BASE       覆盖 scratch 根目录（默认 mktemp -d）；指向真实 home 时
-#                       直接拒绝，且调用方给出的根目录不会被整棵删除
-#   KEEP_HOME           非空时保留 scratch home（调试用）
+# The environment variables (all of them are optional):
+#   DSH_CMD             the dsh command; `dsh` on the PATH by default, with a
+#                       fallback to npx pulling the official package
+#   WEB_UI_ALL_DIR      the aggregate package directory; packages/dsh-web-all
+#                       by default
+#   FAMILY_TGZS_DIR     the local family tarball directory (a manual override,
+#                       with a higher priority than the auto mode): when it is
+#                       given, the @linxin666/* dependencies of this repository
+#                       workspace that are built in the aggregate tarball are
+#                       rewritten into file:<the tarball of the same name in the
+#                       directory> (this verifies the current build of the
+#                       repository and not the published npm version). The
+#                       family packages that moved out into their own
+#                       repositories and are consumed from npm (the pet / the
+#                       skin center / the community index) still go through the
+#                       registry; a workspace package without a tarball is
+#                       still a hard failure.
+#   PORT                a fixed port (0 = assigned by the OS by default, the URL
+#                       is parsed from the log)
+#   DSH_HOME_BASE       overrides the scratch root (mktemp -d by default); it is
+#                       refused outright when it points at a real home, and the
+#                       root given by the caller is never deleted as a whole
+#   KEEP_HOME           keeps the scratch home when it is not empty (for the
+#                       debugging)
 #
-# 退出码 = playwright 的退出码；服务器与 scratch 目录由 trap 兜底清理。
+# The exit code = the exit code of playwright; the server and the scratch
+# directory are cleaned up by the trap.
 # =============================================================================
 set -euo pipefail
 
@@ -52,29 +75,31 @@ say()  { printf '\033[32m[e2e-mount]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[e2e-mount]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[31m[e2e-mount]\033[0m %s\n' "$*" >&2; exit 1; }
 
-command -v node >/dev/null 2>&1 || die "未找到 node（DSH 运行需要 Node.js >= 20）"
-command -v pnpm >/dev/null 2>&1 || die "未找到 pnpm（dsh plugin 转发给 pnpm）"
+command -v node >/dev/null 2>&1 || die "node was not found (DSH needs Node.js >= 20 to run)"
+command -v pnpm >/dev/null 2>&1 || die "pnpm was not found (dsh plugin forwards to pnpm)"
 
-# dsh CLI 解析：PATH 上的 dsh 优先，否则 npx 拉官方包
+# The dsh CLI resolution: the dsh on the PATH first, otherwise npx pulls the
+# official package
 if ! command -v "$DSH_CMD" >/dev/null 2>&1; then
   if command -v npx >/dev/null 2>&1; then
-    say "PATH 上无 ${DSH_CMD}，回退 npx -y --package @deepseek-ai/dsh"
+    say "there is no ${DSH_CMD} on the PATH, falling back to npx -y --package @deepseek-ai/dsh"
     DSH_CMD="npx -y --package @deepseek-ai/dsh dsh"
   else
-    die "未找到 $DSH_CMD 或 npx；请先安装 DSH CLI（npm i -g @deepseek-ai/dsh）或用 DSH_CMD 指定"
+    die "neither $DSH_CMD nor npx was found; install the DSH CLI first (npm i -g @deepseek-ai/dsh) or point DSH_CMD at it"
   fi
 fi
 
-[ -f "$WEB_UI_ALL_DIR/package.json" ] || die "聚合包目录不存在：$WEB_UI_ALL_DIR"
+[ -f "$WEB_UI_ALL_DIR/package.json" ] || die "the aggregate package directory does not exist: $WEB_UI_ALL_DIR"
 
-# scratch home（每次全新，绝不触碰真实 ~/.dsh）
+# The scratch home (brand new every time, the real ~/.dsh is never touched)
 OWNED_SCRATCH=""
 if [ -n "${DSH_HOME_BASE:-}" ]; then
-  # 调用方给根目录时先挡住真实 home：该值下面会被当作 scratch 使用与清理。
+  # When the caller gives a root, the real home is blocked first: that value
+  # is used and cleaned as a scratch below.
   _base_real="$(cd "$DSH_HOME_BASE" 2>/dev/null && pwd -P || printf '%s' "$DSH_HOME_BASE")"
   _home_real="$(cd "$HOME" 2>/dev/null && pwd -P || printf '%s' "$HOME")"
   case "$_base_real" in
-    "/"|"$_home_real"|"$_home_real/.dsh") die "DSH_HOME_BASE 指向真实 home（$_base_real）；请改用一个专门的 scratch 目录" ;;
+    "/"|"$_home_real"|"$_home_real/.dsh") die "DSH_HOME_BASE points at a real home ($_base_real); use a dedicated scratch directory instead" ;;
   esac
   SCRATCH="$DSH_HOME_BASE"
 else
@@ -86,7 +111,7 @@ WORKSPACE_DIR="$SCRATCH/workspace"
 LOG_DIR="$SCRATCH"
 WEB_LOG="$LOG_DIR/web.log"
 mkdir -p "$DSH_HOME/profiles/web" "$WORKSPACE_DIR"
-say "scratch home: ${DSH_HOME}（DSH_HOME=${DSH_HOME}）"
+say "scratch home: ${DSH_HOME} (DSH_HOME=${DSH_HOME})"
 
 SERVER_PID=""
 cleanup() {
@@ -99,30 +124,35 @@ cleanup() {
     if [ -n "$OWNED_SCRATCH" ]; then
       rm -rf "$SCRATCH"
     else
-      # 调用方提供的根目录只清理本次运行自己的子目录，绝不整棵删除。
+      # The root provided by the caller only cleans the subdirectories of
+      # this run, it is never deleted as a whole.
       rm -rf "$SCRATCH/home" "$SCRATCH/workspace"
     fi
   else
-    warn "KEEP_HOME 已设置，保留 $SCRATCH"
+    warn "KEEP_HOME is set, $SCRATCH is kept"
   fi
   exit "$code"
 }
 trap cleanup EXIT
 
-# 步骤 1：打包聚合包（workspace:* 被 pnpm pack 改写为真实版本号）
-say "打包聚合包：pnpm pack（${WEB_UI_ALL_DIR}）..."
+# Step 1: pack the aggregate package (pnpm pack rewrites workspace:* into the
+# real version numbers)
+say "packing the aggregate package: pnpm pack (${WEB_UI_ALL_DIR})..."
 TARBALL="$(cd "$WEB_UI_ALL_DIR" && pnpm pack --silent 2>/dev/null | tail -1)"
 TARBALL="$(cd "$WEB_UI_ALL_DIR" && pwd)/$TARBALL"
-[ -f "$TARBALL" ] || die "pnpm pack 未产出 tarball（${WEB_UI_ALL_DIR}）"
+[ -f "$TARBALL" ] || die "pnpm pack produced no tarball (${WEB_UI_ALL_DIR})"
 say "tarball: $TARBALL"
 
-# 步骤 1b：解析聚合包 tarball 依赖（scripts/e2e-mount-rewrite）。auto 模式
-# 只把 npm 上尚未发布的 @linxin666/* 依赖改写为仓库 workspace 打包的 file:
-# tarball（发布窗口治理）；FAMILY_TGZS_DIR 为手工全覆盖，优先级高于 auto 模式。
+# Step 1b: resolve the dependencies of the aggregate tarball
+# (scripts/e2e-mount-rewrite). The auto mode rewrites only the @linxin666/*
+# dependencies that are not published on npm yet into the file: tarball packed
+# from the repository workspace (the governance of the publication window);
+# FAMILY_TGZS_DIR is the manual full override, with a higher priority than the
+# auto mode.
 if [ -n "$FAMILY_TGZS_DIR" ]; then
-  [ -d "$FAMILY_TGZS_DIR" ] || die "FAMILY_TGZS_DIR 不存在：$FAMILY_TGZS_DIR"
+  [ -d "$FAMILY_TGZS_DIR" ] || die "FAMILY_TGZS_DIR does not exist: $FAMILY_TGZS_DIR"
 fi
-say "解析聚合包 tarball 依赖（auto=仅未发布走本地；FAMILY_TGZS_DIR=${FAMILY_TGZS_DIR:-无}）"
+say "resolving the dependencies of the aggregate tarball (auto=only the unpublished ones go local; FAMILY_TGZS_DIR=${FAMILY_TGZS_DIR:-none})"
 REWRITE_DIR="$SCRATCH/tarball-rewrite"
 mkdir -p "$REWRITE_DIR"
 # GNU tar reads a "C:\..." argument as a remote host spec; --force-local keeps
@@ -138,11 +168,13 @@ fi
 node "$ROOT/scripts/e2e-mount-rewrite" "$PACKAGE_JSON" "${REWRITE_ARGS[@]}"
 TARBALL="$SCRATCH/dsh-web-all-rewritten.tgz"
 tar ${TAR_LOCAL[@]+"${TAR_LOCAL[@]}"} -czf "$TARBALL" -C "$REWRITE_DIR" package
-say "改写后 tarball: $TARBALL"
+say "the rewritten tarball: $TARBALL"
 
-# 步骤 2：引导 scratch profile（web 模板；先写 pnpm-workspace.yaml 的
-# allowBuilds / minimumReleaseAgeExclude，避免 pnpm 11 strict-dep-builds
-# 拦截 node-pty/protobufjs/cloudflared 或拒绝 <24h 新版本——同 install.sh）
+# Step 2: bootstrap the scratch profile (the web template; the
+# pnpm-workspace.yaml writes its allowBuilds / minimumReleaseAgeExclude first,
+# so that the pnpm 11 strict-dep-builds does not block node-pty/protobufjs/
+# cloudflared or refuse a version that is less than 24h old - the same as in
+# install.sh)
 PROFILE_DIR="$DSH_HOME/profiles/web"
 cat > "$PROFILE_DIR/package.json" <<EOF
 {
@@ -175,33 +207,35 @@ minimumReleaseAgeExclude:
   - '@linxin666/*'
 EOF
 
-# 步骤 3：官方 CLI 安装 tarball + bundle 协调（真实挂载路径）
+# Step 3: the official CLI installs the tarball + the bundle coordination
+# (the real mount path)
 TARBALL_URL="$(node -e 'const { pathToFileURL } = require("node:url"); console.log(pathToFileURL(process.argv[1]).href)' "$TARBALL")"
-say "执行 dsh plugin --profile web add $TARBALL_URL ..."
+say "running dsh plugin --profile web add $TARBALL_URL ..."
 $DSH_CMD plugin --profile web add "$TARBALL_URL"
 
-# 步骤 4：校验挂载生效（dsh.profile.bundles 含聚合包）
+# Step 4: verify that the mount took effect (dsh.profile.bundles holds the
+# aggregate package)
 if ! node -e '
   const fs = require("fs");
   const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
   const bundles = p.dsh?.profile?.bundles ?? [];
   process.exit(bundles.some(b => b === "@linxin666/dsh-web-all") ? 0 : 1);
 ' "$PROFILE_DIR/package.json"; then
-  warn "dsh-web-all 未出现在 dsh.profile.bundles 中——挂载未注册"
+  warn "dsh-web-all does not appear in dsh.profile.bundles - the mount is not registered"
   cat "$PROFILE_DIR/package.json"
   exit 1
 fi
-say "挂载已注册：dsh.profile.bundles 包含 @linxin666/dsh-web-all"
+say "the mount is registered: dsh.profile.bundles holds @linxin666/dsh-web-all"
 
-# 步骤 5：启动 dsh web（--port 0 = OS 分配；keyless 可起）
-say "启动 dsh web（port=${PORT}）..."
+# Step 5: start dsh web (--port 0 = assigned by the OS; it can start keyless)
+say "starting dsh web (port=${PORT})..."
 $DSH_CMD web --port "$PORT" > "$WEB_LOG" 2>&1 &
 SERVER_PID=$!
 
 URL=""
 for _ in $(seq 1 150); do
   if ! kill -0 "$SERVER_PID" 2>/dev/null; then
-    echo "=== dsh web 提前退出，日志尾部 ===" >&2
+    echo "=== dsh web exited early, the tail of the log ===" >&2
     tail -30 "$WEB_LOG" >&2 || true
     exit 1
   fi
@@ -214,12 +248,12 @@ for _ in $(seq 1 150); do
   fi
   sleep 1
 done
-[ -n "$URL" ] || { echo "=== 150s 内未等到 dsh web 就绪，日志尾部 ===" >&2; tail -40 "$WEB_LOG" >&2 || true; exit 1; }
-say "dsh web 就绪：${URL}（pid ${SERVER_PID}）"
+[ -n "$URL" ] || { echo "=== dsh web was not ready within 150s, the tail of the log ===" >&2; tail -40 "$WEB_LOG" >&2 || true; exit 1; }
+say "dsh web is ready: ${URL} (pid ${SERVER_PID})"
 
-# 步骤 6：运行无头渲染 lane
-say "运行 Playwright 无头渲染 lane..."
+# Step 6: run the headless rendering lane
+say "running the Playwright headless rendering lane..."
 DSH_E2E_URL="$URL" DSH_E2E_WORKSPACE="$WORKSPACE_DIR" \
   pnpm exec playwright test
 
-say "通过：聚合包挂载到真实 DSH 后无头渲染未崩溃，不内置的 better-sidebar 与被排除的 archive-manager 均缺席"
+say "passed: after the aggregate package is mounted into a real DSH the headless rendering does not crash, and better-sidebar (not built in) and archive-manager (excluded) are both absent"

@@ -132,8 +132,8 @@ export function relaySecondaryOf(config: {
   const suffix = config.relaySecondaryPublicSuffix?.trim()
   if (controlUrl === undefined || controlUrl === '') return undefined
   if (suffix === undefined || suffix === '') return undefined
-  // 主机名是 `<id>` 直接拼上这个后缀，所以缺了那个点就会拼出一个不存在的主机名。
-  // 配置是手写的，这里补上它，比让公告指向一个拨不通的地址好。
+  // The hostname is `<id>` with this suffix appended directly, so without the dot it would spell a hostname that does not exist.
+  // The configuration is written by hand, so it is completed here rather than letting the announcement point at an address that cannot be dialled.
   return { controlUrl, publicSuffix: suffix.startsWith('.') ? suffix : '.' + suffix }
 }
 
@@ -227,9 +227,9 @@ export class RelaySecondaryHalf {
       { url: relayControlEndpointOf('claim', options.controlUrl) },
     ))
     this.#pair = new RelayConnectorPair(options.identity, {
-      // 名册里那条授权是这一半自己的事实，不是某个申领实现的细节，所以它包在注入的
-      // 申领外面：不论测试还是挂载用哪一个，请求都带上授权，没有就整条键都不发
-      // （见 relayClaimBody）。
+      // The grant in the roster is a fact of this half itself, not a detail of some claim implementation, so it is wrapped
+      // around the injected claim: whichever one the test or the mount uses, the request carries the grant, and without
+      // one the whole key is not sent at all (see relayClaimBody).
       claim: async request => {
         const grant = options.grant()
         return await claim({ ...request, ...(grant === undefined ? {} : { grant }) })
@@ -404,8 +404,8 @@ export class RelaySecondaryHalf {
       this.#held = false
       this.#stopRefreshNow()
       if (SECOND_LEASE_RELEASED.has(state.error)) {
-        // 释放是无条件的：一个刚刚重新判定过这台宿主的会合点可能还握着上一次的租约
-        // 行，而这个宿主已经不再公告那个地址了；释放是幂等的，失败也只影响这一行。
+        // The release is unconditional: a meeting point that has just re-judged this host may still hold the lease
+        // row of the previous round, and this host no longer announces that address; the release is idempotent, and a failure only affects that row.
         void this.#releaseSecondLease()
       }
     }

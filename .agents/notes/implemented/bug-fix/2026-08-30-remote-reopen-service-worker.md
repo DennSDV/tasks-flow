@@ -10,10 +10,10 @@ Four facts compose the defect:
 
 1. The app-shell capture script `history.replaceState`s the address bar to `/`, so every durable entry point records a path the plugin does not own.
 2. `/` is served by the harness `frontend-static` fallback seat, which forces `authorizeIndex()` (the harness browser-auth check) on every index/SPA-fallback document request.
-3. The cookieless mobile flow ([remote control reuses the official UI](../architecture/2026-08-29-remote-control-reuses-official-ui.md)) never gives the phone a harness browser-auth cookie — by design: minting one would let the official SPA call `/api` directly past the connection fence, bypassing the pairing gate on a cohort where nothing emits `api/gate`, and 停止 would lose real teeth.
+3. The cookieless mobile flow ([remote control reuses the official UI](../architecture/2026-08-29-remote-control-reuses-official-ui.md)) never gives the phone a harness browser-auth cookie — by design: minting one would let the official SPA call `/api` directly past the connection fence, bypassing the pairing gate on a cohort where nothing emits `api/gate`, and Stop would lose real teeth.
 4. Secondary: paired sessions were idle-evicted after 7 days, so even a saved `/pair-app?device=` link or a re-tapped QR link (which falls back to the device cookie) died after a week of disuse.
 
-Verified live on the running auto tunnel: `GET /` answered the harness 401 text verbatim while `/pair-app` with a bogus device answered the plugin's bilingual failure page — the plugin routes were alive; the reopen simply never reached them.
+Verified live on the running auto tunnel: `GET /` answered the harness 401 text verbatim while `/pair-app` with a bogus device answered the plugin's failure page — the plugin routes were alive; the reopen simply never reached them.
 
 ## Decision
 
@@ -29,13 +29,13 @@ The app shell now registers a **reopen service worker** served by the plugin:
 ## Alternatives considered
 
 - **Keep the address bar on a plugin-owned path** (drop the replaceState to `/`). Rejected: the replaceState exists to leave the official SPA at its canonical root, and leaving `/pair-app?device=` in the address bar persists the live device credential into browser history and sync backups — a worse trade than the worker, with an untested SPA-path compatibility pass on top. The credential-free form of that path later became the reopen target on origins where this worker cannot exist; see [the plain-HTTP reopen note](2026-10-15-remote-plain-http-lan-reopen-path.md) for why it needed no compatibility pass.
-- **Mint a harness browser-auth cookie for the paired phone** (the plugin can redeem a launch token for any authority). Rejected on architecture: with that cookie the official SPA calls `/api` directly, passes the connection fence, and bypasses the pairing gate — on this cohort nothing emits `api/gate`, so 停止 would stop cutting devices off. This is precisely what the cookieless design avoids.
+- **Mint a harness browser-auth cookie for the paired phone** (the plugin can redeem a launch token for any authority). Rejected on architecture: with that cookie the official SPA calls `/api` directly, passes the connection fence, and bypasses the pairing gate — on this cohort nothing emits `api/gate`, so Stop would stop cutting devices off. This is precisely what the cookieless design avoids.
 - **Intercept deep SPA paths too**, not just `/`. Rejected: the SPA always lives at `/` (replaceState), so deep-path entries do not occur in practice; surgical interception keeps the blast radius on the official UI minimal.
 - **Document "re-scan when it breaks" only.** Rejected: reopening from the phone is the feature's main mobile path; a deterministic 401 on every tab restore is a defect, not a limitation.
 
 ## Consequences
 
-- Tunnel (https) phones reopen straight into the app while the pairing lives; revocation still bites because the worker's network-first check hits `/pair-app` — a revoked device sees the bilingual re-scan page served at `/`.
+- Tunnel (https) phones reopen straight into the app while the pairing lives; revocation still bites because the worker's network-first check hits `/pair-app` — a revoked device sees the re-scan page served at `/`.
 - Each reopen adds two small same-origin requests (the worker update check and the `/pair-app` shell refresh), both fenced and rate-limit-free by design.
 - A plain-HTTP LAN reopen comes back through the device-gated landing instead of the harness 401 (see the [plain-HTTP reopen note](2026-10-15-remote-plain-http-lan-reopen-path.md)). A secure origin whose browser refuses the worker registration is unchanged and still falls back to the harness gate, which is documented as a known limitation in both READMEs.
 - If the plugin is disabled or removed, the stale worker passes navigations through to the harness — the same dead end as before, no new failure mode.

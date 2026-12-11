@@ -1,27 +1,27 @@
 /**
- * `usage.v1` 的两个读数：一条会话下一次请求由什么组成，以及某个 provider
- * 路由背后账户的余额；外加 `usage.stats.v1` 那一份宿主台账的聚合（见
- * `usage-stats.ts`，本模块只把它的读数转发出去）。
+ * The two readings of `usage.v1`: what the next request of a session is composed of, and the balance of the account
+ * behind some provider route; plus the aggregation of the host ledger of `usage.stats.v1` (see
+ * `usage-stats.ts`, this module only forwards its reading).
  *
- * 前两半都是「本进程自己的事实」，所以谁都不去打断会话，也不落盘：
+ * The first two halves are both "this process's own facts", so neither of them interrupts a session and neither writes to disk:
  *
- * - 会话那一半折的是宿主经 `session/event` 广播给本进程的事件。上下文窗口
- *   只有宿主真正广播过才有（最近一次 `request/context` 的 `contextWindow`），
- *   组成由本桥按文本长度折算，因此 `composition` 恒带 `estimated: true`：它是
- *   估算，永不冒充宿主读数。
- * - 余额那一半只在路由确实指向官方 origin、且凭据确实拿得到时才发一次上游
- *   请求。同一 provider + 凭据在 {@link BALANCE_CACHE_TTL_MS} 内最多一次，
- *   并发调用合并成一次；401、超时与形状不符都回 `probe-failed`，绝不把上一
- *   次的旧值当成新值发出去。
+ * - The session half folds the events the host broadcast to this process over `session/event`. The context window
+ *   exists only if the host really broadcast it (the `contextWindow` of the latest `request/context`), and the
+ *   composition is folded by this bridge from the text length, so `composition` always carries `estimated: true`: it is
+ *   an estimate and never passes itself off as a host reading.
+ * - The balance half sends one upstream request only when the route really points at the official origin and the
+ *   credentials are really obtainable. The same provider plus credentials are used at most once within
+ *   {@link BALANCE_CACHE_TTL_MS}, and concurrent calls merge into one; a 401, a timeout and a wrong shape all answer `probe-failed`, and none of them
+ *   ever sends the previous round's stale value off as a new one.
  *
- * 宿主服务一律走结构化 face：一个服务没挂载就少一档读数，而不是让整条方法
- * 失败（`session-meta.ts` 与 `wire.ts` 都是同一套理由）。
+ * Host services always go through a structured face: a service that is not mounted means one reading fewer, not that the whole
+ * method fails (`session-meta.ts` and `wire.ts` share the same reasoning).
  *
- * 会话那一半还有第三档读数：宿主从未广播过 `request/context` 窗口时，去问那条
- * 路由的模型目录（`GET {baseURL}/models`），把模型自己声明的窗口填进
- * `modelContextWindow`。两个键永不混用——`contextWindow` 恒为宿主实测，
- * `modelContextWindow` 恒为模型声明，客户端据此能分辨该相信谁；宿主广播过窗口时
- * 这一档根本不出现。
+ * The session half has a third reading: when the host never broadcast a `request/context` window, the model catalog of that
+ * route is asked (`GET {baseURL}/models`), and the window the model itself declares is put into
+ * `modelContextWindow`. The two keys are never mixed — `contextWindow` is always the host's measured value,
+ * `modelContextWindow` is always the model's declared value, so a client can tell which one to believe; when the host has broadcast a window,
+ * this reading does not appear at all.
  * @module dsh-remote-bridge/core/usage
  */
 
@@ -30,114 +30,114 @@ import { METHOD_USAGE_BALANCE, METHOD_USAGE_SESSION } from './protocol.ts'
 import type { SessionStoreFace } from './session-meta.ts'
 import { STATS_DAYS_DEFAULT, type UsageStatsAnswer, type UsageStatsReader } from './usage-stats.ts'
 
-/** `usage.v1` 背后的两个方法：能力门按这一张表判定。 */
+/** The two methods behind `usage.v1`: the capability gate is decided by this table. */
 export const USAGE_METHODS: ReadonlySet<string> = new Set([METHOD_USAGE_SESSION, METHOD_USAGE_BALANCE])
 
-/** 折算分母：一份 token 约合四个 UTF-8 字节。 */
+/** The folding denominator: one token is about four UTF-8 bytes. */
 export const BYTES_PER_TOKEN = 4
 
-/** 会话折叠最多记住多少条会话，超出时丢最早的一条。 */
+/** How many sessions the session fold remembers at most; the oldest one is dropped beyond that. */
 export const USAGE_SESSIONS_MAX = 512
 
 /**
- * 宿主名册在本进程里的缓存窗口。
+ * The cache window of the host roster inside this process.
  *
- * 名册只在「活会话存储没有、事件折叠也没有」时才读，但一次开屏可能连着问几条，
- * 所以同一个窗口内的多次存在性判定共用一次读取；窗口取得很短，是因为名册本身
- * 会随新建会话变化。
+ * The roster is only read when "the live session store has nothing and the event fold has nothing either", but one screen open may ask about
+ * several in a row, so several existence decisions inside the same window share one read; the window is short because the roster itself
+ * changes with every new session.
  */
 export const ROSTER_CACHE_TTL_MS = 5_000
 
-/** 同一个 provider + 凭据在这个窗口内最多打一次上游。 */
+/** How often the same provider plus credentials may hit the upstream within this window. */
 export const BALANCE_CACHE_TTL_MS = 60_000
 
-/** 一次上游探测的超时；超时与 401 一样是 `probe-failed`。 */
+/** The timeout of one upstream probe; a timeout is `probe-failed` just like a 401. */
 export const BALANCE_PROBE_TIMEOUT_MS = 10_000
 
-/** 余额缓存最多记住多少个 provider + 凭据组合。 */
+/** How many provider plus credential combinations the balance cache remembers at most. */
 export const BALANCE_CACHE_LIMIT = 64
 
 /**
- * 一条路由的模型目录在这个窗口内最多读一次。
+ * How often the model catalog of a route is read within this window.
  *
- * 目录里的窗口是模型自己声明的静态事实，不会因为一次请求而变化，所以这一档比
- * 余额那一档长得多：10 分钟既跟得上用户改配置，也不会让每次 `usage.session`
- * 都打一次上游。
+ * The window in the catalog is a static fact the model declares itself and does not change because of one request, so this reading lasts much
+ * longer than the balance one: ten minutes keeps up with a user changing the configuration without making every `usage.session`
+ * call the upstream.
  */
 export const MODEL_WINDOW_CACHE_TTL_MS = 600_000
 
-/** 一次模型目录探测的超时；超时与 404 一样是「这次没读到」。 */
+/** The timeout of one model catalog probe; a timeout is "this read did not happen" just like a 404. */
 export const MODEL_WINDOW_PROBE_TIMEOUT_MS = 5_000
 
-/** 模型目录缓存最多记住多少条路由。 */
+/** How many routes the model catalog cache remembers at most. */
 export const MODEL_WINDOW_CACHE_LIMIT = 32
 
 /**
- * 官方 DeepSeek 的 API origin。
+ * The official DeepSeek API origin.
  *
- * 余额端点是按 origin 记账的：只有确实发往这里的路由才查得到官方账户的钱。
+ * The balance endpoint is accounted per origin: only a route that really goes there can see the money of the official account.
  */
 export const DEEPSEEK_API_ORIGIN = 'https://api.deepseek.com'
 
-/** 官方余额端点；金额单位为元，形如 `balance_infos:[{currency,total_balance,...}]`。 */
+/** The official balance endpoint; amounts are in yuan, shaped like `balance_infos:[{currency,total_balance,...}]`. */
 const DEEPSEEK_BALANCE_URL = `${DEEPSEEK_API_ORIGIN}/user/balance`
 
-/** 官方余额适配认的 provider 路由 id，与 dsh-usage 的 deepseek adapter 同一份名单。 */
+/** The provider route ids the official balance adapter accepts, the same list as the deepseek adapter of dsh-usage. */
 const DEEPSEEK_ROUTES: ReadonlySet<string> = new Set(['deepseek', 'deepseek-official'])
 
-/** pi-ai 凭据记录的 scope：一条记录以 `<scope>/<id>` 寻址。 */
+/** The scope of a pi-ai credential record: one record is addressed by `<scope>/<id>`. */
 const PI_AI_CREDENTIAL_SCOPE = 'llm-pi-ai'
 
-/** pi-ai 适配器的设置命名空间。 */
+/** The settings namespace of the pi-ai adapter. */
 const PI_AI_SETTINGS_NS = 'llm-pi-ai'
 
-/** 官方 DeepSeek 适配器的设置命名空间。 */
+/** The settings namespace of the official DeepSeek adapter. */
 const DEEPSEEK_SETTINGS_NS = 'llm-deepseek'
 
-/** 官方适配器没配 `apiKeyEnv` 时读的环境变量名。 */
+/** The environment variable name read when the official adapter has no `apiKeyEnv` configured. */
 const DEEPSEEK_API_KEY_ENV = 'DEEPSEEK_API_KEY'
 
-/** UTF-8 编码器：宿主与浏览器两侧都是同一个实现，所以长度口径处处一致。 */
+/** The UTF-8 encoder: the host side and the browser side use the same implementation, so the length measure is the same everywhere. */
 const encoder = new TextEncoder()
 
-/** 一条会话事件里本模块读到的字段；结构化读取，不导入 SDK 的事件类型。 */
+/** The fields of a session event this module reads; a structured read that imports no SDK event type. */
 export interface UsageEventLike {
   readonly type: string
   readonly data?: unknown
 }
 
-/** 一条会话下一次请求的组成估算，单位 token，三格各自向下取整。 */
+/** The composition estimate of the next request of a session, in tokens, each of the three parts floored. */
 export interface UsageComposition {
-  /** system 消息文本折算出来的分量。 */
+  /** The part folded from the text of the system message. */
   readonly system: number
-  /** 最近一次 `request/header` 的 tools schema 原文折算出来的分量。 */
+  /** The part folded from the raw tools schema of the latest `request/header`. */
   readonly tools: number
-  /** 会话里已观察到的消息文本折算出来的分量。 */
+  /** The part folded from the message text observed in the session. */
   readonly messages: number
-  /** 恒为 true：这是本桥的估算，宿主从未广播过这个数字。 */
+  /** Always true: this is this bridge's estimate, the host never broadcast this number. */
   readonly estimated: true
 }
 
-/** `usage.session` 的应答体；两项都取不到时是空对象。 */
+/** The answer body of `usage.session`; an empty object when neither reading is obtainable. */
 export interface UsageSessionAnswer {
-  /** 宿主广播过的上下文窗口；没广播过就没有这个键。 */
+  /** The context window the host broadcast; this key is absent when it never broadcast one. */
   readonly contextWindow?: number
   /**
-   * 会话当前路由的模型目录声明的窗口；宿主广播过 `contextWindow` 时永不出现，
-   * 目录也取不到时同样不出现。
+   * The window the model catalog of the session's current route declares; it never appears when the host broadcast a `contextWindow`,
+   * and it does not appear when the catalog cannot be read either.
    *
-   * 它与 {@link contextWindow} 是两个来源：那个是宿主实测，这个是模型声明。两者
-   * 不得混用，所以这个键的存在本身就说明「宿主没有实测值」。
+   * It and {@link contextWindow} are two sources: that one is measured by the host, this one is declared by the model. The two
+   * must never be mixed, so the presence of this key itself means "the host has no measured value".
    */
   readonly modelContextWindow?: number
-  /** 组成估算；一项都没观察到时没有这个键。 */
+  /** The composition estimate; this key is absent when nothing at all was observed. */
   readonly composition?: UsageComposition
 }
 
-/** `usage.balance` 支持不到的情况。 */
+/** The cases `usage.balance` cannot support. */
 export type UsageUnsupported = 'no-credential' | 'not-deepseek-route' | 'probe-failed'
 
-/** `usage.balance` 的应答体：要么是一次成功读数的四个金额，要么是为什么读不到。 */
+/** The answer body of `usage.balance`: either the four amounts of a successful reading, or why it could not be read. */
 export type UsageBalanceAnswer =
   | {
     readonly provider: string
@@ -153,7 +153,7 @@ export type UsageBalanceAnswer =
     readonly reason?: string
   }
 
-/** 一次成功读数里除 provider 与时间戳以外的四个字段。 */
+/** The four fields of a successful reading besides the provider and the timestamp. */
 interface ParsedBalance {
   readonly currency: string
   readonly total: number
@@ -161,46 +161,46 @@ interface ParsedBalance {
   readonly granted: number
 }
 
-/** 一条会话在本进程里攒下的读数。 */
+/** The readings a session has accumulated inside this process. */
 interface SessionFacts {
-  /** 最近一次 `request/context` 广播的上下文窗口。 */
+  /** The context window broadcast by the latest `request/context`. */
   contextWindow?: number
-  /** 最近一次 `request/header` 的 tools schema 原文长度；undefined 表示还没广播过。 */
+  /** The raw length of the tools schema of the latest `request/header`; undefined means it was never broadcast. */
   toolsBytes?: number
-  /** 最近一条 system 消息文本的长度；undefined 表示还没广播过。 */
+  /** The length of the text of the latest system message; undefined means it was never broadcast. */
   systemBytes?: number
-  /** 已观察到的消息文本累计长度。 */
+  /** The accumulated length of the observed message text. */
   messagesBytes: number
-  /** 是否已经观察过任何一条消息事件。 */
+  /** Whether any message event has been observed at all. */
   sawMessages: boolean
 }
 
 /**
- * 会话事件的折叠：一条会话最近一次广播过的上下文窗口，以及它的组成原文长度。
+ * The fold of session events: the context window a session broadcast last, and the raw length of its composition.
  *
- * 只在事件里出现过的会话才有记录，所以「宿主没广播过」与「值恰好是 0」是
- * 两件不同的事，应答里也就不会把没观察到的分量当成读数发出去。
+ * Only a session that appeared in an event has a record, so "the host never broadcast" and "the value happens to be 0" are
+ * two different things, and the answer never sends an unobserved part off as a reading.
  */
 export class UsageTracker {
   readonly #limit: number
   readonly #facts = new Map<string, SessionFacts>()
 
   /**
-   * @param limit - 最多记住多少条会话；默认 {@link USAGE_SESSIONS_MAX}。
+   * @param limit - how many sessions to remember at most; the default is {@link USAGE_SESSIONS_MAX}.
    */
   constructor(limit = USAGE_SESSIONS_MAX) {
     this.#limit = limit
   }
 
   /**
-   * 折进一条会话事件。
+   * Fold one session event in.
    *
-   * 只认四类会改变读数的原文：`request/context` 的窗口、`request/header` 的
-   * tools schema、`system/message` 的 system 文本，以及 `user/message`、
-   * `assistant/message` 与 `tool/result` 的消息文本。其余事件一概不落记录，
-   * 所以一条只跑工具事件的会话不会凭空长出一条组成。
-   * @param sessionId - 事件所属会话。
-   * @param event - 宿主广播的事件。
+   * Only four kinds of raw text change the readings are recognized: the window of `request/context`, the
+   * tools schema of `request/header`, the system text of `system/message`, and the message text of `user/message`,
+   * `assistant/message` and `tool/result`. Every other event leaves no record at all,
+   * so a session that only ran tool events does not grow a composition out of thin air.
+   * @param sessionId - the session the event belongs to.
+   * @param event - the event the host broadcast.
    */
   record(sessionId: string, event: UsageEventLike): void {
     if (sessionId === '' || typeof event?.type !== 'string') return
@@ -213,8 +213,8 @@ export class UsageTracker {
         return
       }
       case 'request/header': {
-        // header 到了就算观察过：一条不带 tools 的 header 是「这次请求没有
-        // 工具」，tools 分量因此是真实的 0，而不是没观察到。
+        // A header counts as observed: a header without tools means "this request has no
+        // tools", so the tools part is a real 0 rather than an unobserved one.
         const header = isRecord(data) ? data.header : undefined
         if (!isRecord(header)) return
         const tools = header.tools ?? []
@@ -222,8 +222,8 @@ export class UsageTracker {
         return
       }
       case 'system/message': {
-        // system 提示词是派生历史：最近一条 system 消息就是当前的提示词，
-        // 早先那条被替换掉的文本不该再算一遍。
+        // The system prompt is derived history: the latest system message is the current prompt,
+        // and the text that was replaced earlier must not be counted again.
         this.#factsFor(sessionId).systemBytes = utf8Bytes(messageText(messageOf(data)))
         return
       }
@@ -240,21 +240,21 @@ export class UsageTracker {
   }
 
   /**
-   * 本进程是否观察过这条会话。
-   * @param sessionId - 会话 id。
-   * @returns 观察到过任何一条相关事件时为 true。
+   * Whether this process has observed this session.
+   * @param sessionId - the session id.
+   * @returns true when any relevant event was observed.
    */
   known(sessionId: string): boolean {
     return this.#facts.has(sessionId)
   }
 
   /**
-   * 一条会话的读数，两项都取不到时是空对象。
+   * The readings of a session; an empty object when neither is obtainable.
    *
-   * 空对象而不是 0：一个还没广播过窗口、也没观察到任何原文的会话，本桥对
-   * 它的组成一无所知，编一个 0 会把「不知道」说成「没有内容」。
-   * @param sessionId - 会话 id。
-   * @returns 应答体，字段按观察到的部分给出。
+   * An empty object rather than a zero: for a session that has broadcast no window and whose text was never observed,
+   * this bridge knows nothing about its composition, and inventing a zero turns "I do not know" into "there is no content".
+   * @param sessionId - the session id.
+   * @returns the answer body, with the fields that could be observed.
    */
   answer(sessionId: string): UsageSessionAnswer {
     const facts = this.#facts.get(sessionId)
@@ -266,7 +266,7 @@ export class UsageTracker {
     }
   }
 
-  /** 取（必要时新建）一条会话的记录，并维持容量上界。 */
+  /** Get (creating if needed) the record of a session, and keep the capacity bound. */
   #factsFor(sessionId: string): SessionFacts {
     const existing = this.#facts.get(sessionId)
     if (existing !== undefined) return existing
@@ -281,153 +281,153 @@ export class UsageTracker {
   }
 }
 
-/** 凭据服务的一角：pi-ai 记录与外部引用。 */
+/** A corner of the credential service: pi-ai records and external references. */
 export interface CredentialStoreFace {
   readRecord(key: string): Promise<{ readonly kind?: string; readonly key?: string } | undefined>
   resolve(ref: string): Promise<{ readonly value?: string } | undefined>
 }
 
-/** 设置服务的一角：按命名空间读一段解析后的配置。 */
+/** A corner of the settings service: read a resolved section by namespace. */
 export interface SettingsFace {
   get?(ns: string): unknown
   describe?(options?: unknown): readonly { readonly ns?: string; readonly value?: unknown }[]
 }
 
 /**
- * 宿主自己的会话名册。
+ * The host's own session roster.
  *
- * 这是 `session.list` 服务的同一个来源，也就是手机名册的来源：它名下既有活的
- * 会话，也有本进程没观察过、甚至当前不 live 的会话。活会话存储答不了这一问
- * 的一半（`ctx.sessions.list()` 只列已进入存储的会话），所以名册单独一格。
+ * This is the same source as the `session.list` service, and therefore the source of the phone roster: it holds both the live
+ * sessions and the sessions this process never observed and that are not even live right now. The live session store cannot answer half
+ * of that question (`ctx.sessions.list()` only lists the sessions that entered the store), so the roster gets its own face.
  */
 export interface SessionRosterFace {
   /**
-   * 名册里的会话 id。
-   * @returns id 列表；读不到时回 undefined，调用方据此退回「不知道名册」。
+   * The session ids in the roster.
+   * @returns the id list; undefined when it cannot be read, and the caller falls back to "the roster is unknown".
    */
   ids(): Promise<readonly string[] | undefined>
 }
 
-/** 一条会话此刻的路由：下一步要用哪个 provider 的哪个模型。 */
+/** The route of a session right now: which model of which provider the next step uses. */
 export interface SessionRouteFace {
   /**
-   * 一条会话当前的路由。
+   * The current route of a session.
    *
-   * 与 `session.models` 的 `current` 同一个折叠：下一步的选择、其次是用过的
-   * 那个、最后才是目录默认——三者都不是本模块能自己推的，所以只转发。
-   * @param sessionId - 会话 id。
-   * @returns provider 与模型 id，或者 undefined 表示这条路由读不到。
+   * The same fold as the `current` of `session.models`: the choice for the next step, then the one that was used,
+   * and only then the catalog default — none of the three can be derived by this module itself, so it only forwards.
+   * @param sessionId - the session id.
+   * @returns the provider and model ids, or undefined when this route cannot be read.
    */
   current(sessionId: string): Promise<{ readonly provider: string; readonly model: string } | undefined>
 }
 
-/** 本模块要读的宿主服务；每一个都可能不存在。 */
+/** The host services this module reads; every one of them may be absent. */
 export interface UsageFaces {
-  /** 活会话的存储：`usage.session` 靠它区分「不存在」与「存在但没读数」。 */
+  /** The store of live sessions: `usage.session` relies on it to tell "does not exist" from "exists but has no readings". */
   readonly sessions?: SessionStoreFace | undefined
-  /** 宿主自己的会话名册：本进程没观察过的会话靠它证明自己存在。 */
+  /** The host's own session roster: a session this process never observed proves it exists by it. */
   readonly roster?: SessionRosterFace | undefined
-  /** 凭据服务：余额探测的密钥来源。 */
+  /** The credential service: the source of the key for a balance probe. */
   readonly credentials?: CredentialStoreFace | undefined
-  /** 设置服务：路由的 `apiKeyEnv` 与 `baseURL` 来源。 */
+  /** The settings service: the source of a route's `apiKeyEnv` and `baseURL`. */
   readonly settings?: SettingsFace | undefined
-  /** 会话此刻的路由：`modelContextWindow` 的来源。 */
+  /** The route of a session right now: the source of `modelContextWindow`. */
   readonly route?: SessionRouteFace | undefined
 }
 
-/** 上游探测用的 fetch 一角。 */
+/** A corner of fetch used for upstream probes. */
 export type FetchFace = (
   url: string,
   init?: { readonly headers?: Record<string, string>; readonly signal?: AbortSignal },
 ) => Promise<{ readonly ok: boolean; readonly status: number; json(): Promise<unknown> }>
 
-/** 构造 {@link UsageService} 的全部输入。 */
+/** Every input for constructing a {@link UsageService}. */
 export interface UsageServiceOptions {
-  /** 每读一次宿主服务都重新解析一次，晚挂载的服务因此也能被读到。 */
+  /** The host services are resolved again on every read, so a late-mounted service is read too. */
   readonly faces: () => UsageFaces
-  /** 缓存窗口与 `updatedAt` 读的时钟。 */
+  /** The clock the cache window and `updatedAt` are read with. */
   readonly now: () => number
-  /** 读不到宿主服务时的落点。 */
+  /** Where a host service that cannot be read lands. */
   readonly log: (message: string) => void
-  /** 上游探测；默认用本进程的 `fetch`。 */
+  /** The upstream probe; the default is this process's `fetch`. */
   readonly fetch?: FetchFace
-  /** 余额缓存窗口；默认 {@link BALANCE_CACHE_TTL_MS}。 */
+  /** The balance cache window; the default is {@link BALANCE_CACHE_TTL_MS}. */
   readonly ttlMs?: number
-  /** 一次探测的超时；默认 {@link BALANCE_PROBE_TIMEOUT_MS}。 */
+  /** The timeout of one probe; the default is {@link BALANCE_PROBE_TIMEOUT_MS}. */
   readonly timeoutMs?: number
-  /** 模型目录探测的超时；默认 {@link MODEL_WINDOW_PROBE_TIMEOUT_MS}。 */
+  /** The timeout of a model catalog probe; the default is {@link MODEL_WINDOW_PROBE_TIMEOUT_MS}. */
   readonly modelTimeoutMs?: number
-  /** 宿主台账的聚合；没有它时 `usage.stats` 答 `probe-failed`。 */
+  /** The aggregation of the host ledger; without it `usage.stats` answers `probe-failed`. */
   readonly stats?: UsageStatsReader
 }
 
 /**
- * `usage.v1` 的两条方法背后的读服务，一个宿主一份、所有连接共享。
+ * The read service behind the two methods of `usage.v1`, one per host and shared by every connection.
  *
- * 会话读数是宿主的事实而不是某个设备的事实，余额是账户的事实，所以两半都
- * 挂在宿主侧：一部手机重复问、两台手机同时问，都不该让上游多收一个请求。
+ * The session readings are facts of the host rather than of one device, and a balance is a fact of the account, so both halves
+ * sit on the host side: one phone asking twice and two phones asking at once must both not make the upstream take one request more.
  */
 export class UsageService {
   readonly #options: UsageServiceOptions
   readonly #tracker = new UsageTracker()
   readonly #cache = new Map<string, { readonly at: number; readonly answer: UsageBalanceAnswer }>()
   readonly #inFlight = new Map<string, Promise<UsageBalanceAnswer>>()
-  /** 每条路由的模型目录（模型 id → 声明的窗口），以及它是哪一刻读的。 */
+  /** The model catalog of every route (model id → the window it declares), and when it was read. */
   readonly #catalogs = new Map<string, { readonly at: number; readonly windows: ReadonlyMap<string, number> | undefined }>()
   readonly #catalogInFlight = new Map<string, Promise<ReadonlyMap<string, number> | undefined>>()
-  /** 最近读到的一份宿主名册，以及它是哪一刻读的。 */
+  /** The host roster read most recently, and when it was read. */
   #roster: { readonly at: number; readonly ids: ReadonlySet<string> | undefined } | undefined
 
   /**
-   * @param options - 宿主服务的解析函数、时钟与上游探测。
+   * @param options - the host service resolver, the clock and the upstream probe.
    */
   constructor(options: UsageServiceOptions) {
     this.#options = options
   }
 
   /**
-   * 折进一条宿主广播的会话事件。
+   * Fold one host-broadcast session event in.
    *
-   * 没广播过的事件不会出现在任何应答里：本模块不读会话日志，也不回填历史，
-   * 所以一条在桥挂载前就结束的会话只有活会话存储能证明它存在。
-   * @param sessionId - 事件所属会话。
-   * @param event - 事件本身。
+   * An event that was never broadcast appears in no answer: this module reads no session log and fills no history in,
+   * so a session that ended before the bridge was mounted can only be proven to exist by the live session store.
+   * @param sessionId - the session the event belongs to.
+   * @param event - the event itself.
    */
   record(sessionId: string, event: UsageEventLike): void {
     this.#tracker.record(sessionId, event)
   }
 
   /**
-   * 一条会话的上下文窗口与组成估算。
+   * The context window and the composition estimate of a session.
    *
-   * 「不存在」与「存在但两项都取不到」是两个答案，而「存在」有三个证人：活会话
-   * 存储里有它、本进程观察过它的事件、或者宿主名册里有它。前两个是同步的，因此
-   * 只有两个都答不上来时才会去问名册——名册才是那条「本进程没观察过、当前也不
-   * live」的会话唯一的证据，把它说成不存在会变成一次假的失败。
+   * "Does not exist" and "exists but neither reading is obtainable" are two answers, and "exists" has three witnesses: the live session
+   * store holds it, this process observed its events, or the host roster holds it. The first two are synchronous, so
+   * the roster is only asked when both of them answer nothing — the roster is the only evidence for a session "this process never
+   * observed and that is not live right now", and calling it non-existent would become a fake failure.
    *
-   * 名册也读不到时，证人只剩前两个：这时回 undefined 就是协议的
-   * `unknown-session`，与加名册之前逐字一样。
-   * @param sessionId - 会话 id。
-   * @returns 应答体，或者 undefined 表示这条会话不存在。
+   * When the roster cannot be read either, only the first two witnesses are left: answering undefined then is the protocol's
+   * `unknown-session`, word for word the same as before the roster was added.
+   * @param sessionId - the session id.
+   * @returns the answer body, or undefined when this session does not exist.
    */
   async session(sessionId: string): Promise<UsageSessionAnswer | undefined> {
     if (!this.#live(sessionId) && !this.#tracker.known(sessionId) && !(await this.#inRoster(sessionId))) return undefined
     const answer = this.#tracker.answer(sessionId)
-    // 宿主实测优先，且永不混用：广播过窗口时这一档根本不出现，只有没实测值的
-    // 会话才去问模型目录。
+    // The host's measured value comes first and the two are never mixed: when a window was broadcast
+    // this reading does not appear at all, and only a session without a measured value asks the model catalog.
     if (answer.contextWindow !== undefined) return answer
     const declared = await this.#modelContextWindow(sessionId)
     return declared === undefined ? answer : { ...answer, modelContextWindow: declared }
   }
 
   /**
-   * 宿主自己那份按天记的 token 台账的聚合。
+   * The aggregation of the host's own per-day token ledger.
    *
-   * 缓存、合并与「读到/没读到」的区分都在 `usage-stats.ts`：那是对另一个插件的
-   * HTTP 路由的读数，与本节两半的「本进程自己的事实」不是同一类东西，因此单独
-   * 一格。本方法只转发。
-   * @param days - 要多少天；省略按 {@link STATS_DAYS_DEFAULT}。
-   * @returns 台账聚合，或者为什么读不到。
+   * The cache, the merging and the "read / not read" distinction all live in `usage-stats.ts`: that is a reading of another plugin's
+   * HTTP routes, which is not the same kind of thing as the "this process's own facts" of the two halves of this section, so it gets
+   * its own face. This method only forwards.
+   * @param days - how many days; omitted means {@link STATS_DAYS_DEFAULT}.
+   * @returns the ledger aggregation, or why it could not be read.
    */
   async stats(days?: number): Promise<UsageStatsAnswer> {
     const reader = this.#options.stats
@@ -436,12 +436,12 @@ export class UsageService {
   }
 
   /**
-   * 一条 provider 路由背后账户的余额，DeepSeek 官方口径。
+   * The balance of the account behind a provider route, in the official DeepSeek reading.
    *
-   * 判定的顺序就是省下上游请求的顺序：不是官方路由的 id 不查，指向别的
-   * origin 的路由不查，拿不到凭据不查；只有三关都过了才谈得上缓存与探测。
-   * @param provider - 客户端给的 provider 路由 id。
-   * @returns 余额，或者为什么读不到。
+   * The order of the decisions is the order in which upstream requests are saved: an id that is not an official route is not queried,
+   * a route pointing at another origin is not queried, a route without obtainable credentials is not queried; only after all
+   * three gates are passed do the cache and the probe come into play.
+   * @param provider - the provider route id the client sent.
    */
   async balance(provider: string): Promise<UsageBalanceAnswer> {
     if (!DEEPSEEK_ROUTES.has(provider)) return { provider, unsupported: 'not-deepseek-route' }
@@ -449,8 +449,8 @@ export class UsageService {
     if (!officialRoute(provider, faces.settings)) return { provider, unsupported: 'not-deepseek-route' }
     const credential = await this.#credentialOf(provider, faces)
     if (credential === undefined) return { provider, unsupported: 'no-credential' }
-    // 缓存键带上凭据指纹：换一把 key 就是另一个账户，不能被上一把的读数冒充。
-    const cacheKey = `${provider}\u0000${fingerprint(credential)}`
+    // The cache key carries a credential fingerprint: another key means another account and must not be passed off by the reading of the previous one.
+const cacheKey = `${provider}\u0000${fingerprint(credential)}`
     const cached = this.#cache.get(cacheKey)
     if (cached !== undefined && this.#options.now() - cached.at < this.#ttl()) return cached.answer
     const running = this.#inFlight.get(cacheKey)
@@ -466,7 +466,7 @@ export class UsageService {
     return await probe
   }
 
-  /** 宿主服务的一次解析；解析本身抛错按「什么都没挂载」处理。 */
+  /** One resolution of the host services; a throwing resolution is treated as "nothing is mounted". */
   #faces(): UsageFaces {
     try {
       return this.#options.faces()
@@ -476,17 +476,17 @@ export class UsageService {
     }
   }
 
-  /** 宿主名册里是否有这条会话；没有名册或读不到都按「不知道」处理。 */
+  /** Whether this session is in the host roster; no roster or an unreadable one is treated as "unknown". */
   async #inRoster(sessionId: string): Promise<boolean> {
     return (await this.#rosterIds())?.has(sessionId) === true
   }
 
   /**
-   * 一个缓存窗口内的宿主名册。
+   * The host roster inside one cache window.
    *
-   * 一次开屏可能连着问几条会话，所以同一窗口内的判定共用一次读取；读失败（或
-   * 本进程根本没有名册来源）缓存的是 undefined，也就是「不知道名册」，判定因此
-   * 退回活会话存储与事件折叠两条证词。
+   * One screen open may ask about several sessions in a row, so the decisions inside the same window share one read; a failed read (or
+   * this process having no roster source at all) caches undefined, that is "the roster is unknown", and the decision therefore
+   * falls back to the two testimonies of the live session store and the event fold.
    */
   async #rosterIds(): Promise<ReadonlySet<string> | undefined> {
     const now = this.#options.now()
@@ -504,7 +504,7 @@ export class UsageService {
     return ids
   }
 
-  /** 活会话存储里是否有这条会话；读不到就按没有处理。 */
+  /** Whether this session is in the live session store; an unreadable store is treated as "no". */
   #live(sessionId: string): boolean {
     try {
       return this.#faces().sessions?.get(sessionId) !== undefined
@@ -515,11 +515,11 @@ export class UsageService {
   }
 
   /**
-   * 这条路由这一次要用的密钥：pi-ai 的凭据记录，然后 profile 的
-   * `apiKeyEnv`，最后官方适配器自己的环境变量引用。
+   * The key this route uses this time: the pi-ai credential record, then the profile's
+   * `apiKeyEnv`, and finally the official adapter's own environment variable reference.
    *
-   * 记录里的 OAuth grant 不算凭据：官方余额端点只认 API key，一个 grant 拿
-   * 过去只会换来 401，所以这里直接落到环境变量这一档。
+   * An OAuth grant in a record does not count as a credential: the official balance endpoint only accepts an API key, and a grant
+   * would only earn a 401, so this falls straight to the environment variable level.
    */
   async #credentialOf(provider: string, faces: UsageFaces): Promise<string | undefined> {
     const store = faces.credentials
@@ -528,7 +528,7 @@ export class UsageService {
       const record = await store.readRecord(`${PI_AI_CREDENTIAL_SCOPE}/${provider}`)
       if (record?.kind === 'api-key' && typeof record.key === 'string' && record.key !== '') return record.key
     } catch (error) {
-      // 读写不了的记录按不存在处理：下一档是环境变量，那里还有一次机会。
+       // A record that cannot be read or written is treated as absent: the next level is the environment variable, where there is one more chance.
       this.#options.log(`the pi-ai credential of route "${provider}" could not be read: ${failureText(error)}`)
     }
     const name = nonEmptyText(profileOf(faces.settings, provider)?.apiKeyEnv) ?? deepseekApiKeyEnv(faces.settings)
@@ -542,10 +542,10 @@ export class UsageService {
   }
 
   /**
-   * 对官方余额端点做一次探测。
+   * Probe the official balance endpoint once.
    *
-   * 失败一律折成 `probe-failed` 并带上一条短原因：401、超时与形状不符都是
-   * 「这次没读到」，任何一条都不会拿上一轮的旧值顶上。
+   * A failure always folds into `probe-failed` with a short reason: a 401, a timeout and a wrong shape are all
+   * "this read did not happen", and none of them lets a stale value from the previous round stand in.
    */
   async #probe(provider: string, credential: string): Promise<UsageBalanceAnswer> {
     const call = this.#options.fetch ?? defaultFetch
@@ -565,14 +565,14 @@ export class UsageService {
   }
 
   /**
-   * 一条会话当前路由的模型声明的上下文窗口。
+   * The context window the model declares for the current route of a session.
    *
-   * 三关都不打上游请求的顺序：读不到路由不查、路由没有可寻址的 base URL 不查、
-   * 目录里没有这个模型就不出现这个键。目录按路由缓存 {@link MODEL_WINDOW_CACHE_TTL_MS}，
-   * 读失败也缓存同一窗口——窗口是模型自己声明的静态事实，重试改变不了答案，而每次
-   * `usage.session` 都去打一次上游只会把这条路走成噪声。
-   * @param sessionId - 会话 id。
-   * @returns 模型声明的窗口，或者 undefined 表示这一档取不到。
+   * Three gates, none of which makes an upstream request: a route that cannot be read is not queried, a route without an addressable
+   * base URL is not queried, and the key does not appear when the catalog has no such model. The catalog is cached per route for
+   * {@link MODEL_WINDOW_CACHE_TTL_MS}, and a failed read is cached for the same window — the window is a static fact the model
+   * declares itself, a retry cannot change the answer, and calling the upstream on every `usage.session` would only turn this path into noise.
+   * @param sessionId - the session id.
+   * @returns the window the model declares, or undefined when this reading is not obtainable.
    */
   async #modelContextWindow(sessionId: string): Promise<number | undefined> {
     const faces = this.#faces()
@@ -593,12 +593,12 @@ export class UsageService {
   }
 
   /**
-   * 一条路由的模型目录，按窗口缓存并合并并发读。
-   * @param key - provider + baseURL 的缓存键。
-   * @param baseURL - 目录的地址（已去掉结尾斜杠）。
-   * @param provider - 这条目录属于哪个 provider 路由，取凭据用。
-   * @param faces - 这一次的宿主服务。
-   * @returns 模型 id → 声明的窗口；取不到时 undefined。
+   * The model catalog of a route, cached per window with concurrent reads merged.
+   * @param key - the cache key of provider plus baseURL.
+   * @param baseURL - the address of the catalog (the trailing slash removed).
+   * @param provider - which provider route this catalog belongs to, used to get the credentials.
+   * @param faces - the host services of this round.
+   * @returns model id → the window it declares; undefined when it cannot be read.
    */
   async #catalogOf(key: string, baseURL: string, provider: string, faces: UsageFaces): Promise<ReadonlyMap<string, number> | undefined> {
     const cached = this.#catalogs.get(key)
@@ -616,15 +616,15 @@ export class UsageService {
   }
 
   /**
-   * 读一次 `GET {baseURL}/models`。
+   * Read `GET {baseURL}/models` once.
    *
-   * 凭据与账本同源（pi-ai 记录，然后 `apiKeyEnv`）：请求发往这条路由**自己的**
-   * origin，所以不需要余额那一档的官方 origin 判定——这里问的是这条路由自己声明的
-   * 事实。拿不到凭据也照发，某些自建端点不鉴权；失败一律 undefined。
-   * @param baseURL - 目录的地址（已去掉结尾斜杠）。
-   * @param provider - 这条目录属于哪个 provider 路由。
-   * @param faces - 这一次的宿主服务。
-   * @returns 模型 id → 声明的窗口；取不到时 undefined。
+   * The credentials come from the same source as the ledger (the pi-ai record, then `apiKeyEnv`): the request goes to **this route's own**
+   * origin, so the official-origin decision of the balance half does not apply — what is asked here is the fact this route declares
+   * itself. It is sent even without credentials, because some self-hosted endpoints do not authenticate; a failure is always undefined.
+   * @param baseURL - the address of the catalog (the trailing slash removed).
+   * @param provider - which provider route this catalog belongs to.
+   * @param faces - the host services of this round.
+   * @returns model id → the window it declares; undefined when it cannot be read.
    */
   async #readCatalog(baseURL: string, provider: string, faces: UsageFaces): Promise<ReadonlyMap<string, number> | undefined> {
     const call = this.#options.fetch ?? defaultFetch
@@ -645,7 +645,7 @@ export class UsageService {
     }
   }
 
-  /** 记一条路由的目录（读到与没读到都记）并维持容量上界。 */
+  /** Remember the catalog of a route (read or not read) and keep the capacity bound. */
   #rememberCatalog(key: string, windows: ReadonlyMap<string, number> | undefined): void {
     this.#catalogs.delete(key)
     this.#catalogs.set(key, { at: this.#options.now(), windows })
@@ -656,12 +656,12 @@ export class UsageService {
     }
   }
 
-  /** 一次模型目录探测的超时。 */
+  /** The timeout of one model catalog probe. */
   #modelTimeout(): number {
     return this.#options.modelTimeoutMs ?? MODEL_WINDOW_PROBE_TIMEOUT_MS
   }
 
-  /** 记一次读数（成功与失败都记）并维持容量上界。 */
+  /** Remember one reading (successful or failed) and keep the capacity bound. */
   #remember(cacheKey: string, answer: UsageBalanceAnswer): void {
     this.#cache.delete(cacheKey)
     this.#cache.set(cacheKey, { at: this.#options.now(), answer })
@@ -672,36 +672,36 @@ export class UsageService {
     }
   }
 
-  /** 余额缓存窗口。 */
+  /** The balance cache window. */
   #ttl(): number {
     return this.#options.ttlMs ?? BALANCE_CACHE_TTL_MS
   }
 
-  /** 一次探测的超时。 */
+  /** The timeout of one probe. */
   #timeout(): number {
     return this.#options.timeoutMs ?? BALANCE_PROBE_TIMEOUT_MS
   }
 }
 
-/** 默认的探测实现：宿主与浏览器两侧都有全局 fetch。 */
+/** The default probe implementation: the host side and the browser side both have a global fetch. */
 const defaultFetch: FetchFace = (url, init) => globalThis.fetch(url, init)
 
-/** 一条记录的长度：UTF-8 字节数，汉字因此按实际字节计。 */
+/** The length of a record: the number of UTF-8 bytes, so a Chinese character counts as the bytes it really takes. */
 function utf8Bytes(text: string): number {
   return text === '' ? 0 : encoder.encode(text).length
 }
 
 /**
- * 字节数折算成 token：四字节一份，向下取整。
+ * The byte count folded into tokens: four bytes each, floored.
  *
- * 向下而不是四舍五入，是因为一个空数组序列化成 `[]` 也有两个字节，四舍五入会
- * 把一个「这次请求没有工具」的 header 说成占了一份 token。
+ * Floored rather than rounded, because an empty array serialized as `[]` is two bytes long and rounding up would
+ * say that a header of "this request has no tools" takes a whole token.
  */
 function tokensOf(bytes: number): number {
   return Math.floor(bytes / BYTES_PER_TOKEN)
 }
 
-/** 一条会话的组成估算；一项都没观察到时没有这个读数。 */
+/** The composition estimate of a session; there is no reading when nothing at all was observed. */
 function compositionOf(facts: SessionFacts): UsageComposition | undefined {
   if (facts.toolsBytes === undefined && facts.systemBytes === undefined && !facts.sawMessages) return undefined
   return {
@@ -712,23 +712,23 @@ function compositionOf(facts: SessionFacts): UsageComposition | undefined {
   }
 }
 
-/** `request/context` 里可用的上下文窗口：非负有限整数才有意义。 */
+/** The context window available in `request/context`: only a non-negative finite integer means anything. */
 function contextWindowOf(data: unknown): number | undefined {
   if (!isRecord(data)) return undefined
   const window = data.contextWindow
   return typeof window === 'number' && Number.isInteger(window) && window > 0 ? window : undefined
 }
 
-/** 事件里的消息对象：`system/message` 与 `assistant/message` 包在 `message` 里，`user/message` 就是它本身。 */
+/** The message object in an event: `system/message` and `assistant/message` wrap it in `message`, `user/message` is it itself. */
 function messageOf(data: unknown): unknown {
   return isRecord(data) && isRecord(data.message) ? data.message : data
 }
 
 /**
- * 一条消息的模型可见文本。
+ * The model-visible text of a message.
  *
- * 取的是每个内容块自己的 `text`（工具调用块则是它的 `arguments` 原文）：这两样
- * 是一次请求里真正占 token 的部分，而消息 id、来源记录与流式记录都不占。
+ * What is taken is each content block's own `text` (for a tool call block, its raw `arguments`): those two are
+ * the parts that really take tokens in one request, while the message id, the source record and the stream records take none.
  */
 function messageText(message: unknown): string {
   const content = isRecord(message) ? message.content : undefined
@@ -750,12 +750,12 @@ function messageText(message: unknown): string {
 }
 
 /**
- * 这条路由的请求是否确实发往官方 origin。
+ * Whether this route's requests really go to the official origin.
  *
- * 余额端点是按 origin 记账而不是按路由 id：一个共用 `deepseek` 这个 id 的
- * 转售 profile 只改 `baseURL`，拿官方 key 去打官方端点会把官方账户的钱印在
- * 它的名下（串号事故）。配了别的 origin 就回 `not-deepseek-route`；没配
- * origin 的路由用的就是适配器自己的固定端点，也就是官方 origin。
+ * The balance endpoint is accounted per origin and not per route id: a resold profile sharing the `deepseek` id
+ * only changes `baseURL`, and using the official key against the official endpoint would print the official account's money
+ * under its own name (a cross-account incident). Another configured origin answers `not-deepseek-route`; a route with no
+ * configured origin uses the adapter's own fixed endpoint, which is the official origin.
  */
 function officialRoute(provider: string, settings: SettingsFace | undefined): boolean {
   const configured = originOf(nonEmptyText(profileOf(settings, provider)?.baseURL) ?? deepseekBaseUrl(settings))
@@ -763,15 +763,15 @@ function officialRoute(provider: string, settings: SettingsFace | undefined): bo
 }
 
 /**
- * 一条路由的模型目录地址。
+ * The model catalog address of a route.
  *
- * 目录挂在路由自己的 base URL 下，所以这里读的是那同一段配置：pi-ai profile 的
- * `baseURL`，其次（官方适配器那几条路由）`llm-deepseek` 的 `baseURL`，都没有时
- * 回官方 origin。别家路由没配 `baseURL` 时回 undefined——适配器自己的默认端点不在
- * 本包的视野里，猜一个只会打到一个不存在的主机上。
- * @param provider - provider 路由 id。
- * @param settings - 设置服务，可能没挂载。
- * @returns 去掉结尾斜杠的 base URL，或者 undefined。
+ * The catalog hangs under the route's own base URL, so the same configuration section is read here: the `baseURL` of the pi-ai profile,
+ * then (for the official adapter's routes) the `baseURL` of `llm-deepseek`, and without either the
+ * official origin. Another vendor's route with no `baseURL` configured answers undefined — the adapter's own default endpoint is out of
+ * this package's sight, and guessing one would only hit a host that does not exist.
+ * @param provider - the provider route id.
+ * @param settings - the settings service, possibly not mounted.
+ * @returns the base URL with the trailing slash removed, or undefined.
  */
 function catalogBaseUrl(provider: string, settings: SettingsFace | undefined): string | undefined {
   const configured = nonEmptyText(profileOf(settings, provider)?.baseURL)
@@ -783,13 +783,13 @@ function catalogBaseUrl(provider: string, settings: SettingsFace | undefined): s
 }
 
 /**
- * 一份 OpenAI 兼容的 `/models` 应答里，每个模型声明的上下文窗口。
+ * The context window each model declares in an OpenAI-compatible `/models` answer.
  *
- * 三个字段名按顺序取第一个可用值（`context_length`、`context_window`、
- * `max_input_tokens`）：不同网关各写各的，而它们说的是同一件事。一个都没有的模型
- * 不进表，所以「目录里没写」与「写了个 0」是两件事，前者不会变成后者的读数。
- * @param body - `GET {baseURL}/models` 的应答体。
- * @returns 模型 id → 窗口；形状不符时 undefined。
+ * The first available value of three field names, in order (`context_length`, `context_window`,
+ * `max_input_tokens`): different gateways each write their own, and they all mean the same thing. A model with none of them
+ * does not enter the table, so "the catalog did not write it" and "it wrote a zero" are two things, and the first never becomes the reading of the second.
+ * @param body - the answer body of `GET {baseURL}/models`.
+ * @returns model id → window; undefined when the shape does not match.
  */
 function catalogWindowsOf(body: unknown): ReadonlyMap<string, number> | undefined {
   const listed = Array.isArray(body)
@@ -807,7 +807,7 @@ function catalogWindowsOf(body: unknown): ReadonlyMap<string, number> | undefine
   return windows
 }
 
-/** 一个模型条目自己声明的窗口：三个字段名里第一个可用值。 */
+/** The window a model entry declares itself: the first available value of the three field names. */
 function declaredWindowOf(entry: Record<string, unknown>): number | undefined {
   for (const name of ['context_length', 'context_window', 'max_input_tokens'] as const) {
     const value = entry[name]
@@ -816,7 +816,7 @@ function declaredWindowOf(entry: Record<string, unknown>): number | undefined {
   return undefined
 }
 
-/** 一个 base URL 的 origin；空值或解析不了的 URL 都回 undefined。 */
+/** The origin of a base URL; an empty or unparseable URL both answer undefined. */
 function originOf(baseURL: string | undefined): string | undefined {
   if (baseURL === undefined || baseURL.trim() === '') return undefined
   try {
@@ -826,7 +826,7 @@ function originOf(baseURL: string | undefined): string | undefined {
   }
 }
 
-/** pi-ai profile 里这条路由的对象。 */
+/** The object of this route inside the pi-ai profile. */
 function profileOf(settings: SettingsFace | undefined, provider: string): Record<string, unknown> | undefined {
   const section = settingsSection(settings, PI_AI_SETTINGS_NS)
   if (!isRecord(section) || !isRecord(section.providers)) return undefined
@@ -834,24 +834,24 @@ function profileOf(settings: SettingsFace | undefined, provider: string): Record
   return isRecord(profile) ? profile : undefined
 }
 
-/** 官方适配器这一档要读的环境变量引用。 */
+/** The environment variable reference the official adapter level reads. */
 function deepseekApiKeyEnv(settings: SettingsFace | undefined): string {
   const section = settingsSection(settings, DEEPSEEK_SETTINGS_NS)
   return (isRecord(section) ? nonEmptyText(section.apiKeyEnv) : undefined) ?? DEEPSEEK_API_KEY_ENV
 }
 
-/** 官方适配器自己配的 base URL。 */
+/** The base URL the official adapter configured itself. */
 function deepseekBaseUrl(settings: SettingsFace | undefined): string | undefined {
   const section = settingsSection(settings, DEEPSEEK_SETTINGS_NS)
   return isRecord(section) ? nonEmptyText(section.baseURL) : undefined
 }
 
 /**
- * 读一段设置命名空间。
+ * Read a section of the settings namespaces.
  *
- * 先问 `get`，再问 `describe`：设置服务换过读取入口，两者在宿主上都是「这一段
- * 现在解析成什么」。读不到、抛错或根本没有设置服务，一律按「没有这段配置」，
- * 于是 origin 判定与凭据回退都退回官方默认值。
+ * `get` is asked first, then `describe`: the settings service changed its read entry point, and on the host both mean "what does this
+ * section resolve to right now". Unreadable, throwing, or no settings service at all are all treated as "this section is not configured",
+ * so the origin decision and the credential fallback both fall back to the official default.
  */
 function settingsSection(settings: SettingsFace | undefined, ns: string): unknown {
   if (settings === undefined) return undefined
@@ -868,12 +868,12 @@ function settingsSection(settings: SettingsFace | undefined, ns: string): unknow
       }
     }
   } catch {
-    // 一段读不出来的配置按缺席处理：每次调用都记一行日志只会淹没真正的事件。
+    // A section that cannot be read is treated as absent: one log line per call would drown out the real events.
   }
   return undefined
 }
 
-/** 解开设置服务包在读数值外面的 volatile getter。 */
+/** Unwrap the volatile getter the settings service wraps around a read value. */
 function unwrap(value: unknown): unknown {
   let current = value
   for (let depth = 0; depth < 4; depth += 1) {
@@ -884,10 +884,10 @@ function unwrap(value: unknown): unknown {
 }
 
 /**
- * 官方 `/user/balance` 应答体里本协议要的四个数。
+ * The four numbers this protocol wants out of the official `/user/balance` answer body.
  *
- * 缺一个都算形状不符：只读到总额却把赠金与充值额编成 0，等于把「这次没读到」
- * 说成「账户里没有」。
+ * One missing number makes the shape not match: reading only the total and inventing zeros for the grant and the
+ * top-up turns "this read did not happen" into "there is nothing in the account".
  */
 function parsedBalance(body: unknown): ParsedBalance | undefined {
   if (!isRecord(body)) return undefined
@@ -903,7 +903,7 @@ function parsedBalance(body: unknown): ParsedBalance | undefined {
   return { currency, total, toppedUp, granted }
 }
 
-/** 余额端点把金额写成字符串；数字与字符串都读得出来才算数。 */
+/** The balance endpoint writes amounts as strings; only a value readable as a number or a string counts. */
 function amount(value: unknown): number | undefined {
   const parsed = typeof value === 'number'
     ? value
@@ -912,10 +912,10 @@ function amount(value: unknown): number | undefined {
 }
 
 /**
- * 凭据的指纹（FNV-1a）。
+ * The fingerprint of a credential (FNV-1a).
  *
- * 缓存键要按凭据区分，但进程里不该为了做键而多留一份密钥：指纹进键，密钥
- * 只出现在发往上游的那一个请求头里。
+ * The cache key has to tell credentials apart, but the process must not keep a second copy of a secret just to build a key: the
+ * fingerprint goes into the key, and the secret appears only in the one request header that goes upstream.
  */
 function fingerprint(secret: string): string {
   let hash = 0x811c9dc5
@@ -926,12 +926,12 @@ function fingerprint(secret: string): string {
   return hash.toString(16)
 }
 
-/** 非空字符串，其余一律 undefined。 */
+/** A non-empty string, everything else is undefined. */
 function nonEmptyText(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-/** 一个可按下标读取的普通对象。 */
+/** A plain object readable by index. */
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

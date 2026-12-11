@@ -1,7 +1,5 @@
 # Task-board settings verification — 2026-10-11
 
-English | [中文](task-board-settings-verification-2026-10-11.zh.md)
-
 ## Scope and task book
 
 Frozen verification snapshot for code commit `99721251`. Current contracts belong to the [reasoning-effort decision](../../.agents/notes/implemented/feature/2026-10-11-task-board-reasoning-effort.md) and [subtask decision](../../.agents/notes/implemented/feature/2026-09-24-task-board-subtasks.md).
@@ -9,7 +7,7 @@ Frozen verification snapshot for code commit `99721251`. Current contracts belon
 | Work item | Boundary | Acceptance |
 | --- | --- | --- |
 | Host effort pipeline | Task fields, strict protocol, ledger, runner and tools | Model-coupled inheritance, clear/import round trips, fresh/reused session payloads and failure before prompt |
-| Client controls and Team default | Task editors, catalog mapping, successful GUI joins and zh/en/ru copy | Declared levels only; no optimistic Team update; service availability gate |
+| Client controls and Team default | Task editors, catalog mapping, successful GUI joins and the locale dictionaries | Declared levels only; no optimistic Team update; service availability gate |
 | Independent review | Read-only source and behavior checks | Reproduced defects corrected; malformed-catalog and promotion guards covered |
 | Real GUI | Scratch DSH home and official CLI only | Create/link, clear, reload, host restart, unavailable Team service, desktop/narrow layout and cleanup |
 
@@ -25,7 +23,7 @@ Implementation and rework used explicitly authorized `deepseek-official/deepseek
 | `pnpm test:scripts` | 384 passed |
 | New helper/picker branch coverage | 99.06% combined; each file above 90%; client files 100%, core effort rules 95.45% |
 | Build and fingerprints | `pnpm build`, `libs:write`, `libs:check`, `aggregate:check` passed; generated client bundle and map committed |
-| Repository gates | Test standards, docs, zh/en/ru parity, runtime dependency purity, emoji audit and diff whitespace passed |
+| Repository gates | Test standards, docs, the en/ru key-set parity, runtime dependency purity, emoji audit and diff whitespace passed |
 | Real GUI | 62/62 assertions passed; final committed bundle repeated the desktop flow at 20/20; console and asset errors 0 |
 
 The isolated ledger confirmed the parent model/effort pair, two child `parentId` links and `teamRun: true`. Clearing removed the effort key rather than storing an empty string; refresh and a restart of the same scratch profile preserved state. Manual Team disable survived reopen; another successful GUI join enabled it again. A profile without the Agent Teams bundle did not promote its parent.

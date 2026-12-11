@@ -42,12 +42,12 @@ import {
   type MarketCardProps,
   type MarketSettings,
 } from '../src/client/MarketCard.tsx'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const t: MarketCardProps['t'] = (key, params) => {
-  const text = (zh as Record<string, string>)[key] ?? key
+  const text = (en as Record<string, string>)[key] ?? key
   if (!params) return text
   return text.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match))
 }
@@ -141,16 +141,16 @@ export function cardProps(
 const REMOTE = {
   items: {
     skin: [
-      { id: 'whale-song', name: '鲸吟', nameEn: 'Whale Song', author: 'dsh-web', rank: 1, preview: { light: 'a.png' }, description: '深海', repo: 'https://github.com/DennSDV/tasks-flow/tree/dev/packages/skins/skin-center/skins/whale-song' },
+      { id: 'whale-song', name: 'Whale Song', nameEn: 'Whale Song', author: 'dsh-web', rank: 1, preview: { light: 'a.png' }, description: 'Deep sea', repo: 'https://github.com/DennSDV/tasks-flow/tree/dev/packages/skins/skin-center/skins/whale-song' },
     ],
     pet: [
-      { id: 'whale-girl', displayName: '鲸鱼娘（原版）', author: '', rank: 1, previews: ['idle.gif'] },
+      { id: 'whale-girl', displayName: 'Whale Girl (Original)', author: '', rank: 1, previews: ['idle.gif'] },
     ],
     plugin: [
-      { id: 'dsh-tui', name: 'dsh-TUI', nameEn: 'dsh-TUI', author: 'ccch1mneyyy', rank: 1, repo: 'https://github.com/ccch1mneyyy/dsh-TUI', npm: 'dsh-tui', category: 'ui', description: '终端' },
+      { id: 'dsh-tui', name: 'dsh-TUI', nameEn: 'dsh-TUI', author: 'ccch1mneyyy', rank: 1, repo: 'https://github.com/ccch1mneyyy/dsh-TUI', npm: 'dsh-tui', category: 'ui', description: 'Terminal' },
     ],
     preset: [
-      { id: 'demo-preset', name: '演示预设', nameEn: 'Demo preset', author: 'dsh-web', rank: 1, version: '1.0.0', description: '社区预设' },
+      { id: 'demo-preset', name: 'Demo preset', nameEn: 'Demo preset', author: 'dsh-web', rank: 1, version: '1.0.0', description: 'Community preset' },
     ],
   },
   stats: { skin: { 'whale-song': 3 }, pet: {}, plugin: {}, preset: {} },
@@ -162,8 +162,8 @@ describe('MarketCard', () => {
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
     // When the skins tab renders
     // Then the card shows the remote skin name and the like button shows the remote vote count
-    expect(screen.getByText('鲸吟').textContent).toBe('鲸吟')
-    expect(screen.getByText(/赞 3/).textContent).toBe('赞 3')
+    expect(screen.getByText('Whale Song').textContent).toBe('Whale Song')
+    expect(screen.getByText(/Like 3/).textContent).toBe('Like 3')
   })
 
   it('user sees install and npm download metrics rendered apart from votes', () => {
@@ -178,23 +178,23 @@ describe('MarketCard', () => {
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: withMetrics, gateway: null, pluginManager: null, npmDownloads: { 'dsh-tui': 1_234 } })} />)
     // When the skins tab renders
     // Then votes and the install count stay separate figures on the skin card
-    expect(screen.getByText(/赞 3/).textContent).toBe('赞 3')
-    expect(screen.getByText('安装 3').textContent).toBe('安装 3')
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
+    expect(screen.getByText(/Like 3/).textContent).toBe('Like 3')
+    expect(screen.getByText('3 installs').textContent).toBe('3 installs')
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
     // Then the plugin card carries its own install count and npm download figure
-    expect(screen.getByText('安装 12').textContent).toBe('安装 12')
-    expect(screen.getByText('npm 近 30 天 1.2k').textContent).toBe('npm 近 30 天 1.2k')
+    expect(screen.getByText('12 installs').textContent).toBe('12 installs')
+    expect(screen.getByText('npm 1.2k last 30d').textContent).toBe('npm 1.2k last 30d')
   })
 
   it('user follows skin and plugin names plus source-repository addresses to GitHub (issue 1120)', () => {
     // Given a remote catalog whose skin and plugin declare repository URLs
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
-    const skinName = screen.getByRole('link', { name: /鲸吟/ })
+    const skinName = screen.getByRole('link', { name: /Whale Song/ })
     // Then the skin name and the repository label carry the skin's declared repository
     expect(skinName.getAttribute('href')).toBe('https://github.com/DennSDV/tasks-flow/tree/dev/packages/skins/skin-center/skins/whale-song')
-    expect(screen.getByRole('link', { name: /源码仓库/ }).getAttribute('href')).toBe('https://github.com/DennSDV/tasks-flow/tree/dev/packages/skins/skin-center/skins/whale-song')
+    expect(screen.getByRole('link', { name: /Source repository/ }).getAttribute('href')).toBe('https://github.com/DennSDV/tasks-flow/tree/dev/packages/skins/skin-center/skins/whale-song')
     // When the user opens the plugins tab
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
     // Then the plugin name carries the plugin's declared repository
     expect(screen.getByRole('link', { name: /dsh-TUI/ }).getAttribute('href')).toBe('https://github.com/ccch1mneyyy/dsh-TUI')
   })
@@ -208,7 +208,7 @@ describe('MarketCard', () => {
   it('leaves items without a declared source URL link-free', () => {
     const plain = {
       items: {
-        skin: [{ id: 'plain-skin', name: '素色皮肤', rank: 1, preview: { light: 'a.png' } }],
+        skin: [{ id: 'plain-skin', name: 'Plain Skin', rank: 1, preview: { light: 'a.png' } }],
         pet: [],
         plugin: [],
         preset: [],
@@ -216,15 +216,15 @@ describe('MarketCard', () => {
       stats: { skin: {}, pet: {}, plugin: {}, preset: {} },
     }
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: plain, gateway: null, pluginManager: null })} />)
-    expect(screen.queryByRole('link', { name: /素色皮肤/ })).toBeNull()
-    expect(screen.queryByRole('link', { name: /源码仓库/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Plain Skin/ })).toBeNull()
+    expect(screen.queryByRole('link', { name: /Source repository/ })).toBeNull()
   })
 
   it('switches tabs and shows plugins with a repo link and install command', () => {
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
     expect(screen.getByText('dsh-TUI')).toBeTruthy()
-    expect(screen.getByRole('link', { name: /源码仓库/ }).getAttribute('href')).toBe('https://github.com/ccch1mneyyy/dsh-TUI')
+    expect(screen.getByRole('link', { name: /Source repository/ }).getAttribute('href')).toBe('https://github.com/ccch1mneyyy/dsh-TUI')
   })
 
   it('calls the gateway install for skins (loopback) and marks installed', async () => {
@@ -235,9 +235,9 @@ describe('MarketCard', () => {
       gateway: { install, list },
       pluginManager: null,
     })} />)
-    fireEvent.click(screen.getByRole('button', { name: /一键安装/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Install now/ }))
     await waitFor(() => expect(install).toHaveBeenCalledWith('skin', 'whale-song', false))
-    await waitFor(() => expect(screen.getAllByText('已安装').length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText('Installed').length).toBeGreaterThan(0))
   })
 
   it('surfaces the conflict dialog and retries with force', async () => {
@@ -248,9 +248,9 @@ describe('MarketCard', () => {
       gateway: { install, list },
       pluginManager: null,
     })} />)
-    fireEvent.click(screen.getByRole('button', { name: /一键安装/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Install now/ }))
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: /覆盖并安装/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Replace and install/ }))
     await waitFor(() => expect(install).toHaveBeenCalledTimes(2))
     expect(install).toHaveBeenLastCalledWith('skin', 'whale-song', true)
   })
@@ -264,8 +264,8 @@ describe('MarketCard', () => {
       gateway: null,
       pluginManager: face as unknown as import('../src/client/plugin-manager-bridge.ts').PluginManagerService,
     })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    fireEvent.click(screen.getByRole('button', { name: /一键安装/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Install now/ }))
     await waitFor(() => expect(install).toHaveBeenCalledWith('dsh-tui'))
   })
 
@@ -283,8 +283,8 @@ describe('MarketCard', () => {
     })} />)
 
     // When the user installs a plugin
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    fireEvent.click(screen.getByRole('button', { name: /一键安装/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Install now/ }))
 
     // Then the official manager performed it, activated for the next start, and
     // the family writer was never asked
@@ -308,11 +308,11 @@ describe('MarketCard', () => {
     })} />)
 
     // When the user installs a plugin
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    fireEvent.click(screen.getByRole('button', { name: /一键安装/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Install now/ }))
 
     // Then the manager's own refusal is what the card reports
-    await waitFor(() => expect(screen.getByText(/安装失败：plugin-manager: not a bundle/).textContent).toBe('安装失败：plugin-manager: not a bundle'))
+    await waitFor(() => expect(screen.getByText(/Install failed: plugin-manager: not a bundle/).textContent).toBe('Install failed: plugin-manager: not a bundle'))
     expect(install).not.toHaveBeenCalled()
   })
 
@@ -329,8 +329,8 @@ describe('MarketCard', () => {
     })} />)
 
     // When the user opens the plugins tab and uses the manage action
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    const manage = await screen.findByRole('button', { name: /在插件页管理/ })
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    const manage = await screen.findByRole('button', { name: /Manage in Plugins/ })
     fireEvent.click(manage)
 
     // Then the official container is addressed with the installed package name
@@ -355,15 +355,15 @@ describe('MarketCard', () => {
       gateway: null,
       pluginManager: face as unknown as import('../src/client/plugin-manager-bridge.ts').PluginManagerService,
     })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    fireEvent.click(screen.getByRole('button', { name: /一键安装/ }))
-    await waitFor(() => expect(screen.getByText(/安装来源无效/)).toBeTruthy())
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Install now/ }))
+    await waitFor(() => expect(screen.getByText(/Invalid install source; only npm package names and https:\/\/ git URLs are supported/)).toBeTruthy())
     expect(install).not.toHaveBeenCalled()
   })
 
   it('hides the install buttons for remote browsers (gateway null, face not loopback)', () => {
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
-    expect(screen.queryByRole('button', { name: /一键安装/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Install now/ })).toBeNull()
   })
   it('rolls back an optimistic like when Turnstile fails', async () => {
     render(<MarketCard {...cardProps(new FakeScope({}), {
@@ -372,10 +372,10 @@ describe('MarketCard', () => {
       pluginManager: null,
       turnstileToken: async () => { throw new Error('captcha unavailable') },
     })} />)
-    fireEvent.click(screen.getByRole('button', { name: /赞 3/ }))
-    expect(screen.getByRole('button', { name: /赞 4/ })).toBeTruthy()
-    await waitFor(() => expect(screen.getByRole('button', { name: /赞 3/ })).toBeTruthy())
-    expect(screen.getByText('点赞失败')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Like 3/ }))
+    expect(screen.getByRole('button', { name: /Like 4/ })).toBeTruthy()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Like 3/ })).toBeTruthy())
+    expect(screen.getByText('Like failed')).toBeTruthy()
   })
 
   it('sends a Turnstile token and never a bypass header', async () => {
@@ -386,7 +386,7 @@ describe('MarketCard', () => {
       pluginManager: null,
       turnstileToken: async () => 'verified-token',
     })} />)
-    fireEvent.click(screen.getByRole('button', { name: /赞 3/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Like 3/ }))
     // The card also probes the installed snapshot on mount, so the like is the
     // call that carries a Turnstile token, not simply the first one.
     await waitFor(() => expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/api/like'))).toBe(true))
@@ -415,9 +415,9 @@ describe('MarketCard', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
     render(<MarketCard {...cardProps(new FakeScope({}), { gateway: null, pluginManager: null })} />)
-    await waitFor(() => expect(screen.getByRole('button', { name: '重试' })).toBeTruthy())
-    fireEvent.click(screen.getByRole('button', { name: '重试' }))
-    await waitFor(() => expect(screen.getByText('鲸吟')).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.getByText('Whale Song')).toBeTruthy())
     expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(12)
   })
 
@@ -425,23 +425,23 @@ describe('MarketCard', () => {
     const execMock = vi.fn().mockReturnValue(false)
     document.execCommand = execMock
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    const copyBtn = screen.getByRole('button', { name: /复制安装命令/ })
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    const copyBtn = screen.getByRole('button', { name: /Copy install command/ })
     fireEvent.click(copyBtn)
     expect(execMock).toHaveBeenCalledWith('copy')
-    expect(screen.queryByText('已复制')).toBeNull()
-    expect(screen.getByRole('button', { name: /复制安装命令/ })).toBeTruthy()
+    expect(screen.queryByText('Copied')).toBeNull()
+    expect(screen.getByRole('button', { name: /Copy install command/ })).toBeTruthy()
   })
 
   it('reports success when copy fallback succeeds', async () => {
     const execMock = vi.fn().mockReturnValue(true)
     document.execCommand = execMock
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    const copyBtn = screen.getByRole('button', { name: /复制安装命令/ })
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    const copyBtn = screen.getByRole('button', { name: /Copy install command/ })
     fireEvent.click(copyBtn)
     expect(execMock).toHaveBeenCalledWith('copy')
-    await waitFor(() => expect(screen.getByText('已复制')).toBeTruthy())
+    await waitFor(() => expect(screen.getByText('Copied')).toBeTruthy())
   })
 
   it('handles clipboard.writeText rejection with fallback result', async () => {
@@ -452,11 +452,11 @@ describe('MarketCard', () => {
       configurable: true,
     })
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    const copyBtn = screen.getByRole('button', { name: /复制安装命令/ })
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    const copyBtn = screen.getByRole('button', { name: /Copy install command/ })
     fireEvent.click(copyBtn)
     await waitFor(() => expect(execMock).toHaveBeenCalledWith('copy'))
-    expect(screen.queryByText('已复制')).toBeNull()
+    expect(screen.queryByText('Copied')).toBeNull()
   })
   it('filters plugins by category and second-level subcategory', () => {
     const remote = {
@@ -464,34 +464,34 @@ describe('MarketCard', () => {
         skin: [],
         pet: [],
         plugin: [
-          { id: 'p-terminal', name: '终端 A', rank: 1, repo: 'https://github.com/x/p-terminal', category: 'ui', subcategory: 'terminal' },
-          { id: 'p-chat', name: '对话 B', rank: 2, repo: 'https://github.com/x/p-chat', category: 'ui', subcategory: 'chat' },
-          { id: 'p-dev', name: '工具 C', rank: 3, repo: 'https://github.com/x/p-dev', category: 'tools', subcategory: 'dev' },
+          { id: 'p-terminal', name: 'Terminal A', rank: 1, repo: 'https://github.com/x/p-terminal', category: 'ui', subcategory: 'terminal' },
+          { id: 'p-chat', name: 'Chat B', rank: 2, repo: 'https://github.com/x/p-chat', category: 'ui', subcategory: 'chat' },
+          { id: 'p-dev', name: 'Tool C', rank: 3, repo: 'https://github.com/x/p-dev', category: 'tools', subcategory: 'dev' },
         ],
         preset: [],
       },
       stats: { skin: {}, pet: {}, plugin: {}, preset: {} },
     }
     render(<MarketCard {...cardProps(new FakeScope({}), { remote, gateway: null, pluginManager: null })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
     // Category chips show labels and counts; the two-level row appears only after a category is picked.
-    expect(screen.getAllByRole('button', { name: /^全部/ })).toHaveLength(1)
-    expect(screen.getByRole('button', { name: /^界面/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^工具/ })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: /^界面/ }))
-    expect(screen.getAllByRole('button', { name: /^全部/ })).toHaveLength(2)
-    expect(screen.getByRole('button', { name: /^终端界面/ })).toBeTruthy()
-    expect(screen.queryByText('工具 C')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: /^终端界面/ }))
-    expect(screen.getByText('终端 A')).toBeTruthy()
-    expect(screen.queryByText('对话 B')).toBeNull()
+    expect(screen.getAllByRole('button', { name: /^All/ })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /^UI/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Tools/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^UI/ }))
+    expect(screen.getAllByRole('button', { name: /^All/ })).toHaveLength(2)
+    expect(screen.getByRole('button', { name: /^Terminal UI/ })).toBeTruthy()
+    expect(screen.queryByText('Tool C')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Terminal UI/ }))
+    expect(screen.getByText('Terminal A')).toBeTruthy()
+    expect(screen.queryByText('Chat B')).toBeNull()
     // Card badges show localized labels instead of raw ids.
-    expect(screen.getAllByText('界面').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('终端界面').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('UI').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Terminal UI').length).toBeGreaterThan(0)
     // Switching tabs resets both filter levels.
-    fireEvent.click(screen.getByRole('tab', { name: /皮肤/ }))
-    fireEvent.click(screen.getByRole('tab', { name: /插件/ }))
-    expect(screen.getByText('工具 C')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Skins/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Plugins/ }))
+    expect(screen.getByText('Tool C')).toBeTruthy()
   })
 
   it('filters presets by category and hands the filtered records to the panel', () => {
@@ -502,9 +502,9 @@ describe('MarketCard', () => {
         pet: [],
         plugin: [],
         preset: [
-          { id: 'roleplay-a', name: '角色 A', rank: 1, category: 'roleplay' },
-          { id: 'roleplay-b', name: '角色 B', rank: 2, category: 'roleplay' },
-          { id: 'plain-c', name: '未分类 C', rank: 3 },
+          { id: 'roleplay-a', name: 'Role A', rank: 1, category: 'roleplay' },
+          { id: 'roleplay-b', name: 'Role B', rank: 2, category: 'roleplay' },
+          { id: 'plain-c', name: 'Uncategorized C', rank: 3 },
         ],
       },
       stats: { skin: {}, pet: {}, plugin: {}, preset: {} },
@@ -515,24 +515,24 @@ describe('MarketCard', () => {
       pluginManager: null,
       renderSlot: renderSlot as unknown as ComponentProps<typeof MarketCard>['renderSlot'],
     })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /预设/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Presets/ }))
     const slotItems = (): string[] => {
       const call = renderSlot.mock.calls.at(-1) as unknown as [string, { items: { id: string }[] }]
       return call[1].items.map((item) => item.id)
     }
     // Preset categories render one level: no second-level vocabulary exists yet.
-    expect(screen.getAllByRole('button', { name: /^全部/ })).toHaveLength(1)
-    expect(screen.getByRole('button', { name: /^角色扮演/ })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /^其他/ })).toBeTruthy()
-    expect(screen.queryByRole('group', { name: '二级分类' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /^All/ })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /^Roleplay/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Other/ })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Subcategory' })).toBeNull()
     expect(slotItems()).toEqual(['roleplay-a', 'roleplay-b', 'plain-c'])
-    fireEvent.click(screen.getByRole('button', { name: /^角色扮演/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Roleplay/ }))
     expect(slotItems()).toEqual(['roleplay-a', 'roleplay-b'])
-    fireEvent.click(screen.getByRole('button', { name: /^其他/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Other/ }))
     expect(slotItems()).toEqual(['plain-c'])
     // Switching tabs resets the filter, like the plugin tab does.
-    fireEvent.click(screen.getByRole('tab', { name: /皮肤/ }))
-    fireEvent.click(screen.getByRole('tab', { name: /预设/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Skins/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Presets/ }))
     expect(slotItems()).toEqual(['roleplay-a', 'roleplay-b', 'plain-c'])
   })
 
@@ -545,7 +545,7 @@ describe('MarketCard', () => {
       pluginManager: null,
       renderSlot: renderSlot as unknown as ComponentProps<typeof MarketCard>['renderSlot'],
     })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /预设/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Presets/ }))
     expect(renderSlot).toHaveBeenCalledTimes(1)
     const [key, owner, opts] = renderSlot.mock.calls[0] as unknown as [
       string,
@@ -577,21 +577,21 @@ describe('MarketCard', () => {
       ],
     }
     render(<MarketCard {...cardProps(new FakeScope({}), { remote, gateway: null, pluginManager: null })} />)
-    const picksTab = screen.getByRole('tab', { name: /编辑推荐/ })
+    const picksTab = screen.getByRole('tab', { name: /Editor's Picks/ })
     expect(picksTab.textContent).toContain('3')
     fireEvent.click(picksTab)
     // Manifest order wins over the vote/rank sorting the catalog tabs use.
     const cards = gridCards()
     expect(cards).toHaveLength(3)
     expect(cards[0]).toContain('dsh-TUI')
-    expect(cards[1]).toContain('鲸吟')
-    expect(cards[2]).toContain('鲸鱼娘（原版）')
+    expect(cards[1]).toContain('Whale Song')
+    expect(cards[2]).toContain('Whale Girl (Original)')
     // A pinned showcase has no browsing controls.
     expect(screen.queryByRole('searchbox')).toBeNull()
-    expect(screen.queryByRole('group', { name: '分类筛选' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Category filter' })).toBeNull()
     // Every entry keeps the affordances of its own kind.
-    expect(screen.getByRole('button', { name: /复制安装命令/ })).toBeTruthy()
-    const likes = cards.map((text) => /赞 (\d+)/.exec(text)?.[1] ?? '')
+    expect(screen.getByRole('button', { name: /Copy install command/ })).toBeTruthy()
+    const likes = cards.map((text) => /Like (\d+)/.exec(text)?.[1] ?? '')
     expect(likes).not.toContain('')
   })
 
@@ -607,25 +607,25 @@ describe('MarketCard', () => {
       ],
     }
     render(<MarketCard {...cardProps(new FakeScope({}), { remote, gateway: null, pluginManager: null })} />)
-    const picksTab = screen.getByRole('tab', { name: /编辑推荐/ })
+    const picksTab = screen.getByRole('tab', { name: /Editor's Picks/ })
     expect(picksTab.textContent).toContain('1')
     fireEvent.click(picksTab)
     const cards = gridCards()
     expect(cards).toHaveLength(1)
-    expect(cards[0]).toContain('鲸吟')
+    expect(cards[0]).toContain('Whale Song')
   })
 
   it('renders the editor-picks empty state when the manifest is missing or unresolved', () => {
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /编辑推荐/ }))
-    expect(screen.getByText('还没有编辑推荐。')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Editor's Picks/ }))
+    expect(screen.getByText('No editor picks yet.')).toBeTruthy()
   })
 
   it('renders the preset tab fallback when no panel plugin is installed', () => {
     const renderSlot = ((_key: string, _owner: unknown, opts: { fallback?: unknown }) => opts.fallback ?? null) as unknown as ComponentProps<typeof MarketCard>['renderSlot']
     render(<MarketCard {...cardProps(new FakeScope({}), { remote: REMOTE, gateway: null, pluginManager: null, renderSlot })} />)
-    fireEvent.click(screen.getByRole('tab', { name: /预设/ }))
-    expect(screen.getByText(/未安装预设中心插件/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: /Presets/ }))
+    expect(screen.getByText('The preset center plugin (@linxin666/dsh-client-ui-preset-center) is not installed, so community presets cannot be managed.')).toBeTruthy()
   })
 
   it('user flips the header switch and the Workshop is turned off in one write', async () => {
@@ -633,7 +633,7 @@ describe('MarketCard', () => {
     const scope = new FakeScope({ enabled: true })
     const props = cardProps(scope, { remote: REMOTE, gateway: null, pluginManager: null })
     render(<MarketCard {...props} />)
-    const toggle = screen.getByRole('switch', { name: '创意工坊' })
+    const toggle = screen.getByRole('switch', { name: 'Workshop' })
     expect(toggle.getAttribute('aria-checked')).toBe('true')
 
     // When the user flips the switch in the card header
@@ -642,9 +642,9 @@ describe('MarketCard', () => {
     // Then one form mutation writes it off and the catalog leaves the card
     expect(scope.mutate).toHaveBeenCalledWith([{ op: 'set', path: ['enabled'], value: false }])
     expect(scope.user).toEqual({ enabled: false })
-    expect(screen.getByRole('switch', { name: '创意工坊' }).getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByRole('switch', { name: 'Workshop' }).getAttribute('aria-checked')).toBe('false')
     expect(screen.queryByRole('tablist')).toBeNull()
-    expect(screen.queryByText(/没有保存成功/)).toBeNull()
+    expect(screen.queryByText(/Not saved./)).toBeNull()
   })
 
   it('reports a refused settings write as a failed save, not a success', async () => {
@@ -658,7 +658,7 @@ describe('MarketCard', () => {
 
     await act(async () => { props.edit('enabled', 'false') })
 
-    await waitFor(() => expect(screen.getByText(/没有保存成功/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/Not saved./)).toBeTruthy())
     expect(scope.mutate).toHaveBeenCalled()
     // The write is visible read-back-wise, so the failure can only come from the refusal.
     expect(scope.user).toEqual({ enabled: false })
@@ -672,11 +672,11 @@ describe('MarketCard', () => {
 
     await act(async () => { props.edit('enabled', 'false') })
 
-    await waitFor(() => expect(screen.getByText(/没有保存成功/)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/Not saved./)).toBeTruthy())
     expect(scope.user).toEqual({})
     // The switch springs back to the effective value; flipping again is the retry.
-    expect(screen.getByRole('switch', { name: '创意工坊' }).getAttribute('aria-checked')).toBe('true')
-    expect(screen.queryByRole('button', { name: '保存' })).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Workshop' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
   })
 
   it('user sees market content without notExposed banner when host namespace is unexposed', async () => {
@@ -688,9 +688,9 @@ describe('MarketCard', () => {
     render(<MarketCard {...props} />)
 
     // Then it renders the market catalog without displaying the notExposed banner
-    expect(screen.queryByText('这个版本的 DSH 没有开放创意工坊的设置。')).toBeNull()
-    expect(screen.getByRole('tab', { name: /皮肤/ }).textContent).toContain('皮肤')
-    expect(screen.getByText('鲸吟').textContent).toBe('鲸吟')
+    expect(screen.queryByText('This DSH version does not open the Workshop settings.')).toBeNull()
+    expect(screen.getByRole('tab', { name: /Skins/ }).textContent).toContain('Skins')
+    expect(screen.getByText('Whale Song').textContent).toBe('Whale Song')
   })
 })
 

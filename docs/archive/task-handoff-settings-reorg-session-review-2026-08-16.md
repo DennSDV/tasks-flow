@@ -1,64 +1,62 @@
-# 会话回顾：设置页插件架构重组（2026-08-16）
+# Session review: the plugin architecture reorg of the settings page (2026-08-16)
 
-一次性记录（冻结历史）：本文是本次会话三个交付轮的索引与决策备忘，细节见各轮
-交接文档；长期事实以 README / docs/plugins.md 为准。
+A one-off record (frozen history): this file is the index and the decision memo of the three delivery rounds of this session; the details are in the
+handoff document of each round; the long-lived facts live in the README and docs/plugins.md.
 
-## 时间线（均已合并 origin/main）
+## The timeline (all merged into origin/main)
 
-1. [插件抽离](task-handoff-plugin-card-extraction-2026-08-16.md)（b7ef957d）：社区插件从
-   dsh-web-ui-settings 迁出为独立包 packages/dsh-community-plugins；皮肤中心、
-   社区插件、桌面宠物三张卡在插件配置页与 Web UI 插件组平级；三者各带
-   `enabled` 开关（community-plugins / skin-background 命名空间）。
-2. [一级菜单化](task-handoff-settings-first-level-sections-2026-08-16.md)（cab0eeb6）：
-   Web UI 插件、皮肤中心、宠物改为 `settings.section` 一级设置分区，与
-   General / Models / Plugins / Agent presets 并列。
-3. [直接展开 + 社区升级 + 导航图标](task-handoff-settings-direct-expand-community-2026-08-16.md)
-   （9765c282、bb31b146）：社区插件也提升一级分区；四个家族分区去掉折叠、
-   内容直接展开；用插件侧 CSS 给四个分区换上专属导航图标。
+1. [Plugin extraction](task-handoff-plugin-card-extraction-2026-08-16.md) (b7ef957d): the community plugins moved
+   out of dsh-web-ui-settings into the standalone package packages/dsh-community-plugins; the skin center, the
+   community plugins and the desktop pet are three cards at the same level as the Web UI plugin group in the plugin configuration page; each of the three has
+   its own `enabled` switch (the community-plugins / skin-background namespaces).
+2. [First-level menus](task-handoff-settings-first-level-sections-2026-08-16.md) (cab0eeb6):
+   Web UI plugins, the skin center and the pet become first-level `settings.section` settings partitions, standing
+   next to General / Models / Plugins / Agent presets.
+3. [Direct expansion + the community promotion + the navigation icons](task-handoff-settings-direct-expand-community-2026-08-16.md)
+   (9765c282, bb31b146): the community plugins are promoted to a first-level partition as well; the four family partitions drop the collapsing layer and
+   their content expands directly; the plugin-side CSS gives the four partitions their own navigation icons.
 
-## 最终架构（快照）
+## The final architecture (snapshot)
 
-- 设置侧边栏 8 个一级项：官方 4（orders 0/10/15/20）+ 家族 4——
-  web-ui-plugins(110)、skin-center(120)、pet(130)、community-plugins(140)。
-- 插件配置页只剩内置三卡（Shell / Agent loop / Web search）。
-- 家族四分区直接展开：共享设置卡 PluginSettingsCard 新增 `defaultOpen`
-  （默认 true）与 `alwaysOpen`（静态头 + 内容常显），sync-shared 同步到
-  6 个消费包；skin-center 用自己的静态头（保留皮肤数徽标）。
-- 导航图标：DSH 设置外壳按 section id 硬编码图标、无插件扩展点，插件侧在
-  web-ui-settings.module.css 用稳定后缀选择器 + `:has(:nth-child(8))` 且无
-  第 9 个导航单元的门控，隐藏齿轮并以 currentColor + SVG mask 绘制
-  （Web UI 插件=四格网格、皮肤中心=色环、宠物=爪印、社区插件=双人）。
-- 包布局：packages/dsh-community-plugins（新包）、dsh-web-ui-settings
-  （组分区 + 设置桥接 + 导航图标）、dsh-pet、packages/skins/skin-center。
+- 8 first-level entries in the settings sidebar: the official 4 (orders 0/10/15/20) + the family 4 —
+  web-ui-plugins(110), skin-center(120), pet(130), community-plugins(140).
+- The plugin configuration page keeps only the three built-in cards (Shell / Agent loop / Web search).
+- The four family partitions expand directly: the shared settings card PluginSettingsCard gains `defaultOpen`
+  (true by default) and `alwaysOpen` (a static header + permanently visible content), and sync-shared synchronizes it to
+  the 6 consumer packages; skin-center uses its own static header (keeping the skin count badge).
+- The navigation icons: the DSH settings shell hardcodes the icon by section id and has no plugin extension point, so the plugin side uses
+  web-ui-settings.module.css with a stable suffix selector + `:has(:nth-child(8))` together with the absence of
+  a 9th navigation cell as the gate, hides the gear and draws it with currentColor + an SVG mask
+  (Web UI plugins = a four-cell grid, skin center = a color ring, pet = a paw print, community plugins = two people).
+- The package layout: packages/dsh-community-plugins (the new package), dsh-web-ui-settings
+  (the group partition + the settings bridge + the navigation icons), dsh-pet, packages/skins/skin-center.
 
-## 关键决策与取舍
+## The key decisions and the trade-offs
 
-- 「独立启用/禁用与配置」= 每个插件命名空间的 `enabled` 布尔（家族惯例，
-  与 pet / task-board 一致），不是插件行级开关。
-- 皮肤中心保留在 packages/skins/skin-center（dsh-skins 聚合的一部分），
-  未迁到 packages/dsh-skin-center——它本来就是独立包，只改了注册目标。
-- 图标走 CSS 注入而非改 DSH：符合仓库「不改 DSH 源码」原则；门控保证部分
-  安装时回退为齿轮而不会张冠李戴。
-- 社区插件登记：community.json + scripts/community-index 迁入新包，
-  `pnpm community:check` 门禁路径同步更新。
+- "Independent enable/disable and configuration" = the `enabled` boolean of each plugin namespace (the family convention,
+  consistent with pet / task-board), not a plugin-row-level switch.
+- The skin center stays in packages/skins/skin-center (a part of the dsh-skins aggregate) and
+  is not moved to packages/dsh-skin-center — it was a standalone package from the start, only its registration target changed.
+- The icon goes through a CSS injection rather than a change to DSH: that follows the repository principle of "do not modify the DSH source"; the gate makes a partial
+  installation fall back to the gear instead of mislabeling something.
+- The community plugin registration: community.json + scripts/community-index move into the new package, and
+  the path of the `pnpm community:check` gate is updated in sync.
 
-## 已知边界（后续开发注意）
+## Known boundaries (for the later development)
 
-- 导航图标 CSS 依赖外壳类名后缀（`_navList/_navCell/_navIcon`）与导航
-  顺序；DSH 改版可能失效并安全回退为齿轮（tests/nav-icons.spec.ts 守护）。
-- packages/skins/skin-center 无 typecheck 脚本；`tsc --noEmit` 有既有报错
-  （routes.ts / skin-switch.ts 与缺 @types/react 级联），CI 不覆盖。
-- 用户 profile 修复：bundles 里与 web-ui-all 聚合重复的 liangshen /
-  describe-image 行已移除（备份 package.json.bak-agent-extract-20260816），
-  否则重启报 duplicate loader entry id。
-- 拆仓残留耦合（软性）：`ctx.get('webUiSettings')` 兼容 binder（缺省回退
-  官方 scope 的 DI）、web-ui-settings/allowlist.ts 集中维护家族命名空间、
-  skin-center 注册表由仓库级 scripts/skin-center-bundles 生成。
+- The navigation icon CSS depends on the shell class name suffix (`_navList/_navCell/_navIcon`) and on the navigation
+  order; a DSH revision may invalidate it and safely fall back to the gear (tests/nav-icons.spec.ts guards it).
+- packages/skins/skin-center has no typecheck script; `tsc --noEmit` has pre-existing errors
+  (routes.ts / skin-switch.ts and the cascade of the missing @types/react), and the CI does not cover it.
+- The user profile fix: the liangshen / describe-image rows of the bundles that duplicate the web-ui-all aggregate
+  were removed (the backup is package.json.bak-agent-extract-20260816), otherwise the restart reports a duplicate loader entry id.
+- The residual coupling of the repo split (soft): the `ctx.get('webUiSettings')` compatibility binder (it falls back to the DI of the
+  official scope by default), the family namespaces are maintained centrally in web-ui-settings/allowlist.ts, and the
+  skin-center registry is generated by the repository-level scripts/skin-center-bundles.
 
-## 验证摘要
+## Verification summary
 
-- 各轮全部门禁全绿（typecheck / test / test:scripts / docs:check /
-  aggregate:check / gallery:check / skin-center:check / community:check /
-  sync-shared:check）。
-- 隔离实例（DSH_HOME 临时目录 + 独立端口）与运行中的 127.0.0.1:3080 均
-  实测：七个/八个一级项、直接展开、导航图标、启用开关全部符合预期。
+- All the gates of each round were green (typecheck / test / test:scripts / docs:check /
+  aggregate:check / gallery:check / skin-center:check / community:check / sync-shared:check).
+- Both the isolated instance (a temporary DSH_HOME directory + an independent port) and the running 127.0.0.1:3080 were
+  measured: the seven/eight first-level entries, the direct expansion, the navigation icons and the enable switches all matched the expectation.

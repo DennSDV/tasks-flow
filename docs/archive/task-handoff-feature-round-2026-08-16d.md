@@ -1,49 +1,49 @@
-# 任务交接：功能请求集中处理轮（2026-08-16d）
+# Task handoff: feature request batch processing round (2026-08-16d)
 
-> 本文件记录 2026-08-16d 功能请求集中处理轮的结果。执行原则：对 open 功能请求
-> issue 按「兼容性 / 低代码可维护性 / 插件运行时性能与效率」做性价比筛选，高性价比
-> 的在本轮实现（远程先行实现与已合并实现也一并核验收口），每个功能在独立 worktree
-> 中开发与验证，随后合并进主线。执行分支：feat/feature-round-2026-08-16d
-> （基于 origin/main 986845af，v0.1.17）。
+> This file records the outcome of the feature request batch processing round of 2026-08-16d. The execution principles: the open feature request
+> issues are screened by cost-effectiveness along "compatibility / low-code maintainability / plugin runtime performance and efficiency", the high
+> cost-effectiveness ones are implemented in this round (the remotely implemented ones and the already merged ones are also verified and closed out), every feature is developed and verified in an
+> separate worktree and then merged into the main line. The execution branch: feat/feature-round-2026-08-16d
+> (based on origin/main 986845af, v0.1.17).
 
-## 本轮处理结果
+## The results of this round
 
-| Issue | 结论 | 动作 |
+| Issue | Conclusion | Action |
 | --- | --- | --- |
-| #256 任务看板任务级执行目标（工作区/模式/权限） | 已合并（先行） | PR #257 已由贡献者实现并合并（ea6dc60e，v0.1.17）；本轮本地核验 task-board 153/153 全绿，issue 关闭 |
-| #178 移动端上下文用量百分比 | 已实现 | dsh-remote-web-ui 移动端：fold 追踪 request/context 与 assistant/message usage，工具栏「上下文 N%」芯片，>=80% 警示色；commit b3801b2d，包测 192/192 |
-| #176 移动端显示选项（工具调用 / 系统提示词开关） | 已实现 | 移动端「显示」底栏面板，localStorage 持久化；注入消息（source.kind != user）默认隐藏，工具调用默认显示；commit b3801b2d |
-| #241 右侧面板代码预览语法高亮 | 已实现 | 复用官方 SDK 内置 shiki core（CodeBlock，平台模块外部化，bundle 零增长），主题色走官方 --shiki-* 变量，未知扩展名回退纯文本；commit 4127a830，包测 163/163 |
-| #80 对话框背景高斯模糊（空对话 / 有对话分档） | 已实现 | 皮肤中心新增两个 0-20px 模糊档位，body 固定 backdrop-filter 层 + MutationObserver 按对话内容切换，0 时不创建元素（无 GPU 开销）；commit 4a8685af，包测 91/91 |
-| #238 dsh-deepread 收录 | 已收录 | 社区索引登记（npm 0.5.3 / MIT / 仓库在线），commit 3a86c2dc，issue 关闭 |
-| #173 dsh-mnemon 收录 | 已收录 | 社区索引登记（npm 0.1.4 / MIT / 仓库在线），commit 3a86c2dc，issue 关闭 |
+| #256 Task-level execution targets on the task board (workspace / mode / permission) | Merged (implemented first) | PR #257 was implemented by the contributor and merged (ea6dc60e, v0.1.17); this round verified locally that task-board passes 153/153 and the issue was closed |
+| #178 The context usage percentage on mobile | Implemented | dsh-remote-web-ui mobile: fold tracks request/context and assistant/message usage, a "context N%" chip in the toolbar, a warning color at >=80%; commit b3801b2d, the package tests pass 192/192 |
+| #176 The mobile display options (the toggles for tool calls / the system prompt) | Implemented | The mobile "Display" bottom panel, persisted in localStorage; the injected messages (source.kind != user) are hidden by default and the tool calls are shown by default; commit b3801b2d |
+| #241 Syntax highlighting of the code preview in the right panel | Implemented | The official SDK's built-in shiki core is reused (CodeBlock, the platform module is externalized, the bundle grows by zero), the theme colors go through the official --shiki-* variables, and an unknown extension falls back to plain text; commit 4127a830, the package tests pass 163/163 |
+| #80 The Gaussian blur of the dialog background (tiered by empty dialog / dialog with content) | Implemented | The skin center gained two blur tiers from 0-20px, a fixed backdrop-filter layer on the body + a MutationObserver that switches by the dialog content, and at 0 no element is created (no GPU cost); commit 4a8685af, the package tests pass 91/91 |
+| #238 The registration of dsh-deepread | Registered | The community index registration (npm 0.5.3 / MIT / the repository is online), commit 3a86c2dc, the issue was closed |
+| #173 The registration of dsh-mnemon | Registered | The community index registration (npm 0.1.4 / MIT / the repository is online), commit 3a86c2dc, the issue was closed |
 
-## 未选中（回复说明、保持打开跟踪）
+## Not selected (explained in the reply, kept open for tracking)
 
-| Issue | 结论 |
+| Issue | Conclusion |
 | --- | --- |
-| #255 mermaid 渲染 | 暂缓：新插件 + 7MB/3.5MB vendor 与性能预算冲突；PR #270 继续跟踪 |
-| #212 会话删除 / 智能委派 / 文件树右键菜单 | 暂缓：两个新插件 + host spawn 路由需安全与维护成本评审，建议拆分 |
-| #197 自定义背景（图片/URL/纯色/渐变） | 暂缓（本轮落地 #80 模糊部分）；上传路由与半透明面板留待后续 |
-| #194 技能中心 Skill Explorer | 方向可行，但插件尚未发布 npm；请先发布再按规范提 PR |
-| #188 文件拖拽上传 + 文字引用 | 暂缓：上传通道与引用选择落在核心 composer 区域，需上游配合 |
-| #179 移动端 Markdown + KaTeX | 暂缓：bundle 455KB->1.1MB 与性能预算冲突；建议先拆 GFM-only PR |
-| #128 本地终端 | 暂缓（新插件级功能，维持此前结论） |
-| #125 台账 host 化 + 归档 + Agent 入口 | P1 工作区绑定已随 #256/#257 落地；其余部分继续跟踪 |
-| #85 免构建皮肤目录 | 暂缓：目录扫描 + 路径安全属于较大特性 |
-| #266 梁神模式双分支 | 维持上轮结论（预设升级参考，保持打开） |
+| #255 mermaid rendering | Deferred: a new plugin + a 7MB/3.5MB vendor clashes with the performance budget; PR #270 keeps being tracked |
+| #212 Session deletion / smart delegation / the file tree right-click menu | Deferred: two new plugins + a host spawn route need a security and maintenance cost review, a split is recommended |
+| #197 A custom background (image / URL / solid color / gradient) | Deferred (the blur part of #80 landed in this round); the upload route and the translucent panels wait for a later round |
+| #194 The Skill Explorer skill center | The direction works, but the plugin is not published on npm yet; please publish first and then open a PR per the specification |
+| #188 File drag-and-drop upload + a text reference | Deferred: the upload channel and the reference selection land in the core composer area and need upstream cooperation |
+| #179 Mobile Markdown + KaTeX | Deferred: the bundle grows from 455KB to 1.1MB and clashes with the performance budget; a GFM-only PR is recommended first |
+| #128 The local terminal | Deferred (a plugin-level feature, keeping the previous conclusion) |
+| #125 The ledger host-side + archiving + the Agent entry | The P1 workspace binding landed with #256/#257; the remaining parts keep being tracked |
+| #85 A build-free skin catalog | Deferred: the catalog scanning + the path safety are a rather large feature |
+| #266 The two branches of the Liangshen mode | Keeping the conclusion of the previous round (a reference for the preset upgrade, kept open) |
 
-## 本机验证记录
+## The local verification record
 
-- 四个功能分别在独立 worktree（/tmp/dsh-web-ui-fr-mobile / -highlight / -blur /
-  -community）开发并各自跑包级测试；合并后在 /tmp/dsh-web-ui-fr-verify 全量复验
-  （typecheck / test / test:scripts / docs:check / aggregate:check / gallery:check /
-  skin-center:check / community:check / runtime-deps:check / emoji 扫描）。
-- 实时 GUI 抽查：皮肤中心新模糊滑块、aionui 代码预览高亮、移动端 bundle 与社区
-  插件列表（浏览器实测，见浏览器控制台与 bundle 检查证据）。
-- 环境：Node + pnpm（CI 为 Node 22）。
+- The four features were developed in separate worktrees (/tmp/dsh-web-ui-fr-mobile / -highlight / -blur /
+  -community) and each ran the package-level tests; after the merge they were re-verified in full at /tmp/dsh-web-ui-fr-verify
+  (typecheck / test / test:scripts / docs:check / aggregate:check / gallery:check /
+  skin-center:check / community:check / runtime-deps:check / emoji scan).
+- The live GUI spot check: the new blur slider of the skin center, the code preview highlighting of aionui, the mobile bundle and the community
+  plugin list (a browser measurement, see the browser console and the bundle inspection evidence).
+- Environment: Node + pnpm (CI runs Node 22).
 
-## 遗留（下轮关注）
+## Left over (watch in the next round)
 
-- #255 的 PR #270（mermaid）仍在远程 PR 轮跟踪。
-- #234 / #189 / #164 等 bug/上游类 issue 不属于本轮功能请求范围，状态不变。
+- The PR #270 (mermaid) of #255 keeps being tracked in the remote PR round.
+- The bug/upstream issues such as #234 / #189 / #164 are out of the scope of this round of feature requests and their state is unchanged.

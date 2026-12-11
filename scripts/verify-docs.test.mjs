@@ -25,8 +25,8 @@ test('signature records fence language markers, not bodies', () => {
 
 test('sigEqual accepts translated code-block comments', () => {
   const en = signature('# H1\n```sh\n# run the build\npnpm build\n```')
-  const zh = signature('# H1\n```sh\n# 运行构建\npnpm build\n```')
-  assert.equal(sigEqual(en, zh), true)
+  const ru = signature('# H1\n```sh\n# собрать проект\npnpm build\n```')
+  assert.equal(sigEqual(en, ru), true)
 })
 
 test('signature records table widths and list kinds', () => {
@@ -37,20 +37,20 @@ test('signature records table widths and list kinds', () => {
 
 test('sigEqual mirrors identical structure with translated headings', () => {
   const en = signature('# Title\n\n## Install\n- item')
-  const zh = signature('# 标题\n\n## 安装\n- item')
-  assert.equal(sigEqual(en, zh), true)
+  const ru = signature('# Заголовок\n\n## Установка\n- item')
+  assert.equal(sigEqual(en, ru), true)
 })
 
 test('sigEqual rejects differing list kinds', () => {
   const en = signature('- item')
-  const zh = signature('1. item')
-  assert.equal(sigEqual(en, zh), false)
+  const ru = signature('1. item')
+  assert.equal(sigEqual(en, ru), false)
 })
 
 test('slugify produces github-style anchors', () => {
   assert.equal(slugify('Known limitations'), 'known-limitations')
-  assert.equal(slugify('安装说明'), '安装说明')
-  assert.equal(slugify('安全模型 (v2)!'), '安全模型-v2')
+  assert.equal(slugify('Установка'), 'установка')
+  assert.equal(slugify('Модель безопасности (v2)!'), 'модель-безопасности-v2')
 })
 
 test('isExternal excludes urls, protocol-relative and root-absolute', () => {

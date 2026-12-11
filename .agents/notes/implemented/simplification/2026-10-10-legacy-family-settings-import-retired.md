@@ -19,7 +19,7 @@ The owner confirmed the removal. `packages/dsh-web-settings/src/legacy-import.ts
 
 The settings-document readers stay: `settingsYamlCandidatePaths`, `readSettingsYamlDocument`, `importedSettingsYamlPath` and `settingsYamlFallbackPath` also feed the bridge's `readSettingsYaml`, so the proposal's item to delete them was wrong and the change keeps them.
 
-The marker document `$DSH_HOME/dsh-web-settings-legacy-import.json` is inert: nothing writes or reads it, and no cleanup job was added. The README trio loses the feature bullet, the 39-line "Legacy settings import" section and the two import-scoped limitation bullets in both languages, and the pair sidecar is re-recorded.
+The marker document `$DSH_HOME/dsh-web-settings-legacy-import.json` is inert: nothing writes or reads it, and no cleanup job was added. The README loses the feature bullet, the 39-line "Legacy settings import" section and the two import-scoped limitation bullets.
 
 The consequence the owner accepted: a profile that crosses from a 0.1.7-era host with family sections still un-adopted keeps them in `settings.yaml.imported`, and those values read as their schema defaults.
 
@@ -49,7 +49,7 @@ The context gain is that `dsh-web-settings` stops carrying two unrelated jobs: t
 ## Testing
 
 - `pnpm --filter ./packages/dsh-web-settings typecheck` and its 87 tests pass; no test imported the removed module or its re-exports.
-- `pnpm docs:check` passes with the re-recorded `README.i18n.yaml`; the two README sides lost the same 39 section lines and the same three bullets.
+- `pnpm docs:check` passes; the README lost the same 39 section lines and the same three bullets.
 - `pnpm i18n:check` and `pnpm emoji:check` pass, and `pnpm test:scripts` stays green.
 - A search for `legacy-import`, `importLegacyFamilySections`, `LEGACY_IMPORT_MARKER_` and `readLegacyImportMarkerState` outside `.agents/notes/` returns nothing.
 

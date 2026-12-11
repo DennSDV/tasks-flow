@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import type { BoardController } from '../src/core/controller.ts'
 import type { TaskRecord } from '../src/core/tasks.ts'
-import { zh, en } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -21,9 +21,9 @@ afterEach(() => {
 describe('tasks-flow duplicate and edit copy feature (Issue #1413)', () => {
   const sampleTask: TaskRecord = {
     id: 'task-test-123',
-    title: '每周 AI 资讯周报',
-    description: '自动收集并整理 AI 资讯',
-    prompt: '请抓取过去一周的热门 AI 项目并总结',
+    title: 'Weekly AI news digest',
+    description: 'Collect and organize AI news automatically',
+    prompt: 'Fetch the popular AI projects of the past week and summarize them',
     // A bug is a root card that runs on its own, so it is the kind that
     // carries a run prompt (a feature never does).
     type: 'bug',
@@ -54,12 +54,7 @@ describe('tasks-flow duplicate and edit copy feature (Issue #1413)', () => {
     ],
   }
 
-  it('has locale keys in both zh and en dictionaries', () => {
-    expect(zh['detail.duplicate']).toBe('复制为新任务')
-    expect(zh['detail.duplicateAndEdit']).toBe('修改并新建副本')
-    expect(zh['new.duplicateTitle']).toBe('新建任务（副本）')
-    expect(zh['new.archiveOriginal']).toBe('创建后归档原任务')
-
+  it('has locale keys in the en dictionary', () => {
     expect(en['detail.duplicate']).toBe('Duplicate Task')
     expect(en['detail.duplicateAndEdit']).toBe('Edit as New Copy')
     expect(en['new.duplicateTitle']).toBe('New Task (Copy)')
@@ -106,24 +101,24 @@ describe('tasks-flow duplicate and edit copy feature (Issue #1413)', () => {
     })
 
     // Title and Prompt should match the initialTask
-    const titleInput = host.querySelector('input[placeholder="一句话描述要做什么"]') as HTMLInputElement
+    const titleInput = host.querySelector('input[placeholder="What should be done, in one line"]') as HTMLInputElement
     expect(titleInput).not.toBeNull()
-    expect(titleInput.value).toBe('每周 AI 资讯周报')
+    expect(titleInput.value).toBe('Weekly AI news digest')
 
-    const promptTextarea = host.querySelector('textarea[placeholder="发给 agent 的完整指令（留空则使用标题）"]') as HTMLTextAreaElement
+    const promptTextarea = host.querySelector('textarea[placeholder="The full instruction sent to the agent (title is used when blank)"]') as HTMLTextAreaElement
     expect(promptTextarea).not.toBeNull()
-    expect(promptTextarea.value).toBe('请抓取过去一周的热门 AI 项目并总结')
+    expect(promptTextarea.value).toBe('Fetch the popular AI projects of the past week and summarize them')
 
     // Archive checkbox should be present and checked by default
     const labels = Array.from(host.querySelectorAll('label'))
-    const archiveLabel = labels.find(l => l.textContent?.includes(zh['new.archiveOriginal']))
+    const archiveLabel = labels.find(l => l.textContent?.includes(en['new.archiveOriginal']))
     expect(archiveLabel).toBeDefined()
     const archiveCheckbox = archiveLabel?.querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(archiveCheckbox).not.toBeNull()
     expect(archiveCheckbox.checked).toBe(true)
 
     // Click submit button
-    const submitBtn = Array.from(host.querySelectorAll('button')).find(b => b.textContent === zh['new.submit'])
+    const submitBtn = Array.from(host.querySelectorAll('button')).find(b => b.textContent === en['new.submit'])
     expect(submitBtn).toBeDefined()
 
     await act(async () => {
@@ -132,7 +127,7 @@ describe('tasks-flow duplicate and edit copy feature (Issue #1413)', () => {
 
     expect(mockController.createTaskConfirmed).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: '每周 AI 资讯周报',
+        title: 'Weekly AI news digest',
         schedule: { enabled: true, mode: 'cron', cron: '0 9 * * 1' },
         workspaceId: 'ws-main',
         mode: 'preset-code',

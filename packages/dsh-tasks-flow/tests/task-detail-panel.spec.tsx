@@ -12,7 +12,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
-import { t, zh } from '../src/client/locales.ts'
+import { en, t } from '../src/client/locales.ts'
 import { openFormSection, openDefaultsForTasks } from './form-sections.ts'
 import css from '../src/client/board.module.css'
 import { VISIBLE_EXECUTIONS } from '../src/client/board/ExecutionLog.tsx'
@@ -162,14 +162,14 @@ describe('detail panel hierarchy', () => {
     // Then the two tracks exist, in reading order, and each owns its half
     expect([...columns].map(column => column.getAttribute('data-detail-column'))).toEqual(['content', 'execution'])
     expect(columns[0]!.textContent).toContain('do the thing')
-    expect(columns[1]!.textContent).toContain('执行记录')
+    expect(columns[1]!.textContent).toContain('Execution History')
 
     // And the settings of a card that runs on its own are its own current
     // settings, so they are on the surface right away: no defaults region
     // folds them away, and they stay out of the reading track
-    expect(columns[1]!.textContent).toContain('执行设置')
-    expect(columns[1]!.textContent).not.toContain('任务默认值')
-    expect(columns[0]!.textContent).not.toContain('执行设置')
+    expect(columns[1]!.textContent).toContain('Execution Settings')
+    expect(columns[1]!.textContent).not.toContain('Defaults for tasks')
+    expect(columns[0]!.textContent).not.toContain('Execution Settings')
   })
 
   it('user opening a task under a feature finds its own settings on the surface', () => {
@@ -213,14 +213,14 @@ describe('detail panel hierarchy', () => {
     // Then the closed region echoes the ledger in one line and renders no row
     const foldHeader = [...container.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')]
       .find(button => (button.textContent ?? '').startsWith(t('detail.execution')))!
-    expect(foldHeader.textContent).toContain('8 次')
+    expect(foldHeader.textContent).toContain('8 runs')
     expect(foldHeader.textContent).toContain(t('detail.result.succeeded'))
     expect(container.querySelectorAll('[data-execution-id]')).toHaveLength(0)
 
     // When the reader opens the history region
     openFormSection(container, t('detail.execution'))
     const rows = (): number => container.querySelectorAll('[data-execution-id]').length
-    const disclosure = buttonOf(container, '显示全部 8 条')
+    const disclosure = buttonOf(container, 'Show all 8')
 
     // Then only the five latest rows are on screen, behind one disclosure
     expect(VISIBLE_EXECUTIONS).toBe(5)
@@ -238,12 +238,12 @@ describe('detail panel hierarchy', () => {
     // When they close it again the extra rows play their exit leg first
     vi.useFakeTimers()
     try {
-      act(() => { buttonOf(container, '收起').click() })
+      act(() => { buttonOf(container, 'Show less').click() })
       expect(rows()).toBe(8)
       expect(container.querySelectorAll('[data-execution-fold="closing"]')).toHaveLength(1)
       act(() => { vi.advanceTimersByTime(OVERLAY_EXIT_MS + 1) })
       expect(rows()).toBe(5)
-      expect(buttonOf(container, '显示全部 8 条').getAttribute('aria-expanded')).toBe('false')
+      expect(buttonOf(container, 'Show all 8').getAttribute('aria-expanded')).toBe('false')
     } finally {
       vi.useRealTimers()
     }
@@ -257,7 +257,7 @@ describe('status moves behind one menu', () => {
     const { container, controller: board } = renderDetail(task)
 
     // When the panel renders: the status block waits in no folded region
-    const trigger = buttonOf(container, '移动到…')
+    const trigger = buttonOf(container, 'Move to…')
 
     // Then the six moves are no longer six buttons on the panel
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
@@ -269,11 +269,11 @@ describe('status moves behind one menu', () => {
 
     // Then it lists exactly the manual columns
     const items = [...document.querySelectorAll('[role="menuitem"]')]
-    expect(items.map(item => item.textContent)).toEqual(['移到待规划', '移到待办', '移到进行中', '移到测试中', '移到评审中', '移到已完成'])
+    expect(items.map(item => item.textContent)).toEqual(['Move to Backlog', 'Move to To Do', 'Move to Running', 'Move to Test', 'Move to Review', 'Move to Done'])
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
 
     // And picking one moves the card through the controller and closes the menu
-    act(() => { buttonOf(document.querySelector('[role="menu"]') as HTMLElement, '移到已完成').click() })
+    act(() => { buttonOf(document.querySelector('[role="menu"]') as HTMLElement, 'Move to Done').click() })
     expect(board.moveTask).toHaveBeenCalledWith(task.id, 'done')
     expect(document.querySelector('[role="menu"]')).toBeNull()
     expect(document.activeElement).toBe(trigger)
@@ -282,7 +282,7 @@ describe('status moves behind one menu', () => {
   it('user pressing Escape closes the menu without closing the whole detail panel', () => {
     // Given an open move menu
     const { container, controller: board } = renderDetail(card())
-    const trigger = buttonOf(container, '移动到…')
+    const trigger = buttonOf(container, 'Move to…')
     act(() => { trigger.click() })
     const item = document.querySelector('[role="menuitem"]') as HTMLButtonElement
 
@@ -299,7 +299,7 @@ describe('status moves behind one menu', () => {
   it('user pressing anywhere outside the menu closes it', () => {
     // Given an open move menu
     const { container } = renderDetail(card())
-    const trigger = buttonOf(container, '移动到…')
+    const trigger = buttonOf(container, 'Move to…')
     act(() => { trigger.click() })
     expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1)
 
@@ -322,7 +322,7 @@ describe('detail footer actions', () => {
 
     // Then it holds exactly the three actions, in the order primary actions read
     // (a card that already ran keeps only its labels editable)
-    expect(labels).toEqual(['编辑', '重新执行', '删除'])
+    expect(labels).toEqual(['Edit', 'Run Again', 'Delete'])
 
     // And the creation stamp sits between the primary action and delete, so the
     // destructive control is never adjacent to the main action
@@ -336,11 +336,11 @@ describe('detail footer actions', () => {
       const button = node.tagName === 'BUTTON' ? node : node.querySelector('button')
       return button?.textContent?.trim() === label
     }
-    const primaryAt = children.findIndex(node => carries(node, '重新执行'))
+    const primaryAt = children.findIndex(node => carries(node, 'Run Again'))
     expect(children.filter(node => node.tagName === 'BUTTON')).toHaveLength(2)
     expect(footer!.querySelectorAll('button')).toHaveLength(3)
-    const stampAt = children.findIndex(node => node.textContent?.includes('创建于'))
-    const deleteAt = children.findIndex(node => carries(node, '删除'))
+    const stampAt = children.findIndex(node => node.textContent?.includes('Created'))
+    const deleteAt = children.findIndex(node => carries(node, 'Delete'))
     expect(primaryAt).toBeGreaterThan(-1)
     expect(stampAt).toBeGreaterThan(primaryAt)
     expect(deleteAt).toBeGreaterThan(stampAt)
@@ -352,15 +352,15 @@ describe('detail footer actions', () => {
     const { container, controller: board } = renderDetail(task)
 
     // When the header renders
-    const trigger = buttonOf(container.querySelector('header') as HTMLElement, '更多操作')
+    const trigger = buttonOf(container.querySelector('header') as HTMLElement, 'More actions')
 
     // Then duplicate and archive are one press away, and out of the footer
-    expect(container.querySelector('footer')!.textContent).not.toContain('归档')
+    expect(container.querySelector('footer')!.textContent).not.toContain('Archive')
     act(() => { trigger.click() })
-    expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(['修改并新建副本', '编辑标签', '归档'])
+    expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(['Edit as New Copy', 'Edit tags', 'Archive'])
 
     // And archiving goes through the same controller call as before
-    act(() => { buttonOf(document.querySelector('[role="menu"]') as HTMLElement, '归档').click() })
+    act(() => { buttonOf(document.querySelector('[role="menu"]') as HTMLElement, 'Archive').click() })
     expect(board.archiveTask).toHaveBeenCalledWith(task.id)
   })
 
@@ -453,8 +453,9 @@ describe('folded execution column', () => {
     expect(summary).toContain(t('detail.settings.summary.reuseSession'))
 
     // And every short explanation the panel shows stays inside one meta line
+    // (the budget is the English meta line, not the retired Chinese copy)
     for (const key of ['exec.hint.short', 'exec.reuseSessionHint.short'] as const) {
-      expect([...zh[key]].length).toBeLessThanOrEqual(30)
+      expect([...en[key]].length).toBeLessThanOrEqual(70)
     }
   })
 
@@ -536,7 +537,7 @@ describe('folded execution column', () => {
 
     // Then the row says it is armed and when it fires next, and the rule that
     // produced that instant is not on the row at all
-    expect(summary).toContain('已启用')
+    expect(summary).toContain('On ·')
     expect(summary).not.toContain('0 9 * * *')
     expect(container.querySelector('input[aria-label="' + t('detail.schedule.cron') + '"]')).toBeNull()
 
@@ -544,7 +545,7 @@ describe('folded execution column', () => {
     // reads the whole line the folded summary had to drop
     const hint = foldHeader(container, t('detail.schedule')).getAttribute('title') ?? ''
     expect(hint).toContain(t('detail.schedule.summary.planCron', { cron: '0 9 * * *' }))
-    expect(hint).toContain('已启用')
+    expect(hint).toContain('On ·')
 
     // And a card without a rule says so in one line
     const { container: idle } = renderDetail(card())

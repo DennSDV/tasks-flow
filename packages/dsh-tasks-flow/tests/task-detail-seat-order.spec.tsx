@@ -140,11 +140,11 @@ describe('provider seat in the detail panel', () => {
   it('user reading a card finds the provider block right after the execution settings', () => {
     // Given a card and one provider contributing a detail section
     const task = card({ executions: [run('e1', 1_000)] })
-    const container = renderDetail(task, seatsOf('执行目标'))
+    const container = renderDetail(task, seatsOf('Execution goal'))
 
     // When the panel renders and the reader opens the defaults region
     openDefaultsForTasks(container)
-    const seat = container.querySelector('[data-seat="执行目标"]') as HTMLElement
+    const seat = container.querySelector('[data-seat="Execution goal"]') as HTMLElement
     const settingsHeading = [...container.querySelectorAll('h4')].find(node => node.textContent === t('detail.executionSettings')) as HTMLElement
     const settings = settingsHeading.parentElement as HTMLElement
     const schedule = [...container.querySelectorAll('button[aria-expanded]')].find(node => (node.textContent ?? '').startsWith(t('detail.schedule'))) as HTMLElement
@@ -152,7 +152,7 @@ describe('provider seat in the detail panel', () => {
 
     // Then the seat sits in the execution column, after the settings block and
     // before both folds, so the run stack reads settings, target, schedule, history
-    expect(seat.textContent).toContain('执行目标')
+    expect(seat.textContent).toContain('Execution goal')
     expect(rightColumn(container).contains(seat)).toBe(true)
     expect(container.querySelector('[data-detail-column="content"]')!.contains(seat)).toBe(false)
     expect(readsBefore(settings, seat)).toBe(true)
@@ -176,14 +176,14 @@ describe('provider seat in the detail panel', () => {
 
   it('user with two providers reads their blocks in the order the providers registered', () => {
     // Given two providers contributing a detail section each
-    const container = renderDetail(card(), seatsOf('执行目标', 'GitHub Issue'))
+    const container = renderDetail(card(), seatsOf('Execution goal', 'GitHub Issue'))
 
     // When the panel renders and the reader opens the defaults region
     openDefaultsForTasks(container)
     const markers = [...container.querySelectorAll('[data-seat]')]
 
     // Then both land in the same place, still in registration order
-    expect(markers.map(node => node.getAttribute('data-seat'))).toEqual(['执行目标', 'GitHub Issue'])
+    expect(markers.map(node => node.getAttribute('data-seat'))).toEqual(['Execution goal', 'GitHub Issue'])
     expect(readsBefore(markers[0]!, markers[1]!)).toBe(true)
   })
 
@@ -191,7 +191,7 @@ describe('provider seat in the detail panel', () => {
     // Given a card, and the same card rendered with one provider block
     const task = card({ executions: [run('e1', 1_000)] })
     const bare = blockOrder(renderDetail(task))
-    const seated = blockOrder(renderDetail(task, seatsOf('执行目标')))
+    const seated = blockOrder(renderDetail(task, seatsOf('Execution goal')))
 
     // When both panels paint their blocks
     // Then the provider adds its own block and changes nothing else: the section
@@ -222,14 +222,14 @@ describe('provider seat in the detail panel', () => {
   it('user opening an archived card still reads the provider block, before the history it explains', () => {
     // Given an archived card whose only run stack left is the history fold
     const task = card({ executions: [run('e1', 1_000)], archivedAt: 5_000 })
-    const container = renderDetail(task, seatsOf('执行目标'))
+    const container = renderDetail(task, seatsOf('Execution goal'))
 
     // When the panel renders
-    const seat = container.querySelector('[data-seat="执行目标"]') as HTMLElement
+    const seat = container.querySelector('[data-seat="Execution goal"]') as HTMLElement
     const history = [...container.querySelectorAll('button[aria-expanded]')].find(node => (node.textContent ?? '').startsWith(t('detail.execution'))) as HTMLElement
 
     // Then the block is still there, and still reads before that fold
-    expect(seat.textContent).toContain('执行目标 body')
+    expect(seat.textContent).toContain('Execution goal body')
     expect(rightColumn(container).contains(seat)).toBe(true)
     expect(readsBefore(seat, history)).toBe(true)
   })

@@ -69,7 +69,7 @@
  *   - shellNotes entries (single-line JSON flow mappings) carry each family
  *     row's display text, the two strings the official plugin inventory renders:
  *     the row title and the gray purpose line under it.
- *     {"id": "<family subpath>", "title": {"zh", "en"}, "zh", "en", "ru"}
+ *     {"id": "<family subpath>", "title": {"en"}, "en", "ru"}
  *     They are written into shell-metadata/<sub>/locale/<lang>.json as
  *     meta.title and meta.description, the display channel the host reads for
  *     a family subpath. The row title has no Russian copy of its own, so ru
@@ -77,9 +77,7 @@
  *     only source for that text: every family subpath the aggregate exports
  *     (tombstones included) needs an entry with a title object and all three
  *     descriptions. A missing title, an unknown id, or a duplicate id fails the
- *     run instead of shipping a row with no visible purpose; so does a zh note
- *     that carries no Han character, exceeds the single-line Han cap, or is the
- *     en note verbatim.
+ *     run instead of shipping a row with no visible purpose.
  *   - retiredPlugins entries (single-line JSON flow mappings) are the shell's
  *     retirement registry: {"family": "<tombstone subpath>", "plugin": "<real
  *     package name>"} for every family plugin that was removed while its row
@@ -182,21 +180,18 @@ const SHELL_METADATA_DIR = 'shell-metadata'
  * Languages every family subpath ships display metadata in. The host reader
  * (@deepseek-ai/dsh-app-boot readPluginMeta -> dictionariesOf) enumerates the
  * whole <specifier>/locale directory and keys every "*.json" by its filename,
- * so a language is supported as soon as its file exists: en and zh are the
- * host's own languages, and ru rides the dsh-i18n language pack this aggregate
- * mounts (id "ru", fallback en).
+ * so a language is supported as soon as its file exists: en is the host's own
+ * language, and ru rides the dsh-i18n language pack this aggregate mounts
+ * (id "ru", fallback en).
  */
-const SHELL_METADATA_LOCALES = ['en', 'ru', 'zh']
+const SHELL_METADATA_LOCALES = ['en', 'ru']
 
 /**
  * Locales a family row title carries. The row label has no Russian copy of its
  * own, so ru reuses the en title while the description below it keeps its own ru
  * text (see {@link shellMetadataFiles}).
  */
-const SHELL_TITLE_LOCALES = ['en', 'zh']
-
-/** Longest Chinese note the inventory can render on one line under a row title. */
-const SHELL_NOTE_MAX_HAN = 20
+const SHELL_TITLE_LOCALES = ['en']
 
 /**
  * Files the official plugin metadata reader resolves for one family subpath.
@@ -273,15 +268,10 @@ function strayShellMetadata(pkgDir, shellSubpaths) {
  * per family subpath, failing closed on anything that would ship a row without
  * its display text. The official reader renders whatever the locale JSON
  * carries, so an unknown id (a note for a family no row mounts) is as wrong as a
- * missing one. The zh title must differ from the en title: the title is the row
- * label, and a label copied verbatim from en is the placeholder this section
- * replaced. The comparison stays exact, because a product name may differ only in
- * capitalization (win-bash: "Windows Bash" / "Windows bash"). The Chinese
- * description is capped because the inventory renders it on a single line under
- * the title, and it must carry at least one Han character: the file beside it
- * already holds the English copy, so a Latin-only zh note ships the same line
- * to Chinese and English users.
- * @returns id -> { en, ru, zh, title: { en, zh } } map.
+ * missing one. The title and the English description are the row label and the
+ * gray purpose line under it; the Russian description is the dsh-i18n pack's
+ * own copy of the same line.
+ * @returns id -> { en, ru, title: { en } } map.
  */
 function resolveShellNotes(entries, shellSubpaths, rel, errors) {
   const notes = new Map()
@@ -304,7 +294,7 @@ function resolveShellNotes(entries, shellSubpaths, rel, errors) {
     declared.add(id)
     let complete = true
     if (entry.title === null || typeof entry.title !== 'object' || Array.isArray(entry.title)) {
-      errors.push(`${rel}: shellNotes "${id}" needs a "title" object with "zh" and "en" titles`)
+      errors.push(`${rel}: shellNotes "${id}" needs a "title" object with an "en" title`)
       continue
     }
     const label = {}
@@ -328,24 +318,7 @@ function resolveShellNotes(entries, shellSubpaths, rel, errors) {
       note[locale] = value
     }
     if (!complete) continue
-    if (label.zh === label.en) {
-      errors.push(`${rel}: shellNotes "${id}" zh and en titles are the same text`)
-      continue
-    }
     note.title = label
-    const han = [...note.zh].filter((char) => /\p{Script=Han}/u.test(char)).length
-    if (han === 0) {
-      errors.push(`${rel}: shellNotes "${id}" zh note has no Han character (the inventory renders it as the Chinese description; put the Chinese copy here, the "en" note is its own file)`)
-      continue
-    }
-    if (han > SHELL_NOTE_MAX_HAN) {
-      errors.push(`${rel}: shellNotes "${id}" zh note has ${han} Han characters (max ${SHELL_NOTE_MAX_HAN}: the inventory renders it on one line)`)
-      continue
-    }
-    if (note.zh === note.en) {
-      errors.push(`${rel}: shellNotes "${id}" zh and en notes are the same text`)
-      continue
-    }
     notes.set(id, note)
   }
   for (const sub of shellSubpaths) {

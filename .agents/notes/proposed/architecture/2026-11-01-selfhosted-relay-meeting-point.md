@@ -1,6 +1,6 @@
 # Agent Note: Self-Hosted Relay Meeting Point on relay.chatwithai.icu
 
-English | [中文](2026-11-01-selfhosted-relay-meeting-point.zh.md)
+English
 
 Status: proposed
 
@@ -268,4 +268,3 @@ A critical operational hazard exists in the execution sequence:
 - Modifying the host profile configuration requires restarting the `dsh web` host process for new options to take effect.
 - Restarting the active `dsh web` process terminates the agent session currently orchestrating this task, severing the execution context.
 - Consequently, modifying the production user profile and restarting the host must strictly be placed as the final step after all server deployment, code implementation, and probe testing are fully accepted.
-

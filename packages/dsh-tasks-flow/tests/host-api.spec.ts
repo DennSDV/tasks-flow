@@ -104,7 +104,7 @@ describe('HttpTasksFlowHostTransport Host failure classes (#1528)', () => {
     // JSON.parse over that text used to be the whole error message.
     const failure: HostApiError = await failureOf(() => new Response('not found', { status: 404, headers: { 'content-type': 'text/plain' } }))
     expect(failure.failure).toBe('not-mounted')
-    expect(failure.message).toContain('挂载')
+    expect(failure.message).toContain('not mounted')
     expect(failure.message).not.toContain('JSON')
   })
 
@@ -114,7 +114,7 @@ describe('HttpTasksFlowHostTransport Host failure classes (#1528)', () => {
     // Then the failure is classified as forbidden with the fence message
     const failure = await failureOf(() => new Response(JSON.stringify({ ok: false, error: 'forbidden' }), { status: 403 }))
     expect(failure.failure).toBe('forbidden')
-    expect(failure.message).toContain('同源')
+    expect(failure.message).toContain('same-origin')
   })
 
   it('operator sees a 401 response reported as an unauthorized session', async () => {
@@ -123,7 +123,7 @@ describe('HttpTasksFlowHostTransport Host failure classes (#1528)', () => {
     // Then the failure is classified as unauthorized
     const failure = await failureOf(() => new Response('unauthorized', { status: 401, headers: { 'content-type': 'text/plain' } }))
     expect(failure.failure).toBe('unauthorized')
-    expect(failure.message).toContain('登录状态')
+    expect(failure.message).toContain('no longer signed in')
   })
 
   it('surfaces a locked ledger with the Host reason attached', async () => {
@@ -202,8 +202,8 @@ describe('HttpTasksFlowHostTransport ledger-lock diagnosis (#1730)', () => {
     expect(api.failure).toBe('ledger-locked')
     expect(api.status).toBe(404)
     expect(api.message).toContain('4242')
-    expect(api.message).toContain('关闭')
-    expect(api.message).not.toContain('重启 DSH 服务后再试')
+    expect(api.message).toContain('close that DSH instance')
+    expect(api.message).not.toContain('Restart the DSH service and try again')
     // The health ledger is read document-relative like every board route (#1707).
     expect(fetchMock).toHaveBeenCalledWith('api/dsh-web-all/degraded', expect.objectContaining({ cache: 'no-store' }))
   })
@@ -222,7 +222,7 @@ describe('HttpTasksFlowHostTransport ledger-lock diagnosis (#1730)', () => {
     const api = failure as HostApiError
     expect(api.failure).toBe('degraded')
     expect(api.message).toContain('Cannot find module')
-    expect(api.message).not.toContain('没有挂载')
+    expect(api.message).not.toContain('not mounted')
   })
 
   it('operator whose plugin was never loaded keeps the unmounted wording', async () => {
@@ -232,7 +232,7 @@ describe('HttpTasksFlowHostTransport ledger-lock diagnosis (#1730)', () => {
     const failure = await new HttpTasksFlowHostTransport(new MemoryStorage()).state().catch((error: unknown) => error)
     // Then the routes are genuinely absent and the original wording stands
     expect((failure as HostApiError).failure).toBe('not-mounted')
-    expect((failure as HostApiError).message).toContain('挂载')
+    expect((failure as HostApiError).message).toContain('not mounted')
   })
 
   it('operator of a shell whose answer is unusable keeps the unmounted wording', async () => {
@@ -277,7 +277,7 @@ describe('HttpTasksFlowHostTransport ledger-lock diagnosis (#1730)', () => {
     const api = failure as HostApiError
     expect(api.failure).toBe('ledger-locked')
     expect(api.message).toContain('4242')
-    expect(api.message).not.toContain('解析接口')
+    expect(api.message).not.toContain('parse endpoint')
   })
 })
 describe('HttpTasksFlowHostTransport task parsing (#1540)', () => {
@@ -298,7 +298,7 @@ describe('HttpTasksFlowHostTransport task parsing (#1540)', () => {
     const failure = await transport.parseDraft({ text: 'note' }).catch((error: unknown) => error)
     expect(failure).toBeInstanceOf(HostApiError)
     expect((failure as HostApiError).failure).toBe('rejected')
-    expect((failure as HostApiError).message).toContain('模型')
+    expect((failure as HostApiError).message).toContain('no model available')
     expect((failure as HostApiError).message).not.toContain('503')
   })
 

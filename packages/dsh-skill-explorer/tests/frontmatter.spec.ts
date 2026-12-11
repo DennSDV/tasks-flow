@@ -12,10 +12,10 @@ afterAll(() => { rmSync(TMP, { recursive: true, force: true }) })
 
 describe('parseFrontmatter', () => {
   it('parses scalar fields and booleans', () => {
-    const fm = parseFrontmatter('---\nname: my-skill\ndescription: 描述\nwhenToUse: 场景\ndisable-model-invocation: true\nuser-invocable: false\n---\n正文\n')
+    const fm = parseFrontmatter('---\nname: my-skill\ndescription: Description\nwhenToUse: Scenario\ndisable-model-invocation: true\nuser-invocable: false\n---\nBody\n')
     expect(fm.name).toBe('my-skill')
-    expect(fm.description).toBe('描述')
-    expect(fm.whenToUse).toBe('场景')
+    expect(fm.description).toBe('Description')
+    expect(fm.whenToUse).toBe('Scenario')
     expect(fm.disableModelInvocation).toBe(true)
     expect(fm.userInvocable).toBe(false)
   })
@@ -25,32 +25,32 @@ describe('parseFrontmatter', () => {
       '---',
       'name: block-desc',
       'description: >-',
-      '  块标量的',
-      '  多行描述。',
+      '  Block scalar',
+      '  multi-line description.',
       'whenToUse: >',
-      '  块标量',
-      '  适用场景',
+      '  Block scalar',
+      '  applicable scenario',
       '---',
       '',
     ].join('\n'))
-    expect(fm.description).toBe('块标量的 多行描述。')
-    expect(fm.whenToUse).toBe('块标量 适用场景')
+    expect(fm.description).toBe('Block scalar multi-line description.')
+    expect(fm.whenToUse).toBe('Block scalar applicable scenario')
   })
 
   it('parses the input nested block (hint / recordInput)', () => {
-    const fm = parseFrontmatter('---\nname: x\ninput:\n  hint: 请输入\n  recordInput: true\n---\n')
-    expect(fm.hint).toBe('请输入')
+    const fm = parseFrontmatter('---\nname: x\ninput:\n  hint: Please enter\n  recordInput: true\n---\n')
+    expect(fm.hint).toBe('Please enter')
     expect(fm.recordInput).toBe(true)
   })
 
   it('returns empty object when there is no frontmatter', () => {
-    expect(parseFrontmatter('# 无 frontmatter\n\n正文')).toEqual({})
+    expect(parseFrontmatter('# No frontmatter\n\nBody')).toEqual({})
   })
 
   it('strips quotes around scalar values', () => {
-    const fm = parseFrontmatter('---\nname: "quoted-name"\ndescription: \'单引号\'\n---\n')
+    const fm = parseFrontmatter('---\nname: "quoted-name"\ndescription: \'single quotes\'\n---\n')
     expect(fm.name).toBe('quoted-name')
-    expect(fm.description).toBe('单引号')
+    expect(fm.description).toBe('single quotes')
   })
 })
 
@@ -95,12 +95,12 @@ describe('setFrontmatterField', () => {
 
   it('rewrites an existing field and preserves the body', () => {
     const file = join(dir, 'a.md')
-    writeFileSync(file, '---\nname: a\ndescription: d\n---\n# 正文\n', 'utf8')
+    writeFileSync(file, '---\nname: a\ndescription: d\n---\n# Body\n', 'utf8')
     const fm = setFrontmatterField(file, 'disable-model-invocation', true)
     expect(fm.disableModelInvocation).toBe(true)
     const content = readFileSync(file, 'utf8')
     expect(content).toContain('disable-model-invocation: true')
-    expect(content).toContain('# 正文')
+    expect(content).toContain('# Body')
     expect(content).toContain('name: a')
   })
 

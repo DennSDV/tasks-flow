@@ -20,7 +20,7 @@ dsh-usage announced the current session provider's status to the pet through `ct
 
 - Keeping the bubble as an opt-in (default off). Rejected: the coupling itself was the problem — the announce pipeline, its tests, and the cross-package fix surface would all stay for a default-dead feature.
 - Seating the summary inside the entry row's label area. Rejected: the row is a single-line nav idiom; the strip is a separate row under it, the same anchor the expanded panel uses.
-- Reusing the bubble's zh-convention 万/亿 token formatting for the strip. Rejected: the sidebar speaks the section's formatting (k/M/B), and the host no longer ships any display copy — the strip renders from structured fields and locale keys.
+- Reusing the bubble's Chinese-convention token formatting for the strip. Rejected: the sidebar speaks the section's formatting (k/M/B), and the host no longer ships any display copy — the strip renders from structured fields and locale keys.
 
 ## Consequences
 

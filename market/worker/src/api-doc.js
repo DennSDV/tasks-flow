@@ -13,11 +13,11 @@ const rows = API_ROUTES
   .join('\n')
 
 export default `<!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DSH 创意工坊 API 文档</title>
+<title>DSH Workshop API documentation</title>
 <style>
 body { font: 14px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; color: #1f2937; max-width: 780px; margin: 24px auto; padding: 0 16px; }
 h1 { font-size: 22px; }
@@ -29,16 +29,16 @@ th { background: #f9fafb; }
 </style>
 </head>
 <body>
-<h1>DSH 创意工坊 API 文档</h1>
-<p>dsh-market.com 的边缘 API（Cloudflare Workers + D1），承载点赞计数、皮肤资产分发与健康检查。机器可读描述见 <a href="/openapi.json">/openapi.json</a>（OpenAPI 3.1），目录见 <code>/.well-known/api-catalog</code>。</p>
+<h1>DSH Workshop API documentation</h1>
+<p>The edge API of dsh-market.com (Cloudflare Workers + D1) carries the vote counters, the skin asset distribution and the health check. The machine-readable description is in <a href="/openapi.json">/openapi.json</a> (OpenAPI 3.1), the catalog is in <code>/.well-known/api-catalog</code>.</p>
 
-<h2>端点</h2>
+<h2>Endpoints</h2>
 <table>
 <thead>${rows}
 </tbody>
 </table>
 
-<h2>示例</h2>
+<h2>Examples</h2>
 <pre><code>$ curl -s https://dsh-market.com/api/health
 {"ok":true}
 

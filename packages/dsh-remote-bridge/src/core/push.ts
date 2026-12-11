@@ -69,10 +69,10 @@ export const PUSH_APPROVAL_CATEGORY = 'dev.dsh.Whale.category.approval'
  * is that it carries none.
  */
 const PUSH_BODY: Readonly<Record<PushEvent, string>> = {
-  'turn-end': '回合结束',
-  'turn-error': '回合异常结束',
-  question: '有待回答的问题',
-  approval: '有待确认的审批',
+  'turn-end': 'Turn ended',
+  'turn-error': 'Turn ended with an error',
+  question: 'A question is waiting for an answer',
+  approval: 'An approval is waiting for confirmation',
 }
 
 /** One device a notification can be addressed to. */

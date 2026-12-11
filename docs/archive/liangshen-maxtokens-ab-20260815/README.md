@@ -1,53 +1,53 @@
-# 梁神模式 bootstrapMaxTokens A/B 实验归档（2026-08-15）
+# Liangshen Mode bootstrapMaxTokens A/B Experiment Archive (2026-08-15)
 
-一次性实验快照，不进入长期文档。内容为 dsh-liangshen 新增
-`bootstrapMaxTokens`（phase 1 首轮 maxTokens 封顶 1024 + 晋升剥离）的实测数据。
+A one-off experiment snapshot that does not enter the long-lived documentation. The content is the measured data of the newly added
+`bootstrapMaxTokens` of dsh-liangshen (the phase 1 first-turn maxTokens capped at 1024 plus the stripping on promotion).
 
-## 背景
+## Background
 
-社区实验（xiaobright/dsh-anchored-standard issue #6）显示首轮
-`max_tokens=1024` 时 "We need" 轨迹命中率 81%，256000（DSH 默认）时 0/5。
-本实验在用户本机复测该效应，并验证优化实现无副作用。
+The community experiment (xiaobright/dsh-anchored-standard issue #6) shows that with a first turn of
+`max_tokens=1024` the "We need" trajectory hits 81%, and with 256000 (the DSH default) it is 0/5.
+This experiment re-measures that effect on the user's own machine and verifies that the optimized implementation has no side effects.
 
-## 测试环境
+## The test environment
 
-- profile：`liangshen-headless`（`~/.dsh/profiles/liangshen-headless`，dsh-base +
-  dsh-headless + 自定义 runner 挂载梁神 preset）
-- 模型：DeepSeek V4 Pro + reasoningEffort=max（settings 独立文件，不碰全局）
-- 对照组 preset：`liangshen-baseline`（复制 liangshen 删去 bootstrapMaxTokens 行）
-- 任务（固定英文）：`Inspect the repository /Users/zcl/code/dsh-web-ui: list the
+- profile: `liangshen-headless` (`~/.dsh/profiles/liangshen-headless`, dsh-base +
+  dsh-headless + a custom runner that mounts the Liangshen preset)
+- model: DeepSeek V4 Pro + reasoningEffort=max (a separate settings file, the global one is untouched)
+- The control group preset: `liangshen-baseline` (a copy of liangshen with the bootstrapMaxTokens line removed)
+- The task (fixed English text): `Inspect the repository /Users/zcl/code/dsh-web-ui: list the
   top-level package directories under packages/ and report how many there are.`
-- 指标：首个 assistant reasoning 块词法分类（\bwe\b / \blet me\b，minimal-like =
-  we>0 且 letMe==0）
+- The metric: a lexical classification of the first assistant reasoning block (\bwe\b / \blet me\b, minimal-like =
+  we>0 and letMe==0)
 
-## 结果
+## The results
 
-### opencode-go 中转（`ls-ab`，每组 6 个新会话）
+### The opencode-go relay (`ls-ab`, 6 new sessions per group)
 
-| 组 | maxTokens | minimal-like | standard-like | ambiguous |
+| Group | maxTokens | minimal-like | standard-like | ambiguous |
 |---|---|---|---|---|
 | baseline | 384000 | 6/6 (100%) | 0 | 0 |
 | cap | 1024 | 6/6 (100%) | 0 | 0 |
 
-### 官方 API（api.deepseek.com，`ls-ab2`）
+### The official API (api.deepseek.com, `ls-ab2`)
 
-| 组 | maxTokens | minimal-like | standard-like | ambiguous |
+| Group | maxTokens | minimal-like | standard-like | ambiguous |
 |---|---|---|---|---|
-| baseline | 384000 | 5/6 (83%) | 1（we+let me 混合） | 0 |
+| baseline | 384000 | 5/6 (83%) | 1 (a mix of we+let me) | 0 |
 | cap | 1024 | 5/5 (100%) | 0 | 0 |
 
-## 结论
+## The conclusions
 
-1. 本机两个端点均未复现社区 "256k→0/5"（干净环境 + 当前服务端行为下 384k 也有
-   83-100% we）；max_tokens 效应是环境相关的边际稳定器，非普适开关
-2. 1024 封顶无副作用：任务完成质量正常，晋升后 wire 正确剥离回 384000
-3. 本机当前梁神配置（双工具 phase 1 + 注入剥离 + 极简面）首块 we 概率基线
-   83-100%，历史全量基线 40% 的低值来自旧 wire（bash+read 6.8%）、中文/子代理
-   任务与 web 环境干扰
+1. Neither endpoint on this machine reproduced the community "256k->0/5" (in a clean environment and under the current server-side behavior, 384k also gives
+   83-100% we); the max_tokens effect is an environment-dependent marginal stabilizer, not a universal switch
+2. The 1024 cap has no side effects: the quality of the task completion is normal, and after the promotion the wire correctly strips back to 384000
+3. The current Liangshen configuration on this machine (a phase 1 with two tools + the stripping of the injection + a minimal surface) has a first-block we probability baseline of
+   83-100%; the low value of 40% in the historical full baseline comes from the old wire (bash+read 6.8%), the Chinese/subagent
+   tasks and the interference of the web environment
 
-## 文件
+## The files
 
-- `sessions/*.jsonl.zstd`：35 个实验/验证会话原始记录（含 reasoning，不公开转发）
-- `outputs/*.out`：headless 运行输出（两组各 6/5 次 + 验证）
-- `scripts/`：批量运行与分析脚本（run-ab.sh、final*.py）
-- `liangshen-facts.md`：调研事实链（截图结论 / modeltest / issue #6 交叉对照）
+- `sessions/*.jsonl.zstd`: the raw records of the 35 experiment/verification sessions (with the reasoning, not for public distribution)
+- `outputs/*.out`: the headless run outputs (6/5 runs per group + the verification)
+- `scripts/`: the batch run and analysis scripts (run-ab.sh, final*.py)
+- `liangshen-facts.md`: the survey fact chain (the screenshot conclusions / modeltest / the cross-check of issue #6)

@@ -12,8 +12,8 @@ Adding an adapter was not possible for that deployment: tokenrhythm.studio expos
 
 When the current provider has no announceable probe fact, `announceCurrent()` falls back to the provider's today ledger usage — the one fact the ledger owns for every provider:
 
-- `buildLedgerAnnouncement({ displayName, totals })` builds a `kind: 'cost'` payload (`今日 <tokens> tokens` with note `<calls> 次调用`, tone `ok`) and returns undefined when calls and tokens are both zero — a bubble about nothing is noise.
-- `formatTokens()` renders magnitudes on the zh convention (`9805`, `9.7万`, `1.2亿`), matching the host-authored copy the service already speaks.
+- `buildLedgerAnnouncement({ displayName, totals })` builds a `kind: 'cost'` payload (`Today <tokens> tokens` with note `<calls> calls`, tone `ok`) and returns undefined when calls and tokens are both zero — a bubble about nothing is noise.
+- `formatTokens()` renders magnitudes on the zh convention (raw digits below ten thousand, then the ten-thousand and hundred-million scale names), matching the host-authored copy the service already speaks; the English pack spells the scale names out instead.
 - The fallback covers every silent case uniformly: no adapter at all, failing probes (error slots without facts), and percent-less plan windows the pet validator rejects. Probeable providers with facts keep the existing cost/balance/plan bubbles; the pet announcement contract ([pet-announcement-bubble](../feature/2026-08-29-pet-announcement-bubble.md)) is unchanged — the fallback only widens which payloads the usage plugin emits.
 - Display names resolve LLM runtime first, then the adapter, then the route id, so adapter-less routes still get a legible title.
 - With neither fact nor usage today the bubble stays silent.

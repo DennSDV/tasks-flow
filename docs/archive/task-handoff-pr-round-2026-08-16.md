@@ -1,63 +1,61 @@
-# 任务交接：远程 PR 集中处理轮（2026-08-16）
+# Task handoff: remote PR batch processing round (2026-08-16)
 
-> 本文件记录 2026-08-16 PR 集中处理轮的结果。执行原则：只审修复 / 增强型
-> PR 与内容贡献（社区索引登记）；全新功能 PR 按 CONTRIBUTING.md 直接关闭；
-> 能合入的先本地 worktree 验证再合入，不能合入的回复评论；同时处理远程仓库的
-> bug 报告 issue。执行分支：triage/pr-round-2026-08-16（基于 origin/main 3647a33f）。
+> This file records the outcome of the PR batch processing round of 2026-08-16. The execution principles: review only fix / enhancement-type
+> PRs and content contributions (community index registrations); close brand-new feature PRs directly per CONTRIBUTING.md;
+> verify what can be merged in a local worktree before merging it, and reply with a comment for what cannot be merged; at the same time handle the
+> bug report issues of the remote repository. The execution branch: triage/pr-round-2026-08-16 (based on origin/main 3647a33f).
 
-## PR 处理结果
+## PR processing results
 
-| PR | 类型 | 结论 | 动作 |
+| PR | Type | Conclusion | Action |
 | --- | --- | --- | --- |
-| #242 fix(aionui-panel) PDF 预览 | 修复 | 已合入 | squash（c0aca7c1）。raw 路由栅栏/穿越面复核无新增风险，流式 206 支持；全门禁绿（aionui 155/155）。issue #239 关闭 |
-| #244 fix(git-graph) stock-light 反馈 | 修复/优化 | 已合入 | squash（8aa44dcf）。scoping 与对比度 5.95:1 验证；全门禁绿（git-graph 77/77） |
-| #246 feat(remote-web-ui) apple-touch-icon | 增强 | 已合入 | squash（3fb2627f）。路由安全、PNG 180x180 校验；全门禁绿（176/176）。issue #177 自动关闭 |
-| #248 feat(aionui-panel) 空态 + 入口 | 增强 | 已合入 | squash（9c1f3c86，先 #246 后 #248 避免重复提交）。全门禁绿（150/150）。issue #196 自动关闭 |
-| #247 describe-image 缩略图 | 增强 | 已合入 | squash（84e49dd0）。全门禁绿（135/135，新增 11 例）；纯显示层、observer 增量扫描、设置默认开。issue #245 自动关闭 |
-| #249 live-stats JSON checkpoint | 修复 | 已合入 | squash（9ef41e08）。全门禁绿（25/25）。后续：stateVersion 2→3（旧形状行丢弃而非复活）。issue #250 关闭 |
-| #259 aionui 装饰层级 | 修复 | 已合入 + 维护者回退 | squash（40e15c77）后同轮回退 z 降低：会把手柄/悬浮按钮压进不透明预览列（拖拽失效）。回退为手柄 30 / 按钮 100 / chevron 30 + stacking-contract 测试 3 例。issue #234 重新打开跟踪抽屉侧根层渲染 |
-| #257 task-board 执行目标 | 增强 | 已合入 | squash（ea6dc60e）。全门禁绿（task-board 153/153；全仓 test 首跑 ssh 夹具 flake，顺序重跑全绿）。归类为既有「真实执行」能力的参数化增强 + #125 工作区正确性修复。issue #256 继续跟踪其余范围 |
-| #227 社区索引 housekeeper | 内容登记 | 请求变更 | 内容验证通过（仓库公开、community:check 绿）但 PR 描述为 GBK 编码，证据检查无法解析；已留言请改 UTF-8 |
-| #237 社区索引 6 插件 | 内容登记 | 请求变更 | 内容验证通过（仓库公开、6 包可达）但未使用 PR 模板；已留言逐条说明。注意与 #227 同尾追加，合入需顺序合并并重新生成 community.ts |
-| #251 TPS 行合并 + 更新修复 + LF 规范 | 增强/修复/chore | 请求变更 | 代码与门禁全绿但缺模板（证据检查红）；另要求删除 12 个 *.js.map 的 CRLF 噪声提交、拆分三主题 |
-| #253 liangshen compaction epoch | 增强/修复 | 请求变更 | 代码与门禁全绿（72/72）、与上游 compaction-epoch 语义对齐，但缺模板；已留言补模板即可合入 |
-| #207 test(skin-center) patchPath 守卫 | 测试 | 已合入（作者二轮补模板） | squash（06dbc923）。描述按模板重排后证据检查转绿；本机 worktree 复核 skin-center 71/71 全绿 |
-| #83 fix(skin-center) $DSH_HOME | 修复 | 已关闭 | main 已实现（#154 + 本轮 install-layout 兜底），评论说明后关闭 |
-| #6/#63/#91/#101/#104/#105/#168/#193/#205/#208/#209 | — | 无新变动 | 未处理（#193/#205/#208/#209 等作者按上轮评论更新） |
+| #242 fix(aionui-panel) PDF preview | Fix | Merged | squash (c0aca7c1). The re-review of the raw route fence / the traversal surface found no new risk, and the streaming 206 is supported; all gates are green (aionui 155/155). Issue #239 closed |
+| #244 fix(git-graph) stock-light feedback | Fix/optimization | Merged | squash (8aa44dcf). The scoping and the 5.95:1 contrast are verified; all gates are green (git-graph 77/77) |
+| #246 feat(remote-web-ui) apple-touch-icon | Enhancement | Merged | squash (3fb2627f). The route security and the PNG 180x180 check; all gates are green (176/176). Issue #177 closes automatically |
+| #248 feat(aionui-panel) empty state + entry point | Enhancement | Merged | squash (9c1f3c86, #246 before #248 to avoid a duplicate commit). All gates are green (150/150). Issue #196 closes automatically |
+| #247 describe-image thumbnails | Enhancement | Merged | squash (84e49dd0). All gates are green (135/135, 11 new cases); it is a pure display layer, the observer scans incrementally, and the setting is on by default. Issue #245 closes automatically |
+| #249 live-stats JSON checkpoint | Fix | Merged | squash (9ef41e08). All gates are green (25/25). Follow-up: stateVersion 2→3 (the rows of the old shape are discarded rather than revived). Issue #250 closed |
+| #259 aionui decoration layering | Fix | Merged + maintainer rollback | After the squash (40e15c77) the z lowering was rolled back in the same round: it pushes the handle / the hover button into the opaque preview column (the drag stops working). The rollback is handle 30 / button 100 / chevron 30 + 3 stacking-contract test cases. Issue #234 is reopened to track the drawer-side root-layer rendering |
+| #257 task-board execution targets | Enhancement | Merged | squash (ea6dc60e). All gates are green (task-board 153/153; the first full-repository test run hit the ssh fixture flake, and the sequential re-run was all green). It is classified as a parameterized enhancement of the existing "real execution" capability + the #125 workspace correctness fix. Issue #256 keeps tracking the rest of the scope |
+| #227 the community index housekeeper | Content registration | Changes requested | The content passed the verification (the repository is public, community:check is green) but the PR description is GBK encoded, so the evidence check cannot parse it; a comment asks for UTF-8 |
+| #237 the community index 6 plugins | Content registration | Changes requested | The content passed the verification (the repository is public, the 6 packages are reachable) but the PR template was not used; a comment explains it point by point. Note that it appends at the same tail as #227, so merging needs a sequential merge and a regeneration of community.ts |
+| #251 TPS row merge + the update fix + the LF convention | Enhancement/fix/chore | Changes requested | The code and the gates are all green but the template is missing (the evidence check is red); it also asks for the deletion of the CRLF noise commits of the 12 *.js.map files and for splitting the three themes |
+| #253 liangshen compaction epoch | Enhancement/fix | Changes requested | The code and the gates are all green (72/72) and it is aligned with the upstream compaction-epoch semantics, but the template is missing; a comment says that completing the template is enough to merge it |
+| #207 test(skin-center) the patchPath guard | Test | Merged (the author completed the template in a second round) | squash (06dbc923). After the description was rearranged per the template the evidence check turned green; the local worktree re-check showed skin-center 71/71 all green |
+| #83 fix(skin-center) $DSH_HOME | Fix | Closed | main already implements it (#154 + this round's install-layout fallback); closed after the explanatory comment |
+| #6/#63/#91/#101/#104/#105/#168/#193/#205/#208/#209 | — | No new changes | Not handled (#193/#205/#208/#209 and the others are updated by their authors according to the previous round's comments) |
 
-## issue 处理结果
+## Issue processing results
 
-| Issue | 结论 | 动作 |
+| Issue | Conclusion | Action |
 | --- | --- | --- |
-| #243 ssh 单独安装面板空白 | 已修复 | 本分支修复：ssh 面板挂载选择器兼容 centerCol（与任务看板一致），css 定位锚点同步；ssh 85/85。commit 61153871 |
-| #229 DSH_HOME 皮肤中心不生效 | 已修复 | 0.1.16 已含 $DSH_HOME 解析（#154，issue 报告基于 0.1.12）；本分支补充从插件安装路径推导 harness home（启动器显式配置 home 且无 env 传递的场景）。commit 19043d79 |
-| #254 非 web profile 应用皮肤不生效 | 已修复 | 本分支修复：resolvePaths 新增 install-layout 兜底（env/cwd 提示缺失时从 profiles/<name>/node_modules 祖先链推导运行 profile 与 harness home，pnpm 虚拟 store 亦兼容）；新增 5 个单测，skin-center 83/83。commit 19043d79 |
-| #239 PDF 预览失效 | 已修复 | PR #242 合入后关闭（completed）并留言 |
-| #250 投影 state 非纯 JSON | 已修复 | PR #249 合入后关闭（completed）并留言 |
-| #234 表情包抽屉被面板装饰覆盖 | 重新打开 | PR #259 的 z 降低方案会压死拖拽手柄，同轮回退；最终修复需抽屉侧根层渲染（biaoqingbao z-901），issue 保持打开跟踪 |
-| #164 用量计量缺口 | 上游范围 | 留言：请作者自行向上游提 issue 并回贴链接，本 issue 保持打开 |
+| #243 The ssh panel is blank when it is installed alone | Fixed | Fixed on this branch: the ssh panel mount selector is compatible with centerCol (the same as the task board), and the css positioning anchor follows; ssh 85/85. Commit 61153871 |
+| #229 The skin center does not take effect under DSH_HOME | Fixed | 0.1.16 already contains the $DSH_HOME resolution (#154, the issue report is based on 0.1.12); this branch adds the derivation of the harness home from the plugin install path (the scenario where the launcher configures the home explicitly and no env is passed). Commit 19043d79 |
+| #254 Applying a skin in a non-web profile does not take effect | Fixed | Fixed on this branch: resolvePaths gains the install-layout fallback (when the env/cwd hints are missing, the running profile and the harness home are derived from the profiles/<name>/node_modules ancestor chain, and the pnpm virtual store is compatible as well); 5 new unit tests, skin-center 83/83. Commit 19043d79 |
+| #239 The PDF preview fails | Fixed | Closed after PR #242 was merged (completed) with a comment |
+| #250 The projected state is not pure JSON | Fixed | Closed after PR #249 was merged (completed) with a comment |
+| #234 The sticker drawer is covered by the panel decoration | Reopened | The z-lowering plan of PR #259 would kill the drag handle, so it was rolled back in the same round; the final fix needs the root-layer rendering of the drawer side (biaoqingbao z-901), and the issue stays open for tracking |
+| #164 The usage metering gap | Upstream scope | A comment asks the author to file an issue upstream themselves and to post the link back; this issue stays open |
 
-## 本机验证记录
+## Local verification record
 
-- 隔离 worktree /tmp/dsh-triage-16/pr-<N>，gates 对齐 ci.yml 全序列（install
+- The isolated worktree /tmp/dsh-triage-16/pr-<N>, with the gates aligned with the full ci.yml sequence (install
   frozen → typecheck → gallery/skin-center/community check → build → test →
-  test:scripts → runtime-deps → aggregate → emoji → docs）。
-- #257 全仓 test 首跑时 dsh-ssh 的 sshd 夹具在并行负载下出现一次 unhandled
-  'write after end'（84/84 用例仍通过），顺序重跑全绿，与 PR 无关。
-- emoji 门禁误报记录：本机 run-gates.sh 把含 vitest 勾号（U+2713/2714）的
-  日志文件留在 worktree 内被扫描，属测量伪影；对 git 跟踪文件单独重扫全部干净。
-- 环境：Node v25.8.1 + pnpm 11.9.0（CI 为 Node 22）。
-- GitHub main CI：squash 合入批次后全绿（9c1f3c86）；最终 merge 93afacde 与 #207 追合 06dbc923 的 main CI 全绿。
+  test:scripts → runtime-deps → aggregate → emoji → docs).
+- During the first full-repository test run of #257 the sshd fixture of dsh-ssh hit one unhandled
+  'write after end' under a parallel load (the 84/84 cases still passed); the sequential re-run was all green, and it is unrelated to the PR.
+- A recorded false positive of the emoji gate: the local run-gates.sh left the log files containing the vitest check marks (U+2713/2714)
+  inside the worktree and they were scanned; it is a measurement artifact, and a separate rescan of the git-tracked files is all clean.
+- Environment: Node v25.8.1 + pnpm 11.9.0 (CI runs Node 22).
+- The GitHub main CI: after the squash merge batch it was all green (9c1f3c86); the final merge 93afacde and the main CI of the #207 follow-up 06dbc923 were all green.
 
-## 遗留（下轮关注）
+## Left over (watch in the next round)
 
-- #227/#237/#251/#253 作者按评论补模板（#251 另需删 CRLF map 提交并拆分）；
-  #227 与 #237 都追加 community.json 尾行，合入需顺序 merge 并重新生成
-  community.ts。
-- #234 等待 biaoqingbao 抽屉侧根层渲染（z-901）落地后关闭。
-- #249 可选加固：恢复路径对旧形状（数组 blocks / null 洞）防御性归一 + 测试；
-  #257 可选：三个 store 入口的 id trim 一致性（tasks.ts 已 trim，store.ts /
-  task-update.ts 仅折叠空白）。
-- #247 低危打磨（可选）：lightbox 焦点陷阱、子路径代理的 raw base 拼接、
-  尾部标点正则、关闭开关瞬间的闪现、设置 wiring 缺测试。
-- #192 可选正向用例、#215 两条 Low 打磨项（上一轮遗留，作者未更新）。
+- #227/#237/#251/#253 once their authors complete the template per the comments (#251 also has to delete the CRLF map commits and be split);
+  #227 and #237 both append a line at the end of community.json, so merging needs a sequential merge and a regeneration of
+  community.ts.
+- #234 is closed once the drawer-side root-layer rendering (z-901) of biaoqingbao lands.
+- #249 optional hardening: a defensive normalization of the old shape on the restore path (array blocks / null holes) + tests;
+  #257 optional: the consistency of the id trim of the three store entry points (tasks.ts trims, while store.ts / task-update.ts only collapse the whitespace).
+- #247 low-risk polish (optional): the lightbox focus trap, the raw base concatenation of the subpath proxy, the trailing punctuation regex, the flicker at the moment the close switch is toggled, and the missing tests for the setting wiring.
+- #192 the optional positive test case and the two Low polish items of #215 (left over from the previous round, the authors did not update).

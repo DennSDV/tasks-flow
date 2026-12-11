@@ -54,7 +54,7 @@ describe('frozen route contract', () => {
 describe('team draft gate', () => {
   it('user writes a team draft that arrives trimmed and carrying only what was set', () => {
     // Given a minimal draft, When it is gated, Then the name is trimmed and no optional field is invented.
-    expect(parseTeamDraft({ name: '  研究小队  ' })).toEqual({ name: '研究小队' })
+    expect(parseTeamDraft({ name: '  Research Squad  ' })).toEqual({ name: 'Research Squad' })
     // Given every optional field, When it is gated, Then all of them survive, and blank text collapses to absent.
     expect(parseTeamDraft({ name: 'A', description: 'why', workspaceId: 'ws-1', order: 3 }))
       .toEqual({ name: 'A', description: 'why', workspaceId: 'ws-1', order: 3 })
@@ -90,12 +90,12 @@ describe('member draft gate', () => {
   it('user writes a member draft with its preset, permission, model pin, effort and brief', () => {
     // Given a full member draft, When it is gated, Then every field reaches the ledger unchanged.
     const draft = {
-      name: '寻冬',
+      name: 'Xundong',
       preset: 'xundong',
       permission: 'workspace-write' as const,
       model: 'deepseek/deepseek-chat',
       reasoningEffort: 'high',
-      brief: '你是寻冬。',
+      brief: 'You are Xundong.',
     }
     expect(parseMemberDraft(draft)).toEqual(draft)
   })

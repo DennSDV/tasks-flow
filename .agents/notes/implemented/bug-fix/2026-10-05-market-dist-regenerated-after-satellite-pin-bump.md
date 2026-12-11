@@ -5,7 +5,7 @@ Status: implemented
 ## Problem
 
 Issue #1802 reports that enabling whale-fantasy on the Windows desktop client
-makes the caption's 应用 / 编辑 menus disappear and become unclickable. Three
+  makes the caption's Apply / Edit menus disappear and become unclickable. Three
 skins (`whale-fantasy`, `rainy-night`, `xinghai-heart`) lifted the application
 body with
 

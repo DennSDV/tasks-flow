@@ -1,9 +1,9 @@
 /**
- * 配对二维码的局域网兜底：地址只从局域网转发器自己报出的监听事实来。
+ * The LAN fallback of the pairing QR code: the address comes only from the listening fact the LAN forwarder reports itself.
  *
- * 默认配置（lanBind 关、宿主绑回环）下本机的局域网地址上没有监听者，于是拿地址列表
- * 的第一个去拼二维码就是一个拨不通的地址。下面两条钉住「有监听者才有地址」：第一条
- * 要一次真实的监听（端口 0 由内核分配），第二条向配对令牌路由要一次真实响应。
+ * Under the default configuration (lanBind off, the host bound to the loopback) nothing listens on the LAN address of this machine, so taking the first
+ * of the address list to build the QR code is an address that cannot be dialled. The two below pin "an address only when something listens": the first
+ * wants a real listener (port 0 is assigned by the kernel), the second asks the pairing token route for a real answer.
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { describe, expect, it } from 'vitest'
@@ -13,7 +13,7 @@ import { lanOriginOf } from '../src/index.ts'
 import { LanForwarder } from '../src/host/lan-forward.ts'
 import { makePairTokenRoute } from '../src/host/routes.ts'
 
-/** 一个把路由写出的内容记下来的响应。 */
+/** A response that records what the route wrote out. */
 class RecordingResponse {
   status = 0
   body = ''
@@ -32,7 +32,7 @@ class RecordingResponse {
   }
 }
 
-/** 一次回环请求：令牌路由只认这一种来源。 */
+/** A loopback request: the token route only accepts this one source. */
 function loopbackRequest(): IncomingMessage {
   return {
     socket: { remoteAddress: '127.0.0.1' },
@@ -42,10 +42,10 @@ function loopbackRequest(): IncomingMessage {
 }
 
 /**
- * 向真实的配对令牌路由要一次响应：局域网这条缝接在这个转发器上，其它来源全部拿掉，
- * 于是响应里写出来的地址只可能来自转发器自己的监听事实。
- * @param forwarder - 提供实时状态的那个转发器。
- * @returns 解析后的响应体。
+ * Ask the real pairing token route for one answer: the LAN seam is attached to this forwarder and every other source is removed,
+ * so the address written into the answer can only come from the forwarder's own listening fact.
+ * @param forwarder - the forwarder that provides the live state.
+ * @returns the parsed answer body.
  */
 function tokenBodyOf(forwarder: LanForwarder): Record<string, unknown> {
   const saved = process.env.DSH_REMOTE_PUBLIC_BASE_URL
@@ -66,8 +66,8 @@ function tokenBodyOf(forwarder: LanForwarder): Record<string, unknown> {
   }
 }
 
-describe('局域网兜底地址只来自真实监听', () => {
-  it('operator: 没有监听者就没有兜底地址，配对令牌响应里不带 origin 与 pairingUrl', () => {
+describe('the LAN fallback address comes only from a real listener', () => {
+  it('operator: without a listener there is no fallback address, and the pairing token answer carries no origin and no pairingUrl', () => {
     // Given a forwarder that was never started (the default configuration)
     const forwarder = new LanForwarder()
     // Then the LAN fallback has no answer at all
@@ -83,7 +83,7 @@ describe('局域网兜底地址只来自真实监听', () => {
     expect(String(body.url)).toContain(WS_PATH)
   })
 
-  it('operator: 转发器在监听时给出它实际绑定的地址与端口，停掉之后又没有兜底地址', async () => {
+  it('operator: while the forwarder is listening it gives the address and port it actually bound, and once it stops there is no fallback address again', async () => {
     // Given a forwarder asked to listen on a kernel-assigned port
     const forwarder = new LanForwarder()
     const state = await forwarder.start('127.0.0.1', 0)

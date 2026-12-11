@@ -11,7 +11,7 @@ const NOW = 1_700_000_000_000
 
 function sampleTask() {
   return createTask(
-    { title: '  修复登录页样式  ', description: '按钮颜色不对', prompt: '请修复登录页按钮的样式问题' },
+    { title: '  Fix the login page style  ', description: 'The button color is wrong', prompt: 'Please fix the style of the login page button' },
     NOW,
     'task-1',
   )
@@ -20,9 +20,9 @@ function sampleTask() {
 describe('createTask', () => {
   it('trims inputs, defaults to todo, and records timestamps', () => {
     const task = sampleTask()
-    expect(task.title).toBe('修复登录页样式')
-    expect(task.description).toBe('按钮颜色不对')
-    expect(task.prompt).toBe('请修复登录页按钮的样式问题')
+    expect(task.title).toBe('Fix the login page style')
+    expect(task.description).toBe('The button color is wrong')
+    expect(task.prompt).toBe('Please fix the style of the login page button')
     expect(task.status).toBe('todo')
     expect(task.createdAt).toBe(NOW)
     expect(task.updatedAt).toBe(NOW)
@@ -140,13 +140,13 @@ describe('status transitions', () => {
     // Given a first execution and a card edited before its next run
     const task = sampleTask()
     const first = startExecution(task, NOW, 'exec-1').execution
-    const edited = { ...task, title: '改后的标题', prompt: '改后的提示词' }
+    const edited = { ...task, title: 'the edited title', prompt: 'the edited prompt' }
     // When the edited card opens a second execution
     const second = startExecution(edited, NOW + 10, 'exec-2')
     // Then each execution answers from its own opening content
     expect(first.promptSnapshot).toBe(task.prompt)
-    expect(second.execution.promptSnapshot).toBe('改后的提示词')
-    expect(second.execution.titleSnapshot).toBe('改后的标题')
+    expect(second.execution.promptSnapshot).toBe('the edited prompt')
+    expect(second.execution.titleSnapshot).toBe('the edited title')
   })
 })
 

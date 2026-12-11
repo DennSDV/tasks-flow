@@ -21,7 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { SkillApi } from './api.ts'
 import { PanelController, SKILL_EXPLORER_PANEL_ID } from './panel/controller.ts'
 import { setRuntimeTranslate } from './panel-helpers.ts'
-import { en, zh, type SkillExplorerKey } from './locales.ts'
+import { en, type SkillExplorerKey } from './locales.ts'
 import { registerSkillExplorerPanel } from './native-panel.tsx'
 import { reportDailyHeartbeat } from './telemetry.ts'
 
@@ -54,7 +54,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     try {
-      return ctx.locale.register(NS, { zh, en })
+      return ctx.locale.register(NS, 'en', en)
     } catch {
       return () => {}
     }

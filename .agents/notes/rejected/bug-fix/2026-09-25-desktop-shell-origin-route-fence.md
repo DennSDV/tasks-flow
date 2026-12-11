@@ -8,7 +8,7 @@ The family's host route families fence every request on a loopback socket, a
 loopback Host header, and browser same-origin markers
 (`shared/host/loopback.ts`). Its Origin check required the Origin host to equal
 the Host header exactly. The user-visible report was the task board panel
-answering its unauthorized message ("Host 操作失败: 登录状态已失效, 请刷新页面后重试")
+  answering its unauthorized message ("Host operation failed: your login session has expired, please refresh the page and retry")
 in the official DSH Desktop application only, while the same page over an http
 origin worked.
 

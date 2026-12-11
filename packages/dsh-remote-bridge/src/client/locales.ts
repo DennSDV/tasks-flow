@@ -20,43 +20,9 @@
  * sentence instead of a frame.
  */
 
-/** Simplified Chinese dictionary (the key-set source of truth). */
-export const zh = {
-  'entry.label': '配对 iPhone',
-  'title': 'iOS App 配对',
-  'subtitle': '用 iOS App（内测）扫描二维码，把 iPhone 连到这台电脑上。配对码只在本机显示。',
-  'state.reading': '正在取配对码…',
-  'pair.qrLabel': '配对二维码',
-  'pair.countdown': '剩余 {s} 秒',
-  'pair.expired': '配对码已过期',
-  'pair.refresh': '重新取码',
-  'pair.usedHint': '配对码一次性有效：iPhone 一开始配对就作废，重新取码也会作废上一张。',
-  'origin.public': '二维码已包含公网地址，扫码后 iPhone 自动连上这台电脑',
-  'origin.lan': '二维码指向局域网地址 {origin}，iPhone 需与本机在同一网络',
-  'origin.missing': '没有找到公网地址：先在 App 里把连接地址填成你的公网中继，再扫码。本页的 {host} 只有本机能连。',
-  'community.invite': 'iOS App 还在内测，欢迎来 Discord 交流',
-  'forbidden.title': '这个页面不是从本机打开的',
-  'forbidden.body': '配对码只能在本机 Web UI 上取。请在本机浏览器打开 http://127.0.0.1:<端口> 后重试。',
-  'failed.title': '取配对码失败',
-  'failed.body': '宿主返回了 HTTP {status}，请刷新页面后重试。',
-  'unreachable.title': '无法连接本机宿主',
-  'unreachable.body': '请求没有到达宿主，请确认 dsh web 仍在运行后重试。',
-  'action.close': '关闭',
-  'action.copy': '复制配对码',
-  'action.copied': '已复制',
-  'action.copyFailed': '复制失败',
-  'action.retry': '重试',
-  'card.waiting': '等你操作',
-  'card.settled': '已结算',
-  'card.answerOnPhone': '在手机上作答',
-  'card.interacted': '已收到页面上的操作，但桌面端不作答：在手机上作答',
-  'card.frameLabel': '整页卡片',
-  'card.empty': '这次调用没有可渲染的页面',
-  'card.oversize': '页面超出大小上限，未渲染',
-} as const
 
-/** English dictionary, key-for-key with the zh source. */
-export const en: Record<RemoteBridgeKey, string> = {
+/** The English dictionary, the key-set source of truth for this namespace. */
+export const en = {
   'entry.label': 'Pair an iPhone',
   'title': 'iOS app pairing',
   'subtitle': 'Scan the QR code with the iOS app (beta) to connect an iPhone to this computer. The code is shown only on this machine.',
@@ -91,4 +57,4 @@ export const en: Record<RemoteBridgeKey, string> = {
 }
 
 /** Every key the `remote-bridge` namespace carries. */
-export type RemoteBridgeKey = keyof typeof zh
+export type RemoteBridgeKey = keyof typeof en

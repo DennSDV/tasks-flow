@@ -1,119 +1,53 @@
 # AGENTS.md — dsh-ssh
 
-dsh Web GUI 的远程 SSH 运维插件：Host 进程内的持久 ssh2 连接池 + Web GUI 主机
-管理面板 / Web 终端 / 文件传输 / 端口转发 / 集群执行，外加 Agent 工具。
+The remote SSH operations plugin for the dsh Web GUI: a persistent ssh2 connection pool inside the Host process + a Web GUI host management panel / web terminal / file transfer / port forwarding / cluster execution, plus Agent tools.
 
-## 安全模型（本包最重的纪律）
+## Security model (the heaviest discipline of this package)
 
-- 主机配置存 `~/.dsh/dsh-ssh.json`（目录 0700、文件 0600，原子写入）；密码 /
-  passphrase 密钥口令以**明文**存在该文件——按 ssh-skill 同一信任模型，别为
-  "脱敏"而加密，也别把该路径暴露给模型或日志。
-- 连接池空闲 30 分钟自动断开、断线自动重连（最多 3 次）——重连可能**重放非幂等
-  命令**，长命令注意副作用（README「已知限制」）。
-- exec / cluster 输出**原样返回**（不脱敏），如 `env` 可能把远端环境密钥带回
-  对话记录；传输 / 执行消耗**真实远程资源**，Agent 使用前先确认。
-- `ssh_upload` / `ssh_download` 以宿主进程权限直接读写本机任意路径（不经
-  bash 沙箱）；`/api/dsh-ssh/*` 与终端 upgrade 先采用宿主 connection 准入，缺失或拒绝时
-  回退严格 loopback（转发头本身绝不放行），隧道只监听 `127.0.0.1`。
-- `proxyCommand` 是由宿主进程以其权限执行的 shell 命令（与 `ssh(1)` 执行同一行的
-  信任模型）：只来自用户 0600 配置文件；agent 工具只暴露是否配置、不暴露命令原文，
-  agent 也不能创建 / 修改主机；POSIX 按进程组回收子进程，Windows 只杀 shell
-  （已知限制）。
-- Agent 转发（`forwardAgent`）按主机选择性启用、默认关闭：启用后远端可以**以本机身份**
-  用本机密钥完成认证，这类信任只能由用户在 GUI 里逐台给出。本地端点（主机配置的 agent
-  路径 → `SSH_AUTH_SOCK` → Windows 原生 OpenSSH 命名管道）必须解析出结果，解析不出就
-  **报错掉线**，不能悄悄不转发；服务端拒绝该请求时必须把服务端错误原样抛出，禁止降级成
-  未转发的会话。README「安全模型」是这条的用户侧表述。
-- `agentPath` **不是机密**（它是地址串，不是凭据）：留空表示自动检测，任何情况下都要照常
-  提交。主机表单里只有密码与私钥路径走「编辑时留空即保留旧值」的规则——把 agent 路径也
-  当 secret 会让 PATCH 丢掉整个 `auth` 块，静默保留旧的认证方式（#1910）。
-- 跨插件服务 `dshSsh` 是**宿主进程内的能力面，不是网络面**：装载进本宿主的任何插件都能
-  经它执行远程命令、传输文件，可达范围与 `ssh_*` 工具相同，没有按消费方的权限分级。
-  它只交出主机的公开字段，`proxyCommand` 原文与任何凭据永不外露；纪律见下节「宿主服务
-  dshSsh」。
+- Host configuration is stored in `~/.dsh/dsh-ssh.json` (directory 0700, file 0600, atomic writes); passwords / passphrase key passphrases live **in plaintext** in that file — follow the same trust model as the ssh skill, do not encrypt it "for redaction" and do not expose that path to the model or to logs.
+- The connection pool disconnects after 30 minutes of idle time and reconnects automatically after a dropped connection (at most 3 times) — a reconnect may **replay non-idempotent commands**, so watch the side effects of long commands (README "Known limitations").
+- exec / cluster output is **returned verbatim** (not redacted), so `env` for example may bring remote environment secrets back into the conversation record; transfers / executions consume **real remote resources**, so confirm before the Agent uses them.
+- `ssh_upload` / `ssh_download` read and write arbitrary local paths directly with the host process privileges (not through the bash sandbox); `/api/dsh-ssh/*` and the terminal upgrade first use the host connection admission and fall back to strict loopback when it is missing or refuses (forwarded headers are never allowed by themselves), and tunnels only listen on `127.0.0.1`.
+- `proxyCommand` is a shell command executed by the host process with its own privileges (the same trust model as the line `ssh(1)` executes): it comes only from the user's 0600 config file; the agent tools only expose whether it is configured, never the command text, and the agent cannot create / modify hosts either; on POSIX child processes are reaped by process group, on Windows only the shell is killed (known limitation).
+- Agent forwarding (`forwardAgent`) is enabled selectively per host and off by default: once enabled the remote side can authenticate **as the local identity** with the local keys, and such trust can only be granted by the user per host in the GUI. The local endpoint (the host's configured agent path → `SSH_AUTH_SOCK` → the native OpenSSH named pipe on Windows) must resolve to a result, and when it does not resolve it must **raise an error and drop the connection**, it must not silently not forward; when the server refuses that request the server error must be thrown verbatim, and it is forbidden to degrade into a session without forwarding. The README's "Security model" section is the user-facing statement of this rule.
+- `agentPath` **is not a secret** (it is an address string, not a credential): leaving it empty means auto-detection, and it must be submitted as usual in any case. Only the password and the private key path in the host form follow the "leaving it empty while editing keeps the old value" rule — treating the agent path as a secret too would make the PATCH drop the whole `auth` block and silently keep the old authentication method (#1910).
+- The cross-plugin service `dshSsh` is **a capability surface inside the host process, not a network surface**: any plugin loaded into this host can execute remote commands and transfer files through it, its reachable scope is the same as the `ssh_*` tools, and there is no permission tiering per consumer. It hands out only the public fields of a host, the `proxyCommand` text and any credentials are never exposed; the discipline is in the section "Host service dshSsh" below.
 
-## 受管密钥
+## Managed keys
 
-- 受管密钥只登记本机路径、可选口令与备注；存在性检查只用 stat，不读取或复制私钥内容。
-  浏览器收到 hasPassphrase，不收口令明文；dshSsh / agent 主机投影仍不含私钥路径，面板专用投影才带
-  keyPath 供旧手填路径自动匹配。
-- 主机持久形状仍是 auth.keyPath + passphrase。表单的 managedKeyId 只是线上瞬态字段，由 Host 在
-  create/update 前解析并剥离；自动匹配只改变显示，只有用户显式选择才重新应用受管口令，避免保存无关
-  字段时覆盖旧主机凭据。受管记录的编辑 / 删除不改写主机或私钥文件，确认框必须列出引用主机。
+- A managed key only registers a local path, an optional passphrase and a note; the existence check only uses stat and neither reads nor copies the private key content. The browser receives hasPassphrase, not the passphrase in plaintext; the dshSsh / agent host projections still contain no private key path, only the panel-specific projection carries keyPath for the automatic matching of the old hand-typed path.
+- The persistent host shape is still auth.keyPath + passphrase. The form's managedKeyId is only a transient wire field that the Host resolves and strips before create/update; the automatic matching only changes the display, and only an explicit user choice reapplies the managed passphrase, so that saving an unrelated field does not overwrite the old host credentials. Editing / deleting a managed record does not rewrite the host or the private key file, and the confirmation box must list the referencing hosts.
 
-## Agent 工具面
+## Agent tool surface
 
-- 六个工具 `ssh_list` / `ssh_exec` / `ssh_upload` / `ssh_download` /
-  `ssh_tunnel` / `ssh_cluster`，GUI 与 Agent 共享同一份主机配置。
-- Agent 只能用**用户在 GUI 配置过**（或从 `~/.ssh/config` 导入）的主机；别名
-  未配置时先告知用户去 GUI 配置，不得臆造。
+- Six tools `ssh_list` / `ssh_exec` / `ssh_upload` / `ssh_download` / `ssh_tunnel` / `ssh_cluster`; the GUI and the Agent share the same host configuration.
+- The Agent may only use hosts **the user configured in the GUI** (or imported from `~/.ssh/config`); when an alias is not configured, first tell the user to configure it in the GUI, never invent one.
 
-## 宿主服务 dshSsh（跨插件复用）
+## Host service dshSsh (cross-plugin reuse)
 
-- 服务面唯一事实源是 `src/service.ts`：`DSH_SSH_SERVICE` / `DSH_SSH_API_VERSION`、服务类型
-  与 `declare module` 都在这一份 import-free 文件里。消费方包**同形重述**它并按服务名
-  取值，禁止 import 本包 `src/**`；也不为某个消费方在服务面加特例成员。
-- 服务面是 `SshEngine` 的薄转发，成员固定为 `apiVersion`、`hosts.list()`、
-  `hosts.find(alias)`、`exec`、`upload`、`download`：不复制引擎逻辑，不加流式、目录树、
-  终端、隧道或集群成员。需要新的引擎能力先加进引擎，再由服务面转发。
-- 服务面不交出机密：`hosts.*` 只给 `SshHostSummary` 已公开的字段，`proxyCommand` 原文
-  投影掉（与 `ssh_list` 同一规则），密码 / 口令 / 私钥路径 / agent 路径永不出现；
-  `tests/service.test.ts` 逐字段钉住这条。给 `SshHostSummary` 加字段就等于改服务面：
-  同批更新该断言，并先确认新字段不是机密。
-- 发布时机跟随总开关：在 `sync()` 里与其它面同批 `ctx.provide`、同批撤走，停用或卸载即
-  释放依赖方的 inject 作用域。不得改成无条件提供，也不得绕过 `sync()` 常驻。
+- The single source of truth of the service surface is `src/service.ts`: `DSH_SSH_SERVICE` / `DSH_SSH_API_VERSION`, the service type and the `declare module` are all in that one import-free file. A consumer package **restates it isomorphically** and looks the value up by service name; importing this package's `src/**` is forbidden, and no special-case member is added to the service surface for a particular consumer.
+- The service surface is a thin forwarder of `SshEngine`, its members are fixed to `apiVersion`, `hosts.list()`, `hosts.find(alias)`, `exec`, `upload`, `download`: it copies no engine logic and adds no streaming, directory tree, terminal, tunnel or cluster members. A new engine capability first goes into the engine and is then forwarded by the service surface.
+- The service surface hands out no secrets: `hosts.*` only gives the fields already public in `SshHostSummary`, the `proxyCommand` text is projected away (the same rule as `ssh_list`), and passwords / passphrases / private key paths / agent paths never appear; `tests/service.test.ts` pins this down field by field. Adding a field to `SshHostSummary` amounts to changing the service surface: update that assertion in the same batch and first confirm that the new field is not a secret.
+- The publication timing follows the master switch: in `sync()` it is provided with `ctx.provide` in the same batch as the other surfaces and withdrawn in the same batch, so disabling or uninstalling releases the inject scope of the dependants. It must not be changed to an unconditional provision and must not stay resident by bypassing `sync()`.
 
-## 面板与终端会话
+## Panel and terminal sessions
 
-- client 半区经官方槽位注册**原生中栏面板**：`native-panel.tsx` 往 shell 自己的
-  面板列表（`sidebar.panellist`）贡献一行、往布局的 keyed `main` 槽贡献页面，
-  并驱动 `ctx.layout.selectPanel`——与任务看板、技能中心同形，行盒 / 标签 /
-  高亮 / 折叠轨道归 shell，本包不再 DOM 接管中栏。
-- 页签、hosts 页的「连接」请求与**终端会话 id** 存在 `panel/controller.ts`：
-  布局只在面板被选中时挂载页面，组件本地 state 会在切面板时丢失。
-- **PTY 会话归 Host**（`src/engine/terminal-sessions.ts`）：会话按 id 存活，
-  视图卸载只 detach、重新挂载按 id reattach 并回放滚动缓冲；只有显式
-  `close` 帧、远端退出后的宽限期到期或空闲回收才结束会话。路由层只做
-  connection 准入或 loopback 围栏与 socket 接线，会话表随路由注销一并 dispose。
-- **终端多标签（#1950）**：标签与其状态（alias / host session id / status / 待答
-  2FA / 关闭失败）都存 `panel/controller.ts`，视图只保留**一个 xterm**，切 tab 是
-  重绑这一个终端而不是叠终端。切走已 ready 的标签只 detach，切回按 sessionId
-  attach 回放。
-- **ready 之前不得 detach**：此时没有 sessionId 可回连，丢掉 socket 等于把 Host
-  上的 connecting 会话晾成无人认领的孤儿 PTY（参考实现在这里的缺陷）。连接交给
-  controller 的 `adoptTerminalLink`，拿到 id 后按意图 detach 或 close；
-  `reclaimTerminalLink` 让切回的标签复用同一条连接，不重复开 PTY。
-- **意图在 ready 时现读**：`adoptTerminalLink` 的 onReady 必须从当时的登记项读取
-  intent，不能沿用认领闭包里的值；关闭仍在连接的标签时 `closeTerminalTab` 把意图
-  改成 close（而不是丢弃登记项），否则 ready 之后仍会 detach，留下无主 PTY。
-  视图里 tab 已不存在且未 ready 的 socket 同样以 close 兜底。
-- **认领期间不丢输出**：adopt 期间 `onOutput` 写入该标签保留画面，取回 socket 时先
-  画出来再继续写入；每次绑定（新开 / 切回 / exited 重绘）都要先按"这块屏当前属于别的
-  标签"清屏，否则会串台。
-- **2FA 答案按标签隔离**：挑战与答案（`authPrompt` / `authAnswers`）都存标签记录，
-  后台挑战不得清当前输入，提交只发当前标签自己的答案；视图不持有答案状态。
-- **远端 exit 只清 sessionId**：标签、位置与最后一屏输出保留，不得删标签，也不得
-  让 placeholder 盖住画面；只有"没有任何标签"时终端区才显示 placeholder。
-- **关闭后台标签**走 `api.closeTerminalSession`：短暂 attach 后发 `close` 帧，
-  不新增 HTTP 路由。判定是"会话是否已不在运行"：帧落到已 OPEN 的 socket，或 Host 回
-  `exit`（未知 id 回 `terminal session expired`）都算已关闭；socket 报错、打开前
-  关闭、或在有界等待（默认 5s）内无结论则算未证明，保留标签与 sessionId 并报
-  `closeError`，不得谎称已关闭。同一标签同时只允许一次关闭尝试（in-flight 防重）；
-  恢复语义是"重试"或"把该标签切到前台用其自身 socket 关闭"，陈旧 `closeError` 在
-  ready / exit / fail 时清除，绝不因为关不掉就静默移除标签。
-- **终端 socket 走外壳公布的 Host**（`src/client/api.ts` 的 `terminalSocketUrl`）：
-  应用交付的页面（桌面版 `dsh-app://app/`）不能在自己的 scheme 上升级 socket，
-  但外壳已经通过官方钩子 `__DSH_TRANSPORT__.streamBaseUrl` 公布它拥有的 Host
-  authority 并改写该 Host 的握手，因此在这种页面上改拨该地址（仅当它是可解析、
-  无 userinfo、authority 非空的 http(s) origin）。网页始终按自身 origin 解析——
-  远程通道会把 `ownsHost` 授予已配对的局域网页面，那类页面必须继续留在门控通道里。
-  宿主侧仍由 connection 准入或 loopback 围栏裁决，远程页面不能自行绕过。决策与被取代的旧方案见
-  `.agents/notes/implemented/bug-fix/2026-10-02-ssh-terminal-dials-shell-owned-host.md`。
+- The client half registers a **native middle-column panel** through the official slots: `native-panel.tsx` contributes a row to the shell's own panel list (`sidebar.panellist`) and a page to the layout's keyed `main` slot, and it drives `ctx.layout.selectPanel` — the same shape as the task board and the Skill Center, with the row box / label / highlight / collapse rail owned by the shell, and this package no longer takes over the middle column via DOM.
+- The tab, the "Connect" request of the hosts page and the **terminal session id** live in `panel/controller.ts`: the layout only mounts the page while the panel is selected, and the component's local state would be lost on a panel switch.
+- **PTY sessions belong to the Host** (`src/engine/terminal-sessions.ts`): a session lives by id, unmounting the view only detaches, remounting reattaches by id and replays the scrollback buffer; only an explicit `close` frame, the expiry of the grace period after the remote side exits, or idle reclaim ends the session. The route layer only does connection admission or the loopback fence and the socket wiring, and the session table is disposed together with the route unregistration.
+- **Multiple terminal tabs (#1950)**: the tab and its state (alias / host session id / status / pending 2FA / close failure) all live in `panel/controller.ts`, the view keeps only **one xterm**, and switching tabs is rebinding that single terminal rather than stacking terminals. Switching away from an already ready tab only detaches, switching back attaches by sessionId and replays.
+- **Never detach before ready**: there is no sessionId to reconnect with at that point, and dropping the socket would leave the connecting session on the Host as an unclaimed orphan PTY (the defect of the reference implementation). The connection is handed to the controller's `adoptTerminalLink`, and after the id is obtained it detaches or closes according to the intent; `reclaimTerminalLink` lets a tab that switches back reuse the same connection without opening a second PTY.
+- **The intent is read fresh at ready time**: the onReady of `adoptTerminalLink` must read the intent from the registry entry of that moment and must not reuse the value from the adoption closure; when closing a tab that is still connecting, `closeTerminalTab` changes the intent to close (instead of dropping the registry entry), otherwise after ready it would still detach and leave an ownerless PTY. A socket whose tab no longer exists in the view and that is not ready is likewise covered by close.
+- **No output is lost during adoption**: during the adoption `onOutput` writes into the retained screen of that tab, and when the socket is taken back the existing content is drawn first and writing continues; every binding (new / switch back / repaint after exit) must first clear the screen according to "this screen currently belongs to a different tab", otherwise the output crosses tabs.
+- **2FA answers are isolated per tab**: the challenge and the answers (`authPrompt` / `authAnswers`) are both stored in the tab record, a background challenge must not clear the current input, and a submission only sends the current tab's own answer; the view holds no answer state.
+- **A remote exit only clears the sessionId**: the tab, the position and the last screen of output are kept, the tab must not be deleted, and a placeholder must not cover the screen; the terminal area only shows the placeholder when "there is no tab at all".
+- **Closing a background tab** goes through `api.closeTerminalSession`: after a brief attach it sends a `close` frame, and no new HTTP route is added. The decision is "whether the session is no longer running": the frame landing on an already OPEN socket, or the Host answering `exit` (an unknown id answers `terminal session expired`), both count as closed; a socket error, closing before opening, or no conclusion within the bounded wait (5s by default) counts as unproven, the tab and the sessionId are kept and `closeError` is reported, and it is forbidden to claim it is closed. Only one close attempt is allowed per tab at a time (in-flight deduplication); the recovery semantics are "retry" or "switch that tab to the foreground and close it through its own socket", and a stale `closeError` is cleared on ready / exit / fail — it is never silently removed just because it could not be closed.
+- **The terminal socket uses the Host announced by the shell** (`terminalSocketUrl` in `src/client/api.ts`): the pages delivered by the app (the desktop `dsh-app://app/`) cannot upgrade the socket on their own scheme, but the shell already announces the Host authority it owns through the official hook `__DSH_TRANSPORT__.streamBaseUrl` and rewrites that Host's handshake, so on such a page that address is dialed instead (only when it is a resolvable http(s) origin with no userinfo and a non-empty authority). A web page always resolves by its own origin — the remote channel grants `ownsHost` to paired LAN pages, and those pages must stay inside the gated channel. On the host side the decision is still made by connection admission or the loopback fence, and a remote page cannot bypass it on its own. The decision and the superseded older approach are in `.agents/notes/implemented/bug-fix/2026-10-02-ssh-terminal-dials-shell-owned-host.md`.
 
-## 提交前检查
+## Pre-commit checks
 
 ```sh
-pnpm --filter @linxin666/dsh-ssh test   # store + 引擎单测（内嵌 ssh2 Server + 真实 sshd）
+pnpm --filter @linxin666/dsh-ssh test   # store + engine unit tests (embedded ssh2 Server + a real sshd)
 pnpm run typecheck
 pnpm run build
 ```

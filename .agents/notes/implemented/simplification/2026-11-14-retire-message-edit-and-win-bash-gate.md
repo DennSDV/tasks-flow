@@ -2,7 +2,7 @@
 
 Status: implemented
 
-English | [中文](2026-11-14-retire-message-edit-and-win-bash-gate.zh.md)
+English
 
 Supersession check: this Note retires the capability owned by [text-message-edit-and-resend](../../archived/feature/2026-10-24-message-edit-and-resend.md) and narrows the availability decision recorded in [dsh-win-bash-pinned-bash](../feature/2026-10-16-dsh-win-bash-pinned-bash.md). Neither decision is reversed elsewhere: the fork-boundary rationale is preserved in the archived feature note, and the pinned-payload, cache-publishing and shell-ladder decisions stay in force.
 

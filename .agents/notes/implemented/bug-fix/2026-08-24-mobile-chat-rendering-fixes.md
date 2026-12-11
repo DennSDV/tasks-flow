@@ -1,4 +1,4 @@
-﻿# Agent Note: Mobile chat rendering fixes for tool-call bubbles and streaming text truncation
+# Agent Note: Mobile chat rendering fixes for tool-call bubbles and streaming text truncation
 
 Status: implemented
 
@@ -12,7 +12,7 @@ On the mobile web surface (/m/, @linxin666/dsh-remote-web-ui), message rendering
 
 1. Add a visibility guard to MessageRow: assistant messages with no reasoning text, no visible tool calls (i.e. tools absent or showToolCalls: false), no message text, and not flagged as \failed are skipped entirely (\return null), eliminating empty air bubbles.
 2. Modify MarkdownText folding logic: evaluate long as !pending && text.length > LONG_TEXT_LIMIT, so active streams remain fully expanded and automatically scrollable during generation.
-3. Increase LONG_TEXT_LIMIT from 1600 to 6000 characters, ensuring regular markdown tables and multi-paragraph responses render in full while preserving the explicit "展开全文" (expand) toggle for very long replies once streaming finishes.
+3. Increase LONG_TEXT_LIMIT from 1600 to 6000 characters, ensuring regular markdown tables and multi-paragraph responses render in full while preserving the explicit "Expand full text" toggle for very long replies once streaming finishes.
 
 ## Alternatives considered
 

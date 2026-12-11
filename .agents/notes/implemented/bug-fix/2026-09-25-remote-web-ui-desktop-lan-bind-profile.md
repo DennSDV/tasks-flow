@@ -14,10 +14,10 @@ and never sets the environment variable, so the plugin resolved `web` and wrote
 the block into `$DSH_HOME/profiles/web/cordis.patch.yml` while the running host
 read `profiles/desktop`.
 
-Reported symptom: turning on 局域网访问 in the Desktop client's settings card
+Reported symptom: turning on LAN access in the Desktop client's settings card
 never exposed the GUI on the LAN. The card kept reporting that a restart was
 pending, the running bind stayed `127.0.0.1`, and the panel kept showing
-"此功能需要局域网绑定或公网地址才能使用" — the phone stayed locked out.
+"This feature requires a LAN binding or a public address to work" — the phone stayed locked out.
 
 The official runtime publishes the launched profile on the host context as
 `profileContext` (`{ name, dir, patchPath, installAnchor, … }`): the same

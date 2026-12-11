@@ -7,7 +7,7 @@ def classify(text):
     if lm>0: return 'standard-like', we, lm
     return 'ambiguous', we, lm
 
-# 收集所有 headless 测试会话（按 mtime 排序，取最近的）
+# collect all the headless test sessions (sorted by mtime, take the most recent)
 base=os.path.expanduser('~/.dsh/sessions/--private-tmp--')
 sessions=[]
 for d in os.listdir(base):
@@ -17,7 +17,7 @@ for d in os.listdir(base):
     sessions.append((mtime, d, p))
 sessions.sort(reverse=True)
 
-# 只分析实验窗口内的（最近 25 个，排除之前验证用的）
+# only analyze the ones inside the experiment window (the 25 most recent, excluding the earlier verification ones)
 results=[]
 for mtime, d, p in sessions[:25]:
     try:

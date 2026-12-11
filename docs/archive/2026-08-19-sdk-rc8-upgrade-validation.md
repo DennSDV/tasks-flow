@@ -1,92 +1,57 @@
-# SDK 0.1.0-rc.7 -> 0.1.0-rc.8 升级验证快照（2026-08-19/20）
+# SDK 0.1.0-rc.7 -> 0.1.0-rc.8 Upgrade Validation Snapshot (2026-08-19/20)
 
-冻结记录 dsh-web-ui 官方 SDK cohort 升级与新特性适配的验收证据。历史快照，不修改长期文档。
+A frozen record of the acceptance evidence for the dsh-web-ui official SDK cohort upgrade and the adaptation to the new features. A historical snapshot; the long-lived documentation is not modified.
 
-## Cohort 矩阵
+## Cohort matrix
 
-| 项 | 基线 | 目标 |
+| Item | Baseline | Target |
 | --- | --- | --- |
-| 官方 channel | npm latest（rc.7） | npm next（0.1.0-rc.8，2026-08-19T15:41Z 发布） |
-| @deepseek-ai/dsh-* | ^0.1.0-rc.7（26 个 devDeps） | ^0.1.0-rc.8 |
-| cordis / cordis-plugin-* | ^4.0.1 / ^1.0.6 / ^1.0.2 | 不变 |
-| schemastery | ^3.18.0 | 不变 |
-| 宿主 dsh CLI | 0.1.0-rc.7 | 0.1.0-rc.8（npm 全局安装 + profile web 3 个 SDK 依赖同升） |
-| dsh-better-sidebar | 0.13.0（peers rc.6） | 0.14.0（peers rc.8，发布适配 rc.8） |
+| official channel | npm latest (rc.7) | npm next (0.1.0-rc.8, published 2026-08-19T15:41Z) |
+| @deepseek-ai/dsh-* | ^0.1.0-rc.7 (26 devDeps) | ^0.1.0-rc.8 |
+| cordis / cordis-plugin-* | ^4.0.1 / ^1.0.6 / ^1.0.2 | unchanged |
+| schemastery | ^3.18.0 | unchanged |
+| host dsh CLI | 0.1.0-rc.7 | 0.1.0-rc.8 (npm global install + the 3 SDK dependencies of profile web moved up together) |
+| dsh-better-sidebar | 0.13.0 (peers rc.6) | 0.14.0 (peers rc.8, published adapted to rc.8) |
 
-## 变更文件（main 上的 10 个提交，6512a824d..9b9649a82）
+## Changed files (the 10 commits on main, 6512a824d..9b9649a82)
 
-- chore(sdk)：15 包 + shared + 模板 devDeps rc.7 -> rc.8；45 条
-  minimumReleaseAgeExclude 同步；锁文件 rc.7 残留 0。
-- fix(shared)：平台种子表对齐 rc.8 shell 冻结模块表（移除
-  dsh-client-web-react / dsh-client-schema-form；rc.8 表恰为 react、
-  react/jsx-runtime、react-dom、react-dom/client、cordis、ui-slots、
-  ui-primitives，证据：dsh-web-frontend@rc.8 dist staticModules）。
-- test(sdk)：持久契约 shared/tests/web-platform.test.ts（种子表 = rc.8
-  shell 表）与 scripts/inject-contract.test.mjs（全仓 inject 集合 = 8 个
-  rc.8 模块）。
-- test(describe-image)：rc.8 新增必填 maxImageDimension（宿主默认 2000，
-  证据：dsh-attachment-local@rc.8）。
-- fix(chat-recovery,skin-center)：uSES 访问器绑定修复——React 以裸函数调用
-  getSnapshot/subscribe，原型方法 this 为 undefined；chat-recovery
-  RetrySupervisor.getSnapshot、skin-center background/wallpaper 控制器
-  getter+subscribe 改箭头属性，SkinCenter 对 SDK theme 用箭头包一层。
-  rc.8 slot 宿主会把这类崩溃打到 console（rc.7 时被边界静默吞掉）。
-- feat(describe-image)：rc.8 原生图片请求适配——设置卡新增「原生图片请求」
-  区（GET/POST /describe-image/native-images，回环围栏），经官方设置服务
-  写 llm-deepseek 模型目录的 inputModalities；send-hook 透传 rc.8 新增的
-  AbortSignal 与 SubmitOutcome；切换后失效路由 verdict 缓存。
-- fix(describe-image)：切换后使 resolver 缓存失效（否则 UI 与 send hook
-  最多沿用旧判定 10 分钟）。
-- chore(web-ui-all)：better-sidebar 0.13.0 -> 0.14.0 + docs/publish-prep.md。
-- docs(archive)：本快照。
+- chore(sdk): 15 packages + shared + the template devDeps rc.7 -> rc.8; 45 minimumReleaseAgeExclude entries synchronized in step; 0 rc.7 leftovers in the lockfile.
+- fix(shared): the platform seed table aligned to the rc.8 shell frozen module table (removing dsh-client-web-react / dsh-client-schema-form; the rc.8 table is exactly react, react/jsx-runtime, react-dom, react-dom/client, cordis, ui-slots, ui-primitives; evidence: dsh-web-frontend@rc.8 dist staticModules).
+- test(sdk): the persistent contract shared/tests/web-platform.test.ts (the seed table = the rc.8 shell table) and scripts/inject-contract.test.mjs (the repo-wide inject set = the 8 rc.8 modules).
+- test(describe-image): rc.8 adds the required maxImageDimension (host default 2000, evidence: dsh-attachment-local@rc.8).
+- fix(chat-recovery,skin-center): the uSES accessor binding fix - React calls getSnapshot/subscribe as bare functions, so `this` is undefined inside the prototype methods; chat-recovery's RetrySupervisor.getSnapshot and the skin-center background/wallpaper controller getters plus subscribe became arrow properties, and SkinCenter wraps the SDK theme in an arrow as well.
+  The rc.8 slot host sends this kind of crash to the console (in rc.7 it was silently swallowed by the boundary).
+- feat(describe-image): the rc.8 native-image request adaptation - the settings card gains a "native image request" section (GET/POST /describe-image/native-images, with a loopback fence) that writes the inputModalities of the llm-deepseek model catalog through the official settings service; the send-hook passes through the AbortSignal and SubmitOutcome newly added in rc.8; switching invalidates the route verdict cache.
+- fix(describe-image): the resolver cache is invalidated after a switch (otherwise the UI and the send hook would keep using the old verdict for up to 10 minutes).
+- chore(web-ui-all): better-sidebar 0.13.0 -> 0.14.0 + docs/publish-prep.md.
+- docs(archive): this snapshot.
 
-## 验证账本
+## Validation ledger
 
-全量门禁 10/10 通过（typecheck / test / test:scripts / build /
-runtime-deps:check / gallery:check / skin-center:check / community:check /
-aggregate:check / docs:check；最终状态跑于 gates8 与多次重跑）；git diff
---check 干净；diff 内无源码 checkout 路径、无外部本地链接、无 token。
+The full gate set passed 10/10 (typecheck / test / test:scripts / build / runtime-deps:check / gallery:check / skin-center:check / community:check / aggregate:check / docs:check; the final state was run on gates8 and on several re-runs); git diff --check is clean; the diff contains no source checkout paths, no external local links and no tokens.
 
-## 关键 delta 分类（官方 tarball 对照，6 组审计）
+## Key delta classification (against the official tarball, 6 audited groups)
 
-- packaging-only：dsh-settings / dsh-host-webserver / dsh-system-prompt /
-  dsh-client-ui-slots / dsh-tools / dsh-scope / dsh-timeout（d.ts 逐字节相同）。
-- 上游破坏但本仓不消费：dsh-client-ui-settings 值导出移除、构造器签名变更、
-  load() 移除；dsh-client-ui-conversation loadImage 移除 / sendSession 返回
-  SubmitOutcome；dsh-host-apiproxy host.describe 增必填 home。
-- 消费面行为变化：dsh-client-locale 回退链 zh -> en（实测 zh 浏览器仍显示
-  中文界面）；dsh-client-ui-settings settingsScope 内部镜像重构（bind 不变）。
-- 上游打包缺陷：rc.8 发布 sourceMappingURL 注释但不发布 .map（测试/开发
-  工具噪音；shared/vitest.config.ts 已 sourcemapIgnoreList）。
-- 既有 flake（非 rc.8 回归）：dsh-ssh panel-hosts 测试 teardown 后未处理
-  setError 拒绝，复跑 3/3 通过，记录在案。
+- packaging-only: dsh-settings / dsh-host-webserver / dsh-system-prompt / dsh-client-ui-slots / dsh-tools / dsh-scope / dsh-timeout (the .d.ts files are byte-for-byte identical).
+- breaking upstream but not consumed by this repository: dsh-client-ui-settings removed the value exports, changed the constructor signature and removed load(); dsh-client-ui-conversation removed loadImage / sendSession returns SubmitOutcome; dsh-host-apiproxy made home required in host.describe.
+- behavior change on the consumed surface: dsh-client-locale fallback chain zh -> en (measured: a zh browser still shows the Chinese interface); dsh-client-ui-settings refactored the settingsScope internal mirror (bind unchanged).
+- upstream packaging defect: rc.8 publishes the sourceMappingURL comment but no .map (test/dev tool noise; shared/vitest.config.ts already has sourcemapIgnoreList).
+- pre-existing flake (not an rc.8 regression): the dsh-ssh panel-hosts test does not handle the setError rejection after teardown; a re-run passed 3/3, and it is on record.
 
-## rc.8 GUI 验收证据（宿主 rc.8，profile web）
+## rc.8 GUI acceptance evidence (host rc.8, profile web)
 
-- 模块表 60 条目（基线 56）：dsh-client-ui-renderer 在位、web-react /
-  schema-form 消失、8 个 inject 模块与 16 个 @linxin666 束全部在位。
-- 浏览器验收：启动 0 console 错误、0 失败请求；任务看板/SSH/git-graph/pet
-  插件根挂载；皮肤 whale-song 生效、语言 zh-CN；桌面与 390px 窄屏截图。
-- 交互：设置面板全部分区就位；皮肤中心 13 款皮肤目录渲染、Blue Fantasy
-  试穿端到端生效（data-dsh-skin 切换）且零错误。
-- 原生图片请求：设置卡「原生图片请求」区渲染 -> 点击启用 -> settings.yaml
-  llm-deepseek.models 写入 inputModalities [text,image] -> 路由 verdict
-  acceptsImages=true（缓存失效修复后）-> 卡片显示「已启用」；deepseek-v4-pro
-  保持启用状态。
-- better-sidebar 0.14.0 加载（boot 条目注入链含 dsh-client-modules），右侧
-  面板正常。
+- The module table holds 60 entries (baseline 56): dsh-client-ui-renderer is in place, web-react / schema-form are gone, and all 8 inject modules and all 16 @linxin666 bundles are in place.
+- Browser acceptance: 0 console errors and 0 failed requests at startup; the task board / SSH / git-graph / pet plugins mount at the root; the skin whale-song applies, the language is zh-CN; screenshots of the desktop and of the 390px narrow screen.
+- Interaction: every section of the settings panel is in place; the skin center renders the catalog of 13 skins, the Blue Fantasy try-on works end to end (the data-dsh-skin switch) with zero errors.
+- Native image request: the "native image request" section of the settings card renders -> clicking enable -> settings.yaml llm-deepseek.models gets inputModalities [text,image] -> the route verdict acceptsImages=true (after the cache invalidation fix) -> the card shows "enabled"; deepseek-v4-pro keeps its enabled state.
+- better-sidebar 0.14.0 loads (the boot entry injection chain includes dsh-client-modules), and the right panel behaves normally.
 
-## 宿主与 profile（执行记录）
+## Host and profile (execution record)
 
-- 宿主：npm install -g @deepseek-ai/dsh@0.1.0-rc.8；回滚
-  npm install -g @deepseek-ai/dsh@0.1.0-rc.7。
-- profile web：dsh-client-ui-subagent / dsh-mcp-client /
-  dsh-web-search-exa rc.7 -> rc.8；dsh-better-sidebar 0.13.0 -> 0.14.0；
-  minimumReleaseAgeExclude 同步；锁文件 rc.7 残留 0。
-- 重启 4 次（升级、host 侧路由、失效修复、sidebar 升级），每次
-  /tmp/dsh-rc8-*.log 留痕。
+- Host: npm install -g @deepseek-ai/dsh@0.1.0-rc.8; rollback: npm install -g @deepseek-ai/dsh@0.1.0-rc.7.
+- profile web: dsh-client-ui-subagent / dsh-mcp-client / dsh-web-search-exa rc.7 -> rc.8; dsh-better-sidebar 0.13.0 -> 0.14.0; minimumReleaseAgeExclude synchronized in step; 0 rc.7 leftovers in the lockfile.
+- 4 restarts (the upgrade, the host-side route, the invalidation fix, the sidebar upgrade), each leaving a trace in /tmp/dsh-rc8-*.log.
 
-## 回滚
+## Rollback
 
-仓库：git revert（10 个提交或整体 revert）；宿主：npm -g 回 rc.7 并恢复
-profile 依赖；原生图片开关在设置卡一键停用（写回 inputModalities [text]）。
+Repository: git revert (the 10 commits or a whole revert); host: npm -g back to rc.7 and restore the profile dependencies; the native-image switch is turned off with one click in the settings card (writing back inputModalities [text]).

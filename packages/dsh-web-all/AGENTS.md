@@ -1,109 +1,38 @@
 # AGENTS.md — dsh-web-all
 
-全家桶聚合载具包：安装它 = 全部功能插件 + 皮肤全家桶一个包装齐。本包无自有插件
-逻辑，只有两件事：把 child 插件的 insert 行汇总成 `cordis.patch.yml`，以及提供
-可选的 compat 补丁层（`web-ui-compat` 行：语义 DOM 钩子 + 响应式契约 + 启动遮罩）。
-家族插件各自的界面由各自的加载器行下发，不经过本包。
+The all-in-one aggregate carrier package: installing it = all feature plugins + the skin all-in-one, packaged together. This package has no plugin logic of its own, it does only two things: sum the insert rows of the child plugins into `cordis.patch.yml`, and provide an optional compat patch layer (the `web-ui-compat` row: semantic DOM hooks + a responsive contract + a startup mask). The UI of each family plugin is delivered by its own loader row, not through this package.
 
-## 聚合机制
+## Aggregation mechanism
 
-- `cordis.patch.yml` 是各 child 的 insert 行拼接（含每源注释头）；仓库内子包经
-  package.json 的 `workspace:*` 拉入，安装单包即全部就位。
-- 已迁出为独立仓库的家族子插件（皮肤中心、宠物、社区插件索引、预设中心）走
-  `rows:` 外部行：依赖写成显式 semver 范围，行 `name` 直接是真实包名（不经共享壳
-  包装），浏览器半区由卫星自带的 loader entry 挂载、不再内联进本包 bundle。代价
-  是这些行没有壳的 fault-isolation；收益是卫星客户端改动不再要求重建本包。
-- **家族行直挂真实包**（issue #1901）：仓库内子插件的行 `name` 就是它自己的包名，
-  行 id 仍是 `web-ui-*`。官方 `dsh-client-modules` 只把浏览器半区挂在「`name` 等于
-  包名」的那一行上，所以裸行是「装哪个插件才下载哪个界面」的前提：旧做法让家族行指向
-  本包子路径，浏览器半区只能由 compat 的 `lib/client.js` 内联下发（单文件 2.9 MB，
-  远程转发下每个页面都要先下完整份副本）。
-  代价与收益见 [Agent Note](../../.agents/notes/implemented/architecture/2026-10-18-aggregate-family-rows-mount-real-packages.md)：
-  裸行不再有壳的启动期 fault-isolation，换来的是一行一插件、一行一开关。
-- **子路径导出只剩兼容壳**：`tombstones:` 里的每个家族子路径（含 `#1901` 之前的
-  12 个仓库内家族）都导出到共享壳 `lib/shells/shell.js`，供老 profile 里记录的
-  子路径行名继续解析；它们不再产出 patch 行。子路径下必须有扫描器标记 manifest
-  （`src/shells/package.json`，构建复制到 `lib/shells/`）：无 `dsh` 声明 +
-  `type: module`，阻止 client 模块扫描器的 nearest-package 走查到达包根（否则
-  与 compat 行构成同包多来源，扫描器 reconcile 直接抛错）。子路径 exports 键由
-  生成器维护，勿手改。DSH 0.2.1 起插件展示元数据不再读取子路径旁最近
-  `package.json`：生成器同时维护 `./<family>/icon` 与
-  `./<family>/locale/{en,ru,zh}.json`，内容在 `shell-metadata/` 下，官方
-  插件列表因此每行显示该家族自己的本地化标题、家族图标，以及标题下方那条灰色用途
-  说明（`meta.description`）。
-- 家族行的标题与用途说明只有一个事实源：`aggregate.yml` 的 `shellNotes` 段（每个家族
-  子路径一条，`title.zh` / `title.en` 是行标题，`zh` / `en` / `ru` 是标题下方那条灰色说明）。
-  生成器把标题写进 `shell-metadata` 的 `meta.title`（`ru` 没有单独标题时回落 `en`）、把说明写进
-  `meta.description`；缺行、缺 title、未知或重复 id、zh 标题与 en 同串（标题允许拉丁产品名，
-  如 `Windows Bash`）、zh 说明不含汉字或超过 20 汉字或与 en 同串，一律让生成器报错。
-  ru 随包附上是因为官方 `readPluginMeta` 枚举整个 `<specifier>/locale` 目录、按文件名取语言，
-  而子路径的文件无法由 dsh-i18n 代为导出。
-- 包根 `icon.svg` + `package.json` 顶层 `icon` 是官方插件列表的卡片图标（官方
-  展示元信息字段，见 [Agent Note](../../.agents/notes/implemented/feature/2026-09-23-family-plugin-icons.md)）；
-  家族每个包都带同名素材（独立安装时各自生效），聚合子路径行经各自的
-  `<specifier>/icon` export 复用包根图标。该资源必须留在 npm `files` 白名单内。
-- `aggregate.yml` 是唯一手写清单：`patchFrom` 贡献 insert 行（嵌套聚合递归展开、
-  按顺序、带源注释），`deps` 解析各子包 name 写入 dependencies（`workspace:*`），
-  `shellNotes` 提供家族行的标题与用途说明（机制见上文家族行条目）。
-- `rows:` 段是仓库外的 npm 外部行（单行 JSON flow mapping，`{"id","name"}`）：解析
-  从本包 node_modules 出发（`require.resolve('<name>/package.json')`，因此外部包必须
-  导出 `./package.json`），渲染在全部 `patchFrom` 行之后。行 id 仍走 `web-ui-*` 命名
-  空间，与 `patchFrom` 时期逐字一致；外部包声明 `dsh.bundle.patch` 时展开它自己的
-  patch 行（bundle-only 包不能被 loader 直接 import）。
-- **外部行的展示元数据归卫星包自己**：本包的 `shell-metadata` 只服务 `tombstones:` 里
-  那些子路径 specifier（`@linxin666/dsh-web-all/<family>`），外部行的 specifier 是真实包名，
-  官方 `readPluginMeta` 只读该包自己的 `locale/{en,zh}.json` 与包根 `icon`。卫星包因此
-  必须自带 `locale/en.json` + `locale/zh.json`、`./locale/<lang>.json` exports 键与
-  `files` 白名单里的 `locale`，否则插件页回落成 npm 包名加英文 description（外壳的
-  中文标题救不了它）。四个卫星仓各自用 `tests/display-metadata.spec.ts` 钉住这条契约；
-  搬动本清单时两者一起改。
-- `tombstones:` 段保留已退役、已迁出或已改为裸行的子路径 exports 空壳（指向
-  `lib/shells/shell.js`），避免老 profile 残留旧行名时 Node 抛
-  ERR_PACKAGE_PATH_NOT_EXPORTED。迁出为独立仓库的 `pet` / `skin-center` /
-  `community-plugins` 三个子路径，以及 `#1901` 之前以子路径装配的 12 个仓库内
-  家族子路径，都必须留在本清单里。
-- `retiredPlugins:` 段（单行 JSON flow mapping，`{"family","plugin"}`）是壳的退役登记
-  唯一事实源：生成器把它写进 `src/retired-plugins.generated.ts`（`RETIRED_FAMILIES` /
-  `RETIRED_PLUGINS`），`src/shell.ts` 由生成模块派生。老 profile 里残留的家族行 `name`
-  仍是子路径 `@linxin666/dsh-web-all/<family>`（靠 `tombstones:` 保证可解析），壳从该行的
-  `config.plugin` 读到已退役的真实包名后走静默 no-op（不 import、不记 degraded），手写副本
-  不会再把一次正常退役报成插件损坏。family 必须已在 `tombstones:` 段、plugin 不得同时是
-  `deps` 依赖，两条都由生成器报错钉住。
-- `familyIds:` 段（`<子包行 id>: <聚合行 id>` 映射行）解耦两处 id：子包的独立安装行 id
-  住在 loader 全局 id 空间，被官方 bundle 占用时必须换（#1794），而派生规则会把新的独立
-  行 id 一并改名，连带移动已发布的聚合行 id 与家族子路径导出。覆盖后独立行改名、聚合行
-  逐字不变，老 profile 无需迁移；值必须在本聚合 `web-ui-*` id 空间内且指向本聚合真实
-  挂载的行，生成器对死键、越界值与撞名一律报错（`node scripts/aggregate.mjs --check`）。
-- `patches:` 段（单行 JSON flow mapping）对本聚合自插入行做整对象 config 覆写：
-  用于播种行级默认（如 enabled:false），渲染在全部 insert 之后；
-  id 必须是本聚合已存在的行，settings 一经用户改动即优先于播种值。
-- `inactive:` 段（行 id 字符串清单）声明出厂默认关闭的自插入行：渲染为尾部
-  `disabled: true` 裸覆盖。新装用户该整行不加载，其设置入口也不会出现（裸行不挂载
-  就没有浏览器半区）；用户在插件管理按行开启（写入用户层 disabled:false 覆盖，
-  优先于本默认）。锁定的核心行（settings/plugin-manager）禁止列入。
-- 宿主半双入口：本包经两个入口 artifact 加载（lib/index.js 走 self 行、
-  lib/shells/shell.js 走老 profile 的子路径行），构建把共享代码拆成 chunk——每个
-  入口持有自己的模块拷贝，任何模块级可变状态都会静默分裂（2026-09-09 事故：路由
-  重复注册告警 + 健康路由伺服另一拷贝的空账本）。跨条目/跨拷贝的状态一律走
-  `src/state.ts` 的 globalThis 注册表（Symbol.for 键），禁止模块级可变单例。
+- `cordis.patch.yml` is the concatenation of the insert rows of each child (including a comment header per source); the in-repository child packages are pulled in through the `workspace:*` of package.json, so installing a single package puts everything in place.
+- The family child plugins that were migrated into their own repositories (the skin center, the pet, the community plugin index, the preset center) take the external rows of `rows:`: the dependency is written as an explicit semver range, the row `name` is the real package name directly (not wrapped in the shared shell), and the browser half is mounted by the satellite's own loader entry and no longer inlined into this package's bundle. The cost is that those rows have no fault-isolation from the shell; the benefit is that a satellite client change no longer requires rebuilding this package.
+- **The family rows mount the real package directly** (issue #1901): the row `name` of an in-repository child plugin is its own package name, while the row id stays `web-ui-*`. The official `dsh-client-modules` only attaches the browser half to the row whose "`name` equals the package name", so a bare row is the precondition of "installing a plugin downloads only that plugin's UI": the old approach pointed the family rows at a subpath of this package, and the browser half could then only be delivered inlined by the compat `lib/client.js` (a single 2.9 MB file, and under remote forwarding every page had to download the whole copy first).
+  The costs and benefits are in the [Agent Note](../../.agents/notes/implemented/architecture/2026-10-18-aggregate-family-rows-mount-real-packages.md): a bare row no longer has the shell's startup fault-isolation, and in exchange one row is one plugin and one row is one switch.
+- **The subpath exports are only compat shells**: every family subpath in `tombstones:` (including the 12 in-repository families from before `#1901`) is exported to the shared shell `lib/shells/shell.js`, so that the subpath row names recorded in old profiles keep resolving; they no longer produce patch rows. A subpath must carry a scanner marker manifest (`src/shells/package.json`, copied by the build into `lib/shells/`): no `dsh` declaration + `type: module`, which stops the client module scanner's nearest-package walk from reaching the package root (otherwise it forms several sources of the same package with the compat row, and the scanner reconcile throws right away). The subpath exports keys are maintained by the generator, do not edit them by hand. Since DSH 0.2.1 the plugin display metadata no longer reads the nearest `package.json` beside a subpath: the generator maintains `./<family>/icon` and `./<family>/locale/{en,ru}.json` at the same time, their content lives under `shell-metadata/`, so the official plugin list shows each family's own localized title, the family icon, and the gray purpose line under the title (`meta.description`).
+- The title and the purpose line of a family row have a single source of truth: the `shellNotes` section of `aggregate.yml` (one entry per family subpath, `title.en` is the row title, `en` / `ru` are the gray line under the title). The generator writes the title into `meta.title` of `shell-metadata` (ru falls back to `en` when it has no title of its own) and the line into `meta.description`; a missing entry, a missing title, an unknown or duplicate id, or an empty title or note makes the generator report an error.
+  The ru copy ships with the package because the official `readPluginMeta` enumerates the whole `<specifier>/locale` directory and takes the language from the file name, and the subpath files cannot be exported by dsh-i18n on their behalf.
+- The package root `icon.svg` + the top-level `icon` of `package.json` are the card icon of the official plugin list (an official display metadata field, see the [Agent Note](../../.agents/notes/implemented/feature/2026-09-23-family-plugin-icons.md)); every package of the family carries an asset of the same name (it takes effect on its own for a standalone install), and the aggregate subpath rows reuse the package root icon through their own `<specifier>/icon` export. That asset must stay on the npm `files` allowlist.
+- `aggregate.yml` is the only hand-written manifest: `patchFrom` contributes insert rows (nested aggregates expand recursively, in order, with the source comment), `deps` resolves the name of each child package into the dependencies (`workspace:*`), and `shellNotes` provides the title and the purpose line of the family rows (the mechanism is in the family row entry above).
+- The `rows:` section holds the npm external rows from outside the repository (single-line JSON flow mapping, `{"id","name"}`): the resolution starts from this package's node_modules (`require.resolve('<name>/package.json')`, so an external package must export `./package.json`), and they are rendered after all `patchFrom` rows. The row ids still follow the `web-ui-*` namespace and are verbatim the same as in the `patchFrom` era; when an external package declares `dsh.bundle.patch` its own patch rows are expanded (a bundle-only package cannot be imported directly by the loader).
+- **The display metadata of an external row belongs to the satellite package itself**: the `shell-metadata` of this package only serves the subpath specifiers in `tombstones:` (`@linxin666/dsh-web-all/<family>`), while the specifier of an external row is the real package name, and the official `readPluginMeta` only reads that package's own `locale/{en}.json` and the package root `icon`. A satellite package must therefore ship `locale/en.json` + `locale/zh.json`, a `./locale/<lang>.json` exports key and the `locale` on the `files` allowlist, otherwise the plugin page falls back to the npm package name plus an English description (the shell's title cannot save it). The satellite repositories live outside this repository and keep their own language set — the single-language rule of this repository does not reach them. The four satellite repositories each pin this contract with `tests/display-metadata.spec.ts`; when this manifest is moved, both change together.
+- The `tombstones:` section keeps the exports shells of the subpaths that were retired, migrated out or changed to bare rows (all pointing at `lib/shells/shell.js`), so that Node does not throw ERR_PACKAGE_PATH_NOT_EXPORTED when an old profile still has leftover old row names. The three subpaths `pet` / `skin-center` / `community-plugins` that were migrated into their own repositories, and the 12 in-repository family subpaths that were assembled as subpaths before `#1901`, must all stay in this manifest.
+- The `retiredPlugins:` section (single-line JSON flow mapping, `{"family","plugin"}`) is the single source of truth of the shell's retirement registry: the generator writes it into `src/retired-plugins.generated.ts` (`RETIRED_FAMILIES` / `RETIRED_PLUGINS`), and `src/shell.ts` derives from the generated module. A family row `name` left over in an old profile is still the subpath `@linxin666/dsh-web-all/<family>` (the `tombstones:` section keeps it resolvable), and after the shell reads the retired real package name from that row's `config.plugin` it takes the silent no-op path (no import, no degraded record), so a hand-written copy no longer reports a normal retirement as a broken plugin. The family must already be in the `tombstones:` section, and the plugin must not at the same time be a `deps` dependency; both are pinned by the generator reporting an error.
+- The `familyIds:` section (mapping rows `<child package row id>: <aggregate row id>`) decouples two ids: the standalone install row id of a child package lives in the loader's global id space and has to change when an official bundle occupies it (#1794), and the derivation rule renames the new standalone row id too, which moves the published aggregate row id and the family subpath export along with it. After the override, a standalone row rename leaves the aggregate row verbatim and old profiles need no migration; the value must be inside this aggregate's `web-ui-*` id space and point to a row this aggregate really mounts, and the generator reports an error for a dead key, an out-of-range value or a name collision (`node scripts/aggregate.mjs --check`).
+- The `patches:` section (single-line JSON flow mapping) does a whole-object config override on this aggregate's own insert rows: it is used to seed row-level defaults (such as enabled:false) and is rendered after all inserts; the id must be a row this aggregate already has, and the settings take priority over the seeded value as soon as the user changes them.
+- The `inactive:` section (a list of row id strings) declares the own insert rows that are off by default from the factory: they are rendered as a trailing `disabled: true` bare override. For a fresh installation that whole row is not loaded, and its settings entry does not appear either (a bare row that is not mounted has no browser half); the user turns the row on in the plugin management (which writes a user-layer disabled:false override, taking priority over this default). The locked core rows (settings/plugin-manager) must not be listed.
+- The host half has two entry points: this package is loaded through two entry artifacts (lib/index.js through the self row, lib/shells/shell.js through the subpath row of old profiles), and the build splits the shared code into chunks — every entry holds its own copy of a module, so any module-level mutable state splits silently (the incident of 2026-09-09: a duplicate route registration warning + a health route serving the empty ledger of the other copy). State across entries / across copies always goes through the globalThis registry of `src/state.ts` (Symbol.for key); a module-level mutable singleton is forbidden.
 
-## 新增 / 改动插件
+## Adding / changing a plugin
 
-- 往全家桶加**仓库内**插件，必须同步改 `aggregate.yml`（`patchFrom` + `deps` 各加
-  一行）并重跑生成，否则子包不被拉入/不展开。
-- 加**仓库外 npm 插件**，改 `rows:`（`{"id","name"}` 一行）**并**手写 package.json 的
-  显式 semver 依赖——生成器保留非 `deps` 段的依赖，不会替你写入。
-- 生成脚本在仓库根 `scripts/aggregate.mjs`（不在包内），只写本包与它拥有的
-  aggregate 缓存，幂等可重跑；`--check` 模式只校验、有漂移退出 1，是 CI 门禁。
+- Adding an **in-repository** plugin to the all-in-one requires changing `aggregate.yml` in sync (one line each in `patchFrom` + `deps`) and re-running the generation, otherwise the child package is neither pulled in nor expanded.
+- Adding an **npm plugin from outside the repository** means changing `rows:` (one line of `{"id","name"}`) **and** hand-writing the explicit semver dependency in package.json — the generator keeps the dependencies of the non-`deps` sections and does not write them for you.
+- The generation script lives at the repository root `scripts/aggregate.mjs` (not inside the package), it only writes this package and the aggregate cache it owns, it is idempotent and can be re-run; the `--check` mode only validates, exits 1 on drift, and is the CI gate.
 
-## 提交前检查
+## Pre-commit checks
 
 ```sh
 node scripts/aggregate.mjs --check
 pnpm aggregate:check
 ```
 
-- 构建顺序：`#1901` 之后本包的客户端 bundle 只是 compat 补丁层，不再内联任何
-  子插件客户端源码——子插件改动只需重建该子包（`pnpm dev:watch` 在开发期自动覆盖）。
-  重新往本包内联家族代码会让每个页面重新承担整份副本，`scripts/client-bundle-contract.test.mjs`
-  对此设了门禁。`rows:` 外部行同样不内联。
+- Build order: after `#1901` the client bundle of this package is only the compat patch layer and inlines no child plugin client source any more — a child plugin change only needs that child package rebuilt (`pnpm dev:watch` covers it automatically during development). Inlining the family code into this package again would make every page carry the whole copy again, and `scripts/client-bundle-contract.test.mjs` gates that. The `rows:` external rows are not inlined either.

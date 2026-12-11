@@ -222,7 +222,7 @@ describe('/api/pair routes', () => {
       // device (a bare `/` redirect would dead-end on the harness 401).
       const bad = await call(port, 'GET', '/pair-accept?pair=dead', { host: '192.168.1.5:3080' })
       expect(bad.status).toBe(200)
-      expect(bad.raw).toContain('配对已失效，或配对链接已过期')
+      expect(bad.raw).toContain('This pairing has expired or the link is no longer valid')
       expect(bad.raw).toContain('refresh the QR code')
       expect(bad.cookies ?? []).toEqual([])
       // An already-paired device re-opening a stale (invalid) link goes

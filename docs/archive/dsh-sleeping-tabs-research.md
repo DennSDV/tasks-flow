@@ -1,265 +1,265 @@
-# DSH Web GUI "类 Chrome Sleeping Tabs" 休眠机制 — 可行性研究与设计方案
+# The DSH Web GUI "Chrome-like Sleeping Tabs" hibernation mechanism - a feasibility study and a design proposal
 
-> 研究任务，不含产品代码。结论先行：**可行，且官方在客户端已经内置了"休眠"所需的全部重建机制（drop + lazy rebuild + 历史回填），只是没有暴露为会话生命周期 API，也没有任何策略触发它；服务端有现成的 idle 判定（agent.status/agent/status/whenIdle）与完整 teardown 原语（AgentHandle.dispose → flush 排空），缺的只是"按闲置策略主动调用"的入口。推荐"分层冻结"方案 C。**
+> A research task, no product code. The conclusion first: **it is feasible, and the official client already ships every rebuild mechanism the "hibernation" needs (drop + lazy rebuild + history backfill); it just does not expose it as a session lifecycle API and nothing triggers it by policy; the server side has a ready-made idle decision (agent.status/agent/status/whenIdle) and a complete teardown primitive (AgentHandle.dispose -> flush drain), and the only thing missing is the entry point that "calls it proactively according to an idle policy". The recommended approach is the "layered freeze" plan C.**
 >
-> 证据路径基线：安装目录 /opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/（下文简写 <pkg>），浏览器侧源码引用编译产物 lib/client.js 与类型 lib/types/…（.d.ts 保留了全部语义注释，是权威说明）。
+> The baseline of the evidence path: the install directory /opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/ (written as <pkg> below); the browser-side source references point at the compiled artifact lib/client.js and the types lib/types/... (the .d.ts files keep all the semantic comments and are the authoritative explanation).
 
 ---
 
-## 1. 现状
+## 1. The current state
 
-### 1.1 浏览器侧：单共享 SSE 流 + 常驻会话实例
+### 1.1 The browser side: a single shared SSE stream + permanently resident session instances
 
-- 传输不是"每会话一个 socket"：客户端只打开**两条共享流**（mux + host），由 ConnectionController 统一重连（dsh-client-connection/lib/client.js:38-63；流开启 :94；退避参数 :9-11）。mux/host 类型见 dsh-host-apiproxy/lib/types/api/events.d.ts:44-61（EventsApi），帧联合见 :66-212。
-- **mux 是"全量广播"**：服务端 events.mux 为每个连接建立 FrameQueue 后，向**每个连接推送所有 live 会话的所有事件**（dsh-host-apiproxy/lib/index.js:3524-3608，事件转发 :3556-3575），无任何按会话过滤；since 续传钩子 v1 未实现（events.d.ts:50-55："reconnection = reopen the stream + refetch history"）。host 流同理全量（:3609-3700）。
-- 客户端按会话路由：SessionManager.handleMuxEnvelope 只把帧交给**已实例化**的 Session（dsh-client-runtime/lib/types/client/sessions/manager.d.ts:226-232；实现 lib/client.js:8294-8354）。未实例化会话的帧：仅 answerable 帧（approval/question/queue）进入 pendingBuffers 缓冲（client.js:8329-8352），其余丢弃，靠 open 时历史回填。
-- **Session 实例"一次实例化、终身常驻"**：
-  - SessionManager.get(id) 惰性构造（client.js:7933-7957），drop(id) 只做 this.sessions.delete(sessionId)（client.js:7924-7926，注释：宿主日志是持久真相，之后的 get() 惰性重建、open() 回填历史）。
-  - Session.dispose() 是**显式空操作**（"No-op because session instances remain resident"，types/client/sessions/session.d.ts:246-247、client.js:7561-7562）。
-  - SessionRuntime 的 scope/实例生命周期谓词是"**host-listed 或 current**"（client.js:9211-9215 eligible()）；pruneScopes() 只清理"不在列表"的会话（client.js:9286-9297），dropScope() 才是完整拆除（fiber/dispose + unbindScope + slots.pruneStoreScope + manager.drop，client.js:9305-9310）。列表不回收到头（见 2.2），所以**凡被打开/访问过的会话永远驻留**。
-  - followCurrent() 只对 current 开户（client.js:9168-9182："Staging IS the open signal — the window opens ⟺ the session is on stage"），且**切走时从不关闭旧窗口**：旧 Session 保持 openState="open"，events/views 数组继续被 appendLive 无限追加（client.js:7631-7643），只有重开/resync/gap-repair 的 installWindow 才会把窗口重置回 50 条尾部页（client.js:7617-7629）。
-- **这是内存与 CPU 的主要归因**：
-  1. 每个"开过"的会话持有无上界的 events+views（session.d.ts:48-51），外加 ConversationNodeAssembler 派生图、queueMirror、liveBuffer、pending 等待、snapshot 缓存。窗口只随 open/resync 重置（client.js:7617-7629）。
-  2. 每次事件 scheduleConversation → Notifier.markDirty/markFrameDirty（client.js:7669-7673）→ flush 时 buildSnapshot() 折叠**整棵** conversation（client.js:7695+，snapshot 携带 nodes）——每帧 O(n)，事件越多越贵（114% CPU 的合理解释）。
-  3. manager 级对每条 user/message 都做 recordMutation({kind:"activity"})（client.js:8297-8301）→ 列表快照重建 → 侧边栏/useSessions 组件重渲染，与哪个会话无关。
-  4. 列表无上限：session.list "v1 returns everything; cursor is a reserved seat, unimplemented"（api/sessions.d.ts:231-236；listVisibleSessionSummaries dsh-host-apiproxy/lib/index.js:2160-2205：live + 全部冷会话，updatedAt 倒序）。
-- 订阅释放情况（"卸载会话后 UI/ws 订阅是否释放"）：全部**会**释放。scope fiber dispose 级联所有 actx 注册效果（输入壳、slash 控制器、弹层、插件 store、监听器）（client.js:9305-9310）；React useSession 订阅随组件卸载 unsubscribe（Notifier subscribe 返回卸载函数，types/client/sessions/notifier.d.ts:12-16）；连接是共享 SSE，无按会话资源；manager 有意保留 projectionStores（列表标题需要）与 pendingBuffers（answerable 帧）——都很小（manager.d.ts:45-53,62-66；client.js:7980-7990，client.js:8329-8352）。
-- 无任何页面可见性处理：浏览器侧仅有的 interval 是会话视图内的 1s 时钟与相对时间、jobs 弹层 1s 时钟、subagent 菜单 1s 时钟——均只在对应组件挂载/打开时运行：dsh-client-ui-conversation/lib/client.js:5181,5600、dsh-client-ui-jobs/lib/client.js:129、dsh-client-ui-subagent/lib/client.js:525。
+- The transport is not "one socket per session": the client opens only **two shared streams** (mux + host), and the ConnectionController handles the reconnection uniformly (dsh-client-connection/lib/client.js:38-63; the stream opening :94; the backoff parameters :9-11). The mux/host types are in dsh-host-apiproxy/lib/types/api/events.d.ts:44-61 (EventsApi), the frame union is at :66-212.
+- **The mux is a "broadcast of everything"**: the server side events.mux establishes a FrameQueue for every connection and then pushes **all the events of all the live sessions to every connection** (dsh-host-apiproxy/lib/index.js:3524-3608, the event forwarding :3556-3575), with no per-session filtering at all; the since resume hook of v1 is not implemented (events.d.ts:50-55: "reconnection = reopen the stream + refetch history"). The host stream is the same (all of it) (:3609-3700).
+- The client routes by session: SessionManager.handleMuxEnvelope only hands the frames to the **already instantiated** Sessions (dsh-client-runtime/lib/types/client/sessions/manager.d.ts:226-232; the implementation is at lib/client.js:8294-8354). The frames of a not-yet-instantiated session: only the answerable frames (approval/question/queue) enter the pendingBuffers buffer (client.js:8329-8352), the rest are dropped and rely on the history backfill on open.
+- **A Session instance is "instantiated once, resident forever"**:
+  - SessionManager.get(id) constructs lazily (client.js:7933-7957), and drop(id) only does this.sessions.delete(sessionId) (client.js:7924-7926, the comment: the host log is the persistent truth, the later get() lazily rebuilds and open() backfills the history).
+  - Session.dispose() is an **explicit no-op** ("No-op because session instances remain resident", types/client/sessions/session.d.ts:246-247, client.js:7561-7562).
+  - The scope/instance lifetime predicate of SessionRuntime is "**host-listed or current**" (client.js:9211-9215 eligible()); pruneScopes() only cleans up the sessions "not in the list" (client.js:9286-9297), and dropScope() is the full teardown (fiber/dispose + unbindScope + slots.pruneStoreScope + manager.drop, client.js:9305-9310). The list is never collected back to the head (see 2.2), so **every session that has been opened/accessed stays resident forever**.
+  - followCurrent() only opens an account for the current one (client.js:9168-9182: "Staging IS the open signal - the window opens only when the session is on stage"), and it **never closes the old window when switching away**: the old Session keeps openState="open", the events/views arrays keep being appended without bound by appendLive (client.js:7631-7643), and only the installWindow of a reopen/resync/gap-repair resets the window back to the 50-message tail page (client.js:7617-7629).
+- **This is the main attribution of the memory and the CPU**:
+  1. Every "opened" session holds unbounded events+views (session.d.ts:48-51), plus the derived graph of ConversationNodeAssembler, queueMirror, liveBuffer, the pending waiters and the snapshot cache. The window is only reset on open/resync (client.js:7617-7629).
+  2. Every event goes scheduleConversation -> Notifier.markDirty/markFrameDirty (client.js:7669-7673) -> at flush time buildSnapshot() folds the **whole** conversation (client.js:7695+, the snapshot carries the nodes) - O(n) per frame, the more events the more expensive (a reasonable explanation of the 114% CPU).
+  3. At the manager level every user/message does a recordMutation({kind:"activity"}) (client.js:8297-8301) -> the list snapshot is rebuilt -> the sidebar/useSessions component re-renders, regardless of which session it is.
+  4. The list has no upper bound: session.list "v1 returns everything; cursor is a reserved seat, unimplemented" (api/sessions.d.ts:231-236; listVisibleSessionSummaries dsh-host-apiproxy/lib/index.js:2160-2205: live + all the cold sessions, ordered by updatedAt descending).
+- The release of the subscriptions ("whether the UI/ws subscriptions are released after the session is unloaded"): they are all **released**. The scope fiber dispose cascades all the actx registration effects (the input shell, the slash controller, the popovers, the plugin store, the listeners) (client.js:9305-9310); the React useSession subscription unsubscribes with the component unmount (the Notifier subscribe returns an unsubscribe function, types/client/sessions/notifier.d.ts:12-16); the connection is a shared SSE with no per-session resources; the manager intentionally keeps the projectionStores (the list titles need them) and the pendingBuffers (the answerable frames) - they are all small (manager.d.ts:45-53,62-66; client.js:7980-7990, client.js:8329-8352).
+- There is no page visibility handling at all: the only intervals on the browser side are the 1s clock and the relative time inside the session view, the 1s clock of the jobs popover and the 1s clock of the subagent menu - they all run only while the corresponding component is mounted/open: dsh-client-ui-conversation/lib/client.js:5181,5600, dsh-client-ui-jobs/lib/client.js:129, dsh-client-ui-subagent/lib/client.js:525.
 
-### 1.2 服务端：live 会话/agent 只会增加、不回收；on-demand 恢复已存在
+### 1.2 The server side: the live sessions/agents only increase, they are never reclaimed; the on-demand restore already exists
 
-- SessionStore（ctx.sessions）＝内存 Map + 事件发布钩子（dsh-session/lib/index.js:1584-1888）：prepare/enter/announce（:1648-1723），enter 返回 detach 闭包（:1693-1724），detach 时发 session/disposed（:1726-1777），list() 全量 live（:1827-1829），get()（:1819-1822）。**无任何 GC/闲置回收**（全库搜索 evict/gc/idleTimeout/expire 无命中）。
-- AgentRegistry（ctx.agents，dsh-agent/lib/index.js:415+）：create/resume 返回 AgentHandle；**通过 API 创建的 agent 以 root ctx 为 owner**（:543-548），即生命周期＝宿主进程，且 registry **没有按 id 主动 dispose 的公开方法**（只有 owner fiber 卸载/工厂卸载两条拆除路径：:580-585、dsh-agent/types/index.d.ts:141-158 API 注释且 AgentHandle.dispose 描述完整拆除：停 loop→等退出→注销→删除 session→展开 scoped world）。
-- **Agent 空闲判定已存在**：ReactLoopAgent phase 机 idle | running | maintenance（dsh-agent-loop/lib/index.js:372-491），get status()（:380-382，maintenance 对外显示 idle）、agent/status 事件（:384-389，类型 dsh-agent/lib/types/runtime-types.d.ts:38-45）、whenIdle()（:460-465）、runMaintenance(job)（:412-435，idle 时可跑维护任务而不置 running）。
-- **持久化 flush 时机（dsh-session-persistence）**：
-  - 每 live 会话 write-behind，默认 writeBatchMaxDelayMs: 200（dsh-session-persistence/lib/index.js:786-795；控制器 types/write-behind.d.ts:19-61 + 实现 :299-420，含 automaticPaused 预算控制）；session/event → enqueue（:1155-1157）。
-  - 显式 flush：session/flush（:1158）、会话 dispose 的 retire（排空后清 live 状态，:1159-1184）、后端 dispose（:1132-1151）；checkpoint 策略在 **模型请求前 / 顶层工具执行前 / 每步 pre-step 前** 强制 flush（dsh-session-checkpoint-policy/lib/index.js:60-76，fail-closed）。
-  - 冷读有界：SessionPreparations LRU 默认 5（:787）。
-- **服务端已有"按需恢复"语义（这是休眠的天然 wake 路径）**：
-  - ensureSession（dsh-host-apiproxy/lib/index.js:2079-2138）：prompt/create 时 live 有则用，persisted 则 ctx.agents.resume，否则 create；preset/cwd 校验齐全。
-  - **history 读永不恢复 agent**（historySourceFor :1991-2003；api/sessions.d.ts:288 "Reading history uses an attached Session or persistence inspection and never resumes or publishes an Agent"）——休眠会话的浏览/搜索零唤醒成本。
-  - resume 会走 announce 从而发 session/created（dsh-session/lib/index.js:1741-1763）→ host 流 session-added → 客户端 mergeSummary 重新上架（client.js:8362-8376）。
-- **子代理**：continuable 子会话的 activation 在处置前常驻（dsh-subagent/lib/index.js:646-657,1285+），处置随父拆除/stopContinuableDescendants（:1006-1077）——子会话树同样"只增不减"，但处置路径完整存在。
+- SessionStore (ctx.sessions) = an in-memory Map + the event publishing hooks (dsh-session/lib/index.js:1584-1888): prepare/enter/announce (:1648-1723), enter returns a detach closure (:1693-1724), on detach it emits session/disposed (:1726-1777), list() returns all the live ones (:1827-1829), get() (:1819-1822). **There is no GC/idle reclamation at all** (a whole-repository search for evict/gc/idleTimeout/expire has no hit).
+- AgentRegistry (ctx.agents, dsh-agent/lib/index.js:415+): create/resume returns an AgentHandle; **an agent created through the API has the root ctx as its owner** (:543-548), so its lifetime is the lifetime of the host process, and the registry **has no public method to dispose by id** (there are only two teardown paths: the owner fiber unloading and the factory unloading: :580-585, and the API notes in dsh-agent/types/index.d.ts:141-158 describe AgentHandle.dispose as a complete teardown: stop the loop -> wait for the exit -> unregister -> delete the session -> unwind the scoped world).
+- **The agent idle decision already exists**: the phase machine of ReactLoopAgent idle | running | maintenance (dsh-agent-loop/lib/index.js:372-491), get status() (:380-382, maintenance is displayed as idle on the outside), the agent/status event (:384-389, the type is dsh-agent/lib/types/runtime-types.d.ts:38-45), whenIdle() (:460-465), runMaintenance(job) (:412-435, a maintenance job can run while idle without going into running).
+- **The timing of the persistence flush (dsh-session-persistence)**:
+  - Write-behind for every live session, the default writeBatchMaxDelayMs: 200 (dsh-session-persistence/lib/index.js:786-795; the controller types/write-behind.d.ts:19-61 + the implementation :299-420, including the automaticPaused budget control); session/event -> enqueue (:1155-1157).
+  - The explicit flush: session/flush (:1158), the retire of the session dispose (it clears the live state after the drain, :1159-1184), the backend dispose (:1132-1151); the checkpoint policy forces a flush **before the model request / before the top-level tool execution / before each pre-step** (dsh-session-checkpoint-policy/lib/index.js:60-76, fail-closed).
+  - The cold read is bounded: the SessionPreparations LRU defaults to 5 (:787).
+- **The server side already has an "on-demand restore" semantics (this is the natural wake path of the hibernation)**:
+  - ensureSession (dsh-host-apiproxy/lib/index.js:2079-2138): on prompt/create it uses the live one if there is one, ctx.agents.resume if it is persisted, otherwise create; the preset/cwd validation is complete.
+  - **Reading the history never restores an agent** (historySourceFor :1991-2003; api/sessions.d.ts:288 "Reading history uses an attached Session or persistence inspection and never resumes or publishes an Agent") - the browsing/searching of a hibernated session costs zero wake-ups.
+  - resume goes through announce and therefore emits session/created (dsh-session/lib/index.js:1741-1763) -> the host stream session-added -> the client mergeSummary puts it back on the shelf (client.js:8362-8376).
+- **The subagents**: the activation of a continuable sub-session usually stays resident until it is disposed of (dsh-subagent/lib/index.js:646-657,1285+), the disposal goes with the teardown of the parent / stopContinuableDescendants (:1006-1077) - the tree of sub-sessions likewise "only increases" but the disposal path exists completely.
 
-### 1.3 服务端"降载"的真实收益点
+### 1.3 The real gain points of the server-side "load shedding"
 
-1. **停事件洪流**：mux 对每个连接、每个 live 会话全量推事件（dsh-host-apiproxy/lib/index.js:3556-3575）。浏览器侧"休眠"只减少**客户端处理**，SSE 流量不变；真正的流量/序列化收益在服务端——让 agent 不再 live。
-2. **释放宿主内存**：每个 idle agent 持有完整 session log（Session log+surfaceManager+deriveMessages 缓存，dsh-session/lib/index.js:1307-1568）、scope 注册表、inbox；dispose 后全部可回收，持久化仍在盘中（事件已 flush 排空，1.2 的 retire 保证）。
-3. **减少 live 会话数量**：宿主 ctx.sessions.list()、mux 的 session/subscribed 基线（:3527）与 foreach 广播都会线性下降。
+1. **Stopping the event flood**: the mux pushes the events of every live session to every connection (dsh-host-apiproxy/lib/index.js:3556-3575). The browser-side "hibernation" only reduces **the client-side processing**, the SSE traffic does not change; the real traffic/serialization gain is on the server side - by no longer keeping the agent live.
+2. **Releasing the host memory**: every idle agent holds a complete session log (the Session log+surfaceManager+deriveMessages cache, dsh-session/lib/index.js:1307-1568), the scope registry and the inbox; after the dispose all of it can be reclaimed, and the persistence is still on disk (the events have been flushed and drained, the retire of 1.2 guarantees it).
+3. **Reducing the number of live sessions**: the host ctx.sessions.list(), the session/subscribed baseline of the mux (:3527) and the foreach broadcast all drop linearly.
 
 ---
 
-## 2. 问题 1：前端 SessionManager/Session 生命周期 API
+## 2. Question 1: the frontend SessionManager/Session lifecycle API
 
-**结论：没有公开的 close/detach/reap/discard，但官方已有等价的内部原语（drop/dropScope）与完整的"重建即恢复"机制；缺的只是把它挂到对外接口并把策略交给控制器。**
+**Conclusion: there is no public close/detach/reap/discard, but the official already has the equivalent internal primitives (drop/dropScope) and a complete "rebuild is restore" mechanism; what is missing is only wiring it to the public interface and handing the policy to the controller.**
 
-| 能力 | 公开面（ISessions contract/sessions.d.ts:20-127） | 内部原语 | 证据 |
+| Capability | The public surface (ISessions contract/sessions.d.ts:20-127) | The internal primitive | The evidence |
 |---|---|---|---|
-| 卸载会话实例 | 无 | SessionManager.drop(id) | manager.d.ts:124-130；client.js:7924-7926 |
-| 拆除 scope/插件/实例 | 无 | SessionRuntime.dropScope(id, record) | client.js:9305-9310（fiber.dispose + unbindScope + slots.pruneStoreScope + manager.drop） |
-| 主动回收空闲实例 | 无（pruneScopes 只在列表移除时跑） | SessionRuntime.pruneScopes | client.js:9286-9297；谓词 eligible :9212-9215 |
-| 关闭窗口 | 无（切走不关窗） | installWindow 重置（open/resync/gap-repair） | client.js:7617-7629 |
-| 会话自身销毁 | dispose() 是空操作 | — | session.d.ts:246-247；client.js:7561-7562 |
-| 重建（= 唤醒） | 已有：open(id) → select → staged → resolve()（惰性 mint）→ get()（惰性构造）→ open()（回填 50 条尾页） | 全部现成 | client.js:8967-8969、:9168-9182、:9189-9210、:7933-7957、session.d.ts:188-189 |
-| 插件观察会话状态 | useSessions（列表快照）、binding(id)、sessionOf(ctx)、provide(descriptor) | — | contract/sessions.d.ts；service.d.ts:108-146（SessionBinding/SessionProvideDescriptor） |
+| Unloading a session instance | None | SessionManager.drop(id) | manager.d.ts:124-130; client.js:7924-7926 |
+| Tearing down the scope/plugin/instance | None | SessionRuntime.dropScope(id, record) | client.js:9305-9310 (fiber.dispose + unbindScope + slots.pruneStoreScope + manager.drop) |
+| Proactively reclaiming the idle instances | None (pruneScopes only runs when the list removes an entry) | SessionRuntime.pruneScopes | client.js:9286-9297; the predicate eligible :9212-9215 |
+| Closing the window | None (switching away does not close the window) | the installWindow reset (open/resync/gap-repair) | client.js:7617-7629 |
+| The session destroying itself | dispose() is a no-op | - | session.d.ts:246-247; client.js:7561-7562 |
+| Rebuild (= wake) | Already there: open(id) -> select -> staged -> resolve() (lazy mint) -> get() (lazy construction) -> open() (backfills the 50-message tail page) | All ready-made | client.js:8967-8969, :9168-9182, :9189-9210, :7933-7957, session.d.ts:188-189 |
+| The plugins observing the session state | useSessions (the list snapshot), binding(id), sessionOf(ctx), provide(descriptor) | - | contract/sessions.d.ts; service.d.ts:108-146 (SessionBinding/SessionProvideDescriptor) |
 
-**卸载后释放情况**：
-- scope fiber（actx 全部插件效果/监听）+ 会话槽 store（slots.pruneStoreScope）→ **释放**（client.js:9305-9310）。
-- Session 实例的 events/views/conversation/pending/liveBuffer/queueMirror → **释放**（随对象被 GC）。
-- React 订阅 → 组件卸载即 unsubscribe（Notifier subscribe，notifier.d.ts:12-16）；快照仅在有监听者时重建（ensureFresh :26-30）。
-- 共享 SSE 连接 → **无按会话资源可释放**（dsh-client-connection/lib/client.js:94 单一流）。
-- manager 有意保留的：每会话 projectionStores（标题/列表投影）与 pendingBuffers（approval/question/queue 帧，重开时回放）——小而必要（manager.d.ts:45-53,62-66；client.js:8329-8352；回放任：get() :7938-7942）。
-- **drop 后帧不再路由**：handleMuxEnvelope 对无实例会话只做 manager 级处理（列表活动、projection、jobs、subscribed 截断，:8296-8323），事件直接丢弃、由历史回填——这就是"休眠"语义已内建的直接证据。
-
----
-
-## 3. 问题 2：服务端空闲判定与 flush 时机，空闲时如何降载
-
-**结论：空闲判定完备（phase/status/whenIdle）；持久化按 200ms 写后批 + 模型/工具/步边界强制 flush；降载原语完备（AgentHandle.dispose + 惰性 resume），唯一缺口是"按策略主动调用"的公开入口，以及 dispose 会让行在客户端消失的联动。**
-
-1. **空闲判定**：agent.status（idle|running）、agent/status 事件、whenIdle()（dsh-agent-loop/lib/index.js:372-491；类型 runtime-types.d.ts:38-45,69-97）。maintenance 相位对外是 idle 且可从 idle 起动（:380-382,412-435），所以"空闲"判据用 status === 'idle' && inbox 无 pending 为稳妥（避免把挂起的 inbox 当空闲而冻结）。
-2. **flush 时机**：
-   - 事件到达后 **200ms** 批量写盘（writeBatchMaxDelayMs: 200 dsh-session-persistence/lib/index.js:786-795）。
-   - **语义强制 checkpoint**（fail-closed）：llm/stream（模型请求前）、顶层 tools/execute、agent/pre-step 之前 ctx.sessions.flush(session)（dsh-session-checkpoint-policy/lib/index.js:60-76）——即任何副作用发生前，日志已持久化。
-   - 会话 dispose → retire：先 flush 再清 live 状态（dsh-session-persistence/lib/index.js:1159-1184）——**这条链保证了"服务端休眠=断电安全"**：dispose 前必有排空。
-   - 宿主退出 → 全部 live 会话 flush（:1132-1151）。
-3. **降载手段**（现阶段可用/缺失）：
-   - 可用：AgentHandle.dispose()：cancel(disposed) → whenIdle() → scope.dispose() → detachAgent/detachSession（dsh-agent-loop/lib/index.js:1132-1152）→ session/disposed → 持久化 retire 排空 → host/session-removed 帧（dsh-host-apiproxy/lib/index.js:3624-3629）。
-   - 可用（唤醒）：任何 prompt → ensureSession → ctx.agents.resume（dsh-host-apiproxy/lib/index.js:2098-2102）→ announce → session/created → host/session-added → 客户端重新上架（client.js:8362-8376）。历史/搜索/导出路径**不唤醒**（:1991-2003；api/sessions.d.ts:288-289）。
-   - **缺口 A（服务端 API）**：AgentRegistry 无 dispose(id)（只有 owner/工厂拆除路径，dsh-agent/lib/index.js:580-627；API 创建物归 root ctx，:543-548）。需要新增（如 abiproxy RPC session.sleep/session.wake，或 agents.reap(id) + 暴露 handle 生命周期）。
-   - **缺口 B（客户端联动）**：dispose → host/session-removed → 客户端**从列表删除行**（client.js:8377-8394，非 subagent origin 的普通会话走 remove），直到下一次 resume（session-added 重新上架）才回来——休眠行会闪动消失。需要客户端配合（识别"已知 id 的移除"为休眠态，或新增 host/session-sleeping 帧）或接受"冷会话在列表恢复"的语义（连接级 session.list 重拉后行自然回来：listVisibleSessionSummaries :2170-2175）。
+**What is released after the unload**:
+- The scope fiber (all the plugin effects/listeners of the actx) + the session slot store (slots.pruneStoreScope) -> **released** (client.js:9305-9310).
+- The events/views/conversation/pending/liveBuffer/queueMirror of the Session instance -> **released** (they go with the object being GCed).
+- The React subscriptions -> unsubscribed when the component unmounts (the Notifier subscribe, notifier.d.ts:12-16); the snapshot is only rebuilt when there is a listener (ensureFresh :26-30).
+- The shared SSE connection -> **there is no per-session resource to release** (dsh-client-connection/lib/client.js:94, the single stream).
+- What the manager intentionally keeps: the per-session projectionStores (the title/list projection) and the pendingBuffers (the approval/question/queue frames, replayed on the reopen) - small and necessary (manager.d.ts:45-53,62-66; client.js:8329-8352; the replay location: get() :7938-7942).
+- **After the drop the frames are no longer routed**: handleMuxEnvelope only does the manager-level handling for a session without an instance (the list activity, the projection, the jobs, the subscribed truncation, :8296-8323), and the events are dropped directly and backfilled from the history - this is the direct evidence that the "hibernation" semantics is already built in.
 
 ---
 
-## 4. 问题 3：dsh-perf 插件可行性 — 公开面缺口与本方案接口
+## 3. Question 2: the server-side idle decision and the flush timing, how to shed the load while idle
 
-插件写法参照 dsh-doctor/dsh-remote-web-ui（@linxin666/dsh-doctor 客户端入口 src/client/index.ts、harness-send.ts:53-88 展示了插件经 ctx.sessions（ISessions）取列表快照、binding(id) 取会话面、session.prompt 发送；ctx.on('connection/reset') :116 观察连接代际）。**现状下插件可做的事**：
+**Conclusion: the idle decision is complete (phase/status/whenIdle); the persistence is a 200ms write-behind batch plus a forced flush at the model/tool/step boundaries; the load shedding primitives are complete (AgentHandle.dispose + lazy resume); the only gap is the public entry point for "calling it proactively according to a policy", and the linkage that the dispose makes the row disappear on the client side.**
 
-| 能力 | 插件内可用？ | 说明 |
+1. **The idle decision**: agent.status (idle|running), the agent/status event, whenIdle() (dsh-agent-loop/lib/index.js:372-491; the types runtime-types.d.ts:38-45,69-97). The maintenance phase is idle on the outside and can be started from idle (:380-382,412-435), so the "idle" criterion of status === 'idle' && no pending in the inbox is the safe one (it avoids freezing a session that has a suspended inbox).
+2. **The flush timing**:
+   - After an event arrives it is written to disk in batches of **200ms** (writeBatchMaxDelayMs: 200 dsh-session-persistence/lib/index.js:786-795).
+   - **The semantically forced checkpoint** (fail-closed): before llm/stream (the model request), before the top-level tools/execute and before agent/pre-step there is a ctx.sessions.flush(session) (dsh-session-checkpoint-policy/lib/index.js:60-76) - that is, before any side effect happens the log is already persisted.
+   - The session dispose -> retire: it flushes first and then clears the live state (dsh-session-persistence/lib/index.js:1159-1184) - **this chain guarantees that "a server-side hibernation = power-off safety"**: there is always a drain before the dispose.
+   - The host exit -> all the live sessions are flushed (:1132-1151).
+3. **The load shedding means** (available/missing at the current stage):
+   - Available: AgentHandle.dispose(): cancel(disposed) -> whenIdle() -> scope.dispose() -> detachAgent/detachSession (dsh-agent-loop/lib/index.js:1132-1152) -> session/disposed -> the persistence retire drain -> the host/session-removed frame (dsh-host-apiproxy/lib/index.js:3624-3629).
+   - Available (the wake): any prompt -> ensureSession -> ctx.agents.resume (dsh-host-apiproxy/lib/index.js:2098-2102) -> announce -> session/created -> host/session-added -> the client puts it back on the shelf (client.js:8362-8376). The history/search/export paths **do not wake** (:1991-2003; api/sessions.d.ts:288-289).
+   - **Gap A (the server API)**: AgentRegistry has no dispose(id) (there are only the owner/factory teardown paths, dsh-agent/lib/index.js:580-627; the objects created through the API belong to the root ctx, :543-548). Something new is needed (for example an abiproxy RPC session.sleep/session.wake, or agents.reap(id) + exposing the handle lifetime).
+   - **Gap B (the client linkage)**: dispose -> host/session-removed -> the client **deletes the row from the list** (client.js:8377-8394, an ordinary session that is not of subagent origin goes through remove) until the next resume (the session-added puts it back on the shelf) - the hibernated row flashes away. It needs the client cooperation (recognizing the "removal of a known id" as a hibernation state, or a new host/session-sleeping frame) or accepting the semantics of "the cold session is restored in the list" (after a connection-level session.list re-pull the row comes back naturally: listVisibleSessionSummaries :2170-2175).
+
+---
+
+## 4. Question 3: the feasibility of the dsh-perf plugin - the gaps of the public surface and the interface of this plan
+
+The plugin is written after the model of dsh-doctor/dsh-remote-web-ui (the client entry of @linxin666/dsh-doctor is src/client/index.ts, and harness-send.ts:53-88 shows how a plugin takes a list snapshot through ctx.sessions (ISessions), takes a session surface through binding(id) and sends through session.prompt; ctx.on('connection/reset') :116 observes the connection generation). **What a plugin can do in the current state**:
+
+| Capability | Available in the plugin? | The explanation |
 |---|---|---|
-| 观测列表/current/running/待交互 | 可用：ctx.sessions.list（contract/sessions.d.ts:20-24） | 排序、LRU 候选、徽标都能做 |
-| 观测连接状态 | 可用：ctx.on('connection/reset') | 重连兜底 |
-| 手动休眠某会话实例 | 仅内部：(ctx.sessions as any).dropScope(id, record) 需要 record；manager 是 private | TS private 运行时可达但耦合内部实现（版本漂移风险） |
-| 唤醒 | 语义自动：sessions.open(id)（:35）→ 现有 staged/resolve/get/open 链 | 无需新代码 |
-| 防止某个会话被休眠 | open(id) 驻留（current 恒最优） | — |
-| 服务端降载 | 需新增 host API（缺口 A） | 插件 host 半侧可用 ctx.agents.get(id) 读 status，但无 dispose 入口 |
+| Observing the list/current/running/waiting-for-interaction | Available: ctx.sessions.list (contract/sessions.d.ts:20-24) | The sorting, the LRU candidates and the badges are all possible |
+| Observing the connection state | Available: ctx.on('connection/reset') | The reconnection fallback |
+| Manually hibernating a session instance | Internal only: (ctx.sessions as any).dropScope(id, record) needs a record; the manager is private | TS private is reachable at runtime but it couples to the internal implementation (the version drift risk) |
+| Waking | Semantically automatic: sessions.open(id) (:35) -> the existing staged/resolve/get/open chain | No new code needed |
+| Preventing a session from being hibernated | open(id) keeps it resident (the current one always has the highest priority) | - |
+| The server-side load shedding | A new host API is needed (gap A) | The host half of the plugin can read the status with ctx.agents.get(id), but there is no dispose entry point |
 
-因此推荐的最小侵入路径：**上游微补丁（client-runtime + 可选 apiproxy）+ 插件负责策略**。上游改动面：
+So the recommended minimally invasive path is: **a small upstream patch (client-runtime + an optional apiproxy) + the plugin owns the policy**. The upstream change surface:
 
-1. ISessions 增加 sleep(id) / touch(id)（或 setResident(ids)），SessionRuntime 实现：把"驻留谓词"从 eligible()（listed||current，client.js:9212-9215）细化为 current || 被 pin || LRU 驻留集，sleep 即 dropScope（复用 :9305-9310），wake 即隐式 resolve()（已存在）。行、投影、pending 帧、jobs、pendingInteractions 全在 manager 级，不受影响。
-2. 防抖/唤醒守卫（anti-thrash）放在 runtime 侧（minSleepDurationMs、current 与"正在打开中"排除）。
+1. ISessions gains sleep(id) / touch(id) (or setResident(ids)), and SessionRuntime implements it: it refines the "resident predicate" from eligible() (listed||current, client.js:9212-9215) into current || pinned || the LRU resident set, sleep is dropScope (reusing :9305-9310) and wake is the implicit resolve() (already there). The rows, the projections, the pending frames, the jobs and the pendingInteractions all live at the manager level and are unaffected.
+2. The debounce/wake guard (anti-thrash) lives on the runtime side (minSleepDurationMs, the current one and the "in the process of opening" are excluded).
 
-现有源码已经保证了 sleep 后的每一条正确性（这些就是验收口径）：
-- get() 重建时回放 pendingBuffers（client.js:7938-7942），session/subscribed 投影截断（:8313-8323）；
-- 重建后 open() 拉尾页 + projections 块 + 缝合 liveBuffer（session.d.ts:188-189、client.js:7580-7609,7617-7628）；
-- 未实例化期间 answerable 帧持续缓冲（client.js:8329-8352），管理器级 pendingInteractions 照亮侧边栏（:8324-8327）；
-- 重连仅 resync **驻留**实例（client.js:8447-8454）——已休眠的不会白拉。
-
----
-
-## 5. 三个候选方案（最小侵入）
-
-### 方案 A — 客户端 LRU"软休眠"（最小侵入，推荐主体）
-
-**机制**：dsh-perf 客户端插件维护"驻留集"（默认 = current + pin + LRU 最近 N 个 idle 会话）；超出阈值的空闲会话调 sleep(id)（上游暴露后）→ dropScope；行、标题、running 点、待交互、jobs 全部保留（manager 级）。唤醒＝用户 open(id)，走 100% 现有路径（惰性重建 + 尾页回填），无需任何额外状态机。
-
-- 纯浏览器收益：释放每个被休眠会话的 events/views/conversation/snapshot/scope/插件存储；停止该会话每事件的 append+buildSnapshot 热路径（对照 1.1 的 CPU 归因）。
-- 不碰服务端；不影响其他标签页/窗口（每 tab 独立实例状态）。
-- 开销：唤醒时一次 tail 页拉取 + 一次重建（毫秒级）；SSE 流量不减（事件仍在流上，只是被路由丢弃或 manager 级处理——但每个用户消息的列表 activity 更新仍在，这是对的：侧边栏要新鲜）。
-- 上游改动：仅 client-runtime 那个小接口（第 4 节）。插件可全部实现：策略、参数、徽标、菜单、指标、可见性联动（L1）。
-
-### 方案 B — 服务端 agent 闲置"真降载"
-
-**机制**：host 侧插件（或 abiproxy 新 RPC）在 agent/status → idle 且超时后 AgentHandle.dispose()；whenIdle 保证不撕运行中 turn；retire 保证 flush 排空后下盘；唤醒＝下一次 prompt（ensureSession 现成）；历史/搜索零唤醒（现成）。
-- 收益：宿主内存（log+surface+scope）与 mux 广播/序列化线性下降；**这是唯一能减少服务端 CPU/内存与 SSE 流量的方案**。
-- 上游改动：缺口 A（按 id dispose 的公开入口）+ 缺口 B（客户端对 session-removed 的"休眠意会"：行保留/徽标，或新帧 host/session-sleeping；否则行会闪消失再出现）。参数：reapIdleAfterMs、maxLiveAgents、保护 running/pendingInbox/父代理存在性（子代理不能独立于父）。
-
-### 方案 C — 分层冻结（推荐）
-
-L1（页面可见性）→ L2（会话级 LRU，即 A）→ L3（服务端 agent 闲置回收，即 B）。可见性为触发条件，LRU 为常规策略，服务端为兜底（仅当宿主是约束时开启，默认关或阈值很大）。L2 是默认行为（开箱即用、零风险窗口），L3 是可选增强（需要上游缺口 A/B 两个补丁 + 灰度参数）。
+The existing source already guarantees every correctness after the sleep (these are the acceptance criteria):
+- get() replays the pendingBuffers when it rebuilds (client.js:7938-7942) and the session/subscribed projection is truncated (:8313-8323);
+- after the rebuild open() pulls the tail page + the projections block + stitches the liveBuffer (session.d.ts:188-189, client.js:7580-7609,7617-7628);
+- the answerable frames keep being buffered while it is not instantiated (client.js:8329-8352) and the manager-level pendingInteractions light up the sidebar (:8324-8327);
+- the reconnection only resyncs the **resident** instances (client.js:8447-8454) - the hibernated ones are not pulled for nothing.
 
 ---
 
-## 6. 推荐方案
+## 5. The three candidate plans (minimally invasive)
 
-**C 的分层实施顺序（每层可独立上线）**：
+### Plan A - the client-side LRU "soft hibernation" (minimally invasive, the recommended core)
 
-1. **第一步（纯插件可先行，零上游）**：dsh-perf 客户端插件监控与可视化——按第 4 节"插件内可用"项采集：每个会话的空闲时长、驻留实例数、events 长度、每帧耗时、列表大小、事件吞吐；提供"休眠/驻留"菜单与徽标（状态数据不依赖上游）。这一层同时完成"性能证明"与"策略冒烟"。
-2. **第二步（上游 micro-patch A，唯一必须的改动）**：ISessions.sleep(id)/touch(id) + 驻留谓词细化。约 30-50 行；行为与现有 pruneScopes/dropScope 完全同构，风险低。之后方案 A 全量生效（默认参数：idleThresholdMs=10min、maxResident=8、minSleepMs=30s 防抖、current+running+pendingInteraction 恒驻留、autoSleepOnHidden=true，见第 9 节）。
-3. **第三步（可选上游 patch B）**：服务端 session.sleep（host）或 agents.reap(id) + 客户端休眠行联动；默认关闭，参数 reapIdleAfterMs（如 2h）、maxLiveAgents（如 16）。
+**The mechanism**: the dsh-perf client plugin maintains a "resident set" (by default = the current one + the pinned ones + the N most recent idle sessions by LRU); the idle sessions beyond the threshold call sleep(id) (once the upstream exposes it) -> dropScope; the rows, the titles, the running dots, the waiting-for-interaction and the jobs are all kept (they are at the manager level). The wake = the user open(id), which goes 100% through the existing path (lazy rebuild + tail page backfill), with no extra state machine at all.
 
-**为什么不推荐纯 B**：行消失/重上的闪烁 + 每唤醒一次 agent 重建（preset mounting、上下文重放）有可感知延迟；B 单独上对"页面 1.2GB"这个现象无直接帮助（那是浏览器进程）。**为什么不推荐"只调浏览器节流"**：Chrome 只节流 timer/rAF，SSE 处理与微任务 flush 依然满速，治标不治本。
+- The purely browser-side gain: the events/views/conversation/snapshot/scope/plugin storage of every hibernated session is released; the hot path of append+buildSnapshot per event of that session stops (compare the CPU attribution of 1.1).
+- The server side is untouched; the other tabs/windows are unaffected (each tab has its own instance state).
+- The cost: one tail page pull plus one rebuild on the wake (millisecond level); the SSE traffic does not decrease (the events are still on the stream, they are just dropped by the routing or handled at the manager level - but the list activity update of every user message is still there, which is correct: the sidebar has to be fresh).
+- The upstream change: only that small interface of client-runtime (section 4). The plugin can implement everything: the policy, the parameters, the badges, the menu, the metrics and the visibility linkage (L1).
+
+### Plan B - the server-side agent idle "real load shedding"
+
+**The mechanism**: the host-side plugin (or a new abiproxy RPC) calls AgentHandle.dispose() after agent/status -> idle and the timeout; whenIdle guarantees that a running turn is not torn down; retire guarantees the flush drain before it goes to disk; the wake = the next prompt (ensureSession is ready-made); the history/search costs zero wake-ups (ready-made).
+- The gain: the host memory (log+surface+scope) and the mux broadcast/serialization drop linearly; **this is the only plan that reduces the server-side CPU/memory and the SSE traffic**.
+- The upstream change: gap A (the public entry point for a dispose by id) + gap B (the client's "hibernation intent" for session-removed: keep the row/the badge, or a new frame host/session-sleeping; otherwise the row flashes away and comes back). The parameters: reapIdleAfterMs, maxLiveAgents, the protection of running/pendingInbox/the existence of the parent agent (a subagent cannot exist independently of its parent).
+
+### Plan C - the layered freeze (recommended)
+
+L1 (the page visibility) -> L2 (the session-level LRU, that is A) -> L3 (the server-side agent idle reclamation, that is B). The visibility is the trigger, the LRU is the regular policy and the server side is the fallback (only enabled when the host is the constraint, off by default or with a very large threshold). L2 is the default behavior (out of the box, a zero-risk window) and L3 is an optional enhancement (it needs the two upstream patches of the gaps A/B plus a gradual rollout parameter).
 
 ---
 
-## 7. 与官方分页窗口（50 条）的交互
+## 6. The recommended plan
 
-PAGE_MESSAGES = 50（session.d.ts:11；open() 拉 {maxMessages: 50} client.js:7585；服务端 historyPage 页边界按 append-origin 整消息对齐，api/sessions.d.ts:273-286）。休眠与此窗口的交互**设计上自洽**，逐项核实：
+**The layered implementation order of C (each layer can go live on its own)**:
 
-| 关注点 | 机制 | 证据 |
+1. **The first step (a pure plugin can start first, zero upstream)**: the dsh-perf client plugin monitors and visualizes - collecting the items that are "available in the plugin" of section 4: the idle duration of every session, the number of resident instances, the length of the events, the time per frame, the size of the list and the event throughput; it provides a "hibernate/resident" menu and the badges (the state data does not depend on the upstream). This layer completes the "performance proof" and the "policy smoke test" at the same time.
+2. **The second step (the upstream micro-patch A, the only mandatory change)**: ISessions.sleep(id)/touch(id) + the refinement of the resident predicate. About 30-50 lines; the behavior is completely isomorphic to the existing pruneScopes/dropScope, so the risk is low. Afterwards plan A takes effect in full (the default parameters: idleThresholdMs=10min, maxResident=8, minSleepMs=30s debounce, current+running+pendingInteraction always resident, autoSleepOnHidden=true, see section 9).
+3. **The third step (the optional upstream patch B)**: the server-side session.sleep (host) or agents.reap(id) + the client-side hibernation row linkage; off by default, the parameters reapIdleAfterMs (for example 2h), maxLiveAgents (for example 16).
+
+**Why a pure B is not recommended**: the flicker of the row disappearing and coming back + the agent rebuild on every wake (the preset mounting, the context replay) has a perceptible latency; B alone does not help directly with the "1.2GB page" phenomenon (that is the browser process). **Why "only tuning the browser throttling" is not recommended**: Chrome only throttles the timer/rAF, the SSE processing and the microtask flush still run at full speed, which treats the symptom and not the cause.
+
+---
+
+## 7. The interaction with the official pagination window (50 messages)
+
+PAGE_MESSAGES = 50 (session.d.ts:11; open() pulls {maxMessages: 50} client.js:7585; the server-side historyPage page boundary is aligned to the whole message by the append origin, api/sessions.d.ts:273-286). The interaction of the hibernation with this window is **self-consistent by design**; it is verified item by item:
+
+| The concern | The mechanism | The evidence |
 |---|---|---|
-| 休眠丢事件？ | 事件是追加式日志（Session.append，dsh-session/lib/index.js:1444-1484）；客户端未实例化时事件帧被路由丢弃（client.js:8329-8352），重开由 tail 页回填 | 无丢失：日志即真相（manager.d.ts:128-130） |
-| 窗口重置 | installWindow 用最新 tail（50 条 + hasMore + projections 基线块）替换，baseSeq/hasMore 重算 | client.js:7617-7629；api/sessions.d.ts:282-298 |
-| 唤醒时并发到达的事件 | 在 open/repair 期间进 liveBuffer，安装后按 seq 缝合（唯一去重键） | client.js:7580-7609,7617-7628,7649-7668 |
-| 流内缺口 | seq 跳变（event.seq > tailSeq+1）→ repairGap（重拉尾页）或 open 后 subscribedLastSeq > tailSeq 二次拉取 | client.js:7593-7598,7657-7665,7677-7690 |
-| 未完成的流式回复（partial） | tail 页携带 in-flight partial（chunk 已发但未 finalize 的消息），唤醒即见 | api/sessions.d.ts:276-282 |
-| queue（未入日志的 work） | session/queue 全量快照帧：无实例时由 manager 缓冲（单槽 last-wins），重开 get() 回放；session/subscribed 还触发 queueMirror.reset 与 jobs 基线清理 | client.js:8313-8322,8329-8352,7938-7942；dsh-host-apiproxy/lib/index.js:3537-3544 |
-| projection（标题等） | tail 块种子 + session/projection 帧 higher-seq-wins；subscribed 按 lastSeq 截断旧值 | client.js:8313-8316；api/sessions.d.ts:70-84 |
-| approvals/questions | answerable 帧：manager 级 pendingBuffers+pendingInteractions 使休眠会话仍能"被发现并被回答"（侧边栏灯）；resolve 帧按 key 剪除 | client.js:8324-8352；events.d.ts:72-96 |
-| loadOlder 翻页 | 唤醒后窗口从最新 tail 重建，loadOlder 按 beforeSeq 向前翻（服务端页边界整消息对齐），无重复/缺口 | session.d.ts:190-191；api/sessions.d.ts:290-298 |
-| 窗口与 LRU 的矛盾？ | sleep 恰恰是要丢窗口（内存大头）；唤醒成本＝1 次 tail 请求。若需要"秒开"体验，可选 wakePrefetch（预选/悬停时提前 open） | 可选参数，非默认 |
-| 会话列表刷新 | session.list 仅连接代际刷新（refreshList client.js:8071-8124 由 handleConnected :8447-8453 触发）；休眠不影响；重连后行从 cold 摘要恢复 | dsh-host-apiproxy/lib/index.js:2160-2205 |
+| Does the hibernation lose events? | The events are an append-only log (Session.append, dsh-session/lib/index.js:1444-1484); when the client is not instantiated the event frames are dropped by the routing (client.js:8329-8352) and the reopen is backfilled by the tail page | No loss: the log is the truth (manager.d.ts:128-130) |
+| The window reset | installWindow replaces it with the newest tail (50 messages + hasMore + the projections baseline block), baseSeq/hasMore are recomputed | client.js:7617-7629; api/sessions.d.ts:282-298 |
+| The events that arrive concurrently with the wake | They go into the liveBuffer during the open/repair and are stitched by seq after the installation (the only dedup key) | client.js:7580-7609,7617-7628,7649-7668 |
+| A gap inside the stream | A seq jump (event.seq > tailSeq+1) -> repairGap (re-pull the tail page) or, after the open, subscribedLastSeq > tailSeq triggers a second pull | client.js:7593-7598,7657-7665,7677-7690 |
+| The unfinished streaming reply (partial) | The tail page carries the in-flight partial (the messages whose chunks were sent but not finalized), so it is visible on the wake | api/sessions.d.ts:276-282 |
+| The queue (the work that is not in the log) | The session/queue full snapshot frame: without an instance the manager buffers it (a single slot, last-wins) and the reopen get() replays it; session/subscribed also triggers the queueMirror.reset and the cleanup of the jobs baseline | client.js:8313-8322,8329-8352,7938-7942; dsh-host-apiproxy/lib/index.js:3537-3544 |
+| The projection (the title and such) | The tail block seeds it + the session/projection frames with higher-seq-wins; the subscribed truncates the old values by lastSeq | client.js:8313-8316; api/sessions.d.ts:70-84 |
+| The approvals/questions | The answerable frames: the manager-level pendingBuffers+pendingInteractions make the hibernated session still "discoverable and answerable" (the sidebar light); the resolve frames are pruned by key | client.js:8324-8352; events.d.ts:72-96 |
+| The loadOlder paging | After the wake the window is rebuilt from the newest tail and loadOlder pages forward by beforeSeq (the server-side page boundary is aligned to the whole message), with no duplicates/gaps | session.d.ts:190-191; api/sessions.d.ts:290-298 |
+| The contradiction between the window and the LRU? | The sleep is precisely about throwing the window away (the biggest part of the memory); the wake cost = 1 tail request. If an "instant open" experience is needed, wakePrefetch is optional (open in advance on the preselect/hover) | An optional parameter, not the default |
+| The refresh of the session list | session.list only refreshes on a connection generation change (refreshList client.js:8071-8124 is triggered by handleConnected :8447-8453); the hibernation does not affect it; after a reconnection the rows are restored from the cold summaries | dsh-host-apiproxy/lib/index.js:2160-2205 |
 
-**与"官方 50 条窗口"唯一需要确认的交互**：方案 B（服务端 dispose）期间事件停止推送（agent 已死），窗口自然完整；方案 A 期间事件继续广播但客户端丢弃——因此 SSE 照旧承担全部 live 会话的字节（唤醒时这些事件都在 tail 里）；对"页面内存"无影响，对"网络"有小浪费——这正是 L3 要解决的问题。
+**The only interaction that has to be confirmed with the "official 50-message window"**: during plan B (the server-side dispose) the events stop being pushed (the agent is dead) and the window is naturally complete; during plan A the events keep being broadcast but the client drops them - so the SSE still carries the bytes of all the live sessions (on the wake those events are all in the tail); it has no effect on the "page memory" and a small waste on the "network" - which is exactly what L3 is there to solve.
 
 ---
 
-## 8. 风险与对策
+## 8. The risks and the countermeasures
 
-| 风险 | 影响 | 对策 |
+| The risk | The impact | The countermeasure |
 |---|---|---|
-| 丢消息/状态不一致 | 日志为真相，事件永不丢；风险集中于**瞬态**（partial、queue、projection、approval） | 均有既有机制覆盖（第 7 节表）；验收须覆盖"休眠中被审批/被 question 后唤醒"与"休眠中用户从 doctor 插件 prompt 该会话"（binding() 会隐式重建实例，harness-send.ts:78-80 是现成路径） |
-| 与 50 条窗口交互错误 | 唤醒后窗口错/缺 | installWindow+liveBuffer 缝合+repairGap+subscribedLastSeq 二次拉取（第 7 节） |
-| LRU 误冻运行中会话 | 用户看不到进行中的工作 | current 恒驻留；running、pendingInteraction、有 live jobs、有 open catalog 的会话不参与淘汰；父代理 running 时其子代理不淘汰 |
-| 防抖不足（快速切换造成重建风暴） | 唤醒频繁、UI 闪 | minSleepDurationMs（刚唤醒的会话 30s 内不再入睡）；wake 走 dedup：open 幂等（session.d.ts:188-189） |
-| 多 tab/多窗口 | 每 tab 独立实例状态，互不干扰；服务端 sleep 则影响全局 | L3 默认关闭并设置 maxLiveAgents；客户端侧每 tab 独立策略，文档说明 |
-| 与服务端子代理树交互 | 子会话由父拥有（dsh-subagent），父活则子活；客户端行以 origin: subagent 保留 | 淘汰时跳过"有存活父代理"的子孙；host/session-removed 对 subagent 行只置 running=false 不移除（client.js:8377-8394）——服务端 dispose 的子会话行不消失，风险面比普通会话小 |
-| 重连（resync）期间休眠 | handleConnected 只 resync 驻留实例（client.js:8447-8454），休眠实例无窗口可 resync；下次 open 走完整尾页 | 已自然规避；验收含"休眠中断开+重连"用例 |
-| 内存测量失真 | 峰值波动大 | 用 performance.memory（Chrome）＋任务管理器堆快照做 A/B；以"每会话 events 数组长度 × N"作为确定性代理指标 |
-| 上游补丁被拒/版本漂移 | 插件回退 | 方案 A 的指标/可视化层（第一步）完全独立可交付；sleep 缺失时策略自动降级为"仅展示" |
+| Losing messages / an inconsistent state | The log is the truth, the events are never lost; the risk concentrates on the **transient** parts (partial, queue, projection, approval) | They are all covered by the existing mechanisms (the table of section 7); the acceptance has to cover "an approval/a question while hibernated and then the wake" and "the user prompts that session from the doctor plugin while it is hibernated" (binding() implicitly rebuilds the instance, harness-send.ts:78-80 is a ready-made path) |
+| An incorrect interaction with the 50-message window | The window after the wake is wrong or has gaps | installWindow+the liveBuffer stitching+repairGap+the second pull by subscribedLastSeq (section 7) |
+| The LRU freezes a running session | The user does not see the work in progress | The current one always stays resident; the running ones, the pendingInteraction ones, the ones with live jobs and the ones with an open catalog do not take part in the eviction; the subagents of a running parent agent are not evicted either |
+| Not enough debounce (a fast switching causes a rebuild storm) | Frequent wakes, a flickering UI | minSleepDurationMs (a session that just woke does not go to sleep again for 30s); the wake goes through the dedup: open is idempotent (session.d.ts:188-189) |
+| Multiple tabs / multiple windows | Each tab has its own instance state and they do not interfere; a server-side sleep affects the whole system | L3 is off by default and sets maxLiveAgents; the client side has a separate policy per tab, which is documented |
+| The interaction with the server-side subagent tree | The sub-sessions are owned by the parent (dsh-subagent), the parent alive means the child alive; the client rows are kept with origin: subagent | The eviction skips the descendants that have a living parent agent; host/session-removed only sets running=false for the subagent rows and does not remove them (client.js:8377-8394) - the row of a sub-session disposed on the server side does not disappear, so the risk surface is smaller than for an ordinary session |
+| The hibernation during a reconnection (resync) | handleConnected only resyncs the resident instances (client.js:8447-8454), a hibernated instance has no window to resync; the next open goes through the complete tail page | It is naturally avoided; the acceptance includes the "disconnect + reconnect while hibernated" case |
+| The distortion of the memory measurement | The peak fluctuates a lot | Use performance.memory (Chrome) plus the task manager heap snapshot for an A/B; use "the length of the events array of every session x N" as the deterministic proxy metric |
+| The upstream patch is rejected / the version drifts | The plugin falls back | The metrics/visualization layer of plan A (the first step) is completely independent and deliverable; when the sleep is missing the policy automatically degrades to "display only" |
 
 ---
 
-## 9. 参数设计（dsh-perf 插件 Config）
+## 9. The parameter design (the Config of the dsh-perf plugin)
 
-| 参数 | 默认 | 语义 |
+| The parameter | The default | The semantics |
 |---|---|---|
-| sessionIdleThresholdMs | 600000 (10min) | LRU 判定空闲时间（自上次活动/打开起） |
-| maxResidentSessions | 8 | 驻留实例上限（current 不计入） |
-| minSleepDurationMs | 30000 | 防抖：唤醒后最短驻留时间 |
-| autoSleepOnHidden | true | L1：页面隐藏时立即执行一次 LRU（current 除外） |
-| pinSessionIds | [] | 永久驻留白名单 |
-| excludeRunning | true | 运行中/有 pendingInteraction/有 live jobs/open catalog 者不淘汰 |
-| wakePrefetch | false | 预选/悬停时提前 open（成本＝一次 tail 拉取） |
-| serverReap | false（默认关） | L3：启用服务端闲置 agent 回收 |
-| serverReapIdleAfterMs | 7200000 (2h) | L3 闲置阈值 |
-| maxLiveAgents | 16 | L3 宿主 live agent 上限（超出回收最老 idle） |
+| sessionIdleThresholdMs | 600000 (10min) | The idle time of the LRU decision (since the last activity/the open) |
+| maxResidentSessions | 8 | The upper bound of the resident instances (the current one is not counted) |
+| minSleepDurationMs | 30000 | The debounce: the minimum resident time after the wake |
+| autoSleepOnHidden | true | L1: one immediate LRU pass when the page is hidden (except for the current one) |
+| pinSessionIds | [] | The permanent resident whitelist |
+| excludeRunning | true | The running ones / the ones with a pendingInteraction / the ones with live jobs / the ones with an open catalog are not evicted |
+| wakePrefetch | false | Open in advance on the preselect/hover (the cost = one tail pull) |
+| serverReap | false (off by default) | L3: enable the server-side idle agent reclamation |
+| serverReapIdleAfterMs | 7200000 (2h) | The L3 idle threshold |
+| maxLiveAgents | 16 | The upper bound of the live agents of the L3 host (the oldest idle one is reclaimed beyond it) |
 
 ---
 
-## 10. 验收标准
+## 10. The acceptance criteria
 
-**A. 功能（每一条对应一个可执行用例）**
-1. 驻留会话空闲超过阈值：JS 堆（performance.memory）+ 该会话 events 长度下降；侧边栏行、标题、running 点、updatedAt 均保留；出现"休眠"徽标（插件层）。
-2. 休眠期间同级会话活跃：页面 CPU 不随该会话事件增长（对照：驻留时每事件都 append+buildSnapshot）。
-3. 选中休眠会话 → 尾页正确：最后消息、partial、queue、标题（projection）一致；无重复、无缺口；loadOlder 翻到底无错序。
-4. 休眠中（a）收到 approval/question（侧边栏亮、可回答）；（b）另一插件（如 doctor harness）prompt 该会话成功；（c）用户从侧边栏重命名/归档会话成功（binding 隐式重建路径 dsh-client-ui-workspace/lib/client.js:2396-2398）。
-5. 快速往返切换 5 个会话：无闪烁、无重复拉取（观察 api.events.mux 与 session.history 网络面板）、minSleepDurationMs 防抖生效。
-6. 页面隐藏：隐藏 5s 后 maxResident=8 生效，所有非 pinned 的非 current 空闲会话被冻结；恢复可见后交互正常。
-7. 重连：休眠中断开 SSE → 重连 → 列表/工作正常 → 唤醒后窗口正确。
+**A. The functionality (every item corresponds to an executable case)**
+1. A resident session is idle beyond the threshold: the JS heap (performance.memory) + the length of the events of that session drop; the sidebar row, the title, the running dot and the updatedAt are all kept; a "hibernated" badge appears (at the plugin layer).
+2. A sibling session is active during the hibernation: the page CPU does not grow with the events of that session (compare: while resident every event appends + builds the snapshot).
+3. Selecting a hibernated session -> the tail page is correct: the last message, the partial, the queue and the title (the projection) are consistent; there are no duplicates and no gaps; paging loadOlder all the way down has no misordering.
+4. While hibernated (a) an approval/question arrives (the sidebar lights up, it is answerable); (b) another plugin (such as the doctor harness) prompts that session successfully; (c) the user renames/archives the session from the sidebar successfully (the implicit rebuild path of binding, dsh-client-ui-workspace/lib/client.js:2396-2398).
+5. Switching quickly back and forth between 5 sessions: no flicker, no duplicate pulls (observe the api.events.mux and the session.history network panels), the minSleepDurationMs debounce takes effect.
+6. The page is hidden: after 5s hidden the maxResident=8 takes effect, all the non-pinned and non-current idle sessions are frozen; the interaction works normally after the visibility is restored.
+7. The reconnection: the SSE is disconnected while hibernated -> reconnect -> the list/the work are normal -> the window is correct after the wake.
 
-**B. 策略正确性**
-8. current/running/pendingInteraction/pinned 永不入睡；子代理在其父代理 running 时永不入睡。
-9. 驻留集大小恒 ≤ maxResidentSessions(+1 current)；被淘汰者按 LRU（updatedAt/最近 open 时间）。
+**B. The correctness of the policy**
+8. current/running/pendingInteraction/pinned never go to sleep; a subagent never goes to sleep while its parent agent is running.
+9. The size of the resident set is always <= maxResidentSessions(+1 current); the evicted ones follow the LRU (updatedAt/the most recent open time).
 
-**C. 服务端（L3，若启用）**
-10. reap 只作用于 agent.status==='idle' 且无 pending 的会话；turn 进行中永不触发；dispose 前 retire 排空（重启宿主后日志完整、无 torn tail——dsh-session-persistence/lib/index.js:1159-1184 与 commitRepair 逻辑）。
-11. 被回收会话：历史/搜索可用且零唤醒（Net 面板无 agent resume 痕迹）；发送消息后 agent 恢复，preset/model/inbox 与回收前一致（ensureSession 的 preset/cwd 校验 dsh-host-apiproxy/lib/index.js:2085-2102）。
-12. 行联动：客户端行不闪失（或按设计以"冷会话"语义出现）。
+**C. The server side (L3, if it is enabled)**
+10. The reap only affects the sessions with agent.status==='idle' and no pending; it never triggers during a turn; the retire drains before the dispose (after the host restarts the log is complete, with no torn tail - dsh-session-persistence/lib/index.js:1159-1184 and the commitRepair logic).
+11. The reclaimed session: the history/search is available with zero wake-ups (the Net panel shows no trace of an agent resume); after a message is sent the agent is restored and the preset/model/inbox are the same as before the reclamation (the preset/cwd validation of ensureSession dsh-host-apiproxy/lib/index.js:2085-2102).
+12. The row linkage: the client row does not flash away (or it appears with the "cold session" semantics by design).
 
-**D. 性能对比（作为上线门禁，非猜测）**
-13. 同负载 A/B：N=20 会话（1 活跃、19 空闲），页面 JS 堆峰值与 10s 平均帧 CPU 在"全驻留 vs 方案 C"下分别下降（登记数据，如 heap −60%、事件处理 CPU −80%）；SSE 峰值带宽在 L3 开启后下降（按 live agent 数线性）。
+**D. The performance comparison (as a go-live gate, not a guess)**
+13. An A/B with the same load: N=20 sessions (1 active, 19 idle), the peak JS heap of the page and the average frame CPU over 10s drop in both "all resident" and "plan C" (record the data, for example heap -60%, the event processing CPU -80%); the peak SSE bandwidth drops after L3 is enabled (linearly with the number of live agents).
 
 ---
 
-## 11. 附录：关键证据索引（文件 + 行）
+## 11. The appendix: the index of the key evidence (file + line)
 
-### 浏览器侧（@deepseek-ai/dsh-client-runtime）
-- lib/types/client/sessions/manager.d.ts:40 SessionManager；:124-130 drop（惰性重建注释）；:226-232 帧只路由已实例化会话；:45-66 pendingBuffers/projectionStores 有意保留。
-- lib/client.js:7924-7926 drop；:7933-7957 get 惰性构造+缓冲回放；:8294-8354 handleMuxEnvelope；:8313-8323 subscribed 截断/缓冲清理；:8377-8394 session-removed（普通会话移除行/子代理只改状态）；:8434-8454 断连/连接处理（resync 仅驻留实例）。
-- lib/types/client/sessions/session.d.ts:11 PAGE_MESSAGES=50；:42；:188-191 open/loadOlder；:246-247 dispose 空操作；:273-278 组装器调度。
-- lib/client.js:7156-7173 Session ctor；:7461-7498 帧分发；:7580-7609 doOpen（含 subscribedLastSeq 二次拉取）；:7617-7629 installWindow；:7631-7643 appendLive（无界）；:7649-7668 acceptLiveEvent；:7677-7690 repairGap；:7695+ buildSnapshot（整树折叠）。
-- lib/types/client/sessions/notifier.d.ts:2-30 批量通知原语；lib/types/client/sessions/conversation.d.ts、conversation-assembler.d.ts。
-- lib/types/client/contract/sessions.d.ts:20-127 ISessions（无 sleep/close）；contract/session.d.ts:26-96 ISession/SessionFace（行为面）；sessions/service.d.ts:108-146 SessionBinding/ProvideDescriptor。
-- lib/client.js:8850-8949 SessionRuntime；:8967-8969 open；:9168-9182 followCurrent（open 信号=stage）；:9189-9215 resolve/eligible；:9286-9310 pruneScopes/dropScope；:10488-10532 运行时接线（单流 sink）。
-- lib/types/client/workspace/… Rows.d.ts/tree.d.ts（行只吃列表快照：tree.d.ts:12-26）。dsh-client-ui-workspace/lib/client.js:2390-2398（open/rename 才 binding）。
+### The browser side (@deepseek-ai/dsh-client-runtime)
+- lib/types/client/sessions/manager.d.ts:40 SessionManager; :124-130 drop (the lazy rebuild comment); :226-232 the frames only route to the instantiated sessions; :45-66 the pendingBuffers/projectionStores are intentionally kept.
+- lib/client.js:7924-7926 drop; :7933-7957 the lazy construction of get + the buffer replay; :8294-8354 handleMuxEnvelope; :8313-8323 the subscribed truncation/the buffer cleanup; :8377-8394 session-removed (the row of an ordinary session is removed/the subagent only changes its state); :8434-8454 the disconnect/connection handling (the resync only covers the resident instances).
+- lib/types/client/sessions/session.d.ts:11 PAGE_MESSAGES=50; :42; :188-191 open/loadOlder; :246-247 dispose is a no-op; :273-278 the assembler scheduling.
+- lib/client.js:7156-7173 the Session ctor; :7461-7498 the frame dispatch; :7580-7609 doOpen (including the second pull by subscribedLastSeq); :7617-7629 installWindow; :7631-7643 appendLive (unbounded); :7649-7668 acceptLiveEvent; :7677-7690 repairGap; :7695+ buildSnapshot (folds the whole tree).
+- lib/types/client/sessions/notifier.d.ts:2-30 the batched notification primitives; lib/types/client/sessions/conversation.d.ts, conversation-assembler.d.ts.
+- lib/types/client/contract/sessions.d.ts:20-127 ISessions (no sleep/close); contract/session.d.ts:26-96 ISession/SessionFace (the behavioral surface); sessions/service.d.ts:108-146 SessionBinding/ProvideDescriptor.
+- lib/client.js:8850-8949 SessionRuntime; :8967-8969 open; :9168-9182 followCurrent (the open signal = the stage); :9189-9215 resolve/eligible; :9286-9310 pruneScopes/dropScope; :10488-10532 the runtime wiring (the single stream sink).
+- lib/types/client/workspace/... Rows.d.ts/tree.d.ts (the rows only consume the list snapshot: tree.d.ts:12-26). dsh-client-ui-workspace/lib/client.js:2390-2398 (the binding only happens on open/rename).
 
-### 传输
-- dsh-client-connection/lib/client.js:9-11,38-63,77-98（单 mux+host 流、退避、泵）；:130 stream/error 断流。
-- dsh-host-apiproxy/lib/types/api/events.d.ts:44-61（EventsApi 双流）、:50-55（since 未实现）、:66-212（MuxFrame/HostFrame）。
-- dsh-host-apiproxy/lib/index.js:4895（/api/events.mux SSE 路由）。
+### The transport
+- dsh-client-connection/lib/client.js:9-11,38-63,77-98 (the single mux+host stream, the backoff, the pump); :130 stream/error the broken stream.
+- dsh-host-apiproxy/lib/types/api/events.d.ts:44-61 (the two streams of EventsApi), :50-55 (since is not implemented), :66-212 (MuxFrame/HostFrame).
+- dsh-host-apiproxy/lib/index.js:4895 (the /api/events.mux SSE route).
 
-### 服务端
-- dsh-session/lib/index.js:1307-1568 Session（log/surface/deriveMessages 缓存）；:1444-1484 append；:1584-1888 SessionStore；:1648-1723 prepare/enter（detach 闭包）；:1726-1777 detach/announce/disposed；:1791-1808 flush 入口；:1820-1829 get/list。
-- dsh-agent/lib/index.js:415+ AgentRegistry（:543-548 create 以 root ctx 为 owner；:580-627 register/enter）；lib/types/index.d.ts:141-158 AgentHandle.dispose 语义；lib/types/runtime-types.d.ts:38-45 AgentStatus；:146-172 agent/created|disposed|status 事件。
-- dsh-agent-loop/lib/index.js:372-491 phase 机（status/whenIdle/runMaintenance）；:1132-1152 dispose 链；:1180-1194 publish（enter/announce）；:1240-1283 createAgent/resume；:1027-1051 配置驱动 agents 常驻。
-- dsh-host-apiproxy/lib/index.js:3524-3608 mux 全量广播（:3527 基线、:3556-3575 session/event 推送、:3604-3607 清理）；:3609-3700 host 流；:2396-2398 session.list；:2160-2205 全量汇总（无上限）；:2079-2138 ensureSession；:1991-2046 历史（detached 读、零唤醒）；:3624-3629 disposed→session-removed。
-- dsh-host-apiproxy/lib/types/api/sessions.d.ts:231-236（list 无分页）；:273-289（history 页边界/partial/projections/零唤醒）。
-- dsh-session-persistence/lib/index.js:786-795（200ms 批 + LRU 5）；:1132-1163 写路径安装；:1159-1184 retire（dispose 排空）；:1303-1313 flush；lib/types/write-behind.d.ts:19-61。
-- dsh-session-checkpoint-policy/lib/index.js:60-76（模型/工具/步边界 flush，fail-closed）。
+### The server side
+- dsh-session/lib/index.js:1307-1568 Session (the log/surface/deriveMessages cache); :1444-1484 append; :1584-1888 SessionStore; :1648-1723 prepare/enter (the detach closure); :1726-1777 detach/announce/disposed; :1791-1808 the flush entry point; :1820-1829 get/list.
+- dsh-agent/lib/index.js:415+ AgentRegistry (:543-548 create has the root ctx as the owner; :580-627 register/enter); lib/types/index.d.ts:141-158 the AgentHandle.dispose semantics; lib/types/runtime-types.d.ts:38-45 AgentStatus; :146-172 the agent/created|disposed|status events.
+- dsh-agent-loop/lib/index.js:372-491 the phase machine (status/whenIdle/runMaintenance); :1132-1152 the dispose chain; :1180-1194 publish (enter/announce); :1240-1283 createAgent/resume; :1027-1051 the configuration-driven resident agents.
+- dsh-host-apiproxy/lib/index.js:3524-3608 the mux broadcast of everything (:3527 the baseline, :3556-3575 the session/event push, :3604-3607 the cleanup); :3609-3700 the host stream; :2396-2398 session.list; :2160-2205 the full summary (no upper bound); :2079-2138 ensureSession; :1991-2046 the history (the detached read, zero wake-ups); :3624-3629 disposed->session-removed.
+- dsh-host-apiproxy/lib/types/api/sessions.d.ts:231-236 (the list has no pagination); :273-289 (the history page boundary/partial/projections/zero wake-ups).
+- dsh-session-persistence/lib/index.js:786-795 (the 200ms batch + the LRU 5); :1132-1163 the installation of the write path; :1159-1184 retire (the dispose drain); :1303-1313 flush; lib/types/write-behind.d.ts:19-61.
+- dsh-session-checkpoint-policy/lib/index.js:60-76 (the flush at the model/tool/step boundaries, fail-closed).
 
-### 插件示例
-- @linxin666/dsh-doctor/src/client/harness-send.ts:53-88（经 ctx.sessions: ISessions 取列表/绑定/prompt）；src/client/index.ts:116（ctx.on('connection/reset')）；src/client/doctor-controller.ts:186-210（可观察 store 模式）。
-- @linxin666/dsh-remote-web-ui/src/client/remote-channel.ts（浏览器侧注入/补丁式插件技术，可作参考，不用于本方案）。
+### The plugin example
+- @linxin666/dsh-doctor/src/client/harness-send.ts:53-88 (the list/binding/prompt through ctx.sessions: ISessions); src/client/index.ts:116 (ctx.on('connection/reset')); src/client/doctor-controller.ts:186-210 (the observable store pattern).
+- @linxin666/dsh-remote-web-ui/src/client/remote-channel.ts (the browser-side injection/the patch-style plugin technique, it can serve as a reference but it is not used in this plan).
 
-*（本文档为研究结论；第 5-9 节的接口形态均为建议，最终以上游维护者确认为准。）*
+*(This document is the research conclusion; the interface shapes of sections 5-9 are all suggestions, and the upstream maintainer's confirmation is the final word.)*

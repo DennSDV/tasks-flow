@@ -1580,7 +1580,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
     headerActions.push({
       key: 'duplicate',
       // Label keys on execution history, not editability: an executed card
-      // keeps the「duplicate-and-edit」wording even though its content is now
+      // keeps the "duplicate-and-edit" wording even though its content is now
       // directly editable between runs.
       label: current.executions.length === 0 ? t('detail.duplicate') : t('detail.duplicateAndEdit'),
       disabled: pending,

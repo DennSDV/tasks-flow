@@ -5,7 +5,7 @@ type SettingsPathOpView =
   | { op: 'set'; path: string[]; value: unknown }
   | { op: 'unset'; path: string[] }
 import { BrowserViewSettingsCard, BrowserViewSettingsCardController, type BrowserViewSettings, type BrowserViewSettingsCardProps } from '../../src/client/BrowserViewSettingsCard.tsx'
-import { zh } from '../../src/client/locales.ts'
+import { en } from '../../src/client/locales.ts'
 import { actOn, render, type RenderedTree } from './render.tsx'
 import { translate } from './translate.ts'
 
@@ -75,7 +75,7 @@ describe('Web Extensions real-browser settings card', () => {
     const controller = new BrowserViewSettingsCardController(form)
     const face = controller.inject()
     const props = {
-      t: translate(zh),
+      t: translate(en),
       useBrowserViewSettingsCard: face.hooks.browserViewSettingsCard.getSnapshot,
       edit: face.edit,
       resetField: face.resetField,
@@ -84,12 +84,12 @@ describe('Web Extensions real-browser settings card', () => {
     } as unknown as BrowserViewSettingsCardProps
     const mounted = render(<BrowserViewSettingsCard {...props} />)
     tree = mounted
-    expect(mounted.container.textContent).toContain(zh['settings.title'])
-    expect(mounted.container.textContent).toContain(zh['settings.description'])
+    expect(mounted.container.textContent).toContain(en['settings.title'])
+    expect(mounted.container.textContent).toContain(en['settings.description'])
     const disclosure = mounted.container.querySelector('button[aria-expanded]') as HTMLButtonElement
     actOn(() => { disclosure.click() })
-    expect(mounted.container.textContent).toContain(zh['settings.enabled'])
-    expect(mounted.container.textContent).toContain(zh['settings.cdpEndpoint'])
+    expect(mounted.container.textContent).toContain(en['settings.enabled'])
+    expect(mounted.container.textContent).toContain(en['settings.cdpEndpoint'])
     expect(mounted.container.querySelector('svg')?.getAttribute('width')).toBe('18')
 
     actOn(() => { face.edit('realBrowserEnabled', 'true') })
@@ -145,4 +145,3 @@ describe('Web Extensions idle-close field', () => {
     controller.dispose()
   })
 })
-

@@ -201,29 +201,29 @@ export interface BridgeTransport {
 }
 
 /**
- * 第二会合点在协议面上的那一半：一条公告与一次收帧。
+  * The protocol half of the second rendezvous point: one announcement and one received frame.
  *
- * 只有配了第二会合点的宿主才提供这个面，而它存在与否就是 `relay.tier.v1` 这个
- * 能力名与 `relay.grant` 这个方法存在与否——没有它，握手与应答与今天逐字相同。
- * 宿主侧的动作（写名册、去第二会合点申领）全在插件半区，core 里只留这两处接线，
- * 所以一个不认识的宿主不会因为这里多了一层而改变任何一帧。
+  * Only a host configured with a second rendezvous point offers this face, and its presence is exactly the presence of the `relay.tier.v1`
+  * capability name and the `relay.grant` method — without it, the handshake and the reply are word for word the same as today.
+  * The host-side actions (writing the roster, claiming at the second rendezvous point) all live in the plugin half; core keeps only these two wiring points,
+  * so an unrecognized host changes not a single frame just because there is one more layer here.
  */
 export interface RelayTierFace {
   /**
-   * 这次握手要在 `hello.r.relay` 里公告的会合点，或 undefined（此刻没有可公告的）。
+    * The rendezvous point this handshake announces in `hello.r.relay`, or undefined (there is nothing to announce at this moment).
    *
-   * 公告的含义是「这台宿主此刻确实持有一份中继承认的、按 6 小时周期刷新的租约」，
-   * 而不是「它曾经申到过一次」：公告出去的是「拨这个地址」，而一个没有有效租约的
-   * 地址背后没有人服务。还没申到、降级被拒、grant 过期、主动释放，四种情况都回
-   * undefined，于是一条连接的下一个世代自己退回市场边缘，不需要服务端推送任何东西。
-   * @returns `wss://<id><suffix>`，或 undefined。
+    * The announcement means "this host really holds a relay-granted lease refreshed on a 6-hour cycle right now",
+    * not "it claimed one once": what goes out is "dial this address", and nothing serves an address without a valid lease.
+    * Not claimed yet, downgrade refused, grant expired, released on purpose — all four answer
+    * undefined, so the next generation of a connection falls back to the market edge on its own, without the server pushing anything.
+    * @returns `wss://<id><suffix>`, or undefined.
    */
   origin(): string | undefined
   /**
-   * 一条新授权已经落进名册行：第二会合点要立刻重新申领一次。
+    * A new grant has landed in a roster row: the second rendezvous point has to claim again right away.
    *
-   * 调用发生在名册写完之后，所以插件半区读到的就是这条授权。它是**触发**而不是
-   * 等待：`relay.grant` 的应答不等那一次网络往返，申领失败由半区自己的退避收着。
+    * The call happens after the roster write, so the plugin half reads exactly this grant. It is a **trigger**, not
+    * a wait: the `relay.grant` reply does not wait for that network round trip, and a failed claim is absorbed by the half's own backoff.
    */
   grantLanded(): void
 }
@@ -236,8 +236,8 @@ export interface BridgeConnectionOptions {
   /** Pending user questions: the claims this bridge holds and the answer path back to the host. */
   readonly questions: QuestionClaims
   /**
-   * 整页卡（§35）：`ui_present` 持有的每一张卡，`ui.event` 结算它们，`ui.list`
-   * 把它们念回去。与提问表平级、各自认领各自结算——两条通道互不改形状（§35.8）。
+    * Full-page cards (§35): every card `ui_present` holds, `ui.event` settles them, `ui.list`
+    * reads them back. They sit level with the question table, each claiming and settling its own — the two channels never change each other's shape (§35.8).
    */
   readonly ui: UiCards
   /** The host's background jobs: the read-only projection and the scopes this connection watches. */
@@ -245,19 +245,19 @@ export interface BridgeConnectionOptions {
   /** Process-local session metadata: live titles and the host's archive set. */
   readonly sessionMeta: SessionMeta
   /**
-   * `usage.v1` 背后两半读数：一条会话的上下文窗口与请求组成估算，以及某条
-   * provider 路由背后账户的余额。两者都是宿主侧的事实而不是某个设备的事实，
-   * 所以一个宿主一份、所有连接共享（见 `core/usage.ts`）。
+    * The two readings behind `usage.v1`: a session's context window and request composition estimate, and the balance of the account behind some
+    * provider route. Both are host-side facts, not facts about one device,
+    * so there is one per host and every connection shares it (see `core/usage.ts`).
    */
   readonly usage: UsageService
   /** Host-process permission presets, read and switched through their real service objects. */
   readonly permissions: SessionPermissions
   /**
-   * 每个模型自己的思考档偏好表（`core/model-efforts.ts`）。
+    * The per-model reasoning-effort preference table (`core/model-efforts.ts`).
    *
-   * 一个宿主一份、所有连接与所有会话共享：它记的是这个模型在这台机器上被选过
-   * 哪一档，与哪条会话无关（契约 §4）。它与宿主自己的 `reasoning.defaultEffort`
-   * 是两件事，`session.models` 用另一个键名 `preferredEffort` 公布它。
+    * One per host, shared by every connection and every session: it records which effort level was picked for this model on this machine,
+    * independent of any session (contract §4). It is a different thing from the host's own `reasoning.defaultEffort`,
+    * which `session.models` publishes under the other key name `preferredEffort`.
    */
   readonly modelEfforts: ModelEffortPreferences
   /**
@@ -316,8 +316,8 @@ export interface BridgeConnectionOptions {
    */
   readonly turnEndQuiet?: TurnEndQuietGate
   /**
-   * 第二会合点（`relay.tier.v1`）。缺省就是没有第二会合点：`hello` 不带
-   * `relay` 键、能力表里没有那个名字、`relay.grant` 仍是 `unknown-method`。
+    * The second rendezvous point (`relay.tier.v1`). The default is no second rendezvous point: `hello` carries no
+    * `relay` key, the capability table has no such name, and `relay.grant` still answers `unknown-method`.
    */
   readonly relay?: RelayTierFace
   /**
@@ -1089,29 +1089,29 @@ export class BridgeConnection {
     if (frame.m === METHOD_PUSH_REGISTER && !this.declares(CAP_PUSH)) {
       return refusal(CODE_UNKNOWN_METHOD, `unknown method ${frame.m}`)
     }
-    // 用量通道是一个能力：不宣告 `usage.v1` 的客户端看到的仍是它从前看到的
-    // `unknown-method`，本桥也不会替它折一条会话事件、更不会替它打一次上游
-    // 余额端点。
+    // The usage channel is a capability: a client that does not announce `usage.v1` still sees the `unknown-method` it saw before,
+    // and this bridge does not fold a session event into it for the client, let alone call an upstream
+    // balance endpoint for it.
     if (USAGE_METHODS.has(frame.m) && !this.declares(CAP_USAGE)) {
       return refusal(CODE_UNKNOWN_METHOD, `unknown method ${frame.m}`)
     }
-    // 台账聚合是另一个能力，因为它读的是另一个插件挂在这个宿主上的路由：不宣告
-    // `usage.stats.v1` 的客户端看不到这个方法，本桥也不会替它去读那两条路由。
+    // Ledger aggregation is another capability, because it reads a route another plugin mounted on this host: a client that does not announce
+    // `usage.stats.v1` does not see this method, and this bridge does not read those two routes for it.
     if (frame.m === METHOD_USAGE_STATS && !this.declares(CAP_USAGE_STATS)) {
       return refusal(CODE_UNKNOWN_METHOD, `unknown method ${frame.m}`)
     }
-    // 整页卡是 §35 的一条通道、一个能力：不宣告 `ui.v1` 的客户端看到的仍是它从前
-    // 看到的 `unknown-method`，本桥也不会替它把一条动作交给某个工具调用。
+    // Full-page cards are one channel of §35, one capability: a client that does not announce `ui.v1` still sees the `unknown-method` it saw
+    // before, and this bridge does not hand an action to a tool call for it.
     if (frame.m === METHOD_UI_EVENT && !this.declares(CAP_UI)) {
       return refusal(CODE_UNKNOWN_METHOD, `unknown method ${frame.m}`)
     }
-    // 对账读是它自己的能力，与 §24 同一判据：不宣告 `ui.list.v1` 的客户端读不到卡表，
-    // 本桥也不会替它翻一遍认领表。
+    // The reconciliation read is its own capability, judged by the same rule as §24: a client that does not announce `ui.list.v1` cannot read the card table,
+    // and this bridge does not walk the claim table for it.
     if (frame.m === METHOD_UI_LIST && !this.declares(CAP_UI_LIST)) {
       return refusal(CODE_UNKNOWN_METHOD, `unknown method ${frame.m}`)
     }
-    // 第二会合点只在配了它的宿主上存在：没有这个面时这一帧与它出现之前逐字一样是
-    // `unknown-method`，名册上也不会为它多出一块授权。
+    // The second rendezvous point exists only on a host configured for it: without that face this frame is word for word what it was before it appeared —
+    // `unknown-method` — and the roster gains no extra grant for it.
     if (frame.m === METHOD_RELAY_GRANT && this.#options.relay === undefined) {
       return refusal(CODE_UNKNOWN_METHOD, `unknown method ${frame.m}`)
     }
@@ -1217,9 +1217,9 @@ export class BridgeConnection {
    */
   #servedCapabilities(): string[] {
     const capabilities = [...SERVED_CAPABILITIES]
-    // 第二会合点是条件能力：配了它才公告，所以它不在 {@link SERVED_CAPABILITIES}
-    // 里（那张表是每条连接逐字相同的开头），而是紧跟其后追加——没配它的宿主因此
-    // 仍然答出那张表本身。
+    // The second rendezvous point is a conditional capability: it is announced only when configured, so it is not in {@link SERVED_CAPABILITIES}
+    // (that table is the word-for-word identical opening of every connection) but is appended right after it — a host without it therefore
+    // still answers with that table itself.
     if (this.#options.relay !== undefined) capabilities.push(CAP_RELAY_TIER)
     for (const capability of this.#options.extensions?.capabilities() ?? []) {
       if (!capabilities.includes(capability)) capabilities.push(capability)
@@ -1237,8 +1237,8 @@ export class BridgeConnection {
     // The hub replays anything this client can now receive but missed: a phone
     // that connected after a question was raised has no other way to learn of it.
     this.#options.onDeclare?.(this)
-    // 第二会合点的公告。钩子缺省存在与否就是「这台宿主有没有第二个会合点」，因此
-    // 没有它、或它此刻答不出地址时，这个键整个不出现——应答与今天逐字相同。
+    // The announcement of the second rendezvous point. Whether the hook is present is exactly "does this host have a second rendezvous point", so
+    // without it, or when it cannot answer with an address right now, the key does not appear at all — the reply is word for word the same as today.
     const relayOrigin = this.#options.relay?.origin()
     return {
       ok: true,
@@ -2774,13 +2774,13 @@ export class BridgeConnection {
   }
 
   /**
-   * 答一次 `usage.session`：一条会话的上下文窗口与下一次请求的组成估算。
+    * Answers one `usage.session`: a session's context window and the composition estimate of its next request.
    *
-   * 两个读数各有自己的来源，也各有自己的缺席方式：`contextWindow` 只在宿主
-   * 广播过 `request/context` 时出现，`composition` 只在观察到任何原文时出现，
-   * 两项都没有就是空对象。会话本身不存在是另一种情况，回的是
-   * `unknown-session`，而不是一个读不到任何东西的空对象；而「存在」由活会话
-   * 存储、本进程观察到的事件与宿主名册三处中任意一处证明（见 `core/usage.ts`）。
+    * Both readings have their own source and their own way of being absent: `contextWindow` appears only when the host
+    * broadcast `request/context`, `composition` appears only when any original text was observed,
+    * and with neither one the answer is an empty object. The session not existing is another case, and it answers
+    * `unknown-session` rather than an empty object that reads nothing; its "existence" is proven by any one of three places — the live-session
+    * store, the events this process observed and the host roster (see `core/usage.ts`).
    * @param payload - `{sessionId}`。
    */
   async #usageSession(payload: Readonly<Record<string, unknown>>): Promise<DispatchOutcome> {
@@ -2792,11 +2792,11 @@ export class BridgeConnection {
   }
 
   /**
-   * 答一次 `usage.balance`：某条 provider 路由背后账户的余额。
+    * Answers one `usage.balance`: the balance of the account behind some provider route.
    *
-   * 判定与缓存全在 `core/usage.ts`：不是官方路由、不指向官方 origin、凭据拿
-   * 不到，都不发上游请求，各自的理由按 `unsupported` 的三种取值过线。这里
-   * 只转发，因为余额是账户的事实，本连接既不改写也不补默认值。
+    * The decision and the cache both live in `core/usage.ts`: not an official route, not pointing at an official origin, credentials
+    * unobtainable — none of these sends an upstream request, and each carries its own reason across the three values of `unsupported`. Here
+    * it only forwards, because a balance is a fact about the account, and this connection neither rewrites it nor fills in defaults.
    * @param payload - `{provider}`。
    */
   async #usageBalance(payload: Readonly<Record<string, unknown>>): Promise<DispatchOutcome> {
@@ -2806,12 +2806,12 @@ export class BridgeConnection {
   }
 
   /**
-   * 答一次 `usage.stats`：宿主自己那份按天记的 token 台账的聚合。
+    * Answers one `usage.stats`: the aggregation of the host's own per-day token ledger.
    *
-   * `days` 省略按 14，超出 60 按 60 收——收窗口的是 `core/usage-stats.ts`，不是
-   * 协议：客户端给的天数只是「想看多深」，不该被当成一次分配。这里只拒绝根本
-   * 不是数字的那种值，其余一律转发，包括读不到时那份 `unsupported`，
-   * 因为「这台 Mac 没挂那个插件」不是一次失败。
+    * `days` omitted means 14, above 60 is clamped to 60 — the window is clamped by `core/usage-stats.ts`, not by
+    * the protocol: the number of days the client sends is only "how deep do I want to look", and must not be treated as an allocation. Here only values that are
+    * not numbers at all are refused, everything else is forwarded, including the `unsupported` read when it cannot be read,
+    * because "this Mac does not have that plugin mounted" is not a failure.
    * @param payload - `{days?}`。
    */
   async #usageStats(payload: Readonly<Record<string, unknown>>): Promise<DispatchOutcome> {

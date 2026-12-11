@@ -58,7 +58,7 @@ function legacyDocument(): Record<string, unknown> {
       reuseSession: true,
       goalRun: true,
       skipVerification: true,
-      tags: [{ name: 'ops', promptPrefix: '前缀' }],
+      tags: [{ name: 'ops', promptPrefix: 'prefix' }],
       executions: [{
         id: 'old-run',
         sessionId: 'session-old',
@@ -149,7 +149,7 @@ describe('a ledger carrying the retired execution options', () => {
       model: 'vendor/model',
       reasoningEffort: 'high',
       reuseSession: true,
-      tags: [{ name: 'ops', promptPrefix: '前缀' }],
+      tags: [{ name: 'ops', promptPrefix: 'prefix' }],
     })
     expect(execution).toMatchObject({ id: 'old-run', sessionId: 'session-old', result: 'succeeded', summary: { text: 'the earlier run finished', seq: 12 } })
 

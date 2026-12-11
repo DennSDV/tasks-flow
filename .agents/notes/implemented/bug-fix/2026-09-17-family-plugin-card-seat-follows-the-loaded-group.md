@@ -4,14 +4,14 @@ Status: implemented
 
 ## Problem
 
-The "Web 插件" settings page of a stock dsh-web install rendered its heading, its description and nothing else. The section declared its child seat `web-ui.plugin.item`, the slot tree showed the seat, and the seat held zero entries — the family configuration cards (task board, remote access, LiangShen mode, and the rest) were unreachable from the UI, with no error anywhere.
+The "Web Plugins" settings page of a stock dsh-web install rendered its heading, its description and nothing else. The section declared its child seat `web-ui.plugin.item`, the slot tree showed the seat, and the seat held zero entries — the family configuration cards (task board, remote access, LiangShen mode, and the rest) were unreachable from the UI, with no error anywhere.
 
 Two earlier decisions each looked right on their own and together produced the empty page:
 
 - [Issue batch 1587-1600 fixes](2026-09-16-issue-batch-1587-1600-fixes.md) taught every family card to ask the host which plugin-card seat exists, and to prefer the official keyed `settings.plugin.item` when it is declared. That rule was written from issue #1589, where a profile with the family plugins but no `dsh-web-settings` had no reachable card.
 - The harness ships `ui-settings-plugins` in the web bundle, and that package's `configurable` tab declares `settings.plugin.item` unconditionally, before any external plugin's `apply()` runs.
 
-So in the one deployment the family group exists for, the probe answered "the official seat is declared", every card went to the official Plugins tab, and the group's own section was left with nothing to render. The family cards were not lost — they rendered correctly in 设置 → 插件 → 插件配置 — but the section whose entire purpose is to host them could never fill. Any plugin order produced the same result, because the official declaration always precedes external application code.
+So in the one deployment the family group exists for, the probe answered "the official seat is declared", every card went to the official Plugins tab, and the group's own section was left with nothing to render. The family cards were not lost — they rendered correctly in Settings → Plugins → Plugin Configuration — but the section whose entire purpose is to host them could never fill. Any plugin order produced the same result, because the official declaration always precedes external application code.
 
 ## Decision
 
@@ -31,7 +31,7 @@ The decision is re-evaluated on every `slots/changed`, because the group may app
 
 ## Consequences
 
-- The "Web 插件" section renders its family cards again on a stock install, and the official Plugins tab keeps only its own built-in cards plus the plugin-manager tab.
+- The "Web Plugins" section renders its family cards again on a stock install, and the official Plugins tab keeps only its own built-in cards plus the plugin-manager tab.
 - A profile with family plugins and no `dsh-web-settings` still reaches every card through the official keyed seat; the #1589 outcome is preserved.
 - The card follows the group across any apply order: installing the group later moves the card into the section without a reload.
 - Five shipped plugins (remote-web-ui, task-board, doctor, tool-describe-image, liangshen) change seat behavior together, through the one generated shared module.
@@ -41,4 +41,4 @@ The decision is re-evaluated on every `slots/changed`, because the group may app
 
 - `packages/dsh-remote-web-ui/tests/plugin-card-seat.spec.ts` pins the group-loaded family registration (with the official seat also declared), the group-absent official registration, the move from the official seat to the family seat when the group arrives, the no-op reconcile while the seat is unchanged, the logged refusal, and the two probe fallbacks.
 - `packages/dsh-remote-web-ui/tests/remote-entry.spec.tsx` asserts the card lands in `web-ui.plugin.item` when the group service is present, and keeps the sidebar-entry lifecycle assertions unchanged.
-- Real-GUI verification on the shipped web profile: 设置 → Web 插件 lists 远程访问设置 / 任务看板 / 梁神模式 and a card expands to its full form; 设置 → 插件 → 插件配置 lists only 上下文 / 终端 / Agent 循环 / Subagent / 网页搜索; the browser console reports no refused registration.
+- Real-GUI verification on the shipped web profile: Settings → Web Plugins lists Remote Access Settings / Task Board / LiangShen Mode and a card expands to its full form; Settings → Plugins → Plugin Configuration lists only Context / Terminal / Agent Loop / Subagent / Web Search; the browser console reports no refused registration.

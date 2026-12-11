@@ -30,9 +30,9 @@ const BEGIN = '<<<FREEZE'
 const END = '>>>FREEZE'
 
 const SECTION_KEYS: ReadonlyMap<string, SectionKey> = new Map([
-  ['目标:', 'goal'],
-  ['进度:', 'progress'],
-  ['下一步:', 'next'],
+  ['Goal:', 'goal'],
+  ['Progress:', 'progress'],
+  ['Next:', 'next'],
 ])
 
 type SectionKey = 'goal' | 'progress' | 'next'
@@ -40,9 +40,9 @@ type SectionKey = 'goal' | 'progress' | 'next'
 const SECTION_ORDER: readonly SectionKey[] = ['goal', 'progress', 'next']
 
 const SECTION_NAMES: Record<SectionKey, string> = {
-  goal: '目标',
-  progress: '进度',
-  next: '下一步',
+  goal: 'Goal',
+  progress: 'Progress',
+  next: 'Next',
 }
 
 /**
@@ -108,21 +108,21 @@ export function sanitizeFreezeSnapshot(
 ): { ok: true; snapshot: FreezeSnapshot; redacted: boolean; extras: Record<string, unknown> } | { ok: false; error: { code: string; message: string } } {
   const bad = (code: string, message: string) => ({ ok: false as const, error: { code, message } })
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return bad('invalid-freeze', '冻结快照必须是 goal/progress/next 字符串对象')
+    return bad('invalid-freeze', 'the freeze snapshot must be a goal/progress/next string object')
   }
   const record = value as Record<string, unknown>
   const allowed = new Set(['goal', 'progress', 'next', ...extraKeys])
   if (!Object.keys(record).every(key => allowed.has(key))) {
-    return bad('invalid-freeze', '冻结快照包含未知字段')
+    return bad('invalid-freeze', 'the freeze snapshot contains unknown fields')
   }
   for (const key of SECTION_ORDER) {
     if (typeof record[key] !== 'string') {
-      return bad('invalid-freeze', '冻结快照字段 ' + SECTION_NAMES[key] + ' 必须是字符串')
+      return bad('invalid-freeze', 'the freeze snapshot field ' + SECTION_NAMES[key] + ' must be a string')
     }
   }
   for (const key of SECTION_ORDER) {
     if (hasSlashCommandLines(record[key] as string)) {
-      return bad('dsh-command-line', '冻结文本的' + SECTION_NAMES[key] + '包含以 / 开头的命令行，整体拒绝')
+      return bad('dsh-command-line', 'the frozen text field ' + SECTION_NAMES[key] + ' contains a command line starting with /; the whole snapshot is rejected')
     }
   }
   let redacted = false
@@ -134,7 +134,7 @@ export function sanitizeFreezeSnapshot(
   }
   for (const key of SECTION_ORDER) {
     if (utf8Bytes(snapshot[key]) > FREEZE_FIELD_BYTE_LIMIT) {
-      return bad('field-too-large', '冻结快照字段 ' + SECTION_NAMES[key] + ' 超过 8 KiB 上限')
+      return bad('field-too-large', 'the freeze snapshot field ' + SECTION_NAMES[key] + ' exceeds the 8 KiB limit')
     }
   }
   const extras: Record<string, unknown> = {}
@@ -144,7 +144,7 @@ export function sanitizeFreezeSnapshot(
 
 /**
  * Parse the freeze-request format: a <<<FREEZE ... >>>FREEZE block whose body
- * is 目标: / 进度: / 下一步: section headers, each followed by body lines.
+ * is Goal: / Progress: / Next: section headers, each followed by body lines.
  * The gate applies before returning: slash-command taint rejects the whole
  * request, sensitive patterns are redacted to markers, and each field is
  * capped at FREEZE_FIELD_BYTE_LIMIT UTF-8 bytes.
@@ -152,12 +152,12 @@ export function sanitizeFreezeSnapshot(
 export function parseFreezeRequest(input: string): FreezeResult {
   const beginIndex = input.indexOf(BEGIN)
   if (beginIndex === -1) {
-    return fail('missing-block', '未找到冻结请求块（需要 <<<FREEZE ... >>>FREEZE）')
+    return fail('missing-block', 'no freeze request block found (needs <<<FREEZE ... >>>FREEZE)')
   }
   const bodyStart = beginIndex + BEGIN.length
   const endIndex = input.indexOf(END, bodyStart)
   if (endIndex === -1) {
-    return fail('unterminated-block', '冻结请求块未闭合（缺少 >>>FREEZE）')
+    return fail('unterminated-block', 'the freeze request block is not closed (missing >>>FREEZE)')
   }
   const block = input.slice(bodyStart, endIndex)
 
@@ -167,7 +167,7 @@ export function parseFreezeRequest(input: string): FreezeResult {
     const key = SECTION_KEYS.get(line)
     if (key !== undefined) {
       if (raw.has(key)) {
-        return fail('duplicate-section', `重复的段落标题：${SECTION_NAMES[key]}`)
+        return fail('duplicate-section', `duplicated section header: ${SECTION_NAMES[key]}`)
       }
       raw.set(key, [])
       current = key
@@ -179,7 +179,7 @@ export function parseFreezeRequest(input: string): FreezeResult {
   const snapshot: Record<SectionKey, string> = { goal: '', progress: '', next: '' }
   for (const key of SECTION_ORDER) {
     if (!raw.has(key)) {
-      return fail('missing-section', `冻结请求缺少段落：${SECTION_NAMES[key]}`)
+      return fail('missing-section', `the freeze request is missing the section: ${SECTION_NAMES[key]}`)
     }
     const lines = raw.get(key)!
     while (lines.length > 0 && lines[lines.length - 1].trim() === '') lines.pop()
@@ -188,7 +188,7 @@ export function parseFreezeRequest(input: string): FreezeResult {
 
   for (const key of SECTION_ORDER) {
     if (hasSlashCommandLines(snapshot[key])) {
-      return fail('dsh-command-line', `冻结文本的${SECTION_NAMES[key]}包含以 / 开头的命令行，整体拒绝`)
+      return fail('dsh-command-line', `the frozen text field ${SECTION_NAMES[key]} contains a command line starting with /; the whole snapshot is rejected`)
     }
   }
 
@@ -201,7 +201,7 @@ export function parseFreezeRequest(input: string): FreezeResult {
 
   for (const key of SECTION_ORDER) {
     if (utf8Bytes(snapshot[key]) > FREEZE_FIELD_BYTE_LIMIT) {
-      return fail('field-too-large', `冻结快照字段 ${SECTION_NAMES[key]} 超过 8 KiB 上限`)
+      return fail('field-too-large', `the freeze snapshot field ${SECTION_NAMES[key]} exceeds the 8 KiB limit`)
     }
   }
 

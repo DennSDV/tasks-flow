@@ -75,7 +75,7 @@ describe('clamped detail markdown', () => {
     // Then it starts clamped, with the toggle offered in the collapsed state
     expect(clampState(container)).toBe('true')
     const toggle = toggleOf(container) as HTMLButtonElement
-    expect(toggle.textContent).toBe('展开全文')
+    expect(toggle.textContent).toBe('Show more')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
 
     // When the user expands it
@@ -83,7 +83,7 @@ describe('clamped detail markdown', () => {
 
     // Then the clamp lifts and the toggle offers to collapse
     expect(clampState(container)).toBe('false')
-    expect(toggle.textContent).toBe('收起')
+    expect(toggle.textContent).toBe('Show less')
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
 
     // When the user collapses it again
@@ -91,7 +91,7 @@ describe('clamped detail markdown', () => {
 
     // Then the clamp returns with the toggle back in the collapsed state
     expect(clampState(container)).toBe('true')
-    expect(toggle.textContent).toBe('展开全文')
+    expect(toggle.textContent).toBe('Show more')
   })
 
   it('user opening a different task starts clamped again even after expanding', async () => {
@@ -107,14 +107,14 @@ describe('clamped detail markdown', () => {
     // Then the new text starts clamped again with the toggle collapsed
     expect(clampState(container)).toBe('true')
     expect(container.textContent).toContain('second long text')
-    expect(toggleOf(container)?.textContent).toBe('展开全文')
+    expect(toggleOf(container)?.textContent).toBe('Show more')
   })
 
   it('user opening a short text after a long one loses the toggle entirely', async () => {
     // Given a rendered long text with its toggle
     const height = stubContentHeight(500)
     const { container, rerender } = await renderClamp('a very long text')
-    expect(toggleOf(container)?.textContent).toBe('展开全文')
+    expect(toggleOf(container)?.textContent).toBe('Show more')
 
     // When the content shrinks below the clamp
     height.set(40)

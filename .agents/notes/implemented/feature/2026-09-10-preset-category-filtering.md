@@ -20,7 +20,7 @@ Preset catalog entries take a `category` from a preset-specific vocabulary, and 
 
 - **Workshop card** (`MarketCard.tsx`): the filter rows are generic over the active tab. `facetKind` selects the visible catalog kind, `facetItems` its records and `facetVocab` its label and subcategory maps; the plugin tab and the preset tab therefore share one implementation. The preset records handed to the contributed panel are filtered through the same `byCategory`/`bySubcategory` helpers the plugin grid uses, so the panel renders the filtered set without knowing categories exist.
 - **Market site** (`market/src/app.js`): `renderCatFilter` reads the records of the current kind instead of always reading plugins, and hides the subcategory row when the selected category has no second-level records — which is what keeps the preset tab to one row.
-- **Labels**: `category.roleplay` (角色扮演 / Roleplay) is declared in the market package's zh and en dictionaries and mirrored in `dsh-i18n`'s Russian market dictionary, so `pnpm i18n:check` stays the parity gate.
+- **Labels**: `category.roleplay` (Roleplay) is declared in the market package's en and ru dictionaries, so `pnpm i18n:check` stays the parity gate.
 
 ## Alternatives considered
 
@@ -34,14 +34,14 @@ Preset catalog entries take a `category` from a preset-specific vocabulary, and 
 
 ## Consequences
 
-- The preset tab shows one category row (全部 / 角色扮演) with counts, and the plugin tab keeps its two rows. Both render from the same code, so a future preset category needs no UI change.
+- The preset tab shows one category row (All / Roleplay) with counts, and the plugin tab keeps its two rows. Both render from the same code, so a future preset category needs no UI change.
 - `market-build` now fails on an unknown preset category, which is a new way a catalog edit can break the build — deliberately, because the alternative is publishing a preset no filter can reach.
 - The site's category chips are built from the data that is present, so a category with no entries simply does not appear; the card behaves the same way through `categoryCounts`.
 - Presets still have no second-level vocabulary, so the manifest, the card and the site agree on one level; nothing checks that they will agree after a second level is added beyond the mirrored list itself.
-- The plugin tab's subcategory row is now hidden when the selected category has no second-level records (previously it rendered an empty "全部 0" row for uncategorized plugins). That is a small behavior change in the plugin path, covered by the existing card tests.
+- The plugin tab's subcategory row is now hidden when the selected category has no second-level records (previously it rendered an empty "All 0" row for uncategorized plugins). That is a small behavior change in the plugin path, covered by the existing card tests.
 
 ## Testing
 
-- `packages/dsh-market` covers the new path: the preset tab renders 全部 / 角色扮演 / 其他 chips, filters the records handed to the contributed panel (including the uncategorized bucket), renders no second-level row, and resets the filter when tabs switch; the category label test asserts every preset category id has a zh and en label.
+- `packages/dsh-market` covers the new path: the preset tab renders All / Roleplay / Other chips, filters the records handed to the contributed panel (including the uncategorized bucket), renders no second-level row, and resets the filter when tabs switch; the category label test asserts every preset category id has an en label.
 - `scripts/market-layout.test.mjs` asserts every `presets.json` item carries a non-empty `category` and that the built site carries the preset category label.
 - `pnpm market:check` re-runs `market-build` in check mode against the committed `market/dist`, so the regenerated `manifest/presets.json` and `app.js` are the reviewed artifacts.

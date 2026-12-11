@@ -1,7 +1,5 @@
 # dsh-skill-explorer · Visual Skill & Tool Explorer for DeepSeek Harness (DSH)
 
-English | [中文](README.zh.md)
-
 <p align="center">
   <img src="https://img.shields.io/npm/v/@linxin666/dsh-client-ui-skill-explorer?style=flat-square" alt="Version">
   &nbsp;

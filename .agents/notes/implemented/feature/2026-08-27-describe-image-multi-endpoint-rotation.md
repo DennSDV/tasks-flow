@@ -1,4 +1,4 @@
-﻿# Agent Note: Multi-Endpoint Rotation and Failover for Image Understanding
+# Agent Note: Multi-Endpoint Rotation and Failover for Image Understanding
 
 Status: implemented
 
@@ -18,7 +18,7 @@ ame, \baseURL, model, \apiKey, \apiKeyEnv, \apiStyle, maxOutputTokens, and enabl
   - \failover: Prioritizes the primary endpoint and falls back down the list only upon errors.
   - On 429, 5xx, or network failure with \retryNextOnFailure: true (default), tries the next candidate endpoint in order; if all fail, produces an aggregated summary of every endpoint error.
 - **Transparent model return & semantic cache**: Returns the actual answering model id (output.model); semantic caching keys on the actual invoked endpoint specifications.
-- **Settings Card UI**: Extended settings card to expose rotation strategy and retry toggles with bilingual support (zh/en).
+- **Settings Card UI**: Extended settings card to expose rotation strategy and retry toggles with localized support (en/ru).
 
 ## Alternatives considered
 

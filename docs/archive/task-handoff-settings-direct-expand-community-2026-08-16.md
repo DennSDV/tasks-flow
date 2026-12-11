@@ -1,41 +1,40 @@
-# 任务交接：社区插件升一级菜单 + 四个新分区直接展开（2026-08-16）
+# Task handoff: community plugins promoted to a first-level menu + four new partitions expanded directly (2026-08-16)
 
-一次性记录（冻结历史）：本文件只描述当时完成的工作与验证结论，长期事实以
-README / docs/plugins.md 为准。
+A one-off record (frozen history): this file describes only the work completed and the verification conclusions at that time; the long-lived facts live in the README and docs/plugins.md.
 
-## 改动摘要
+## Change summary
 
-- dsh-community-plugins：社区插件从「插件」配置页卡片提升为一级设置分区
-  （settings.section，id community-plugins，order 140，label thunk），
-  与 Web UI 插件（110）/ 皮肤中心（120）/ 宠物（130）并列。
-- 直接展开（去掉一级分区里的折叠层）：
-  - shared/client/settings/PluginSettingsCard.tsx 新增 defaultOpen（默认
-    true）与 alwaysOpen（静态标题 + 内容常显）两个 prop，sync-shared 同步到
-    全部 6 个消费包；宠物与社区插件卡片传 alwaysOpen，归组的 task-board /
-    live-stats / remote-web-ui / describe-image 卡片默认展开（仍可折叠）。
-  - web-ui-settings：Web UI 插件分区改为静态标题 + 描述 + 卡片列表，删除
-    折叠组卡。
-  - skin-center：皮肤中心卡片去掉折叠头（静态头 + 常显正文），移除
-    expand/collapse 文案与 chevron 样式。
-- 「插件」配置页现在只剩内置三卡（Shell / Agent loop / Web search）。
-- 导航图标：DSH 设置外壳按 section id 硬编码导航图标（models /
-  agent-presets / plugins 专属，其余一律齿轮），无插件扩展点。插件侧在
-  web-ui-settings.module.css 用稳定后缀选择器（[class*="_navList"] 等，
-  经 :has(:nth-child(8)) 且无第 9 个导航单元的门控）隐藏齿轮，给四个家族
-  分区分别绘制 currentColor + SVG mask 图标（Web UI 插件=四格网格、皮肤
-  中心=色环、宠物=爪印、社区插件=双人）。门控保证部分安装时回退为齿轮而
-  不会张冠李戴；DSH 大改版（类名后缀/导航数量变化）时同样回退为齿轮。
-  测试：tests/nav-icons.spec.ts 守护选择器与 mask 数量。
-- 文档同步：根 README 双语、docs/plugins.md、community /
-  web-ui-settings 的 README 三件套、设置中心截图。
+- dsh-community-plugins: the community plugins were promoted from a card on the "Plugins" configuration page to a first-level settings partition
+  (settings.section, id community-plugins, order 140, a label thunk),
+  standing next to Web UI plugins (110) / Skin Center (120) / Pet (130).
+- Direct expansion (the collapsing layer inside the first-level partition was removed):
+  - shared/client/settings/PluginSettingsCard.tsx gained the two props defaultOpen (default
+    true) and alwaysOpen (a static title with permanently visible content), and sync-shared synchronizes them to
+    all 6 consumer packages; the pet and community plugin cards pass alwaysOpen, and the grouped task-board /
+    live-stats / remote-web-ui / describe-image cards expand by default (they can still be collapsed).
+  - web-ui-settings: the Web UI plugins partition became a static title + description + a list of cards, and the
+    collapsible group card was deleted.
+  - skin-center: the skin center card lost its collapsing header (a static header + permanently visible body), and the
+    expand/collapse copy and the chevron styles were removed.
+- The "Plugins" configuration page now keeps only the three built-in cards (Shell / Agent loop / Web search).
+- The navigation icons: the DSH settings shell hardcodes the navigation icon by section id (models /
+  agent-presets / plugins have their own, everything else gets a gear), and there is no plugin extension point for it. The plugin side uses
+  web-ui-settings.module.css with stable suffix selectors ([class*="_navList"] and the like, gated by
+  :has(:nth-child(8)) together with the absence of a 9th navigation cell) to hide the gear and draws a currentColor + SVG mask icon for each of the four family
+  partitions (Web UI plugins = a four-cell grid, Skin
+  Center = a color ring, Pet = a paw print, Community plugins = two people). The gate makes a partial installation fall back to the gear instead of
+  mislabeling something; a major DSH revision (a change of the class name suffix / the navigation count) falls back to the gear as well.
+  Tests: tests/nav-icons.spec.ts guards the selectors and the mask count.
+- Documentation updated in sync: the root README, docs/plugins.md, the READMEs of community /
+  web-ui-settings, and the settings center screenshot.
 
-## 验证（2026-08-16）
+## Verification (2026-08-16)
 
-- 全仓门禁全绿：pnpm typecheck / pnpm test / pnpm test:scripts /
+- All repository-wide gates were green: pnpm typecheck / pnpm test / pnpm test:scripts /
   pnpm docs:check / pnpm aggregate:check / pnpm community:check /
-  pnpm sync-shared:check / pnpm skin-center:check，pnpm -r build 全过。
-- 运行界面实测（127.0.0.1:3080，刷新即生效）：设置侧边栏八个一级项
-  （General / Models / Plugins / Agent presets / Web UI Plugins / Skin
-  Center / Pet / Community Plugins）；Web UI 插件分区直接展开四张家族卡
-  （表单控件可见）；皮肤中心开关与皮肤列表直接可见；宠物表单直接可见；
-  社区插件索引与开关直接可见；插件配置页只剩内置三卡。
+  pnpm sync-shared:check / pnpm skin-center:check, and pnpm -r build passed throughout.
+- Live UI check (127.0.0.1:3080, a refresh takes effect): the settings sidebar has eight first-level entries
+  (General / Models / Plugins / Agent presets / Web UI Plugins / Skin
+  Center / Pet / Community Plugins); the Web UI plugins partition expands directly to the four family cards
+  (the form controls are visible); the skin center switch and the skin list are directly visible; the pet form is directly visible; the
+  community plugin index and the switch are directly visible; the plugin configuration page keeps only the three built-in cards.

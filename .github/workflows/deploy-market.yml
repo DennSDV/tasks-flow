@@ -1,24 +1,31 @@
 name: Deploy Market
 
-# Push 到 dev 且市场相关文件变化时，把已提交的 market/dist 产物部署到
-# Cloudflare Workers（Worker dsh-market，自定义域名 dsh-market.com），
-# 同时幂等应用 D1 migration。
+# On a push to dev that touches the market files, deploy the committed
+# market/dist artifacts to Cloudflare Workers (the dsh-market worker, custom
+# domain dsh-market.com) and apply the D1 migration idempotently.
 #
-# 以 dev 为唯一自动部署来源：新皮肤 / 宠物 / 社区插件合并进 dev 即上架
-# 创意工坊，不等发版集成；main 只通过维护者集成接收 dev 内容，不再触发
-# 部署（避免集成瞬间用较旧产物回滚商店）。workflow_dispatch 保留手动兜底。
+# dev is the only automatic deployment source: a new skin / pet / community
+# plugin merged into dev goes straight onto the Workshop, without waiting for
+# the release integration; main only receives dev content through the
+# maintainer integration and no longer triggers a deployment (which would
+# roll the store back to older artifacts in the middle of an integration).
+# workflow_dispatch stays as the manual fallback.
 #
-# 只部署「已提交」的产物，不在 CI 里重建（market-build --check 校验一致性）：
-# 与本仓库产物部署纪律一致，避免构建机绝对路径/不确定性进入产物。
+# Only the committed artifacts are deployed, nothing is rebuilt in CI
+# (market-build --check verifies the consistency): this matches the artifact
+# deployment discipline of this repository and keeps build-machine absolute
+# paths and nondeterminism out of the artifacts.
 #
-# 部署后不在这里做整站资产校验：从 GitHub runner 出口发出的请求会被该 zone 的
-# 托管质询（cf-mitigated: challenge）挡在 Worker 之前，车道从该出口证明不了任何
-# 资产。整站走查由维护者在策略允许的网络上按需执行：
+# No whole-site asset check runs here after the deployment: a request sent
+# from the GitHub runner egress is stopped before the Worker by the managed
+# challenge of that zone (cf-mitigated: challenge), so this lane cannot prove
+# any asset from that egress. The maintainer runs the whole-site walk on
+# demand on a network the policy allows:
 # node scripts/market-verify-assets.mjs --attest https://dsh-market.com
 #
-# 需要的仓库 secrets：
+# Required repository secrets:
 #   CLOUDFLARE_API_TOKEN   — Workers Scripts / D1 / Zone · Edit
-#   CLOUDFLARE_ACCOUNT_ID  — Cloudflare 账号 ID
+#   CLOUDFLARE_ACCOUNT_ID  — Cloudflare account ID
 
 on:
   push:

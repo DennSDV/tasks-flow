@@ -69,7 +69,7 @@ describe('adapter-family alias folding', () => {
     // Given live routes no adapter serves (relay and local runtimes)
     const routes = [
       { id: 'ollama', displayName: 'ollama pro', live: true },
-      { id: 'jiyuan', displayName: '基元', live: false },
+      { id: 'jiyuan', displayName: 'Jiyuan', live: false },
     ]
 
     // When the enumerated routes are folded

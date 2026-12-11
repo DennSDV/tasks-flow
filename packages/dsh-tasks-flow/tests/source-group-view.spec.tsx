@@ -93,7 +93,7 @@ describe('TasksFlow source grouping', () => {
       expect(sourceGroups(container.querySelector('section[data-status="' + status + '"]')!)).not.toHaveLength(0)
     }
     expect(sourceLabels(container.querySelector('section[data-status="backlog"]')!)).toEqual(['zeta/repo'])
-    expect(sourceLabels(container.querySelector('section[data-status="todo"]')!)).toEqual(['Alpha/Repo', '本地任务'])
+    expect(sourceLabels(container.querySelector('section[data-status="todo"]')!)).toEqual(['Alpha/Repo', 'Local tasks'])
     expect(sourceLabels(container.querySelector('section[data-status="running"]')!)).toEqual(['Alpha/Repo'])
     expect(sourceLabels(container.querySelector('section[data-status="test"]')!)).toEqual(['zeta/repo'])
 

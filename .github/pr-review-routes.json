@@ -1,7 +1,7 @@
 {
   "comment": true,
   "defaultRoute": {
-    "label": "默认负责人：未匹配类别时的兜底，指向所有者",
+    "label": "Default owner: the fallback for an unmatched category, points at the owner",
     "reviewers": [
       "DennSDV"
     ],
@@ -13,9 +13,9 @@
   "routes": [
     {
       "name": "plugins",
-      "label": "插件功能（任务看板 / 右侧面板 / 远程 Web UI / SSH / 设置 / 聚合包）",
+      "label": "Plugin features (task board / right panel / remote Web UI / SSH / settings / aggregate package)",
       "types": [
-        "插件功能（任务看板 / 右侧面板 / 远程 Web UI / SSH / 设置 / 聚合包）"
+        "Plugin features (task board / right panel / remote Web UI / SSH / settings / aggregate package)"
       ],
       "ai": false,
       "reviewers": [
@@ -27,9 +27,9 @@
     },
     {
       "name": "maintenance",
-      "label": "维护 / 其他",
+      "label": "Maintenance / other",
       "types": [
-        "维护 / 其他"
+        "Maintenance / other"
       ],
       "ai": false,
       "reviewers": [

@@ -18,7 +18,7 @@ We implemented task duplication and "edit-as-new-copy" workflows directly within
    - Clicking opens `NewTaskModal` pre-filled with the original task's complete configuration template (`initialTask`).
 2. **Template Pre-filling & Copy Adaptation (`NewTaskModal.tsx`)**:
    - Form initializes with title, description, prompt, workspace, mode, permission, model, and cron schedule from `initialTask`.
-   - Title automatically appends " (Copy)" / "（副本）" if not already present.
+   - Title automatically appends " (Copy)" if not already present.
    - Clean slate: `executions` history and runtime IDs are discarded for the new copy so it starts clean.
    - Added an "Archive original task upon creation" checkbox (defaulting to checked) allowing one-click transition from old tasks to new duplicates.
 3. **i18n Support (`locales.ts` & `dsh-i18n`)**:

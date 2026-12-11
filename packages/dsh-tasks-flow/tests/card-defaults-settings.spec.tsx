@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The settings card's new-card-defaults topic: the four prefills an operator
  * configures for cards created afterwards, the roster and model catalog behind
@@ -68,7 +68,7 @@ const ROSTER: ExecutionPresetOption[] = [
 const globalWithFaces = globalThis as { EventSource?: unknown; fetch?: unknown }
 
 beforeEach(() => {
-  document.documentElement.lang = 'zh'
+  document.documentElement.lang = 'en'
   // An appearance skin is active: the shipped selects render their native branch.
   document.body.dataset.dshSkin = 'test-skin'
   globalWithFaces.EventSource = StubEventSource

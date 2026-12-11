@@ -1,164 +1,164 @@
-# dsh-web 插件包对 DSH 0.1.7-alpha.2 兼容性扫描（2026-09-23）
+# Compatibility Scan of the dsh-web Plugin Packages against DSH 0.1.7-alpha.2 (2026-09-23)
 
-一次性验证快照，冻结历史，不描述当前行为。长期结论的归属文件仍是 `.agents/notes/implemented/architecture/2026-09-22-sdk-cohort-0.1.7-alpha.1.md`（SDK cohort 决策的唯一家）。
+A one-off validation snapshot, frozen history, describing no current behavior. The owning file of the long-lived conclusion is still `.agents/notes/implemented/architecture/2026-09-22-sdk-cohort-0.1.7-alpha.1.md` (the single home of the SDK cohort decision).
 
-## 结论摘要
+## Conclusion summary
 
-对全部 21 个插件包（`packages/` 下 20 个 + `packages/skins/skin-center`）做了源码、类型、模块表、CSS 契约、服务配置与构建配置五个面的 alpha.2 对照。结论：
+All 21 plugin packages (20 under `packages/` plus `packages/skins/skin-center`) were compared against alpha.2 along five surfaces: source, types, the module table, the CSS contract, the service configuration and the build configuration. The conclusion:
 
-- **源码级硬破坏 0 项。** 所有被仓库引用的 `@deepseek-ai/*` 符号在 alpha.2 安装中均可解析；类型签名变化全部是可选参数或新增字段，向后兼容。
-- **浏览器模块表（UI 注入面）0 变化。** alpha.2 官方壳的静态模块表与 `shared/web-platform.ts` 的 `PLATFORM_MODULES` 逐项相同。
-- **客户端 bundle 不会内联 alpha.1 的官方 UI 代码。** `shared/tsdown.client.ts` 的纯度门禁把平台表条目强制 external、只允许 `session|llm|tools|brand` 契约层内联，所以插件产物不携带旧版官方组件副本。
-- **1 项真实的仓库内版本漂移**：`desktop/runtime/host` 与两条 workflow 仍把官方宿主固定在 `0.1.7-alpha.1`。
-- **1 项契约覆盖缺口**：Skin Center 的官方 token 契约是从不完整来源生成的子集，alpha.2 新增的 5 个 token（含 diff 增删色）未被收录。
+- **0 hard source-level breaks.** Every `@deepseek-ai/*` symbol referenced by the repository resolves in the alpha.2 install; all type-signature changes are optional parameters or new fields and are backward compatible.
+- **0 changes in the browser module table (the UI injection surface).** The static module table of the alpha.2 official shell is item-for-item identical to the `PLATFORM_MODULES` of `shared/web-platform.ts`.
+- **The client bundle does not inline the alpha.1 official UI code.** The purity gate of `shared/tsdown.client.ts` forces the platform-table entries to be external and allows inlining only in the `session|llm|tools|brand` contract layer, so a plugin artifact carries no copy of the old official components.
+- **1 real in-repository version drift**: `desktop/runtime/host` and two workflows still pin the official host at `0.1.7-alpha.1`.
+- **1 contract coverage gap**: the official token contract of the Skin Center is a subset generated from an incomplete source, and the 5 tokens added in alpha.2 (including the diff added/deleted colors) are not captured.
 
-本扫描未改动任何包源码，因此没有需要 GUI 验收的 UI 变更。
+This scan changed no package source, so there is no UI change that needs GUI acceptance.
 
-## 运行期实际 cohort（关键前提）
+## The effective runtime cohort (the key precondition)
 
-运行中的 `dsh web`（pid 6517，`127.0.0.1:3080`）与 `~/.dsh/profiles/web` 已经整体运行在 alpha.2，且 profile 里的 `@linxin666/dsh-*` 是**指向本仓库包目录的软链**——仓库构建出的 `lib/` 就是这个 GUI 实际加载的插件产物。
+The running `dsh web` (pid 6517, `127.0.0.1:3080`) and `~/.dsh/profiles/web` already run on alpha.2 as a whole, and the `@linxin666/dsh-*` in the profile are **symlinks pointing at this repository's package directories** - the `lib/` that the repository builds is exactly the plugin artifact that this GUI loads.
 
-| 位置 | 版本 |
+| Location | Version |
 | --- | --- |
-| `@deepseek-ai/cordis`（宿主与 profile） | 4.0.4 |
+| `@deepseek-ai/cordis` (host and profile) | 4.0.4 |
 | `@deepseek-ai/cosmokit` | 1.8.5 |
 | `@deepseek-ai/dsh-tools` / `dsh-brand` / `dsh-settings` / `dsh-atomic-write` / `dsh-config-editor` | 0.1.7-alpha.2 |
 | `@deepseek-ai/schemastery` | 3.18.4 |
-| `@linxin666/dsh-web-all` 等 5 个 | 0.3.24，软链到 `packages/*` |
-| 仓库 `node_modules`（typecheck / test 用） | 0.1.7-alpha.1 |
+| the 5 `@linxin666/dsh-web-all` and the like | 0.3.24, symlinked to `packages/*` |
+| the repository `node_modules` (for typecheck / test) | 0.1.7-alpha.1 |
 
-含义有两条。第一，alpha.2 与 alpha.1 的官方运行时在同一份宿主里没有形成双副本，因为 profile 直接解析到宿主的 alpha.2 依赖。第二，本仓库的 `pnpm typecheck` / `pnpm test` 是在 alpha.1 类型下通过的，而线上跑的是 alpha.2——这正是本次扫描要覆盖的缝隙。
+There are two implications. First, alpha.2 and alpha.1 did not form two copies of the official runtime inside the same host, because the profile resolves straight to the host's alpha.2 dependencies. Second, this repository's `pnpm typecheck` / `pnpm test` pass under the alpha.1 types while what runs in production is alpha.2 - which is exactly the gap this scan covers.
 
-## 逐面验证证据
+## Per-surface validation evidence
 
-### 1. 类型与 API
+### 1. Types and API
 
-上游 `dsh-v0.1.7-alpha.1..dsh-v0.1.7-alpha.2` 为 162 个 commit、300 个文件，44 个包版本号整体推进到 `0.1.7-alpha.2`。逐包比对 `.d.ts` 与 `exports` 后，`exports` 映射逐字节相同，`dsh` 清单块（`engines.dsh` / `bundle.patch` / `client.inject`）未变。
+Upstream `dsh-v0.1.7-alpha.1..dsh-v0.1.7-alpha.2` is 162 commits and 300 files, with 44 package versions moved in one go to `0.1.7-alpha.2`. After comparing `.d.ts` and `exports` package by package, the `exports` mapping is byte-for-byte identical, and the `dsh` manifest block (`engines.dsh` / `bundle.patch` / `client.inject`) is unchanged.
 
-有实质声明变化的包及其对仓库的影响：
+The packages with substantive declaration changes and their impact on the repository:
 
-| 包 | 变化 | 仓库消费者 | 判定 |
+| Package | Change | Repository consumer | Verdict |
 | --- | --- | --- | --- |
-| `dsh-client-ui-primitives` | 新增 `lib/CodeCard.module.css`、`lib/types/CodeToolbar.d.ts`（`CodeToolbarLabels`）；`CodeBlock` 渲染签名新增 `toolbarLabels` / `wrap` 可选参数；`DiffBlockLabels` 去掉 `files(count)`；`DiffBlock.module.css` 重写 | 无（全仓 grep `DiffBlock` / `ReadBlock` / `CodeCard` / `toolbarLabels` / `DiffBlockLabels` / `ReadBlockLabels` / `CodeToolbarLabels` 全部 0 命中） | 兼容 |
-| `dsh-api-session-controller` | `SessionPageRequest` 新增可选 `turnWindow`；`SessionFollowRequest` 改为 `extends Pick<SessionPageRequest,'maxMessages'|'turnWindow'>`；`projection-store` 新增 `seqOf(key)` | `packages/dsh-task-board/src/host-runner.ts:338,363` 只传 `{address, maxMessages}`，两步都是可选字段 | 兼容 |
-| `dsh-client-locale` | 新增 `codeBlock.title` / `codeBlock.wrap` / `codeBlock.unwrap` | 5 个包以 `import type {} from '@deepseek-ai/dsh-client-locale/client'` 做纯类型增补；仓库未自行声明这些键 | 兼容（仅新增） |
-| `dsh-client-ui-conversation` | 删除 `diff.files.one` / `diff.files.other` | 全仓 0 命中 | 兼容 |
-| `dsh-tools` | `ToolDefinition` 新增可选 `projectContent()` | 仓库未实现自定义 `projectContent` | 兼容 |
-| `dsh-api-gateway` | `types/index.d.ts` 增 2 行注释 | 无 | 兼容 |
-| `dsh-client-ui-renderer` / `settings-models` / `sidebar` / `theme` | 只有 `lib/client.js` 变动，0 个 `.d.ts` | 无类型面消费者 | 兼容 |
+| `dsh-client-ui-primitives` | adds `lib/CodeCard.module.css`, `lib/types/CodeToolbar.d.ts` (`CodeToolbarLabels`); the `CodeBlock` render signature gains the optional `toolbarLabels` / `wrap` parameters; `DiffBlockLabels` drops `files(count)`; `DiffBlock.module.css` rewritten | none (a repo-wide grep for `DiffBlock` / `ReadBlock` / `CodeCard` / `toolbarLabels` / `DiffBlockLabels` / `ReadBlockLabels` / `CodeToolbarLabels` returns 0 hits) | compatible |
+| `dsh-api-session-controller` | `SessionPageRequest` gains the optional `turnWindow`; `SessionFollowRequest` becomes `extends Pick<SessionPageRequest,'maxMessages'|'turnWindow'>`; `projection-store` gains `seqOf(key)` | `packages/dsh-task-board/src/host-runner.ts:338,363` passes only `{address, maxMessages}`, and both fields are optional | compatible |
+| `dsh-client-locale` | adds `codeBlock.title` / `codeBlock.wrap` / `codeBlock.unwrap` | 5 packages add the types only, via `import type {} from '@deepseek-ai/dsh-client-locale/client'`; the repository does not declare these keys itself | compatible (additions only) |
+| `dsh-client-ui-conversation` | removes `diff.files.one` / `diff.files.other` | 0 hits repo-wide | compatible |
+| `dsh-tools` | `ToolDefinition` gains the optional `projectContent()` | the repository implements no custom `projectContent` | compatible |
+| `dsh-api-gateway` | `types/index.d.ts` gains 2 lines of comments | none | compatible |
+| `dsh-client-ui-renderer` / `settings-models` / `sidebar` / `theme` | only `lib/client.js` changed, 0 `.d.ts` | no type-surface consumer | compatible |
 
-仓库侧对 1170 个手写 `.ts/.tsx/.mts/.mjs` 做了导入符号全量解析。唯一两处「看似缺失」都是解析器局限而非破坏，已逐一坐实，不得当作缺陷「修复」：
+On the repository side, the import symbols of all 1170 hand-written `.ts/.tsx/.mts/.mjs` files were fully resolved. The only two "apparently missing" cases are parser limits rather than breaks, both confirmed one by one, and they must not be "fixed" as defects:
 
-- `@deepseek-ai/cordis` 的 `Volatile` / `VolatileSnapshot`。alpha.2 `cordis/lib/types/index.d.ts:16` 是 `export type { Volatile, VolatileSnapshot } from '@deepseek-ai/cosmokit';`，属再导出，仓库消费者（`dsh-doctor/src/index.ts`、`dsh-git-graph/src/host/config.ts` 及测试）照常编译。是否把导入面改指向 `@deepseek-ai/cosmokit` 属风格选择，不是兼容性修复。
-- `@deepseek-ai/dsh-api-remotes/client` 的一批符号是 `export type {…} from` 再导出，同样只是解析器未跟随。
+- The `Volatile` / `VolatileSnapshot` of `@deepseek-ai/cordis`. The alpha.2 `cordis/lib/types/index.d.ts:16` is `export type { Volatile, VolatileSnapshot } from '@deepseek-ai/cosmokit';`, which is a re-export, and the repository consumers (`dsh-doctor/src/index.ts`, `dsh-git-graph/src/host/config.ts` and their tests) compile as usual. Whether to point the import surface at `@deepseek-ai/cosmokit` is a style choice, not a compatibility fix.
+- A batch of symbols of `@deepseek-ai/dsh-api-remotes/client` are `export type {…} from` re-exports, so again the parser simply did not follow them.
 
-另有一条 `@deepseek-ai/dsh-agent` 的 `AssistantStreamFrame`：alpha.2 的 `lib/types/index.d.ts` 有 `export * from './runtime-types.ts'`，符号仍从包根可达，`dsh-pet` 不受影响。`packages/dsh-pet/lib/types/client/market-tab.d.ts:22` 里残留的 `@deepseek-ai/dsh-client-runtime/client` 是旧 `lib/` 产物，源码无此导入，重新构建即消失。
+There is also an `AssistantStreamFrame` of `@deepseek-ai/dsh-agent`: the alpha.2 `lib/types/index.d.ts` has `export * from './runtime-types.ts'`, the symbol is still reachable from the package root, and `dsh-pet` is unaffected. The leftover `@deepseek-ai/dsh-client-runtime/client` in `packages/dsh-pet/lib/types/client/market-tab.d.ts:22` is an old `lib/` artifact; the source has no such import and it disappears on the next build.
 
-### 2. 浏览器模块表（UI 注入面）
+### 2. Browser module table (the UI injection surface)
 
-alpha.2 壳产物 `@deepseek-ai/dsh-web-frontend/dist/assets/index-bRoh_x8K.js` 内联的静态模块 id 集合与 `shared/web-platform.ts` 的 9 项完全一致，逐项可解析：`react`、`react/jsx-runtime`、`react-dom`、`react-dom/client`、`@deepseek-ai/cordis`、`@deepseek-ai/dsh-client-store`、`@deepseek-ai/dsh-client-ui-slots`、`@deepseek-ai/dsh-client-ui-primitives`、`@deepseek-ai/dsh-client-ui-dockkit`。插件注入的 `dsh-client-ui-session` 等 id 在 alpha.2 中亦全部可解析。
+The set of static module ids inlined in the alpha.2 shell artifact `@deepseek-ai/dsh-web-frontend/dist/assets/index-bRoh_x8K.js` is exactly the 9 items of `shared/web-platform.ts`, and every one of them resolves: `react`, `react/jsx-runtime`, `react-dom`, `react-dom/client`, `@deepseek-ai/cordis`, `@deepseek-ai/dsh-client-store`, `@deepseek-ai/dsh-client-ui-slots`, `@deepseek-ai/dsh-client-ui-primitives`, `@deepseek-ai/dsh-client-ui-dockkit`. The ids the plugin injects, such as `dsh-client-ui-session`, also all resolve in alpha.2.
 
-因此 `PLATFORM_MODULES` 不需要改动，`shared/tests/web-platform.spec.ts` 对 `dsh-client-runtime` 的排除断言也仍然成立。
+Therefore `PLATFORM_MODULES` needs no change, and the exclusion assertion of `shared/tests/web-platform.spec.ts` for `dsh-client-runtime` still holds.
 
-### 3. 客户端 bundle 纯度（防止携带旧版官方组件）
+### 3. Client bundle purity (preventing the carry-over of old official components)
 
-这是本次扫描里最关键的一条架构安全属性，且已在代码中成立：`shared/tsdown.client.ts` 把 `CLIENT_EXTERNALS` 定义为 `PLATFORM_MODULES` 去掉 `dsh-client-store`，并用 `noExternal` 把其余一切打成内联——但 `INLINE_SAFE`（`^@deepseek-ai\/dsh-(session|llm|tools|brand)(\/|$)`）与 `GENERATED_REMOTE` 之外的非平台 `@deepseek-ai/*` 一律被纯度门禁拒绝。
+This is the most important architectural safety property of this scan, and it already holds in the code: `shared/tsdown.client.ts` defines `CLIENT_EXTERNALS` as `PLATFORM_MODULES` minus `dsh-client-store`, and uses `noExternal` to inline everything else - but every non-platform `@deepseek-ai/*` outside `INLINE_SAFE` (`^@deepseek-ai\/dsh-(session|llm|tools|brand)(\/|$)`) and `GENERATED_REMOTE` is rejected by the purity gate.
 
-结论：插件产物不会把 alpha.1 的官方 UI 组件代码复制进 alpha.2 宿主。插件的 UI 兼容面因此只剩「模块表 id + 类型契约」两者，而这两者本次均验证为兼容。
+Conclusion: a plugin artifact does not copy the alpha.1 official UI component code into the alpha.2 host. The UI compatibility surface of a plugin therefore comes down to "module table ids + type contract", and both of those were verified as compatible in this scan.
 
-`shared/tsdown.client.ts:78` 生成的 `legacy` 垫片只在 require 落空时回退 `@deepseek-ai/dsh-client-runtime`，alpha.2 宿主会命中首选平台模块，不受影响。
+The `legacy` shim generated at `shared/tsdown.client.ts:78` falls back to `@deepseek-ai/dsh-client-runtime` only when the require misses; the alpha.2 host hits the preferred platform module and is unaffected.
 
-### 4. CSS 契约与皮肤
+### 4. CSS contract and skins
 
-`packages/skins/skin-center/contracts/official-tokens-v1.json` 的 278 个 token 与 alpha.2 对照：
+The 278 tokens of `packages/skins/skin-center/contracts/official-tokens-v1.json` compared against alpha.2:
 
-| 集合 | 数量 |
+| Set | Count |
 | --- | --- |
-| 契约 token | 278 |
-| alpha.1 `dsh-client-ui-theme` 非 static token | 288 |
-| alpha.2 `dsh-client-ui-theme` + 官方壳 CSS 并集 | 293 |
-| alpha.2 新增（alpha.1 无） | 2 |
-| alpha.2 存在但契约未收录 | 15 |
-| 契约有而 alpha.2 没有 | 0 |
+| contract tokens | 278 |
+| alpha.1 `dsh-client-ui-theme` non-static tokens | 288 |
+| alpha.2 `dsh-client-ui-theme` + the official shell CSS union | 293 |
+| newly added in alpha.2 (absent in alpha.1) | 2 |
+| present in alpha.2 but not captured by the contract | 15 |
+| in the contract but absent from alpha.2 | 0 |
 
-alpha.2 真正新增的 2 个：`--dsw-alias-code-diff-added`、`--dsw-alias-code-diff-deleted`（alpha.1 同口径并集 291 → alpha.2 293）。`--dsw-alias-bg-layer-4`、`--dsw-alias-label-error`、`--dsw-hovercard-bg` 是只出现在官方壳 CSS、不在 `dsh-client-ui-theme` 的 3 个 token，alpha.1 已存在，属契约来源不全的既有缺口。
+The 2 genuinely added in alpha.2: `--dsw-alias-code-diff-added`, `--dsw-alias-code-diff-deleted` (the same union in alpha.1 is 291 -> 293 in alpha.2). `--dsw-alias-bg-layer-4`, `--dsw-alias-label-error`, `--dsw-hovercard-bg` are the 3 tokens that appear only in the official shell CSS and not in `dsh-client-ui-theme`; they already existed in alpha.1, so they are a pre-existing gap of an incomplete contract source.
 
-其中 `--dsw-alias-code-diff-added` / `--dsw-alias-code-diff-deleted` 正是 alpha.2 重写 `DiffBlock.module.css` 后新增的 diff 增删底色，皮肤若要跟随官方 diff 配色必须能引用它们。
+`--dsw-alias-code-diff-added` / `--dsw-alias-code-diff-deleted` are exactly the diff added/deleted background colors added in alpha.2 when `DiffBlock.module.css` was rewritten, so a skin that wants to follow the official diff colors must be able to reference them.
 
-未被收录的另外 13 个（如 `--dsw-alias-bg-document-preview`、`--dsw-alias-label-document-preview`、`--dsw-alias-link`、`--dsw-alias-state-idle-primary`、`--dsw-corner-shape`、`--dsw-elevation-*`、`--dsw-menu-backdrop-filter`）在 alpha.1 就已存在，属**生成来源不全导致的既有缺口**，不是 alpha.2 引入的问题：`scripts/official-tokens-snapshot.mjs` 默认只扫 `@deepseek-ai/dsh-web-frontend/dist/assets/*.css`，而权威集合分散在 `@deepseek-ai/dsh-client-ui-theme/lib/client.js` 与各 `dsh-client-ui-*` 包中。15 个缺口里只有 code-diff 两个属 alpha.2 新增，其余 13 个是契约一直漏收的。
+The other 13 that are not captured (such as `--dsw-alias-bg-document-preview`, `--dsw-alias-label-document-preview`, `--dsw-alias-link`, `--dsw-alias-state-idle-primary`, `--dsw-corner-shape`, `--dsw-elevation-*`, `--dsw-menu-backdrop-filter`) already existed in alpha.1 and are a **pre-existing gap caused by an incomplete generation source**, not a problem introduced by alpha.2: `scripts/official-tokens-snapshot.mjs` scans only `@deepseek-ai/dsh-web-frontend/dist/assets/*.css` by default, while the authoritative set is spread across `@deepseek-ai/dsh-client-ui-theme/lib/client.js` and the individual `dsh-client-ui-*` packages. Of the 15 gaps only the two code-diff ones are new in alpha.2; the other 13 are ones the contract has always missed.
 
-该脚本在当前仓库无法直接跑默认路径——仓库 `node_modules` 里没有 `@deepseek-ai/dsh-web-frontend`。它支持显式传入 CSS 路径，可指向 alpha.2 安装。
+The script cannot run its default path in the current repository - the repository `node_modules` has no `@deepseek-ai/dsh-web-frontend`. It does accept an explicit CSS path, which can point at the alpha.2 install.
 
-皮肤对官方 class 的探测另有一批失效项（268 个探测中 57 个在 alpha.2 与 alpha.1 语料里都不存在，涉及 15 个皮肤目录，如 `black-gold/patches.css` 的 `_codeBlock`、`wallpaper-exclusive` 的一批 `_pane*` / `_subagent*`）。alpha.1 语料同样没有字面 `codeBlock` 类（只有 `markdown-code-block` 与 `md-code-block`），说明这些是**与 alpha.2 无关的历史残留**，不属本次兼容性范围。
+The probing of the official classes by skins has another batch of dead entries (57 of 268 probes exist in neither the alpha.2 nor the alpha.1 corpus, touching 15 skin directories, such as the `_codeBlock` of `black-gold/patches.css` and a batch of `_pane*` / `_subagent*` in `wallpaper-exclusive`). The alpha.1 corpus has no literal `codeBlock` class either (only `markdown-code-block` and `md-code-block`), which shows that these are **historical leftovers unrelated to alpha.2** and outside the scope of this compatibility work.
 
-### 5. 服务与配置
+### 5. Services and configuration
 
-- `spill-policy` 的 `maxInlineBytes` → `maxInlineTokens` 改名：全仓（排除 `node_modules`、`lib/`、`market/dist`）0 命中，无需迁移。唯一的 `maxInline*` 命中在 `desktop/runtime/host/pnpm-lock.yaml`，那是依赖名 `@deepseek-ai/dsh-spill*`。
-- `dsh` 清单的 `engines.dsh` 全仓统一为 `>=0.1.7-alpha.1`，alpha.2 满足，不需要放开。
-- `packages/dsh-task-board` 的会话 follow 调用与 alpha.2 签名兼容（见上表）。
-- 仓库未发现的另一个隐患：运行期 profile 与仓库 `node_modules` 的 cohort 差异不产生双副本，理由见「运行期实际 cohort」一节。
+- The `spill-policy` rename of `maxInlineBytes` -> `maxInlineTokens`: 0 hits repo-wide (excluding `node_modules`, `lib/`, `market/dist`), so no migration is needed. The only `maxInline*` hit is in `desktop/runtime/host/pnpm-lock.yaml`, where it is the dependency name `@deepseek-ai/dsh-spill*`.
+- The `engines.dsh` of the `dsh` manifest is `>=0.1.7-alpha.1` repo-wide, which alpha.2 satisfies, so nothing has to be relaxed.
+- The session follow call of `packages/dsh-task-board` is compatible with the alpha.2 signature (see the table above).
+- Another hazard the repository did not show: the cohort difference between the runtime profile and the repository `node_modules` does not produce two copies; the reason is in the "The effective runtime cohort" section.
 
-## 需要决策的推进项（本次未实施）
+## Advance items that need a decision (not implemented here)
 
-以下四项都属 cohort 推进，按 skill 边界不属于本次扫描的写入范围，需要用户对「是否把本仓 cohort 推进到 0.1.7-alpha.2」作出决定后，由 `dsh-sdk-upgrade` 执行。
+The following four items all belong to the cohort advance and, by the skill boundary, are outside the write scope of this scan. They need the user to decide "whether to move this repository's cohort to 0.1.7-alpha.2" before `dsh-sdk-upgrade` carries them out.
 
-| 文件 | 现状 | 说明 |
+| File | Current state | Explanation |
 | --- | --- | --- |
-| `desktop/runtime/host/package.json` | `"@deepseek-ai/dsh": "0.1.7-alpha.1"` | 桌面应用打包的宿主运行时载荷，配套 `pnpm-lock.yaml` 全量锁在 alpha.1 |
-| `desktop/runtime/profile-web/package.json` | `"@linxin666/dsh-web-all": "0.3.19"` | 桌面预装 profile 种子的聚合包版本落后于仓库当前的 0.3.24 |
-| `.github/workflows/ci.yml:154` | `npm i -g @deepseek-ai/dsh@0.1.7-alpha.1` | CI 的 E2E 宿主固定版本 |
-| `.github/workflows/release.yml:196` | 同上 | 发布门禁的宿主固定版本 |
-| `packages/skins/skin-center/contracts/official-tokens-v1.json` | 278 token，来源字符串只描述部分真相 | 需连同 `official-tokens-snapshot.mjs` 的权威来源一起修正，并重生成 `official-tokens.generated.ts` |
+| `desktop/runtime/host/package.json` | `"@deepseek-ai/dsh": "0.1.7-alpha.1"` | the host runtime payload packaged with the desktop application, whose companion `pnpm-lock.yaml` locks everything at alpha.1 |
+| `desktop/runtime/profile-web/package.json` | `"@linxin666/dsh-web-all": "0.3.19"` | the aggregate package version of the desktop preinstalled profile seed lags the repository's current 0.3.24 |
+| `.github/workflows/ci.yml:154` | `npm i -g @deepseek-ai/dsh@0.1.7-alpha.1` | the pinned host version of the CI E2E |
+| `.github/workflows/release.yml:196` | the same | the pinned host version of the release gate |
+| `packages/skins/skin-center/contracts/official-tokens-v1.json` | 278 tokens, and the source string describes only part of the truth | it has to be fixed together with the authoritative source of `official-tokens-snapshot.mjs`, and `official-tokens.generated.ts` has to be regenerated |
 
-`desktop/runtime/profile-web/pnpm-lock.yaml` 中没有 `0.1.7-alpha.1` 字样，它的 cohort 由 `@linxin666/dsh-web-all` 的版本带出。
+There is no `0.1.7-alpha.1` string in `desktop/runtime/profile-web/pnpm-lock.yaml`; its cohort comes from the version of `@linxin666/dsh-web-all`.
 
-## 未决与残留未知
+## Open items and residual unknowns
 
-- **GUI 证据缺失。** 运行中宿主的启动 token 由 `dsh-client-connection` 的 `processLaunchToken()` 用 `randomBytes` 在进程内生成、不落盘，`~/.dsh/logs` 里 2026-09-10 的旧 token 已失效。以该 token 访问 `/`、`/index.html`、`/api/health`、`/api/status` 全部返回 401，因此本次无法对该 GUI 做无头截图验收。补救方式二选一：用户重启 `dsh web` 并提供打印出的 tokenized URL，或授权 `scripts/e2e-mount.sh` 的 scratch profile E2E lane（自建 DSH_HOME 与随机端口，不触碰当前服务）。
-- 本次无 UI 代码改动，故 GUI 验收在流程上并非必需项，但它是唯一能把「alpha.2 宿主 + 仓库构建产物」的真实渲染坐实的证据，故列为残留。
-- 皮肤死探针的清理属独立议题，需要单独立项判断每条的意图，不在本次范围。
-- `--dsw-hovercard-bg` 等 15 个此前未收录 token 的皮肤可用性，取决于 cohort 决策；按 cohort 推进一并落地（见下节）。
+- **GUI evidence is missing.** The launch token of the running host is generated in-process by `processLaunchToken()` in `dsh-client-connection` using `randomBytes` and is never written to disk, and the old token from 2026-09-10 in `~/.dsh/logs` has expired. Accessing `/`, `/index.html`, `/api/health`, `/api/status` with that token returns 401 throughout, so this run cannot do a headless screenshot acceptance of that GUI. The remedies are one of two: the user restarts `dsh web` and provides the printed tokenized URL, or authorizes the scratch profile E2E lane of `scripts/e2e-mount.sh` (its own DSH_HOME and a random port, without touching the running service).
+- This run has no UI code change, so a GUI acceptance is not a required step of the process, but it is the only evidence that can pin down the real rendering of "the alpha.2 host + the repository's build output", so it is listed as a residual.
+- Cleaning up the dead skin probes is a separate topic and needs a separate item that judges the intent of each one; it is not in this scope.
+- The skin usability of the 15 previously uncaptured tokens, such as `--dsw-hovercard-bg`, depends on the cohort decision and lands together with the cohort advance (see the next section).
 
-## 复现命令
+## Reproduction commands
 
 ```sh
-# 上游变更范围
+# The scope of the upstream change
 gh api repos/deepseek-ai/deepseek-harness/compare/dsh-v0.1.7-alpha.1...dsh-v0.1.7-alpha.2 --jq '.total_commits,.files|length'
 
-# 类型面逐包比对（alpha.1 取仓库 node_modules，alpha.2 取全局安装）
+# Package-by-package comparison on the type surface (alpha.1 from the repository node_modules, alpha.2 from the global install)
 diff -rq node_modules/.pnpm/@deepseek-ai+dsh-client-ui-primitives@0.1.7-alpha.1*/node_modules/@deepseek-ai/dsh-client-ui-primitives/lib \
         /opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-primitives/lib
 
-# 模块表比对
+# Module table comparison
 for m in react react/jsx-runtime react-dom react-dom/client @deepseek-ai/cordis \
          @deepseek-ai/dsh-client-store @deepseek-ai/dsh-client-ui-slots \
          @deepseek-ai/dsh-client-ui-primitives @deepseek-ai/dsh-client-ui-dockkit; do
   grep -c "$m" /opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-web-frontend/dist/assets/index-*.js
 done
 
-# token 契约对照（见本次使用的 /tmp/tokcmp.mjs 思路）
+# Token contract comparison (the approach of the /tmp/tokcmp.mjs used here)
 node -e "const{readFileSync}=require('fs');const scan=f=>[...readFileSync(f,'utf8').matchAll(/--dsw-[a-z0-9-]+/g)].map(m=>m[0]);const s=new Set(scan('/opt/homebrew/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-client-ui-theme/lib/client.js'));console.log(s.size)"
 ```
 
-## 回滚
+## Rollback
 
-本次只新增本文件，未触碰任何包源码、依赖范围、lockfile 或生成产物。回滚即 `git revert` 本文件的提交，无连带影响。
+This run only added this file and touched no package source, dependency range, lockfile or generated artifact. The rollback is `git revert` of this file's commit, with no knock-on effects.
 
-## 相关文件
+## Related files
 
-- `.agents/notes/implemented/architecture/2026-09-22-sdk-cohort-0.1.7-alpha.1.md`（SDK cohort 决策的归属文件）
-- `package.json`（根 devDeps 仍统一处在 `^0.1.7-alpha.1`）
-- `desktop/runtime/host/package.json`、`.github/workflows/ci.yml`、`.github/workflows/release.yml`
-- `packages/skins/skin-center/contracts/official-tokens-v1.json`、`scripts/official-tokens-snapshot.mjs`
-- `shared/web-platform.ts`、`shared/tsdown.client.ts`
+- `.agents/notes/implemented/architecture/2026-09-22-sdk-cohort-0.1.7-alpha.1.md` (the owning file of the SDK cohort decision)
+- `package.json` (the root devDeps still sit uniformly at `^0.1.7-alpha.1`)
+- `desktop/runtime/host/package.json`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`
+- `packages/skins/skin-center/contracts/official-tokens-v1.json`, `scripts/official-tokens-snapshot.mjs`
+- `shared/web-platform.ts`, `shared/tsdown.client.ts`
 
-## 后续进展（同日落地，本文档的「未实施」结论已被取代）
+## Progress afterwards (landed on the same day; the "not implemented" conclusion of this document is superseded)
 
-用户当日决定把仓库 cohort 推进到 `0.1.7-alpha.2`，并在隔离工作树 `sdk/0.1.7-alpha.2` 内执行：
+On the same day the user decided to move the repository cohort to `0.1.7-alpha.2` and carried it out inside the isolated worktree `sdk/0.1.7-alpha.2`:
 
-- 「需要决策的推进项」四项全部落地：全部 workspace 清单与 `pnpm-workspace.yaml` 的 `minimumReleaseAgeExclude`、`desktop/runtime/host` 的宿主载荷与 `pnpm-lock.yaml`、`.github/workflows/{ci,release}.yml` 的 E2E 宿主版本、以及 `engines.dsh` 下限统一到 `0.1.7-alpha.2`。
-- token 契约按下文的重建口径修复：`scripts/official-tokens-snapshot.mjs` 改为双来源（`dsh-client-ui-theme` 的 `lib/` + `dsh-web-frontend` 的 `dist/assets/`），`official-tokens-v1.json` 与 `official-tokens.generated.ts` 重新生成为 293 个 token，契约缺口的 15 个 token 全部纳入；根 `package.json` 增加 `@deepseek-ai/dsh-web-frontend` devDependency 以使该来源可复现（因此本节之前的「仓库 `node_modules` 里没有 `@deepseek-ai/dsh-web-frontend`」不再成立）。
-- 本节的 cohort 差异结论（仓库 `node_modules` 停在 alpha.1）在推进完成后失效：根 lockfile 与宿主 lockfile 均解析到 `0.1.7-alpha.2`。
-- 皮肤探测失效项、`desktop/runtime/profile-web` 的 `@linxin666/dsh-web-all` 版本落后这两项仍留在范围内外，未在本次处理。
+- All four of the "advance items that need a decision" landed: the `minimumReleaseAgeExclude` of every workspace manifest and of `pnpm-workspace.yaml`, the host payload and `pnpm-lock.yaml` of `desktop/runtime/host`, the E2E host version of `.github/workflows/{ci,release}.yml`, and the `engines.dsh` floor unified at `0.1.7-alpha.2`.
+- The token contract was fixed with the rebuild rule described below: `scripts/official-tokens-snapshot.mjs` was changed to a dual source (the `lib/` of `dsh-client-ui-theme` + the `dist/assets/` of `dsh-web-frontend`), `official-tokens-v1.json` and `official-tokens.generated.ts` were regenerated with 293 tokens, and all 15 tokens of the contract gap were included; the root `package.json` gained a `@deepseek-ai/dsh-web-frontend` devDependency so that this source is reproducible (so the "the repository `node_modules` has no `@deepseek-ai/dsh-web-frontend`" of the earlier section no longer holds).
+- The cohort difference conclusion of that section (the repository `node_modules` sitting at alpha.1) is void after the advance: both the root lockfile and the host lockfile now resolve to `0.1.7-alpha.2`.
+- The dead skin probes and the lagging `@linxin666/dsh-web-all` version of `desktop/runtime/profile-web` remain out of scope and were not handled in this run.
 
-决策记录见 `.agents/notes/implemented/architecture/2026-09-23-sdk-cohort-0.1.7-alpha.2.md`。
+The decision record is in `.agents/notes/implemented/architecture/2026-09-23-sdk-cohort-0.1.7-alpha.2.md`.

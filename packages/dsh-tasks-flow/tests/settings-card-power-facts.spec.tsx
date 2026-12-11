@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 /**
  * The card's power block as an operator reads it: the live host facts are four
  * label/value rows of one description list, fed by the host's event frames, and
@@ -7,7 +7,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { TasksFlowPowerSnapshot } from '../src/protocol.ts'
-import { zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import {
   cardProps,
   deliverFrame,
@@ -50,19 +50,19 @@ describe('tasks-flow settings card power facts', () => {
   it('operator opening the card before any host frame reads six labelled rows of fallbacks', () => {
     // Given the settings card expanded while the host has pushed no power frame
     const container = render(cardProps())
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // When the operator reads the power block
     // Then the six terms label six values and each value still holds the
     // card's fallback for a host that has not spoken yet, so the block reads as
     // labelled facts instead of one run-on sentence
     expect(powerRows(container)).toEqual([
-      [zh['settings.powerPlatform'], zh['settings.powerUnknown']],
-      [zh['settings.powerPhase'], zh['settings.powerUnknown']],
-      [zh['settings.powerHolder'], zh['settings.powerUnknown']],
-      [zh['settings.powerRunning'], '0'],
-      [zh['settings.powerPending'], '0'],
-      [zh['settings.powerSchedules'], '0'],
+      [en['settings.powerPlatform'], en['settings.powerUnknown']],
+      [en['settings.powerPhase'], en['settings.powerUnknown']],
+      [en['settings.powerHolder'], en['settings.powerUnknown']],
+      [en['settings.powerRunning'], '0'],
+      [en['settings.powerPending'], '0'],
+      [en['settings.powerSchedules'], '0'],
     ])
     expect(container.querySelector('dl')?.children).toHaveLength(12)
   })
@@ -73,21 +73,21 @@ describe('tasks-flow settings card power facts', () => {
 
     // When the host pushes a power frame and the operator expands the card
     deliverFrame(powerFrame())
-    act(() => { header(container, zh['settings.title']).click() })
+    act(() => { header(container, en['settings.title']).click() })
 
     // Then the rows hold the platform, phase, holder, the board's own running
     // and pending counts and its armed schedule count, in that order
     expect(powerRows(container)).toEqual([
-      [zh['settings.powerPlatform'], 'darwin'],
-      [zh['settings.powerPhase'], 'active'],
-      [zh['settings.powerHolder'], 'tasks-flow'],
-      [zh['settings.powerRunning'], '2'],
-      [zh['settings.powerPending'], '1'],
-      [zh['settings.powerSchedules'], '1'],
+      [en['settings.powerPlatform'], 'darwin'],
+      [en['settings.powerPhase'], 'active'],
+      [en['settings.powerHolder'], 'tasks-flow'],
+      [en['settings.powerRunning'], '2'],
+      [en['settings.powerPending'], '1'],
+      [en['settings.powerSchedules'], '1'],
     ])
 
     // ...and the battery caveat is still its own paragraph beside the list
-    const caveat = [...container.querySelectorAll('p')].find(node => node.textContent === zh['settings.powerBoundary'])
+    const caveat = [...container.querySelectorAll('p')].find(node => node.textContent === en['settings.powerBoundary'])
     expect(caveat).toBeInstanceOf(HTMLParagraphElement)
     expect(caveat?.closest('dl')).toBeNull()
   })

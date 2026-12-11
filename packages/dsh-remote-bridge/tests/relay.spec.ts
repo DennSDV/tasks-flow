@@ -166,7 +166,7 @@ describe('relay: which road the channel stands on', () => {
       targets: () => [relayAddress()],
       sender: local.sender,
       mode: route,
-      titles: () => '重构推送通道',
+      titles: () => 'Refactor the push channel',
       now: () => 1_000,
     })
     push.notify('turn-end', 's-1')
@@ -190,7 +190,7 @@ describe('relay: which road the channel stands on', () => {
       sender: new RelaySender({ url: 'https://relay.test', fetch: centre.fetch }),
       mode: pushRouteOf(false, true),
       available: () => true,
-      titles: () => '重构推送通道',
+      titles: () => 'Refactor the push channel',
       now: () => 1_000,
     })
     push.noteSessions([{ id: 's-1', cwd: '/Users/zcl/code/dsh-web' }])
@@ -206,7 +206,7 @@ describe('relay: which road the channel stands on', () => {
     expect(centre.requests[0]?.body).toEqual({
       event: 'question',
       sessionId: 's-1',
-      title: '重构推送通道',
+      title: 'Refactor the push channel',
       workspace: 'dsh-web',
     })
     expect(Object.keys(centre.requests[0]?.body ?? {}).sort()).toEqual(['event', 'sessionId', 'title', 'workspace'])
@@ -263,7 +263,7 @@ describe('relay: the bodies the frozen contract names', () => {
   it('operator reads the notification body and it carries no session content', () => {
     // Given a notification built exactly as the direct path builds one
     const notification: PushNotification = {
-      aps: { alert: { title: '回合结束', body: '回合结束' }, sound: 'default' },
+      aps: { alert: { title: 'Turn ended', body: 'Turn ended' }, sound: 'default' },
       s: 's-1',
       st: 'turn-end',
       url: 'whale://session/s-1',
@@ -271,7 +271,7 @@ describe('relay: the bodies the frozen contract names', () => {
     // When it is turned into the relay's body
     const body = buildRelayNotification(notification)
     // Then only the four fields the contract names cross, and the deep link does not
-    expect(body).toEqual({ event: 'turn-end', sessionId: 's-1', title: '回合结束' })
+    expect(body).toEqual({ event: 'turn-end', sessionId: 's-1', title: 'Turn ended' })
     expect(Object.keys(body).sort()).toEqual(['event', 'sessionId', 'title'])
   })
 

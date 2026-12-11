@@ -64,7 +64,7 @@ the in-flow button and must opt out of the pointer, and the guard in
   outline-style `none`.
 - Issue #1743 does not regress: the plane still ends at y=190 while the first
   plugin row starts at y=310, `elementFromPoint` at each row's centre resolves to
-  that row's own button, and clicking the 插件 row opens the plugins panel.
+  that row's own button, and clicking the Plugins row opens the plugins panel.
 - Clicking the character still reaches the new-session control; no page errors.
 - The collapsed rail is untouched: at 320px the art measures 0 x 0, the frame
   rule resolves to `content: none` (it is scoped to `body[data-orca-sidebar-wide]`,

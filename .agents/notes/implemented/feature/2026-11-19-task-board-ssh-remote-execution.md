@@ -1,6 +1,6 @@
 # Agent Note: Task Board SSH provider - cards executed by agents on remote hosts
 
-English | [中文](2026-11-19-task-board-ssh-remote-execution.zh.md)
+English
 
 Status: implemented
 

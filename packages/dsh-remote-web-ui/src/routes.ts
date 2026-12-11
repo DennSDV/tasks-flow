@@ -446,7 +446,7 @@ function refreshShell() {
  * passes): a device without a live pairing has no harness browser-auth
  * cookie, so a redirect to bare `/` would land on the harness browser-auth
  * 401 page ("authentication required"), which reads like a broken server.
- * Serve a plain bilingual explanation instead; an already-paired device (live
+ * Serve a plain explanation instead; an already-paired device (live
  * device cookie, browser credential redeemed during its first scan) keeps
  * the old behavior and is sent on to the app.
  */
@@ -457,9 +457,6 @@ function pairingFailurePage(): string {
     '<meta name="referrer" content="no-referrer">',
     '<title>Pairing link invalid</title></head>',
     '<body style="font-family:system-ui,sans-serif;padding:24px;max-width:32em;margin:0 auto;line-height:1.6">',
-    '<p><strong>配对已失效，或配对链接已过期。</strong></p>',
-    '<p>请在桌面端打开远程控制面板，刷新二维码后重新扫码；重新配对后本机即可恢复访问。</p>',
-    '<hr style="border:none;border-top:1px solid #ccc;margin:16px 0">',
     '<p><strong>This pairing has expired or the link is no longer valid.</strong></p>',
     '<p>Open the remote panel on the desktop, refresh the QR code, and scan again — re-pairing restores access on this device.</p>',
     '</body></html>',

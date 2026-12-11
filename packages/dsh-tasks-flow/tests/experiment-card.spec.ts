@@ -11,7 +11,7 @@ import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
 import { expectedResultRequired, isolationRequired, mergeForbidden } from '../src/core/card-kind.ts'
 import { phaseColumn } from '../src/core/card-phase.ts'
 import { ALL_TASK_TYPES, type NewTaskInput, type TaskRecord } from '../src/core/tasks.ts'
-import { en, zh } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import { buildTasksFlowTools } from '../src/host/agent-tools.ts'
 import { BoardHarness } from './harness/board.ts'
 import { cleanupAllSandboxes } from './harness/sandbox.ts'
@@ -237,26 +237,23 @@ describe('the experiment card in the tool surface of the model', () => {
 })
 
 describe('the label of every kind this build knows', () => {
-  it('operator sees a label for every kind, in both dictionaries', () => {
+  it('operator sees a label for every kind', () => {
     // Given the kinds this build knows
     // When the board asks for the label of each of them
-    // Then every kind has a label of its own in the source dictionary and in
-    // its mirror: a kind without one would be painted with an empty label,
-    // and no type check would ever say so
+    // Then every kind has a label of its own in the dictionary: a kind
+    // without one would be painted with an empty label, and no type check
+    // would ever say so
     for (const kind of ALL_TASK_TYPES) {
-      expect(typeof zh[`type.${kind}` as keyof typeof zh], `zh type.${kind}`).toBe('string')
       expect(typeof en[`type.${kind}` as keyof typeof en], `en type.${kind}`).toBe('string')
-      expect((zh[`type.${kind}` as keyof typeof zh] as string).trim().length, `zh type.${kind}`).toBeGreaterThan(0)
       expect((en[`type.${kind}` as keyof typeof en] as string).trim().length, `en type.${kind}`).toBeGreaterThan(0)
     }
   })
 
-  it('operator sees what the experiment kind means, in both dictionaries', () => {
-    // Given the two dictionaries of the package
+  it('operator sees what the experiment kind means', () => {
+    // Given the dictionary of the package
     // When the board asks for the sentence of the experiment kind
-    // Then both carry it: the picker shows that sentence under the choice
-    expect((zh['new.typeExperimentHint'] as string).trim().length).toBeGreaterThan(0)
+    // Then it carries it: the picker shows that sentence under the choice
     expect((en['new.typeExperimentHint'] as string).trim().length).toBeGreaterThan(0)
-    expect(zh['new.typeExperimentHint']).not.toBe(zh['new.typeResearchHint'])
+    expect(en['new.typeExperimentHint']).not.toBe(en['new.typeResearchHint'])
   })
 })

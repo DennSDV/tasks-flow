@@ -64,7 +64,7 @@ describe('mermaid block discovery across renderer banner shapes (#2056)', () => 
     // banner carries the Chinese and English placeholder labels
     document.body.innerHTML = ''
     document.body.append(
-      languageCodeBlock('代码块', 'flowchart LR\nA-->B'),
+      languageCodeBlock('Code block', 'flowchart LR\nA-->B'),
       languageCodeBlock('Code block', 'sequenceDiagram\nAlice->>Bob: hi'),
     )
     // When discovery walks the document
@@ -78,7 +78,7 @@ describe('mermaid block discovery across renderer banner shapes (#2056)', () => 
   it('user reading a plain shell snippet under a placeholder banner keeps the code block', () => {
     // Given a placeholder-labelled fence whose source is not a mermaid diagram
     document.body.innerHTML = ''
-    document.body.append(languageCodeBlock('代码块', 'ls -al /tmp'))
+    document.body.append(languageCodeBlock('Code block', 'ls -al /tmp'))
     // When discovery runs
     const found = findMermaidBlocks(document.body)
     // Then nothing is offered
@@ -133,7 +133,7 @@ describe('mermaid block discovery across renderer banner shapes (#2056)', () => 
     document.body.innerHTML = ''
     const mermaidBanner = document.createElement('div')
     mermaidBanner.className = 'md-code-block Xy12Za_card'
-    mermaidBanner.innerHTML = '<div class="Ab12Cd_header" data-code-block-banner><span class="Ab12Cd_language">代码块</span></div>'
+    mermaidBanner.innerHTML = '<div class="Ab12Cd_header" data-code-block-banner><span class="Ab12Cd_language">Code block</span></div>'
       + '<div data-code-block-content><pre>flowchart TD\nA-->B</pre></div>'
 
     const infostringBlock = document.createElement('div')

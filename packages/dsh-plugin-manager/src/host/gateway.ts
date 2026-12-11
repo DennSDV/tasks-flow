@@ -51,7 +51,7 @@ const UNSAFE_SPEC_CHARS = /[&|<>"'`%!\n\r\0]/
  */
 export function unsafeSpecReason(spec: string): string | undefined {
   return UNSAFE_SPEC_CHARS.test(spec)
-    ? 'plugin-manager: spec 含有危险的 shell 元字符或控制字符，已拒绝'
+    ? 'plugin-manager: the spec contains dangerous shell metacharacters or control characters, refused'
     : undefined
 }
 
@@ -591,7 +591,7 @@ function isSpawnFailure(error: unknown): boolean {
  */
 function spawnFailureText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error)
-  return 'plugin-manager: 无法启动子进程（' + message + '）'
+  return 'plugin-manager: cannot start the child process (' + message + ')'
 }
 
 /**
@@ -880,7 +880,7 @@ export interface NativeManagerOutcome {
 export function nativeManagerFailure(outcome: unknown): string | undefined {
   if (typeof outcome !== 'object' || outcome === null) return undefined
   const verdict = outcome as NativeManagerOutcome
-  if (verdict.application === 'cancelled') return '本次操作已取消（profile 未改动）'
+  if (verdict.application === 'cancelled') return 'this operation was cancelled (the profile is unchanged)'
   if (verdict.application !== 'failed') return undefined
   const failure = verdict.error
   const diagnostic = typeof failure?.diagnostic === 'string' ? failure.diagnostic.trim() : ''
@@ -888,11 +888,11 @@ export function nativeManagerFailure(outcome: unknown): string | undefined {
   const incompatible = failure?.incompatible
   if (Array.isArray(incompatible) && incompatible.length > 0) {
     return incompatible
-      .map(item => `${item.name ?? '未知包'}@${item.version ?? '未知版本'} 与 dsh ${item.runtimeVersion ?? '当前版本'} 不兼容`)
+      .map(item => `${item.name ?? 'unknown package'}@${item.version ?? 'unknown version'} is not compatible with dsh ${item.runtimeVersion ?? 'the current version'}`)
       .join('；')
   }
   const code = failure?.code
-  return typeof code === 'string' && code !== '' ? `官方插件管理器拒绝执行（${code}）` : '官方插件管理器报告失败'
+  return typeof code === 'string' && code !== '' ? `the official plugin manager refused to run (${code})` : 'the official plugin manager reported a failure'
 }
 
 /**
@@ -953,9 +953,9 @@ export interface NativeUpdateOutcome {
 
 /** The phase an update ended on, named for the person reading the failure. */
 const NATIVE_UPDATE_STEP_LABELS: Record<string, string> = {
-  check: '检查新版本时被拒',
-  remove: '移除已安装版本时被拒',
-  install: '安装新版本时失败',
+  check: 'refused while checking for a new version',
+  remove: 'refused while removing the installed version',
+  install: 'failed while installing the new version',
 }
 
 /**
@@ -974,7 +974,7 @@ export function nativeUpdateFailure(outcome: unknown): string | undefined {
   const value = outcome as NativeUpdateOutcome
   const failure = nativeManagerFailure(value.result)
   if (failure === undefined) return undefined
-  const label = NATIVE_UPDATE_STEP_LABELS[value.step ?? ''] ?? '更新未完成'
+  const label = NATIVE_UPDATE_STEP_LABELS[value.step ?? ''] ?? 'the update did not complete'
   return `${label}（${failure}）`
 }
 
@@ -1011,11 +1011,11 @@ export function nativeUpdateRestoreNote(outcome: unknown): string {
   if (typeof outcome !== 'object' || outcome === null) return ''
   const value = outcome as NativeUpdateOutcome
   if (value.restore === undefined) return ''
-  const from = typeof value.from === 'string' && value.from !== '' ? value.from : '更新前的版本'
+  const from = typeof value.from === 'string' && value.from !== '' ? value.from : 'the version before the update'
   const failure = nativeManagerFailure(value.restore)
   return failure === undefined
-    ? `；已装回 ${from}`
-    : `；装回 ${from} 也失败：${failure}，请手动重新安装`
+    ? `; reinstalled ${from}`
+    : `; reinstalling ${from} also failed: ${failure}, please reinstall manually`
 }
 
 /** One layer snapshot plus the profile patch text and dependency list. */
@@ -1183,7 +1183,7 @@ export class CliGateway {
     let after = await this.capture()
     if (after.dependencies.includes(sourceId)) {
       job.phase = 'error'
-      job.error = `plugin-manager: dsh plugin remove 报告成功，但 ${sourceId} 仍在 profile 中`
+      job.error = `plugin-manager: dsh plugin remove reported success, but ${sourceId} is still in the profile`
       return
     }
     const targetIsLocal = /^(?:link:|file:)/.test(targetSpec)
@@ -1203,7 +1203,7 @@ export class CliGateway {
       if (add.code !== 0 && reportsIgnoredBuilds(add.output)) tolerated = { code: add.code, output: add.output }
       if (add.code !== 0 && tolerated === undefined) {
         if (await this.rollbackMigration(job, sourceId, targetId, oldSpec, oldIndex, targetPreviouslyInstalled)) {
-          job.error = `plugin-manager: 迁移安装 ${targetSpec} 失败${add.output === '' ? '' : `：\n${add.output}`}`
+          job.error = `plugin-manager: the migration install of ${targetSpec} failed${add.output === '' ? '' : `:\n${add.output}`}`
         }
         return
       }
@@ -1213,8 +1213,8 @@ export class CliGateway {
       const rolledBack = await this.rollbackMigration(job, sourceId, targetId, oldSpec, oldIndex, targetPreviouslyInstalled)
       if (rolledBack) {
         job.error = tolerated === undefined
-          ? `plugin-manager: dsh plugin add 报告成功，但 ${targetId} 未出现在 profile 中`
-          : `plugin-manager: 迁移安装 ${targetSpec} 失败${tolerated.output === '' ? '' : `：\n${tolerated.output}`}`
+          ? `plugin-manager: dsh plugin add reported success, but ${targetId} did not appear in the profile`
+          : `plugin-manager: the migration install of ${targetSpec} failed${tolerated.output === '' ? '' : `:\n${tolerated.output}`}`
       }
       return
     }
@@ -1226,7 +1226,7 @@ export class CliGateway {
       !targetPreviouslyInstalled || before.bundles.includes(targetId),
     )) {
       if (await this.rollbackMigration(job, sourceId, targetId, oldSpec, oldIndex, targetPreviouslyInstalled)) {
-        job.error = this.halfMountError(targetId, '迁移安装只写入了依赖，', tolerated)
+        job.error = this.halfMountError(targetId, 'the migration install only wrote the dependency, ', tolerated)
       }
       return
     }
@@ -1249,7 +1249,7 @@ export class CliGateway {
     )
     if (verify.code !== 0) {
       if (await this.rollbackMigration(job, sourceId, targetId, oldSpec, oldIndex, targetPreviouslyInstalled)) {
-        job.error = `plugin-manager: 迁移后的启动预检失败${verify.output === '' ? '' : `：\n${verify.output}`}`
+        job.error = `plugin-manager: the post-migration startup pre-check failed${verify.output === '' ? '' : `:\n${verify.output}`}`
       }
       return
     }
@@ -1269,7 +1269,7 @@ export class CliGateway {
     // exact-version gate applies only to npm registry migrations.
     if (!/^(?:link:|file:)/.test(targetSpec) && updated.version !== targetVersion) {
       if (await this.rollbackMigration(job, sourceId, targetId, oldSpec, oldIndex, targetPreviouslyInstalled)) {
-        job.error = `plugin-manager: 迁移后 ${targetId} 版本为 ${updated.version}，预期 ${targetVersion}`
+        job.error = `plugin-manager: after the migration ${targetId} is at version ${updated.version}, expected ${targetVersion}`
       }
       return
     }
@@ -1313,7 +1313,7 @@ export class CliGateway {
     const binary = this.binary()
     if (binary === null) {
       job.phase = 'error'
-      job.error = 'plugin-manager: 迁移失败且无法回滚：dsh CLI not found on PATH'
+      job.error = 'plugin-manager: the migration failed and could not be rolled back: dsh CLI not found on PATH'
       return false
     }
     const current = await this.capture()
@@ -1327,7 +1327,7 @@ export class CliGateway {
         job.error = this.incompleteRollback(
           targetId,
           restoreOld,
-          `dsh plugin remove ${targetId} 失败（退出码 ${String(removed.code)}）${removed.output === '' ? '' : `：\n${removed.output}`}`,
+          `dsh plugin remove ${targetId} failed (exit code ${String(removed.code)})${removed.output === '' ? '' : `:\n${removed.output}`}`,
         )
         return false
       }
@@ -1337,7 +1337,7 @@ export class CliGateway {
     // current aggregate on rollback instead of re-adding the legacy duplicate.
     if (targetPreviouslyInstalled) {
       job.phase = 'error'
-      job.error = 'plugin-manager: 聚合包迁移失败，已保留当前聚合包并移除旧包'
+      job.error = 'plugin-manager: the aggregate package migration failed; the current aggregate package was kept and the old package removed'
       return true
     }
     const restored = await this.runCli(
@@ -1347,14 +1347,14 @@ export class CliGateway {
     )
     if (restored.code !== 0) {
       job.phase = 'error'
-      job.error = `plugin-manager: 迁移失败且回滚到 ${restoreOld} 失败${restored.output === '' ? '' : `：\n${restored.output}`}`
+      job.error = `plugin-manager: the migration failed and the rollback to ${restoreOld} failed${restored.output === '' ? '' : `:\n${restored.output}`}`
       return false
     }
     if (oldIndex >= 0) {
       await reorderProfileBundle(this.facts.packageJsonPath, sourceId, oldIndex).catch(() => undefined)
     }
     job.phase = 'error'
-    job.error = 'plugin-manager: 聚合包迁移失败，已回滚到旧包'
+    job.error = 'plugin-manager: the aggregate package migration failed; it was rolled back to the old package'
     return true
   }
 
@@ -1374,10 +1374,10 @@ export class CliGateway {
    */
   private incompleteRollback(targetId: string, restoreOld: string, reason: string): string {
     return [
-      `plugin-manager: 迁移失败且回滚未完成：需手工 remove ${targetId}`,
-      `请执行：dsh plugin --profile ${this.facts.profileName} remove ${targetId}`,
-      `如需恢复旧包，再执行：dsh plugin --profile ${this.facts.profileName} add ${restoreOld}`,
-      `原因：${reason}`,
+      `plugin-manager: the migration failed and the rollback did not complete: ${targetId} must be removed by hand`,
+      `run: dsh plugin --profile ${this.facts.profileName} remove ${targetId}`,
+      `to restore the old package, run again: dsh plugin --profile ${this.facts.profileName} add ${restoreOld}`,
+      `reason: ${reason}`,
     ].join('\n')
   }
 
@@ -1508,7 +1508,7 @@ export class CliGateway {
           if (child.restartRequired !== undefined && child.restartRequired.length > 0) row.restartRequired = true
         } else {
           row.phase = 'error'
-          row.error = child.error ?? 'plugin-manager: 更新失败'
+          row.error = child.error ?? 'plugin-manager: the update failed'
         }
       }
       job.current = undefined
@@ -1538,7 +1538,7 @@ export class CliGateway {
       const reason = error instanceof Error ? error.message : String(error)
       job.phase = 'error'
       job.error = native !== undefined
-        ? `plugin-manager: 官方插件管理器更新失败：${reason}`
+        ? `plugin-manager: the official plugin manager update failed: ${reason}`
         : `plugin-manager: unexpected gateway failure: ${reason}`
     }
     this.retainFinished(job.id)
@@ -1551,7 +1551,7 @@ export class CliGateway {
         await this.runNativeInstall(job, native)
       } catch (error) {
         job.phase = 'error'
-        job.error = `plugin-manager: 官方插件管理器安装失败：${error instanceof Error ? error.message : String(error)}`
+        job.error = `plugin-manager: the official plugin manager install failed: ${error instanceof Error ? error.message : String(error)}`
       }
       this.retainFinished(job.id)
     })
@@ -1579,14 +1579,14 @@ export class CliGateway {
     const refusal = nativeManagerFailure(verdict)
     if (refusal !== undefined) {
       job.phase = 'error'
-      job.error = `plugin-manager: 官方插件管理器安装失败：${refusal}`
+      job.error = `plugin-manager: the official plugin manager install failed: ${refusal}`
       return
     }
     const after = await this.capture()
     const name = this.newDependency(before, after)
     if (name === undefined) {
       job.phase = 'error'
-      job.error = 'plugin-manager: 官方插件管理器报告成功，但 profile 未新增任何依赖（安装未生效）'
+      job.error = 'plugin-manager: the official plugin manager reported success, but the profile gained no new dependency (the install did not take effect)'
       return
     }
     const manifest = await readProfileManifest(this.facts.packageJsonPath)
@@ -1626,7 +1626,7 @@ export class CliGateway {
    * resolves instead of rejecting, and only that verdict carries the reason — the
    * profile re-read can only show that the version did not move. The version
    * verification below is unchanged, so a green run that landed nothing is still
-   * reported as 更新未生效.
+   * reported as the update did not take effect.
    * @param job - the update job being settled.
    * @param native - the official manager.
    */
@@ -1641,7 +1641,7 @@ export class CliGateway {
     const updateBundle = native.updateBundle?.bind(native)
     if (updateBundle === undefined) {
       job.phase = 'error'
-      job.error = `plugin-manager: 官方插件管理器没有提供 updateBundle（需要 DSH >= 0.2.2-rc.1），无法在该 profile 上更新 ${targetId}`
+      job.error = `plugin-manager: the official plugin manager does not provide updateBundle (DSH >= 0.2.2-rc.1 is required), so the profile cannot update ${targetId}`
       return
     }
     const before = await this.capture()
@@ -1656,20 +1656,20 @@ export class CliGateway {
       // profile back the way it was found before reporting the refusal.
       if (await this.bundleSelectionLost(targetId)) await this.restoreBundleSelection(native, targetId)
       job.phase = 'error'
-      job.error = `plugin-manager: 官方插件管理器更新失败：${refusal}${attempt.remedy}${nativeUpdateRestoreNote(attempt.outcome)}`
+      job.error = `plugin-manager: the official plugin manager update failed: ${refusal}${attempt.remedy}${nativeUpdateRestoreNote(attempt.outcome)}`
       return
     }
     const after = await this.capture()
     if (!after.dependencies.includes(targetId)) {
       job.phase = 'error'
-      job.error = 'plugin-manager: 官方插件管理器报告成功，但目标插件未保留在 profile 中（更新未生效）'
+      job.error = 'plugin-manager: the official plugin manager reported success, but the target package was not kept in the profile (the update did not take effect)'
       return
     }
     const manifest = await readProfileManifest(this.facts.packageJsonPath)
     const updated = await buildPluginRow(this.facts, targetId, manifest.dependencies[targetId] ?? job.spec, after.layer.rows)
     if (updated.version !== targetVersion) {
       job.phase = 'error'
-      job.error = `plugin-manager: 官方插件管理器报告成功，但 ${targetId} 仍为 ${updated.version}，预期 ${targetVersion}（更新未生效）`
+      job.error = `plugin-manager: the official plugin manager reported success, but ${targetId} is still ${updated.version}, expected ${targetVersion} (the update did not take effect)`
       return
     }
     // Landing is not the same as being loadable in this process: the official
@@ -1720,7 +1720,7 @@ export class CliGateway {
     if (nativeUpdateRefusalCode(second) !== 'bundle-in-use') return { outcome: second, remedy: '' }
     return {
       outcome: second,
-      remedy: '；该插件仍由当前 DSH 进程加载，重启 DSH 后再执行本次更新即可',
+      remedy: '; the package is still loaded by the current DSH process, restart DSH and run this update again',
     }
   }
 
@@ -1763,7 +1763,7 @@ export class CliGateway {
     } catch (error) {
       // The plugin did land; a layer order this write could not correct is
       // reported rather than turned into a failed update.
-      console.warn(`[plugin-manager] 未能恢复 ${name} 的 bundle 顺序（${spec}）：${error instanceof Error ? error.message : String(error)}`)
+      console.warn(`[plugin-manager] could not restore the bundle order of ${name} (${spec}): ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -1783,7 +1783,7 @@ export class CliGateway {
     try {
       await native.setBundleEnabled(name, true)
     } catch (error) {
-      console.warn(`[plugin-manager] 未能恢复 ${name} 的 bundle 启用状态：${error instanceof Error ? error.message : String(error)}`)
+      console.warn(`[plugin-manager] could not restore the bundle enabled state of ${name}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
@@ -1864,7 +1864,7 @@ export class CliGateway {
         await this.runNativeRemove(job, native)
       } catch (error) {
         job.phase = 'error'
-        job.error = `plugin-manager: 官方插件管理器卸载失败：${error instanceof Error ? error.message : String(error)}`
+        job.error = `plugin-manager: the official plugin manager uninstall failed: ${error instanceof Error ? error.message : String(error)}`
       }
       this.retainFinished(job.id)
     })
@@ -1886,14 +1886,14 @@ export class CliGateway {
     const refusal = nativeManagerFailure(verdict)
     if (refusal !== undefined) {
       job.phase = 'error'
-      job.error = `plugin-manager: 官方插件管理器卸载失败：${refusal}`
+      job.error = `plugin-manager: the official plugin manager uninstall failed: ${refusal}`
       return
     }
     const after = await this.capture()
     const name = before.dependencies.find(candidate => !after.dependencies.includes(candidate))
     if (name === undefined) {
       job.phase = 'error'
-      job.error = 'plugin-manager: 官方插件管理器报告成功，但依赖仍在 profile 中（卸载未生效）'
+      job.error = 'plugin-manager: the official plugin manager reported success, but the dependency is still in the profile (the uninstall did not take effect)'
       return
     }
     job.plugin = await this.rowFor('remove', job.spec, before, after)
@@ -2072,14 +2072,14 @@ export class CliGateway {
         // B8: neither a success exit code nor a tolerated one is proof the
         // install landed.
         job.phase = 'error'
-        job.error = tolerated?.output ?? 'plugin-manager: dsh plugin add 报告成功，但 profile 未新增任何依赖（安装未生效）'
+        job.error = tolerated?.output ?? 'plugin-manager: dsh plugin add reported success, but the profile gained no new dependency (the install did not take effect)'
         return
       }
       // B10: a dependency written without its bundle selection is a half mount,
       // and the tolerance for pnpm's exit changes nothing about that.
       if (await this.bundleSelectionMissing(name, reconciledBundles)) {
         job.phase = 'error'
-        job.error = this.halfMountError(name, 'dsh plugin add 只写入了依赖，', tolerated)
+        job.error = this.halfMountError(name, 'dsh plugin add only wrote the dependency, ', tolerated)
         return
       }
       // B5: a duplicate entry id is boot-blocking. Never write disabled rows
@@ -2087,14 +2087,14 @@ export class CliGateway {
       // they flag the existing owner) — roll the NEW package back instead.
       const duplicate = await this.detectDuplicateClaims(before, after)
       if (duplicate !== undefined) {
-        await this.rollbackInstall(job, name, `与现有插件的入口 id 冲突（${duplicate.ids.join(', ')}）`, conflicts)
+        await this.rollbackInstall(job, name, `it conflicts with the entry id of an existing plugin (${duplicate.ids.join(', ')})`, conflicts)
         return
       }
       // B6 (static part): an insert entry naming an unresolvable package fails
       // the next boot's import; --dump-config cannot see it (composition only).
       const missing = await this.unresolvableInsertNames(name)
       if (missing.length > 0) {
-        await this.rollbackInstall(job, name, `入口引用了不可解析的包（${missing.join(', ')}）`, conflicts)
+        await this.rollbackInstall(job, name, `the entry references an unresolvable package (${missing.join(', ')})`, conflicts)
         return
       }
       await this.verifyBoot(job, before, after, conflicts)
@@ -2104,14 +2104,14 @@ export class CliGateway {
       const targetVersion = job.targetVersion
       if (targetId === undefined || targetVersion === undefined || !after.dependencies.includes(targetId)) {
         job.phase = 'error'
-        job.error = tolerated?.output ?? 'plugin-manager: dsh plugin add 报告成功，但目标插件未保留在 profile 中（更新未生效）'
+        job.error = tolerated?.output ?? 'plugin-manager: dsh plugin add reported success, but the target package was not kept in the profile (the update did not take effect)'
         return
       }
       const manifest = await readProfileManifest(this.facts.packageJsonPath)
       const updated = await buildPluginRow(this.facts, targetId, manifest.dependencies[targetId] ?? job.spec, after.layer.rows)
       if (updated.version !== targetVersion) {
         job.phase = 'error'
-        job.error = tolerated?.output ?? `plugin-manager: dsh plugin add 报告成功，但 ${targetId} 仍为 ${updated.version}，预期 ${targetVersion}（更新未生效）`
+        job.error = tolerated?.output ?? `plugin-manager: dsh plugin add reported success, but ${targetId} is still ${updated.version}, expected ${targetVersion} (the update did not take effect)`
         return
       }
       // B10 (update): the replacement must not drop the selection it found. A
@@ -2119,7 +2119,7 @@ export class CliGateway {
       // its absence is the state the run found, not a loss.
       if (await this.bundleSelectionMissing(targetId, reconciledBundles, before.bundles.includes(targetId))) {
         job.phase = 'error'
-        job.error = this.halfMountError(targetId, 'dsh plugin add 更新了版本，但 ', tolerated)
+        job.error = this.halfMountError(targetId, 'dsh plugin add updated the version, but ', tolerated)
         return
       }
       job.plugin = updated
@@ -2136,7 +2136,7 @@ export class CliGateway {
       const removed = before.dependencies.find(candidate => !after.dependencies.includes(candidate))
       if (removed === undefined) {
         job.phase = 'error'
-        job.error = tolerated?.output ?? 'plugin-manager: dsh plugin remove 报告成功，但依赖仍在 profile 中（卸载未生效）'
+        job.error = tolerated?.output ?? 'plugin-manager: dsh plugin remove reported success, but the dependency is still in the profile (the uninstall did not take effect)'
         return
       }
     }
@@ -2166,7 +2166,7 @@ export class CliGateway {
   private recordToleratedExit(job: GatewayJob, tolerated: TolerableExit): void {
     job.warnings = [...(job.warnings ?? []), tolerated.output]
     console.warn(
-      `[plugin-manager] 退出码 ${String(tolerated.code)} 已按完成处理：profile 变更已落地，pnpm 只是跳过了构建脚本（可用 pnpm approve-builds 复核）：\n${tolerated.output}`,
+      `[plugin-manager] exit code ${String(tolerated.code)} was treated as done: the profile change landed, pnpm only skipped the build scripts (review it with pnpm approve-builds):\n${tolerated.output}`,
     )
   }
 
@@ -2196,7 +2196,7 @@ export class CliGateway {
       return strip
     } catch (error) {
       job.phase = 'error'
-      job.error = `plugin-manager: 重复挂载保护写回失败：${error instanceof Error ? error.message : String(error)}（profile 的 dsh.profile.bundles 可能仍处于重复挂载状态，下次启动前请手动检查 ${this.facts.packageJsonPath}）`
+      job.error = `plugin-manager: the duplicate-mount guard write-back failed: ${error instanceof Error ? error.message : String(error)} (the profile dsh.profile.bundles may still be in a duplicate-mount state; check ${this.facts.packageJsonPath} before the next start)`
       return undefined
     }
   }
@@ -2426,10 +2426,10 @@ export class CliGateway {
     try {
       const repaired = await this.repairProfileRowNames()
       if (repaired.length > 0) {
-        console.warn('[plugin-manager] 已修复 profile 中失效的行名：' + repaired.map(row => `${row.id}（${row.from} → ${row.to}）`).join('、'))
+        console.warn('[plugin-manager] repaired the stale row names in the profile: ' + repaired.map(row => `${row.id} (${row.from} → ${row.to})`).join(', '))
       }
     } catch (error) {
-      console.warn('[plugin-manager] profile 行名修复失败：' + (error instanceof Error ? error.message : String(error)))
+      console.warn('[plugin-manager] the profile row-name repair failed: ' + (error instanceof Error ? error.message : String(error)))
     }
     const dump = dumpText ?? await this.compositionOf()
     if (dump === undefined) return []
@@ -2457,7 +2457,7 @@ export class CliGateway {
       return pruned.pruned
     } catch (error) {
       job.phase = 'error'
-      job.error = `plugin-manager: 失效行覆盖清理写回失败：${error instanceof Error ? error.message : String(error)}（备份在 ${this.facts.patchPath}.bak-plugin-manager，下次启动前请手动检查 ${this.facts.patchPath}）`
+      job.error = `plugin-manager: the stale-row override cleanup write-back failed: ${error instanceof Error ? error.message : String(error)} (the backup is at ${this.facts.patchPath}.bak-plugin-manager; check ${this.facts.patchPath} before the next start)`
       return undefined
     }
   }
@@ -2483,8 +2483,8 @@ export class CliGateway {
     }
     job.phase = 'error'
     job.error = rolledBack
-      ? `plugin-manager: ${reason}，已自动回滚 ${name}`
-      : `plugin-manager: ${reason}；自动回滚失败，请手动执行 dsh plugin --profile ${this.facts.profileName} remove ${name}${tail === '' ? '' : `：\n${tail}`}`
+      ? `plugin-manager: ${reason}, ${name} was rolled back automatically`
+      : `plugin-manager: ${reason}; the automatic rollback failed, run dsh plugin --profile ${this.facts.profileName} remove ${name} by hand${tail === '' ? '' : `:\n${tail}`}`
     conflicts.push({ id: name, from: 'enabled', to: 'uninstalled' })
     job.conflicts = conflicts.map(change => ({ id: change.id, name: change.id, from: change.from, to: change.to }))
   }
@@ -2562,7 +2562,7 @@ export class CliGateway {
    * @returns the error text.
    */
   private halfMountError(name: string, lead: string, tolerated: TolerableExit | undefined): string {
-    const reason = `${lead}${name} 未进入 dsh.profile.bundles（半挂载：该组合不会挂载它）。请先在 ${join(this.facts.profileDir, 'pnpm-workspace.yaml')} 的 allowBuilds 里把要批准的包键写成 \`<包名>: true\` 的映射形式（写成列表会被 pnpm 改写成占位条目），再 dsh plugin --profile ${this.facts.profileName} remove ${name} 后重新 add`
+    const reason = `${lead}${name} did not enter dsh.profile.bundles (half-mounted: this combination does not mount it). First write the package key to approve in the allowBuilds of ${join(this.facts.profileDir, 'pnpm-workspace.yaml')} as a \`<package-name>: true\` mapping (a list gets rewritten by pnpm into a placeholder entry), then run dsh plugin --profile ${this.facts.profileName} remove ${name} and add it again`
     return tolerated === undefined
       ? `plugin-manager: ${reason}`
       : `plugin-manager: ${reason}：\n${tolerated.output}`
@@ -2621,12 +2621,12 @@ export class CliGateway {
     if (implicated) {
       // Owner-aware: roll the new package back rather than disabling shared
       // rows, which cannot reach every failure shape anyway.
-      await this.rollbackInstall(job, name, `启动预检失败${tail === '' ? '' : `：\n${tail}`}`, conflicts)
+      await this.rollbackInstall(job, name, `the startup pre-check failed${tail === '' ? '' : `:\n${tail}`}`, conflicts)
     } else {
       job.phase = 'error'
       job.error = tail === ''
-        ? 'plugin-manager: 启动预检失败（与本次安装无关）'
-        : `plugin-manager: 启动预检失败（与本次安装无关）：\n${tail}`
+        ? 'plugin-manager: the startup pre-check failed (unrelated to this install)'
+        : `plugin-manager: the startup pre-check failed (unrelated to this install):\n${tail}`
     }
     return undefined
   }

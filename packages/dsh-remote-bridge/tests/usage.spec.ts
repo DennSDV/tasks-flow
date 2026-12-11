@@ -3,18 +3,18 @@ import { CAP_USAGE, MINOR, SERVED_CAPABILITIES } from '../src/core/protocol.ts'
 import { BALANCE_CACHE_TTL_MS, UsageService, type UsageFaces, type FetchFace } from '../src/core/usage.ts'
 import { answerOf, makeConnection, requestFrame, type ConnectionHarness } from './support/harness.ts'
 
-/** 一套宿主服务：活会话名单 + 宿主名册 + 凭据 + 设置，缺的就不给。 */
+/** A set of host services: the live session list + the host roster + the credentials + the settings; what is missing is not given. */
 interface HostServices {
   readonly live?: readonly string[]
-  /** 宿主名册里的会话 id；省略就是这台宿主给不出名册。 */
+  /** The session ids in the host roster; omitted means this host cannot give a roster. */
   readonly roster?: readonly string[]
   readonly credentials?: UsageFaces['credentials']
   readonly settings?: UsageFaces['settings']
-  /** 会话此刻的路由；省略就是这台宿主给不出这一档。 */
+  /** The route of a session right now; omitted means this host cannot give that level. */
   readonly route?: UsageFaces['route']
 }
 
-/** 一份用量服务，时钟与上游都由套件自己拿着。 */
+/** A usage service, with the clock and the upstream held by the suite itself. */
 function usageOver(services: HostServices, clock: { now: number }, fetch: FetchFace, log: (message: string) => void = () => {}): UsageService {
   const live = services.live ?? []
   return new UsageService({
@@ -31,7 +31,7 @@ function usageOver(services: HostServices, clock: { now: number }, fetch: FetchF
   })
 }
 
-/** 一个记录上游调用的 fetch 替身：脚本说答什么，它答什么。 */
+/** A fetch double that records the upstream calls: it answers what the script says. */
 function upstreamOf(answer: { readonly status: number; readonly body: unknown } | 'timeout'): { readonly fetch: FetchFace; readonly calls: string[] } {
   const calls: string[] = []
   return {
@@ -49,10 +49,10 @@ function upstreamOf(answer: { readonly status: number; readonly body: unknown } 
 }
 
 /**
- * 一个按 URL 应答模型目录的 fetch 替身：记下每次请求的地址与请求头。
+ * A fetch double that answers the model catalog per URL: it records the address and the headers of every request.
  *
- * 目录那一档与余额那一档打的是不同主机，各自要断言的也不一样，所以这个替身只
- * 服务 `/models`：读了几次、带没带凭据、打没打到对的 origin，都由调用方检查。
+ * The catalog half and the balance half hit different hosts and each has its own assertions, so this double serves
+ * `/models` only: how often it was read, whether it carried credentials and whether it hit the right origin are all checked by the caller.
  */
 function catalogOf(answer: { readonly status: number; readonly body: unknown }): {
   readonly fetch: FetchFace
@@ -72,24 +72,24 @@ function catalogOf(answer: { readonly status: number; readonly body: unknown }):
   }
 }
 
-/** 一条官方 `/user/balance` 的应答体：金额按字符串给，元口径。 */
+/** The answer body of an official `/user/balance`: the amounts are given as strings, in yuan. */
 const OFFICIAL_BALANCE = {
   is_available: true,
   balance_infos: [{ currency: 'CNY', total_balance: '110.00', granted_balance: '10.00', topped_up_balance: '100.00' }],
 }
 
-/** 官方路由那一档的凭据：环境变量引用解析出一把 API key。 */
+/** The credentials of the official route level: an environment variable reference resolving to an API key. */
 const OFFICIAL_CREDENTIALS = {
   readRecord: async () => undefined,
   resolve: async (ref: string) => (ref === 'DEEPSEEK_API_KEY' ? { value: 'sk-official' } : undefined),
 }
 
-/** 官方适配器的设置段：没配 `apiKeyEnv` 时读 `DEEPSEEK_API_KEY`。 */
+/** The settings section of the official adapter: without an `apiKeyEnv` it reads `DEEPSEEK_API_KEY`. */
 const OFFICIAL_SETTINGS = {
   get: (ns: string): unknown => (ns === 'llm-deepseek' ? { apiKeyEnv: 'DEEPSEEK_API_KEY' } : undefined),
 }
 
-/** 一次握手：宣告给定的能力。 */
+/** One handshake: it declares the given capabilities. */
 async function greet(harness: ConnectionHarness, cap: readonly string[]): Promise<void> {
   await harness.connection.handleText(requestFrame(1, 'hello', { proto: 1, cap: [...cap] }))
 }

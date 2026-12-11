@@ -16,7 +16,7 @@ Four open reports and one closed duplicate exposed three defects and two disposi
 
 **The sidebar family is covered as a set, with a drift guard instead of a hand-maintained list.** `/sidebar/ws/agent-opens` joins both `wsPaths` (consumed by the parse-time boot patch and the runtime patch) and `REMOTE_UPGRADE_PATHS` (the host's exact-path upgrade registration). Because a path in the first without the second is rewritten to a dead route — the exact failure #1646 reported — `tests/remote-contract.spec.ts` now derives the expected upgrade set from `wsPaths` and asserts equality, so the next missing socket fails the suite instead of shipping.
 
-**The issue-template enforcer decides bug-ness from the issue body alone.** Label membership is no longer read at all: the `Issue 类型` section is the signal, matched case-insensitively against the bug value the form emits. The form's atomic `labels: ["bug"]` still applies on form submissions, and `auto-label-issues.yml` is left alone to label API-filed reports on its own event; the two workflows are now independent rather than ordered.
+**The issue-template enforcer decides bug-ness from the issue body alone.** Label membership is no longer read at all: the `Issue type` section is the signal, matched case-insensitively against the bug value the form emits. The form's atomic `labels: ["bug"]` still applies on form submissions, and `auto-label-issues.yml` is left alone to label API-filed reports on its own event; the two workflows are now independent rather than ordered.
 
 The two remaining reports were dispositions, not code changes:
 

@@ -1,24 +1,16 @@
 # AGENTS.md — session-id
 
-DSH web GUI plugin session-id：会话 ID 查看与复制面板。包级规则：只写本包特有
-约定，不重复根 AGENTS.md 与 packages/AGENTS.md 的全局/包级规则。
+DSH web GUI plugin session-id: a session ID viewing and copying panel. Package-level rules: only package-specific conventions, no repetition of the global/package-level rules from the root AGENTS.md and packages/AGENTS.md.
 
-## 本包要点
+## Package essentials
 
-- 纯浏览器插件：host 半区（src/index.ts）无行为；browser 半区注册
-  `sidebar.footer.action`（官方 list slot，与 dsh-remote-web-ui 共享席位），
-  点击打开会话 ID 面板。
-- 会话数据只读官方 `ctx.sessions.list`（ObservableSnapshot），经 register 的
-  `inject` 传入组件，组件用 `useSyncExternalStore` 订阅；不写任何会话状态。
-- 复制走官方 `writeClipboard`（ui-primitives，平台种子表成员，允许 value
-  import）；不引入其它 `@deepseek-ai/*` 值依赖。复制必须用户手势触发，
-  失败显示「复制失败，请重试」可操作反馈，不申请剪贴板权限、不后台重试。
-- 语义属性（semantic-attrs-v1 契约）：根容器 `data-dsh-plugin="session-id"`，
-  部件 `entry` / `panel` / `row` / `copy`；新增枚举必须同步契约表。
-- UI 文案 zh 为 key 源、en 完整对照（src/client/locales.ts），经
-  `ctx.locale.register` 注册。
+- A pure browser plugin: the host half (src/index.ts) has no behavior; the browser half registers `sidebar.footer.action` (an official list slot, shared with dsh-remote-web-ui), and a click opens the session ID panel.
+- Session data is read-only from the official `ctx.sessions.list` (ObservableSnapshot), passed into the component through the `inject` of register; the component subscribes with `useSyncExternalStore`; it writes no session state.
+- Copying goes through the official `writeClipboard` (ui-primitives, a member of the platform seed table, value import allowed); no other `@deepseek-ai/*` value dependency is introduced. The copy must be triggered by a user gesture; on failure it shows "Copy failed, please retry" as actionable feedback, it does not request clipboard permission and does not retry in the background.
+- Semantic attributes (the semantic-attrs-v1 contract): the root container is `data-dsh-plugin="session-id"`, the parts are `entry` / `panel` / `row` / `copy`; a new enumeration must be added to the contract table in sync.
+- UI copy has the `en` dictionary in `src/client/locales.ts` as the key-set source of truth, registered through `ctx.locale.register(ns, 'en', en)` (the untyped single-locale form; the typed bilingual `register(ns, { zh, en })` form is gone and must not come back).
 
-## 提交前检查
+## Pre-commit checks
 
 ```sh
 pnpm --filter @linxin666/dsh-client-ui-session-id typecheck

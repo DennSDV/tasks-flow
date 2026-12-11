@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // Card-body localization contract (issue #1830): the archived-sessions card
 // resolves its copy through the locale service, so a language a pack registers
-// for this namespace (dsh-i18n's ru) reaches the card body instead of the zh
-// branch a document-language pick picks. That pick stays in force exactly when
-// the service is unavailable.
+// for this namespace (dsh-i18n's ru) reaches the card body instead of the
+// document-language pick. That pick stays in force exactly when the service is
+// unavailable.
 import { createElement } from 'react'
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -11,7 +11,7 @@ import type { ConfigForm, ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-
 import { apply } from '../src/client/index.ts'
 import { AutoSettingsPanel } from '../src/client/AutoSettings.tsx'
 import { ArchiveController } from '../src/client/archive-controller.ts'
-import { en, setRuntimeTranslate, t, zh } from '../src/client/locales.ts'
+import { en, setRuntimeTranslate, t } from '../src/client/locales.ts'
 import type { SessionArchiveConfig } from '../src/core/config.ts'
 
 /**
@@ -121,9 +121,9 @@ describe('archived-sessions card copy language', () => {
     cleanup()
   })
 
-  it('user reads the card body in the language the locale service serves, not in Chinese', () => {
+  it('user reads the card body in the language the locale service serves', () => {
     // Given a browser half whose locale service serves ru for this namespace,
-    // and a document language the zh/en-only pick would have answered in Chinese
+    // and a document language the English-only pick would have answered in English
     document.documentElement.lang = 'ru'
     mountWithLocale()
 
@@ -133,11 +133,11 @@ describe('archived-sessions card copy language', () => {
       controller: new ArchiveController({ sessions: undefined }),
     }))
 
-    // Then the copy is the served ru dictionary, never the zh one
+    // Then the copy is the served ru dictionary, never the English one
     expect(t('arch.title')).toBe(RU['arch.title'])
-    expect(t('arch.title')).not.toBe(zh['arch.title'])
+    expect(t('arch.title')).not.toBe(en['arch.title'])
     expect(container.textContent).toContain(RU['arch.auto.title'])
-    expect(container.textContent).not.toContain(zh['arch.auto.title'])
+    expect(container.textContent).not.toContain(en['arch.auto.title'])
   })
 
   it('user counts sessions with the served dictionary interpolating the template values', () => {
@@ -147,9 +147,9 @@ describe('archived-sessions card copy language', () => {
     // When the card interpolates a counted label
     const copy = t('arch.results.count', { n: 3 })
 
-    // Then the value lands in the served string, and the zh template is untouched
+    // Then the value lands in the served string, and the English template is untouched
     expect(copy).toBe('Всего сессий: 3')
-    expect(zh['arch.results.count']).toBe('共 {n} 条会话')
+    expect(en['arch.results.count']).toBe('{n} sessions in total')
   })
 
   it('user still reads the card when the locale service is unavailable', () => {
@@ -160,8 +160,7 @@ describe('archived-sessions card copy language', () => {
     // When the card reads its copy
     const copy = t('arch.auto.title')
 
-    // Then the document-language fallback answers in English rather than Chinese
+    // Then the document-language fallback answers in English
     expect(copy).toBe(en['arch.auto.title'])
-    expect(copy).not.toBe(zh['arch.auto.title'])
   })
 })

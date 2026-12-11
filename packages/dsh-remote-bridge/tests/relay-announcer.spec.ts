@@ -1,13 +1,13 @@
 /**
- * Worker 上那行「稳定子域名 -> 本机隧道」的注册（relay announcer），以及二维码地址
- * 的取用顺序。
+ * The registration of the "stable subdomain -> local tunnel" row on the Worker (the relay announcer), and the order in which
+ * the QR code address is taken.
  *
- * 缺陷背景：控制面把租约判成 quick 时，Worker 的快速路径要靠注册表里那条隧道 URL
- * 才能把稳定子域名代理到本机；没有 announcer，那条子域名指向离线页，而二维码如果
- * 优先取租约 hostname，手机扫到的就是一个拨不通的地址。
+ * Background of the defect: when the control plane judges a lease to be quick, the fast path of the Worker needs the tunnel URL
+ * from that row of the registry to proxy the stable subdomain to this machine; without an announcer that subdomain points at the
+ * offline page, and when the QR code takes the lease hostname first, the phone scans an address that cannot be dialled.
  *
- * 全部按行为断言：真实的 RelayRegistrar 配一个记账的假 fetch（不联网），再把这套
- * 状态喂给 livePublicOriginOf / discoverPairOrigin 看二维码实际会带哪个地址。
+ * All of it is asserted by behavior: a real RelayRegistrar with a counting fake fetch (no network), and then this state is
+ * fed to livePublicOriginOf / discoverPairOrigin to see which address the QR code would really carry.
  */
 import { describe, expect, it } from 'vitest'
 import {
@@ -23,38 +23,38 @@ import { RelayConnectorPair } from '../src/host/relay-connector.ts'
 import { RELAY_REGISTER_URL, RELAY_UNREGISTER_URL, RelayRegistrar, type RelayIdentity } from '../src/host/relay-registry.ts'
 import { discoverPairOrigin } from '../src/host/pair-origin.ts'
 
-/** 本 profile 的 relay 身份（注册与撤销都只读它）。 */
+/** The relay identity of this profile (the registration and the revocation only read it). */
 const IDENTITY: RelayIdentity = { id: 'abc123', secret: 'secret' }
 
-/** 本机快速隧道这一次运行报出的 URL。 */
+/** The URL this run of the local quick tunnel reported. */
 const TUNNEL = 'https://warm-river-42.trycloudflare.com'
 
-/** 稳定子域名的 hostname。 */
+/** The hostname of the stable subdomain. */
 const HOSTNAME = 'abc123.dsh-market.com'
 
-/** 一条桥租约：控制面把传输交给桥连接器，本机不必跑 cloudflared。 */
+/** A bridge lease: the control plane hands the transport to the bridge connector, and this machine need not run cloudflared. */
 const BRIDGED_CLAIM: RelayClaim = {
   mode: 'bridge',
   hostname: HOSTNAME,
   bridge: { endpoint: 'http://127.0.0.1:1/relay/bridge', instance: 'abc123', credential: 'lease-secret' },
 }
 
-/** 一次假 fetch 收到的调用。 */
+/** One call a fake fetch received. */
 interface FakeCall {
   url: string
   method: string
   target: string | undefined
 }
 
-/** 让排队的微任务与立即任务先跑完。 */
+/** Let the queued microtasks and the immediate tasks run to completion first. */
 function flush(): Promise<void> {
   return new Promise<void>((resolve) => { setImmediate(resolve) })
 }
 
 /**
- * 一个记账的假 fetch，从不联网。
- * @param outcome - ok 答 200，fail 答 500。
- * @returns fetch 与它收到的调用。
+ * A counting fake fetch that never touches the network.
+ * @param outcome - ok answers 200, fail answers 500.
+ * @returns the fetch and the calls it received.
  */
 function recordingFetch(outcome: 'ok' | 'fail'): { fetchFn: typeof fetch; calls: FakeCall[] } {
   const calls: FakeCall[] = []
@@ -68,10 +68,10 @@ function recordingFetch(outcome: 'ok' | 'fail'): { fetchFn: typeof fetch; calls:
 }
 
 /**
- * 用真实的 RelayRegistrar 驱动一个 announcer；退避重试用一个空计时器，测试窗口里
- * 不会真的重试，也不会留下待触发的定时器。
- * @param outcome - 假 Worker 的答法。
- * @returns announcer 与它发出的调用。
+ * Drive a real lease half with the given plan; the backoff retry uses an empty timer, so nothing really retries inside the
+ * test window and no pending timer is left behind.
+ * @param outcome - how the fake Worker answers.
+ * @returns the announcer and the calls it sent.
  */
 function announcerOver(outcome: 'ok' | 'fail'): { announcer: RelayAnnouncer; calls: FakeCall[] } {
   const fake = recordingFetch(outcome)
@@ -85,8 +85,8 @@ function announcerOver(outcome: 'ok' | 'fail'): { announcer: RelayAnnouncer; cal
   return { announcer, calls: fake.calls }
 }
 
-describe('快速隧道的注册行', () => {
-  it('operator: 隧道 running 时注册一次，重复的 running 事件不再注册', async () => {
+describe('the registration row of the quick tunnel', () => {
+  it('operator: while the tunnel is running it registers once, and a repeated running event does not register again', async () => {
     // Given a quick plan over a real registrar with a recording Worker
     const { announcer, calls } = announcerOver('ok')
     // When the tunnel reports its URL twice
@@ -102,7 +102,7 @@ describe('快速隧道的注册行', () => {
     announcer.dispose()
   })
 
-  it('operator: relay 关掉时不注册，从开到关会撤掉那行', async () => {
+  it('operator: with the relay turned off it does not register, and turning it off revokes that row', async () => {
     // Given a row whose relay toggle is off
     const { announcer, calls } = announcerOver('ok')
     // When a running quick tunnel is reported
@@ -122,7 +122,7 @@ describe('快速隧道的注册行', () => {
     announcer.dispose()
   })
 
-  it('operator: 只有快速隧道计划才写这行，命名隧道与关着的隧道都不写', () => {
+  it('operator: only a quick tunnel plan writes this row, and neither a named tunnel nor a turned-off tunnel writes it', () => {
     // Given four tunnel states
     // When each is asked what it should register
     const decisions = [
@@ -136,8 +136,8 @@ describe('快速隧道的注册行', () => {
   })
 })
 
-describe('二维码的地址取用顺序', () => {
-  it('operator: 租约是 quick 而注册还没成功时，二维码退回隧道 URL 而不是空子域名', async () => {
+describe('the order in which the QR code takes its address', () => {
+  it('operator: while the lease is quick and the registration has not succeeded yet, the QR code falls back to the tunnel URL instead of an empty subdomain', async () => {
     // Given a quick lease and a Worker that refuses the registration
     const { announcer } = announcerOver('fail')
     announcer.sync({ relay: true, mode: 'quick', url: TUNNEL })
@@ -157,7 +157,7 @@ describe('二维码的地址取用顺序', () => {
     announcer.dispose()
   })
 
-  it('operator: 租约是 bridge 或 named 时稳定子域名照旧优先', () => {
+  it('operator: the stable subdomain still comes first when the lease is bridge or named', () => {
     // Given leases whose own transport serves the hostname
     // When the origin is computed with a running tunnel behind them
     // Then the stable subdomain is what the QR carries
@@ -179,7 +179,7 @@ describe('二维码的地址取用顺序', () => {
     })).toBe('https://' + HOSTNAME)
   })
 
-  it('operator: 没有租约时用隧道 URL，什么都没起时什么都不给', () => {
+  it('operator: without a lease it uses the tunnel URL, and with nothing started it gives nothing', () => {
     // Given no accepted lease
     // When the tunnel is running, and then not running
     // Then the tunnel URL answers first, and a stopped tunnel names nothing
@@ -190,8 +190,8 @@ describe('二维码的地址取用顺序', () => {
     expect(livePublicOriginOf({ lease: undefined, registered: undefined, tunnel: undefined })).toBeUndefined()
   })
 })
-describe('relay 关掉与卸载是两件事', () => {
-  it('operator: 关掉 relay 时恰好释放租约一次，并在释放之后关掉连接器', async () => {
+describe('turning the relay off and unloading are two things', () => {
+  it('operator: turning the relay off releases the lease exactly once and turns the connector off after the release', async () => {
     // Given a running relay half: one accepted bridged lease beside its registry row
     const events: string[] = []
     const { announcer, calls } = announcerOver('ok')
@@ -226,7 +226,7 @@ describe('relay 关掉与卸载是两件事', () => {
     expect(announcer.registered).toBeUndefined()
   })
 
-  it('operator: 卸载不释放租约，也不撤注册行', async () => {
+  it('operator: the unload releases no lease and revokes no registration row', async () => {
     // Given the same running half
     const events: string[] = []
     const { announcer, calls } = announcerOver('ok')

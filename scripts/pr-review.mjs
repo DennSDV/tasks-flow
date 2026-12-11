@@ -1,50 +1,55 @@
 #!/usr/bin/env node
 /**
- * pr-review - 本地批量审核远程 PR 的 CLI 工具。
+ * pr-review - a CLI tool that reviews remote PRs in batches locally.
  *
- * 针对 dsh-web（及同类仓库）的外部 PR 审核：硬性规则 + worktree 构建验证。
- * 规则来源：PR 模板（.github/pull_request_template.md）、AGENTS.md、ci.yml、
- * pr-contribution-rules.yml。规则与仓库文档冲突时以文档为准。
+ * Reviews external PRs of dsh-web (and similar repositories): hard rules plus
+ * a worktree build verification.
+ * Rule sources: the PR template (.github/pull_request_template.md),
+ * AGENTS.md, ci.yml, pr-contribution-rules.yml. When a rule conflicts with the
+ * repository documentation, the documentation wins.
  *
- * 用法：
- *   node scripts/pr-review.mjs 94 117              # 审核指定 PR（可多个）
- *   node scripts/pr-review.mjs --open              # 审核全部 open PR（一次多个）
- *   node scripts/pr-review.mjs --open --skip-build # 只做静态检查，不构建
- *   node scripts/pr-review.mjs 94 --json           # JSON 输出
+ * Usage:
+ *   node scripts/pr-review.mjs 94 117              # review the given PRs (several allowed)
+ *   node scripts/pr-review.mjs --open              # review every open PR (several at once)
+ *   node scripts/pr-review.mjs --open --skip-build # static checks only, no build
+ *   node scripts/pr-review.mjs 94 --json           # JSON output
  *
- * 选项：
- *   --repo owner/repo      目标仓库（默认从 git remote 推断）
- *   --include-draft        包含 draft PR（默认跳过）
- *   --skip-build           跳过 worktree 构建验证（只做静态检查）
- *   --workdir <path>       worktree 工作区根目录（默认 ~/remote-e2e）
- *   --cleanup              清理工作区全部 worktree 与遗留 refs 后退出
+ * Options:
+ *   --repo owner/repo      the target repository (inferred from the git remote by default)
+ *   --include-draft        include draft PRs (skipped by default)
+ *   --skip-build           skip the worktree build verification (static checks only)
+ *   --workdir <path>       the worktree workspace root (~/remote-e2e by default)
+ *   --cleanup              remove every worktree and the leftover refs of the workspace, then exit
  *
- * worktree 建在 ~/remote-e2e/pr-<N>（同 head 复用，跑完保留便于排查）；
- * 定期用 --cleanup 或手动 rm -rf ~/remote-e2e 清理（工具启动时会自动
- * prune 已失效的 worktree 记录）。
+ * The worktree is created at ~/remote-e2e/pr-<N> (reused for the same head and
+ * kept after the run for troubleshooting); clean it up periodically with
+ * --cleanup or by hand with rm -rf ~/remote-e2e (the tool prunes the stale
+ * worktree records on startup).
  *
- *   --concurrency N        并行审核数（默认 2）
- *   --max-added N          新增行上限，超过即拒绝（默认 10000）
- *   --max-deleted N        删除行上限，超过即拒绝（默认 10000）
- *   --max-file-bytes N     新增文本文件大小上限（默认 1048576）
- *   --json                 JSON 输出
- *   --no-color             禁用颜色
- *   -h, --help             显示帮助
+ *   --concurrency N        the number of parallel reviews (2 by default)
+ *   --max-added N          the added-line limit, a PR above it is rejected (10000 by default)
+ *   --max-deleted N        the deleted-line limit, a PR above it is rejected (10000 by default)
+ *   --max-file-bytes N     the size limit of an added text file (1048576 by default)
+ *   --json                 JSON output
+ *   --no-color             disable the colors
+ *   -h, --help             show the help
  *
- * verdict 语义：
- *   REJECT  命中硬性规则（规模 / 密钥 / CI 文件 / 禁止路径 / emoji / 模板必填缺失）
- *   FAIL    构建或门禁失败（等价于 CI 变红）
- *   WARN    无硬性问题但有警告（提交信息不规范、PR 冲突、lockfile 变更等）
- *   PASS    静态检查与构建门禁全部通过
- *   SKIP    draft / 已合并 / 已关闭（--include-draft 之外的 draft）
- *   ERROR   无法获取 PR 信息
+ * verdict semantics:
+ *   REJECT  a hard rule matched (size / secret / CI file / forbidden path / emoji / a missing required template field)
+ *   FAIL    the build or a gate failed (the equivalent of a red CI)
+ *   WARN    no hard problem, but there are warnings (a non-conventional commit message, a PR conflict, a lockfile change, and so on)
+ *   PASS    the static checks and the build gates all passed
+ *   SKIP    draft / already merged / already closed (a draft without --include-draft)
+ *   ERROR   the PR information could not be fetched
  *
- * 退出码：存在 REJECT / FAIL / ERROR 时为 1，否则为 0。
+ * Exit code: 1 when a REJECT / FAIL / ERROR is present, otherwise 0.
  *
- * 硬性限制说明（本工具核心诉求）：
- *   外部 PR 新增或删除超过 10000 行直接拒绝，不做构建验证。AI 时代常见
- *   把 pnpm 缓存（node_modules / .pnpm 等）整体提交的行为，此类变更破坏性
- *   太大，由规模阈值与禁止路径规则双重拦截。
+ * The hard limit (the core demand of this tool):
+ *   An external PR that adds or deletes more than 10000 lines is rejected
+ *   outright, without a build verification. Committing a whole pnpm cache
+ *   (node_modules / .pnpm and so on) is common in the AI era, and such a
+ *   change is too destructive, so the size threshold and the forbidden-path
+ *   rules block it twice over.
  */
 
 import { spawnSync } from "node:child_process"
@@ -55,25 +60,25 @@ import { fileURLToPath } from "node:url"
 
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), `..`)
 
-// ---------------------------------------------------------------- 常量与规则
+// ---------------------------------------------------------------- constants and rules
 
 export const DEFAULT_MAX_ADDED = 10000
 export const DEFAULT_MAX_DELETED = 10000
 export const DEFAULT_MAX_FILE_BYTES = 1024 * 1024
 export const DEFAULT_CONCURRENCY = 2
 
-/** worktree 工作区根目录（定期用 --cleanup 清理）。 */
+/** The worktree workspace root (cleaned up periodically with --cleanup). */
 export const DEFAULT_WORKTREE_ROOT = join(homedir(), `remote-e2e`)
 
-/** 与 ci.yml 的 emoji 检查完全一致的码点范围（U+1F000-1FAFF / 2600-27BF / 2B00-2BFF / 区域指示符 / FE0F / ZWJ）。 */
+/** Exactly the code point range of the emoji check in ci.yml (U+1F000-1FAFF / 2600-27BF / 2B00-2BFF / regional indicators / FE0F / ZWJ). */
 export const EMOJI_RE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{1F1E6}-\u{1F1FF}]|[\uFE0F\u200D]/u
-/** exec 循环用（带 g，lastIndex 自动推进）。 */
+/** For the exec loop (with g, lastIndex advances on its own). */
 export const EMOJI_GLOBAL_RE = new RegExp(EMOJI_RE.source, 'gu')
 
-/** Conventional Commits（仓库允许的 type 集合）。 */
+/** Conventional Commits (the set of types the repository allows). */
 export const CONVENTIONAL_COMMIT_RE = /^(feat|fix|chore|docs|test|refactor|perf)(\([^)]+\))?!?: .+/
 
-/** 已知纯文本模型（不支持图像输入）：视觉修复类 PR 禁用。 */
+/** Known text-only models (no image input): forbidden for visual fix PRs. */
 export const TEXT_ONLY_MODEL_RES = [
   /^deepseek$/i,
   /deepseek[-_ ]?(chat|reasoner|r1|v3|v2|v1)/i,
@@ -86,14 +91,14 @@ export const TEXT_ONLY_MODEL_RES = [
   /mistral/i,
 ]
 
-/** 新增二进制文件白名单（对齐 ci.yml emoji 检查的 skip_suffixes + 常见文档）。 */
+/** The allowlist of added binary files (aligned with the skip_suffixes of the emoji check in ci.yml, plus the common documents). */
 export const ALLOWED_BINARY_EXT = new Set([
   `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`, `.ico`,
   `.woff`, `.woff2`, `.ttf`, `.otf`, `.eot`,
   `.pdf`, `.zip`, `.gz`,
 ])
 
-/** 新增文件禁止路径：依赖目录 / 缓存 / 构建中间产物 / 密钥类。 */
+/** The forbidden paths of added files: dependency directories / caches / build intermediates / key material. */
 export const FORBIDDEN_PATH_RES = [
   /(^|\/)node_modules(\/|$)/,
   /(^|\/)\.pnpm(\/|$)/,
@@ -118,7 +123,7 @@ export const FORBIDDEN_PATH_RES = [
   /(^|\/)credentials(\/|$)/,
 ]
 
-/** 密钥模式：命中新增行即拒绝（测试目录内命中降级为警告，避免 fixture 误拒）。 */
+/** Secret patterns: an added line that matches is rejected (a match inside a test directory is downgraded to a warning so that a fixture is not rejected by mistake). */
 export const SECRET_RES = [
   { re: /AKIA[0-9A-Z]{16}/, name: `AWS access key` },
   { re: /ghp_[A-Za-z0-9]{36}/, name: `GitHub personal access token` },
@@ -133,9 +138,9 @@ export const SECRET_RES = [
 
 const TEST_PATH_RE = /(^|\/)(test|tests|__tests__|fixtures?)(\/|$)|(\.test|\.spec)\.[a-z0-9]+$/i
 
-/** CI 门禁序列（对齐 ci.yml 的步骤集合与先后：一致性检查与规则门禁在 build 前跑，
- * 这样审查工作树上报出的失败与 PR 车道一致，也避免本机路径嵌入 bundle 干扰
- * libs / sync-shared 的产物比对）。 */
+/** The CI gate sequence (aligned with the step set and the order of ci.yml: the consistency checks and the rule gates run before the build,
+ * so that the failures reported on the review worktree match the PR lane, and so that a local path embedded in a bundle does not interfere
+ * with the artifact comparison of libs / sync-shared). */
 const BUILD_STEPS = [
   [`install`, `pnpm`, [`install`, `--frozen-lockfile`, `--ignore-scripts`], 20 * 60 * 1000],
   [`typecheck`, `pnpm`, [`typecheck`], 10 * 60 * 1000],
@@ -152,9 +157,9 @@ const BUILD_STEPS = [
   [`i18n:check`, `pnpm`, [`i18n:check`], 5 * 60 * 1000],
 ]
 
-// ---------------------------------------------------------------- 纯函数（可测）
+// ---------------------------------------------------------------- pure functions (testable)
 
-/** 解析 git diff --numstat 输出。二进制行（-  -）不计入行数。 */
+/** Parses the output of git diff --numstat. A binary line (-  -) does not count towards the line counts. */
 export function parseNumstat(text) {
   const files = []
   let totalAdded = 0
@@ -173,7 +178,7 @@ export function parseNumstat(text) {
   return { files, totalAdded, totalDeleted }
 }
 
-/** 解析 git diff --name-status 输出（A/M/D 与路径）。 */
+/** Parses the output of git diff --name-status (A/M/D and the path). */
 export function parseNameStatus(text) {
   const out = []
   for (const line of String(text).split(`\n`)) {
@@ -185,27 +190,27 @@ export function parseNameStatus(text) {
   return out
 }
 
-/** 规模硬性检查：新增或删除超过上限即拒绝。 */
+/** The hard size check: an addition or a deletion above the limit is rejected. */
 export function checkSize(stat, maxAdded = DEFAULT_MAX_ADDED, maxDeleted = DEFAULT_MAX_DELETED) {
   const findings = []
   if (stat.totalAdded > maxAdded) {
     findings.push({
       severity: `reject`, rule: `size`,
-      message: `新增 ` + stat.totalAdded.toLocaleString(`en-US`) + ` 行超过上限 ` + maxAdded.toLocaleString(`en-US`) + ` 行，破坏性变更直接拒绝`,
+      message: `added ` + stat.totalAdded.toLocaleString(`en-US`) + ` lines, over the limit of ` + maxAdded.toLocaleString(`en-US`) + ` lines; a destructive change is rejected outright`,
     })
   }
   if (stat.totalDeleted > maxDeleted) {
     findings.push({
       severity: `reject`, rule: `size`,
-      message: `删除 ` + stat.totalDeleted.toLocaleString(`en-US`) + ` 行超过上限 ` + maxDeleted.toLocaleString(`en-US`) + ` 行，破坏性变更直接拒绝`,
+      message: `deleted ` + stat.totalDeleted.toLocaleString(`en-US`) + ` lines, over the limit of ` + maxDeleted.toLocaleString(`en-US`) + ` lines; a destructive change is rejected outright`,
     })
   }
   return findings
 }
 
 /**
- * 新增文件硬性检查：禁止路径 / 非白名单二进制 / 超大文本文件。
- * addedFiles: [{path, binary}]（diff-filter=A 的 numstat）；sizes: {path: bytes}。
+ * The hard check of added files: forbidden paths / a binary outside the allowlist / an oversized text file.
+ * addedFiles: [{path, binary}] (the numstat of diff-filter=A); sizes: {path: bytes}.
  */
 export function checkForbiddenFiles(addedFiles, sizes = {}, maxFileBytes = DEFAULT_MAX_FILE_BYTES) {
   const findings = []
@@ -215,23 +220,23 @@ export function checkForbiddenFiles(addedFiles, sizes = {}, maxFileBytes = DEFAU
     const dot = path.lastIndexOf(`.`)
     const ext = dot === -1 ? `` : path.slice(dot).toLowerCase()
     if (FORBIDDEN_PATH_RES.some((re) => re.test(path))) {
-      findings.push({ severity: `reject`, rule: `forbidden-path`, message: `新增文件命中禁止路径: ` + path })
+      findings.push({ severity: `reject`, rule: `forbidden-path`, message: `the added file hits a forbidden path: ` + path })
       continue
     }
     if (binary && !ALLOWED_BINARY_EXT.has(ext)) {
-      findings.push({ severity: `reject`, rule: `binary`, message: `新增非白名单二进制文件: ` + path + `（` + fmtBytes(size) + `）` })
+      findings.push({ severity: `reject`, rule: `binary`, message: `added binary file outside the allowlist: ` + path + ` (` + fmtBytes(size) + `)` })
       continue
     }
     if (!binary && size > maxFileBytes) {
-      findings.push({ severity: `reject`, rule: `large-file`, message: `新增文本文件过大: ` + path + `（` + fmtBytes(size) + ` > ` + fmtBytes(maxFileBytes) + `）` })
+      findings.push({ severity: `reject`, rule: `large-file`, message: `added text file is too large: ` + path + ` (` + fmtBytes(size) + ` > ` + fmtBytes(maxFileBytes) + `)` })
     } else if (binary && size > maxFileBytes * 5) {
-      findings.push({ severity: `warn`, rule: `large-file`, message: `新增媒体文件偏大: ` + path + `（` + fmtBytes(size) + `）` })
+      findings.push({ severity: `warn`, rule: `large-file`, message: `added media file is on the large side: ` + path + ` (` + fmtBytes(size) + `)` })
     }
   }
   return findings
 }
 
-/** 从 unified=0 的 diff 文本提取所有新增行（带文件与行号）。 */
+/** Extracts every added line (with the file and the line number) from a unified=0 diff text. */
 export function addedLinesFromDiff(text) {
   const out = []
   let file = ``
@@ -254,7 +259,7 @@ export function addedLinesFromDiff(text) {
   return out
 }
 
-/** 密钥扫描：命中新增行即拒绝；测试目录内的命中降级为警告（防 fixture 误拒）。调用方可传入预解析的新增行避免重复解析 diff。 */
+/** Secret scan: an added line that matches is rejected; a match inside a test directory is downgraded to a warning (so that a fixture is not rejected by mistake). The caller may pass the pre-parsed added lines to avoid parsing the diff twice. */
 export function checkSecrets(diffText, addedLines) {
   const findings = []
   for (const { path, line, text } of addedLines ?? addedLinesFromDiff(diffText)) {
@@ -263,7 +268,7 @@ export function checkSecrets(diffText, addedLines) {
       if (re.test(text)) {
         findings.push({
           severity: isTest ? `warn` : `reject`, rule: `secret`,
-          message: `新增行疑似密钥（` + name + `）: ` + path + `:` + line,
+          message: `the added line looks like a secret (` + name + `): ` + path + `:` + line,
         })
         break
       }
@@ -272,42 +277,42 @@ export function checkSecrets(diffText, addedLines) {
   return findings
 }
 
-/** emoji 扫描：与 ci.yml 相同码点范围，命中新增行即拒绝。 */
+/** Emoji scan: the same code point range as in ci.yml; an added line that matches is rejected. */
 export function checkEmoji(diffText, addedLines) {
   const findings = []
-  // matchAll 复用模块级正则（不改动其 lastIndex），不再逐行 new RegExp。
+  // matchAll reuses the module-level regex (without changing its lastIndex), so there is no new RegExp per line any more.
   for (const { path, line, text } of addedLines ?? addedLinesFromDiff(diffText)) {
     for (const m of text.matchAll(EMOJI_GLOBAL_RE)) {
       findings.push({
         severity: `reject`, rule: `emoji`,
-        message: `新增行含 emoji 字符 U+` + m[0].codePointAt(0).toString(16).toUpperCase().padStart(4, `0`) + `: ` + path + `:` + line,
+        message: `the added line contains an emoji character U+` + m[0].codePointAt(0).toString(16).toUpperCase().padStart(4, `0`) + `: ` + path + `:` + line,
       })
     }
   }
   return findings
 }
 
-/** 外部 PR 修改 CI 工作流 / 脚本：供应链提权风险，直接拒绝。 */
+/** An external PR modifies the CI workflows / scripts: a supply-chain privilege escalation risk, rejected outright. */
 export function checkWorkflowChanges(changes) {
   const findings = []
   for (const c of changes) {
     if (c.path.startsWith(`.github/workflows/`) || c.path.startsWith(`.github/scripts/`)) {
-      findings.push({ severity: `reject`, rule: `ci-files`, message: `外部 PR 修改 CI 文件: ` + c.path })
+      findings.push({ severity: `reject`, rule: `ci-files`, message: `an external PR modifies a CI file: ` + c.path })
     }
   }
   return findings
 }
 
-/** lockfile / 依赖清单变更：提示人工核对新增依赖。 */
+/** A lockfile / dependency manifest change: ask a human to check the added dependencies. */
 export function checkLockfile(changes) {
   const touched = changes.filter((c) => c.path === `pnpm-lock.yaml` || c.path === `package.json`)
   return touched.map((c) => ({
     severity: `info`, rule: `lockfile`,
-    message: `` + c.path + ` 有变更，请人工核对新增 / 升级的依赖`,
+    message: `` + c.path + ` changed; please check the added / upgraded dependencies by hand`,
   }))
 }
 
-/** 提取 PR body 中某个 ## 小节的内容（去除 HTML 注释）。 */
+/** Extracts the content of a ## section of the PR body (the HTML comments are removed). */
 export function readSection(body, label) {
   const escaped = label.replace(/[.*+?^${{}()|[\]\\]/g, `\\$&`)
   const pattern = new RegExp(`(?:^|\\n)##\\s+` + escaped + `\\s*\\n+([\\s\\S]*?)(?=\\n##\\s+|$)`, `i`)
@@ -333,23 +338,26 @@ function hasEvidence(value) {
     || /https?:\/\/\S*(?:github\.com\/user-attachments\/assets\/|github\.com\/[^)\s]+\/assets\/|githubusercontent\.com\/|[./][^)\s]+\.(?:png|jpe?g|gif|webp|mp4|mov|webm))(?:[?#]\S*)?/i.test(String(value))
 }
 
-/** 模板内既有的字段标签（readField 的合法边界；正文里的普通冒号行不算边界）。 */
+/** The field labels the template already carries (the legal boundaries of readField; an ordinary colon line in the body is not a boundary). */
 const FIELD_LABELS = new Set([
-  `执行的命令`, `结果摘要`, `使用的 AI 模型`, `使用的编码 Agent 工具`,
+  `Commands executed`, `Result summary`, `AI model used`, `Coding agent tool used`,
 ])
 
-/** 读取小节内某字段（label 行之后第一个非空非注释行，或行内冒号后的内容）。 */
+/** Reads a field of a section (the first non-empty non-comment line after the label line, or the content after the colon on the label line). */
 function readField(section, label) {
   const cleaned = String(section).replace(/<!--[\s\S]*?-->/g, ``)
   const lines = cleaned.split(`\n`)
   const idx = lines.findIndex((l) => l.includes(label))
   if (idx === -1) return ``
-  // 优先取 label 行内冒号后的内容；否则收集后续内容直到下一个「已知字段标签」行。
-  // 与 pr-contribution-rules.yml 的 readValidationPart 语义对齐：值允许代码围栏 /
-  // 列表 / 多行；只有模板里既有字段标签才算边界——"- xxx：yyy" 列表行与
-  // "全部通过：typecheck 全绿" 这类冒号正文行都曾被误判为下一个字段，
-  // 导致按模板填写的 PR 被误拒。
-  const inline = lines[idx].split(/[：:]/).slice(1).join(``).trim()
+  // Prefer the content after the colon on the label line; otherwise collect the
+  // following content until the next "known field label" line.
+  // Aligned with the readValidationPart semantics of pr-contribution-rules.yml:
+  // the value may hold a code fence / a list / several lines; only a field
+  // label the template already carries counts as a boundary - a list line
+  // "- xxx: yyy" and a body line with a colon such as "all green: typecheck
+  // passes" were both once mistaken for the next field, which rejected a PR
+  // that was filled in according to the template.
+  const inline = lines[idx].split(/(?::|\uFF1A)/).slice(1).join(``).trim()
   if (inline) return inline
   const out = []
   let inFence = false
@@ -357,7 +365,7 @@ function readField(section, label) {
     const t = line.trim()
     if (t.startsWith("```")) { inFence = !inFence; continue }
     if (!inFence && !/^[-*#>`!]/.test(t)) {
-      const m = t.match(/^([^：:]{1,24})[：:]\s*(\S.*)?$/)
+      const m = t.match(/^([^:]{1,24}):\s*(\S.*)?$/)
       if (m && FIELD_LABELS.has(m[1].trim())) break
     }
     out.push(line)
@@ -366,110 +374,116 @@ function readField(section, label) {
 }
 
 /**
- * PR 模板合规检查：对齐 pr-contribution-rules.yml 的规则，另补充
- * 摘要非空与 AI 编码披露必填（模板标注必填，CI 未查）。
- * prInfo: gh pr view 的 JSON（含 body / author.login）；repoOwner: 仓库 owner。
+ * The PR template compliance check: aligned with the rules of
+ * pr-contribution-rules.yml, plus a non-empty summary and the mandatory AI
+ * coding disclosure (the template marks them required, CI does not check
+ * them).
+ * prInfo: the JSON of gh pr view (with body / author.login); repoOwner: the
+ * owner of the repository.
  */
 export function checkTemplate(prInfo, repoOwner) {
   const body = prInfo.body || ``
   const findings = []
-  const summary = readSection(body, `摘要（Summary）`)
-  const prType = readSection(body, `PR 类型（PR Type）`)
-  const prCategory = readSection(body, `PR 类别（PR Category）`)
-  const latest = readSection(body, `最新代码确认（Latest Codebase Confirmation）`)
-  const evidenceRules = readSection(body, `测试证据与上游同步（Test Evidence & Upstream Sync）`)
-  const visualRules = readSection(body, `视觉修复要求（Visual Fix Requirements）`)
-  const validation = readSection(body, `本地验证（Local Validation）`)
-  const evidence = readSection(body, `用户可见变更证据（Local Feature Evidence）`)
-  const packages = readSection(body, `涉及包（Affected Packages）`)
+  const summary = readSection(body, `Summary`)
+  const prType = readSection(body, `PR Type`)
+  const prCategory = readSection(body, `PR Category`)
+  const latest = readSection(body, `Latest Codebase Confirmation`)
+  const evidenceRules = readSection(body, `Test Evidence & Upstream Sync`)
+  const visualRules = readSection(body, `Visual Fix Requirements`)
+  const validation = readSection(body, `Local Validation`)
+  const evidence = readSection(body, `Local Feature Evidence`)
+  const packages = readSection(body, `Affected Packages`)
 
   if (isBlank(summary)) {
-    findings.push({ severity: `reject`, rule: `template`, message: `PR 摘要（Summary）为空` })
+    findings.push({ severity: `reject`, rule: `template`, message: `the PR summary (Summary) is empty` })
   }
   if (!hasAnyCheckedBox(prType)) {
-    findings.push({ severity: `reject`, rule: `template`, message: `PR 类型（PR Type）未勾选任何一项` })
+    findings.push({ severity: `reject`, rule: `template`, message: `no item is checked in PR Type` })
   }
   if (!hasAnyCheckedBox(prCategory)) {
-    findings.push({ severity: `reject`, rule: `template`, message: `PR 类别（PR Category）未勾选任何一项` })
+    findings.push({ severity: `reject`, rule: `template`, message: `no item is checked in PR Category` })
   }
-  if (!hasCheckedLine(latest, `我已基于最新`)) {
-    findings.push({ severity: `reject`, rule: `template`, message: `最新代码确认（Latest Codebase Confirmation）未勾选（须基于最新 dev 分支）` })
+  if (!hasCheckedLine(latest, `I developed on the latest`)) {
+    findings.push({ severity: `reject`, rule: `template`, message: `Latest Codebase Confirmation is not checked (the PR must be based on the latest dev branch)` })
   }
-  const validationCommands = readField(validation, `执行的命令`)
-  const validationSummary = readField(validation, `结果摘要`)
+  const validationCommands = readField(validation, `Commands executed`)
+  const validationSummary = readField(validation, `Result summary`)
   if (isBlank(validationCommands) || isBlank(validationSummary)) {
-    findings.push({ severity: `reject`, rule: `template`, message: `本地验证（Local Validation）的执行的命令与结果摘要未填写` })
+    findings.push({ severity: `reject`, rule: `template`, message: `the executed commands and the result summary of Local Validation are not filled in` })
   }
 
-  // AI 编码披露（模板必填；CI 未查，本地补上）
-  const ai = readSection(body, `AI 编码披露（AI Coding Disclosure）`)
-  const fullyAI = hasCheckedLine(ai, `完全 AI 编码`)
-  const partialAI = hasCheckedLine(ai, `部分 AI 辅助`)
-  const noAI = hasCheckedLine(ai, `未使用 AI 编码辅助`)
+  // AI coding disclosure (required by the template; CI does not check it, so
+  // this tool fills the gap)
+  const ai = readSection(body, `AI Coding Disclosure`)
+  const fullyAI = hasCheckedLine(ai, `Fully AI-coded`)
+  const partialAI = hasCheckedLine(ai, `Partially AI-assisted`)
+  const noAI = hasCheckedLine(ai, `No AI coding assistance was used`)
   if (!fullyAI && !partialAI && !noAI) {
-    findings.push({ severity: `reject`, rule: `template`, message: `AI 编码披露（AI Coding Disclosure）未勾选任何一项（模板必填）` })
+    findings.push({ severity: `reject`, rule: `template`, message: `no item is checked in AI Coding Disclosure (the template marks it required)` })
   } else if ((fullyAI || partialAI) && !noAI) {
-    const model = readField(ai, `使用的 AI 模型`)
-    if (isBlank(model) || /^(n\/a|无)$/i.test(model)) {
-      findings.push({ severity: `reject`, rule: `template`, message: `声明使用 AI 编码但未填写使用的 AI 模型` })
+    const model = readField(ai, `AI model used`)
+    if (isBlank(model) || /^(n\/a|none)$/i.test(model)) {
+      findings.push({ severity: `reject`, rule: `template`, message: `AI coding is declared but the AI model used is not filled in` })
     }
   }
 
   const isRepoOwner = prInfo.author && prInfo.author.login === repoOwner
   if (!isRepoOwner) {
-    // 贡献者 PR 证据门槛（模板「测试证据与上游同步」必填）：自测证据 +
-    // 同步上游最新 dev 分支后重新测试通过的证据，缺失即拒绝。
-    if (!hasCheckedLine(evidenceRules, `我提供了自己本地测试的证据`)) {
-      findings.push({ severity: `reject`, rule: `template`, message: `贡献者 PR 必须勾选「测试证据与上游同步」的自测证据项（提供自己本地测试的证据）` })
+    // The evidence bar of a contributor PR (the template marks "Test Evidence
+    // & Upstream Sync" required): self-test evidence plus evidence that the
+    // tests pass again after syncing the latest upstream dev branch; a
+    // missing one is a rejection.
+    if (!hasCheckedLine(evidenceRules, `I provided evidence of my own local testing`)) {
+      findings.push({ severity: `reject`, rule: `template`, message: `a contributor PR must check the self-test evidence item of "Test Evidence & Upstream Sync" (the evidence of your own local testing)` })
     }
-    if (!hasCheckedLine(evidenceRules, `我已同步上游最新`)) {
-      findings.push({ severity: `reject`, rule: `template`, message: `贡献者 PR 必须勾选「测试证据与上游同步」的上游同步项（同步 dev 最新代码并附重测证据）` })
+    if (!hasCheckedLine(evidenceRules, `I synced the latest upstream`)) {
+      findings.push({ severity: `reject`, rule: `template`, message: `a contributor PR must check the upstream sync item of "Test Evidence & Upstream Sync" (sync the latest dev code and attach the evidence of the retest)` })
     }
-    const userFacing = hasCheckedLine(prType, `面向用户的功能或行为变更`)
-    const visualFix = hasCheckedLine(prType, `视觉修复`)
+    const userFacing = hasCheckedLine(prType, `User-facing feature or behavior change`)
+    const visualFix = hasCheckedLine(prType, `Visual fix`)
     if ((visualFix || userFacing) && !hasEvidence(evidence)) {
-      findings.push({ severity: `reject`, rule: `template`, message: `视觉修复 / 用户可见变更的 PR 必须附带截图或视频证据（视觉修复还需完成态或修复前后对比截图）` })
+      findings.push({ severity: `reject`, rule: `template`, message: `a visual fix / user-visible change PR must carry screenshot or video evidence (a visual fix also needs a screenshot of the finished state or a before/after comparison)` })
     }
     if (visualFix) {
-      if (!hasCheckedLine(visualRules, `我提供了修复完成后的截图`)) {
-        findings.push({ severity: `reject`, rule: `template`, message: `视觉修复 PR 必须勾选「视觉修复要求」的完成截图项（提供修复完成后的截图）` })
+      if (!hasCheckedLine(visualRules, `I provided a screenshot of the finished fix`)) {
+        findings.push({ severity: `reject`, rule: `template`, message: `a visual fix PR must check the finished screenshot item of "Visual Fix Requirements" (the screenshot of the finished fix)` })
       }
       const aiUsed = fullyAI || partialAI
-      if (aiUsed && !hasCheckedLine(visualRules, `修复使用的 AI 模型支持图像输入`)) {
-        findings.push({ severity: `reject`, rule: `template`, message: `视觉修复必须使用支持图像输入的多模态 AI 模型完成（「视觉修复要求」节勾选并填写模型名）` })
+      if (aiUsed && !hasCheckedLine(visualRules, `The AI model used for the fix supports image input`)) {
+        findings.push({ severity: `reject`, rule: `template`, message: `a visual fix must be done with a multimodal AI model that supports image input (check the item in "Visual Fix Requirements" and fill in the model name)` })
       }
       if (aiUsed) {
-        const model = readField(ai, `使用的 AI 模型`)
+        const model = readField(ai, `AI model used`)
         if (isBlank(model) || TEXT_ONLY_MODEL_RES.some((re) => re.test(model))) {
-          findings.push({ severity: `reject`, rule: `template`, message: `视觉修复使用的 AI 模型必须是多模态模型（支持图像输入）；纯文本模型（如 deepseek-chat / deepseek-reasoner / gpt-3.5）修复的视觉类 PR 不接受` })
+          findings.push({ severity: `reject`, rule: `template`, message: `the AI model used for a visual fix must be multimodal (image input supported); a visual PR fixed with a text-only model (such as deepseek-chat / deepseek-reasoner / gpt-3.5) is not accepted` })
         }
       }
     }
   }
 
   if (packages && !hasAnyCheckedBox(packages)) {
-    findings.push({ severity: `warn`, rule: `template`, message: `涉及包（Affected Packages）未勾选（仅文档 / 脚本改动请说明）` })
+    findings.push({ severity: `warn`, rule: `template`, message: `Affected Packages is not checked (please explain a documentation-only / script-only change)` })
   }
   return findings
 }
 
-/** 提交信息检查：Conventional Commits（warn）+ emoji（reject）。 */
+/** The commit message check: Conventional Commits (warn) + emoji (reject). */
 export function checkCommits(commits) {
   const findings = []
   for (const commit of commits || []) {
     const headline = (commit.messageHeadline || ``).trim()
     if (!headline) continue
     if (!CONVENTIONAL_COMMIT_RE.test(headline)) {
-      findings.push({ severity: `warn`, rule: `commit-message`, message: `提交信息不符合 Conventional Commits: ` + headline })
+      findings.push({ severity: `warn`, rule: `commit-message`, message: `the commit message does not follow Conventional Commits: ` + headline })
     }
     if (EMOJI_RE.test(headline)) {
-      findings.push({ severity: `reject`, rule: `emoji`, message: `提交信息含 emoji: ` + headline })
+      findings.push({ severity: `reject`, rule: `emoji`, message: `the commit message contains an emoji: ` + headline })
     }
   }
   return findings
 }
 
-/** 汇总 verdict：reject 优先，其次构建失败，其次 warn。 */
+/** The overall verdict: reject first, then a failed build, then warn. */
 export function finalVerdict(findings, buildResult) {
   if (findings.some((f) => f.severity === `reject`)) return `REJECT`
   if (buildResult && buildResult.failures.length > 0) return `FAIL`
@@ -486,7 +500,7 @@ export function fmtBytes(bytes) {
   return `` + (v >= 100 ? Math.round(v) : v.toFixed(1)) + ` ` + units[i]
 }
 
-// ---------------------------------------------------------------- 执行层
+// ---------------------------------------------------------------- execution layer
 
 function run(cmd, args, opts = {}) {
   const res = spawnSync(cmd, args, {
@@ -502,7 +516,7 @@ function runOk(cmd, args, opts = {}) {
   const res = run(cmd, args, opts)
   if (res.status !== 0) {
     const tail = (res.stderr || res.stdout || ``).trim().split(`\n`).slice(-5).join(`\n`)
-    throw new Error(`` + cmd + ` ` + args.join(` `) + ` 失败（exit ` + res.status + `）: ` + tail)
+    throw new Error(`` + cmd + ` ` + args.join(` `) + ` failed (exit ` + res.status + `): ` + tail)
   }
   return res.stdout
 }
@@ -512,7 +526,7 @@ function findRepoRoot(start) {
   for (;;) {
     if (existsSync(join(dir, `.git`))) return dir
     const parent = resolve(dir, `..`)
-    if (parent === dir) throw new Error(`未找到 git 仓库根目录`)
+    if (parent === dir) throw new Error(`the git repository root was not found`)
     dir = parent
   }
 }
@@ -520,7 +534,7 @@ function findRepoRoot(start) {
 function inferRepoFromRemote(repoRoot) {
   const out = runOk(`git`, [`remote`, `get-url`, `origin`], { cwd: repoRoot }).trim()
   const m = out.match(/(?:github\.com[:/])([^\s/]+)\/([^\s/]+?)(?:\.git)?$/)
-  if (!m) throw new Error(`无法从 remote 推断仓库: ` + out)
+  if (!m) throw new Error(`the repository could not be inferred from the remote: ` + out)
   return `` + m[1] + `/` + m[2]
 }
 
@@ -532,7 +546,7 @@ function ghJson(args) {
   return JSON.parse(gh(args))
 }
 
-/** 获取 PR 基本信息（gh pr view --json）。 */
+/** Fetches the basic PR information (gh pr view --json). */
 async function fetchPrInfo(repo, number) {
   return ghJson([
     `pr`, `view`, String(number), `--repo`, repo, `--json`,
@@ -540,12 +554,12 @@ async function fetchPrInfo(repo, number) {
   ])
 }
 
-/** 列出 open PR。 */
+/** Lists the open PRs. */
 function listOpenPrs(repo) {
   return ghJson([`pr`, `list`, `--repo`, repo, `--state`, `open`, `--json`, `number,isDraft`])
 }
 
-/** 解析 CLI 参数。 */
+/** Parses the CLI arguments. */
 export function parseArgs(argv) {
   const opts = {
     prs: [], open: false, includeDraft: false, skipBuild: false, cleanup: false,
@@ -570,13 +584,13 @@ export function parseArgs(argv) {
     else if (a === `--max-added`) opts.maxAdded = Number(next()) || DEFAULT_MAX_ADDED
     else if (a === `--max-deleted`) opts.maxDeleted = Number(next()) || DEFAULT_MAX_DELETED
     else if (a === `--max-file-bytes`) opts.maxFileBytes = Number(next()) || DEFAULT_MAX_FILE_BYTES
-    else throw new Error(`未知参数: ` + a + `（用 --help 查看用法）`)
+    else throw new Error(`unknown argument: ` + a + ` (see the usage with --help)`)
   }
-  if (!opts.help && !opts.cleanup && !opts.prs.length && !opts.open) throw new Error(`需要指定 PR 编号或 --open（--cleanup 模式除外）`)
+  if (!opts.help && !opts.cleanup && !opts.prs.length && !opts.open) throw new Error(`a PR number or --open is required (except in --cleanup mode)`)
   return opts
 }
 
-/** 简单并发池。 */
+/** A simple concurrency pool. */
 async function mapLimit(items, limit, fn) {
   const results = Array(items.length)
   let cursor = 0
@@ -596,13 +610,13 @@ function runGit(repoRoot, args) {
   return runOk(`git`, args, { cwd: repoRoot })
 }
 
-/** 在指定目录（worktree）内执行 git。 */
+/** Runs git inside the given directory (the worktree). */
 function runGitIn(workdir, args) {
   return runOk(`git`, args, { cwd: workdir })
 }
 
-/** 收集一个 PR 的 diff 数据（numstat / name-status / 新增文件 / 全文 diff / 文件大小）。
- * 规模超限时不生成全文 diff（避免超大 PR 的输出与扫描开销）。
+/** Collects the diff data of a PR (numstat / name-status / added files / the full diff / the file sizes).
+ * The full diff is not produced when the size limit is exceeded (to avoid the output and the scanning cost of a huge PR).
  */
 export function collectPrDiff(repoRoot, prInfo, maxAdded = DEFAULT_MAX_ADDED, maxDeleted = DEFAULT_MAX_DELETED) {
   const base = `origin/` + prInfo.baseRefName
@@ -616,7 +630,8 @@ export function collectPrDiff(repoRoot, prInfo, maxAdded = DEFAULT_MAX_ADDED, ma
   if (!overLimit) diffText = runGit(repoRoot, [`diff`, `--unified=0`, range])
   const sizes = {}
   if (addedStat.files.length) {
-    // 不传路径参数（新增文件过多会超出 ARG_MAX），全量列出后按需取
+    // No path argument is passed (too many added files would exceed ARG_MAX);
+    // everything is listed and then picked as needed
     const wanted = new Set(addedStat.files.map((f) => f.path))
     const ls = runGit(repoRoot, [`ls-tree`, `-r`, `-l`, head])
     for (const line of ls.split(`\n`)) {
@@ -638,13 +653,13 @@ export function collectPrDiff(repoRoot, prInfo, maxAdded = DEFAULT_MAX_ADDED, ma
   }
 }
 
-/** 静态审核：纯数据 -> findings。规模超限直接拒绝，不做内容扫描与模板检查。 */
+/** The static review: pure data -> findings. A PR above the size limit is rejected outright, without a content scan or a template check. */
 export function staticReview(prInfo, diff, opts, repoOwner) {
   const sizeFindings = checkSize(diff.stat, opts.maxAdded, opts.maxDeleted)
   if (sizeFindings.some((f) => f.severity === `reject`)) {
     return [...sizeFindings, ...checkForbiddenFiles(diff.addedFiles, diff.sizes, opts.maxFileBytes)]
   }
-  // addedLinesFromDiff 解析一次，密钥与 emoji 扫描共享。
+  // addedLinesFromDiff parses once; the secret and the emoji scan share it.
   const addedLines = addedLinesFromDiff(diff.diffText)
   return [
     ...sizeFindings,
@@ -658,7 +673,7 @@ export function staticReview(prInfo, diff, opts, repoOwner) {
   ]
 }
 
-/** 在 ~/remote-e2e 工作区 worktree 上跑 CI 门禁序列（同 head 复用，跑完保留待定期清理）。 */
+/** Runs the CI gate sequence on a worktree in the ~/remote-e2e workspace (reused for the same head and kept afterwards for the periodic cleanup). */
 export function buildVerify(repoRoot, number, headRef, worktreeRoot) {
   const workdir = join(worktreeRoot, `pr-` + number)
   const results = { failures: [], logs: {}, workdir }
@@ -674,7 +689,9 @@ export function buildVerify(repoRoot, number, headRef, worktreeRoot) {
     }
     if (existingHead === headSha) {
       results.reused = true
-      // 上次构建会重建 bundle（嵌入本机路径），复用前恢复干净工作树（worktree 为专用临时目录）
+      // The previous build rebuilt the bundle (with a local path embedded in
+      // it), so a clean worktree is restored before the reuse (the worktree is
+      // a dedicated temporary directory)
       runGitIn(workdir, [`clean`, `-fdx`])
       runGitIn(workdir, [`reset`, `--hard`, `HEAD`])
     } else {
@@ -703,7 +720,7 @@ export function buildVerify(repoRoot, number, headRef, worktreeRoot) {
   return results
 }
 
-/** 清理工作区：移除其下全部 worktree、删除目录与遗留 refs。返回移除数。 */
+/** Cleans up the workspace: removes every worktree below it, deletes the directory and the leftover refs. Returns the number of removed worktrees. */
 export function cleanupWorktrees(repoRoot, worktreeRoot) {
   const removed = []
   try {
@@ -716,9 +733,9 @@ export function cleanupWorktrees(repoRoot, worktreeRoot) {
         cur = null
       }
     }
-  } catch { /* 忽略 */ }
+  } catch { /* ignored */ }
   for (const p of removed) {
-    try { runGit(repoRoot, [`worktree`, `remove`, `--force`, p]) } catch { /* 忽略 */ }
+    try { runGit(repoRoot, [`worktree`, `remove`, `--force`, p]) } catch { /* ignored */ }
   }
   rmSync(worktreeRoot, { recursive: true, force: true })
   try {
@@ -726,44 +743,44 @@ export function cleanupWorktrees(repoRoot, worktreeRoot) {
     for (const ref of refs.trim().split(`\n`)) {
       if (ref) runGit(repoRoot, [`update-ref`, `-d`, ref])
     }
-  } catch { /* 无遗留 ref */ }
+  } catch { /* no leftover ref */ }
   return removed.length
 }
 
-/** 启动时清理上次残留：prune 失效 worktree，删除遗留 refs/pr-review/*。 */
+/** Cleans up the leftovers of the last run on startup: prunes the invalid worktrees and deletes the leftover refs/pr-review/*. */
 function cleanupStale(repoRoot) {
-  try { runGit(repoRoot, [`worktree`, `prune`]) } catch { /* 忽略 */ }
+  try { runGit(repoRoot, [`worktree`, `prune`]) } catch { /* ignored */ }
   try {
     const refs = runGit(repoRoot, [`for-each-ref`, `--format=%(refname)`, `refs/pr-review/`])
     for (const ref of refs.trim().split(`\n`)) {
       if (ref) runGit(repoRoot, [`update-ref`, `-d`, ref])
     }
-  } catch { /* 无遗留 ref */ }
+  } catch { /* no leftover ref */ }
 }
 
 // ---------------------------------------------------------------- CLI
 
-const HELP = `用法: node scripts/pr-review.mjs [选项] [PR编号...]
+const HELP = `Usage: node scripts/pr-review.mjs [options] [PR numbers...]
 
-本地批量审核远程 PR：静态硬性规则 + 工作区 worktree 构建验证（对齐 CI 门禁）。
+Reviews remote PRs in batches locally: static hard rules + a workspace worktree build verification (aligned with the CI gates).
 
-  PR编号...                 审核指定 PR（可多个）
-  --open                    审核全部 open PR（一次多个）
-  --repo owner/repo         目标仓库（默认从 git remote 推断）
-  --include-draft           包含 draft PR（默认跳过）
-  --skip-build              跳过 worktree 构建验证（只做静态检查）
-  --workdir <path>          worktree 工作区根目录（默认 ~/remote-e2e）
-  --cleanup                 清理工作区全部 worktree 后退出（定期清理用）
-  --concurrency N           并行审核数（默认 2）
-  --max-added N             新增行上限，超过即拒绝（默认 10000）
-  --max-deleted N           删除行上限，超过即拒绝（默认 10000）
-  --max-file-bytes N        新增文本文件大小上限（默认 1048576）
-  --json                    JSON 输出
-  --no-color                禁用颜色
-  -h, --help                显示帮助
+  PR numbers...              review the given PRs (several allowed)
+  --open                    review every open PR (several at once)
+  --repo owner/repo         the target repository (inferred from the git remote by default)
+  --include-draft           include draft PRs (skipped by default)
+  --skip-build              skip the worktree build verification (static checks only)
+  --workdir <path>          the worktree workspace root (~/remote-e2e by default)
+  --cleanup                 remove every worktree of the workspace and exit (for the periodic cleanup)
+  --concurrency N           the number of parallel reviews (2 by default)
+  --max-added N             the added-line limit, a PR above it is rejected (10000 by default)
+  --max-deleted N           the deleted-line limit, a PR above it is rejected (10000 by default)
+  --max-file-bytes N        the size limit of an added text file (1048576 by default)
+  --json                    JSON output
+  --no-color                disable the colors
+  -h, --help                show the help
 
-verdict: REJECT(硬性规则) / FAIL(构建门禁) / WARN(有警告需人工) / PASS / SKIP / ERROR
-退出码: 存在 REJECT/FAIL/ERROR 时为 1，否则 0。`
+verdict: REJECT(hard rules) / FAIL(build gates) / WARN(warnings that need a human) / PASS / SKIP / ERROR
+Exit code: 1 when a REJECT/FAIL/ERROR is present, otherwise 0.`
 
 function colorize(color, code, text) {
   return color ? `\x1b[` + code + `m` + text + `\x1b[0m` : text
@@ -778,15 +795,15 @@ const VERDICT_STYLE = {
   SKIP: [`90`, `SKIP`],
 }
 
-/** 单个 PR 的完整审核（fetch 之后）。 */
+/** The complete review of a single PR (after the fetch). */
 async function reviewPr(number, prInfo, ctx) {
   const { repoRoot, opts, repoOwner } = ctx
   try {
     if (prInfo.state !== `OPEN`) {
-      return { number, verdict: `SKIP`, reason: `PR 状态为 ` + prInfo.state, title: prInfo.title }
+      return { number, verdict: `SKIP`, reason: `the PR state is ` + prInfo.state, title: prInfo.title }
     }
     if (prInfo.isDraft && !opts.includeDraft) {
-      return { number, verdict: `SKIP`, reason: `draft PR（用 --include-draft 审核）`, title: prInfo.title }
+      return { number, verdict: `SKIP`, reason: `a draft PR (review it with --include-draft)`, title: prInfo.title }
     }
     const headRef = `refs/pr-review/` + number + `/head`
     const diff = collectPrDiff(repoRoot, prInfo, opts.maxAdded, opts.maxDeleted)
@@ -814,7 +831,7 @@ async function reviewPr(number, prInfo, ctx) {
       findings,
       build: buildResult ? { failures: buildResult.failures, workdir: buildResult.workdir || null, skipped: opts.skipBuild, reused: buildResult.reused || false } : null,
     }
-    if (verdict === `FAIL`) result.reason = `构建门禁失败: ` + buildResult.failures.join(`, `)
+    if (verdict === `FAIL`) result.reason = `the build gates failed: ` + buildResult.failures.join(`, `)
     return result
   } catch (e) {
     return { number, verdict: `ERROR`, reason: String(e.message), title: prInfo.title || ``, findings: [] }
@@ -826,14 +843,14 @@ function formatHuman(results, opts) {
   const lines = []
   for (const r of results) {
     const [code, label] = VERDICT_STYLE[r.verdict] || [`0`, r.verdict]
-    lines.push(c(code, `#` + r.number + ` ` + label.padEnd(6) + ` ` + (r.title || ``) + `（` + (r.author || `?`) + `）`))
+    lines.push(c(code, `#` + r.number + ` ` + label.padEnd(6) + ` ` + (r.title || ``) + ` (` + (r.author || `?`) + `)`))
     if (r.verdict === `ERROR` || r.verdict === `SKIP`) {
-      lines.push(`  原因: ` + r.reason)
+      lines.push(`  reason: ` + r.reason)
       lines.push(``)
       continue
     }
-    lines.push(`  ` + r.stats.files + ` 个文件  +` + r.stats.added.toLocaleString(`en-US`) + `/-` + r.stats.deleted.toLocaleString(`en-US`) + ` 行（新增文件 ` + r.stats.newFiles + ` 个） mergeable=` + r.mergeable)
-    if (r.verdict === `FAIL`) lines.push(`  原因: ` + r.reason)
+    lines.push(`  ` + r.stats.files + ` files  +` + r.stats.added.toLocaleString(`en-US`) + `/-` + r.stats.deleted.toLocaleString(`en-US`) + ` lines (` + r.stats.newFiles + ` added files) mergeable=` + r.mergeable)
+    if (r.verdict === `FAIL`) lines.push(`  reason: ` + r.reason)
     const ruleCounts = {}
     const ruleShown = {}
     for (const f of r.findings) ruleCounts[f.rule] = (ruleCounts[f.rule] || 0) + 1
@@ -841,30 +858,30 @@ function formatHuman(results, opts) {
       const shown = ruleShown[f.rule] || 0
       if (shown >= 8) continue
       ruleShown[f.rule] = shown + 1
-      const tag = f.severity === `reject` ? `拒绝` : f.severity === `warn` ? `警告` : `提示`
+      const tag = f.severity === `reject` ? `reject` : f.severity === `warn` ? `warn` : `info`
       const color = f.severity === `reject` ? `31` : f.severity === `warn` ? `33` : `90`
       lines.push(c(color, `  [` + tag + `] [` + f.rule + `] ` + f.message))
     }
     for (const [rule, total] of Object.entries(ruleCounts)) {
-      if (total > 8) lines.push(`  ... [` + rule + `] 共 ` + total + ` 条命中，仅显示前 8 条（用 --json 看全部）`)
+      if (total > 8) lines.push(`  ... [` + rule + `] ` + total + ` hits in total, only the first 8 are shown (use --json for all of them)`)
     }
     if (r.build && r.build.failures.length) {
-      lines.push(c(`31`, `  [失败] 构建门禁: ` + r.build.failures.join(` -> `)))
+      lines.push(c(`31`, `  [failed] build gates: ` + r.build.failures.join(` -> `)))
     } else if (r.build && !r.build.skipped && r.verdict === `PASS`) {
-      lines.push(c(`32`, `  [通过] worktree 构建与全部门禁通过`))
+      lines.push(c(`32`, `  [passed] the worktree build and all gates passed`))
     }
-    if (r.build && r.build.workdir && !r.build.skipped) lines.push(`  worktree: ` + r.build.workdir + (r.build.reused ? `（复用）` : ``))
+    if (r.build && r.build.workdir && !r.build.skipped) lines.push(`  worktree: ` + r.build.workdir + (r.build.reused ? ` (reused)` : ``))
     lines.push(``)
   }
   const summary = results.map((r) => {
     const [code, label] = VERDICT_STYLE[r.verdict] || [`0`, r.verdict]
     return `` + c(code, label.padEnd(6)) + ` #` + String(r.number).padStart(4) + ` ` + (r.title || ``).slice(0, 60)
   })
-  lines.push(`-- 汇总 --`)
+  lines.push(`-- summary --`)
   lines.push(...summary)
   const counts = {}
   for (const r of results) counts[r.verdict] = (counts[r.verdict] || 0) + 1
-  lines.push(`共 ` + results.length + ` 个 PR: ` + Object.entries(counts).map(([k, v]) => `` + k + ` ` + v).join(`  `))
+  lines.push(`total ` + results.length + ` PRs: ` + Object.entries(counts).map(([k, v]) => `` + k + ` ` + v).join(`  `))
   return lines.join(`\n`)
 }
 
@@ -882,7 +899,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   cleanupStale(repoRoot)
   if (opts.cleanup) {
     const removed = cleanupWorktrees(repoRoot, worktreeRoot)
-    console.log(`已清理工作区 ` + worktreeRoot + `（移除 ` + removed + ` 个 worktree）`)
+    console.log(`the workspace ` + worktreeRoot + ` was cleaned up (` + removed + ` worktrees removed)`)
     return 0
   }
 
@@ -890,28 +907,29 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     ? opts.prs.map((n) => ({ number: n }))
     : listOpenPrs(repo).map((p) => ({ number: p.number, isDraft: p.isDraft }))
   if (!all.length) {
-    console.error(`没有可审核的 PR`)
+    console.error(`there is no PR to review`)
     return 0
   }
 
-  // 1. 并行获取 PR 信息
+  // 1. Fetch the PR information in parallel
   const infos = await mapLimit(all, 8, async (p) => ({ p, info: await fetchPrInfo(repo, p.number) }))
-  // 2. 串行 fetch：base 分支与各 PR head（git fetch 有 ref 锁，必须串行）
+  // 2. Fetch serially: the base branch and each PR head (git fetch takes a ref
+  // lock, so it must be serial)
   const bases = [...new Set(infos.map(({ info }) => info.baseRefName))]
   for (const b of bases) {
-    try { runGit(repoRoot, [`fetch`, `origin`, b]) } catch { /* base 可能已最新 */ }
+    try { runGit(repoRoot, [`fetch`, `origin`, b]) } catch { /* the base may already be up to date */ }
   }
   for (const { p } of infos) {
     try {
       runGit(repoRoot, [`fetch`, `-f`, `origin`, `pull/` + p.number + `/head:refs/pr-review/` + p.number + `/head`])
     } catch (e) {
-      console.error(`PR #` + p.number + ` head 获取失败: ` + e.message)
+      console.error(`the head of PR #` + p.number + ` could not be fetched: ` + e.message)
     }
   }
-  // 3. 并发审核
+  // 3. Review concurrently
   const results = await mapLimit(infos, opts.concurrency, async ({ p, info }) => reviewPr(p.number, info, { repoRoot, opts, repoOwner, worktreeRoot }))
 
-  // 4. 输出
+  // 4. Output
   if (opts.json) {
     console.log(JSON.stringify({ repo, results }, null, 2))
   } else {
@@ -920,7 +938,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   return results.some((r) => r.verdict === `REJECT` || r.verdict === `FAIL` || r.verdict === `ERROR`) ? 1 : 0
 }
 
-// 直接执行（测试 import 时不触发）
+// Run directly (not triggered when a test imports the module)
 if (process.argv[1] && import.meta.url === `file://` + resolve(process.argv[1])) {
   main().then((code) => { process.exitCode = code })
     .catch((e) => { console.error(e.message); process.exitCode = 1 })

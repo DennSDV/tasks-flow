@@ -1,16 +1,17 @@
 // ====================================================================
-// 创意工坊 · market/src/app.js
-// 视觉层：液态噪波流体背景（WebGL，源自市场首版视觉语言）
-// 数据层：manifest/*.json（market-build 产物）+ /api/stats（投票计数）
-// 交互：点赞（每设备一票、可撤销）、热度/默认排序、顶部颁奖台、
-//       插件分类筛选、搜索、皮肤实时预览（preview.html 模拟器）。
+// Workshop - market/src/app.js
+// The visual layer: a liquid-noise fluid background (WebGL, from the first market visual language)
+// The data layer: manifest/*.json (the market-build output) + /api/stats (the vote counters)
+// The interactions: likes (one vote per device, revocable), the popularity / default sorting, the top showcase,
+//       the plugin category filters, the search, the live skin preview (the preview.html simulator).
 // ====================================================================
 (function () {
   'use strict'
 
-  // ---------- 背景特效层（WebGL，不可用时静默回退） ----------
-  // 背景动效开关的状态真源：localStorage（缺省即关闭）。市场应用层与 WebGL 层
-  // 读同一个键，刷新后不再被默认值覆盖回「开启」。
+  // ---------- the background effects layer (WebGL, it falls back silently when unavailable) ----------
+  // The source of truth for the background motion switch: localStorage (off by
+  // default). The market application layer and the WebGL layer read the same
+  // key, so a refresh no longer overwrites the choice back to "on".
   var MOTION_KEY = 'dsh-market-motion'
   function readMotion() {
     try {
@@ -21,8 +22,10 @@
   function writeMotion(on) {
     try { window.localStorage.setItem(MOTION_KEY, on ? '1' : '0') } catch { }
   }
-  // 缺省关闭：全屏 WebGL 着色器常驻渲染是本页面最大的持续开销，而默认
-  // 呈现几乎不可辨（canvas 只有 .42 不透明度且被压暗压灰）。用户按需开启。
+  // Off by default: the resident fullscreen WebGL shader rendering is the
+  // biggest continuous cost of this page, and the default appearance is
+  // hardly visible (the canvas has only .42 opacity and is darkened). The
+  // user turns it on when they want it.
   var motionWanted = readMotion() === true
 
   var canvas = document.getElementById('bgCanvas')
@@ -35,7 +38,8 @@
   }
   if (gl) {
     var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-    // 系统偏好「减少动效」永远压过用户选择；否则跟随持久化的选择。
+    // The system "reduce motion" preference always wins over the user choice;
+    // otherwise the persisted choice is followed.
     var bgEnabled = motionWanted && !reduceMotion
     var W = 0, H = 0, time = 0, last = 0, raf = 0, running = false, contextLost = false
     var scroll = { target: window.scrollY || 0, smooth: window.scrollY || 0 }
@@ -127,7 +131,8 @@
         canvas.height = Math.max(1, Math.round(H * renderDpr))
         gl.viewport(0, 0, canvas.width, canvas.height)
         gl.uniform2f(uRes, canvas.width, canvas.height)
-        // 系统「减少动效」时只保留一张静态帧，且只在动效确实开启时画。
+        // With the system "reduce motion" preference only one static frame is
+        // kept, and it is drawn only when the motion is really on.
         if (reduceMotion && bgEnabled) draw()
       }
       window.addEventListener('resize', resize)
@@ -190,11 +195,15 @@
         try { buildResources(); resize() } catch { contextLost = true; return }
         if (bgEnabled) { draw(); start() }
       })
-      // 这里只定尺寸、不画首帧：首帧由应用层 boot() 的 applyMotion() 决定，
-      // 缺省关闭时整个动画循环根本不启动。
+      // Only the size is set here, the first frame is not drawn: the first
+      // frame is decided by applyMotion() of the application layer boot(),
+      // and with the motion off by default the whole animation loop never
+      // starts.
       resize()
-      // 背景动效开关。关闭是真正的关闭：停 RAF、丢弃点击涟漪、让 canvas
-      // 退回 opacity 0（不留最后一帧当静态背景），重新开启才画第一帧。
+      // The background motion switch. Turning it off really turns it off: the
+      // RAF stops, the click ripples are dropped, the canvas falls back to
+      // opacity 0 (no last frame is kept as a static background), and the
+      // first frame is drawn only when it is turned on again.
       window.marketWave = {
         setEnabled: function (on) {
           bgEnabled = !!on
@@ -207,19 +216,20 @@
   }
 
   // ====================================================================
-  // 市场应用
+  // The market application
   // ====================================================================
   var KINDS = ['skin', 'pet', 'plugin', 'preset']
-  var KIND_LABEL = { picks: '编辑推荐', all: '探索', skin: '皮肤', pet: '宠物', plugin: '插件', preset: '预设' }
-  var LIST_LABEL = { picks: '编辑推荐', all: '发现更多', skin: '皮肤画廊', pet: '桌面伙伴', plugin: '扩展你的工具', preset: '找到你的 Agent' }
+  var KIND_LABEL = { picks: 'Editor Picks', all: 'Explore', skin: 'Skins', pet: 'Pets', plugin: 'Plugins', preset: 'Presets' }
+  var LIST_LABEL = { picks: 'Editor Picks', all: 'Discover More', skin: 'Skin Gallery', pet: 'Desktop Companions', plugin: 'Extend Your Toolkit', preset: 'Find Your Agent' }
   var KIND_ICON = { plugin: '</>', preset: 'Aa' }
   var CAT_LABEL = {
-    agent: 'Agent', ui: '界面', tools: '工具', knowledge: '知识',
-    integration: '集成', security: '安全', utility: '实用', other: '其他',
-    // 预设分类（词表见 scripts/market-build 的 PRESET_CATEGORIES）。
-    roleplay: '角色扮演'
+    agent: 'Agent', ui: 'Interface', tools: 'Tools', knowledge: 'Knowledge',
+    integration: 'Integration', security: 'Security', utility: 'Utility', other: 'Other',
+    // The preset categories (the vocabulary is in PRESET_CATEGORIES of scripts/market-build).
+    roleplay: 'Roleplay'
   }
-  // 二级分类（category → subcategory）：词表与合法集合见 community-index 的同名映射。
+  // The secondary categories (category -> subcategory): the vocabulary and the
+  // legal set are in the mapping of the same name in community-index.
   var SUB_ORDER = {
     ui: ['terminal', 'chat', 'render', 'panel'],
     agent: ['preset'],
@@ -230,18 +240,19 @@
     utility: ['cleanup', 'stats', 'notify', 'net'],
   }
   var SUB_LABEL = {
-    terminal: '终端界面', chat: '对话增强', render: '回复内容渲染', panel: '侧栏面板',
-    preset: 'Agent 预设', context: '上下文洞察', browser: '浏览器自动化',
-    api: '接口与网络调试', model: '模型与多模态', dev: '开发工作流',
-    memory: '记忆', reading: '深度阅读', qa: '知识库问答',
-    remote: '远程访问', bridge: '跨系统桥', sync: '云同步', 'external-ai': '外部 AI 接入',
-    access: '访问控制', policy: '审批策略', cleanup: '系统整理',
-    stats: '统计', notify: '通知', net: '网络与传输',
+    terminal: 'Terminal UI', chat: 'Chat Enhancement', render: 'Reply Rendering', panel: 'Side Panel',
+    preset: 'Agent Presets', context: 'Context Insight', browser: 'Browser Automation',
+    api: 'API and Network Debugging', model: 'Models and Multimodality', dev: 'Development Workflow',
+    memory: 'Memory', reading: 'Deep Reading', qa: 'Knowledge Base Q&A',
+    remote: 'Remote Access', bridge: 'Cross-System Bridge', sync: 'Cloud Sync', 'external-ai': 'External AI',
+    access: 'Access Control', policy: 'Approval Policy', cleanup: 'System Cleanup',
+    stats: 'Statistics', notify: 'Notifications', net: 'Network and Transfer',
   }
-  // 标签筛选只用带中文名的词条；皮肤 tag 与插件/预设分类共用同一行筛选。
+  // The tag filter uses only the entries that carry a label; the skin tags and
+  // the plugin / preset categories share the same filter row.
   var TAG_LABEL = Object.assign({
-    ocean: '海洋', whale: '鲸鱼', dark: '深色', light: '浅色', anime: '二次元',
-    workflow: '工作流', coding: '编程', sprite2d: '像素伙伴', frames2d: '动态伙伴',
+    ocean: 'Ocean', whale: 'Whale', dark: 'Dark', light: 'Light', anime: 'Anime',
+    workflow: 'Workflow', coding: 'Coding', sprite2d: 'Pixel Companion', frames2d: 'Animated Companion',
   }, CAT_LABEL, SUB_LABEL)
 
   var state = {
@@ -256,7 +267,8 @@
     motionOn: motionWanted,
     item: null,
     data: { skin: [], pet: [], plugin: [], preset: [] },
-    // 编辑推荐固定清单（{ kind, id } 引用），由 manifest/editor-picks.json 提供。
+    // The fixed editor picks list ({ kind, id } references), provided by
+    // manifest/editor-picks.json.
     picks: [],
     votes: { skin: {}, pet: {}, plugin: {}, preset: {} },
     installs: { skin: {}, pet: {}, plugin: {}, preset: {} },
@@ -294,7 +306,7 @@
   }
   var myVotes = loadMyVotes()
 
-  // 我的收藏：仅存本机，不参与任何服务端统计。
+  // My favorites: stored on this machine only, they take part in no server-side statistic.
   var SAVED_KEY = 'dsh-market-saved'
   var savedKeys = (function () {
     try {
@@ -352,7 +364,9 @@
     })
   }
 
-  // 编辑推荐：把固定引用解析成真实类别条目（保持清单顺序，丢弃重复 / 越界 / 解析不到的引用）。
+  // The editor picks: the fixed references are resolved into real category
+  // entries (the list order is kept, and the duplicate / out-of-range /
+  // unresolvable references are dropped).
   function pickEntries() {
     var out = [], seen = {}
     state.picks.forEach(function (pick) {
@@ -384,7 +398,8 @@
     tagsFor(entry).forEach(function (t) { parts.push(TAG_LABEL[t] || '') })
     return parts.filter(Boolean).join(' ').toLowerCase().indexOf(q) !== -1
   }
-  // baseEntries 只做「浏览上下文」过滤（分类 / 收藏 / 搜索），供标签计数使用。
+  // baseEntries only applies the "browsing context" filter (category /
+  // favorites / search), and it feeds the tag counts.
   function baseEntries() {
     var list = state.kind === 'all' ? allEntries() : entriesOf(state.kind)
     var q = state.query.toLowerCase()
@@ -410,7 +425,8 @@
   }
   function visibleEntries() {
     var list = baseEntries()
-    // 编辑推荐只固定展示清单本身：保持清单顺序，不做分类 / 标签筛选，也不参与排序。
+    // The editor picks show exactly the list itself: the list order is kept,
+    // no category / tag filter is applied and it takes part in no sorting.
     if (state.kind === 'picks') return list
     if (state.kind === 'plugin' || state.kind === 'preset') {
       if (state.cat !== 'all') list = list.filter(function (e) { return e.item.category === state.cat })
@@ -422,13 +438,13 @@
 
   function metricLabel(kind, item) {
     var installs = installsFor(kind, item.id)
-    if (installs > 0) return installs + ' 次安装'
+    if (installs > 0) return installs + ' installs'
     var npm = npmDownloadsFor(item)
-    if (npm !== null && npm !== undefined) return 'npm 近 30 天 ' + npm
+    if (npm !== null && npm !== undefined) return 'npm last 30 days ' + npm
     return ''
   }
 
-  // ---------- 卡片 ----------
+  // ---------- the card ----------
   function pictureButton(kind, item) {
     var media = el('button', 'picture')
     media.type = 'button'
@@ -442,7 +458,7 @@
       img.loading = 'lazy'
       media.appendChild(img)
     }
-    if (kind !== 'pet') media.appendChild(el('span', 'preview-hint', '查看作品 ↗'))
+    if (kind !== 'pet') media.appendChild(el('span', 'preview-hint', 'View the work ↗'))
     return media
   }
   function heartButton(kind, item) {
@@ -452,14 +468,16 @@
     b.type = 'button'
     b.setAttribute('data-like', entryKey(kind, item))
     b.setAttribute('aria-pressed', String(liked))
-    b.setAttribute('aria-label', (liked ? '取消点赞 ' : '点赞 ') + label)
+    b.setAttribute('aria-label', (liked ? 'Unlike ' : 'Like ') + label)
     b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg><span></span>'
     b.querySelector('span').textContent = String(votesFor(kind, item.id))
     return b
   }
   function cardName(kind, item) {
     var text = item.name || item.displayName || ''
-    // 皮肤、插件与预设都可回链源码仓库；宠物没有独立仓库，渲染为纯文本。
+    // Skins, plugins and presets can all link back to their source
+    // repository; a pet has no repository of its own and is rendered as plain
+    // text.
     var name
     if (kind !== 'pet' && item.repo) {
       name = el('a', 'mk-card-name', text)
@@ -500,14 +518,14 @@
     return card
   }
 
-  // ---------- 人气推荐陈列 ----------
+  // ---------- the popular showcase ----------
   function featureCard(item, main) {
     var card = el('article', 'feature ' + (main ? 'main-feature' : 'small-feature'))
     card.appendChild(pictureButton('skin', item))
     var bottom = el('div', 'feature-bottom')
     var left = el('div')
     if (main) {
-      left.appendChild(el('div', 'label', '人气推荐'))
+      left.appendChild(el('div', 'label', 'Popular Pick'))
       left.appendChild(el('h2', null, item.name))
     } else {
       left.appendChild(el('h3', null, item.name))
@@ -516,7 +534,7 @@
     bottom.appendChild(left)
     if (main) {
       var actions = el('div', 'feature-actions')
-      var preview = el('button', 'primary', '预览作品 ↗')
+      var preview = el('button', 'primary', 'Preview the work ↗')
       preview.type = 'button'
       preview.setAttribute('data-open', entryKey('skin', item))
       actions.appendChild(preview)
@@ -546,7 +564,7 @@
     box.appendChild(side)
   }
 
-  // ---------- 筛选 ----------
+  // ---------- the filters ----------
   function filterChip(label, selected, attr, value, sub) {
     var b = el('button', 'filter-chip' + (sub ? ' sub' : '') + (selected ? ' selected' : ''), label)
     b.type = 'button'
@@ -562,7 +580,7 @@
       var items = state.data[state.kind]
       var cats = {}
       items.forEach(function (p) { var c = p.category || 'other'; cats[c] = (cats[c] || 0) + 1 })
-      box.appendChild(filterChip('全部', state.cat === 'all', 'data-cat', 'all', false))
+      box.appendChild(filterChip('All', state.cat === 'all', 'data-cat', 'all', false))
       Object.keys(cats).sort().forEach(function (c) {
         box.appendChild(filterChip(CAT_LABEL[c] || c, state.cat === c, 'data-cat', c, false))
       })
@@ -575,7 +593,7 @@
       var keys = (SUB_ORDER[state.cat] || []).filter(function (k) { return subs[k] })
       Object.keys(subs).sort().forEach(function (k) { if (keys.indexOf(k) === -1) keys.push(k) })
       if (keys.length) {
-        box.appendChild(filterChip('全部', state.subcat === 'all', 'data-subcat', 'all', true))
+        box.appendChild(filterChip('All', state.subcat === 'all', 'data-subcat', 'all', true))
         keys.forEach(function (k) {
           box.appendChild(filterChip(SUB_LABEL[k] || k, state.subcat === k, 'data-subcat', k, true))
         })
@@ -592,21 +610,21 @@
       .sort(function (a, b) { return counts[b] - counts[a] || a.localeCompare(b) })
       .slice(0, 6)
     if (!tagKeys.length) { state.tag = 'all'; return }
-    box.appendChild(filterChip('全部', state.tag === 'all', 'data-tag', 'all', false))
+    box.appendChild(filterChip('All', state.tag === 'all', 'data-tag', 'all', false))
     tagKeys.forEach(function (t) {
       box.appendChild(filterChip(TAG_LABEL[t], state.tag === t, 'data-tag', t, false))
     })
   }
 
-  // ---------- 列表 ----------
+  // ---------- the list ----------
   function renderEmpty() {
     var box = el('div', 'empty')
     box.appendChild(el('div', 'empty-symbol', '⌕'))
-    box.appendChild(el('h3', null, state.savedOnly ? '还没有匹配的收藏' : '没有找到这件灵感'))
+    box.appendChild(el('h3', null, state.savedOnly ? 'No matching favorites yet' : 'No inspiration found'))
     box.appendChild(el('p', null, state.savedOnly
-      ? '打开作品详情，将喜欢的作品加入收藏。'
-      : '试试作品名称、作者，或者换一个关键词。'))
-    var reset = el('button', null, '浏览全部作品')
+      ? 'Open the details of a work and add the ones you like to your favorites.'
+      : 'Try the name of a work, the author, or a different keyword.'))
+    var reset = el('button', null, 'Browse all the works')
     reset.type = 'button'
     reset.setAttribute('data-reset', '')
     box.appendChild(reset)
@@ -621,19 +639,19 @@
     } else {
       list.slice(0, state.limit).forEach(function (entry) { grid.appendChild(renderCard(entry)) })
     }
-    $('#listTitle').textContent = state.savedOnly ? '我的收藏' : LIST_LABEL[state.kind]
-    $('#count').textContent = list.length + ' 件作品'
+    $('#listTitle').textContent = state.savedOnly ? 'My Favorites' : LIST_LABEL[state.kind]
+    $('#count').textContent = list.length + ' works'
     var more = $('#loadMore')
     more.innerHTML = ''
     if (list.length > state.limit) {
       var btn = el('button', 'secondary')
       btn.type = 'button'
       btn.id = 'more'
-      btn.appendChild(document.createTextNode('探索更多作品'))
+      btn.appendChild(document.createTextNode('Explore more works'))
       btn.appendChild(el('span', null, state.limit + ' / ' + list.length))
       more.appendChild(btn)
     } else if (list.length) {
-      more.appendChild(el('span', null, '你已经看完这些作品了'))
+      more.appendChild(el('span', null, 'You have seen all of these works'))
     }
   }
   function renderTabs() {
@@ -643,7 +661,8 @@
       tab.setAttribute('aria-pressed', String(on))
     })
     var sort = $('#sort')
-    // 编辑推荐的顺序由清单固定，排序下拉在该分区禁用。
+    // The order of the editor picks is fixed by the list, so the sorting
+    // dropdown is disabled in that section.
     if (sort) { sort.value = state.sort; sort.disabled = state.kind === 'picks' }
     var saved = $('#savedFilter')
     if (saved) saved.setAttribute('aria-pressed', String(state.savedOnly))
@@ -653,18 +672,18 @@
     renderShowcase()
     renderFilters()
     renderList()
-    $('#apiState').textContent = state.apiOk ? '' : '离线模式：点赞暂不可用'
+    $('#apiState').textContent = state.apiOk ? '' : 'Offline mode: the likes are temporarily unavailable'
     applyMotion()
   }
 
-  // ---------- 点赞 ----------
+  // ---------- the likes ----------
   var likeSeq = {}
   function resyncDetail() {
     var dlg = $('#detail')
     if (dlg.open && state.item) openDetail(state.item.kind, state.item.id)
   }
   function toggleLike(kind, id) {
-    if (!state.apiOk) { toast('点赞服务暂时不可用，请稍后再试'); return }
+    if (!state.apiOk) { toast('The like service is temporarily unavailable, please try again later'); return }
     var key = kind + ':' + id
     var seq = (likeSeq[key] || 0) + 1
     likeSeq[key] = seq
@@ -697,7 +716,7 @@
       state.votes[kind][id] = prevVotes
       renderAll()
       resyncDetail()
-      toast('点赞失败，请稍后再试')
+      toast('The like failed, please try again later')
     })
   }
   function toggleSave(kind, id) {
@@ -708,10 +727,10 @@
     persistSaved()
     renderList()
     resyncDetail()
-    toast(idx === -1 ? '已加入我的收藏' : '已取消收藏')
+    toast(idx === -1 ? 'Added to my favorites' : 'Removed from my favorites')
   }
 
-  // ---------- 详情弹层 ----------
+  // ---------- the detail dialog ----------
   function openDetail(kind, id) {
     var item = null
     state.data[kind].forEach(function (it) { if (it.id === id) item = it })
@@ -721,7 +740,7 @@
     dlg.innerHTML = ''
     var close = el('button', 'mk-dialog-close', '×')
     close.type = 'button'
-    close.setAttribute('aria-label', '关闭')
+    close.setAttribute('aria-label', 'Close')
     close.addEventListener('click', function () { dlg.close() })
     var inner = el('div', 'mk-dialog-inner')
     var media = el('div', 'mk-dialog-media')
@@ -734,13 +753,14 @@
     info.appendChild(head)
 
     if (kind === 'skin') {
-      // 预览用 manifest 的完整截图（1440x900），contain 完整展示；
-      // 实时试穿独立在新标签页打开完整模拟器（视口足够大，不会裁剪）。
+      // The preview uses the full screenshot of the manifest (1440x900), shown
+      // completely with contain; the live try-on opens the full simulator in a
+      // separate tab (the viewport is large enough, nothing is cropped).
       var modes = el('div', 'mk-skin-modes')
       var skinImg = el('img', 'mk-skin-img')
-      skinImg.alt = (item.name || item.displayName) + ' 皮肤预览'
+      skinImg.alt = (item.name || item.displayName) + ' skin preview'
       skinImg.loading = 'lazy'
-      var tryon = el('a', 'mk-skin-tryon', '实时试穿 ↗')
+      var tryon = el('a', 'mk-skin-tryon', 'Try on live ↗')
       tryon.rel = 'noopener'
       tryon.target = '_blank'
       tryon.href = 'tryon/?skin=' + encodeURIComponent(item.id) + '&theme=light'
@@ -760,8 +780,8 @@
         })
         modes.appendChild(b)
       }
-      mkMode('light', '亮色预览')
-      mkMode('dark', '暗色预览')
+      mkMode('light', 'Light preview')
+      mkMode('dark', 'Dark preview')
       modes.appendChild(tryon)
       media.appendChild(modes)
       media.appendChild(skinImg)
@@ -773,16 +793,16 @@
         info.appendChild(tags)
       }
       var install = el('div', 'mk-install')
-      install.appendChild(el('div', 'mk-install-title', '安装方式'))
+      install.appendChild(el('div', 'mk-install-title', 'Installation'))
       var steps = el('ol', 'mk-install-steps')
-      steps.appendChild(el('li', null, '运行 dsh plugin --profile web add @linxin666/dsh-client-ui-skin-center'))
-      steps.appendChild(el('li', null, '在设置页 Skin Center 的内置集合中启用该皮肤'))
-      steps.appendChild(el('li', null, '社区皮肤可放入 $DSH_HOME/skins/<id>/ 目录，无需重启'))
+      steps.appendChild(el('li', null, 'Run dsh plugin --profile web add @linxin666/dsh-client-ui-skin-center'))
+      steps.appendChild(el('li', null, 'Enable this skin in the built-in collection of Skin Center on the settings page'))
+      steps.appendChild(el('li', null, 'A community skin can be placed in the $DSH_HOME/skins/<id>/ directory, no restart needed'))
       install.appendChild(steps)
       info.appendChild(install)
       if (item.repo) {
         var skinSource = el('div', null)
-        var skinSourceLink = el('a', null, '源码仓库')
+        var skinSourceLink = el('a', null, 'Source repository')
         skinSourceLink.href = item.repo
         skinSourceLink.target = '_blank'
         skinSourceLink.rel = 'noopener'
@@ -816,20 +836,20 @@
       if (item.spritesheet) {
         var sheet = el('img', 'mk-pet-sheet')
         sheet.src = item.spritesheet
-        sheet.alt = '精灵表'
+        sheet.alt = 'Spritesheet'
         sheet.style.maxHeight = '170px'
         sheet.style.objectFit = 'contain'
         petMedia.appendChild(sheet)
       }
       media.appendChild(petMedia)
-      var petMeta = '渲染器: ' + (item.renderer || 'sprite2d')
-      if (item.tracks && item.tracks.length) petMeta += ' · 状态: ' + item.tracks.join(', ')
+      var petMeta = 'Renderer: ' + (item.renderer || 'sprite2d')
+      if (item.tracks && item.tracks.length) petMeta += ' · Tracks: ' + item.tracks.join(', ')
       info.appendChild(el('div', 'mk-dialog-text', petMeta))
       var install2 = el('div', 'mk-install')
-      install2.appendChild(el('div', 'mk-install-title', '安装方式'))
+      install2.appendChild(el('div', 'mk-install-title', 'Installation'))
       var steps2 = el('ol', 'mk-install-steps')
-      steps2.appendChild(el('li', null, '运行 dsh plugin --profile web add @linxin666/dsh-pet'))
-      steps2.appendChild(el('li', null, '内置鲸鱼娘开箱即用；自定义宠物目录放入 $DSH_HOME/pets/<id>/'))
+      steps2.appendChild(el('li', null, 'Run dsh plugin --profile web add @linxin666/dsh-pet'))
+      steps2.appendChild(el('li', null, 'The built-in whale companion works out of the box; a custom pet goes into the $DSH_HOME/pets/<id>/ directory'))
       install2.appendChild(steps2)
       info.appendChild(install2)
     } else if (kind === 'preset') {
@@ -854,7 +874,7 @@
       }
       if (item.repo) {
         var presetSource = el('div', null)
-        var presetRepo = el('a', null, '源码仓库')
+        var presetRepo = el('a', null, 'Source repository')
         presetRepo.href = item.repo
         presetRepo.target = '_blank'
         presetRepo.rel = 'noopener'
@@ -863,10 +883,10 @@
         info.appendChild(presetSource)
       }
       var install4 = el('div', 'mk-install')
-      install4.appendChild(el('div', 'mk-install-title', '安装方式'))
+      install4.appendChild(el('div', 'mk-install-title', 'Installation'))
       var steps4 = el('ol', 'mk-install-steps')
-      steps4.appendChild(el('li', null, '运行 dsh plugin --profile web add @linxin666/dsh-client-ui-preset-center'))
-      steps4.appendChild(el('li', null, '在设置页创意工坊的预设分区安装并启用该预设；启用前不会出现在新会话的预设列表'))
+      steps4.appendChild(el('li', null, 'Run dsh plugin --profile web add @linxin666/dsh-client-ui-preset-center'))
+      steps4.appendChild(el('li', null, 'Install and enable this preset in the preset section of the Workshop on the settings page; it does not appear in the preset list of a new session before it is enabled'))
       install4.appendChild(steps4)
       info.appendChild(install4)
     } else {
@@ -885,7 +905,7 @@
       }
       if (item.repo) {
         var rl = el('div', null)
-        var a = el('a', null, '源码仓库')
+        var a = el('a', null, 'Source repository')
         a.href = item.repo
         a.target = '_blank'
         a.rel = 'noopener'
@@ -894,21 +914,21 @@
         info.appendChild(rl)
       }
       var install3 = el('div', 'mk-install')
-      install3.appendChild(el('div', 'mk-install-title', '安装方式'))
+      install3.appendChild(el('div', 'mk-install-title', 'Installation'))
       var cmd = item.npm ? ('dsh plugin --profile web add ' + item.npm) : (item.repo ? ('dsh plugin --profile web add ' + item.repo) : '')
       var steps3 = el('ol', 'mk-install-steps')
-      steps3.appendChild(el('li', null, '复制命令到 dsh host 终端执行，安装后重启 dsh web 生效'))
+      steps3.appendChild(el('li', null, 'Copy the command and run it in the dsh host terminal, then restart dsh web for it to take effect'))
       install3.appendChild(steps3)
       if (cmd) {
         var code = el('div', 'mk-code')
         code.appendChild(el('span', null, cmd))
-        var cp = el('button', null, '复制')
+        var cp = el('button', null, 'Copy')
         cp.type = 'button'
         cp.addEventListener('click', function () { copyText(cmd, cp) })
         code.appendChild(cp)
         install3.appendChild(code)
       } else {
-        install3.appendChild(el('div', 'mk-dialog-tagline', '该条目未提供 npm 包或仓库地址，请从社区获取更多信息。'))
+        install3.appendChild(el('div', 'mk-dialog-tagline', 'This entry provides no npm package and no repository address, please get more information from the community.'))
       }
       info.appendChild(install3)
     }
@@ -916,7 +936,7 @@
     var actions = el('div', 'mk-dialog-actions')
     actions.appendChild(heartButton(kind, item))
     var saved = isSaved(kind, item.id)
-    var saveBtn = el('button', 'secondary' + (saved ? ' is-saved' : ''), saved ? '已收藏' : '收藏作品')
+    var saveBtn = el('button', 'secondary' + (saved ? ' is-saved' : ''), saved ? 'Saved' : 'Save the work')
     saveBtn.type = 'button'
     saveBtn.setAttribute('data-save', entryKey(kind, item))
     saveBtn.setAttribute('aria-pressed', String(saved))
@@ -946,7 +966,7 @@
   function copyText(t, btn) {
     function finish() {
       var old = btn.textContent
-      btn.textContent = '已复制'
+      btn.textContent = 'Copied'
       setTimeout(function () { btn.textContent = old }, 1200)
     }
     function fallback() {
@@ -974,10 +994,11 @@
     toastTimer = setTimeout(function () { t.classList.remove('show'); t.hidden = true }, 2200)
   }
 
-  // ---------- 背景动效开关 ----------
+  // ---------- the background motion switch ----------
   var reduceQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
   if (reduceQuery && reduceQuery.matches) state.motionOn = false
-  // 动效实际是否在跑：系统「减少动效」压过用户的持久化选择。
+  // Whether the motion is really running: the system "reduce motion"
+  // preference wins over the persisted user choice.
   function motionEffective() { return state.motionOn && !(reduceQuery && reduceQuery.matches) }
   function applyMotion() {
     var on = motionEffective()
@@ -990,14 +1011,14 @@
     btn.disabled = forced
     btn.setAttribute('aria-pressed', String(on))
     btn.title = on
-      ? '关闭背景动效：停止全屏 WebGL 渲染并释放动画循环'
-      : '开启背景动效：全屏 WebGL 液态噪波背景会持续占用 GPU'
+      ? 'Turn off the background motion: stop the fullscreen WebGL rendering and release the animation loop'
+      : 'Turn on the background motion: the fullscreen WebGL liquid noise background keeps using the GPU'
     btn.textContent = forced
-      ? '背景动效：已遵循系统设置'
-      : (on ? '背景动效：开启' : '背景动效：关闭')
+      ? 'Background motion: following the system setting'
+      : (on ? 'Background motion: on' : 'Background motion: off')
   }
 
-  // ---------- 事件绑定 ----------
+  // ---------- the event bindings ----------
   function resetView() {
     state.kind = 'all'
     state.query = ''
@@ -1061,7 +1082,8 @@
     $('#motion').addEventListener('click', function () {
       if (reduceQuery && reduceQuery.matches) return
       state.motionOn = !state.motionOn
-      // 选择持久化：刷新后回到这里的选择，不再被缺省值覆盖回开启。
+      // The choice is persisted: after a refresh it returns to the choice made
+      // here and is no longer overwritten back to on by the default value.
       writeMotion(state.motionOn)
       applyMotion()
     })
@@ -1142,7 +1164,7 @@
     return attempt
   }
 
-  // ---------- 右上角 GitHub 仓库按钮（仓库 + Star 数） ----------
+  // ---------- the GitHub repository button in the top right corner (the repository + the star count) ----------
   var GITHUB_REPO = 'DennSDV/tasks-flow'
   function formatStars(n) {
     if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k'
@@ -1156,15 +1178,16 @@
       .then(function (data) {
         if (typeof data.stargazers_count === 'number') {
           host.textContent = formatStars(data.stargazers_count)
-          host.parentElement.setAttribute('aria-label', 'GitHub 仓库 · ' + data.stargazers_count + ' stars')
-          host.parentElement.title = 'GitHub 仓库 · ' + data.stargazers_count + ' stars'
+          host.parentElement.setAttribute('aria-label', 'GitHub repository · ' + data.stargazers_count + ' stars')
+          host.parentElement.title = 'GitHub repository · ' + data.stargazers_count + ' stars'
         }
       })
       .catch(function () { host.textContent = '' })
   }
 
-  // ---------- 匿名访问统计（PV） ----------
-  // 仅上报随机访客 ID（localStorage 持久化）与当前路径，不含任何内容或身份信息。
+  // ---------- the anonymous visit statistics (PV) ----------
+  // Only a random visitor ID (persisted in localStorage) and the current path
+  // are reported, without any content or identity information.
   var VID_KEY = 'dsh-market-vid'
   function visitorId() {
     try {

@@ -24,7 +24,7 @@ re-implementing it would only fight the host.
   \`document.body\`, maps each mutation batch to the owning \`div.md-code-block\`, and reads the
   fence language from the banner in both known shapes: the \`_infostring_\` element carrying the
   raw infostring, and the 0.2.2-rc.3 \`_language_\` span. The span shows a localized placeholder
-  (\`代码块\`, \`Code block\`) for every language the highlighter does not know, mermaid among them,
+  (\`Code block\`) for every language the highlighter does not know, mermaid among them,
   so a label that is not a real language token falls back to the source's first mermaid keyword,
   while a real language label (js, bash, json, ...) is never claimed (#2056). The names are pinned
   in one module (\`src/core/contract.ts\`) with a test beside them.

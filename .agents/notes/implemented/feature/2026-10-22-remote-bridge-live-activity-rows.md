@@ -42,6 +42,6 @@ The unit suite asserts the order (waiting by arrival, then running by recency, c
 - Addressing is unchanged: a card still names one session, a card without one is still never pushed to (§29.9), and `runningCount` still counts the whole bridge. Rows are content, not addressing.
 - At most three short strings ride on every card delivery, and the cap drops the fourth session rather than wrapping or paging it.
 - The rows are identical on every card of one moment, and they name only who is waiting and who is working: no card ever lists a session that has left or finished.
-- A title whose path is not at the tail, for example `你是本仓 (/a) 请修`, keeps it: the rule removes trailing groups only. Scrubbing interior paths needs its own decision, because it starts rewriting the host's own name.
+- A title whose path is not at the tail, for example `you are in this repo (/a) please fix`, keeps it: the rule removes trailing groups only. Scrubbing interior paths needs its own decision, because it starts rewriting the host's own name.
 - The name budget is a bridge-side number (48 characters); the phone may clamp the row again when it renders.
 - Not proven: a real APNs delivery and a real device. The suite drives the notifier and the builder offline, so what is verified is the shape and the choice of rows, not that the App's `Codable` type decodes them — that half is the §30 change in the phone repository.

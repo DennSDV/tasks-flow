@@ -3,7 +3,7 @@
  * runs. Framework-free and dependency-free (Intl only) so the Host scheduler
  * and the browser next-run preview share one tiny pure module.
  *
- * Grammar: five whitespace-separated fields, 分 时 日 月 周. Every field
+ * Grammar: five whitespace-separated fields, minute hour day month weekday. Every field
  * supports the wildcard, step (wildcard or range + "/n"), single value,
  * inclusive range a-b, and comma lists mixing any of those. Ranges: minutes
  * 0-59, hours 0-23, days 1-31, months 1-12, weekdays 0-7 (0 and 7 both mean
