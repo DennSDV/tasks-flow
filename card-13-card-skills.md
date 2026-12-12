@@ -18,10 +18,13 @@
 - Коммиты кода:
   - `52bd37e9a` — «feat(tasks-flow): let a card name the skills its runs must load»
   - `db9a90d4c` — «fix(tasks-flow): read the skill roster in the project and preset the run would use»
+  - `53336dfbc` — «feat(tasks-flow): pick the skills of a card in a dialog with a filter and the chosen names»
+  - `46295d719` — «docs(tasks-flow): tell how the skill picker of a card works now»
 
-Подробный контракт возможности — в `D:\AI\DSH_Plugins\tasks-flow\docs\features\card-skills.md`
-и в строке корневого `AGENTS.md` того же каталога (оба файла лежат вне индекса
-git — каталог `tasks-flow/` исключён из него целиком).
+Подробный контракт возможности — в
+`D:\AI\DSH_Plugins\tasks-flow\tasks-flow-web\packages\dsh-tasks-flow\docs\features\card-skills.md`
+и в строке `AGENTS.md` того же пакета (оба файла лежат вне индекса git —
+каталог `tasks-flow/` исключён из него целиком).
 
 ## Что сделано
 
@@ -53,7 +56,31 @@ git — каталог `tasks-flow/` исключён из него целико
 - локали: ключи `exec.skills.*` добавлены в `en`-словарь плагина и в `ru`-словарь
   `packages/dsh-i18n`;
 - тесты: `packages/dsh-tasks-flow/tests/skill-selection.spec.ts` (25 кейсов) и
-  `packages/dsh-tasks-flow/tests/skill-picker-ui.spec.tsx` (4 кейса).
+  `packages/dsh-tasks-flow/tests/skill-picker-ui.spec.tsx` (8 кейсов).
+
+## Правка по замечаниям оператора
+
+Оператор вернул карточку с тремя замечаниями к выбору скилов; все три исправлены
+в коммитах `53336dfbc` и `46295d719`.
+
+1. **Выбор скилов нужен и в форме создания карточки.** Поле выбора стоит теперь и
+   в окне открытой карточки, и в форме создания (`NewTaskModal`): отмеченные там
+   скилы едут вместе с новой карточкой в реестр (`NewTaskInput.skills`). Форма
+   показывает поле только для вида карточки, который несёт промт запуска: у
+   фичи (`feature`) промта запуска нет, поэтому у неё поля нет.
+2. **Графический элемент переделан.** Триггер показывает не «выбрано 2 скила», а
+   имена выбранных скилов через запятую, чтобы оператор видел, КАКИЕ скилы
+   назвала карточка, не открывая панель. Список выбора стал диалогом
+   (`role="dialog"`, вставлен в `document.body`, поставлен по месту триггера
+   через `menuBox`): у диалога есть **собственное текстовое поле фильтра**, которое
+   ищет введённый текст как вхождение в названии скила. Меню текстовое поле
+   содержать не может, поэтому панель перестала быть меню.
+3. **Краткая инструкция скила видна при выборе.** У каждой строки панели стоит
+   описание скила из реестра развёртывания: оператор читает, о чём скил, прямо
+   при выборе.
+
+Ключ `exec.skills.selected` («{count} selected») удалён из `en` и `ru`; добавлены
+`exec.skills.filter` и `exec.skills.noMatch`.
 
 ## Файлы кода (пути от корня монорепозитория `tasks-flow-web`)
 
@@ -69,6 +96,7 @@ git — каталог `tasks-flow/` исключён из него целико
 - `packages/dsh-tasks-flow/src/index.ts`
 - `packages/dsh-tasks-flow/src/client/skill-catalog.ts` (новый)
 - `packages/dsh-tasks-flow/src/client/board/SkillPickerField.tsx` (новый)
+- `packages/dsh-tasks-flow/src/client/board/NewTaskModal.tsx` (выбор скилов в форме создания)
 - `packages/dsh-tasks-flow/src/client/board/ActionMenu.tsx`
 - `packages/dsh-tasks-flow/src/client/board/TaskDetail.tsx`
 - `packages/dsh-tasks-flow/src/client/locales.ts`
@@ -78,23 +106,21 @@ git — каталог `tasks-flow/` исключён из него целико
 
 ## Гейты (из корня `tasks-flow-web`)
 
-- `pnpm --filter @local/dsh-tasks-flow test` — зелёный (239 файлов, 2989 тестов);
-- `pnpm --filter @local/dsh-tasks-flow typecheck` — зелёный;
+- `pnpm --filter @local/dsh-tasks-flow test` — зелёный (240 файлов, 3001 тестов);
+- `pnpm exec tsgo --noEmit` — зелёный;
 - `pnpm --filter @local/dsh-tasks-flow build` — зелёный;
-- `pnpm test:standards` — «OK: no file gained violations»;
-- `pnpm docs:check` — «all documentation gates passed»;
-- `pnpm i18n:check` — «OK: 13 namespaces, 1772 en keys, 1772 ru keys» (предупреждения
-  о CJK в host-половине — прежние, к правке не относятся);
-- `pnpm emoji:check` — «OK: 2804 hand-written file(s) scanned, no pictographs».
+- `pnpm test:standards` — зелёный;
+- `pnpm docs:check` — зелёный;
+- `pnpm i18n:check` — зелёный;
+- `pnpm emoji:check` — зелёный.
 
 ## Что не сделано и что не проверено
 
 - в браузере не проверено: Web GUI на `127.0.0.1:3080` отдаёт 401 и требует токен
-  входа хоста, которого в сессии агента нет; живой выбор скила и вид выпадающего
-  списка не наблюдались;
+  входа хоста, которого в сессии агента нет; живой выбор скила и вид панели не
+  наблюдались;
 - не проверено против живого развёртывания: список скилов читается через реестр
   хоста, а не через настоящий запуск скила;
-- не сделано: наследование списка скилов от фичи к её задачам; выбор скилов в
-  форме создания карточки (сейчас только в окне готовой карточки);
+- не сделано: наследование списка скилов от фичи к её задачам;
 - сервис DSH не перезапускался: изменение затрагивает browser-половину плагина,
   достаточно `pnpm --filter @local/dsh-tasks-flow build` и обновления страницы.
