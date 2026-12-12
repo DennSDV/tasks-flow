@@ -455,9 +455,13 @@ export const en = {
   'detail.gates.testMode.auto': 'Auto',
   'detail.gates.testAutoFix': 'Automatic fixes',
   'detail.gates.testModeHint': 'No test: the card is done once its run succeeds. Manual confirmation: the board runs the script, but the card waits for you. Auto: the board moves the card on by itself and spends at most this many automatic fixes (0 to 20) on a red test; when they are spent, the card waits for you.',
-  'detail.gates.needReviewMode': 'Who takes the review stage',
-  'detail.gates.needReviewHint': 'When this is on, the work of this card waits for a review stage after a successful run (the order is review, then synchronizing the branch, then the test, then the merge): the card waits in the Review column, Auto moves it on by itself, and Manual leaves that move to you.',
-  'detail.gates.hintShort': 'After a successful run: the card waits in the stage column, Auto moves it on by itself, Manual leaves the move to you',
+  'detail.gates.reviewLevel': 'Review level',
+  'detail.gates.reviewLevel.manual': 'Manual',
+  'detail.gates.reviewLevel.light': 'Light',
+  'detail.gates.reviewLevel.standard': 'Standard',
+  'detail.gates.reviewLevel.full': 'Full',
+  'detail.gates.needReviewHint': 'When this is on, the work of this card waits for a review stage after a successful run (the order is review, then synchronizing the branch, then the test, then the merge): the card waits in the Review column. Manual leaves the review to you; Light, Standard and Full hand it to the board.',
+  'detail.gates.hintShort': 'After a successful run: the card waits in the stage column. Manual level: the move is yours; any other level: the board moves the card on by itself',
   // What the board's own test left on the card: the outcome, the command, the
   // exit code, the duration, every check with its status and what it said, the
   // tail of the output, the commit, the attempt number and the human mark.

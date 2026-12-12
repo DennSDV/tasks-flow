@@ -64,7 +64,7 @@ function gatedCard(): WorkflowScenario {
     prompt: 'Add the widget to the project and report what the run produced',
     isolationMode: 'worktree',
     needReview: true,
-    needReviewMode: 'auto',
+    reviewLevel: 'full',
     testMode: 'auto',
     boardTest: {
       command: 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT, JSON.stringify({ checks: [{ name: \'board\', status: \'failed\' }] }))"',
@@ -179,11 +179,11 @@ describe('what a card keeps across a Host restart', () => {
     // Then: карточка помнит свои гейты
     expect({
       needReview: card(live).needReview,
-      needReviewMode: card(live).needReviewMode,
+      reviewLevel: card(live).reviewLevel,
       testMode: card(live).testMode,
     }).toEqual({
       needReview: true,
-      needReviewMode: 'auto',
+      reviewLevel: 'full',
       testMode: 'auto',
     })
   }, REPOSITORY_TEST_TIMEOUT_MS)
@@ -315,11 +315,11 @@ describe('what a browser import does to a card', () => {
     // Then: гейты карточки пережили импорт
     expect({
       needReview: card(live).needReview,
-      needReviewMode: card(live).needReviewMode,
+      reviewLevel: card(live).reviewLevel,
       testMode: card(live).testMode,
     }).toEqual({
       needReview: true,
-      needReviewMode: 'auto',
+      reviewLevel: 'full',
       testMode: 'auto',
     })
   }, REPOSITORY_TEST_TIMEOUT_MS)

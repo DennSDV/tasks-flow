@@ -58,7 +58,7 @@ function summariesOf(record: TaskRecord): string[] {
 describe('the run results of a card', () => {
   it('operator sees the result on the card after the run settled and the branch merged', async () => {
     // Given a card whose work is reviewed by the board and a run that reported what it produced
-    const live = scenario({ needReview: true, needReviewMode: 'auto' })
+    const live = scenario({ needReview: true, reviewLevel: 'full' })
     open.push(live)
 
     // When the run settled and the reviewer was started
@@ -76,7 +76,7 @@ describe('the run results of a card', () => {
 
   it('operator sees the result survive the review phase and the merge it approved', async () => {
     // Given a card whose work is reviewed by the board and a run that reported what it produced
-    const live = scenario({ needReview: true, needReviewMode: 'auto' })
+    const live = scenario({ needReview: true, reviewLevel: 'full' })
     open.push(live)
     await workOnTheCard(live)
 

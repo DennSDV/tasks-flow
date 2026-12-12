@@ -409,7 +409,7 @@ describe('the two answers of the test column', () => {
     const container = render(<TaskDetail controller={controllerFake()} task={card({
       status: 'review',
       needReview: true,
-      needReviewMode: 'manual',
+      reviewLevel: 'manual',
       isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
     })} />)
 

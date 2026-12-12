@@ -84,7 +84,7 @@ describe('the settings of a feature as the defaults of its tasks', () => {
     state = updateCard(ledger, 'feature', {
       testMode: 'auto',
       needReview: true,
-      needReviewMode: 'auto',
+      reviewLevel: 'full',
     })
 
     // When a task is created under that feature
@@ -101,7 +101,7 @@ describe('the settings of a feature as the defaults of its tasks', () => {
     expect(task.isolationMode).toBe('worktree')
     expect(task.testMode).toBe('auto')
     expect(task.needReview).toBe(true)
-    expect(task.needReviewMode).toBe('auto')
+    expect(task.reviewLevel).toBe('full')
   })
 
   it('user creating a task under a feature sees the binding of that feature inherited at launch, never copied onto the card', () => {
@@ -158,12 +158,13 @@ describe('the settings of a feature as the defaults of its tasks', () => {
     // When a task is created under that feature
     const state = createCard(ledger, 'task', { parentId: 'feature' })
 
-    // Then the task states no gate and no isolation either: a setting the
-    // feature says nothing about keeps the ordinary way of a new card
+    // Then the task states no gate and no isolation either, and its review
+    // level is the default one a new card starts from: a setting the feature
+    // says nothing about keeps the ordinary way of a new card
     const task = cardOf(state, 'task')
     expect(task.testMode).toBe('off')
     expect(task.needReview).toBeUndefined()
-    expect(task.needReviewMode).toBeUndefined()
+    expect(task.reviewLevel).toBe('light')
     expect(task.isolationMode).toBeUndefined()
     expect(task.reuseSession).toBeUndefined()
   })

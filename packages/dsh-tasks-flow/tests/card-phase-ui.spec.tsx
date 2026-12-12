@@ -190,7 +190,7 @@ describe('the confirm button of the phase', () => {
       <TaskDetail controller={controllerFake()} task={card({
         status: 'review',
         needReview: true,
-        needReviewMode: 'manual',
+        reviewLevel: 'manual',
         isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
       })} />,
     )
@@ -206,7 +206,7 @@ describe('the confirm button of the phase', () => {
       <TaskDetail controller={controllerFake()} task={card({
         status: 'review',
         needReview: true,
-        needReviewMode: 'auto',
+        reviewLevel: 'full',
         isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
       })} />,
     )
@@ -260,7 +260,7 @@ describe('the confirm button of the phase', () => {
       <TaskDetail controller={controllerFake(approvePhase)} task={card({
         status: 'review',
         needReview: true,
-        needReviewMode: 'manual',
+        reviewLevel: 'manual',
         isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
       })} />,
     )
@@ -317,7 +317,7 @@ describe('the move that sends a card back to work', () => {
       <TaskDetail controller={controllerFake(vi.fn(async () => true), returnToWork)} task={card({
         status: 'review',
         needReview: true,
-        needReviewMode: 'manual',
+        reviewLevel: 'manual',
         isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
       })} />,
     )
@@ -343,7 +343,7 @@ describe('the move that sends a card back to work', () => {
       <TaskDetail controller={controllerFake(vi.fn(async () => true), returnToWork)} task={card({
         status: 'review',
         needReview: true,
-        needReviewMode: 'manual',
+        reviewLevel: 'manual',
         isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
       })} />,
     )
@@ -364,7 +364,7 @@ describe('the move that sends a card back to work', () => {
       <TaskDetail controller={controllerFake()} task={card({
         status: 'review',
         needReview: true,
-        needReviewMode: 'manual',
+        reviewLevel: 'manual',
         isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
         comments: [{ id: 'c1', text: 'the widget still has no test', createdAt: 5_000 }],
       })} />,

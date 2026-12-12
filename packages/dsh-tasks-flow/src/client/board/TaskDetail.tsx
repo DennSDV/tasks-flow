@@ -9,8 +9,9 @@ import type { BoardController, ControllerSnapshot } from '../../core/controller.
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
-import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, DEFAULT_GATE_MODE, type GateMode, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
-import { confirmPhaseOf, humanPhaseOf, testModeOf, testWaitsForHuman } from '../../core/card-phase.ts'
+import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { confirmPhaseOf, humanPhaseOf, reviewLevelOf, testModeOf, testWaitsForHuman } from '../../core/card-phase.ts'
+import { REVIEW_LEVELS, type ReviewLevel } from '../../core/review-level.ts'
 import { DEFAULT_TEST_AUTO_FIX, TEST_AUTO_FIX_MAX, TEST_AUTO_FIX_MIN, type TestMode } from '../../core/test-gate.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
 import { requiresPermissionConfirmation } from '../../core/handover.ts'
@@ -271,13 +272,14 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
             </label>
             <select
               className={css.schedulePreset}
-              value={task.needReviewMode ?? DEFAULT_GATE_MODE}
+              value={reviewLevelOf(task)}
               disabled={pending}
-              aria-label={t('detail.gates.needReviewMode')}
-              onChange={event => { controller.updateTask(task.id, { needReviewMode: event.target.value as GateMode }) }}
+              aria-label={t('detail.gates.reviewLevel')}
+              onChange={event => { controller.updateTask(task.id, { reviewLevel: event.target.value as ReviewLevel }) }}
             >
-              <option value="auto">{t('detail.gates.mode.auto')}</option>
-              <option value="manual">{t('detail.gates.mode.manual')}</option>
+              {REVIEW_LEVELS.map(level => (
+                <option key={level} value={level}>{t(`detail.gates.reviewLevel.${level}` as TasksFlowKey)}</option>
+              ))}
             </select>
           </div>
           <p className={css.detailMeta}>{t('detail.gates.hintShort')}</p>

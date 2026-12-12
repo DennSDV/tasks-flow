@@ -43,7 +43,7 @@ function isolated(merge: CardIsolation['merge'], overrides: Partial<TaskRecord> 
 describe('the phase a card waits for a person in', () => {
   it('operator with a card that owes a manual review finds the card waiting for a review', () => {
     // Given a card whose review stage is taken by hand
-    const task = isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual' })
+    const task = isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'manual' })
 
     // When the phase of the card is derived
     const phase = humanPhaseOf(task)
@@ -55,7 +55,7 @@ describe('the phase a card waits for a person in', () => {
 
   it('operator with a card whose review the board takes finds nothing to confirm', () => {
     // Given a card whose review stage is taken by the board
-    const task = isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'auto' })
+    const task = isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'full' })
 
     // When the phase of the card is derived
     const phase = humanPhaseOf(task)
@@ -128,7 +128,7 @@ describe('the phase a card waits for a person in', () => {
 
   it('operator with a card whose automatic reviewer is still running finds nothing to confirm', () => {
     // Given a card whose automatic reviewer has not given its verdict yet
-    const task = isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'auto' })
+    const task = isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'full' })
     task.isolation = { ...task.isolation!, review: { status: 'pending', reason: '', round: 1, reviewedAt: NOW } }
 
     // When the phase of the card is derived
@@ -142,7 +142,7 @@ describe('the phase a card waits for a person in', () => {
 describe('the confirmation of the phase', () => {
   it('operator confirming a review finds the card waiting under the test column', () => {
     // Given a card that owes a manual review and a test
-    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual', testMode: 'manual' })]
+    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'manual', testMode: 'manual' })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)
@@ -157,7 +157,7 @@ describe('the confirmation of the phase', () => {
 
   it('operator confirming a review of a card that owes no test finds the board carrying the branch', () => {
     // Given a card that owes a manual review only
-    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual' })]
+    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'manual' })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)
@@ -170,7 +170,7 @@ describe('the confirmation of the phase', () => {
 
   it('operator confirming a review leaves the verdict of the operator on the card', () => {
     // Given a card that owes a manual review
-    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual' })]
+    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'manual' })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)
@@ -253,7 +253,7 @@ describe('the confirmation of the phase', () => {
 
   it('operator confirming an archived card changes nothing', () => {
     // Given an archived card that waits for a review
-    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual', archivedAt: NOW })]
+    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'manual', archivedAt: NOW })]
 
     // When the operator confirms the phase
     const result = applyApprovePhase(tasks, 't1', NOW + 100)
@@ -270,7 +270,7 @@ describe('the move that sends a card back to work', () => {
     const tasks = [isolated({ status: 'pending' }, {
       status: 'review',
       needReview: true,
-      needReviewMode: 'manual',
+      reviewLevel: 'manual',
       executions: [{ id: 'e1', sessionId: 's1', startedAt: NOW, endedAt: NOW + 10, result: 'succeeded', error: undefined }],
     })]
 
@@ -285,7 +285,7 @@ describe('the move that sends a card back to work', () => {
 
   it('operator sending a card that never ran back finds the card in the queue', () => {
     // Given a card that never ran and waits for a review
-    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual' })]
+    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'manual' })]
 
     // When the operator sends the card back with a comment
     const result = applyReturnToWork(tasks, 't1', 'start over', NOW + 100, 'c1')
@@ -296,7 +296,7 @@ describe('the move that sends a card back to work', () => {
 
   it('operator sending a card back without a word changes nothing', () => {
     // Given a card that waits for a review
-    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, needReviewMode: 'manual' })]
+    const tasks = [isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'manual' })]
 
     // When the operator sends the card back without a comment
     const result = applyReturnToWork(tasks, 't1', '   ', NOW + 100, 'c1')
@@ -312,7 +312,7 @@ describe('the move that sends a card back to work', () => {
     const tasks = [isolated({ status: 'pending' }, {
       status: 'review',
       needReview: true,
-      needReviewMode: 'manual',
+      reviewLevel: 'manual',
       comments: [{ id: 'c1', text: 'first', createdAt: NOW }],
     })]
 
@@ -331,7 +331,7 @@ describe('the ledger that stores the two moves', () => {
     try {
       const ledger = new HostTaskLedger(root, () => NOW)
       ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
-      ledger.applyRequest('gates', { kind: 'update', taskId: 't1', patch: { needReview: true, needReviewMode: 'manual' } })
+      ledger.applyRequest('gates', { kind: 'update', taskId: 't1', patch: { needReview: true, reviewLevel: 'manual' } })
       ledger.applyRequest('review', { kind: 'move', taskId: 't1', status: 'review' })
 
       // When the operator confirms the phase
@@ -350,7 +350,7 @@ describe('the ledger that stores the two moves', () => {
     try {
       const ledger = new HostTaskLedger(root, () => NOW)
       ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
-      ledger.applyRequest('gates', { kind: 'update', taskId: 't1', patch: { needReview: true, needReviewMode: 'manual' } })
+      ledger.applyRequest('gates', { kind: 'update', taskId: 't1', patch: { needReview: true, reviewLevel: 'manual' } })
       ledger.applyRequest('review', { kind: 'move', taskId: 't1', status: 'review' })
 
       // When the operator sends the card back with a comment

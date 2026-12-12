@@ -5,7 +5,9 @@
  * means the card has no test stage, `manual` means the board runs the script
  * and a person closes the stage, and `auto` means the board takes the stage by
  * itself and may spend the budget of automatic fixes it carries. The Review
- * gate keeps its own shape: a switch and a mode.
+ * gate keeps its switch and gains a level (`manual` / `light` / `standard` /
+ * `full`); the old mode is still accepted on the wire and in a saved ledger
+ * for one release cycle and is translated into the level it means.
  *
  * The field the gate was written with before (`needTest` / `needTestMode`) is
  * still read, so a card written by an older build keeps its stage; the rules
@@ -18,7 +20,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { parseLedger } from '../src/core/store.ts'
-import { createTask, settledStatus, type GateMode, type TaskRecord } from '../src/core/tasks.ts'
+import { createTask, settledStatus, type TaskRecord } from '../src/core/tasks.ts'
 import { applyUpdateTask } from '../src/core/use-cases/task-update.ts'
 import { parseActionEnvelope } from '../src/protocol.ts'
 
@@ -39,7 +41,7 @@ describe('the card gates on the wire', () => {
       action: {
         kind: 'update',
         taskId: 'task-gates',
-        patch: { testMode: 'auto', testAutoFix: 2, needReview: true, needReviewMode: 'manual' },
+        patch: { testMode: 'auto', testAutoFix: 2, needReview: true, reviewLevel: 'manual' },
       },
     })
 
@@ -48,11 +50,11 @@ describe('the card gates on the wire', () => {
     expect(accepted?.action.kind).toBe('update')
     const patch = accepted === undefined
       ? undefined
-      : (accepted.action as { patch: { testMode?: string; testAutoFix?: number; needReview?: boolean; needReviewMode?: GateMode } }).patch
+      : (accepted.action as { patch: { testMode?: string; testAutoFix?: number; needReview?: boolean; reviewLevel?: string } }).patch
     expect(patch?.testMode).toBe('auto')
     expect(patch?.testAutoFix).toBe(2)
     expect(patch?.needReview).toBe(true)
-    expect(patch?.needReviewMode).toBe('manual')
+    expect(patch?.reviewLevel).toBe('manual')
 
     // And a mode this build does not know is refused rather than repaired
     expect(parseActionEnvelope({
@@ -78,7 +80,7 @@ describe('the card gates on the wire', () => {
       action: {
         kind: 'import',
         sourceId: 'source-1',
-        tasks: [{ ...card({ testMode: 'auto', needReviewMode: 'auto' }) }],
+        tasks: [{ ...card({ testMode: 'auto', reviewLevel: 'full' }) }],
       },
     })
 
@@ -87,9 +89,9 @@ describe('the card gates on the wire', () => {
     expect(imported?.action.kind).toBe('import')
     const tasks = imported === undefined
       ? undefined
-      : (imported.action as { tasks: { testMode?: string; needReviewMode?: GateMode }[] }).tasks
+      : (imported.action as { tasks: { testMode?: string; reviewLevel?: string }[] }).tasks
     expect(tasks?.[0].testMode).toBe('auto')
-    expect(tasks?.[0].needReviewMode).toBe('auto')
+    expect(tasks?.[0].reviewLevel).toBe('full')
 
     // And a mode this build does not know is refused
     expect(parseActionEnvelope({
@@ -97,7 +99,7 @@ describe('the card gates on the wire', () => {
       action: {
         kind: 'import',
         sourceId: 'source-2',
-        tasks: [{ ...card({ testMode: 'someday' as GateMode }) }],
+        tasks: [{ ...card({ testMode: 'someday' as TaskRecord['testMode'] }) }],
       },
     })).toBeUndefined()
   })
@@ -118,14 +120,14 @@ describe('the card gates in the ledger', () => {
 
   it('operator switching a gate mode keeps the mode of the other gate', () => {
     // Given a card whose Test stage is automatic and whose Review gate is manual
-    const before = [card({ testMode: 'auto', needReview: true, needReviewMode: 'manual' })]
+    const before = [card({ testMode: 'auto', needReview: true, reviewLevel: 'manual' })]
 
-    // When the operator switches the Review gate to automatic
-    const after = applyUpdateTask(before, 'task-gates', { needReviewMode: 'auto' }, NOW + 1)
+    // When the operator switches the Review gate to the full level
+    const after = applyUpdateTask(before, 'task-gates', { reviewLevel: 'full' }, NOW + 1)
 
     // Then both modes are on the card, the switched one included
     expect(after[0].testMode).toBe('auto')
-    expect(after[0].needReviewMode).toBe('auto')
+    expect(after[0].reviewLevel).toBe('full')
   })
 
   it('operator giving the automatic mode a budget of automatic fixes keeps that budget', () => {
@@ -150,7 +152,7 @@ describe('the card gates in the ledger', () => {
     expect(after[0].testMode).toBeUndefined()
     expect(after[0].testAutoFix).toBeUndefined()
     expect(after[0].needReview).toBeUndefined()
-    expect(after[0].needReviewMode).toBeUndefined()
+    expect(after[0].reviewLevel).toBeUndefined()
   })
 
   it('operator switching a gate to a mode this build does not know keeps the mode it had', () => {
@@ -158,7 +160,7 @@ describe('the card gates in the ledger', () => {
     const before = [card({ testMode: 'auto' })]
 
     // When a stale caller sends a mode this build does not know
-    const after = applyUpdateTask(before, 'task-gates', { testMode: 'someday' as GateMode }, NOW + 1)
+    const after = applyUpdateTask(before, 'task-gates', { testMode: 'someday' as TaskRecord['testMode'] }, NOW + 1)
 
     // Then the card keeps the mode the operator picked
     expect(after[0].testMode).toBe('auto')
@@ -169,7 +171,7 @@ describe('the card gates in a loaded ledger', () => {
   it('operator reading a saved card gets its gates back unchanged', () => {
     // Given a ledger document carrying both gates and their modes
     const raw = JSON.stringify([{
-      ...card({ testMode: 'auto', testAutoFix: 2, needReview: true, needReviewMode: 'manual' }),
+      ...card({ testMode: 'auto', testAutoFix: 2, needReview: true, reviewLevel: 'manual' }),
     }])
 
     // When the document is loaded
@@ -179,7 +181,7 @@ describe('the card gates in a loaded ledger', () => {
     expect(loaded[0].testMode).toBe('auto')
     expect(loaded[0].testAutoFix).toBe(2)
     expect(loaded[0].needReview).toBe(true)
-    expect(loaded[0].needReviewMode).toBe('manual')
+    expect(loaded[0].reviewLevel).toBe('manual')
   })
 
   it('operator reading a hand-edited ledger gets the gates repaired instead of the card lost', () => {
@@ -189,7 +191,7 @@ describe('the card gates in a loaded ledger', () => {
       testMode: 'later',
       testAutoFix: 99,
       needReview: true,
-      needReviewMode: 'auto',
+      reviewLevel: 'full',
     }])
 
     // When the document is loaded
@@ -201,7 +203,7 @@ describe('the card gates in a loaded ledger', () => {
     expect(loaded[0].testMode).toBe('off')
     expect(loaded[0].testAutoFix).toBeUndefined()
     expect(loaded[0].needReview).toBe(true)
-    expect(loaded[0].needReviewMode).toBe('auto')
+    expect(loaded[0].reviewLevel).toBe('full')
   })
 })
 
@@ -218,8 +220,8 @@ describe('the card gates in the column a settled run leaves behind', () => {
   })
 
   it('operator running a card whose Review gate is automatic finds the card in the Review column', () => {
-    // Given a card whose Review gate is automatic
-    const task = card({ needReview: true, needReviewMode: 'auto' })
+    // Given a card whose Review gate is automatic (the full level)
+    const task = card({ needReview: true, reviewLevel: 'full' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')
@@ -240,8 +242,8 @@ describe('the card gates in the column a settled run leaves behind', () => {
   })
 
   it('operator running a card with a manual Test stage and an automatic Review gate waits for the review first', () => {
-    // Given a card whose Test stage is manual and whose Review gate is automatic
-    const task = card({ testMode: 'manual', needReview: true, needReviewMode: 'auto' })
+    // Given a card whose Test stage is manual and whose Review gate is automatic (the full level)
+    const task = card({ testMode: 'manual', needReview: true, reviewLevel: 'full' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')

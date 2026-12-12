@@ -1492,7 +1492,7 @@ describe('the operator confirms the phase of a card', () => {
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger)
     ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
-    ledger.applyRequest('gates', { kind: 'update', taskId: 'card', patch: { needReview: true, needReviewMode: 'manual', testMode: 'manual' } })
+    ledger.applyRequest('gates', { kind: 'update', taskId: 'card', patch: { needReview: true, reviewLevel: 'manual', testMode: 'manual' } })
     ledger.applyRequest('move', { kind: 'move', taskId: 'card', status: 'review' })
 
     // When the operator confirms the phase
@@ -1522,7 +1522,7 @@ describe('the operator confirms the phase of a card', () => {
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger)
     ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
-    ledger.applyRequest('gates', { kind: 'update', taskId: 'card', patch: { needReview: true, needReviewMode: 'manual' } })
+    ledger.applyRequest('gates', { kind: 'update', taskId: 'card', patch: { needReview: true, reviewLevel: 'manual' } })
     ledger.applyRequest('move', { kind: 'move', taskId: 'card', status: 'review' })
 
     // When the operator sends the card back with a comment

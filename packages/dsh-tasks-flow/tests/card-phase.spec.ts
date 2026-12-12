@@ -11,7 +11,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { BranchMergeStatus } from '../src/core/branch-isolation.ts'
-import { mergeIsThrough, phaseColumn } from '../src/core/card-phase.ts'
+import { mergeIsThrough, phaseColumn, stageIsManual } from '../src/core/card-phase.ts'
 import { createTask, settledStatus, type TaskRecord } from '../src/core/tasks.ts'
 
 const NOW = 1_700_000_000_000
@@ -194,7 +194,7 @@ describe('the column a card waits in', () => {
 
   it('operator with a card whose review the operator takes finds the card in the review column', () => {
     // Given a card whose review is taken by hand and whose branch is not merged yet
-    const task = isolated('pending', { needReview: true, needReviewMode: 'manual' })
+    const task = isolated('pending', { needReview: true, reviewLevel: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
@@ -205,7 +205,7 @@ describe('the column a card waits in', () => {
 
   it('operator with a card whose review the operator takes finds the card done once the branch is merged', () => {
     // Given a card whose review is taken by hand and whose branch was merged back
-    const task = isolated('merged', { needReview: true, needReviewMode: 'manual' })
+    const task = isolated('merged', { needReview: true, reviewLevel: 'manual' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
@@ -242,7 +242,7 @@ describe('the column a card waits in', () => {
     // Given a card whose two stages are taken by hand and whose branch is not merged yet
     const task = isolated('pending', {
       needReview: true,
-      needReviewMode: 'manual',
+      reviewLevel: 'manual',
       testMode: 'manual',
     })
 
@@ -257,7 +257,7 @@ describe('the column a card waits in', () => {
     // Given a card whose two stages are taken by hand and whose branch was merged back
     const task = isolated('merged', {
       needReview: true,
-      needReviewMode: 'manual',
+      reviewLevel: 'manual',
       testMode: 'manual',
     })
 
@@ -298,7 +298,7 @@ describe('the column a card waits in', () => {
     // Given a card that owes a review, runs without isolation, and whose reviewer approved the work
     const task = card({
       needReview: true,
-      needReviewMode: 'auto',
+      reviewLevel: 'full',
       status: 'review',
       phaseReview: { status: 'approved', reason: 'the work does what the card asked', round: 1, reviewedAt: NOW },
     })
@@ -316,7 +316,7 @@ describe('the column a card waits in', () => {
     // reviewer approved the work and whose board test came out green
     const task = card({
       needReview: true,
-      needReviewMode: 'auto',
+      reviewLevel: 'full',
       testMode: 'auto',
       status: 'done',
       phaseReview: { status: 'approved', reason: 'the work does what the card asked', round: 1, reviewedAt: NOW },
@@ -383,7 +383,7 @@ describe('the column a card waits in', () => {
 
   it('operator with a card that owes a review but was never reviewed finds the card in review', () => {
     // Given a card that owes a review and whose reviewer has not spoken yet
-    const task = card({ needReview: true, needReviewMode: 'auto', status: 'review' })
+    const task = card({ needReview: true, reviewLevel: 'full', status: 'review' })
 
     // When the column of the card is derived
     const column = phaseColumn(task, undefined)
@@ -453,13 +453,44 @@ describe('the column a settled run leaves behind', () => {
 
   it('operator with a card whose review the operator takes sees the card wait for the operator', () => {
     // Given a card whose review is taken by hand
-    const task = card({ needReview: true, needReviewMode: 'manual' })
+    const task = card({ needReview: true, reviewLevel: 'manual' })
 
     // When the run succeeds
     const status = settledStatus(task, 'succeeded')
 
     // Then the card waits in the review column instead of skipping the stage
     expect(status).toBe('review')
+  })
+
+  it('operator with a card at any automatic review level sees the board take the stage', () => {
+    // Given a card that owes a review at each of the automatic levels
+    const levels = ['light', 'standard', 'full'] as const
+
+    // When the phase rules are asked who takes the review
+    // Then the board takes it at every one of them: only the manual level
+    // waits for a person
+    for (const level of levels) {
+      const task = card({ needReview: true, reviewLevel: level })
+      expect(stageIsManual(task, 'review')).toBe(false)
+    }
+  })
+
+  it('operator with a card that owes a review but states no level sees the board take the stage', () => {
+    // Given a card that owes a review and states no level
+    const task = card({ needReview: true })
+
+    // When the phase rules are asked who takes the review
+    // Then the board takes it: the unset level reads as the light one
+    expect(stageIsManual(task, 'review')).toBe(false)
+  })
+
+  it('operator with a card at the manual review level sees the card wait for the operator', () => {
+    // Given a card that owes a review at the manual level
+    const task = card({ needReview: true, reviewLevel: 'manual' })
+
+    // When the phase rules are asked who takes the review
+    // Then the operator takes it
+    expect(stageIsManual(task, 'review')).toBe(true)
   })
 
   it('operator with a card that carries an armed schedule sees the card back in the queue', () => {

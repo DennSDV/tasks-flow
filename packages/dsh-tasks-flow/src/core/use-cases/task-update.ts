@@ -12,6 +12,7 @@ import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTaskPriorit
 import { isCardIsolationMode, type CardIsolationMode } from '../branch-isolation.ts'
 import { cardScopeOf, freeCardNumber } from '../card-number.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
+import { isReviewLevel, reviewLevelFromGateMode, type GateMode, type ReviewLevel } from '../review-level.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { carriesRunPrompt, taskTypeOf } from '../task-type.ts'
 import { DEFAULT_TEST_AUTO_FIX, isTestMode, normalizeTestAutoFix, testModeFromLegacy, type TestMode } from '../test-gate.ts'
@@ -21,8 +22,20 @@ import type { TaskHandoverInput } from '../handover.ts'
 /**
  * Editable fields on a task (the update patch surface). `freeze` replaces the
  * continuation-card snapshot (restamping frozenAt); an explicit null clears it.
+ *
+ * The review level rides the patch as {@link TaskRecord.reviewLevel}; the
+ * retired `needReviewMode` stays accepted for one release cycle and is
+ * translated into the level (`auto` -> `full`, `manual` -> `manual`), so a
+ * caller that has not reloaded keeps updating cards correctly. When a patch
+ * names both, the level wins.
  */
-export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'reportResults' | 'needTest' | 'needTestMode' | 'testMode' | 'testAutoFix' | 'needReview' | 'needReviewMode' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
+export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' | 'prompt' | 'expectedResult' | 'reportResults' | 'needTest' | 'needTestMode' | 'testMode' | 'testAutoFix' | 'needReview' | 'reviewLevel' | 'workspaceId' | 'mode' | 'permission' | 'model' | 'reasoningEffort' | 'reuseSession'>> & {
+  /**
+   * The retired review gate mode, still accepted on this patch for one
+   * release cycle: `auto` becomes the `full` level and `manual` stays
+   * manual, unless the same patch also names a `reviewLevel`.
+   */
+  needReviewMode?: GateMode
   freeze?: FreezeSnapshot & { redacted?: boolean } | null
   /** Replaces the handover bundle (restamping bundledAt); an explicit null clears it. */
   handover?: TaskHandoverInput | null
@@ -247,9 +260,17 @@ export function applyUpdateTask(
       const value = patch.needReview
       next.needReview = value === undefined ? task.needReview : value === true
     }
-    if ('needReviewMode' in patch) {
-      const value = patch.needReviewMode
-      next.needReviewMode = value === undefined ? task.needReviewMode : isGateMode(value) ? value : task.needReviewMode
+    // The review level of the card. The patch may name it directly, or
+    // through the retired `needReviewMode` a stale caller still sends; the
+    // level it names wins over the translated mode. An explicit undefined
+    // clears the level back to the default, a name this build does not know
+    // leaves the current level alone, and an absent key changes nothing.
+    // The retired field itself is never stored: the record carries a level.
+    if ('reviewLevel' in patch || 'needReviewMode' in patch) {
+      next.reviewLevel = effectiveReviewLevel(task, patch)
+      // The retired field rides in through the patch spread above; the
+      // record carries a level now, never the old mode.
+      delete next.needReviewMode
     }
     // null (or a vanished key value) clears the snapshot; a present object
     // replaces it with a fresh frozenAt stamp.
@@ -333,6 +354,47 @@ export function applyUpdateTask(
   // still carries a label its parent dropped.
   if ('tags' in patch || 'tagInheritance' in patch) return applyTagInheritance(patched, now)
   return patched
+}
+
+/**
+ * The review level a card ends up with after a patch.
+ *
+ * The patch may name the level directly or through the retired
+ * `needReviewMode` a stale caller still sends; the named level wins over
+ * the translated mode. The card's CURRENT level (read through the migration
+ * rules, so a card that still carries only the old mode reads as the level
+ * that mode means) is the base of every decision:
+ *
+ * - a patch that names a known level decides it;
+ * - a patch that names only the old mode asks for the level that mode
+ *   means (`auto` -> `full`, `manual` -> `manual`);
+ * - an explicit `undefined` under either key leaves the current level
+ *   alone — clearing is a named level's business, below;
+ * - a name this build does not know leaves the current level alone, so a
+ *   stale caller can never clear a level the operator picked, and a
+ *   clearing patch (an explicit `undefined` under the level key alone)
+ *   returns the card to stating no level at all.
+ *
+ * @param task - the card the patch is applied to.
+ * @param patch - the patch to read.
+ * @returns the level the card ends up with.
+ */
+function effectiveReviewLevel(task: TaskRecord, patch: TaskUpdatePatch): ReviewLevel | undefined {
+  if ('reviewLevel' in patch) {
+    if (patch.reviewLevel === undefined) {
+      // Cleared on purpose when the level is the only thing said about the
+      // review gate; a stale `needReviewMode` beside it still speaks.
+      if (!('needReviewMode' in patch)) return undefined
+    } else if (isReviewLevel(patch.reviewLevel)) {
+      return patch.reviewLevel
+    } else {
+      return task.reviewLevel
+    }
+  }
+  if ('needReviewMode' in patch && isGateMode(patch.needReviewMode)) {
+    return reviewLevelFromGateMode(patch.needReviewMode)
+  }
+  return task.reviewLevel
 }
 
 /**

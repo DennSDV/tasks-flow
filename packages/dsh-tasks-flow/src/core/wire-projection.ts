@@ -11,10 +11,18 @@
  * and a Host-side consumer reads the ledger itself), while the copy that leaves
  * carries no credential.
  *
+ * The same copy also carries the retired review gate mode, derived from the
+ * card's review level (`manual` -> `manual`, every other level -> `auto`),
+ * so a browser tab or an extension that has not reloaded keeps rendering
+ * and updating cards correctly for one release cycle. The ledger record
+ * itself carries a level and never the old field; the derivation is
+ * lossless in the direction the old field ever held values.
+ *
  * @module dsh-tasks-flow/core/wire-projection
  */
 import type { TasksFlowSnapshot } from '../protocol.ts'
 import type { TasksFlowExtensionPayload } from './extension.ts'
+import { gateModeFromReviewLevel, reviewLevelOf } from './review-level.ts'
 import type { TaskRecord } from './tasks.ts'
 
 /**
@@ -52,21 +60,36 @@ function withoutCredentials(value: unknown): unknown {
 
 /**
  * The card as the wire may show it: the ledger record with its integration
- * entries copied and stripped.
+ * entries copied and stripped, and the retired review gate mode derived
+ * from its review level.
  *
- * A card that carries no integrations is returned untouched, so a provider that
- * stores nothing sees exactly the record the board has always published.
+ * A card that carries no integrations and states no review gate is returned
+ * untouched (still without a derived mode: it states nothing, exactly as it
+ * did before), so a provider that stores nothing sees exactly the record the
+ * board has always published.
  * @param task - the ledger record about to be serialized.
  * @returns the projected record; the ledger object is never mutated.
  */
 export function projectTaskForWire(task: TaskRecord): TaskRecord {
   const stored = task.integrations
-  if (stored === undefined) return task
-  const integrations: Record<string, TasksFlowExtensionPayload> = {}
-  for (const [id, payload] of Object.entries(stored)) {
-    integrations[id] = withoutCredentials(payload) as TasksFlowExtensionPayload
+  // A card speaks about its review gate when the gate is on (`needReview` is
+  // true) or when the retired field is still on the record. A card whose gate
+  // is off, and a card that says nothing about it at all, stay silent: the
+  // retired mode is derived only where an old reader would have found one.
+  const statesReview = task.needReview === true || task.needReviewMode !== undefined
+  if (stored === undefined && !statesReview) return task
+  const projected: TaskRecord = { ...task }
+  if (statesReview) {
+    projected.needReviewMode = gateModeFromReviewLevel(reviewLevelOf(task))
   }
-  return { ...task, integrations }
+  if (stored !== undefined) {
+    const integrations: Record<string, TasksFlowExtensionPayload> = {}
+    for (const [id, payload] of Object.entries(stored)) {
+      integrations[id] = withoutCredentials(payload) as TasksFlowExtensionPayload
+    }
+    projected.integrations = integrations
+  }
+  return projected
 }
 
 /**

@@ -27,7 +27,8 @@
  * composes the new card.
  */
 import type { CardIsolationMode } from './branch-isolation.ts'
-import type { GateMode, TaskRecord } from './tasks.ts'
+import { reviewLevelOf, type ReviewLevel } from './review-level.ts'
+import type { TaskRecord } from './tasks.ts'
 import { testModeFromLegacy, type TestMode } from './test-gate.ts'
 
 /** The settings a task of a feature starts from; an absent one is not stated. */
@@ -52,8 +53,8 @@ export interface FeatureTaskSettings {
   testAutoFix?: number
   /** Whether the tasks of this feature are reviewed before they count as finished. */
   needReview?: boolean
-  /** Who takes the Review stage of those tasks. */
-  needReviewMode?: GateMode
+  /** The level of the Review stage of those tasks. */
+  reviewLevel?: ReviewLevel
   /** Whether later runs of those tasks continue in the previous run's session. */
   reuseSession?: boolean
   /** How those tasks ask for their run to be isolated. */
@@ -85,7 +86,12 @@ export function featureTaskSettings(feature: TaskRecord): FeatureTaskSettings {
     ...(testMode === undefined ? {} : { testMode }),
     ...(feature.testAutoFix === undefined ? {} : { testAutoFix: feature.testAutoFix }),
     ...(feature.needReview === undefined ? {} : { needReview: feature.needReview }),
-    ...(feature.needReviewMode === undefined ? {} : { needReviewMode: feature.needReviewMode }),
+    // The level of the feature's review: a feature written before the level
+    // existed states it through the old gate mode, and the migration rules
+    // speak for it, exactly as they do at load.
+    ...(feature.reviewLevel === undefined && feature.needReviewMode === undefined
+      ? {}
+      : { reviewLevel: reviewLevelOf(feature) }),
     ...(feature.reuseSession === undefined ? {} : { reuseSession: feature.reuseSession }),
     ...(feature.isolationMode === undefined ? {} : { isolationMode: feature.isolationMode }),
   }

@@ -166,7 +166,7 @@ describe('the window of a card whose phase a person confirms', () => {
     const { container } = render([card({
       status: 'review',
       needReview: true,
-      needReviewMode: 'manual',
+      reviewLevel: 'manual',
       isolation: pendingIsolation(),
     })], 't1', approve)
 
@@ -199,7 +199,7 @@ describe('the window of a card whose phase a person confirms', () => {
     const { container } = render([card({
       status: 'review',
       needReview: true,
-      needReviewMode: 'manual',
+      reviewLevel: 'manual',
       isolation: pendingIsolation(),
     })], 't1', approve, 'the board refused the confirmation')
 
@@ -217,7 +217,7 @@ describe('the window of a card whose phase a person confirms', () => {
     const { container } = render([card({
       status: 'review',
       needReview: true,
-      needReviewMode: 'manual',
+      reviewLevel: 'manual',
       isolation: pendingIsolation(),
     })], 't1', approve)
 

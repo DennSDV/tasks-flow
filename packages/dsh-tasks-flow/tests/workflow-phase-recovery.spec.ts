@@ -104,7 +104,7 @@ function testedCard(command: string = GREEN_COMMAND): WorkflowScenario {
  * @returns the scenario.
  */
 function reviewedCard(): WorkflowScenario {
-  const live = scenario({ isolationMode: 'worktree', needReview: true, needReviewMode: 'auto' })
+  const live = scenario({ isolationMode: 'worktree', needReview: true, reviewLevel: 'full' })
   open.push(live)
   return live
 }

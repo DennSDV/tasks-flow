@@ -65,7 +65,7 @@ afterEach(() => {
  * @returns сценарий.
  */
 function reviewedCard(): WorkflowScenario {
-  const live = scenario({ isolationMode: 'worktree', needReview: true, needReviewMode: 'auto' })
+  const live = scenario({ isolationMode: 'worktree', needReview: true, reviewLevel: 'full' })
   open.push(live)
   return live
 }
@@ -76,7 +76,7 @@ function reviewedCard(): WorkflowScenario {
  * @returns сценарий.
  */
 function plainCard(): WorkflowScenario {
-  const live = scenario({ isolationMode: 'off', needReview: true, needReviewMode: 'auto' })
+  const live = scenario({ isolationMode: 'off', needReview: true, reviewLevel: 'full' })
   open.push(live)
   return live
 }
@@ -565,7 +565,7 @@ describe('the automatic review of a card', () => {
 
   it('operator sees a card with a manual review gate open no reviewer', async () => {
     // Given: карточка, у которой ревью ведёт человек
-    const live = scenario({ isolationMode: 'worktree', needReview: true, needReviewMode: 'manual' })
+    const live = scenario({ isolationMode: 'worktree', needReview: true, reviewLevel: 'manual' })
     open.push(live)
     await workOnTheCard(live)
 

@@ -15,6 +15,7 @@
 import type { BranchMergeStatus } from './branch-isolation.ts'
 import { mergeForbidden } from './card-kind.ts'
 import { reviewIsConcluded, type ReviewVerdict } from './review-verdict.ts'
+import { DEFAULT_REVIEW_LEVEL, reviewLevelOf, type ReviewLevel } from './review-level.ts'
 import { testModeFromLegacy, autoFixBudget, normalizeAutoFixSpent, type TestMode } from './test-gate.ts'
 import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
 
@@ -62,6 +63,18 @@ export function testModeOf(task: TaskRecord): TestMode {
 export const DEFAULT_GATE_MODE: GateMode = 'manual'
 
 /**
+ * The level of a card's review that the phase rules read.
+ *
+ * The level is read fresh wherever the phase is derived: a card that states
+ * none is reviewed at the default level, and a card that still carries the
+ * old gate mode reads as the level that mode means (see
+ * `core/review-level.ts`). Nothing caches the level on the card, so a level
+ * the operator changes while the card waits applies from the next review.
+ */
+export { DEFAULT_REVIEW_LEVEL, reviewLevelOf }
+export type { ReviewLevel }
+
+/**
  * The phase a card waits for a PERSON in.
  *
  * - `review` — the card waits for the review of its work.
@@ -87,7 +100,7 @@ export type HumanPhase = 'review' | 'test' | 'failed-run'
  */
 export function stageIsManual(task: TaskRecord, stage: 'review' | 'test'): boolean {
   if (stage === 'review') {
-    return task.needReview === true && (task.needReviewMode ?? DEFAULT_GATE_MODE) === 'manual'
+    return task.needReview === true && reviewLevelOf(task) === 'manual'
   }
   return testModeOf(task) === 'manual'
 }

@@ -28,6 +28,7 @@ import { normalizeAttachments } from './attachment.ts'
 import { normalizeCardIsolation, isCardIsolationMode } from './branch-isolation.ts'
 import { normalizeReviewVerdict } from './review-verdict.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
+import { migrateReviewLevel } from './review-level.ts'
 import { isCardNumber } from './card-number.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
 import { migrateTestGate, normalizeAutoFixSpent } from './test-gate.ts'
@@ -406,7 +407,19 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // clears the field instead of dropping the task row.
     task.testResult = normalizeCardTestResult(row.testResult)
     task.needReview = typeof row.needReview === 'boolean' ? row.needReview : undefined
-    task.needReviewMode = normalizeGateMode(row.needReviewMode)
+    // The review level is MIGRATED, not repaired: a card written before the
+    // level existed says what it says through the old gate mode, and the
+    // rules of the migration turn that into the level (`auto` -> `full`,
+    // `manual` -> `manual`). A card that already names a level keeps it. The
+    // old field is dropped from the record: it survives only at the wire
+    // edge, derived from the level (see `core/wire-projection.ts`), and the
+    // translation back is lossless for the two values the old field held.
+    //
+    // A card that says NOTHING about the review keeps saying nothing: no
+    // level is invented for it, and an unset level reads as the default
+    // (`light`) wherever the review start reads it.
+    task.reviewLevel = migrateReviewLevel(row)
+    delete task.needReviewMode
     task.freeze = normalizeFreeze(row.freeze)
     task.handover = normalizeHandover(row.handover)
     // Tags are repaired field by field like the schedule: a malformed entry is

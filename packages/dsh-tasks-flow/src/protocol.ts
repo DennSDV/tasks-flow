@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ReworkOrigin, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isReviewLevel, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ReworkOrigin, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -17,7 +17,9 @@ import type { FeatureSpendReport } from './core/feature-spend.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 18 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 19 as const
+/** Ledger documents written before v19 (the card's review level). */
+export const TASKS_FLOW_PRE_REVIEW_LEVEL_SCHEMA_VERSION = 18 as const
 /** Ledger documents written before v18 (the card's own isolation request). */
 export const TASKS_FLOW_PRE_ISOLATION_MODE_SCHEMA_VERSION = 17 as const
 /** Ledger documents written before v17 (the card's triage priority). */
@@ -71,10 +73,13 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * normalization pass
  * that re-validates each row, stamps the kind its position implies and
  * numbers the cards written before numbers existed (a card written before the
- * priority simply has none, so nothing is back-filled for it); a document from
- * any listed generation upgrades losslessly.
+ * priority simply has none, so nothing is back-filled for it, and a card
+ * written before the review level carries the level its old gate mode meant,
+ * so the retired field does not survive the load); a document from any listed
+ * generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_REVIEW_LEVEL_SCHEMA_VERSION,
   TASKS_FLOW_PRE_ISOLATION_MODE_SCHEMA_VERSION,
   TASKS_FLOW_PRE_PRIORITY_SCHEMA_VERSION,
   TASKS_FLOW_PRE_CARD_NUMBER_SCHEMA_VERSION,
@@ -518,6 +523,11 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   if (value.needTest !== undefined && typeof value.needTest !== 'boolean') return false
   if (value.needReview !== undefined && typeof value.needReview !== 'boolean') return false
   if (value.needTestMode !== undefined && !isGateMode(value.needTestMode)) return false
+  // The review level rides the import like the other card settings: a closed
+  // set of four names. The retired mode is still accepted beside it for one
+  // release cycle (a backup written by an older build names only that), and
+  // the import's normalization turns it into the level it means.
+  if (value.reviewLevel !== undefined && !isReviewLevel(value.reviewLevel)) return false
   if (value.needReviewMode !== undefined && !isGateMode(value.needReviewMode)) return false
   // The test gate of the card rides the import like the other card settings:
   // the mode is a closed set of three names, and the number of automatic fixes
@@ -673,7 +683,7 @@ function importedTask(value: unknown): TaskRecord | undefined {
     ...(task.testMode === undefined ? {} : { testMode: task.testMode }),
     ...(task.testAutoFix === undefined ? {} : { testAutoFix: task.testAutoFix }),
     ...(task.needReview === undefined ? {} : { needReview: task.needReview }),
-    ...(task.needReviewMode === undefined ? {} : { needReviewMode: task.needReviewMode }),
+    ...(task.reviewLevel === undefined ? {} : { reviewLevel: task.reviewLevel }),
     // The kind of the card rides the import: it says what shape the card
     // takes in the tree, so it travels like the description and the prompt.
     ...(task.type === undefined ? {} : { type: task.type }),
@@ -713,7 +723,7 @@ function handoverPayload(value: unknown): TaskHandoverInput | undefined {
 
 function createInput(value: unknown): value is NewTaskInput {
   const input = record(value)
-  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode', 'priority', 'testMode', 'testAutoFix'])) return false
+  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode', 'priority', 'testMode', 'testAutoFix', 'needReview', 'reviewLevel'])) return false
   if (input.parentId !== undefined && (typeof input.parentId !== 'string' || input.parentId.trim() === '')) return false
   if (typeof input.title !== 'string' || typeof input.description !== 'string' || typeof input.prompt !== 'string') return false
   // The expected result is free text like the prompt: the gate keeps a
@@ -745,6 +755,10 @@ function createInput(value: unknown): value is NewTaskInput {
   // range.
   if (input.testMode !== undefined && !isTestMode(input.testMode)) return false
   if (input.testAutoFix !== undefined && normalizeTestAutoFix(input.testAutoFix) === undefined) return false
+  // The review gate of the new card: the flag is a plain boolean, and the
+  // level is a closed set of four names.
+  if (input.needReview !== undefined && typeof input.needReview !== 'boolean') return false
+  if (input.reviewLevel !== undefined && !isReviewLevel(input.reviewLevel)) return false
   if (input.tags !== undefined && !isTaskTagList(input.tags)) return false
   // The inheritance mode is a closed set of three; an unknown name is refused
   // here rather than repaired into "inherit nothing".
@@ -773,7 +787,7 @@ function createInput(value: unknown): value is NewTaskInput {
 
 function updatePatch(value: unknown): boolean {
   const patch = record(value)
-  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'testMode', 'testAutoFix', 'needReview', 'needReviewMode', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority', 'isolationMode'])) return false
+  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'testMode', 'testAutoFix', 'needReview', 'needReviewMode', 'reviewLevel', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority', 'isolationMode'])) return false
   // The report request is a plain boolean: only a real boolean is accepted.
   if (patch.reportResults !== undefined && typeof patch.reportResults !== 'boolean') return false
   // The priority is a closed name this build knows; null clears it back to
@@ -785,6 +799,10 @@ function updatePatch(value: unknown): boolean {
   if (patch.needTest !== undefined && typeof patch.needTest !== 'boolean') return false
   if (patch.needReview !== undefined && typeof patch.needReview !== 'boolean') return false
   if (patch.needTestMode !== undefined && !isGateMode(patch.needTestMode)) return false
+  // The review level is a closed set of four names; the retired mode stays
+  // accepted beside it for one release cycle and is translated by the update
+  // use case, so a caller that has not reloaded keeps working.
+  if (patch.reviewLevel !== undefined && !isReviewLevel(patch.reviewLevel)) return false
   if (patch.needReviewMode !== undefined && !isGateMode(patch.needReviewMode)) return false
   // The test gate of the card: the mode is a closed set of three names, and
   // the number of automatic fixes is a whole number inside the supported

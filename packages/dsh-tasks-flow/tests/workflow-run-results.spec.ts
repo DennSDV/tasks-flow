@@ -66,7 +66,7 @@ function cardWith(options: {
   isolationMode?: 'worktree' | 'off'
   reportResults?: boolean
   needReview?: boolean
-  needReviewMode?: 'auto' | 'manual'
+  reviewLevel?: 'manual' | 'light' | 'standard' | 'full'
 } = {}): WorkflowScenario {
   const live = scenario(options)
   open.push(live)
@@ -376,7 +376,7 @@ describe('the results of a card that outlive their run', () => {
 
   it('operator sees the result stay on the card after the review phase merged the branch', async () => {
     // Given: изолированная карточка с авторевью, прогон которой записал результат
-    const live = cardWith({ isolationMode: 'worktree', needReview: true, needReviewMode: 'auto' })
+    const live = cardWith({ isolationMode: 'worktree', needReview: true, reviewLevel: 'full' })
     const sessionId = await startTheRun(live)
     await reportThrough(live, { action: 'record', summary: 'the widget is added' })
     await finishTheRun(live, sessionId)
@@ -397,7 +397,7 @@ describe('the results of a card that outlive their run', () => {
 
   it('operator sees the reviewer told what the run reported', async () => {
     // Given: изолированная карточка с авторевью, прогон которой записал результат
-    const live = cardWith({ isolationMode: 'worktree', needReview: true, needReviewMode: 'auto' })
+    const live = cardWith({ isolationMode: 'worktree', needReview: true, reviewLevel: 'full' })
     const sessionId = await startTheRun(live)
     await reportThrough(live, { action: 'record', summary: 'the widget is added' })
 

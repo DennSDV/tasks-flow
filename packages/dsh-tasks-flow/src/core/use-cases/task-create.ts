@@ -10,6 +10,7 @@ import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '
 import { DEFAULT_SUBTASK_DEPTH, effectiveTaskPermission, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
 import { resolveCardTargets, typeDefaultsOf, type CardDefaults } from '../card-defaults.ts'
 import { featureTaskSettings } from '../feature-defaults.ts'
+import { DEFAULT_REVIEW_LEVEL, migrateReviewLevel, type ReviewLevel } from '../review-level.ts'
 import { testModeFromLegacy } from '../test-gate.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { canOwnChildren, carriesRunPrompt, childTaskType, isAllowedTaskType, taskTypeOf } from '../task-type.ts'
@@ -140,7 +141,11 @@ export function applyCreateTask(
   const testMode = input.testMode ?? featureSettings?.testMode ?? testModeFromLegacy({ needTest, needTestMode })
   const testAutoFix = input.testAutoFix ?? featureSettings?.testAutoFix
   const needReview = input.needReview ?? featureSettings?.needReview
-  const needReviewMode = input.needReviewMode ?? featureSettings?.needReviewMode
+  // The level of the new card's review: what the caller states wins, then
+  // what the feature states, and a card that states nothing starts at the
+  // default level — so a new card's review is light unless somebody said
+  // otherwise.
+  const reviewLevel: ReviewLevel = migrateReviewLevel(input) ?? featureSettings?.reviewLevel ?? DEFAULT_REVIEW_LEVEL
   // The reuse of the previous run's session is a stated setting too: a task of
   // a feature continues in its own session exactly as the feature does.
   const reuseSession = input.reuseSession ?? featureSettings?.reuseSession
@@ -183,7 +188,7 @@ export function applyCreateTask(
     testMode,
     ...(testMode === 'auto' && testAutoFix !== undefined ? { testAutoFix } : {}),
     ...(needReview === undefined ? {} : { needReview }),
-    ...(needReviewMode === undefined ? {} : { needReviewMode }),
+    reviewLevel,
     // The isolation request of the kind: an experiment card always works in a
     // checkout of its own, and a research card reads the project as it is.
     ...(isolationMode === undefined ? {} : { isolationMode }),

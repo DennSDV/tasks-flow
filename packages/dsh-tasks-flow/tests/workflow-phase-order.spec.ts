@@ -103,7 +103,7 @@ const HELD_TEST: ScenarioBoardTest = {
 function cardWith(options: {
   isolationMode: 'worktree' | 'off'
   needReview?: boolean
-  needReviewMode?: 'auto' | 'manual'
+  reviewLevel?: 'manual' | 'light' | 'standard' | 'full'
   testMode?: TestMode
   testAutoFix?: number
   reportResults?: boolean
@@ -161,7 +161,7 @@ describe('the order of the phases', () => {
 
   it('operator sees the card with the test off merge right after the review and land in done', async () => {
     // Given: изолированная карточка с ручным ревью и без теста
-    const live = cardWith({ isolationMode: 'worktree', needReview: true, needReviewMode: 'manual' })
+    const live = cardWith({ isolationMode: 'worktree', needReview: true, reviewLevel: 'manual' })
     await workOnTheCard(live)
     expect(card(live).status).toBe('review')
     expect(card(live).isolation?.merge.status).toBe('pending')
@@ -180,7 +180,7 @@ describe('the order of the phases', () => {
     const live = cardWith({
       isolationMode: 'worktree',
       needReview: true,
-      needReviewMode: 'auto',
+      reviewLevel: 'full',
       testMode: 'auto',
       boardTest: GREEN_TEST,
     })

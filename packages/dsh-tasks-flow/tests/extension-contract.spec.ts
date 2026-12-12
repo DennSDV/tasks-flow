@@ -469,6 +469,73 @@ describe('extension registry contract', () => {
     host.dispose()
   })
 
+  it('provider reading a card sees the review level the card carries', () => {
+    // Given a board that holds a card with a review gate at the full level
+    const host = makeBoard()
+    const { face } = admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
+    host.apply('c1', {
+      kind: 'create',
+      id: 't1',
+      input: { ...makeTaskInput('Reviewed'), needReview: true, reviewLevel: 'full' },
+    })
+
+    // When the provider reads the card
+    // Then it sees the level, and not the retired mode the record no longer
+    // carries
+    const card = face().tasks.get('t1')
+    expect(card?.needReview).toBe(true)
+    expect(card?.reviewLevel).toBe('full')
+    expect(Object.hasOwn(card ?? {}, 'needReviewMode')).toBe(false)
+    host.dispose()
+  })
+
+  it('provider reading the published snapshot sees the retired review mode derived from the level', () => {
+    // Given a board that holds a card at the manual level and one at the full
+    const host = makeBoard()
+    admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
+    host.apply('c1', {
+      kind: 'create',
+      id: 't1',
+      input: { ...makeTaskInput('Manual'), needReview: true, reviewLevel: 'manual' },
+    })
+    host.apply('c2', {
+      kind: 'create',
+      id: 't2',
+      input: { ...makeTaskInput('Full'), needReview: true, reviewLevel: 'full' },
+    })
+
+    // When the board publishes its snapshot
+    // Then every card carries the retired mode derived from its level, so a
+    // provider that has not reloaded keeps reading the stage correctly
+    const published = host.snapshot().tasks
+    const manual = published.find(card => card.id === 't1')
+    const full = published.find(card => card.id === 't2')
+    expect(manual?.needReviewMode).toBe('manual')
+    expect(manual?.reviewLevel).toBe('manual')
+    expect(full?.needReviewMode).toBe('auto')
+    expect(full?.reviewLevel).toBe('full')
+    host.dispose()
+  })
+
+  it('provider updating a card with the retired review mode still lands the level it means', () => {
+    // Given a card that owes a review at the light level
+    const host = makeBoard()
+    const { face } = admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
+    host.apply('c1', {
+      kind: 'create',
+      id: 't1',
+      input: { ...makeTaskInput('Reviewed'), needReview: true, reviewLevel: 'light' },
+    })
+
+    // When the provider sends the retired mode through the board's own action
+    // gate
+    host.apply('u1', { kind: 'update', taskId: 't1', patch: { needReviewMode: 'auto' } })
+
+    // Then the card carries the level the old mode meant
+    expect(face().tasks.get('t1')?.reviewLevel).toBe('full')
+    host.dispose()
+  })
+
   it('operator creating a card with an unknown preset sees the run refused, not the create', async () => {
     // Given a provider pinning a preset this deployment does not register, on a
     // board that serves a workspace

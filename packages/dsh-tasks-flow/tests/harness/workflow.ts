@@ -39,6 +39,7 @@ import { reviewVerdictOf } from '../../src/core/card-phase.ts'
 import { expectedResultRequired } from '../../src/core/card-kind.ts'
 import type { TestMode } from '../../src/core/test-gate.ts'
 import type { GateMode, TaskRecord, TaskType } from '../../src/core/tasks.ts'
+import type { ReviewLevel } from '../../src/core/review-level.ts'
 import type { TasksFlowAction } from '../../src/protocol.ts'
 import { FakeCommandDispatcher, FakeHost, type FakeTurnOutcome } from './fake-host.ts'
 import { ControllableTimers, TestClock } from './clock.ts'
@@ -86,8 +87,8 @@ export interface WorkflowScenarioOptions {  /** The card's id; every helper of t
   isolationMode?: CardIsolationMode
   /** Whether the card owes a review of its own work. */
   needReview?: boolean
-  /** Who takes the review stage: `auto` (the board) or `manual` (a human). */
-  needReviewMode?: GateMode
+  /** The level of the review stage: `manual` (a human), or an automatic level. */
+  reviewLevel?: ReviewLevel
   /** Whether the card owes a test of the project it was merged into. */
   needTest?: boolean
   /** Who takes the test stage: `auto` (the board) or `manual` (a human). */
@@ -262,7 +263,7 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
   })
   const gates: Record<string, unknown> = {}
   if (options.needReview !== undefined) gates.needReview = options.needReview
-  if (options.needReviewMode !== undefined) gates.needReviewMode = options.needReviewMode
+  if (options.reviewLevel !== undefined) gates.reviewLevel = options.reviewLevel
   if (options.needTest !== undefined) gates.needTest = options.needTest
   if (options.needTestMode !== undefined) gates.needTestMode = options.needTestMode
   if (options.testMode !== undefined) gates.testMode = options.testMode

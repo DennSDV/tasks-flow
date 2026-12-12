@@ -40,7 +40,7 @@ import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
-import { hasOpenExecution, isTaskPermission, normalizeTargetId, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
 import { testReworkInstructions } from './core/use-cases/task-phase.ts'
@@ -1968,10 +1968,14 @@ export class TasksFlowHostService {
   /**
    * Whether the BOARD takes the review of this card.
    *
-   * A review in the mode `auto` is the board's own business: a separate
-   * reviewer session judges the work and its verdict is applied when that
-   * session ends. A review in the mode `manual` waits for the operator, and
-   * the board opens no reviewer for it.
+   * Every automatic level (`light`, `standard`, `full`) is the board's own
+   * business: a separate reviewer session judges the work and its verdict is
+   * applied when that session ends. The `manual` level waits for the
+   * operator, and the board opens no reviewer for it.
+   *
+   * The level is read here, at the moment the review starts — never cached
+   * on the card — so a level the operator changes while the card waits in
+   * Review applies from the next review on.
    *
    * @param task - the card in question.
    * @returns whether the card owes an automatic review.
@@ -1979,7 +1983,7 @@ export class TasksFlowHostService {
   private automaticReviewOwed(task: TaskRecord | undefined): boolean {
     if (task === undefined) return false
     if (!this.reviewOwed(task)) return false
-    return task.needReviewMode === 'auto'
+    return reviewIsAutomatic(reviewLevelOf(task))
   }
 
   /**

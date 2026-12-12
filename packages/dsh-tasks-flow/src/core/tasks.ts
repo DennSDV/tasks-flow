@@ -7,6 +7,7 @@
 import type { ReviewVerdict } from './review-verdict.ts'
 import type { TestCheck, TestOutcome } from './test-report.ts'
 import type { TestMode } from './test-gate.ts'
+import type { ReviewLevel } from './review-level.ts'
 import type { FreezeSnapshot } from './freeze-snapshot.ts'
 import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
@@ -764,8 +765,6 @@ export interface TaskFreeze extends FreezeSnapshot {
  * - `auto`: the board moves the card into the stage itself when a run succeeds.
  * - `manual`: the operator moves it into the stage by hand.
  */
-export type GateMode = 'auto' | 'manual'
-
 /** Every gate mode this build understands. */
 export const GATE_MODES: readonly GateMode[] = ['auto', 'manual']
 
@@ -782,6 +781,14 @@ export { DEFAULT_GATE_MODE } from './card-phase.ts'
 export function isGateMode(value: unknown): value is GateMode {
   return typeof value === 'string' && (GATE_MODES as readonly string[]).includes(value)
 }
+
+/**
+ * The gate mode (`auto` / `manual`) and the level of a card's review
+ * (`manual` / `light` / `standard` / `full`) — re-exported here because the
+ * card record is where both are read; the rules themselves live with the
+ * review gate (see `core/review-level.ts`).
+ */
+export { DEFAULT_REVIEW_LEVEL, REVIEW_LEVELS, gateModeFromReviewLevel, isReviewLevel, normalizeReviewLevel, reviewIsAutomatic, reviewLevelFromGateMode, reviewLevelOf, type GateMode, type ReviewLevel } from './review-level.ts'
 
 /**
  * Repair a persisted gate mode: only a known mode survives, so a hand-edited
@@ -1092,9 +1099,29 @@ export interface TaskRecord {
    */
   needReview?: boolean
   /**
-   * Who takes the Review stage of this card: `auto` (the board moves the card
-   * into the Review column itself when a run succeeds) or `manual` (the
-   * operator moves it by hand). Absent means `manual`.
+   * The level of this card's review: `manual` (a person takes the stage),
+   * `light` (the board judges the run's report against the card), `standard`
+   * (the board reads the change and the code around it, with limits) or
+   * `full` (no limits — the review an old automatic card always got).
+   *
+   * Absent means the default level (`light`): a card written before the
+   * level existed — or one that states none — is reviewed at the light
+   * level. A card written with the old `needReviewMode` is migrated when the
+   * ledger is read (see `core/review-level.ts`), so it keeps the review it
+   * always had, and from then on states a level.
+   */
+  reviewLevel?: ReviewLevel
+  /**
+   * Who took the Review stage of this card before the level existed: `auto`
+   * (the board moved the card into the Review column itself when a run
+   * succeeded) or `manual` (the operator moved it by hand).
+   *
+   * LEGACY: the ledger record no longer stores this field — a loaded card
+   * migrates it into {@link TaskRecord.reviewLevel} and never writes it back.
+   * The field stays on the type only at the wire edge: a published snapshot
+   * carries it derived from the level (see `core/wire-projection.ts`), so a
+   * browser tab or an extension that has not reloaded keeps rendering and
+   * updating cards correctly for one release cycle.
    */
   needReviewMode?: GateMode
   /**
@@ -1453,10 +1480,10 @@ export interface NewTaskInput {
    */
   needReview?: boolean
   /**
-   * Who takes the Review stage of this card: `auto` or `manual`. Absent means
-   * `manual`.
+   * The level of this card's review: `manual`, `light`, `standard` or
+   * `full`. Absent means the default level, `light`.
    */
-  needReviewMode?: GateMode
+  reviewLevel?: ReviewLevel
   /**
    * The kind of card to create: `feature`, `bug`, `research` or `experiment`
    * for a root card, `task` for a card created under a feature. Absent means
@@ -1743,7 +1770,10 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     ...(input.testMode === undefined ? {} : { testMode: input.testMode }),
     ...(input.testMode === 'auto' && input.testAutoFix !== undefined ? { testAutoFix: input.testAutoFix } : {}),
     ...(input.needReview === undefined ? {} : { needReview: input.needReview }),
-    ...(input.needReviewMode === undefined ? {} : { needReviewMode: input.needReviewMode }),
+    // The review level rides with the card: it says what the Review stage of
+    // this card is. Absent means the default level, which the create use case
+    // stamps (see `core/review-level.ts`).
+    ...(input.reviewLevel === undefined ? {} : { reviewLevel: input.reviewLevel }),
     // The kind of the card rides with it: a feature owns a list of tasks, a
     // task is a leaf under one, and a defect, a research card and an
     // experiment card stand on their own. A card created without a stated kind

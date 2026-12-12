@@ -139,7 +139,7 @@ describe('the card gates in the opened card', () => {
     expect(autoFixField(container).value).toBe('2')
     // And the Review gate is untouched
     expect(gateSwitch(container, t('detail.gates.needReview')).checked).toBe(false)
-    expect(gatePicker(container, t('detail.gates.needReviewMode')).value).toBe('manual')
+    expect(gatePicker(container, t('detail.gates.reviewLevel')).value).toBe('light')
   })
 
   it('user opening a card whose test is off sees no budget of automatic fixes', () => {
@@ -169,19 +169,34 @@ describe('the card gates in the opened card', () => {
     expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ needReview: true }))
   })
 
-  it('user switching a gate to Auto saves that mode on the card right away', async () => {
+  it('user switching a gate to the full level saves that level on the card right away', async () => {
     // Given a card whose Review gate is on and manual
     const updateTask = vi.fn(async () => true)
     const container = render(
-      <TaskDetail controller={controllerFake(updateTask)} task={card({ needReview: true, needReviewMode: 'manual' })} />,
+      <TaskDetail controller={controllerFake(updateTask)} task={card({ needReview: true, reviewLevel: 'manual' })} />,
     )
 
-    // When the user picks Auto for the Review gate
+    // When the user picks Full for the Review gate
     openDefaultsForTasks(container)
-    await pick(container, gatePicker(container, t('detail.gates.needReviewMode')), 'auto')
+    await pick(container, gatePicker(container, t('detail.gates.reviewLevel')), 'full')
 
-    // Then the patch carries that mode, and only that mode
-    expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ needReviewMode: 'auto' }))
+    // Then the patch carries that level, and only that level
+    expect(updateTask).toHaveBeenCalledWith('t1', expect.objectContaining({ reviewLevel: 'full' }))
+  })
+
+  it('user opening a card whose review he lands at the full level sees the four levels offered', async () => {
+    // Given a card at the full level
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({ needReview: true, reviewLevel: 'full' })} />,
+    )
+
+    // When the user opens the card and the defaults region
+    openDefaultsForTasks(container)
+    const picker = gatePicker(container, t('detail.gates.reviewLevel'))
+
+    // Then the picker offers the four levels and shows the card's own
+    expect([...picker.options].map(option => option.value)).toEqual(['manual', 'light', 'standard', 'full'])
+    expect(picker.value).toBe('full')
   })
 
   it('user picking the automatic test mode saves it on the card right away', async () => {

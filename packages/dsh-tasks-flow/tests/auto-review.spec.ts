@@ -125,7 +125,7 @@ function scenario(): Scenario {
   ledger.applyRequest('seed-gates', {
     kind: 'update',
     taskId: 'card-1',
-    patch: { needReview: true, needReviewMode: 'auto' },
+    patch: { needReview: true, reviewLevel: 'full' },
   })
   const service = new TasksFlowHostService(host.gateway, {
     ledger,
