@@ -345,7 +345,7 @@ Client-face (`TaskBoardClientFace`, `packages/dsh-task-board/src/core/extension.
 Test Files  1 failed (1)
      Tests  4 failed (4)
 TypeError: SlotCore is not a constructor
- ❯ realCoreContext tests/native-panel-registry.spec.ts:40:16
+ > realCoreContext tests/native-panel-registry.spec.ts:40:16
 ```
 
 **Почему typecheck при этом зелёный.** Условие `types` корневого подпути в alpha.3 по-прежнему указывает на `./lib/types/client/index.d.ts` — тот же файл, где объявлен `export declare class SlotCore` (`.../dsh-client-ui-slots/lib/types/client/index.d.ts:765`). То есть компилятор видит `SlotCore` в корне, а рантайм — нет. Расхождение «types ≠ runtime» внутри одного пакета.

@@ -48,6 +48,18 @@ function updateEnvelope(patch: Record<string, unknown>, requestId = 'update-prio
   return { requestId, action: { kind: 'update', taskId: 'task-priority', patch } }
 }
 
+/**
+ * The named field of the action of an envelope.
+ * @param envelope - the parsed envelope, or nothing when the gate refused it.
+ * @param part - the part of the action that holds the field.
+ * @param field - the name of the field.
+ * @returns the value of the field, or undefined when the envelope carries none.
+ */
+function actionField(envelope: unknown, part: 'input' | 'patch', field: string): unknown {
+  const action = (envelope as { action?: Record<string, Record<string, unknown>> } | undefined)?.action
+  return action?.[part]?.[field]
+}
+
 describe('the priority on the wire', () => {
   it('operator ranking a card gets the name carried; null clears it; a stranger is refused', () => {
     // Given update patches naming a known rank, the clear value, and an unknown one
@@ -56,8 +68,8 @@ describe('the priority on the wire', () => {
 
     // When the wire gate reads them
     // Then the known rank and the clear both pass the gate unchanged
-    expect((set?.action as { patch: { priority?: unknown } }).patch.priority).toBe('critical')
-    expect((cleared?.action as { patch: { priority?: unknown } }).patch.priority).toBeNull()
+    expect(actionField(set, 'patch', 'priority')).toBe('critical')
+    expect(actionField(cleared, 'patch', 'priority')).toBeNull()
 
     // And a name this build does not know is refused rather than repaired
     expect(parseActionEnvelope(updateEnvelope({ priority: 'urgent' }))).toBeUndefined()
@@ -76,8 +88,8 @@ describe('the priority on the wire', () => {
 
     // When the wire gate reads the import
     // Then the card keeps its rank
-    const tasks = (good?.action as { tasks: { priority?: string }[] }).tasks
-    expect(tasks?.[0].priority).toBe('background')
+    const tasks = (good as { action?: { tasks?: { priority?: string }[] } } | undefined)?.action?.tasks
+    expect(tasks?.[0]?.priority).toBe('background')
 
     // And a name this build does not know is refused, not repaired
     expect(parseActionEnvelope({
@@ -159,7 +171,7 @@ describe('the priority at creation', () => {
 
     // When the wire gate reads them
     // Then the known rank rides the create request unchanged
-    expect((ranked?.action as { input: { priority?: unknown } }).input.priority).toBe('critical')
+    expect(actionField(ranked, 'input', 'priority')).toBe('critical')
     // And a name this build does not know is refused rather than repaired
     expect(stranger).toBeUndefined()
     // And a value of the wrong shape is refused too

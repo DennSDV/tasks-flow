@@ -32,7 +32,7 @@ import type { HostTaskLedger } from './host-ledger.ts'
  * (a job that settled, a session that says nothing) says nothing about the
  * work, and a card may not take its run back on it.
  */
-const WORKING_EVENT_TYPES: readonly string[] = ['turn/start', 'assistant/message', 'tool/call']
+const WORKING_EVENT_TYPES: ReadonlySet<string> = new Set<string>(['turn/start', 'assistant/message', 'tool/call'])
 
 /**
  * Whether a session event shows that the conversation is at work.
@@ -41,7 +41,7 @@ const WORKING_EVENT_TYPES: readonly string[] = ['turn/start', 'assistant/message
  * @returns whether the event shows the conversation working.
  */
 export function sessionEventIsWork(type: string): boolean {
-  return WORKING_EVENT_TYPES.includes(type)
+  return WORKING_EVENT_TYPES.has(type)
 }
 
 /**

@@ -18,7 +18,7 @@ import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
-import { createTask, type TaskRecord } from '../src/core/tasks.ts'
+import { createTask, type NewTaskInput, type TaskRecord } from '../src/core/tasks.ts'
 
 const globalWithFaces = globalThis as { fetch?: unknown }
 
@@ -183,6 +183,7 @@ describe('the skill picker of a card', () => {
     )
     await settleRoster()
 
+    // When the user reads the closed picker
     // Then the trigger names them instead of counting them
     expect(skillTrigger(container).textContent).toContain('brainstorming')
     expect(skillTrigger(container).textContent).toContain('dsh-doc')
@@ -235,7 +236,7 @@ describe('the skill picker of a card', () => {
 describe('the skill picker of the new-card form', () => {
   it('user creating a card names the skills its runs must load', async () => {
     // Given an open new-task modal whose controller records the create payload
-    const createTaskConfirmed = vi.fn(async () => ({ id: 'created' } as TaskRecord))
+    const createTaskConfirmed = vi.fn(async (_input: NewTaskInput) => ({ id: 'created' } as TaskRecord))
     const controller = { ...controllerFake(), createTaskConfirmed } as unknown as BoardController
     const container = render(<NewTaskModal controller={controller} onClose={vi.fn()} />)
     await settleRoster()
@@ -261,7 +262,7 @@ describe('the skill picker of the new-card form', () => {
     const form = container.querySelector('form')
     if (form === null) throw new Error('no modal form')
     await act(async () => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
-    const payload = createTaskConfirmed.mock.calls[0]![0] as { skills?: string[] }
+    const payload = createTaskConfirmed.mock.calls[0]![0]
     expect(payload.skills).toEqual(['brainstorming'])
   })
 })

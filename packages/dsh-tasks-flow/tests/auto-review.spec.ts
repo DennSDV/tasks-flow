@@ -11,7 +11,7 @@
  * real git) with a scripted DSH host, so every rule these tests certify is
  * the rule the board actually applies.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -853,7 +853,7 @@ describe('the verdict form, the remarks and the returns of a review', () => {
   it('operator sees a rejection still spend its round and buy one auto-fix', async () => {
     // Given a card whose work a reviewer rejects in the new form, with remarks
     const live = scenario()
-    const cardSession = await workOnTheCard(live)
+    await workOnTheCard(live)
     // When the reviewer rejects the work and names one blocking remark
     await verdict(live, 'rejected', 'the widget is not on the main window', ['the icon is missing'])
     await endTheReview(live)
@@ -864,7 +864,8 @@ describe('the verdict form, the remarks and the returns of a review', () => {
     expect(card(live).isolation?.review?.status).toBe('rejected')
     expect(card(live).isolation?.review?.round).toBe(1)
     expect(card(live).executions).toHaveLength(2)
-    const rework = (live.ledger.getTask('card-1')?.executions.at(-1) as { rework?: { origin?: string; instructions?: string } }).rework
+    const lastExecution = live.ledger.getTask('card-1')?.executions.at(-1) as { rework?: { origin?: string; instructions?: string } } | undefined
+    const rework = lastExecution?.rework
     // A rejection carries the shape the board has always written: no named
     // origin, and the instructions of a work that has to be corrected
     expect(rework?.origin).toBeUndefined()

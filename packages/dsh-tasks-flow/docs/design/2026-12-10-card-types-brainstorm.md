@@ -303,7 +303,7 @@ Prompt и Run, получит список подкарточек. Это тих
 | `src/core/task-type.ts:94` `carriesRunPrompt` | правило уже верное («не фича» ⇒ несёт промпт) — проверяется тестом, а не меняется |
 | `src/core/use-cases/task-create.ts:84` | белый список корневых типов (сейчас литерал `feature`/`bug`) |
 | `src/core/use-cases/task-create.ts` (дефолты карточки) | для новых типов: `read-only` для `research`, `workspace-write` для `experiment`, `reportResults` по умолчанию включён, `needTest`/`needReview` выключены — рядом с [src/core/card-defaults.ts](../../src/core/card-defaults.ts) |
-| `src/core/use-cases/task-parent.ts:72,76,102` | правила самостоятельности (оба новых типа) и **перезапись типа при перевешивании** — ⚠ самое опасное место (§8.2) |
+| `src/core/use-cases/task-parent.ts:72,76,102` | правила самостоятельности (оба новых типа) и **перезапись типа при перевешивании** — самое опасное место (§8.2) |
 | `src/core/link-candidates.ts:40,49` | списки типов для пикера связей |
 | `src/core/card-phase.ts:243` `phaseColumn` | новая ветка: «слияния не будет и не было» → `done` (для `research`/`experiment`) |
 | `src/core/card-phase.ts:290` `report-missing` | работает как есть; для новых типов это и есть критерий успеха |

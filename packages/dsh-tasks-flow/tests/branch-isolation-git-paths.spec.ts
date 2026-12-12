@@ -1,4 +1,4 @@
-﻿import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -12,8 +12,6 @@ import {
   worktreeExists,
   type GitRunner,
 } from '../src/host/git-branch.ts'
-import { prepareCardIsolation, settleCardIsolation, worktreePathFor } from '../src/host/branch-isolation.ts'
-import { isBranchIsolationMode, normalizeCardIsolation } from '../src/core/branch-isolation.ts'
 
 /**
  * These tests drive the git plumbing through a SCRIPTED runner: the board must

@@ -123,7 +123,7 @@ export const MAX_REVIEW_RETURNS = 3
  * is reading the work, the other is waiting for its reader to finish. Anything
  * else has been applied, and an applied round is not applied twice.
  */
-const CONCLUDED_REVIEW_STATUSES: readonly ReviewVerdictStatus[] = ['approved', 'rejected', 'reformat', 'evidence', 'silent', 'crashed', 'unisolated']
+const CONCLUDED_REVIEW_STATUSES: ReadonlySet<ReviewVerdictStatus> = new Set<ReviewVerdictStatus>(['approved', 'rejected', 'reformat', 'evidence', 'silent', 'crashed', 'unisolated'])
 
 /**
  * Whether a review round has already been concluded.
@@ -131,7 +131,7 @@ const CONCLUDED_REVIEW_STATUSES: readonly ReviewVerdictStatus[] = ['approved', '
  * @returns whether the board treats this round as over.
  */
 export function reviewIsConcluded(status: ReviewVerdictStatus): boolean {
-  return CONCLUDED_REVIEW_STATUSES.includes(status)
+  return CONCLUDED_REVIEW_STATUSES.has(status)
 }
 
 /**

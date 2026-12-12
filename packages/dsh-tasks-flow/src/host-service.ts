@@ -16,7 +16,7 @@ import {
   prepareConflictResolution,
   settleCardIsolation,
 } from './host/branch-isolation.ts'
-import { createGitRunner, headCommitOf, pruneWorktrees, removeWorktreeForce, repositoryRootOf, worktreeExists, type GitRunner } from './host/git-branch.ts'
+import { createGitRunner, headCommitOf, type GitRunner } from './host/git-branch.ts'
 import { boardTestSettingsOf, runCardTest, type BoardTestSettings } from './host/test-runner.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
@@ -42,7 +42,6 @@ import {
   type ReviewVerdict,
   type ReviewVerdictAnswer,
   type ReviewVerdictInput,
-  type ReviewVerdictKind,
   verdictAtSessionEnd,
 } from './core/review-verdict.ts'
 import { REVIEW_TOOL_NAME, isReviewMaskError } from './core/review-mask.ts'
@@ -60,7 +59,7 @@ import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
-import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsExhausted, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
+import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
 import { testReworkInstructions } from './core/use-cases/task-phase.ts'
@@ -2478,8 +2477,7 @@ export class TasksFlowHostService {
     if (files.size === 0) return undefined
     const log = this.git(checkout, ['log', '--format=%H', '--reverse', '--', ...files])
     if (log.code !== 0) return undefined
-    const commits = log.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
-    const oldest = commits[0]
+    const oldest = log.stdout.split(/\r?\n/).map(line => line.trim()).find(line => line !== '')
     if (oldest === undefined) return undefined
     const parent = this.git(checkout, ['rev-parse', oldest + '^'])
     if (parent.code !== 0) return undefined

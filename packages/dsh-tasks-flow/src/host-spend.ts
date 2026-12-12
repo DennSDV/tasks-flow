@@ -633,7 +633,7 @@ export class HostSpendLedger {
       }
       if (event.seq !== undefined) totals.seq = Math.max(totals.seq ?? 0, event.seq)
       if (eventTime !== undefined) this.lastEventTime.set(session.id, eventTime)
-      this.document.sessionTotals = { ...(this.document.sessionTotals ?? {}), [session.id]: totals }
+      this.document.sessionTotals = { ...this.document.sessionTotals, [session.id]: totals }
       this.dirty = true
       this.revisionCounter += 1
       this.scheduleFlush()
@@ -712,10 +712,10 @@ export class HostSpendLedger {
     this.rememberSession(sessionId)
     if (parentSessionId !== undefined) {
       this.parents.set(sessionId, parentSessionId)
-      this.document.sessionParents = { ...(this.document.sessionParents ?? {}), [sessionId]: parentSessionId }
+      this.document.sessionParents = { ...this.document.sessionParents, [sessionId]: parentSessionId }
     }
     this.document.sessionTotals = {
-      ...(this.document.sessionTotals ?? {}),
+      ...this.document.sessionTotals,
       [sessionId]: {
         tokens: spend.tokens,
         kinds: { ...spend.kinds },
@@ -793,7 +793,7 @@ export class HostSpendLedger {
     if (parent === undefined || !this.owned.has(parent)) return false
     this.owned.add(session.id)
     this.parents.set(session.id, parent)
-    this.document.sessionParents = { ...(this.document.sessionParents ?? {}), [session.id]: parent }
+    this.document.sessionParents = { ...this.document.sessionParents, [session.id]: parent }
     this.rememberSession(session.id)
     this.dirty = true
     this.scheduleFlush()

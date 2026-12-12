@@ -263,7 +263,7 @@ describe('the order of the phases', () => {
     await approveThePhase(live)
 
     // Then: подтверждённая ветка уходит в базу, карточка в done
-    const settled = await waitForCard(live, task => task.status === 'done')
+    await waitForCard(live, task => task.status === 'done')
     expect(readOn(live, 'main', 'widget.txt')).toBe('the work of the card\n')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })

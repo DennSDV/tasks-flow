@@ -52,6 +52,18 @@ function updateEnvelope(patch: Record<string, unknown>, requestId = 'update-isol
   return { requestId, action: { kind: 'update', taskId: 'task-isolation', patch } }
 }
 
+/**
+ * The named field of the action of an envelope.
+ * @param envelope - the parsed envelope, or nothing when the gate refused it.
+ * @param part - the part of the action that holds the field.
+ * @param field - the name of the field.
+ * @returns the value of the field, or undefined when the envelope carries none.
+ */
+function actionField(envelope: unknown, part: 'input' | 'patch', field: string): unknown {
+  const action = (envelope as { action?: Record<string, Record<string, unknown>> } | undefined)?.action
+  return action?.[part]?.[field]
+}
+
 describe('the isolation request on the wire', () => {
   it('operator asking for an isolated run gets the mode carried; null clears it; a stranger is refused', () => {
     // Given a create naming a known mode and an update naming the clear value
@@ -60,8 +72,8 @@ describe('the isolation request on the wire', () => {
 
     // When the wire gate reads them
     // Then the known mode and the clear both pass the gate unchanged
-    expect((created?.action as { input: { isolationMode?: unknown } }).input.isolationMode).toBe('worktree')
-    expect((cleared?.action as { patch: { isolationMode?: unknown } }).patch.isolationMode).toBeNull()
+    expect(actionField(created, 'input', 'isolationMode')).toBe('worktree')
+    expect(actionField(cleared, 'patch', 'isolationMode')).toBeNull()
 
     // And a mode this build does not know is refused by the gate
     expect(parseActionEnvelope(updateEnvelope({ isolationMode: 'clone' }, 'unknown-isolation'))).toBeUndefined()
@@ -74,7 +86,7 @@ describe('the isolation request on the wire', () => {
 
     // When the wire gate reads it
     // Then the gate passes it unchanged
-    expect((plain?.action as { patch: { isolationMode?: unknown } }).patch.isolationMode).toBe('off')
+    expect(actionField(plain, 'patch', 'isolationMode')).toBe('off')
   })
 })
 

@@ -125,14 +125,17 @@ function briefOf(service: TasksFlowHostService, ledger: HostTaskLedger): ReviewB
 
 describe('a change the board could not read', () => {
   it('operator sees the reviewer told the change could not be read', () => {
+    // Given a board whose card works in the operator's own checkout
     const repo = createRepository()
-    // The operator's own checkout carries a change the card never made: the
-    // status of the working copy is NOT the change of the card.
+    // And the operator's own checkout carries a change the card never made:
+    // the status of the working copy is NOT the change of the card.
     writeFileSync(join(repo, 'scratch.txt'), 'the operator was here\n')
     const { service, ledger } = boardWithoutIsolation(repo)
 
+    // When the board builds the brief of the reviewer
     const brief = briefOf(service, ledger)
 
+    // Then the reviewer is told that the change could not be read
     expect(brief.changeUnreadable).toBeTypeOf('string')
     expect(brief.changeUnreadable).not.toBe('')
     const prompt = reviewPromptSection(brief)
@@ -140,12 +143,16 @@ describe('a change the board could not read', () => {
   }, CASE_TIMEOUT_MS)
 
   it('operator sees the working copy of the checkout left out of the facts', () => {
+    // Given a board whose card works in the operator's own checkout
     const repo = createRepository()
+    // And the operator's own checkout carries a change the card never made
     writeFileSync(join(repo, 'scratch.txt'), 'the operator was here\n')
     const { service, ledger } = boardWithoutIsolation(repo)
 
+    // When the board builds the brief of the reviewer
     const brief = briefOf(service, ledger)
 
+    // Then the facts hold nothing of the working copy
     expect(brief.facts).toBeUndefined()
     expect(brief.changedFiles).toBeUndefined()
     const prompt = reviewPromptSection(brief)
@@ -153,13 +160,16 @@ describe('a change the board could not read', () => {
   }, CASE_TIMEOUT_MS)
 
   it('operator sees the unreadable change named in the facts the reviewer gets', () => {
+    // Given a board whose card works in the operator's own checkout
     const repo = createRepository()
+    // And the operator's own checkout carries a change the card never made
     writeFileSync(join(repo, 'scratch.txt'), 'the operator was here\n')
     const { service, ledger } = boardWithoutIsolation(repo)
 
+    // When the board builds the brief of the reviewer
     const brief = briefOf(service, ledger)
 
-    // The board proves that there WAS something to hide: the working copy is
+    // Then the board proves there WAS something to hide: the working copy is
     // dirty, and the brief still says nothing about it.
     const status = git(repo, ['status', '--porcelain'])
     expect(status.stdout).toContain('scratch.txt')

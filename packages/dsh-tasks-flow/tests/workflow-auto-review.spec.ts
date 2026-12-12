@@ -101,8 +101,7 @@ function verdict(live: WorkflowScenario): { status: string; round: number; decis
  * @returns текст промта ревьюера.
  */
 function reviewerBrief(live: WorkflowScenario): string {
-  const prompts = live.host.prompts.filter(prompt => prompt.sessionId === reviewSession(live))
-  const first = prompts[0]
+  const first = live.host.prompts.find(prompt => prompt.sessionId === reviewSession(live))
   if (first === undefined) throw new Error('the reviewer read no brief')
   return first.text
 }

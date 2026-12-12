@@ -584,9 +584,9 @@ node -e "…spawnSync('bash',['--version'])"  →  status= null  err= spawnSync 
 существует) — те же три теста проходят:
 
 ```
-✔ blocks a push whose gitlink pins a commit the satellite remote does not have (610.4238ms)
-✔ allows a push whose gitlink pins a commit the satellite remote already has (765.4573ms)
-✔ stays silent outside a checkout with submodules (186.9548ms)
++ blocks a push whose gitlink pins a commit the satellite remote does not have (610.4238ms)
++ allows a push whose gitlink pins a commit the satellite remote already has (765.4573ms)
++ stays silent outside a checkout with submodules (186.9548ms)
 ℹ tests 3 / ℹ pass 3 / ℹ fail 0
 ```
 
