@@ -3,6 +3,16 @@
   // npm SDK packages declared in devDependencies (official NPM SDK), never
   // from a DSH source checkout.
   "compilerOptions": {
+    // The host tree does not ship @deepseek-ai/dsh-client-store, but the host
+    // copy of dsh-client-ui-slots imports its types, so the selector types
+    // resolve to `any` and every `use<Name>` callback parameter turns into an
+    // implicit any (TS7006). The mapping points the specifier at this
+    // package's own registry copy - the module the plugin imports - so the
+    // store types come from the same 0.2.3-alpha.3 cohort as the host.
+    "paths": {
+      "@deepseek-ai/dsh-client-store": ["./node_modules/@deepseek-ai/dsh-client-store"],
+      "@deepseek-ai/dsh-client-store/*": ["./node_modules/@deepseek-ai/dsh-client-store/*"]
+    },
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",

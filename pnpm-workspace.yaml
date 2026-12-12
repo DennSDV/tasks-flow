@@ -21,17 +21,22 @@ linkWorkspacePackages: true
 # installation entry point is fixed to deps:install, so the self-check is off.
 verifyDepsBeforeRun: false
 
-# The host DSH runs the 0.2.3-alpha.2 cohort; these 3 packages are pure client
-# build inputs that the host does not install, so they can only come from the
-# registry. The whole workspace is pinned to 0.2.3-alpha.2, the same cohort as
-# the host, otherwise the slot registry would mix cohorts and `pnpm -r
-# typecheck` would report slot names that do not satisfy the constraints.
-# The manifests still declare ^0.2.3-alpha.2; the override only makes the
+# The host DSH runs the 0.2.3-alpha.3 cohort. The client trio is pure client
+# build input (the host tree ships the client-UI packages but not the store),
+# and the three client utilities are the faces the alpha.3 client packages
+# import at runtime. They are pinned to the host's own cohort, so the client
+# package graph does not mix cohorts: the store types then come from the same
+# release as the client-UI packages that import them, and the slot registry
+# keeps reporting slot names that satisfy the constraints.
+# The manifests still declare ^0.2.3-alpha.3; the override only makes the
 # resolution result uniform.
 overrides:
-  '@deepseek-ai/dsh-client-store': '0.2.3-alpha.2'
-  '@deepseek-ai/dsh-client-ui-primitives': '0.2.3-alpha.2'
-  '@deepseek-ai/dsh-client-ui-slots': '0.2.3-alpha.2'
+  '@deepseek-ai/dsh-client-store': '0.2.3-alpha.3'
+  '@deepseek-ai/dsh-client-ui-primitives': '0.2.3-alpha.3'
+  '@deepseek-ai/dsh-client-ui-slots': '0.2.3-alpha.3'
+  '@deepseek-ai/dsh-util-code-language': '0.2.3-alpha.3'
+  '@deepseek-ai/dsh-util-file-drag': '0.2.3-alpha.3'
+  '@deepseek-ai/dsh-util-workspace-path': '0.2.3-alpha.3'
 
 allowBuilds:
   # The cloudflared postinstall downloads the platform binary (the auto-tunnel
@@ -64,11 +69,11 @@ allowBuilds:
 # dsh-credentials@0.2.3-alpha.2 declares it as a required peer and imports it
 # at module top level, so the root devDependencies carry it as a host face.
 packageExtensions:
-  '@deepseek-ai/dsh-client-store@0.2.3-alpha.2':
+  '@deepseek-ai/dsh-client-store@0.2.3-alpha.3':
     dependencies:
       zustand: '~4.5.7'
       immer: '^10.1.1'
-  '@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.2':
+  '@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.3':
     dependencies:
       anser: '^2.3.5'
       clsx: '^2.0.0'
@@ -98,13 +103,13 @@ packageExtensions:
       # rendering, and the published manifest still declares no dependencies at
       # all (peer `@deepseek-ai/cordis` only). Version read from the cohort's own
       # publish; it is an exact pin in the official source devDependencies.
-      '@deepseek-ai/dsh-util-workspace-path': '0.2.3-alpha.2'
+      '@deepseek-ai/dsh-util-workspace-path': '0.2.3-alpha.3'
       # The emitted lib/index.js also imports `@deepseek-ai/dsh-util-code-language`,
       # which the published manifest likewise omits. The package's cohort pin is
       # the exact target version.
-      '@deepseek-ai/dsh-util-code-language': '0.2.3-alpha.2'
+      '@deepseek-ai/dsh-util-code-language': '0.2.3-alpha.3'
       # New at 0.2.3-alpha.1: emitted lib/index.js imports `@deepseek-ai/dsh-util-file-drag`.
-      '@deepseek-ai/dsh-util-file-drag': '0.2.3-alpha.2'
+      '@deepseek-ai/dsh-util-file-drag': '0.2.3-alpha.3'
       # New at 0.1.6-alpha.2: the emitted lib/index.js imports `simple-icons`
       # for the markdown link glyphs, and the published manifest still declares
       # no runtime dependencies at all. Version is the exact pin the official
@@ -131,15 +136,18 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-client-connection@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-locale@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-store@0.2.3-alpha.2'
+  - '@deepseek-ai/dsh-client-store@0.2.3-alpha.3'
   - '@deepseek-ai/dsh-client-ui-conversation@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-ui-layout@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-ui-plugin-manager@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.2'
+  - '@deepseek-ai/dsh-client-ui-primitives@0.2.3-alpha.3'
   - '@deepseek-ai/dsh-client-ui-renderer@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-ui-settings@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-ui-sidebar@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-ui-sidebar-right@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-client-ui-slots@0.2.3-alpha.2'
+  - '@deepseek-ai/dsh-client-ui-slots@0.2.3-alpha.3'
   - '@deepseek-ai/dsh-client-ui-workspace@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-commands@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-config-editor@0.2.3-alpha.2'
@@ -165,11 +173,14 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-typert-protocol@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-user-approval@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-util-code-language@0.2.3-alpha.2'
+  - '@deepseek-ai/dsh-util-code-language@0.2.3-alpha.3'
   - '@deepseek-ai/dsh-util-crypto@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-util-file-drag@0.2.3-alpha.2'
+  - '@deepseek-ai/dsh-util-file-drag@0.2.3-alpha.3'
   - '@deepseek-ai/dsh-util-time@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-util-values@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-util-workspace-path@0.2.3-alpha.2'
+  - '@deepseek-ai/dsh-util-workspace-path@0.2.3-alpha.3'
   - '@deepseek-ai/dsh-web-frontend@0.2.3-alpha.2'
   - '@deepseek-ai/dsh-workspace@0.2.3-alpha.2'
   - '@deepseek-ai/schemastery@3.19.0'
