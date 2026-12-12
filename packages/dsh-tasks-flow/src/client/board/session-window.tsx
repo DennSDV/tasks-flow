@@ -246,9 +246,14 @@ export function SessionWindow({ state, pinned, onPin, onKeepOpen, onClose }: {
 }): JSX.Element | null {
   const frame = useRef<HTMLDivElement | null>(null)
   const body = useRef<HTMLDivElement | null>(null)
+  const tools = useRef<HTMLDivElement | null>(null)
   // Whether the window follows the newest text: it does until the operator
   // scrolls up to read an older block, and then it stays where it was read.
   const follows = useRef(true)
+  // The same for the strip of the tool calls: it stands at its end, where
+  // the newest calls come in, until the operator scrolls up to read an older
+  // call — and then it stays where it was read.
+  const toolsFollow = useRef(true)
   const content = state?.content
 
   // The window follows the newest text while the operator reads its end.
@@ -258,6 +263,17 @@ export function SessionWindow({ state, pinned, onPin, onKeepOpen, onClose }: {
     if (!follows.current) return
     element.scrollTop = element.scrollHeight
   }, [content])
+
+  // The strip of the tool calls shows the newest calls at its end, so it
+  // stands there: a new call appears where the operator already looks. The
+  // strip follows the count of the calls, not the whole content, so a change
+  // in the text below does not move the calls the operator reads.
+  useEffect(() => {
+    const element = tools.current
+    if (element === null) return
+    if (!toolsFollow.current) return
+    element.scrollTop = element.scrollHeight
+  }, [content?.tools.length])
 
   if (state === undefined) return null
   if (typeof document === 'undefined') return null
@@ -323,6 +339,11 @@ export function SessionWindow({ state, pinned, onPin, onKeepOpen, onClose }: {
           className={css.sessionWindowTools}
           data-dsh-part="session-window-tools"
           aria-label={t('card.sessionHint.tools')}
+          ref={tools}
+          onScroll={event => {
+            const element = event.currentTarget
+            toolsFollow.current = element.scrollHeight - element.scrollTop - element.clientHeight < 4
+          }}
         >
           {state.content.tools.map((tool, index) => (
             <span className={css.sessionWindowToolLine} key={index}>

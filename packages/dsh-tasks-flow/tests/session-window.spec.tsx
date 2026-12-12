@@ -121,14 +121,14 @@ function toolCall(name: string, time = 2_000): SessionFollowFrame {
  * @param time - the instant of the call.
  * @returns the frame the Host delivers.
  */
-function toolCallWith(name: string, args: string, time = 2_000): SessionFollowFrame {
+function toolCallWith(name: string, args: string, time = 2_000, callId = 'call-1'): SessionFollowFrame {
   return {
     type: 'event',
     event: {
       type: 'tool/call',
       seq: 7,
       time,
-      data: { turn: 1, step: 1, callId: 'call-1', name, arguments: args },
+      data: { turn: 1, step: 1, callId, name, arguments: args },
     },
   } as unknown as SessionFollowFrame
 }
@@ -769,5 +769,31 @@ describe('Given an open window of a running card', () => {
     const tool = body.querySelector<HTMLElement>('[class*="sessionWindowToolName"]')!
     expect(keyword.textContent).toBe('потому что')
     expect(tool.textContent).toBe('grep')
+  })
+
+  it('operator sees the newest tool call in the strip without scrolling it', async () => {
+    // Given a card whose session calls a tool.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    // When the pointer rests on the mark and the session calls a tool.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    channel.push(toolCallWith('read', '{}', 2_000, 'call-1'))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    const strip = openWindow()!.querySelector<HTMLElement>('[data-dsh-part="session-window-tools"]')!
+    // The strip of the calls is a scrolling box; the test gives it a size.
+    Object.defineProperty(strip, 'scrollHeight', { configurable: true, value: 500 })
+    Object.defineProperty(strip, 'clientHeight', { configurable: true, value: 100 })
+    // And the session calls another tool.
+    channel.push(toolCallWith('grep', '{}', 3_000, 'call-2'))
+    await deliver()
+    // Then the strip stands at its end, where the newest call came in.
+    expect(strip.scrollTop).toBe(500)
   })
 })
