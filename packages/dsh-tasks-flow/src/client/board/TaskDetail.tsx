@@ -1369,7 +1369,18 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
     })
   }, [controller, task.id])
 
-  /** Send the card back to work with what the operator wrote. */
+  /**
+   * Send the card back to work with what the operator wrote, and close the
+   * window when the board took the comment.
+   *
+   * The move is the end of the operator's business with this card: the card
+   * goes back to work and the board carries the comment into the conversation
+   * the card worked in, so the window that only existed to write that comment
+   * has nothing left to say and closes.
+   *
+   * A write that did not reach the board keeps the window open: the operator
+   * still has to read why the comment did not get there.
+   */
   const sendBack = useCallback((): void => {
     const text = comment.trim()
     if (text === '') {
@@ -1378,7 +1389,9 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
     }
     setError(undefined)
     setComment('')
-    void controller.returnToWork(task.id, text)
+    void controller.returnToWork(task.id, text).then((returned) => {
+      if (returned && controller.getSnapshot().transportError === undefined) controller.closeTask()
+    })
   }, [comment, controller, task.id])
 
   // A card that waits for nobody has no phase to confirm and nothing to send

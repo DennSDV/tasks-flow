@@ -73,7 +73,13 @@ interface BoardState {
  * The selection is the board's own state, so closing a card and opening another
  * one is a move of that selection, not a call the test has to count.
  */
-function board(tasks: readonly TaskRecord[], selected: string | undefined, approve: () => Promise<boolean>, transportError?: string): {
+function board(
+  tasks: readonly TaskRecord[],
+  selected: string | undefined,
+  approve: () => Promise<boolean>,
+  transportError?: string,
+  returnToWork: () => Promise<boolean> = async () => true,
+): {
   controller: BoardController
   state: BoardState
 } {
@@ -106,7 +112,7 @@ function board(tasks: readonly TaskRecord[], selected: string | undefined, appro
     closeTask: () => { state.snapshot = { ...state.snapshot, selectedTaskId: undefined }; notify() },
     openTask: (id: string) => { state.snapshot = { ...state.snapshot, selectedTaskId: id }; notify() },
     approvePhase: approve,
-    returnToWork: async () => true,
+    returnToWork,
     closeBoard: () => {},
     toggleArchiveView: () => {},
     retryHostSync: async () => true,
@@ -129,11 +135,17 @@ function board(tasks: readonly TaskRecord[], selected: string | undefined, appro
 }
 
 /** Mount the board over one card and return its container. */
-function render(tasks: readonly TaskRecord[], selected: string | undefined, approve: () => Promise<boolean>, transportError?: string): {
+function render(
+  tasks: readonly TaskRecord[],
+  selected: string | undefined,
+  approve: () => Promise<boolean>,
+  transportError?: string,
+  returnToWork: () => Promise<boolean> = async () => true,
+): {
   container: HTMLElement
   state: BoardState
 } {
-  const { controller, state } = board(tasks, selected, approve, transportError)
+  const { controller, state } = board(tasks, selected, approve, transportError, returnToWork)
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
@@ -227,5 +239,68 @@ describe('the window of a card whose phase a person confirms', () => {
     // Then the window is still there and the card is still waiting
     expect(cardWindowOpen(container)).toBe(true)
     expect(approve).not.toHaveBeenCalled()
+  })
+})
+
+describe('the window of a card that goes back to work', () => {
+  /**
+   * The comment field of the phase section.
+   *
+   * The field is always there for a card that can be sent back, so a missing
+   * one is a broken board and not a state of the test.
+   */
+  function commentField(container: HTMLElement): HTMLTextAreaElement {
+    const field = container.querySelector<HTMLTextAreaElement>('[data-dsh-part="return-comment"]')
+    if (field === null) throw new Error('no comment field')
+    return field
+  }
+
+  /** The button that sends the card back to work. */
+  function returnButton(container: HTMLElement): HTMLButtonElement {
+    const button = container.querySelector<HTMLButtonElement>('[data-dsh-part="return-to-work"]')
+    if (button === null) throw new Error('no return-to-work button')
+    return button
+  }
+
+  /** Write a comment into the field of the phase section. */
+  async function writeComment(container: HTMLElement, text: string): Promise<void> {
+    const field = commentField(container)
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+  }
+
+  it('user sending a finished card back to work sees the window close', async () => {
+    // Given a card that ran and was finished by the board, opened in its window
+    const { container } = render([card({ status: 'done', executions: [run('succeeded')] })], 't1', async () => true)
+
+    // When the user writes a comment and sends the card back
+    await writeComment(container, 'the widget still has no test')
+    await act(async () => { returnButton(container).click() })
+    await act(async () => { vi.advanceTimersByTime(500) })
+
+    // Then the card is back at work and its window is gone
+    expect(cardWindowOpen(container)).toBe(false)
+  })
+
+  it('user whose comment did not reach the board still reads the window', async () => {
+    // Given a card whose comment the board refused to take
+    const { container } = render(
+      [card({ status: 'done', executions: [run('succeeded')] })],
+      't1',
+      async () => true,
+      'the board refused the comment',
+      async () => false,
+    )
+
+    // When the user writes a comment and sends the card back
+    await writeComment(container, 'the widget still has no test')
+    await act(async () => { returnButton(container).click() })
+    await act(async () => { vi.advanceTimersByTime(500) })
+
+    // Then the window stays open, so the operator still reads why it failed
+    expect(cardWindowOpen(container)).toBe(true)
   })
 })
