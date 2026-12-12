@@ -15,6 +15,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SessionFollowFrame, SessionFollowRequest } from '@deepseek-ai/dsh-api-session-controller/types'
+import { toolCallDetail } from './tool-detail.ts'
 
 /**
  * How long the live state waits before it tells its watchers. A model answer
@@ -70,6 +71,12 @@ export interface SessionLiveLine {
   readonly kind: SessionLiveLineKind
   /** The line's text (a tool line carries the tool's name). */
   readonly text: string
+  /**
+   * The one line that says what the line is about: what the tool read,
+   * searched or ran. Absent when the session said nothing more than the
+   * tool's name.
+   */
+  readonly detail?: string
 }
 
 /** The live state of one session. */
@@ -108,6 +115,15 @@ interface LiveLine {
   readonly callId?: string
   /** The stream still writes into this line. */
   open: boolean
+  /** The tool call's arguments, as the session carries them. */
+  args: string
+  /** The one line that says what the tool call is about. */
+  detail: string
+  /**
+   * The session's own record of the call already reached this line: its
+   * arguments are whole, so a streamed fragment must not be added to them.
+   */
+  committed: boolean
 }
 
 /** Opens the live channel of one session. */
@@ -168,6 +184,10 @@ interface MessageBlock {
   readonly kind: SessionLiveLineKind
   /** The block's text (a tool line carries the tool's name). */
   readonly text: string
+  /** The one line that says what a tool call is about. */
+  readonly detail?: string
+  /** The tool call's arguments, raw as the session carries them. */
+  readonly args?: string
 }
 
 /**
@@ -180,7 +200,7 @@ function messageBlocks(content: unknown): MessageBlock[] {
   const blocks: MessageBlock[] = []
   for (const block of content) {
     if (block === null || typeof block !== 'object') continue
-    const candidate = block as { type?: unknown; text?: unknown; name?: unknown }
+    const candidate = block as { type?: unknown; text?: unknown; name?: unknown; arguments?: unknown }
     if (candidate.type === 'reasoning' && typeof candidate.text === 'string') {
       blocks.push({ kind: 'reasoning', text: candidate.text })
       continue
@@ -190,7 +210,8 @@ function messageBlocks(content: unknown): MessageBlock[] {
       continue
     }
     if (candidate.type === 'tool-call' && typeof candidate.name === 'string') {
-      blocks.push({ kind: 'tool', text: candidate.name })
+      const args = typeof candidate.arguments === 'string' ? candidate.arguments : ''
+      blocks.push({ kind: 'tool', text: candidate.name, detail: toolCallDetail(candidate.name, args), args })
     }
   }
   return blocks
@@ -213,9 +234,9 @@ function messageText(content: unknown): string {
  * @param chunk - the streamed chunk.
  * @returns the activity it adds, or undefined.
  */
-function chunkActivity(chunk: unknown): (MessageBlock & { readonly callId?: string }) | undefined {
+function chunkActivity(chunk: unknown): (MessageBlock & { readonly callId?: string; readonly argsDelta?: string }) | undefined {
   if (chunk === null || typeof chunk !== 'object') return undefined
-  const candidate = chunk as { type?: unknown; text?: unknown; name?: unknown; id?: unknown }
+  const candidate = chunk as { type?: unknown; text?: unknown; name?: unknown; id?: unknown; argumentsDelta?: unknown }
   const callId = typeof candidate.id === 'string' ? candidate.id : undefined
   if (candidate.type === 'reasoning-delta' && typeof candidate.text === 'string') {
     return { kind: 'reasoning', text: candidate.text, callId }
@@ -223,8 +244,12 @@ function chunkActivity(chunk: unknown): (MessageBlock & { readonly callId?: stri
   if (candidate.type === 'text-delta' && typeof candidate.text === 'string') {
     return { kind: 'answer', text: candidate.text, callId }
   }
-  if (candidate.type === 'tool-call-delta' && typeof candidate.name === 'string') {
-    return { kind: 'tool', text: candidate.name, callId }
+  if (candidate.type === 'tool-call-delta') {
+    // The name comes with the first fragment of a call, the arguments arrive
+    // in pieces: a fragment without a name still belongs to the call.
+    const name = typeof candidate.name === 'string' ? candidate.name : ''
+    const argsDelta = typeof candidate.argumentsDelta === 'string' ? candidate.argumentsDelta : ''
+    return { kind: 'tool', text: name, callId, argsDelta }
   }
   return undefined
 }
@@ -249,29 +274,94 @@ function clampLine(text: string, max: number): string {
  * @param entry - the watched session.
  * @param kind - what the line stands for.
  * @param text - the line's text.
- * @param callId - the tool call's id, for a tool line.
+ * @param options - the tool call's own data: its id, its arguments and the
+ * one line that says what the call is about.
  */
-function addLine(entry: LiveEntry, kind: SessionLiveLineKind, text: string, callId?: string): void {
+function addLine(entry: LiveEntry, kind: SessionLiveLineKind, text: string, options: {
+  /** The tool call's id, for a tool line. */
+  readonly callId?: string
+  /** The tool call's arguments, raw as the session carries them. */
+  readonly args?: string
+  /** The one line that says what the tool call is about. */
+  readonly detail?: string
+} = {}): void {
   const trimmed = text.trim()
-  if (trimmed === '') return
   if (kind === 'tool') {
-    const known = callId !== undefined
-      && entry.history.some((line) => line.kind === 'tool' && line.callId === callId)
-    if (known) return
+    const existing = options.callId === undefined
+      ? undefined
+      : entry.history.find((line) => line.kind === 'tool' && line.callId === options.callId)
+    if (existing !== undefined) {
+      // The same call, seen twice: the session's own record of the call
+      // carries the whole arguments, so it wins over a streamed fragment.
+      if ((options.args ?? '') !== '') {
+        existing.args = options.args ?? ''
+        existing.committed = true
+      }
+      if ((options.detail ?? '') !== '') existing.detail = options.detail ?? ''
+      return
+    }
+    if (trimmed === '') return
     for (const line of entry.history) line.open = false
-    entry.history.push({ kind, text: clampLine(trimmed, LIVE_SEGMENT_CHARS), open: false, ...(callId === undefined ? {} : { callId }) })
+    entry.history.push({
+      kind,
+      text: clampLine(trimmed, LIVE_SEGMENT_CHARS),
+      open: false,
+      args: options.args ?? '',
+      detail: options.detail ?? '',
+      committed: (options.args ?? '') !== '',
+      ...(options.callId === undefined ? {} : { callId: options.callId }),
+    })
   } else {
+    if (trimmed === '') return
     const last = entry.history[entry.history.length - 1]
     if (last !== undefined && last.open && last.kind === kind) {
       last.text = clampLine(`${last.text}${trimmed}`, LIVE_SEGMENT_CHARS)
     } else {
       for (const line of entry.history) line.open = false
-      entry.history.push({ kind, text: clampLine(trimmed, LIVE_SEGMENT_CHARS), open: true })
+      entry.history.push({ kind, text: clampLine(trimmed, LIVE_SEGMENT_CHARS), open: true, args: '', detail: '', committed: false })
     }
   }
   if (entry.history.length > LIVE_HISTORY_LINES) {
     entry.history.splice(0, entry.history.length - LIVE_HISTORY_LINES)
   }
+}
+
+/**
+ * The tool line of one call, when the history holds it.
+ * @param entry - the watched session.
+ * @param callId - the tool call's id.
+ * @returns the line, or undefined when the call is not in the history.
+ */
+function toolLineOf(entry: LiveEntry, callId: string | undefined): LiveLine | undefined {
+  if (callId === undefined) return undefined
+  return entry.history.find((line) => line.kind === 'tool' && line.callId === callId)
+}
+
+/**
+ * Record a streamed tool call.
+ *
+ * The name of a call arrives with its first fragment, the arguments arrive in
+ * pieces, and the detail line grows with them: the operator sees what the
+ * session reads while it reads it, not only after the call is over.
+ * @param entry - the watched session.
+ * @param name - the tool's name.
+ * @param callId - the tool call's id.
+ * @param argsDelta - the fragment of the call's arguments.
+ */
+function addToolChunk(entry: LiveEntry, name: string, callId: string | undefined, argsDelta: string): void {
+  let line = toolLineOf(entry, callId)
+  if (line === undefined) {
+    if (name.trim() === '') return
+    addLine(entry, 'tool', name, { callId })
+    line = toolLineOf(entry, callId)
+    if (line === undefined) return
+  }
+  if (argsDelta === '') return
+  // The session's own record of the call is whole: a fragment that arrives
+  // after it would only spoil the arguments.
+  if (line.committed) return
+  line.args += argsDelta
+  line.detail = toolCallDetail(line.text, line.args)
 }
 
 /**
@@ -290,7 +380,7 @@ function commitLines(entry: LiveEntry, content: unknown): void {
   }
   for (const line of entry.history) line.open = false
   for (const block of blocks) {
-    addLine(entry, block.kind, block.text)
+    addLine(entry, block.kind, block.text, block.kind === 'tool' ? { detail: block.detail, args: block.args } : {})
     const added = entry.history[entry.history.length - 1]
     if (added !== undefined) added.open = false
   }
@@ -309,7 +399,11 @@ function publish(entry: LiveEntry, status: SessionLiveStatus, updatedAt?: number
     text: entry.text,
     tool: entry.tool,
     updatedAt: entry.updatedAt,
-    history: entry.history.map((line) => ({ kind: line.kind, text: clampLine(line.text, LIVE_HISTORY_LINE_CHARS) })),
+    history: entry.history.map((line) => ({
+      kind: line.kind,
+      text: clampLine(line.text, LIVE_HISTORY_LINE_CHARS),
+      ...(line.detail === '' ? {} : { detail: line.detail }),
+    })),
   }
   schedule(entry)
 }
@@ -355,8 +449,9 @@ function applyEvent(entry: LiveEntry, event: { readonly type: string; readonly t
   if (event.type === 'tool/call') {
     const name = typeof data.name === 'string' ? data.name : ''
     const callId = typeof data.callId === 'string' ? data.callId : undefined
+    const args = typeof data.arguments === 'string' ? data.arguments : ''
     entry.tool = name
-    addLine(entry, 'tool', name, callId)
+    addLine(entry, 'tool', name, { callId, args, detail: toolCallDetail(name, args) })
     publish(entry, 'tool', event.time)
     return
   }
@@ -383,9 +478,13 @@ function applyAssistantFrame(entry: LiveEntry, frame: Extract<SessionFollowFrame
   if (frame.type === 'chunk') {
     const activity = chunkActivity(frame.chunk)
     if (activity !== undefined) {
-      addLine(entry, activity.kind, activity.text, activity.callId)
+      if (activity.kind === 'tool') {
+        addToolChunk(entry, activity.text, activity.callId, activity.argsDelta ?? '')
+        if (activity.text.trim() !== '') entry.tool = activity.text
+      } else {
+        addLine(entry, activity.kind, activity.text)
+      }
       if (activity.kind === 'answer') entry.text += activity.text
-      if (activity.kind === 'tool') entry.tool = activity.text
     }
     publish(entry, 'writing', frame.time)
     return

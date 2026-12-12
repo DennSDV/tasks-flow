@@ -632,12 +632,13 @@
   border-radius: 4px;
 }
 
-/* The session window: the wide surface that opens beside the card's session
-   mark. It spans two board columns, so the session's text is read in a
-   surface of its own and the column the mark sits in stays visible. Like the
-   bubble, it lives in the document body (the columns scroll and clip their
-   own content), it takes the pointer (its text is scrollable) and it is
-   dressed in the board's own tokens, so it looks like a part of the board. */
+/* The session window: the panel that opens beside the card's session mark.
+   It stands where the board's columns to the right of the card's own column
+   stand and covers them exactly, so it reads as a part of the board rather
+   than as a bubble floating over it. Like the bubble, it lives in the
+   document body (the columns scroll and clip their own content), it takes the
+   pointer (its text is scrollable) and it is dressed in the board's own
+   tokens. */
 .sessionWindow {
   position: fixed;
   z-index: 1400;
@@ -647,10 +648,10 @@
   max-width: calc(100vw - 16px);
   max-height: min(70vh, 640px);
   overflow: hidden;
-  background: var(--dsw-alias-bg-base);
-  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 12px;
-  box-shadow: var(--dsw-shadow-lv3);
+  box-shadow: var(--dsw-shadow-lv2);
   color: var(--dsw-alias-label-primary);
   font-size: 12px;
   font-weight: 400;
@@ -662,11 +663,10 @@
 /* The pinned header: it names the session and never scrolls away. */
 .sessionWindowHeader {
   flex: none;
-  padding: 10px 14px;
-  background: var(--dsw-alias-bg-layer-2);
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
   overflow: hidden;
@@ -745,6 +745,17 @@
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--dsw-alias-label-primary);
+}
+
+/* The tool's own line: what the call was about — the file that was read, the
+   pattern that was searched, the command that ran. It is a path or a command,
+   so it wears the board's monospace face. */
+.sessionWindowToolDetail {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: var(--dsw-alias-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* The meta line holds values that all have to stay readable — the stamp, the

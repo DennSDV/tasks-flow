@@ -19,7 +19,7 @@
  * scroll and clip their content.
  */
 import type { JSX } from 'react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useHintSurface, type HintSurface, type TaskHintAnchor } from './task-hint.tsx'
 import css from '../board.module.css'
@@ -50,8 +50,11 @@ export interface SessionWindowState {
   readonly anchor: TaskHintAnchor
   /** The content the window shows. */
   readonly content: SessionWindowContent
-  /** The width of the window: the span of two board columns. */
-  readonly spanWidth: number
+  /**
+   * The place the window takes: the box of the board's columns to the right
+   * of the card's own column. Absent when the board cannot be measured.
+   */
+  readonly area: SessionWindowArea | undefined
 }
 
 /** The window's trigger: what opens it and how it opens. */
@@ -73,57 +76,66 @@ export interface SessionWindowTrigger {
 /** The gap between the session mark and the window that opens beside it. */
 export const SESSION_WINDOW_GAP = 12
 
-/** How many board columns the window spans. */
-export const SESSION_WINDOW_COLUMNS = 2
-
 /**
  * The width of the window when the board's columns cannot be measured: the
  * window still opens, and it still reads as a wide surface.
  */
 export const SESSION_WINDOW_FALLBACK_WIDTH = 640
 
-/** The board's own gap between two columns. */
-const COLUMN_GAP = 12
-
 /**
- * The gap between a column and the next one.
+ * The place a session window takes: the box of the board's columns to the
+ * right of the column the card stands in.
  *
- * The board's columns are a grid, so the gap is the distance between the two
- * boxes; a column that is the last one on the board has no next column, and
- * the grid's own gap answers for it.
- * @param column - the column the session mark sits in.
- * @param rect - the column's box on the screen.
- * @returns the gap in pixels.
+ * The window is not a bubble that floats over the board: it takes the place
+ * of the columns to the right of the card's own column, so it covers them
+ * exactly and the board's grid keeps its own rhythm under it. The card's own
+ * column stays visible — the operator still sees the card the session
+ * belongs to.
  */
-function gapAfterColumn(column: Element, rect: DOMRect): number {
-  const rail = column.parentElement
-  if (rail === null) return COLUMN_GAP
-  for (const child of rail.children) {
-    if (child === column) continue
-    if (child.getAttribute('data-dsh-part') !== 'column') continue
-    const childRect = child.getBoundingClientRect()
-    if (childRect.left <= rect.left + 1) continue
-    return Math.max(0, childRect.left - rect.right)
-  }
-  const declared = Number.parseFloat(getComputedStyle(rail).columnGap)
-  return Number.isFinite(declared) ? declared : COLUMN_GAP
+export interface SessionWindowArea {
+  /** The left edge of the area, in viewport coordinates. */
+  readonly left: number
+  /** The top edge of the area, in viewport coordinates. */
+  readonly top: number
+  /** The width of the area. */
+  readonly width: number
+  /** The height of the area. */
+  readonly height: number
 }
 
 /**
- * The width of the window: the span of two adjacent board columns.
+ * The place the session window takes on the board.
  *
- * The width is measured from the board itself, so the window covers exactly
- * as much as the columns it stands over; a board whose columns cannot be
- * measured (a hidden layout, a test) falls back to a fixed wide surface.
+ * The area is measured from the board itself, so the window covers exactly
+ * the columns it stands over; a board whose columns cannot be measured (a
+ * hidden layout, a test) leaves the window without an area, and it falls back
+ * to a fixed wide surface.
  * @param node - the session mark the window opens from.
- * @returns the width of the window in pixels.
+ * @returns the area the window takes, or undefined when the board cannot be
+ * measured.
  */
-export function sessionWindowWidth(node: Element): number {
+export function sessionWindowArea(node: Element): SessionWindowArea | undefined {
   const column = node.closest('[data-dsh-part="column"]')
-  if (column === null) return SESSION_WINDOW_FALLBACK_WIDTH
-  const rect = column.getBoundingClientRect()
-  if (rect.width <= 0) return SESSION_WINDOW_FALLBACK_WIDTH
-  return SESSION_WINDOW_COLUMNS * rect.width + gapAfterColumn(column, rect)
+  if (column === null) return undefined
+  const rail = column.parentElement
+  if (rail === null) return undefined
+  const columns = [...rail.children].filter(child => child.getAttribute('data-dsh-part') === 'column')
+  const index = columns.indexOf(column)
+  if (index < 0) return undefined
+  let left = Number.POSITIVE_INFINITY
+  let top = Number.POSITIVE_INFINITY
+  let right = Number.NEGATIVE_INFINITY
+  let bottom = Number.NEGATIVE_INFINITY
+  for (const neighbour of columns.slice(index + 1)) {
+    const rect = neighbour.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) continue
+    left = Math.min(left, rect.left)
+    top = Math.min(top, rect.top)
+    right = Math.max(right, rect.right)
+    bottom = Math.max(bottom, rect.bottom)
+  }
+  if (!Number.isFinite(left)) return undefined
+  return { left, top, width: right - left, height: bottom - top }
 }
 
 /**
@@ -165,7 +177,7 @@ export function useSessionWindow(content: SessionWindowContent, options: {
   const surface: HintSurface<SessionWindowState> = useHintSurface(content, (anchor, node, value) => (
     value.header === '' && value.entries.length === 0
       ? undefined
-      : { anchor, content: value, spanWidth: sessionWindowWidth(node) }
+      : { anchor, content: value, area: sessionWindowArea(node) }
   ), { ...options, isEqual: sameWindowContent })
   return {
     window: surface.surface,
@@ -181,9 +193,9 @@ export function useSessionWindow(content: SessionWindowContent, options: {
  * The session window: the wide surface that stands beside the session mark.
  *
  * The window is portalled to the document body, so the board's own columns
- * cannot clip it, and it is measured after it is painted: a window that would
- * run past the bottom of the window is lifted, so its whole text stays
- * reachable.
+ * cannot clip it. It stands where the board's columns to the right of the
+ * card's own column stand, and it covers them exactly, so it reads as a part
+ * of the board rather than as a bubble floating over it.
  * @param props - the window's state and the handlers of an open window.
  * @returns the portalled window, or nothing while it is closed.
  */
@@ -200,23 +212,7 @@ export function SessionWindow({ state, onKeepOpen, onClose }: {
   // Whether the window follows the newest text: it does until the operator
   // scrolls up to read an older block, and then it stays where it was read.
   const follows = useRef(true)
-  const [top, setTop] = useState<number | undefined>(undefined)
   const content = state?.content
-
-  // A window that would run past the bottom of the window is lifted, so its
-  // whole text stays reachable.
-  useLayoutEffect(() => {
-    const element = frame.current
-    if (element === null) return
-    const viewport = typeof window === 'undefined' ? 0 : window.innerHeight
-    const height = element.getBoundingClientRect().height
-    const wanted = (state?.anchor.top ?? 0) - SESSION_WINDOW_GAP
-    const limit = Math.max(SESSION_WINDOW_GAP, viewport - height - SESSION_WINDOW_GAP)
-    setTop(current => {
-      const next = Math.max(SESSION_WINDOW_GAP, Math.min(wanted, limit))
-      return current === next ? current : next
-    })
-  }, [state])
 
   // The window follows the newest text while the operator reads its end.
   useEffect(() => {
@@ -229,15 +225,38 @@ export function SessionWindow({ state, onKeepOpen, onClose }: {
   if (state === undefined) return null
   if (typeof document === 'undefined') return null
   const viewportWidth = typeof window === 'undefined' ? SESSION_WINDOW_FALLBACK_WIDTH : window.innerWidth
-  const width = Math.min(state.spanWidth, Math.max(240, viewportWidth - 16))
-  const left = Math.max(8, Math.min(state.anchor.right + SESSION_WINDOW_GAP, viewportWidth - width - 8))
-  const place = top ?? Math.max(SESSION_WINDOW_GAP, state.anchor.top - SESSION_WINDOW_GAP)
+  const viewportHeight = typeof window === 'undefined' ? 0 : window.innerHeight
+  const area = state.area
+  // The window stands where the columns to the right of the card's own
+  // column stand. A board scrolled to the right shows only part of those
+  // columns, so the window keeps itself inside the browser's window.
+  const fallbackWidth = Math.min(SESSION_WINDOW_FALLBACK_WIDTH, Math.max(240, viewportWidth - 16))
+  const place = area === undefined
+    ? {
+      left: Math.max(8, Math.min(state.anchor.right + SESSION_WINDOW_GAP, viewportWidth - fallbackWidth - 8)),
+      top: Math.max(SESSION_WINDOW_GAP, state.anchor.top - SESSION_WINDOW_GAP),
+      width: fallbackWidth,
+      height: undefined,
+    }
+    : (() => {
+      const width = Math.max(240, Math.min(area.width, viewportWidth - Math.max(area.left, 8) - 8))
+      const left = Math.max(8, Math.min(area.left, viewportWidth - width - 8))
+      const height = Math.max(200, Math.min(area.height, Math.max(200, viewportHeight - 16)))
+      const top = Math.max(8, Math.min(area.top, viewportHeight - height - 8))
+      return { left, top, width, height }
+    })()
   return createPortal(
     <div
       className={css.sessionWindow}
       role="tooltip"
       ref={frame}
-      style={{ left: `${left}px`, top: `${place}px`, width: `${width}px` }}
+      style={{
+        left: `${place.left}px`,
+        top: `${place.top}px`,
+        width: `${place.width}px`,
+        height: place.height === undefined ? undefined : `${place.height}px`,
+        maxHeight: place.height === undefined ? undefined : 'none',
+      }}
       onMouseEnter={onKeepOpen}
       onMouseLeave={onClose}
     >
@@ -259,7 +278,11 @@ export function SessionWindow({ state, onKeepOpen, onClose }: {
               : entry.kind === 'reasoning' ? css.sessionWindowEntryReasoning : css.sessionWindowEntryAnswer}
           >
             <span className={css.sessionWindowEntryLabel}>{entry.label}</span>
-            {entry.text !== '' && <span className={css.sessionWindowEntryText}>{entry.text}</span>}
+            {entry.text !== '' && (
+              <span className={entry.kind === 'tool' ? css.sessionWindowToolDetail : css.sessionWindowEntryText}>
+                {entry.text}
+              </span>
+            )}
           </div>
         ))}
       </div>

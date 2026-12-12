@@ -111,13 +111,46 @@ function reasoningChunk(text: string, time = 900): SessionFollowFrame {
 
 /** One tool call, as the session log carries it. */
 function toolCall(name: string, time = 2_000): SessionFollowFrame {
+  return toolCallWith(name, '{}', time)
+}
+
+/**
+ * One tool call with its arguments, as the session log carries it.
+ * @param name - the tool's name.
+ * @param args - the tool's arguments, raw as the session carries them.
+ * @param time - the instant of the call.
+ * @returns the frame the Host delivers.
+ */
+function toolCallWith(name: string, args: string, time = 2_000): SessionFollowFrame {
   return {
     type: 'event',
     event: {
       type: 'tool/call',
       seq: 7,
       time,
-      data: { turn: 1, step: 1, callId: 'call-1', name, arguments: '{}' },
+      data: { turn: 1, step: 1, callId: 'call-1', name, arguments: args },
+    },
+  } as unknown as SessionFollowFrame
+}
+
+/**
+ * One streamed tool call, as the Host streams it: the name comes with the
+ * first fragment, the arguments arrive in pieces.
+ * @param name - the tool's name.
+ * @param argsDelta - the fragment of the call's arguments.
+ * @param time - the instant of the fragment.
+ * @returns the frame the Host delivers.
+ */
+function toolCallChunk(name: string, argsDelta: string, time = 2_000): SessionFollowFrame {
+  return {
+    type: 'assistant-stream',
+    frame: {
+      type: 'chunk',
+      attemptId: 'attempt-1',
+      revision: 1,
+      index: 0,
+      time,
+      chunk: { type: 'tool-call-delta', index: 0, id: 'call-1', name, argumentsDelta: argsDelta },
     },
   } as unknown as SessionFollowFrame
 }
@@ -382,6 +415,46 @@ describe('Given a card with a running session', () => {
     expect(openWindow()?.textContent).toContain(answer)
   })
 
+  it('operator sees what the tool call was about, not only the name of the tool', async () => {
+    // Given a card whose session reads a file.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    // When the session calls the tool with its arguments.
+    channel.push(toolCallWith('read', JSON.stringify({ file_path: 'src/client/board/TaskCard.tsx' })))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the window says which file the call touched.
+    const text = openWindow()?.textContent ?? ''
+    expect(text).toContain(t('card.sessionHint.toolLine', { name: 'read' }))
+    expect(text).toContain('file_path: src/client/board/TaskCard.tsx')
+  })
+
+  it('operator sees the streamed tool call grow its own line while the session calls it', async () => {
+    // Given a card whose session calls a tool.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    // When the session streams the call and its arguments.
+    channel.push(toolCallChunk('grep', '{"pattern":"sessionWindow"'))
+    await deliver()
+    // Then the window already names what the session searches for.
+    const text = openWindow()?.textContent ?? ''
+    expect(text).toContain('pattern: sessionWindow')
+  })
+
   it('operator sees the history keep its lines while the session keeps writing', async () => {
     // Given a card whose session writes one answer and then another.
     const channel = fakeChannel()
@@ -429,13 +502,49 @@ describe('Given a card with a running session', () => {
     expect(body?.className ?? '').toMatch(/sessionWindowBody/)
   })
 
-  it('operator sees the window stand to the right of the mark and span two columns', async () => {
-    // Given a board whose first column holds the card.
+  it('operator sees the window take the place of the columns to the right of the card', async () => {
+    // Given a board whose first column holds the card and two columns stand
+    // to its right.
     const channel = fakeChannel()
     const source = createSessionLiveSource(channel.follow)
     const container = mount(
       <SessionLiveProvider source={source}>
-        <div data-dsh-part="column">
+        <div data-dsh-part="columns">
+          <div data-dsh-part="column">
+            <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+          </div>
+          <div data-dsh-part="column" />
+          <div data-dsh-part="column" />
+        </div>
+      </SessionLiveProvider>,
+    )
+    const columns = container.querySelectorAll<HTMLElement>('[data-dsh-part="column"]')
+    boxOf(columns[0], 60, 40, 200, 600)
+    boxOf(columns[1], 272, 40, 200, 600)
+    boxOf(columns[2], 484, 40, 200, 600)
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    boxOf(mark, 240, 120, 20, 20)
+    // When the pointer rests on the mark.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the window takes the place of the columns to the right of the
+    // card's own column: it starts where the first of them starts and ends
+    // where the last of them ends.
+    const window = openWindow()!
+    expect(window.style.left).toBe('272px')
+    expect(window.style.width).toBe('412px')
+    expect(window.style.top).toBe('40px')
+    expect(window.style.height).toBe('600px')
+  })
+
+  it('operator sees the window leave the board columns alone when the card stands in the last one', async () => {
+    // Given a board whose only column holds the card.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <div data-dsh-part="columns">
           <div data-dsh-part="column">
             <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
           </div>
@@ -444,18 +553,15 @@ describe('Given a card with a running session', () => {
     )
     const columns = container.querySelectorAll<HTMLElement>('[data-dsh-part="column"]')
     boxOf(columns[0], 60, 40, 200, 600)
-    boxOf(columns[1], 272, 40, 200, 600)
     const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
     boxOf(mark, 240, 120, 20, 20)
     // When the pointer rests on the mark.
     act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
     await deliver()
     act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
-    // Then the window opens right of the mark and is as wide as two columns.
-    const window = openWindow()!
-    expect(window.style.left).toBe('272px')
-    expect(window.style.width).toBe('412px')
-    expect(window.style.top).toBe('108px')
+    // Then there is no column to take the place of, so the window opens as a
+    // wide surface of its own.
+    expect(openWindow()?.style.width).toBe(`${SESSION_WINDOW_FALLBACK_WIDTH}px`)
   })
 
   it('operator sees a wide window even when the board cannot be measured', async () => {

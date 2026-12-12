@@ -141,9 +141,14 @@ export function sessionWindowContent(state: SessionLiveState, sessionId: string,
       ? t('card.sessionHint.reasoning')
       : line.kind === 'tool' ? t('card.sessionHint.toolLine', { name: text }) : t('card.sessionHint.answer')
     if (line.kind === 'answer') newestAnswer = entries.length
-    // A tool line already names the tool in its label, so it does not repeat
-    // the name as its own text.
-    entries.push({ kind: line.kind, label, text: line.kind === 'tool' ? '' : text })
+    // A tool line names the tool in its label, so it does not repeat the name
+    // as its own text; it shows instead what the call was about — the file
+    // that was read, the pattern that was searched, the command that ran.
+    entries.push({
+      kind: line.kind,
+      label,
+      text: line.kind === 'tool' ? (line.detail ?? '') : text,
+    })
   }
   // The newest answer is shown whole: the live text carries every word of the
   // answer the session writes now, while the history keeps a bounded copy of
