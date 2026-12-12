@@ -354,6 +354,23 @@ export function mergeIsThrough(mergeStatus: BranchMergeStatus | undefined): bool
 }
 
 /**
+ * Whether the checkout of a card is gone.
+ *
+ * A merge that came through took the directory of the card with it: the work
+ * of the card stands in the base branch now, and the directory the run worked
+ * in is no more. A card whose work was thrown away has no directory either.
+ * A conversation that worked in such a directory can carry no work any more:
+ * a run that continues it would have nowhere to write.
+ *
+ * @param task - the card whose isolation record is read.
+ * @returns whether the card's checkout is gone.
+ */
+export function checkoutClosed(task: TaskRecord): boolean {
+  const merge = task.isolation?.merge.status
+  return merge === 'merged' || merge === 'no-changes' || merge === 'discarded'
+}
+
+/**
  * The column a card waits in, given the card's gates and the state of its
  * merge.
  *
@@ -633,8 +650,7 @@ export function conversationSince(task: TaskRecord): number | undefined {
   // The work of an isolated card that already reached the base branch left its
   // checkout behind when the merge closed: the conversation the work happened
   // in can carry no work any more, so the card does not take another step.
-  const merge = task.isolation?.merge.status
-  if (merge === 'merged' || merge === 'no-changes' || merge === 'discarded') return undefined
+  if (checkoutClosed(task)) return undefined
   return latest.endedAt
 }
 

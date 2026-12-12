@@ -60,7 +60,7 @@ import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
-import { confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsExhausted, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
+import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsExhausted, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
 import { testReworkInstructions } from './core/use-cases/task-phase.ts'
@@ -1419,7 +1419,7 @@ export class TasksFlowHostService {
       throw new Error('attachments must be applied through the verified attachment action route')
     }
     const before = this.statusMap()
-    if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework' || action.kind === 'test-rework') this.assertSpendCap()
+    if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework' || action.kind === 'test-rework' || action.kind === 'return-to-work') this.assertSpendCap()
     const result = this.ledger.applyRequest(requestId, this.withInheritedWorkspace(action, initiator), initiator, trigger)
     if (result.runs !== undefined) this.dispatchRuns(result.runs)
     // A committed write that can move a rule moves the nearest trigger;
@@ -1548,10 +1548,15 @@ export class TasksFlowHostService {
         // report is what has to be rewritten or proved.
         // A rework the board's own test or a person ordered is an ordinary new
         // run of the card: it continues the conversation while it is still
-        // there, and opens a fresh one when it is not.
+        // there, and opens a fresh one when it is not. A RETURN a person
+        // ordered with a comment of their own is the same kind of run: the
+        // comment is answered by the very conversation the card worked in, and
+        // that conversation is continued whenever it can still work.
         reuseSessionId = rework.origin === undefined || rework.origin === 'review' || rework.origin === 'report' || rework.origin === 'reformat' || rework.origin === 'evidence'
           ? await this.reworkSessionFor(opened.task)
-          : await this.optionalReworkSessionFor(opened.task)
+          : rework.origin === 'return'
+            ? await this.returnSessionFor(opened.task)
+            : await this.optionalReworkSessionFor(opened.task)
       }
       // A cron-triggered run additionally states its own firing instant and
       // rule zone, so a scheduled job can resolve "today" without guessing.
@@ -1592,8 +1597,16 @@ export class TasksFlowHostService {
       const { catalog } = await (freezeCatalog ?? (() => this.readRunCatalog()))()
       // The isolated checkout this run works in, when the board isolates card
       // runs and this run opens a fresh session. A reused session keeps the
-      // directory it already has, so it is never moved into a checkout.
-      const isolation = reuseSessionId === undefined ? this.prepareIsolation(opened.task) : undefined
+      // directory it already has, so it is never moved into a checkout — UNLESS
+      // that directory is gone: a card whose work already reached the base
+      // branch lost its checkout with the merge, and the conversation it worked
+      // in can only carry work again if the directory is there once more. The
+      // checkout is prepared at the very path the conversation works in, so the
+      // session keeps its own directory and the card's branch starts over from
+      // the base.
+      const isolation = reuseSessionId === undefined || checkoutClosed(opened.task)
+        ? this.prepareIsolation(opened.task)
+        : undefined
       if (isolation !== undefined) this.ledger.setIsolation(opened.task.id, isolation)
       const sessionId = await this.runner.launch(opened.task, {
         ...(reuseSessionId === undefined ? {} : { reuseSessionId }),
@@ -3762,6 +3775,31 @@ export class TasksFlowHostService {
         + (error instanceof Error ? error.message : String(error)))
       return undefined
     }
+  }
+
+  /**
+   * The conversation a card sent back to work continues in.
+   *
+   * The comment a person wrote is the work order of the run that opens, and the
+   * run reads it in the conversation the card worked in before: the model that
+   * did the work still holds it, so the comment is answered by the very agent
+   * that knows the card. The conversation is used while it can still work — it
+   * has to be there, it has to be idle, and it must not be archived.
+   *
+   * A card whose checkout is gone is the one exception: the merge that closed
+   * it took the directory the conversation worked in with it, so the run opens
+   * a fresh conversation in a fresh checkout instead of continuing a session
+   * that has nowhere to write.
+   *
+   * @param task - the card being sent back to work.
+   * @returns the session id this run continues in, or undefined for a fresh one.
+   */
+  private async returnSessionFor(task: TaskRecord): Promise<string | undefined> {
+    if (checkoutClosed(task)) {
+      safeConsoleError('[dsh-tasks-flow] the checkout of card ' + task.id + ' is gone; the run that carries the comment starts a fresh conversation')
+      return undefined
+    }
+    return this.optionalReworkSessionFor(task)
   }
 
   /** Reuse the session list this poll already fetched: one list RPC per tick, not 1 + E. */

@@ -1728,9 +1728,30 @@ export class HostTaskLedger {
       case 'return-to-work': {
         // The card goes back to work with the comment the operator wrote. The
         // comment is kept on the card, so the next run reads it.
+        const task = this.document.tasks.find(item => item.id === action.taskId)
         const result = applyReturnToWork(this.document.tasks, action.taskId, action.comment, now, crypto.randomUUID(), initiator)
         if (!result.applied) throw new Error(result.error ?? 'card not returned')
         this.document.tasks = [...result.tasks]
+        // The comment is the work order of the run that opens: the model reads
+        // the operator's own words and answers them in the conversation the
+        // card worked in before (the Host service picks that session). A card
+        // that never ran has no such conversation and no work to continue, so
+        // the comment stays on the card and the card waits in the queue for a
+        // run of its own.
+        if (task !== undefined && task.executions.length > 0) {
+          const rework = this.reworkInput(task, result.instructions ?? '', 'return')
+          const started = this.startRun(
+            task,
+            now,
+            initiator,
+            false,
+            undefined,
+            rework,
+            'manual',
+          )
+          runs = started.runs
+          startCommitted = started.committed
+        }
         break
       }
       case 'test-rework': {

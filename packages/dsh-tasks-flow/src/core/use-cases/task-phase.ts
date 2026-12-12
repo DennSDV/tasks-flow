@@ -81,6 +81,18 @@ export interface TestPhaseResult extends PhaseActionResult {
 }
 
 /**
+ * The outcome of sending a card back to work with a comment.
+ *
+ * It carries the comment as the INSTRUCTIONS of the run that opens: the text
+ * the operator wrote is the work order the model reads, and it is the very
+ * text that stays on the card.
+ */
+export interface ReturnToWorkResult extends PhaseActionResult {
+  /** The instructions the run carries; absent when the action was refused. */
+  instructions?: string
+}
+
+/**
  * The isolation record of a card, with a verdict written onto it.
  *
  * A card that never ran in isolation has no record to write on: the verdict of
@@ -183,7 +195,8 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
  * and it is kept on the card so that the next person — and the next run —
  * reads it. The card goes back to the column that means "work on it": the
  * running column for a card that has run before, the queue for a card that
- * never did.
+ * never did. The comment leaves the card as the instructions of the run that
+ * opens, so the model reads the operator's own words.
  *
  * @param tasks - the current cards.
  * @param id - the card that goes back to work.
@@ -191,7 +204,8 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
  * @param now - the clock instant (ms epoch).
  * @param commentId - the id the comment takes.
  * @param author - the session that wrote the comment, when one is known.
- * @returns the rewritten cards, or the refusal.
+ * @returns the rewritten cards with the instructions the run carries, or the
+ * refusal.
  */
 export function applyReturnToWork(
   tasks: readonly TaskRecord[],
@@ -200,7 +214,7 @@ export function applyReturnToWork(
   now: number,
   commentId: string,
   author?: string,
-): PhaseActionResult {
+): ReturnToWorkResult {
   const card = tasks.find(item => item.id === id)
   if (card === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
   if (card.archivedAt !== undefined) return { tasks, applied: false, error: REFUSED_ARCHIVED }
@@ -221,10 +235,18 @@ export function applyReturnToWork(
   // by itself, so the counter starts again at zero. The same is true of the
   // returns the review cycle spent: a person took the card over, so the
   // returns of the cycle that just ended do not count against the next one.
+  // The work of the card moved, so the branch is no longer synchronized with
+  // the base branch, and the verdict of the review that judged the OLD work
+  // goes with it: the cycle starts at the review again, so the new work is
+  // judged before it is tested again.
+  const isolation = card.isolation === undefined ? undefined : { ...card.isolation, sync: undefined, review: undefined }
   const next = tasks.map(item => item.id === id
-    ? { ...item, status, comments: [...(item.comments ?? []), record], testAutoFixSpent: 0, reviewReturns: undefined, updatedAt: now }
+    ? { ...item, status, isolation, comments: [...(item.comments ?? []), record], testAutoFixSpent: 0, reviewReturns: undefined, updatedAt: now }
     : item)
-  return { tasks: next, applied: true }
+  // The comment is the work order: the run that opens carries the very text
+  // the operator wrote, so the model reads what the card says and not a
+  // paraphrase of it.
+  return { tasks: next, applied: true, instructions: text }
 }
 
 /**

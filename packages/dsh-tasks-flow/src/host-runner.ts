@@ -392,6 +392,12 @@ function reworkPromptPreamble(context: PromptContext): string | undefined {
   if (origin === 'evidence') {
     return `This run is a return in the same session: the review asked for PROOF that the report of the previous attempt is true. Continue from the work that is already done, add the proof to the report or correct the claim, and do not touch the code unless the claim itself is about the code. REWORK INSTRUCTIONS BEGIN\n${escapeProvenanceDelimiter(rework.instructions)}\nREWORK INSTRUCTIONS END`
   }
+  if (origin === 'return') {
+    const continuation = continued
+      ? 'This run is a rework in the same session: continue from the work that is already done instead of starting over.'
+      : 'This run starts a fresh conversation: read the card and the repository before you change anything.'
+    return `A person sent this card back to work with a comment. The comment below says what has to change. ${continuation} REWORK INSTRUCTIONS BEGIN\n${escapeProvenanceDelimiter(rework.instructions)}\nREWORK INSTRUCTIONS END`
+  }
   const opening = origin === 'test'
     ? 'The board ran the project test script on this card and it did not pass.'
     : 'A person sent this card back to work: the project test script did not pass.'

@@ -366,22 +366,23 @@ describe('a comment that sends the card back to work', () => {
     ledger.dispose()
   })
 
-  it('operator whose card waits for its conversation sees the board watch that session', () => {
-    // Given a card that ran and was sent back to work with a comment
+  it('operator whose card is done sees the board open the run that carries the comment', () => {
+    // Given a card that ran and was finished by its last run
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
     ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
     ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
+
+    // When the operator writes a comment and sends the card back to work
     ledger.applyRequest('return', { kind: 'return-to-work', taskId: 'card-1', comment: 'go on' })
 
-    // When the board reads its runtime view
-    // Then the board watches the session the work happened in, from the moment
-    // the operator asked
-    const watched = ledger.runtimeView().watchedSessions
-    expect(watched).toHaveLength(1)
-    expect(watched[0].taskId).toBe('card-1')
-    expect(watched[0].sessionId).toBe('session-a')
-    expect(watched[0].since).toBe(NOW)
-    expect(continuationSince(ledger.getTask('card-1') as TaskRecord)).toBe(NOW)
+    // Then the run that opens carries the comment as its instructions, and the
+    // board tracks that run instead of waiting for the conversation
+    const task = ledger.getTask('card-1') as TaskRecord
+    const run = task.executions.at(-1)
+    expect(run?.endedAt).toBeUndefined()
+    expect(run?.rework).toEqual({ instructions: 'go on', origin: 'return' })
+    expect(ledger.runtimeView().watchedSessions).toHaveLength(0)
+    expect(continuationSince(task)).toBeUndefined()
     ledger.dispose()
   })
 
@@ -400,12 +401,22 @@ describe('a comment that sends the card back to work', () => {
 })
 
 describe('the conversation the operator went on with', () => {
-  /** A board whose card waits for its conversation to continue. */
+  /**
+   * A board whose card waits for its conversation to continue.
+   *
+   * The card is at work, its last run settled in a session, and the operator
+   * wrote a comment after that run settled: nobody answered it yet, so the
+   * conversation is still waiting for the next turn.
+   */
   function boardWithWaitingCard(): { ledger: HostTaskLedger; service: TasksFlowHostService } {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
     ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
-    ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
-    ledger.applyRequest('return', { kind: 'return-to-work', taskId: 'card-1', comment: 'go on' })
+    ledger.saveTaskRecord(card({
+      id: 'card-1',
+      status: 'running',
+      executions: [settledRun()],
+      comments: [{ id: 'comment-1', text: 'go on', createdAt: NOW }],
+    }))
     const service = new TasksFlowHostService(
       {
         invoke: async () => ({}),

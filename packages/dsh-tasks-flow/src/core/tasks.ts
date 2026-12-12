@@ -156,16 +156,17 @@ export interface ExecutionSummary {
 /**
  * Who sent the work back.
  *
- * The board knows six reasons a run continues in the card's own session:
+ * The board knows seven reasons a run continues in the card's own session:
  * a reviewer rejected the work, the board's own test came out red, a person
- * sent the card back to work by hand, the board's own check of the report
- * found that the report does not match the change, and the two kinds of
- * RETURN a reviewer may order: the report has to be rewritten (`reformat`)
- * or proved (`evidence`). The reason decides what the run is told about
- * itself, so a run the board started by itself is never told that a human
- * reviewer sent it back.
+ * answered a red test with the button that sends the card back to work
+ * (`operator`), a person sent the card back to work with a comment of their
+ * own (`return`), the board's own check of the report found that the report
+ * does not match the change, and the two kinds of RETURN a reviewer may
+ * order: the report has to be rewritten (`reformat`) or proved (`evidence`).
+ * The reason decides what the run is told about itself, so a run the board
+ * started by itself is never told that a human reviewer sent it back.
  */
-export type ReworkOrigin = 'review' | 'test' | 'operator' | 'report' | 'reformat' | 'evidence'
+export type ReworkOrigin = 'review' | 'test' | 'operator' | 'return' | 'report' | 'reformat' | 'evidence'
 
 /**
  * The rework input recorded on the execution it opened: the reviewer's
@@ -193,7 +194,7 @@ export function normalizeExecutionRework(value: unknown): ExecutionRework | unde
   const origin = raw.origin
   return {
     instructions: trimmed,
-    ...(origin === 'review' || origin === 'test' || origin === 'operator' || origin === 'report' || origin === 'reformat' || origin === 'evidence' ? { origin } : {}),
+    ...(origin === 'review' || origin === 'test' || origin === 'operator' || origin === 'return' || origin === 'report' || origin === 'reformat' || origin === 'evidence' ? { origin } : {}),
   }
 }
 
