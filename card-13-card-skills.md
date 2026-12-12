@@ -14,7 +14,8 @@
 на них.
 
 - Репозиторий кода: `D:\AI\DSH_Plugins\tasks-flow\tasks-flow-web`
-- Ветка кода: `tasks-flow/card-f159606d`
+- Ветка кода: `dev` (работа слита в `dev` 2026-12-12; ветка карточки
+  `tasks-flow/card-f159606d` указывала на тот же код до слияния)
 - Коммиты кода:
   - `52bd37e9a` — «feat(tasks-flow): let a card name the skills its runs must load»
   - `db9a90d4c` — «fix(tasks-flow): read the skill roster in the project and preset the run would use»
@@ -23,8 +24,8 @@
 
 Подробный контракт возможности — в
 `D:\AI\DSH_Plugins\tasks-flow\tasks-flow-web\packages\dsh-tasks-flow\docs\features\card-skills.md`
-и в строке `AGENTS.md` того же пакета (оба файла лежат вне индекса git —
-каталог `tasks-flow/` исключён из него целиком).
+и в строке `AGENTS.md` того же пакета. Оба файла теперь отслеживаются git: они
+лежат в клоне `tasks-flow-web`, который и есть репозиторий проекта.
 
 ## Что сделано
 
