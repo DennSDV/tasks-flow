@@ -10,9 +10,9 @@ import {
 } from '../src/core/report-check.ts'
 import {
   DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH,
   DEFAULT_TEXT_LIMITS,
   DROPPED_TEXT_LENGTH,
-  UNLIMITED_TEXT_LENGTH,
   type TasksFlowTextLimits,
 } from '../src/core/text-limits.ts'
 
@@ -69,70 +69,65 @@ describe('the board check of a run report', () => {
     expect(failures.join(' ')).toContain('states no result')
   })
 
-  it('operator running a card sees a report that is a wall of text sent back', () => {
-    // Given a report whose conclusion is longer than the length the board states
-    const report = goodReport({ result: 'x'.repeat(101) })
+  it('operator running a card sees a long conclusion pass the check', () => {
+    // Given a report whose conclusion is much longer than the length the board states
+    const report = goodReport({ result: 'x'.repeat(1000) })
 
     // When the board checks it under a board that states a hundred characters
     const failures = checkRunReport(report, isolatedFacts(), limitsWithOutcome(100))
 
-    // Then the length is named, with the threshold the configuration states
-    expect(failures.join(' ')).toContain('at most 100 characters')
+    // Then nothing did not pass: the check judges the meaning and the shape of
+    // the report, never the length of its text
+    expect(failures).toEqual([])
   })
 
-  it('operator who configured nothing sees a conclusion longer than the default outcome length sent back', () => {
+  it('operator who configured nothing sees a long conclusion pass the check', () => {
     // Given a report whose conclusion is longer than the default outcome length
     const report = goodReport({ result: 'x'.repeat(DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH + 1) })
 
     // When the board checks it
     const failures = checkRunReport(report, isolatedFacts())
 
-    // Then the length is named, with the default the board ships
-    expect(failures.join(' ')).toContain('at most ' + DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH + ' characters')
-  })
-
-  it('operator who configured a longer outcome length sees a long conclusion pass the check', () => {
-    // Given a report whose conclusion is longer than the length the board used to insist on
-    const report = goodReport({ result: 'x'.repeat(1000) })
-
-    // When the board checks it under a board that states a thousand two hundred characters
-    const failures = checkRunReport(report, isolatedFacts(), limitsWithOutcome(1200))
-
-    // Then nothing did not pass: the length comes from the configuration
+    // Then nothing did not pass: there is no length rule at all
     expect(failures).toEqual([])
   })
 
-  it('operator who configured no length limit sees a long conclusion pass the check', () => {
-    // Given a report whose conclusion is very long
-    const report = goodReport({ result: 'x'.repeat(5000) })
-
-    // When the board checks it under a board that states no length limit
-    const failures = checkRunReport(report, isolatedFacts(), limitsWithOutcome(UNLIMITED_TEXT_LENGTH))
-
-    // Then nothing did not pass: there is no length to break
-    expect(failures).toEqual([])
-  })
-
-  it('operator who turned the short outcome off sees no length rule applied', () => {
-    // Given a report whose conclusion is very long
-    const report = goodReport({ result: 'x'.repeat(5000) })
-
-    // When the board checks it under a board that stores no short outcome
-    const failures = checkRunReport(report, isolatedFacts(), limitsWithOutcome(DROPPED_TEXT_LENGTH))
-
-    // Then nothing did not pass: there is no stored outcome to measure
-    expect(failures).toEqual([])
-  })
-
-  it('operator sees a conclusion taken from the summary judged by the configured outcome length', () => {
-    // Given a report that wrote a summary instead of a result
-    const report = goodReport({ result: undefined, summary: 'x'.repeat(101) })
+  it('operator running a card sees a conclusion the board cut sent back with the limit named', () => {
+    // Given a report whose conclusion the board cut at its limit
+    const report = goodReport({ resultTruncated: true })
 
     // When the board checks it under a board that states a hundred characters
     const failures = checkRunReport(report, isolatedFacts(), limitsWithOutcome(100))
 
-    // Then the length of that conclusion is named, with the configured threshold
-    expect(failures.join(' ')).toContain('at most 100 characters')
+    // Then the cut is named, with the limit the configuration states, and the
+    // work is asked to say it again within that limit
+    expect(failures.join(' ')).toContain('cut')
+    expect(failures.join(' ')).toContain('100 characters')
+    expect(failures.join(' ')).toContain('rephrase')
+  })
+
+  it('operator running a card sees a report text the board cut sent back', () => {
+    // Given a report whose full text the board cut at its limit
+    const report = goodReport({ summaryTruncated: true })
+
+    // When the board checks it
+    const failures = checkRunReport(report, isolatedFacts())
+
+    // Then the cut is named, with the default limit the board ships
+    expect(failures.join(' ')).toContain('cut')
+    expect(failures.join(' ')).toContain(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH + ' characters')
+  })
+
+  it('operator whose board stores no short outcome sees no number of characters named', () => {
+    // Given a report whose conclusion the board cut under another configuration
+    const report = goodReport({ resultTruncated: true })
+
+    // When the board checks it under a board that stores no short outcome
+    const failures = checkRunReport(report, isolatedFacts(), limitsWithOutcome(DROPPED_TEXT_LENGTH))
+
+    // Then the cut is still named, but the board states no number of characters
+    expect(failures.join(' ')).toContain('cut')
+    expect(failures.join(' ')).not.toContain('0 characters')
   })
 
   it('operator running a card sees a report without steps sent back', () => {

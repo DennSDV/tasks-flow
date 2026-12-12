@@ -15,8 +15,12 @@
  * the result answers the card, whether it reads well for a person who did not
  * see the work, or whether it is honest: those are the reviewer's business.
  * It judges only what is certainly checkable — a report that is empty where it
- * cannot be, and a report that names files or commits the change does not
- * have.
+ * cannot be, a report that names files or commits the change does not have,
+ * and a report whose text the board itself cut while storing it.
+ *
+ * The LENGTH of a text is not judged at all: a report is judged by its meaning
+ * and its shape. A text the board cut is a different case — it is a piece of a
+ * longer text, and the work is asked to say it again within the limit.
  *
  * Pure logic: no cordis, no runtime imports.
  */
@@ -40,6 +44,10 @@ export interface ReportUnderCheck {
   result?: string
   /** The report text, for a run that wrote a summary instead of a result. */
   summary?: string
+  /** Whether the board cut the short outcome while it stored it. */
+  resultTruncated?: boolean
+  /** Whether the board cut the report text while it stored it. */
+  summaryTruncated?: boolean
   /** The steps the run names. */
   steps: readonly string[]
   /** The files the run names. */
@@ -144,30 +152,41 @@ function commitExists(named: string, commits: readonly CommitFact[]): boolean {
 }
 
 /**
- * The length the conclusion of a report may have, as the operator configured it.
+ * The number of characters a limit states, when it states one.
  *
- * The conclusion of a report is the short outcome a person who did not see the
- * work reads first, and the operator states how long that outcome may be in
- * the board's configuration (`runResultResultMaxLength`, see
- * `core/text-limits.ts`). The check reads that length instead of a constant of
- * its own: an operator whose reports are longer than the board's default says
- * so in the configuration, and the check obeys it.
+ * The board stores a bounded text, and the cut is the board's own: a reader of
+ * the card sees a piece of a longer text without knowing it. The check does not
+ * judge the length of a report — that is not what a report is judged by — but
+ * it does notice a text the board cut, because such a text is not the report
+ * the work meant to write.
  *
- * The three readings of the length are the module's contract: a negative
- * length means NO length limit (there is nothing to break), a length of zero
- * means the short outcome is not stored at all (so there is no stored
- * conclusion to measure), and a positive length is the number of characters
- * the conclusion may have.
+ * The two special readings of a limit state no number of characters: a
+ * negative limit keeps the text whole, and a limit of zero says the text is
+ * not stored at all.
  *
- * @param limits - the board's configured text-length limits.
- * @returns the length the conclusion may have, or undefined when there is no
- * length to judge it by.
+ * @param limit - the configured limit.
+ * @returns the number of characters the limit states, or undefined when it
+ * states none.
  */
-function conclusionLengthLimit(limits: TasksFlowTextLimits): number | undefined {
-  const limit = limits.runResultResultMaxLength
-  if (isUnlimitedTextLength(limit)) return undefined
-  if (isDroppedTextLength(limit)) return undefined
+function cutLimit(limit: number): number | undefined {
+  if (isUnlimitedTextLength(limit) || isDroppedTextLength(limit)) return undefined
   return limit
+}
+
+/**
+ * What did not pass because the board cut the text of the report.
+ *
+ * The work is not asked to write less than the limit says: it is asked to say
+ * the same thing within the limit, so that the whole text is there.
+ *
+ * @param what - the text of the report that was cut.
+ * @param limit - the limit the text was cut at, when the board states one.
+ * @returns the failure.
+ */
+function cutFailure(what: string, limit: number | undefined): string {
+  const room = limit === undefined ? 'the limit of the board' : 'the limit of ' + limit + ' characters'
+  return 'the ' + what + ' of the report was cut at ' + room
+    + ': rephrase it, so that the whole text fits into the limit'
 }
 
 /**
@@ -177,10 +196,15 @@ function conclusionLengthLimit(limits: TasksFlowTextLimits): number | undefined 
  * what the work session receives when the report is sent back, so every entry
  * has to say what did not match and against which fact.
  *
+ * The length of the text is not judged: a report is judged by its meaning and
+ * its shape. What the check does notice is a text the board itself cut while
+ * storing it — such a text is a piece of a longer one, and the work is asked
+ * to say it again within the limit.
+ *
  * @param report - the report of the run.
  * @param facts - the facts the board read about the change.
- * @param limits - the board's configured text-length limits; the length of the
- * conclusion is judged by the short outcome length they state.
+ * @param limits - the board's configured text-length limits; they name the
+ * limit a cut text was cut at.
  * @returns the list of what did not pass; an empty list means the report passed.
  */
 export function checkRunReport(
@@ -192,12 +216,12 @@ export function checkRunReport(
   const conclusion = reportConclusion(report)
   if (conclusion === '') {
     failures.push('the report states no result: say in one or two sentences what is now true')
-  } else {
-    const limit = conclusionLengthLimit(limits)
-    if (limit !== undefined && conclusion.length > limit) {
-      failures.push('the result is ' + conclusion.length + ' characters long: a conclusion is at most '
-        + limit + ' characters, so it stays readable for a person who did not see the work')
-    }
+  }
+  if (report.resultTruncated === true) {
+    failures.push(cutFailure('conclusion', cutLimit(limits.runResultResultMaxLength)))
+  }
+  if (report.summaryTruncated === true) {
+    failures.push(cutFailure('report text', cutLimit(limits.runResultSummaryMaxLength)))
   }
   if (report.steps.length === 0) {
     failures.push('the report names no step: list the steps the work took, one line each')

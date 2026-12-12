@@ -362,8 +362,11 @@ function updateResult(
   }
   const candidate: RunResultRecord = {
     ...current,
-    ...(patch.result === undefined ? {} : { result }),
-    ...(patch.summary === undefined ? {} : { summary }),
+    // The text that is rewritten here is judged anew: the mark of a cut that
+    // the board put on the old wording says nothing about the new one, while
+    // the wording the edit leaves alone keeps its own mark.
+    ...(patch.result === undefined ? {} : { result, resultTruncated: undefined }),
+    ...(patch.summary === undefined ? {} : { summary, summaryTruncated: undefined }),
     steps: patch.steps === undefined ? current.steps : textList(patch.steps),
     files: patch.files === undefined ? current.files : textList(patch.files),
     commits: patch.commits === undefined ? current.commits : textList(patch.commits),

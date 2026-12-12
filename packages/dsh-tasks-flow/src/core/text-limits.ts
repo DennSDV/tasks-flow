@@ -195,3 +195,23 @@ export function keepWholeText(text: string, limit: number): string | undefined {
   if (isDroppedTextLength(limit)) return undefined
   return text
 }
+
+/**
+ * Whether a configured limit CUT this text.
+ *
+ * The cut is the board's own: a text longer than the limit is stored cut, and
+ * the reader of the card sees a piece of a longer text without knowing it. This
+ * answers that question for the texts the board stores, so the board can ask
+ * the work to say it again within the limit.
+ *
+ * The two special readings cut nothing: a negative limit keeps the text whole,
+ * and a limit of zero says the text is not stored at all.
+ *
+ * @param text - the text as it was written.
+ * @param limit - the configured limit.
+ * @returns whether the limit cut the text.
+ */
+export function isCutText(text: string, limit: number): boolean {
+  if (isUnlimitedTextLength(limit) || isDroppedTextLength(limit)) return false
+  return text.trim().length > limit
+}

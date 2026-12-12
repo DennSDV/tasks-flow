@@ -16,7 +16,7 @@ import { normalizeSkillSelection } from './skill-selection.ts'
 import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
 import { effectiveOutcome, failureAnswered, isReturnRework, phaseColumn, reportMissing, REPORT_MISSING_ERROR_CODE } from './card-phase.ts'
-import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
+import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isCutText, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
  * Task lifecycle status, one per kanban column.
@@ -222,6 +222,20 @@ export interface RunResultRecord {
    */
   result?: string
   /**
+   * Whether the board cut the short outcome of this record by the configured
+   * limit.
+   *
+   * The cut is the board's own: the text a reader sees is a piece of a longer
+   * text, and nothing on the card says so. The record remembers it, so the
+   * board can ask the work to say it again within the limit.
+   */
+  resultTruncated?: boolean
+  /**
+   * Whether the board cut the full report text of this record by the
+   * configured limit.
+   */
+  summaryTruncated?: boolean
+  /**
    * The questions this run raised and left for a human to decide.
    *
    * The questions themselves live on the card (`CardOpenQuestion`), so they
@@ -343,12 +357,22 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
     // The outcome is the one thing a record cannot do without: without a short
     // outcome and without a full report the entry says nothing, so it is
     // dropped on its own.
-    const summary = typeof row.summary === 'string'
-      ? boundTextLength(row.summary.trim(), limits.runResultSummaryMaxLength)
-      : undefined
-    const result = typeof row.result === 'string'
-      ? boundTextLength(row.result.trim(), limits.runResultResultMaxLength)
-      : undefined
+    const summaryRaw = typeof row.summary === 'string' ? row.summary : undefined
+    const resultRaw = typeof row.result === 'string' ? row.result : undefined
+    const summary = summaryRaw === undefined
+      ? undefined
+      : boundTextLength(summaryRaw.trim(), limits.runResultSummaryMaxLength)
+    const result = resultRaw === undefined
+      ? undefined
+      : boundTextLength(resultRaw.trim(), limits.runResultResultMaxLength)
+    // The board's own cut is remembered: a stored text that was cut is a piece
+    // of a longer text, and the reader of the card cannot see that. A record
+    // that already carries the mark keeps it, so a text that was cut stays cut
+    // across the loads of the ledger.
+    const summaryTruncated = (summaryRaw !== undefined && isCutText(summaryRaw, limits.runResultSummaryMaxLength))
+      || row.summaryTruncated === true
+    const resultTruncated = (resultRaw !== undefined && isCutText(resultRaw, limits.runResultResultMaxLength))
+      || row.resultTruncated === true
     if ((summary === undefined || summary === '') && (result === undefined || result === '')) continue
     const createdAt = typeof row.createdAt === 'number' && Number.isFinite(row.createdAt) ? row.createdAt : 0
     // A record without a usable id keeps a derived one instead of losing the
@@ -375,7 +399,9 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
       id,
       createdAt,
       ...(result === undefined || result === '' ? {} : { result }),
+      ...(resultTruncated ? { resultTruncated: true } : {}),
       ...(summary === undefined || summary === '' ? {} : { summary }),
+      ...(summaryTruncated ? { summaryTruncated: true } : {}),
       steps: normalizeRunResultList(row.steps, RUN_RESULT_STEPS_LIMIT, limits.runResultStepMaxLength),
       files: normalizeRunResultList(row.files, RUN_RESULT_FILES_LIMIT, limits.runResultFileMaxLength),
       commits: normalizeRunResultList(row.commits, RUN_RESULT_COMMITS_LIMIT, limits.runResultCommitMaxLength),

@@ -2536,9 +2536,10 @@ export class TasksFlowHostService {
    * and a card whose run wrote no report is owned by the `report-missing`
    * code, so there is nothing here to judge.
    *
-   * The length the conclusion of the report may have is the length the
-   * operator configured for the short outcome of a run result, so a board that
-   * was configured for longer reports judges them by that length.
+   * The length of the text of a report is not judged: a report is judged by
+   * its meaning and its shape. What the check does notice is a text the board
+   * itself cut while storing it — the work is asked to say it again within the
+   * limit the operator configured.
    *
    * @param task - the card under review.
    * @param isolation - the isolation the work lives in, when the card has one.
@@ -2554,6 +2555,8 @@ export class TasksFlowHostService {
     return checkRunReport({
       ...(report.result === undefined ? {} : { result: report.result }),
       ...(report.summary === undefined ? {} : { summary: report.summary }),
+      ...(report.resultTruncated === true ? { resultTruncated: true } : {}),
+      ...(report.summaryTruncated === true ? { summaryTruncated: true } : {}),
       steps: report.steps ?? [],
       files: report.files ?? [],
       commits: report.commits ?? [],

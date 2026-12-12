@@ -21,7 +21,7 @@ import {
   createTask,
   type TaskRecord,
 } from '../src/core/tasks.ts'
-import { DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH } from '../src/core/text-limits.ts'
+import { DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH, DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH } from '../src/core/text-limits.ts'
 import { parseActionEnvelope } from '../src/protocol.ts'
 
 const NOW = 1_700_000_000_000
@@ -243,6 +243,62 @@ describe('the run-result rules of a card', () => {
     expect(outcome.applied).toBe(false)
     expect(outcome.error).toContain('facts of a run')
     expect(outcome.tasks[0]?.runResults?.[0]?.summary).toBe('the first wording')
+  })
+
+  it('operator recording a result the board cuts sees the record remember the cut', () => {
+    // Given a record whose short outcome is longer than the limit of the board
+    const tasks = [card('card-a')]
+
+    // When the operator records it
+    const outcome = applyReportResult(tasks, recordAction('card-a', {
+      result: 'r'.repeat(DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH + 50),
+      summary: undefined,
+    }), NOW)
+
+    // Then the outcome is stored cut, and the record says that it is a piece
+    // of a longer text
+    const record = outcome.tasks[0]?.runResults?.[0]
+    expect(record?.result?.length).toBe(DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH)
+    expect(record?.resultTruncated).toBe(true)
+    expect(record?.summaryTruncated).toBeUndefined()
+  })
+
+  it('operator recording a result that fits sees no mark of a cut', () => {
+    // Given a record whose texts are shorter than the limits of the board
+    const tasks = [card('card-a')]
+
+    // When the operator records it
+    const outcome = applyReportResult(tasks, recordAction('card-a', {
+      result: 'the widget is added',
+    }), NOW)
+
+    // Then the record carries no mark of a cut
+    const record = outcome.tasks[0]?.runResults?.[0]
+    expect(record?.resultTruncated).toBeUndefined()
+    expect(record?.summaryTruncated).toBeUndefined()
+  })
+
+  it('operator editing a result that fits again sees the mark of the cut gone', () => {
+    // Given a card whose only record was cut by the limit of the board
+    const tasks = [card('card-a')]
+
+    // When the operator records a long outcome and then rewrites it within the limit
+    const recorded = applyReportResult(tasks, recordAction('card-a', {
+      result: 'r'.repeat(DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH + 50),
+      summary: undefined,
+    }), NOW)
+    const outcome = applyReportResult(recorded.tasks, {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'update',
+      resultId: 'result-1',
+      patch: { result: 'the widget is added, told plainly' },
+    }, NOW)
+
+    // Then the mark of the cut is gone: the text fits the limit now
+    const record = outcome.tasks[0]?.runResults?.[0]
+    expect(record?.result).toBe('the widget is added, told plainly')
+    expect(record?.resultTruncated).toBeUndefined()
   })
 
   it('operator editing a result the card does not hold is refused', () => {

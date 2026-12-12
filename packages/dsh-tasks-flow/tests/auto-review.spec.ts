@@ -340,6 +340,25 @@ describe('a card whose work the board reviews', () => {
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
+  it('operator sees a report the board cut sent back to the work session asking for a rephrase', async () => {
+    // Given a board whose operator configured a short outcome for a run result
+    const live = scenario({ outcomeLength: 100 })
+
+    // When a run wrote a conclusion of three hundred characters and the board
+    // checked the report of that run
+    const sessionId = await workOnTheCard(live, { result: 'x'.repeat(300) })
+    await flushLaunchChain()
+
+    // Then no reviewer opened: the report was sent back before a reviewer
+    expect(live.host.creates).toHaveLength(1)
+    // And the work session was asked to say it again within the limit
+    const prompts = live.host.prompts.filter(prompt => prompt.sessionId === sessionId)
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1].text).toContain('cut')
+    expect(prompts[1].text).toContain('rephrase')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
   it('operator sees the work merged back after the approving reviewer ends', async () => {
     // Given a card that owes an automatic review and a run that did the work
     const live = scenario()
