@@ -16,7 +16,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { PACKAGE_DIR, HOST_BOOT, dshIt, runBootScript } from './boot-harness.ts'
+import { PACKAGE_DIR, dshIt, hostBootSpecifier, runBootScript } from './boot-harness.ts'
 import { apply, _resetDegradedRouteForTest } from '../src/shell.ts'
 
 /**
@@ -26,10 +26,10 @@ import { apply, _resetDegradedRouteForTest } from '../src/shell.ts'
  */
 function runBootScenario(rows: unknown[]): { ok: boolean; output: string; error?: string } {
   const script = [
-    `const { boot } = await import(${JSON.stringify(HOST_BOOT)})`,
+    `const { boot } = await import(${JSON.stringify(hostBootSpecifier())})`,
     `const rows = ${JSON.stringify(rows)}`,
     `try {`,
-    `  const ctx = await boot('shell-it', '__DIR__/cordis.yml', rows)`,
+    `  const ctx = await boot('shell-it', '__DIR_PATH__/cordis.yml', rows)`,
     `  const loader = ctx.get('loader')`,
     `  const include = [...loader.entries()][0]`,
     `  const entries = [...include.subtree.entries()].map(e => ({ id: e.options.id, state: e.fiber ? e.fiber.state : null }))`,

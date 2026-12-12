@@ -7,11 +7,20 @@
  * every scenario runs in a CHILD node process which prints one JSON line of
  * verification facts on stdout.
  *
- * A scenario script and its fixtures may use three placeholders: __DIR__ (the
+ * A scenario script and its fixtures may use four placeholders: __DIR__ (the
  * scratch scenario directory, where the fixtures land), __PKG__ (this
- * package's built lib/, i.e. the shipped shell artifact) and __HOST__ (the
+ * package's built lib/, i.e. the shipped shell artifact), __HOST__ (the
  * installed host's own @deepseek-ai directory, for the host packages a
- * scenario mounts).
+ * scenario mounts) and __DIR_PATH__ (the scratch directory as a plain
+ * filesystem path).
+ *
+ * The first three are substituted with file:// URLs, because every one of
+ * them ends up as an import specifier inside the child scenario (a loader
+ * row name, a plugin specifier, a static import): a bare Windows path is not
+ * a valid ESM specifier and the child Node dies with
+ * ERR_UNSUPPORTED_ESM_URL_SCHEME ("Received protocol 'c:'"). The fourth is a
+ * plain path with forward slashes, for the one argument that is a file to
+ * read (the scenario's cordis.yml) rather than a module to import.
  *
  * The installed host is an optional peer: when no usable dsh-app-boot
  * resolves (a clean CI checkout without the host face), `dshIt` skips with a
@@ -22,7 +31,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { it } from 'vitest'
 
 export const PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -74,6 +83,16 @@ export const HOST_DIR = HOST_BOOT === null ? null : dirname(dirname(dirname(HOST
 /** `it` when a real boot is available, `it.skip` with a note otherwise. */
 export const dshIt = HOST_BOOT ? it : it.skip
 
+/**
+ * The host boot module as an import specifier: a file:// URL, because the
+ * scenario imports it in the child process (a bare Windows path is not a
+ * valid ESM specifier).
+ */
+export function hostBootSpecifier(): string {
+  if (HOST_BOOT === null) throw new Error('no usable dsh-app-boot was resolved: run dshIt-gated scenarios only')
+  return pathToFileURL(HOST_BOOT).href
+}
+
 /** One scenario run: the child's JSON line, or why the child produced none. */
 export interface BootRun {
   ok: boolean
@@ -96,7 +115,7 @@ export function standardFixtures(): Record<string, string> {
 
 /**
  * Run one scenario script in a child node process.
- * @param script - the scenario body; placeholders __DIR__ / __PKG__ / __HOST__ are substituted.
+ * @param script - the scenario body; placeholders __DIR__ / __PKG__ / __HOST__ / __DIR_PATH__ are substituted.
  * @param fixtures - extra files to write into the scenario directory.
  * @returns the child's JSON facts line, or the failure that replaced it.
  */
@@ -104,9 +123,10 @@ export function runBootScript(script: string, fixtures: Record<string, string> =
   if (HOST_BOOT === null || HOST_DIR === null) throw new Error('no usable dsh-app-boot was resolved: run dshIt-gated scenarios only')
   const dir = mkdtempSync(join(tmpdir(), 'dsh-shell-it-'))
   const withPaths = (source: string): string => source
-    .replaceAll('__DIR__', dir)
-    .replaceAll('__PKG__', join(PACKAGE_DIR, 'lib'))
-    .replaceAll('__HOST__', HOST_DIR)
+    .replaceAll('__DIR_PATH__', dir.replaceAll('\\', '/'))
+    .replaceAll('__DIR__', pathToFileURL(dir).href)
+    .replaceAll('__PKG__', pathToFileURL(join(PACKAGE_DIR, 'lib')).href)
+    .replaceAll('__HOST__', pathToFileURL(HOST_DIR).href)
   for (const [name, content] of Object.entries({ ...standardFixtures(), ...fixtures })) {
     writeFileSync(join(dir, name), withPaths(content))
   }

@@ -17,7 +17,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { _resetDegradedForTest, listDegraded } from '../src/degraded.ts'
 import { apply, _resetDegradedRouteForTest, Config } from '../src/shell.ts'
-import { HOST_BOOT, dshIt, runBootScript } from './boot-harness.ts'
+import { dshIt, hostBootSpecifier, runBootScript } from './boot-harness.ts'
 
 /** One captured ctx double for the shell's config-sync path. */
 function mockCtx() {
@@ -166,13 +166,13 @@ describe('shelled family row configuration (real boot)', () => {
   /** One boot scenario: a shelled family row plus a healthy sibling. */
   function familyScenario(id: string, config: string): string {
     return [
-      `const { boot } = await import(${JSON.stringify(HOST_BOOT)})`,
+      `const { boot } = await import(${JSON.stringify(hostBootSpecifier())})`,
       `const rows = [`,
       `  { insert: [{ id: ${JSON.stringify(id)}, name: '__PKG__/shells/shell.js', config: ${config} }] },`,
       `  { insert: [{ id: 'good-entry', name: '__DIR__/good.mjs' }] },`,
       `]`,
       `try {`,
-      `  const ctx = await boot('shell-family', '__DIR__/cordis.yml', rows)`,
+      `  const ctx = await boot('shell-family', '__DIR_PATH__/cordis.yml', rows)`,
       `  const loader = ctx.get('loader')`,
       `  const include = [...loader.entries()][0]`,
       `  const entries = [...include.subtree.entries()].map(e => ({ id: e.options.id, state: e.fiber ? e.fiber.state : null }))`,
