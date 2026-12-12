@@ -179,6 +179,41 @@ function assistantMessage(text: string, time = 3_000): SessionFollowFrame {
   } as unknown as SessionFollowFrame
 }
 
+/**
+ * One committed answer, as the session log carries it.
+ * @param text - the answer the session committed.
+ * @param time - the instant of the commit.
+ * @returns the frame the Host delivers.
+ */
+function committedAnswer(text: string, time = 3_000): SessionFollowFrame {
+  return {
+    type: 'event',
+    event: {
+      type: 'assistant/message',
+      seq: 8,
+      time,
+      data: {
+        turn: 1,
+        step: 1,
+        message: { role: 'assistant', content: [{ type: 'text', text }] },
+      },
+    },
+  } as unknown as SessionFollowFrame
+}
+
+/**
+ * The opening frame of an assistant attempt, as the Host streams it.
+ * @param attemptId - the attempt's own id.
+ * @param revision - the attempt's revision.
+ * @returns the frame the Host delivers.
+ */
+function attemptStart(attemptId = 'attempt-2', revision = 2): SessionFollowFrame {
+  return {
+    type: 'assistant-stream',
+    frame: { type: 'start', attemptId, revision, turn: 2, step: 1 },
+  } as unknown as SessionFollowFrame
+}
+
 const openRun: ExecutionRecord = {
   id: 'e-open',
   sessionId: 'session-1',
@@ -795,5 +830,110 @@ describe('Given an open window of a running card', () => {
     await deliver()
     // Then the strip stands at its end, where the newest call came in.
     expect(strip.scrollTop).toBe(500)
+  })
+})
+
+describe('Given a window that follows a session writing', () => {
+  it('operator sees the answer once when the history outgrew its bound during the attempt', async () => {
+    // Given a source that follows one session.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const stop = source.subscribe('session-1', () => {})
+    // And a session whose history already holds many committed answers.
+    for (let index = 0; index < 20; index += 1) {
+      channel.push(committedAnswer(`Старый ответ ${index}`))
+      await deliver()
+    }
+    // When a new attempt writes an answer, the history outgrows its bound
+    // while the attempt runs, and the session commits that answer.
+    channel.push(attemptStart())
+    await deliver()
+    channel.push(textChunk('Новый ответ'))
+    await deliver()
+    for (let index = 0; index < 10; index += 1) {
+      channel.push(toolCallWith(`tool-${index}`, '{}', 2_000, `call-${index}`))
+      await deliver()
+    }
+    channel.push(committedAnswer('Новый ответ', 4_000))
+    await deliver()
+    // Then the answer stands once: the committed message replaced the lines
+    // the attempt streamed.
+    const answers = source.read('session-1').history
+      .filter(line => line.kind === 'answer' && line.text === 'Новый ответ')
+    expect(answers.map(line => line.text)).toEqual(['Новый ответ'])
+    stop()
+  })
+
+  it('operator sees the answer once when the window opened while the session was already writing', async () => {
+    // Given a source that follows one session.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const stop = source.subscribe('session-1', () => {})
+    // When the window opened while the session was already writing, and the
+    // session commits that answer.
+    channel.push(textChunk('Ответ без начала'))
+    await deliver()
+    channel.push(committedAnswer('Ответ без начала', 4_000))
+    await deliver()
+    // Then the answer stands once.
+    const answers = source.read('session-1').history.filter(line => line.kind === 'answer')
+    expect(answers.map(line => line.text)).toEqual(['Ответ без начала'])
+    stop()
+  })
+
+  it('operator sees the tool call once when the session records it after the committed message', async () => {
+    // Given a source that follows one session.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const stop = source.subscribe('session-1', () => {})
+    // And a session that committed a message with a tool call in it.
+    channel.push(assistantMessage('Готово'))
+    await deliver()
+    // When the session's own record of that call arrives.
+    channel.push(toolCallWith('read', '{}', 4_000, 'call-9'))
+    await deliver()
+    // Then the call stands once in the strip of the calls.
+    const calls = source.read('session-1').history.filter(line => line.kind === 'tool')
+    expect(calls.map(line => line.text)).toEqual(['read'])
+    stop()
+  })
+
+  it('operator sees the streamed answer keep the space at the seam of two pieces', async () => {
+    // Given a source that follows one session.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const stop = source.subscribe('session-1', () => {})
+    // When the session writes an answer in two pieces.
+    channel.push(textChunk('Now the task record'))
+    await deliver()
+    channel.push(textChunk(' field:'))
+    await deliver()
+    // Then the answer keeps the space between the pieces.
+    const answers = source.read('session-1').history.filter(line => line.kind === 'answer')
+    expect(answers.map(line => line.text)).toEqual(['Now the task record field:'])
+    stop()
+  })
+
+  it('operator sees the reasoning once when the committed message repeats it', async () => {
+    // Given a source that follows one session.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const stop = source.subscribe('session-1', () => {})
+    // When the session reasons and then commits a message that repeats the
+    // same reasoning and the same answer.
+    channel.push(reasoningChunk('Размышление модели'))
+    await deliver()
+    channel.push(textChunk('Готово'))
+    await deliver()
+    channel.push(assistantMessage('Готово', 4_000))
+    await deliver()
+    // Then the reasoning stands once and the answer stands once.
+    const reasoning = source.read('session-1').history
+      .filter(line => line.kind === 'reasoning' && line.text === 'Размышление модели')
+    expect(reasoning.map(line => line.text)).toEqual(['Размышление модели'])
+    const answers = source.read('session-1').history
+      .filter(line => line.kind === 'answer' && line.text === 'Готово')
+    expect(answers.map(line => line.text)).toEqual(['Готово'])
+    stop()
   })
 })

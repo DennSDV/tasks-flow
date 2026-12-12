@@ -188,6 +188,8 @@ interface MessageBlock {
   readonly detail?: string
   /** The tool call's arguments, raw as the session carries them. */
   readonly args?: string
+  /** The tool call's own id: the session's record of the call carries it too. */
+  readonly callId?: string
 }
 
 /**
@@ -200,7 +202,7 @@ function messageBlocks(content: unknown): MessageBlock[] {
   const blocks: MessageBlock[] = []
   for (const block of content) {
     if (block === null || typeof block !== 'object') continue
-    const candidate = block as { type?: unknown; text?: unknown; name?: unknown; arguments?: unknown }
+    const candidate = block as { type?: unknown; text?: unknown; name?: unknown; arguments?: unknown; id?: unknown }
     if (candidate.type === 'reasoning' && typeof candidate.text === 'string') {
       blocks.push({ kind: 'reasoning', text: candidate.text })
       continue
@@ -211,7 +213,14 @@ function messageBlocks(content: unknown): MessageBlock[] {
     }
     if (candidate.type === 'tool-call' && typeof candidate.name === 'string') {
       const args = typeof candidate.arguments === 'string' ? candidate.arguments : ''
-      blocks.push({ kind: 'tool', text: candidate.name, detail: toolCallDetail(candidate.name, args), args })
+      const callId = typeof candidate.id === 'string' ? candidate.id : undefined
+      blocks.push({
+        kind: 'tool',
+        text: candidate.name,
+        detail: toolCallDetail(candidate.name, args),
+        args,
+        ...(callId === undefined ? {} : { callId }),
+      })
     }
   }
   return blocks
@@ -266,6 +275,20 @@ function clampLine(text: string, max: number): string {
 }
 
 /**
+ * Cut a text down to its tail without touching the words inside it.
+ *
+ * A streamed text is written in pieces and the pieces join as they came: a
+ * space at the seam of two pieces belongs to the text and must survive the
+ * cut.
+ * @param text - the text.
+ * @param max - the longest text it may hold.
+ * @returns the trimmed tail.
+ */
+function clampTail(text: string, max: number): string {
+  return text.length > max ? text.slice(text.length - max) : text
+}
+
+/**
  * Add one line of activity to the session's history.
  *
  * A streamed answer arrives as many small chunks, so consecutive chunks of the
@@ -276,6 +299,8 @@ function clampLine(text: string, max: number): string {
  * @param text - the line's text.
  * @param options - the tool call's own data: its id, its arguments and the
  * one line that says what the call is about.
+ * @returns the line the activity landed in, or undefined when it landed in
+ * none.
  */
 function addLine(entry: LiveEntry, kind: SessionLiveLineKind, text: string, options: {
   /** The tool call's id, for a tool line. */
@@ -284,7 +309,7 @@ function addLine(entry: LiveEntry, kind: SessionLiveLineKind, text: string, opti
   readonly args?: string
   /** The one line that says what the tool call is about. */
   readonly detail?: string
-} = {}): void {
+} = {}): LiveLine | undefined {
   const trimmed = text.trim()
   if (kind === 'tool') {
     const existing = options.callId === undefined
@@ -298,11 +323,11 @@ function addLine(entry: LiveEntry, kind: SessionLiveLineKind, text: string, opti
         existing.committed = true
       }
       if ((options.detail ?? '') !== '') existing.detail = options.detail ?? ''
-      return
+      return existing
     }
-    if (trimmed === '') return
+    if (trimmed === '') return undefined
     for (const line of entry.history) line.open = false
-    entry.history.push({
+    const line: LiveLine = {
       kind,
       text: clampLine(trimmed, LIVE_SEGMENT_CHARS),
       open: false,
@@ -310,19 +335,42 @@ function addLine(entry: LiveEntry, kind: SessionLiveLineKind, text: string, opti
       detail: options.detail ?? '',
       committed: (options.args ?? '') !== '',
       ...(options.callId === undefined ? {} : { callId: options.callId }),
-    })
-  } else {
-    if (trimmed === '') return
-    const last = entry.history[entry.history.length - 1]
-    if (last !== undefined && last.open && last.kind === kind) {
-      last.text = clampLine(`${last.text}${trimmed}`, LIVE_SEGMENT_CHARS)
-    } else {
-      for (const line of entry.history) line.open = false
-      entry.history.push({ kind, text: clampLine(trimmed, LIVE_SEGMENT_CHARS), open: true, args: '', detail: '', committed: false })
     }
+    entry.history.push(line)
+    trimHistory(entry)
+    return line
   }
-  if (entry.history.length > LIVE_HISTORY_LINES) {
-    entry.history.splice(0, entry.history.length - LIVE_HISTORY_LINES)
+  const last = entry.history[entry.history.length - 1]
+  if (last !== undefined && last.open && last.kind === kind) {
+    // A streamed text arrives in pieces: the pieces join as they came, so a
+    // space at the seam of two pieces is not lost.
+    last.text = clampTail(`${last.text}${text}`, LIVE_SEGMENT_CHARS)
+    return last
+  }
+  const head = text.replace(/^\s+/, '')
+  if (head === '') return undefined
+  for (const line of entry.history) line.open = false
+  const line: LiveLine = { kind, text: clampTail(head, LIVE_SEGMENT_CHARS), open: true, args: '', detail: '', committed: false }
+  entry.history.push(line)
+  trimHistory(entry)
+  return line
+}
+
+/**
+ * Drop the oldest lines of the history when it outgrows its bound.
+ *
+ * The mark of the current attempt is a place in the history, and the history
+ * just lost its oldest lines: the mark moves with them. A mark left behind
+ * would make the committed message replace the wrong lines, and the answer
+ * would stand in the window twice.
+ * @param entry - the watched session.
+ */
+function trimHistory(entry: LiveEntry): void {
+  if (entry.history.length <= LIVE_HISTORY_LINES) return
+  const dropped = entry.history.length - LIVE_HISTORY_LINES
+  entry.history.splice(0, dropped)
+  if (entry.attemptMark !== undefined) {
+    entry.attemptMark = Math.max(0, entry.attemptMark - dropped)
   }
 }
 
@@ -335,6 +383,20 @@ function addLine(entry: LiveEntry, kind: SessionLiveLineKind, text: string, opti
 function toolLineOf(entry: LiveEntry, callId: string | undefined): LiveLine | undefined {
   if (callId === undefined) return undefined
   return entry.history.find((line) => line.kind === 'tool' && line.callId === callId)
+}
+
+/**
+ * Whether one text carries the other: the committed message repeats the
+ * streamed text, or the streamed text is a part of the committed one.
+ * @param committed - the text of the committed message.
+ * @param streamed - the text of the streamed line.
+ * @returns true when both texts stand for the same words.
+ */
+function coversText(committed: string, streamed: string): boolean {
+  const one = committed.trim()
+  const two = streamed.trim()
+  if (one === '' || two === '') return false
+  return one.startsWith(two) || two.startsWith(one)
 }
 
 /**
@@ -368,20 +430,54 @@ function addToolChunk(entry: LiveEntry, name: string, callId: string | undefined
  * Finish the lines the current attempt streamed and add the lines the attempt
  * committed in their place. A cancelled attempt is followed by another stream
  * that repeats part of the same answer, so the streamed lines are dropped
- * rather than doubled.
+ * rather than doubled. Only the lines the committed message really carries
+ * are dropped: the reasoning the message does not repeat and the calls the
+ * message does not name stay where the operator already read them.
  * @param entry - the watched session.
  * @param content - the committed message content.
  */
 function commitLines(entry: LiveEntry, content: unknown): void {
   const blocks = messageBlocks(content)
-  if (entry.attemptMark !== undefined) {
-    entry.history.splice(entry.attemptMark, entry.history.length - entry.attemptMark)
+  const mark = entry.attemptMark
+  if (mark !== undefined) {
+    const streamed = entry.history.slice(mark)
+    const committedAnswer = blocks.find((block) => block.kind === 'answer')
+    const committedReasoning = blocks.find((block) => block.kind === 'reasoning')
+    const answerReplaced = committedAnswer !== undefined && committedAnswer.text.trim() !== ''
+    const kept = streamed.filter((line) => {
+      // A call stays: the strip of the calls keeps it, and the message does
+      // not carry the call itself.
+      if (line.kind === 'tool') return true
+      // The committed answer replaces the answer the attempt streamed.
+      if (line.kind === 'answer') return !answerReplaced
+      // A reasoning the committed message does not repeat stays: what the
+      // operator read is not lost.
+      return committedReasoning === undefined || !coversText(committedReasoning.text, line.text)
+    })
+    const before = entry.history.slice(0, mark)
+    entry.history.length = 0
+    entry.history.push(...before, ...kept)
     entry.attemptMark = undefined
   }
   for (const line of entry.history) line.open = false
   for (const block of blocks) {
-    addLine(entry, block.kind, block.text, block.kind === 'tool' ? { detail: block.detail, args: block.args } : {})
-    const added = entry.history[entry.history.length - 1]
+    if (block.kind === 'tool' && block.callId === undefined) {
+      // The call the attempt streamed and the block the message carries are
+      // one call: the line of the call keeps its place and takes the whole
+      // arguments of the message.
+      const streamed = entry.history.find((line) => line.kind === 'tool'
+        && line.text === block.text
+        && (line.args === '' || line.args === (block.args ?? '')))
+      if (streamed !== undefined) {
+        streamed.args = block.args ?? streamed.args
+        streamed.detail = block.detail ?? streamed.detail
+        streamed.committed = true
+        continue
+      }
+    }
+    const added = addLine(entry, block.kind, block.text, block.kind === 'tool'
+      ? { detail: block.detail, args: block.args, callId: block.callId }
+      : {})
     if (added !== undefined) added.open = false
   }
 }
@@ -476,6 +572,10 @@ function applyAssistantFrame(entry: LiveEntry, frame: Extract<SessionFollowFrame
     return
   }
   if (frame.type === 'chunk') {
+    // A window that opened while the session was already writing sees the
+    // attempt's pieces without its opening: the attempt begins here, for this
+    // window, and the message the session commits replaces these lines.
+    if (entry.attemptMark === undefined) entry.attemptMark = entry.history.length
     const activity = chunkActivity(frame.chunk)
     if (activity !== undefined) {
       if (activity.kind === 'tool') {
@@ -489,8 +589,12 @@ function applyAssistantFrame(entry: LiveEntry, frame: Extract<SessionFollowFrame
     publish(entry, 'writing', frame.time)
     return
   }
-  if (entry.attemptMark !== undefined) {
-    for (const line of entry.history) line.open = false
+  for (const line of entry.history) line.open = false
+  // The terminal frame says what the session committed. A committed message
+  // replaces the lines the attempt streamed, so the mark of the attempt stays
+  // until that message arrives — it may arrive after this frame. An attempt
+  // that committed nothing of that kind leaves its streamed lines to be read.
+  if (frame.outcome.kind !== 'committed' || frame.outcome.eventType !== 'assistant/message') {
     entry.attemptMark = undefined
   }
   publish(entry, entry.tool !== '' ? 'tool' : 'idle')
