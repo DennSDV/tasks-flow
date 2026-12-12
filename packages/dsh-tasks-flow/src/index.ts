@@ -43,6 +43,7 @@ import type { ModelInfoResolver, TasksFlowAttachmentStore } from './host/attachm
 import { deploymentImageLimits, OwnedAttachmentStore } from './host/attachment-store.ts'
 import { TASKS_FLOW_SERVICE_NAME, type TasksFlowExtension } from './core/extension.ts'
 import { TASKS_FLOW_PACKAGE } from './core/package-name.ts'
+import { ReviewMaskError } from './core/review-mask.ts'
 import type { TasksFlowAction } from './protocol.ts'
 import { mountOnce } from './mount-once.ts'
 import { normalizeCatalog, type ModelCatalogView } from './core/model-catalog.ts'
@@ -986,6 +987,38 @@ function applyImpl(ctx: Context, config?: Config): void {
     branchIsolationBaseBranch,
     boardTestSettings,
     timers: resolveHostTimers(ctx),
+    // The mask of a light review: the live agent of the reviewer session is
+    // restricted to the review tool, in the scope of that agent, before the
+    // first prompt is queued. A deployment that serves no agent registry or no
+    // tool service cannot isolate a reviewer, and a light review then gets no
+    // reviewer at all.
+    reviewToolMask: {
+      probe: () => {
+        const tools = ctx.tools as Context['tools'] | undefined
+        if (tools === undefined) {
+          throw new ReviewMaskError('this deployment serves no tool service, so a reviewer cannot be isolated')
+        }
+        const agents = ctx.agents as Context['agents'] | undefined
+        if (agents === undefined) {
+          throw new ReviewMaskError('this deployment serves no agent registry, so a reviewer cannot be isolated')
+        }
+      },
+      apply: (sessionId: string, allow: readonly string[]) => {
+        const agents = ctx.agents as Context['agents'] | undefined
+        if (agents === undefined) {
+          throw new ReviewMaskError('this deployment serves no agent registry, so a reviewer cannot be isolated')
+        }
+        const agent = agents.get(sessionId as Parameters<Context['agents']['get']>[0])
+        if (agent === undefined) {
+          throw new ReviewMaskError('the review session has no live agent to restrict')
+        }
+        const tools = agent.ctx.tools as Context['tools'] | undefined
+        if (tools === undefined) {
+          throw new ReviewMaskError('this deployment serves no tool service, so a reviewer cannot be isolated')
+        }
+        tools.restrict({ allow: [...allow] })
+      },
+    },
     commandDispatcher: {
       async execute(sessionId, line, signal) {
         const agent = await resolveExecutionAgent(ctx, sessionId)

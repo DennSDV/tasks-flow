@@ -378,7 +378,13 @@ describe('the results of a card that outlive their run', () => {
     // Given: изолированная карточка с авторевью, прогон которой записал результат
     const live = cardWith({ isolationMode: 'worktree', needReview: true, reviewLevel: 'full' })
     const sessionId = await startTheRun(live)
-    await reportThrough(live, { action: 'record', summary: 'the widget is added' })
+    await reportThrough(live, {
+      action: 'record',
+      summary: 'the widget is added',
+      steps: ['wrote widget.txt'],
+      files: ['widget.txt'],
+      commits: ['the work of the card'],
+    })
     await finishTheRun(live, sessionId)
 
     // When: ревьюер одобрил работу, а его сессия закончилась — ветка слилась
@@ -399,7 +405,13 @@ describe('the results of a card that outlive their run', () => {
     // Given: изолированная карточка с авторевью, прогон которой записал результат
     const live = cardWith({ isolationMode: 'worktree', needReview: true, reviewLevel: 'full' })
     const sessionId = await startTheRun(live)
-    await reportThrough(live, { action: 'record', summary: 'the widget is added' })
+    await reportThrough(live, {
+      action: 'record',
+      summary: 'the widget is added',
+      steps: ['wrote widget.txt'],
+      files: ['widget.txt'],
+      commits: ['the work of the card'],
+    })
 
     // When: прогон закрылся и доска открыла ревьюера
     await finishTheRun(live, sessionId)

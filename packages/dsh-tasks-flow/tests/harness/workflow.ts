@@ -31,6 +31,7 @@ import { HostTaskLedger } from '../../src/host-ledger.ts'
 import { TasksFlowHostService } from '../../src/host-service.ts'
 import { buildTasksFlowTools } from '../../src/host/agent-tools.ts'
 import type { TasksFlowWorkspaceRegistry } from '../../src/host-runner.ts'
+import type { ReviewToolMaskFace } from '../../src/host-runner.ts'
 import { PowerInhibitor } from '../../src/power-inhibitor.ts'
 import type { BoardTestSettings } from '../../src/host/test-runner.ts'
 import { testCheckoutPathFor } from '../../src/host/branch-isolation.ts'
@@ -101,8 +102,18 @@ export interface WorkflowScenarioOptions {  /** The card's id; every helper of t
   testMode?: TestMode
   /** How many automatic fixes the board may spend on a red test. */
   testAutoFix?: number
-  /** Whether the card asks its run to write down what it produced. */
-  reportResults?: boolean
+ /** Whether the card asks its run to write down what it produced. */
+ reportResults?: boolean
+  /**
+   * The face that isolates a reviewer.
+   *
+   * A card reviewed at the light level is judged by a session that may call
+   * nothing but the review tool, and the deployment isolates it through this
+   * face. Absent at the light level means the deployment cannot isolate a
+   * reviewer at all, and the board then opens NO reviewer: the card waits in
+   * the review column for a person.
+   */
+  reviewToolMask?: ReviewToolMaskFace
   /**
    * The board's own test script: the command the board runs in a temporary
    * checkout, the path of the report it writes there, and the bound in
@@ -152,6 +163,10 @@ export interface WorkflowScenario {
   readonly workspaceId: string
   /** The board's test script the scenario was built with, when it has one. */
   readonly boardTest?: ScenarioBoardTest
+  /** Every mask the board applied to a review session. */
+  readonly masks: Array<{ sessionId: string; allow: readonly string[]; promptsAtMask: number }>
+  /** The face that isolates a reviewer, when the scenario has one. */
+  readonly reviewToolMask?: ReviewToolMaskFace
 }
 
 /**
@@ -196,6 +211,29 @@ function workspaceOn(path: string, workspaceId: string): TasksFlowWorkspaceRegis
 }
 
 /**
+ * The mask a stand applies to a review session.
+ *
+ * The mask records what the board asked for and when: the tools the session
+ * keeps, and how many prompts the board had queued at that moment. A case
+ * that says the mask came before the first prompt reads the second number.
+ *
+ * @param host - the scripted host the board talks to.
+ * @param masks - the list the mask records itself into.
+ * @returns the face that isolates a reviewer.
+ */
+function recordingMask(
+  host: FakeHost,
+  masks: Array<{ sessionId: string; allow: readonly string[]; promptsAtMask: number }>,
+): ReviewToolMaskFace {
+  return {
+    probe: () => {},
+    apply: (sessionId: string, allow: readonly string[]) => {
+      masks.push({ sessionId, allow: [...allow], promptsAtMask: host.prompts.length })
+    },
+  }
+}
+
+/**
  * Build the stand of one scenario: a card, a repository, a board and a host.
  *
  * The card is created in the board's own ledger, with the gates the case
@@ -217,6 +255,13 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
   })
   const workspaceId = options.workspaceId ?? 'workspace-1'
   const boardTest = options.boardTest
+  const masks: Array<{ sessionId: string; allow: readonly string[]; promptsAtMask: number }> = []
+  // A card reviewed at the light level is judged by a session that may call
+  // nothing but the review tool. The stand answers that mask the way a real
+  // deployment does — it records the mask and the tools the session keeps —
+  // and a case that wants the deployment to REFUSE the mask says so itself.
+  const reviewToolMask: ReviewToolMaskFace | undefined = options.reviewToolMask
+    ?? (options.reviewLevel === 'light' ? recordingMask(host, masks) : undefined)
   const service = new TasksFlowHostService(host.gateway, {
     ledger,
     timers,
@@ -229,6 +274,7 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
     // spawned for it.
     power: new PowerInhibitor({ platform: 'linux' }),
     sessionDefaultPermission: 'read-only',
+    ...(reviewToolMask === undefined ? {} : { reviewToolMask }),
   })
   service.setConfiguration(true, false, 1)
   service.start()
@@ -244,6 +290,8 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
     clock,
     workspaceId,
     boardTest,
+    masks,
+    ...(reviewToolMask === undefined ? {} : { reviewToolMask }),
   }
   live.ledger.applyRequest('seed-card', {
     kind: 'create',
@@ -309,6 +357,7 @@ export function restart(live: WorkflowScenario): WorkflowScenario {
     boardTestSettings: () => boardTestSettingsFor(live.boardTest),
     power: new PowerInhibitor({ platform: 'linux' }),
     sessionDefaultPermission: 'read-only',
+    ...(live.reviewToolMask === undefined ? {} : { reviewToolMask: live.reviewToolMask }),
   })
   service.setConfiguration(true, false, 1)
   service.start()

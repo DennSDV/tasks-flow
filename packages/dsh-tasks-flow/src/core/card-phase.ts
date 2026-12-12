@@ -36,6 +36,24 @@ export function reviewVerdictOf(task: TaskRecord): ReviewVerdict | undefined {
 }
 
 /**
+ * Whether the card's review could not be isolated.
+ *
+ * A light reviewer may only call the review tool, and the board takes the
+ * other tools away in the scope of the reviewer's own agent. A deployment
+ * that cannot do that gets NO reviewer: the card waits in the review column
+ * for a person, and it says why.
+ *
+ * The label is computed from the card's own verdict — the board's history of
+ * the review — so it stores nothing of its own.
+ *
+ * @param task - the card whose verdict is read.
+ * @returns whether the review of the card never opened.
+ */
+export function reviewUnisolated(task: TaskRecord): boolean {
+  return reviewVerdictOf(task)?.status === 'unisolated'
+}
+
+/**
  * The test gate a card's board test runs under.
  *
  * A card that names a mode asks for it; a card written before the gate

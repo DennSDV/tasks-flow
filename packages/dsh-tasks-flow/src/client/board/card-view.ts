@@ -209,6 +209,11 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
       // A reviewer that died is not a reviewer that said nothing: the card
       // names what actually happened to the session.
       labels.push({ key: 'card.label.reviewCrashed', hint: 'card.label.reviewCrashedHint' })
+    } else if (review.status === 'unisolated') {
+      // A light review that could not be isolated never opened at all: the
+      // board refuses to open a reviewer it cannot hold to the review tool
+      // alone, so the card waits for a person.
+      labels.push({ key: 'card.label.reviewUnisolated', hint: 'card.label.reviewUnisolatedHint' })
     } else if (review.status === 'approved') {
       labels.push({ key: 'card.label.reviewApproved', hint: 'card.label.reviewApprovedHint' })
     }

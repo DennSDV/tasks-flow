@@ -151,9 +151,10 @@ async function poll(service: TasksFlowHostService): Promise<void> {
  * Run the card and let its session do the work: the run opens the card's own
  * checkout, the work is committed there, and the run then ends.
  * @param live - the scenario.
+ * @param options.openQuestions - the questions the run leaves for a human.
  * @returns the session the card's work ran in.
  */
-async function workOnTheCard(live: Scenario): Promise<string> {
+async function workOnTheCard(live: Scenario, options: { openQuestions?: string[] } = {}): Promise<string> {
   live.service.apply('run-card', { kind: 'run', taskId: 'card-1' })
   await flushLaunchChain()
   const sessionId = live.host.creates[0]?.sessionId
@@ -173,6 +174,7 @@ async function workOnTheCard(live: Scenario): Promise<string> {
       steps: ['wrote widget.txt'],
       files: ['widget.txt'],
       commits: ['the work of the card'],
+      ...(options.openQuestions === undefined ? {} : { openQuestions: options.openQuestions }),
     },
   })
   live.host.respond(sessionId, 'completed', { text: 'the widget is added' })
@@ -207,6 +209,90 @@ function card(live: Scenario): {
   const record = live.ledger.getTask('card-1')
   if (record === undefined) throw new Error('the board holds no card')
   return record
+}
+
+/** The levels a card's review may run at. */
+type ReviewLevel = 'light' | 'standard' | 'full'
+
+/** A board under test that also records the masks it applies to reviewers. */
+interface LevelScenario extends Scenario {
+  /** Every mask the board applied to a review session. */
+  readonly masks: Array<{ sessionId: string; allow: readonly string[]; promptsAtMask: number }>
+}
+
+/**
+ * A board with one card under a feature, reviewed at the given level.
+ *
+ * The card is a TASK under a feature, so the brief has a parent feature to
+ * carry, and the board masks the reviewer of a light review the way a
+ * deployment does: the mask keeps the review tool and nothing else.
+ *
+ * @param level - the level the card is reviewed at.
+ * @returns the scenario.
+ */
+function levelScenario(level: ReviewLevel): LevelScenario {
+  const sandbox = createRepository()
+  const host = new FakeHost({ now: () => NOW })
+  const commands = new FakeCommandDispatcher()
+  const ledger = new HostTaskLedger(join(sandbox.root, 'ledger'), () => NOW)
+  ledger.applyRequest('seed-feature', {
+    kind: 'create',
+    id: 'feature-1',
+    input: {
+      title: 'The widget feature',
+      description: 'the feature wants the widget on the main window',
+      prompt: 'build the widget feature',
+      expectedResult: 'the widget is on the main window',
+      workspaceId: 'workspace-1',
+      isolationMode: 'off',
+    },
+  })
+  ledger.applyRequest('seed', {
+    kind: 'create',
+    id: 'card-1',
+    input: {
+      title: 'Add the widget',
+      description: 'the card asks for the widget file',
+      prompt: 'do the work',
+      expectedResult: 'the widget file exists and says what it says',
+      workspaceId: 'workspace-1',
+      isolationMode: 'worktree',
+      parentId: 'feature-1',
+    },
+  })
+  ledger.applyRequest('seed-gates', {
+    kind: 'update',
+    taskId: 'card-1',
+    patch: { needReview: true, reviewLevel: level },
+  })
+  const masks: Array<{ sessionId: string; allow: readonly string[]; promptsAtMask: number }> = []
+  const service = new TasksFlowHostService(host.gateway, {
+    ledger,
+    power: new PowerInhibitor({ platform: 'linux' }),
+    now: () => NOW,
+    commandDispatcher: commands,
+    workspaceRegistry: workspaceOn(sandbox.repo),
+    reviewToolMask: {
+      probe: () => {},
+      apply: (sessionId: string, allow: readonly string[]) => {
+        masks.push({ sessionId, allow: [...allow], promptsAtMask: host.prompts.length })
+      },
+    },
+  })
+  return { repo: sandbox.repo, host, commands, ledger, service, masks }
+}
+
+/**
+ * The brief the reviewer of the given scenario read.
+ * @param live - the scenario.
+ * @returns the text of the reviewer's first prompt.
+ */
+function reviewerBrief(live: Scenario): string {
+  const sessionId = live.host.creates[1]?.sessionId
+  if (sessionId === undefined) throw new Error('the card opened no reviewer session')
+  const brief = live.host.prompts.find(prompt => prompt.sessionId === sessionId)
+  if (brief === undefined) throw new Error('the reviewer read no brief')
+  return brief.text
 }
 
 /**
@@ -435,6 +521,105 @@ describe('a card whose work the board reviews', () => {
     expect(String(answer.code)).toBe('review-refused')
     expect(card(live).isolation?.review?.status).toBe('rejected')
     expect(card(live).isolation?.merge.status).toBe('pending')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+})
+
+describe('a card reviewed at a level', () => {
+  it('operator sees the light reviewer told the account of the work and shown no code', async () => {
+    // Given a card reviewed at the light level
+    const live = levelScenario('light')
+
+    // When the work was done and reported, and the reviewer opened
+    await workOnTheCard(live, { openQuestions: ['is the widget shown on the main window?'] })
+    const brief = reviewerBrief(live)
+
+    // Then the reviewer is told what the card asked for, what the feature wants,
+    // what the run reported and which questions the card already carries
+    expect(brief).toContain('the card asks for the widget file')
+    expect(brief).toContain('do the work')
+    expect(brief).toContain('the widget file exists and says what it says')
+    expect(brief).toContain('The widget feature')
+    expect(brief).toContain('the feature wants the widget on the main window')
+    expect(brief).toContain('the widget is added')
+    expect(brief).toContain('is the widget shown on the main window?')
+    // And the facts the board computed about the change are there
+    expect(brief).toContain('widget.txt')
+    expect(brief).toContain('the work of the card')
+    // And the change itself is NOT there: the light reviewer judges the account
+    expect(brief).not.toContain('diff --git')
+    expect(brief).not.toContain('+++ b/widget.txt')
+    expect(brief).not.toContain('base branch (where the work will be merged)')
+    // And the reviewer is told the tool it has and the rules every level shares
+    expect(brief).toContain('Your only tool is tasks_flow_review')
+    expect(brief).toContain('A non-critical remark is not a verdict')
+    expect(brief).toContain('The evidence rule')
+    expect(brief).toContain('Never repeat the open questions this card already carries')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the light reviewer hold nothing but the review tool', async () => {
+    // Given a card reviewed at the light level
+    const live = levelScenario('light')
+
+    // When the work was done and the reviewer opened
+    await workOnTheCard(live)
+    const reviewer = live.host.creates[1]
+    if (reviewer === undefined) throw new Error('the card opened no reviewer session')
+
+    // Then the reviewer session was masked down to the review tool alone, and
+    // the mask came before the first prompt of that session
+    expect(live.masks).toHaveLength(1)
+    expect(live.masks[0].sessionId).toBe(reviewer.sessionId)
+    expect(live.masks[0].allow).toEqual(['tasks_flow_review'])
+    const promptIndex = live.host.prompts.findIndex(prompt => prompt.sessionId === reviewer.sessionId)
+    expect(promptIndex).toBeGreaterThanOrEqual(live.masks[0].promptsAtMask)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the standard reviewer told the change, the card and the limits', async () => {
+    // Given a card reviewed at the standard level
+    const live = levelScenario('standard')
+
+    // When the work was done and the reviewer opened
+    await workOnTheCard(live, { openQuestions: ['is the widget shown on the main window?'] })
+    const brief = reviewerBrief(live)
+
+    // Then the reviewer reads today's brief: the branches, the changed files and the diff
+    expect(brief).toContain('base branch')
+    expect(brief).toContain('card branch')
+    expect(brief).toContain('widget.txt')
+    expect(brief).toContain('diff --git')
+    // And it is told the card, the questions and the rules of the level
+    expect(brief).toContain('the card asks for the widget file')
+    expect(brief).toContain('is the widget shown on the main window?')
+    expect(brief).toContain('You may NOT run tests')
+    expect(brief).toContain('A non-critical remark is not a verdict')
+    expect(brief).toContain('The evidence rule')
+    // And it is NOT the light reviewer: it may read the project
+    expect(brief).not.toContain('Your only tool is tasks_flow_review')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the full reviewer told the change and the card without limits', async () => {
+    // Given a card reviewed at the full level
+    const live = levelScenario('full')
+
+    // When the work was done and the reviewer opened
+    await workOnTheCard(live, { openQuestions: ['is the widget shown on the main window?'] })
+    const brief = reviewerBrief(live)
+
+    // Then the reviewer reads today's brief and the card's own request
+    expect(brief).toContain('base branch')
+    expect(brief).toContain('card branch')
+    expect(brief).toContain('diff --git')
+    expect(brief).toContain('the card asks for the widget file')
+    expect(brief).toContain('is the widget shown on the main window?')
+    // And it works without the limits of the standard level
+    expect(brief).not.toContain('You may NOT run tests')
+    expect(brief).not.toContain('Your only tool is tasks_flow_review')
+    // And the reviewer of a full review is not masked
+    expect(live.masks).toHaveLength(0)
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 })

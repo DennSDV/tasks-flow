@@ -25,6 +25,7 @@ import { cardLaunchContextSection, type CardLaunchContext } from './core/launch-
 import { escapeProvenanceDelimiter } from './core/provenance.ts'
 import { workReportSection, type WorkReportTarget } from './core/work-report.ts'
 import { isolationPromptSection, type CardIsolation, type IsolationPhase } from './core/branch-isolation.ts'
+import { ReviewMaskError } from './core/review-mask.ts'
 
 /**
  * Host services needed to validate a task's workspace before creating a
@@ -629,6 +630,38 @@ export interface TasksFlowRuntimeFaces {
    * this clock. Absent means the host clock.
    */
   now?: () => number
+  /**
+   * The mask of a review session.
+   *
+   * The mask restricts the tools the live agent of that session may call, in
+   * the scope of that agent. The optional probe answers BEFORE the session
+   * exists: it is asked whether this deployment can mask a reviewer at all,
+   * and a deployment that cannot answers by throwing.
+   *
+   * A deployment that serves no such face cannot isolate a reviewer, and a
+   * review that asks for the mask gets NO reviewer at all: the board never
+   * falls back to a reviewer it could not isolate.
+   */
+  reviewToolMask?: ReviewToolMaskFace
+}
+
+/**
+ * The face that isolates a reviewer.
+ *
+ * The probe is asked before the reviewer session exists, so a deployment that
+ * cannot mask a reviewer at all opens no session; the mask itself is applied
+ * to the live agent of the session, between its creation and its first
+ * prompt.
+ */
+export interface ReviewToolMaskFace {
+  /** Whether this deployment can mask a reviewer; absent means "no opinion". */
+  probe?: () => void
+  /**
+   * Restrict the tools the live agent of the session may call.
+ * @param sessionId - the session whose agent is masked.
+ * @param allow - the tools the agent may keep.
+ */
+  apply: (sessionId: string, allow: readonly string[]) => void
 }
 
 export class HostExecutionRunner {
@@ -737,6 +770,15 @@ export class HostExecutionRunner {
     cwd?: string
     onSession?: (sessionId: string) => void
     /**
+   * The tools the session may call, applied to the live agent of the
+   * session BETWEEN its creation and its first prompt.
+     *
+     * A mask that cannot be applied fails the launch before the prompt is
+     * queued: the session is never told anything, and the caller learns that
+     * the mask failed through the error it receives.
+     */
+  toolMask?: { allow: readonly string[] }
+    /**
      * Called with the assembled prompt of this run, once it is composed.
      *
      * The Host — not the model — owns the snapshot of what a run was asked to
@@ -840,12 +882,32 @@ export class HostExecutionRunner {
     const isolation = options.isolation
     const cwd = options.cwd ?? isolation?.worktreePath
     if (workspaceId === undefined && cwd === undefined) throw new Error(MISSING_WORKSPACE_REASON)
+    // A mask that this deployment cannot apply fails the launch BEFORE the
+    // session exists: no reviewer is opened at all, and the caller parks the
+    // card for a person.
+    if (options.toolMask !== undefined && this.faces.reviewToolMask === undefined) {
+      throw new ReviewMaskError('this deployment cannot restrict the tools of a review session')
+    }
+    // The deployment is asked BEFORE the session exists whether it can mask a
+    // reviewer at all: a deployment that cannot opens no reviewer at all.
+    if (options.toolMask !== undefined) this.probeToolMask()
     const created = await this.invoke('session', 'create', {
       ...(cwd === undefined ? { workspaceId } : { cwd }),
       ...(mode === undefined ? {} : { agentPreset: mode }),
     }) as { sessionId: ExecutionSessionId }
     const sessionId = created.sessionId
     options.onSession?.(sessionId)
+    if (options.toolMask !== undefined) {
+      try {
+        this.applyToolMask(sessionId, options.toolMask.allow)
+      } catch (error) {
+        // The session was created but never told anything: it is cancelled
+        // best-effort so that no idle reviewer is left behind, and the mask
+        // failure reaches the caller, which parks the card for a person.
+        await this.cancelQuietly(sessionId)
+        throw error
+      }
+    }
     try {
       await this.invoke('session', 'rename', { sessionId, title: options.sessionTitle ?? task.title })
       await this.pinAndPrompt(sessionId, task, permission, promptContext, options.catalog, options.onPrompt)
@@ -853,6 +915,67 @@ export class HostExecutionRunner {
       throw new SessionLaunchError(sessionId, error)
     }
     return sessionId
+  }
+
+  /**
+   * Restrict the tools the live agent of a session may call.
+   *
+   * The mask belongs to the AGENT of the session and to nothing else: it is
+   * applied in the scope of that agent, so no other session of the board is
+   * affected by it. A mask that cannot be applied is a failure of the mask
+   * and of nothing else: the caller is told so, and the session is never
+   * prompted.
+   *
+   * @param sessionId - the session whose agent is masked.
+   * @param allow - the tools the agent may keep.
+   */
+  private applyToolMask(sessionId: ExecutionSessionId, allow: readonly string[]): void {
+    const mask = this.faces.reviewToolMask
+    if (mask === undefined) throw new ReviewMaskError('this deployment cannot restrict the tools of a review session')
+    try {
+      mask.apply(sessionId, allow)
+    } catch (error) {
+      if (error instanceof ReviewMaskError) throw error
+      throw new ReviewMaskError('the tools of the review session could not be restricted: '
+        + (error instanceof Error ? error.message : String(error)))
+    }
+  }
+
+  /**
+   * Ask the deployment whether it can mask a reviewer at all.
+   *
+   * The question is asked before the reviewer session exists, so a deployment
+   * that cannot isolate a reviewer opens NO session: there is no idle
+   * reviewer left behind, and the card waits for a person.
+   */
+  private probeToolMask(): void {
+    const probe = this.faces.reviewToolMask?.probe
+    if (probe === undefined) return
+    try {
+      probe()
+    } catch (error) {
+      if (error instanceof ReviewMaskError) throw error
+      throw new ReviewMaskError('this deployment cannot restrict the tools of a review session: '
+        + (error instanceof Error ? error.message : String(error)))
+    }
+  }
+
+  /**
+   * Cancel a session that was never told anything, and say nothing if the
+   * host does not know the call.
+   *
+   * The cancellation is a courtesy, not a rule: the session holds no prompt
+   * and judges nothing, so a host that refuses the call leaves the board in
+   * exactly the same state.
+   *
+   * @param sessionId - the session to cancel.
+   */
+  private async cancelQuietly(sessionId: ExecutionSessionId): Promise<void> {
+    try {
+      await this.invoke('session', 'cancel', { sessionId })
+    } catch {
+      // The host knows no such call, or refuses it: nothing to report.
+    }
   }
 
   /**

@@ -747,6 +747,8 @@ export const en = {
   'card.label.reviewSilentHint': 'The review session ended without a verdict — silence is not an approval, so the card is treated as rejected.',
   'card.label.reviewCrashed': 'review session crashed',
   'card.label.reviewCrashedHint': 'The review session ended without finishing and left no verdict: the board recorded that failure, and it is not an approval either.',
+  'card.label.reviewUnisolated': 'light review could not be isolated',
+  'card.label.reviewUnisolatedHint': 'This card is reviewed at the light level, and the board could not take every tool but the review tool away from the reviewer: no reviewer was opened, and the card waits for a person.',
   'card.label.reviewApproved': 'review approved',
   'card.label.reviewApprovedHint': 'The review session judged this change fit to merge, and the card branch was merged back into the base branch.',
   // The project test that follows the merge: the card says whether the

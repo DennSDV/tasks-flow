@@ -6,7 +6,7 @@ import { newestSettledSessionId, reusableSessionId } from './core/session-reuse.
 import { LaunchAdmissionQueue, type QueuedLaunch } from './host/launch-admission.ts'
 import { HostTaskLedger, type LedgerRuntimeView, type OpenedRun, type OpenExecutionReference } from './host-ledger.ts'
 import { continueCardOnOperatorMessage } from './host-continuation.ts'
-import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
+import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type ReviewToolMaskFace, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
 import {
   abortCardMerge,
   deleteCardBranch,
@@ -29,11 +29,16 @@ import {
   reviewIsConcluded,
   reworkInstructionsFor,
   type ReviewBrief,
+  type ReviewCardRequest,
+  type ReviewFacts,
+  type ReviewOpenQuestion,
   type ReviewOutcome,
+  type ReviewParentFeature,
   type ReviewVerdict,
   type ReviewVerdictAnswer,
   verdictAtSessionEnd,
 } from './core/review-verdict.ts'
+import { REVIEW_TOOL_NAME, isReviewMaskError } from './core/review-mask.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import {
   MAX_REPORT_CHECK_RETURNS,
@@ -781,6 +786,16 @@ export class TasksFlowHostService {
      * branch at the moment the run starts.
      */
     branchIsolationBaseBranch?: () => string | undefined
+    /**
+     * The mask of a review session: it restricts the tools the live agent of
+     * that session may call, in the scope of that agent. The optional probe
+     * answers before the reviewer session exists.
+     *
+     * Absent means this deployment cannot isolate a reviewer, and a LIGHT
+     * review gets no reviewer at all: the board never falls back to a reviewer
+     * it could not isolate.
+     */
+    reviewToolMask?: ReviewToolMaskFace
   } = {}) {
     this.ledger = options.ledger ?? new HostTaskLedger(undefined, undefined, {
       sessionDefaultPermission: options.sessionDefaultPermission,
@@ -799,6 +814,7 @@ export class TasksFlowHostService {
       ...(options.workReportInstruction === undefined ? {} : { workReportInstruction: options.workReportInstruction }),
       ...(options.cardLaunchInstruction === undefined ? {} : { cardLaunchInstruction: options.cardLaunchInstruction }),
       ...(options.textLimits === undefined ? {} : { textLimits: options.textLimits }),
+      ...(options.reviewToolMask === undefined ? {} : { reviewToolMask: options.reviewToolMask }),
       // The runner measures the grace of a held failure against the board's
       // own clock, so a deployment that names one decides when a recoverable
       // failure becomes the run's verdict.
@@ -2082,6 +2098,7 @@ export class TasksFlowHostService {
     }
     this.reportReturns.delete(taskId)
     const round = (this.reviews.get(taskId)?.round ?? 0) + 1
+    const level = reviewLevelOf(task)
     const brief = this.reviewBrief(task, isolation, round)
     // The reviewer reads the card's work; it does not continue it. The card's
     // own prompt, its expected result and its report request belong to the
@@ -2110,6 +2127,12 @@ export class TasksFlowHostService {
       const sessionId = await this.runner.launch(reviewer, {
         sessionTitle: 'Review of ' + title,
         ...(cwd === undefined ? {} : { cwd }),
+        // A light reviewer judges the account of the work and must not be able
+        // to read the project, run a command or look something up: the board
+        // masks the session down to the review tool before the first prompt.
+        // The mask belongs to this one review — the session of a review is
+        // never reused.
+        ...(level === 'light' ? { toolMask: { allow: [REVIEW_TOOL_NAME] } } : {}),
       })
       this.reviews.set(taskId, { round, sessionId, startedAt: this.now() })
       this.writeReviewVerdict(taskId, {
@@ -2120,6 +2143,21 @@ export class TasksFlowHostService {
         sessionId,
       })
     } catch (error) {
+      if (isReviewMaskError(error)) {
+        // The mask could not be applied, so the reviewer is NOT opened: a
+        // reviewer that can read the project would judge the code it was told
+        // it may not see. The card waits for a person, and it says why.
+        const reason = 'the light review could not be isolated: '
+          + (error instanceof Error ? error.message : String(error))
+        safeConsoleError('[dsh-tasks-flow] ' + reason)
+        await this.applyReviewVerdict(taskId, {
+          status: 'unisolated',
+          reason,
+          round,
+          reviewedAt: this.now(),
+        })
+        return
+      }
       const reason = 'the reviewer session could not be started: ' + (error instanceof Error ? error.message : String(error))
       safeConsoleError('[dsh-tasks-flow] ' + reason)
       await this.applyReviewVerdict(taskId, {
@@ -2139,21 +2177,37 @@ export class TasksFlowHostService {
    * change, and a diff too long for a prompt is cut short with a note that
    * says so.
    *
+   * What the brief carries depends on the LEVEL of the review:
+   *
+   * - A `light` reviewer judges the ACCOUNT of the work: it gets the card,
+   *   the parent feature, the report, the open questions and the facts the
+   *   board computed, and NO diff at all.
+   * - A `standard` reviewer reads the change under limits, and a `full`
+   *   reviewer reads everything: both get today's brief, plus the card's
+   *   request, the open questions and the facts.
+   *
    * @param task - the card under review.
    * @param isolation - the isolation the work lives in, when the card has one.
    * @param round - which round of the review this is.
    * @returns the brief.
    */
   private reviewBrief(task: TaskRecord, isolation: CardIsolation | undefined, round: number): ReviewBrief {
+    const level = reviewLevelOf(task)
+    const parentFeature = this.reviewParentFeature(task)
+    const openQuestions = this.reviewOpenQuestions(task)
     const brief: ReviewBrief = {
       taskId: task.id,
       title: task.title,
       round,
-      ...(isolation === undefined ? {} : {
-        baseBranch: isolation.baseBranch,
-        cardBranch: isolation.branch,
-        baseCommit: isolation.baseCommit,
-      }),
+      level,
+      card: this.reviewCardRequest(task),
+      ...(parentFeature === undefined ? {} : { parentFeature }),
+      ...(openQuestions.length === 0 ? {} : { openQuestions }),
+    }
+    if (level !== 'light' && isolation !== undefined) {
+      brief.baseBranch = isolation.baseBranch
+      brief.cardBranch = isolation.branch
+      brief.baseCommit = isolation.baseCommit
     }
     // The diff is read out of the checkout the work happened in. A card
     // without isolation worked in its own workspace on whatever branch that
@@ -2168,16 +2222,25 @@ export class TasksFlowHostService {
         // without isolation — the commit before the latest run's commits.
         const baseCommit = isolation?.baseCommit ?? this.runBaseCommit(task, checkout)
         if (baseCommit !== undefined) {
-          const files = this.git(checkout, ['diff', '--name-only', baseCommit, head])
-          if (files.code === 0) {
-            const changed = files.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
-            if (changed.length > 0) brief.changedFiles = changed
+          if (level !== 'full') {
+            // The light reviewer never sees the change itself: it sees what the
+            // board could check about it. The standard reviewer reads the
+            // change AND compares it with the same facts.
+            const facts = this.reviewFacts(checkout, baseCommit, head)
+            if (facts !== undefined) brief.facts = facts
           }
-          const diff = this.git(checkout, ['diff', baseCommit, head])
-          if (diff.code === 0 && diff.stdout.trim() !== '') {
-            const truncated = diff.stdout.length > MAX_REVIEW_DIFF_CHARS
-            brief.diff = truncated ? diff.stdout.slice(0, MAX_REVIEW_DIFF_CHARS) : diff.stdout
-            if (truncated) brief.diffTruncated = true
+          if (level !== 'light') {
+            const files = this.git(checkout, ['diff', '--name-only', baseCommit, head])
+            if (files.code === 0) {
+              const changed = files.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
+              if (changed.length > 0) brief.changedFiles = changed
+            }
+            const diff = this.git(checkout, ['diff', baseCommit, head])
+            if (diff.code === 0 && diff.stdout.trim() !== '') {
+              const truncated = diff.stdout.length > MAX_REVIEW_DIFF_CHARS
+              brief.diff = truncated ? diff.stdout.slice(0, MAX_REVIEW_DIFF_CHARS) : diff.stdout
+              if (truncated) brief.diffTruncated = true
+            }
           }
         } else {
           // No base todiff against: the uncommitted changes of the checkout
@@ -2187,7 +2250,10 @@ export class TasksFlowHostService {
             const changed = files.stdout.split(/\r?\n/)
               .map(line => line.slice(3).trim().split(' -> ').at(-1) ?? '')
               .filter(line => line !== '')
-            if (changed.length > 0) brief.changedFiles = changed
+            if (changed.length > 0) {
+              if (level === 'light' || level === 'standard') brief.facts = { changedFiles: changed }
+              else brief.changedFiles = changed
+            }
           }
         }
       }
@@ -2203,6 +2269,100 @@ export class TasksFlowHostService {
       }))
     }
     return brief
+  }
+
+  /**
+   * The card's own request, as a reviewer reads it.
+   *
+   * @param task - the card under review.
+   * @returns the request of the card.
+   */
+  private reviewCardRequest(task: TaskRecord): ReviewCardRequest {
+    return {
+      title: task.title,
+      ...(task.description === undefined || task.description.trim() === '' ? {} : { description: task.description }),
+      ...(task.prompt === undefined || task.prompt.trim() === '' ? {} : { prompt: task.prompt }),
+      ...(task.expectedResult === undefined || task.expectedResult.trim() === '' ? {} : { expectedResult: task.expectedResult }),
+    }
+  }
+
+  /**
+   * The parent feature of the card, as a reviewer reads it.
+   *
+   * A card under a feature is a piece of that feature, and a reviewer that
+   * knows only the piece cannot say whether the piece serves the whole. A
+   * card without a parent feature simply has none.
+   *
+   * @param task - the card under review.
+   * @returns the parent feature of the card, or undefined when it has none.
+   */
+  private reviewParentFeature(task: TaskRecord): ReviewParentFeature | undefined {
+    const parentId = task.parentId
+    if (parentId === undefined) return undefined
+    const parent = this.ledger.getTask(parentId)
+    if (parent === undefined) return undefined
+    return {
+      title: parent.title,
+      ...(parent.description === undefined || parent.description.trim() === '' ? {} : { description: parent.description }),
+      ...(parent.expectedResult === undefined || parent.expectedResult.trim() === '' ? {} : { expectedResult: parent.expectedResult }),
+    }
+  }
+
+  /**
+   * The open questions the card already carries, as a reviewer reads them.
+   *
+   * The reviewer is told them so that it does not raise the same question
+   * twice.
+   *
+   * @param task - the card under review.
+   * @returns the open questions of the card.
+   */
+  private reviewOpenQuestions(task: TaskRecord): ReviewOpenQuestion[] {
+    return (task.openQuestions ?? []).map(question => ({
+      text: question.text,
+      status: question.status,
+    }))
+  }
+
+  /**
+   * The facts the board computed about the change, as a reviewer reads them.
+   *
+   * The facts are what the report of the run is compared against: the names
+   * of the changed files, how many lines each of them gained and lost, and
+   * the subjects of the commits the card carries beyond its base. Facts the
+   * board cannot read are facts it does not judge: an unreadable checkout
+   * leaves the reviewer with nothing to compare the report against.
+   *
+   * @param checkout - the checkout the work happened in.
+   * @param baseCommit - the commit the work started from.
+   * @param head - the commit the work stands on.
+   * @returns the facts, or undefined when the board could read none.
+   */
+  private reviewFacts(checkout: string, baseCommit: string, head: string): ReviewFacts | undefined {
+    const files = this.git(checkout, ['diff', '--name-only', baseCommit, head])
+    const changedFiles = files.code === 0
+      ? files.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
+      : []
+    const numstat = this.git(checkout, ['diff', '--numstat', baseCommit, head])
+    const lineCounts = numstat.code === 0
+      ? numstat.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '').map(line => {
+        const parts = line.split('\t')
+        const file = parts.slice(2).join('\t')
+        const added = Number(parts[0])
+        const deleted = Number(parts[1])
+        return {
+          file,
+          added: Number.isFinite(added) ? added : 0,
+          deleted: Number.isFinite(deleted) ? deleted : 0,
+        }
+      }).filter(count => count.file !== '')
+      : []
+    const log = this.git(checkout, ['log', '--format=%s', baseCommit + '..' + head])
+    const commitSubjects = log.code === 0
+      ? log.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
+      : []
+    if (changedFiles.length === 0 && lineCounts.length === 0 && commitSubjects.length === 0) return undefined
+    return { changedFiles, lineCounts, commitSubjects }
   }
 
   /**
@@ -2382,6 +2542,14 @@ export class TasksFlowHostService {
       // work back for a fault that was not the work's, and it does not merge what
       // nobody approved. The card waits in the review column with the failure
       // named on it, and a person decides.
+      this.reviews.delete(taskId)
+      this.markCardForReview(taskId)
+      return 'needs-human'
+    }
+    if (verdict.status === 'unisolated') {
+      // A review that could not be isolated judged nothing: the board does not
+      // send the work back for a fault that was not the work's, and it does
+      // not merge what nobody approved. The card waits for a person.
       this.reviews.delete(taskId)
       this.markCardForReview(taskId)
       return 'needs-human'

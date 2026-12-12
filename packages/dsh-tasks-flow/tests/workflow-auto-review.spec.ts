@@ -37,6 +37,7 @@
 import { existsSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { humanPhaseOf, reviewVerdictOf } from '../src/core/card-phase.ts'
+import { cardLabels } from '../src/client/board/card-view.ts'
 import {
   card,
   cardCheckout,
@@ -623,5 +624,88 @@ describe('the automatic review of a card', () => {
 
     // Then: доска не проверяла отчёт и открыла ревьюера как обычно
     expect(verdict(live).status).toBe('pending')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+})
+
+describe('the light review of a card', () => {
+  it('operator sees the light reviewer hold nothing but the review tool', async () => {
+    // Given: карточка, которую доска ревьюит на лайт-уровне
+    const live = scenario({ isolationMode: 'worktree', needReview: true, reviewLevel: 'light' })
+    open.push(live)
+
+    // When: работа закончилась и ревьюер открылся
+    await workOnTheCard(live)
+    const reviewer = live.host.creates[1]
+
+    // Then: сессия ревьюера замаскирована — остался только инструмент вердикта,
+    // и маска легла ДО первого промта этой сессии
+    expect(reviewer).toBeDefined()
+    expect(live.masks).toHaveLength(1)
+    expect(live.masks[0].sessionId).toBe(reviewer?.sessionId)
+    expect(live.masks[0].allow).toEqual(['tasks_flow_review'])
+    const promptIndex = live.host.prompts.findIndex(prompt => prompt.sessionId === reviewer?.sessionId)
+    expect(promptIndex).toBeGreaterThanOrEqual(live.masks[0].promptsAtMask)
+    // And the reviewer is told so, and it judges the account, not the code
+    expect(reviewerBrief(live)).toContain('Your only tool is tasks_flow_review')
+    expect(reviewerBrief(live)).not.toContain('diff --git')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees no reviewer opened when the deployment cannot isolate one', async () => {
+    // Given: карточка, которую доска ревьюит на лайт-уровне, и развёртывание,
+    // которое не умеет изолировать ревьюера вовсе
+    const live = scenario({
+      isolationMode: 'worktree',
+      needReview: true,
+      reviewLevel: 'light',
+      reviewToolMask: {
+        probe: () => { throw new Error('this deployment cannot isolate a reviewer') },
+        apply: () => {},
+      },
+    })
+    open.push(live)
+
+    // When: работа закончилась и доска дошла до ревью
+    await workOnTheCard(live)
+    await poll(live)
+
+    // Then: ревьюер не открыт вовсе — сессия ревьюера не создана
+    expect(live.host.creates).toHaveLength(1)
+    expect(reviewVerdictOf(card(live))?.status).toBe('unisolated')
+    // And the card waits in the review column for a person, with a label that says why
+    expect(card(live).status).toBe('review')
+    expect(humanPhaseOf(card(live))).toBe('review')
+    expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.reviewUnisolated')
+    // And the work is not merged: nobody approved it
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    expect(live.repository.readOn('main', 'widget.txt')).toBeUndefined()
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees nothing judged when the mask is refused on the live agent', async () => {
+    // Given: карточка, которую доска ревьюит на лайт-уровне, и развёртывание,
+    // у которого маска падает на живом агенте
+    const live = scenario({
+      isolationMode: 'worktree',
+      needReview: true,
+      reviewLevel: 'light',
+      reviewToolMask: {
+        probe: () => {},
+        apply: () => { throw new Error('the review session has no live agent to restrict') },
+      },
+    })
+    open.push(live)
+
+    // When: работа закончилась и доска дошла до ревью
+    await workOnTheCard(live)
+    await poll(live)
+
+    // Then: ревьюер ничего не судил — в его сессию не ушло ни одного промта
+    const reviewer = live.host.creates[1]
+    expect(live.host.prompts.filter(prompt => prompt.sessionId === reviewer?.sessionId)).toHaveLength(0)
+    expect(reviewVerdictOf(card(live))?.status).toBe('unisolated')
+    // And the card waits in the review column for a person, with a label that says why
+    expect(card(live).status).toBe('review')
+    expect(cardLabels(card(live)).map(label => label.key)).toContain('card.label.reviewUnisolated')
+    // And the work is not merged: nobody approved it
+    expect(live.repository.readOn('main', 'widget.txt')).toBeUndefined()
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })
