@@ -2328,18 +2328,12 @@ export class TasksFlowHostService {
             }
           }
         } else {
-          // No base todiff against: the uncommitted changes of the checkout
-          // are the only readable delta the brief can offer.
-          const files = this.git(checkout, ['status', '--porcelain'])
-          if (files.code === 0) {
-            const changed = files.stdout.split(/\r?\n/)
-              .map(line => line.slice(3).trim().split(' -> ').at(-1) ?? '')
-              .filter(line => line !== '')
-            if (changed.length > 0) {
-              if (level === 'light' || level === 'standard') brief.facts = { changedFiles: changed }
-              else brief.changedFiles = changed
-            }
-          }
+          // The base the change is compared with could not be read. The
+          // status of the working copy is NOT the change: it holds whatever
+          // the operator had in it, and offering it as the change would
+          // judge the wrong thing. The brief says plainly that the change
+          // could not be read.
+          brief.changeUnreadable = 'the commit this card\'s work started from could not be read, so the change could not be compared with anything'
         }
       }
     }
@@ -2459,7 +2453,7 @@ export class TasksFlowHostService {
    * report names the files it wrote: the commits that touched them ARE the
    * work, and the parent of the oldest of them is the base the work stands
    * on. A card whose report names no file has no such base, and the brief
-   * falls back to the checkout's own status.
+   * then says that the change could not be read.
    *
    * @param task - the card under review.
    * @param checkout - the checkout the work happened in.

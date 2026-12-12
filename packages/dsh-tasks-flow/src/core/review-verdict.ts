@@ -469,6 +469,17 @@ export interface ReviewBrief {
   baseCommit?: string
   /** The files the work changed. */
   changedFiles?: readonly string[]
+  /**
+   * Why the change itself could not be read, when it could not.
+   *
+   * The board compares the work with the commit it started from. When that
+   * commit cannot be read there is no comparison to make, and the brief says
+   * so in words: the status of the working copy is NOT the change (it holds
+   * whatever the operator had in it), and showing it as one would judge the
+   * wrong thing. A reviewer that is told the change could not be read judges
+   * the account of the work instead of pretending it can see the change.
+   */
+  changeUnreadable?: string
   /** The diff of the work against the base branch. */
   diff?: string
   /** Whether the diff was cut short. */
@@ -561,6 +572,7 @@ function appendLightBrief(lines: string[], brief: ReviewBrief): void {
   appendReport(lines, brief, true)
   appendOpenQuestions(lines, brief)
   appendFacts(lines, brief)
+  appendUnreadableChange(lines, brief)
   lines.push('You do not see the change itself: this review judges the ACCOUNT of the work, not the code.')
   lines.push('Your only tool is tasks_flow_review. You may not read files, run commands, run tests or look anything up.')
   lines.push('')
@@ -604,6 +616,7 @@ function appendReadingBrief(lines: string[], brief: ReviewBrief): void {
   appendReport(lines, brief, false)
   appendOpenQuestions(lines, brief)
   appendFacts(lines, brief)
+  appendUnreadableChange(lines, brief)
   if (brief.level === 'standard') {
     lines.push('You may read the change and the code around it, and you may inspect the branches.')
     lines.push('You may NOT run tests, builds or linters, and you may not execute the code of the project: the project test is the next phase of this card.')
@@ -729,6 +742,25 @@ function appendFacts(lines: string[], brief: ReviewBrief): void {
   if (files.length > 0) lines.push(`- changed files: ${files.join(', ')}`)
   for (const count of counts) lines.push(`- ${count.file}: +${count.added}/-${count.deleted} lines`)
   if (commits.length > 0) lines.push(`- commits of the card: ${commits.join('; ')}`)
+  lines.push('')
+}
+
+/**
+ * The plain statement that the change could not be read, as the reviewer
+ * reads it.
+ *
+ * The board does not guess: when the commit the work started from cannot be
+ * read, the brief says that the change could not be read, and the reviewer
+ * judges the account of the work instead of a substitute it cannot trust.
+ *
+ * @param lines - the brief, line by line.
+ * @param brief - what the reviewer is told about the work.
+ */
+function appendUnreadableChange(lines: string[], brief: ReviewBrief): void {
+  const reason = brief.changeUnreadable
+  if (reason === undefined || reason.trim() === '') return
+  lines.push('The change itself could NOT be read: ' + reason.trim())
+  lines.push('There are no facts about the change to compare the report with. Judge the account of the work, and do not treat anything else as the change.')
   lines.push('')
 }
 
