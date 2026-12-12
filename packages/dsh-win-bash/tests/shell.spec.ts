@@ -113,6 +113,13 @@ function ownTempDirs(): string[] {
 
 const BUDGET = { stdoutBytes: 64 * 1024, stderrBytes: 16 * 1024, timeoutMs: 30_000 }
 
+/**
+ * The flood case prints 200 000 lines through a real bash, so it needs the
+ * same two minutes its own command budget allows; the default test timeout
+ * would cut it off on a loaded machine before the shell reports its status.
+ */
+const FLOOD_TEST_TIMEOUT_MS = 120_000
+
 describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
   it('user running two commands gets the first command\'s directory and variables in the second', async () => {
     // Given one session's shell with a command that changes both its
@@ -232,7 +239,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(after.exitCode).toBe(0)
     expect(after.stdout.trim()).toBe('after-flood')
     await shells.disposeAll('test teardown')
-  })
+  }, FLOOD_TEST_TIMEOUT_MS)
 
   it('user running a command that prints within the budget gets no truncation flag', async () => {
     // Given a command whose output fits the visible budget,
