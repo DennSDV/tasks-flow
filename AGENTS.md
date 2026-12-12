@@ -100,5 +100,6 @@ Only an explicit current release request authorizes publication; CI/configuratio
 - [docs/AGENTS.md](docs/AGENTS.md): documentation structure, writing, and i18n rules.
 - [.agents/notes/](.agents/notes/README.md): Agent Note decision records — where proposals and shipped decisions are written down.
 - Package-level `AGENTS.md` files: package-specific behavior and constraints.
+- [packages/dsh-tasks-flow/AGENTS.md](packages/dsh-tasks-flow/AGENTS.md): the rules of the `dsh-tasks-flow` plugin (the task board). Its detailed per-capability contracts live in [packages/dsh-tasks-flow/docs/features/](packages/dsh-tasks-flow/docs/features/); read a feature document only when the work touches that capability.
 
 Keep each rule in its owning file. Prefer short rules and links over duplicated explanations.
