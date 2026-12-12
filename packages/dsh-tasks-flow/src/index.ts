@@ -20,7 +20,7 @@ import type { LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { TasksFlowHostService, type HostTimerFace } from './host-service.ts'
 import { HostSpendLedger } from './host-spend.ts'
 import { recoverBoardSpend } from './host-spend-recovery.ts'
-import { createOwnerPeer } from './host-runner.ts'
+import { createOwnerPeer, type ReviewToolMaskFace } from './host-runner.ts'
 import { resumeInterruptedRun, sessionEventIsWork } from './host-resume.ts'
 import { sessionEventIsOperatorMessage } from './host-continuation.ts'
 import { parseTaskDraft, TaskParseError } from './host-ai.ts'
@@ -550,6 +550,125 @@ export function resolveToolRegistry(ctx: Context): AgentToolRegistry | undefined
 }
 
 /**
+ * The part of the tool service the review mask uses: a scoped restriction.
+ *
+ * The restriction is what makes a light reviewer light: it leaves the agent
+ * of the review session with the review tool alone.
+ */
+interface ReviewToolFace {
+  restrict(filter: { allow: readonly string[] }): unknown
+}
+
+/**
+ * Resolve the tool service of a context without requiring it to be declared.
+ *
+ * The board does not inject the tool service: it needs it only to mask a light
+ * reviewer, and a deployment that serves none must still mount the whole board
+ * and lose only the mask. The lookup is a `get`, NOT a property read: cordis
+ * throws on a property read of a service the plugin did not declare, so such a
+ * read reports a perfectly good deployment as one that serves no tool service,
+ * and every light review of it ends as `unisolated`.
+ * @param ctx - the plugin context.
+ * @returns the tool service, or undefined when this deployment serves none.
+ */
+function resolveToolService(ctx: Context): ReviewToolFace | undefined {
+  try {
+    const tools = ctx.get('tools') as unknown as Partial<ReviewToolFace> | undefined
+    return tools !== undefined && typeof tools.restrict === 'function' ? tools as ReviewToolFace : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Resolve the agent registry of a context without requiring it to be declared.
+ *
+ * The registry is where the live agent of a review session is found, so a
+ * deployment that serves none cannot isolate a reviewer. The lookup is a
+ * `get`, for the same reason the tool service is looked up that way.
+ * @param ctx - the plugin context.
+ * @returns the agent registry, or undefined when this deployment serves none.
+ */
+function resolveAgentRegistry(ctx: Context): Context['agents'] | undefined {
+  try {
+    const agents = ctx.get('agents')
+    return agents ?? undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The tool view of an agent, in the scope of that agent.
+ *
+ * The mask belongs to the agent of the review session and to nothing else, so
+ * it is applied through that agent's own scoped view of the tool service: the
+ * service refuses a restriction that is not made inside a scope, because a
+ * context-global restriction would mask every agent of the deployment. The
+ * view is read as a property of the agent's context, because that is what
+ * binds the service to the scope of the agent; a deployment whose agent scope
+ * declares no tool service has no way to mask a reviewer.
+ * @param agent - the live agent of a review session.
+ * @returns the scoped tool view, or undefined when the scope has none.
+ */
+function scopedToolsOf(agent: { readonly ctx?: Context }): ReviewToolFace | undefined {
+  const agentCtx = agent.ctx
+  if (agentCtx === undefined) return undefined
+  try {
+    const tools = agentCtx.tools as unknown as Partial<ReviewToolFace> | undefined
+    return tools !== undefined && typeof tools.restrict === 'function' ? tools as ReviewToolFace : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The face that isolates a light reviewer.
+ *
+ * The face asks the deployment two questions: whether it can mask a reviewer
+ * at all (the probe, asked before the reviewer session exists), and it masks
+ * the live agent of that session (the mask, applied between the creation of
+ * the session and its first prompt).
+ *
+ * Both answers are read through the services the deployment serves, never
+ * through a declared injection: the board declares no tool service, because a
+ * deployment that serves none must still mount the whole board and lose only
+ * the mask. A cordis property read of an undeclared service THROWS instead of
+ * answering "absent", so such a read would turn every deployment into one
+ * that cannot isolate a reviewer, and every light review would end as
+ * `unisolated` — a card waiting for a person, with no reviewer at all.
+ * @param ctx - the plugin context of the board.
+ * @returns the mask face of the board.
+ */
+export function createReviewToolMask(ctx: Context): ReviewToolMaskFace {
+  return {
+    probe: () => {
+      if (resolveToolService(ctx) === undefined) {
+        throw new ReviewMaskError('this deployment serves no tool service, so a reviewer cannot be isolated')
+      }
+      if (resolveAgentRegistry(ctx) === undefined) {
+        throw new ReviewMaskError('this deployment serves no agent registry, so a reviewer cannot be isolated')
+      }
+    },
+    apply: (sessionId: string, allow: readonly string[]) => {
+      const agents = resolveAgentRegistry(ctx)
+      if (agents === undefined) {
+        throw new ReviewMaskError('this deployment serves no agent registry, so a reviewer cannot be isolated')
+      }
+      const agent = agents.get(sessionId as Parameters<Context['agents']['get']>[0])
+      if (agent === undefined) {
+        throw new ReviewMaskError('the review session has no live agent to restrict')
+      }
+      const tools = scopedToolsOf(agent)
+      if (tools === undefined) {
+        throw new ReviewMaskError('this deployment serves no tool service, so a reviewer cannot be isolated')
+      }
+      tools.restrict({ allow: [...allow] })
+    },
+  }
+}
+
+/**
  * Resolve the native cordis timer service (dsh-base's own `cordis-plugin-timer`
  * row). The board arms its schedule through it so unloading the row clears
  * every pending timer with the owning fiber, instead of the row tracking raw
@@ -992,33 +1111,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     // first prompt is queued. A deployment that serves no agent registry or no
     // tool service cannot isolate a reviewer, and a light review then gets no
     // reviewer at all.
-    reviewToolMask: {
-      probe: () => {
-        const tools = ctx.tools as Context['tools'] | undefined
-        if (tools === undefined) {
-          throw new ReviewMaskError('this deployment serves no tool service, so a reviewer cannot be isolated')
-        }
-        const agents = ctx.agents as Context['agents'] | undefined
-        if (agents === undefined) {
-          throw new ReviewMaskError('this deployment serves no agent registry, so a reviewer cannot be isolated')
-        }
-      },
-      apply: (sessionId: string, allow: readonly string[]) => {
-        const agents = ctx.agents as Context['agents'] | undefined
-        if (agents === undefined) {
-          throw new ReviewMaskError('this deployment serves no agent registry, so a reviewer cannot be isolated')
-        }
-        const agent = agents.get(sessionId as Parameters<Context['agents']['get']>[0])
-        if (agent === undefined) {
-          throw new ReviewMaskError('the review session has no live agent to restrict')
-        }
-        const tools = agent.ctx.tools as Context['tools'] | undefined
-        if (tools === undefined) {
-          throw new ReviewMaskError('this deployment serves no tool service, so a reviewer cannot be isolated')
-        }
-        tools.restrict({ allow: [...allow] })
-      },
-    },
+    reviewToolMask: createReviewToolMask(ctx),
     commandDispatcher: {
       async execute(sessionId, line, signal) {
         const agent = await resolveExecutionAgent(ctx, sessionId)
