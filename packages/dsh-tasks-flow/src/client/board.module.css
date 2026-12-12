@@ -3105,6 +3105,125 @@ button.priorityValue:hover:not(:disabled) {
   font-family: var(--dsw-font-family);
 }
 
+/* The skill picker: a trigger that shows the names the card carries and a
+   floating panel with a filter field and one row per skill. The panel is a
+   dialog and not a menu, because a menu may not hold a text field. */
+.skillTrigger {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: var(--dsh-tb-control-h);
+  padding: 4px 10px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-specific-input-major);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsh-tb-control-radius);
+  outline: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.skillTrigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.skillTriggerText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skillPanel {
+  position: fixed;
+  z-index: 1400;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 320px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  overflow-y: auto;
+  background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  box-shadow: var(--dsw-shadow-lv2);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-family);
+}
+
+.skillFilter {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--dsh-tb-control-h);
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-specific-input-major);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsh-tb-control-radius);
+  outline: none;
+}
+
+.skillFilter:focus {
+  border-color: var(--dsw-alias-state-business-primary);
+}
+
+.skillRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.skillRow:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.skillRow input {
+  margin-top: 2px;
+  flex: none;
+}
+
+.skillRowText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.skillRowName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+  overflow-wrap: anywhere;
+}
+
+.skillRow[data-selected] .skillRowName {
+  color: var(--dsw-alias-label-primary);
+}
+
+.skillRowDesc {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+.skillEmpty {
+  margin: 0;
+  padding: 6px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .menuItem {
   display: flex;
   align-items: center;

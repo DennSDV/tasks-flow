@@ -28,6 +28,8 @@ import { ReasoningEffortField } from './ReasoningEffortField.tsx'
 import { PRIORITY_KEY } from './priority-key.ts'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import { TasksFlowSeatBoundary, useTasksFlowSeats } from '../seats.tsx'
+import { useTasksFlowSkillCatalog } from '../skill-catalog.ts'
+import { SkillPickerField } from './SkillPickerField.tsx'
 import css from '../board.module.css'
 
 /**
@@ -184,6 +186,18 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // card's pair and applies the configured default level only while the final
   // model IS the configured default model; '' follows the model/Host default.
   const [reasoningEffort, setReasoningEffort] = useState(seed.reasoningEffort)
+  // The skills every run of this card is told to load. They are named here, at
+  // the moment the card is born, so the operator does not have to open the
+  // card afterwards and set them in a second step; a copy keeps the skills of
+  // its source, and a fresh card starts with none.
+  const [skills, setSkills] = useState<string[]>(initialTask?.skills ?? [])
+  // The roster of the deployment's skills, read for the project and the preset
+  // this card would run with. It is a Host fact: the browser never invents a
+  // skill, so the picker offers exactly what the board answered.
+  const skillRoster = useTasksFlowSkillCatalog(
+    workspaceId === '' ? undefined : workspaceId,
+    mode === '' ? undefined : mode,
+  )
   const inheritedPermission = parentTask === undefined ? undefined : effectiveTaskPermission(parentTask)
   // Later runs of this card continue in the previous run's session: a task of a
   // feature continues as its feature does, a copy keeps what its source card
@@ -471,6 +485,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       // unranked, and the card's own detail view still offers the choice
       // afterwards (that path is unchanged).
       ...(priority === '' ? {} : { priority }),
+      // The skills every run of this card is told to load. An empty pick is
+      // OMITTED, never sent as an empty list: a card that names no skill runs
+      // exactly as it did before the field existed.
+      ...(skills.length === 0 ? {} : { skills }),
       // The parent link: a card created under a feature, or a copy of a task
       // that stays a task of the same feature.
       ...(parentTask !== undefined
@@ -790,6 +808,20 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
         </select>
         <span className={css.fieldHint}>{t('new.priorityHint')}</span>
       </label>
+
+      {/* The skills every run of this card is told to load. The picker sits
+          outside the collapsible regions, next to the triage rank, so the
+          operator names the skills while the card is born instead of opening
+          the new card afterwards and setting them in a second step. A feature
+          is a container: it is not run on its own, so it names no skill. */}
+      {hasRunPrompt && (
+        <SkillPickerField
+          skills={skillRoster}
+          selected={skills}
+          pending={pending}
+          onChange={next => { setSkills([...next]) }}
+        />
+      )}
 
       <CollapsibleSection title={t('new.section.content')} defaultOpen>
         <TaskContentFields
