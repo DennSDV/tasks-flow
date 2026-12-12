@@ -23,6 +23,16 @@ import { PowerInhibitor } from '../src/power-inhibitor.ts'
 const git = createGitRunner()
 const NOW = 1_700_000_000_000
 
+/**
+ * The deadline of a case of this file.
+ *
+ * Every case builds a throwaway git repository: the runner spawns a real git
+ * process per command, and a loaded Windows machine needs more than the
+ * default 5 s for the handful of those commands. The deadline is the same one
+ * the real-shell specs of dsh-win-bash use for the same reason.
+ */
+const CASE_TIMEOUT_MS = 30_000
+
 const roots: string[] = []
 
 afterEach(() => {
@@ -127,7 +137,7 @@ describe('a change the board could not read', () => {
     expect(brief.changeUnreadable).not.toBe('')
     const prompt = reviewPromptSection(brief)
     expect(prompt).toContain('could NOT be read')
-  })
+  }, CASE_TIMEOUT_MS)
 
   it('operator sees the working copy of the checkout left out of the facts', () => {
     const repo = createRepository()
@@ -140,7 +150,7 @@ describe('a change the board could not read', () => {
     expect(brief.changedFiles).toBeUndefined()
     const prompt = reviewPromptSection(brief)
     expect(prompt).not.toContain('scratch.txt')
-  })
+  }, CASE_TIMEOUT_MS)
 
   it('operator sees the unreadable change named in the facts the reviewer gets', () => {
     const repo = createRepository()
@@ -154,5 +164,5 @@ describe('a change the board could not read', () => {
     const status = git(repo, ['status', '--porcelain'])
     expect(status.stdout).toContain('scratch.txt')
     expect(brief.facts?.changedFiles ?? []).not.toContain('scratch.txt')
-  })
+  }, CASE_TIMEOUT_MS)
 })
