@@ -94,7 +94,7 @@ async function flushLaunchChain(): Promise<void> {
 
 /** A card of the board that already ran and settled in a session. */
 function seedRanCard(ledger: HostTaskLedger, sessionId: string): TaskRecord {
-  ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'do the work' } })
+  ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { title: 'Widget rework', description: '', prompt: 'do the work', type: 'bug' } })
   const task = ledger.getTask('card') as TaskRecord
   ledger.saveTaskRecord(startExecution(task, NOW - 10_000, 'exec-1').task)
   ledger.attachSession('card', 'exec-1', sessionId)
@@ -141,6 +141,25 @@ describe('the card that goes back to work with a comment', () => {
     const run = card.executions.at(-1)
     expect(run?.endedAt).toBeUndefined()
     expect(run?.rework).toEqual({ instructions: 'the widget still has no test', origin: 'return' })
+    service.dispose()
+  })
+
+  it('operator sees the comment reach the work conversation without the card body again', async () => {
+    // Given a card that worked in session-1 and settled there, with that
+    // conversation still present and idle
+    const { gateway, prompts } = scriptedGateway({ roster: [{ sessionId: 'session-1', running: false }] })
+    const { ledger, service } = makeBoard(gateway)
+    seedRanCard(ledger, 'session-1')
+
+    // When the operator writes a comment and sends the card back to work
+    service.apply('return-1', { kind: 'return-to-work', taskId: 'card', comment: 'the widget still has no test' })
+    await flushLaunchChain()
+
+    // Then the prompt is the comment alone: the conversation above already
+    // holds the card's own instruction, so it is not repeated and the comment
+    // is not dressed up in a preamble
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0].text).toBe('the widget still has no test')
     service.dispose()
   })
 
@@ -217,11 +236,13 @@ describe('the card that goes back to work with a comment', () => {
     await flushLaunchChain()
 
     // Then the comment is answered in a fresh conversation, because the old one
-    // has no directory to work in any more
+    // has no directory to work in any more, and that fresh conversation is
+    // told what the card is, because it has never seen the card
     expect(creates).toHaveLength(1)
     expect(prompts).toHaveLength(1)
     expect(prompts[0].sessionId).toBe(creates[0])
     expect(prompts[0].text).toContain('one more thing')
+    expect(prompts[0].text).toContain('do the work')
     service.dispose()
   })
 })

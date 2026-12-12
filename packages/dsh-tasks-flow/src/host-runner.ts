@@ -481,6 +481,23 @@ function joinPromptSections(...sections: readonly (string | undefined)[]): strin
  */
 export function promptText(task: TaskRecord, context: PromptContext = {}): string {
   const body = task.prompt !== '' ? task.prompt : task.title
+  // A RETURN that continues the card's own conversation carries nothing but the
+  // operator's comment. The conversation above already holds the card's own
+  // instruction — the work, the yardstick, the report the run owes — so
+  // repeating them would make the model read the same task twice, and the
+  // comment is the only thing that says what has to change now. The report
+  // instruction stays: the run still owes the card its result.
+  //
+  // A return that opens a FRESH conversation (the card's checkout is gone, so
+  // the old session has no directory to work in) keeps the full prompt: that
+  // conversation has never seen the card, and the body is the only instruction
+  // it can act on.
+  if (context.rework?.origin === 'return' && context.rework.continued !== false) {
+    return joinPromptSections(
+      context.rework.instructions.trim(),
+      workReportPromptSection(task, context.workReport),
+    )
+  }
   const handover = task.handover
   const handoverPreamble = handover === undefined || handover.references.length === 0
     ? undefined
