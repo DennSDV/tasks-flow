@@ -45,6 +45,7 @@ import { inheritPresetLabel, presetLabel } from './preset-label.ts'
 import { ReasoningEffortField } from './ReasoningEffortField.tsx'
 import { SkillPickerField } from './SkillPickerField.tsx'
 import { useTasksFlowSkillCatalog } from '../skill-catalog.ts'
+import type { SkillCatalogEntry } from '../../core/skill-selection.ts'
 import { RunResultsSection } from './RunResults.tsx'
 import { RunAgainControl } from './RunAgainControl.tsx'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
@@ -84,12 +85,18 @@ function defaultsSummary(task: TaskRecord, options: ControllerSnapshot['executio
 }
 
 /** The execution-target editor: workspace / mode / permission pickers. */
-function ExecutionSettingsSection({ controller, task, pending, executionOptions, showWorkspace = true }: {
+function ExecutionSettingsSection({ controller, task, pending, executionOptions, showWorkspace = true, skillRoster }: {
   controller: BoardController
   task: TaskRecord
   pending: boolean
   /** Picker option sets, owned by the detail overlay's snapshot. */
   executionOptions: ControllerSnapshot['executionOptions']
+  /**
+   * The roster of the deployment's skills, read for the project and the preset
+   * this card's run would use. The detail view owns the read, because the
+   * project of a card under a feature is the project's of the feature.
+   */
+  skillRoster?: SkillCatalogEntry[] | undefined
   /**
    * Whether the card chooses its own project. A card under a feature does
    * not: it works in the project of its feature, so the picker is not offered
@@ -99,9 +106,6 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions,
 }) {
   const options = executionOptions
   const models = options.models ?? []
-  // The roster of the deployment's skills, read for the project and the preset
-  // this card's run would use: the picker offers exactly what the Host serves.
-  const skillRoster = useTasksFlowSkillCatalog(task.workspaceId, task.mode)
   const workspaceId = task.workspaceId ?? ''
   const mode = task.mode ?? ''
   const permission = task.permission ?? ''
@@ -1581,6 +1585,15 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
     () => (kind === 'feature' ? undefined : featureCardOf(snapshot.tasks, current)),
     [kind, snapshot.tasks, current],
   )
+  // The roster of the deployment's skills, read for the project and the preset
+  // this card's run would use: the picker offers exactly what the Host serves.
+  // A card under a feature runs in the project and with the preset of that
+  // feature, so the roster is read for those, not for the card's own (empty)
+  // choice.
+  const skillRoster = useTasksFlowSkillCatalog(
+    current.workspaceId ?? feature?.workspaceId,
+    current.mode ?? feature?.mode,
+  )
   /**
    * Open the feature this card belongs to: the task window closes and the
    * feature's own window takes its place. The two steps happen together, so
@@ -1951,6 +1964,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                       task={current}
                       pending={pending}
                       executionOptions={snapshot.executionOptions}
+                      skillRoster={skillRoster}
                     />
 
                     {/* The providers' own task-detail sections are the same
@@ -1977,6 +1991,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                       pending={pending}
                       executionOptions={snapshot.executionOptions}
                       showWorkspace={feature === undefined}
+                      skillRoster={skillRoster}
                     />
 
                     {/* The providers' own task-detail sections answer the same
