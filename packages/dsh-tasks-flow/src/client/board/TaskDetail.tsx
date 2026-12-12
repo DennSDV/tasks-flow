@@ -43,6 +43,8 @@ import { NewTaskModal } from './NewTaskModal.tsx'
 import { useDialog, usePresence, type OverlayPhase } from './overlay.tsx'
 import { inheritPresetLabel, presetLabel } from './preset-label.ts'
 import { ReasoningEffortField } from './ReasoningEffortField.tsx'
+import { SkillPickerField } from './SkillPickerField.tsx'
+import { useTasksFlowSkillCatalog } from '../skill-catalog.ts'
 import { RunResultsSection } from './RunResults.tsx'
 import { RunAgainControl } from './RunAgainControl.tsx'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
@@ -97,6 +99,9 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions,
 }) {
   const options = executionOptions
   const models = options.models ?? []
+  // The roster of the deployment's skills, read for the project and the preset
+  // this card's run would use: the picker offers exactly what the Host serves.
+  const skillRoster = useTasksFlowSkillCatalog(task.workspaceId, task.mode)
   const workspaceId = task.workspaceId ?? ''
   const mode = task.mode ?? ''
   const permission = task.permission ?? ''
@@ -208,6 +213,19 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions,
         pending={pending}
         onChange={effort => { controller.updateTask(task.id, { reasoningEffort: effort }) }}
       />
+      {/* The skills the card names for its runs. Only a card that carries a
+          run prompt of its own offers the picker: a feature is a container, it
+          is not run itself, and its settings are the defaults it hands down —
+          and the skills a card names are NOT handed down, so offering the
+          picker there would promise something the board does not do. */}
+      {carriesRunPrompt(taskTypeOf(task)) && (
+        <SkillPickerField
+          skills={skillRoster}
+          selected={task.skills ?? []}
+          pending={pending}
+          onChange={next => { controller.updateTask(task.id, { skills: next.length === 0 ? null : [...next] }) }}
+        />
+      )}
       {/* The report request rides with the launch parameters: it says what the
           run of this card is asked to write down, so it belongs to the same
           block as the workspace, preset and model the run uses. The full

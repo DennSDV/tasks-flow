@@ -67,6 +67,7 @@ import { testReworkInstructions } from './core/use-cases/task-phase.ts'
 import { isolationRequired, mergeForbidden } from './core/card-kind.ts'
 import { taskTypeOf } from './core/task-type.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
+import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
 import type { TasksFlowTextLimits } from './core/text-limits.ts'
@@ -482,6 +483,12 @@ export class TasksFlowHostService {
   private rosterKnown = false
   /** Live reader of the host model catalog; frozen per run group. */
   private readonly modelCatalog: () => Promise<ModelCatalogView | undefined>
+  /**
+   * Live reader of the deployment's skill roster: the skills a card may name
+   * for its runs. Absent means the deployment serves no skill registry, and the
+   * card's skill picker then offers nothing.
+   */
+  private readonly skillCatalog: ((options: { cwd?: string; mode?: string }) => Promise<SkillCatalogEntry[] | undefined>) | undefined
   private readonly timers: HostTimerFace
   /** Live reader of the deployment's new-card defaults (published and applied per create). */
   private readonly cardDefaults: () => CardDefaults
@@ -676,6 +683,14 @@ export class TasksFlowHostService {
      */
     modelCatalog?: () => Promise<ModelCatalogView | undefined>
     /**
+     * Live reader of the deployment's skill roster: the skills a card may name
+     * for its runs, read with the scope of the preset the run would use.
+     * Absent means "no capability evidence": the card's skill picker then
+     * offers nothing, and a card that names a skill still tells its run to
+     * load it.
+     */
+    skillCatalog?: (options: { cwd?: string; mode?: string }) => Promise<SkillCatalogEntry[] | undefined>
+    /**
      * Live admission width for run launches: the number of launches (one
      * session creation and its prompt each) that may be in flight at once. Read
      * per admission, so editing the setting bounds the next launch of a run that
@@ -844,6 +859,7 @@ export class TasksFlowHostService {
     this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
     this.modelCatalog = options.modelCatalog ?? (async () => undefined)
+    this.skillCatalog = options.skillCatalog
     this.extensions = new TasksFlowExtensionRegistry({
       ledger: this.ledger,
       // Capability writes go through the board's own action path, so every
@@ -1188,6 +1204,31 @@ export class TasksFlowHostService {
   async modelCatalogOptions(): Promise<{ catalog: ModelCatalogView }> {
     const catalog = await this.modelCatalog()
     return { catalog: catalog ?? { groups: [] } }
+  }
+
+  /**
+   * The deployment's skill roster, as the card's skill picker shows it.
+   *
+   * The roster is read in the scope the card's run would use: the project the
+   * card works in (a workspace id the board knows, so a path the browser names
+   * is never trusted) and the preset the card pins. A deployment that serves
+   * no skill registry answers an empty roster, and the picker then offers
+   * nothing instead of guessing a skill the run could not load.
+   * @param workspaceId - the workspace whose project roots count, if any.
+   * @param mode - the agent preset the roster is read in, if any.
+   * @returns the roster, or an empty one.
+   */
+  async skillCatalogOptions(workspaceId?: string, mode?: string): Promise<{ skills: SkillCatalogEntry[] }> {
+    const reader = this.skillCatalog
+    if (reader === undefined) return { skills: [] }
+    const workspace = workspaceId === undefined || workspaceId === '' ? undefined : workspaceId.trim()
+    const cwd = workspace === undefined ? undefined : this.workspacePathFor(workspace)
+    const preset = mode === undefined || mode.trim() === '' ? undefined : mode.trim()
+    const skills = await reader({
+      ...(cwd === undefined ? {} : { cwd }),
+      ...(preset === undefined ? {} : { mode: preset }),
+    })
+    return { skills: skills ?? [] }
   }
 
   /** SSE frame payload; deliberately skips the tasks deep-clone of {@link snapshot}. */

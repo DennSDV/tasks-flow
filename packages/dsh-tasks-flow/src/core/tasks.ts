@@ -12,6 +12,7 @@ import type { FreezeSnapshot } from './freeze-snapshot.ts'
 import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
+import { normalizeSkillSelection } from './skill-selection.ts'
 import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
 import { effectiveOutcome, failureAnswered, isReturnRework, phaseColumn, reportMissing, REPORT_MISSING_ERROR_CODE } from './card-phase.ts'
@@ -1245,6 +1246,17 @@ export interface TaskRecord {
    */
   reasoningEffort?: string
   /**
+   * The skills this card names for its runs (kebab-case names of skills the
+   * deployment serves).
+   *
+   * The names are an instruction, not a load: every run of the card is told
+   * in its own prompt to load exactly these skills before it acts, so the
+   * card's owner picks the skills from a dropdown of the deployment's roster
+   * and the run obeys the pick. Absent means the card names no skill, and the
+   * run prompt stays exactly what it was before the field existed.
+   */
+  skills?: string[]
+  /**
    * Whether later executions continue in the previous execution's session
    * (issue #1419) instead of minting a fresh conversation per run. Absent or
    * false keeps the historical one-session-per-execution behavior; the reuse
@@ -1541,6 +1553,12 @@ export interface NewTaskInput {
   permission?: TaskPermission
   /** Optional pinned model for the execution session; absent = host default. */
   model?: string
+  /**
+   * Optional skills the card names for its runs: the kebab-case names of the
+   * skills every run of the card is told to load. Absent means the card names
+   * no skill.
+   */
+  skills?: string[]
   /** Optional reasoning effort for that model route; empty/absent = the model's own default. */
   reasoningEffort?: string
   /**
@@ -1775,6 +1793,10 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
   // operator never has to open the card to rank it. A name this build does not
   // know loses itself: the card is then simply "not ranked", never broken.
   const priority = normalizeTaskPriority(input.priority)
+  // The skills the card names for its runs: a well-formed list survives, a
+  // malformed one is repaired to nothing, and a card that names no skill keeps
+  // the prompt it always had.
+  const skills = normalizeSkillSelection(input.skills)
   return {
     id,
     title: input.title.trim(),
@@ -1822,6 +1844,7 @@ export function createTask(input: NewTaskInput, now: number, id: string): TaskRe
     permission: isTaskPermission(input.permission) ? input.permission : undefined,
     model: normalizeTargetId(input.model),
     reasoningEffort: normalizeTargetId(input.reasoningEffort),
+    ...(skills === undefined ? {} : { skills }),
     reuseSession: input.reuseSession === true ? true : undefined,
     // The isolation request rides with the card: it says where the next run
     // of this card is supposed to happen. A card that states none keeps the

@@ -12,6 +12,7 @@ import { freezeOf, hasOpenExecution, isGateMode, isTaskPermission, isTaskPriorit
 import { isCardIsolationMode, type CardIsolationMode } from '../branch-isolation.ts'
 import { cardScopeOf, freeCardNumber } from '../card-number.ts'
 import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
+import { normalizeSkillSelection } from '../skill-selection.ts'
 import { isReviewLevel, reviewLevelFromGateMode, type GateMode, type ReviewLevel } from '../review-level.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { carriesRunPrompt, taskTypeOf } from '../task-type.ts'
@@ -47,6 +48,15 @@ export type TaskUpdatePatch = Partial<Pick<TaskRecord, 'title' | 'description' |
    * explicit null (or a list that normalizes to nothing) clears them.
    */
   tags?: TaskTag[] | null
+  /**
+   * Replaces the skills this card names for its runs: the kebab-case names of
+   * the skills every run of the card is told to load.
+   *
+   * The names shape the NEXT execution prompt, they are not the record of what
+   * already ran, so they stay editable after the first run — like the labels
+   * do. An explicit null (or a list that repairs to nothing) clears them.
+   */
+  skills?: string[] | null
   /**
    * Replaces the card's label-inheritance mode: which of its labels its
    * subtasks receive. An explicit null clears the mode (the card then hands
@@ -189,7 +199,7 @@ export function applyUpdateTask(
   const feature = edited === undefined ? undefined : featureWorkspaceSource(tasks, edited)
   let patched = tasks.map(task => {
     if (task.id !== id) return task
-    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, priority: priorityPatch, isolationMode: isolationModePatch, prompt: promptPatch, ...rest } = patch
+    const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, skills: skillsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, priority: priorityPatch, isolationMode: isolationModePatch, prompt: promptPatch, ...rest } = patch
     const workspaceId = 'workspaceId' in patch ? normalizeTargetId(patch.workspaceId) : undefined
     const mode = 'mode' in patch ? normalizeTargetId(patch.mode) : undefined
     const permission = 'permission' in patch ? normalizePermission(task.permission, patch.permission) : undefined
@@ -291,6 +301,10 @@ export function applyUpdateTask(
     // Tags use the same convention: a present array replaces the set (after
     // repair), an explicit null or a fully-invalid list clears it.
     if ('tags' in patch) next.tags = tagsPatch == null ? undefined : normalizeTags(tagsPatch)
+    // The skills follow the tag convention: a present array replaces the set
+    // (after repair), an explicit null or a fully-invalid list clears it, so
+    // the card names no skill and its prompt says nothing about skills.
+    if ('skills' in patch) next.skills = skillsPatch == null ? undefined : normalizeSkillSelection(skillsPatch)
     // The inheritance mode follows the tag convention: an explicit null (or
     // an absent value) clears the mode - the card then hands nothing down -
     // while a mode this build does not know leaves the current one alone.

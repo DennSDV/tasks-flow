@@ -517,6 +517,9 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
     : isolationPromptSection(context.isolation, { ...(context.isolationPhase === undefined ? {} : { phase: context.isolationPhase }) })
   const launchPreamble = launchPromptPreamble(context)
   const tagPreamble = tagPromptPreamble(task)
+  // The skills the card names are a standing instruction of the run, so they
+  // sit beside the tag prompts: they say what the run must load before it acts.
+  const skillsPreamble = skillsPromptPreamble(task)
   // The attachment section names the readable paths of the card's files. It
   // is a section of its own, never folded into the handover preamble.
   const attachmentSection = context.files === undefined ? undefined : attachmentPromptPreamble(context.files)
@@ -527,7 +530,7 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
   // instruction of this run and therefore the one read immediately before the
   // card body.
   const reworkSection = reworkPromptPreamble(context)
-  const preambles = [isolationSection, launchPreamble, tagPreamble, attachmentSection, handoverSection, schedulePreamble, runPreamble, reworkSection]
+  const preambles = [isolationSection, launchPreamble, tagPreamble, skillsPreamble, attachmentSection, handoverSection, schedulePreamble, runPreamble, reworkSection]
     .filter((part): part is string => part !== undefined)
   const preamble = preambles.length === 0 ? undefined : preambles.join('\n\n')
   // The expected result states what a correct outcome looks like, so it sits
@@ -583,6 +586,27 @@ function tagPromptPreamble(task: TaskRecord): string | undefined {
   }
   if (lines.length === 0) return undefined
   return `Tag hints (task board tags, injected before every run):\n${lines.join('\n')}`
+}
+
+/**
+ * Build the skill section of the execution prompt.
+ *
+ * The card names the skills it wants used, and this section is what makes that
+ * choice reach the model: it names every skill and says in one clear sentence
+ * that the run must load it before it acts. The model loads a skill with the
+ * deployment's own `skill` tool, so the instruction names the tool as well —
+ * a name alone would leave the run guessing what to do with it.
+ *
+ * A card that names no skill yields undefined, and the prompt is byte-for-byte
+ * what it was before the feature.
+ * @param task - the card being launched.
+ * @returns the section, or undefined when the card names no skill.
+ */
+function skillsPromptPreamble(task: TaskRecord): string | undefined {
+  const names = (task.skills ?? []).map(name => name.trim()).filter(name => name !== '')
+  if (names.length === 0) return undefined
+  const lines = names.map(name => `- ${name}`)
+  return `Skills for this run (chosen on the task board): load each of them with the \`skill\` tool BEFORE you act, and follow their instructions while doing the work of this card.\n${lines.join('\n')}`
 }
 
 /**

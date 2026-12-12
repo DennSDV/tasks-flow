@@ -39,6 +39,14 @@ export interface ActionMenuItem {
   swatch?: TaskPriority
   /** Whether this choice is the value currently in effect (menu check mark). */
   selected?: boolean
+  /**
+   * Whether this choice is one of several that may stand at the same time.
+   *
+   * A picker of independent values (the skills a card names) is a set of
+   * checkboxes, not a radio group: the panel stays open while the operator
+   * picks, and every choice keeps its own mark.
+   */
+  checkbox?: boolean
   onSelect: () => void
 }
 
@@ -84,7 +92,7 @@ function panelTokens(trigger: Element): CSSProperties {
  * only while it is open, Escape or an outside press to close, and focus back
  * on the trigger afterwards.
  */
-export function ActionMenu({ label, items, disabled, icon, trigger, triggerClassName, triggerDataPriority, triggerTitle, align }: {
+export function ActionMenu({ label, items, disabled, icon, trigger, triggerClassName, triggerDataPriority, triggerTitle, align, closeOnSelect = true }: {
   label: string
   items: readonly ActionMenuItem[]
   disabled: boolean
@@ -100,6 +108,12 @@ export function ActionMenu({ label, items, disabled, icon, trigger, triggerClass
   triggerTitle?: string
   /** Which edge of the trigger the panel hangs from; the leading edge by default. */
   align?: MenuAlign
+  /**
+   * Whether the panel closes after a choice is taken. A picker of one value
+   * closes (the choice is the answer); a picker of several keeps the panel
+   * open, so the operator can mark more than one value in one visit.
+   */
+  closeOnSelect?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [box, setBox] = useState<MenuBox | undefined>(undefined)
@@ -170,7 +184,7 @@ export function ActionMenu({ label, items, disabled, icon, trigger, triggerClass
   // mouse and Tab never has to walk the panel behind it.
   useEffect(() => {
     if (!open) return
-    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled]),[role="menuitemradio"]:not([disabled])')?.focus()
+    menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled]),[role="menuitemradio"]:not([disabled]),[role="menuitemcheckbox"]:not([disabled])')?.focus()
   }, [open])
 
   // The panel is placed before the browser paints it, and it follows the
@@ -212,14 +226,18 @@ export function ActionMenu({ label, items, disabled, icon, trigger, triggerClass
             key={item.key}
             type="button"
             // A menu whose items are values of one parameter is a radio group:
-            // the item in effect is marked, the rest stay plain commands.
-            role={item.selected === undefined ? 'menuitem' : 'menuitemradio'}
+            // the item in effect is marked, the rest stay plain commands. A
+            // picker of independent values is a set of checkboxes instead.
+            role={item.checkbox === true ? 'menuitemcheckbox' : item.selected === undefined ? 'menuitem' : 'menuitemradio'}
             aria-checked={item.selected === true || undefined}
             className={css.menuItem}
             data-selected={item.selected === true || undefined}
             disabled={item.disabled}
             title={item.title}
-            onClick={() => { close(true); item.onSelect() }}
+            onClick={() => {
+              if (closeOnSelect) close(true)
+              item.onSelect()
+            }}
           >
             {item.swatch === undefined ? null : <span className={css.menuSwatch} data-priority={item.swatch} aria-hidden="true" />}
             {item.label}

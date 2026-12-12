@@ -47,6 +47,8 @@ import { ReviewMaskError } from './core/review-mask.ts'
 import type { TasksFlowAction } from './protocol.ts'
 import { mountOnce } from './mount-once.ts'
 import { normalizeCatalog, type ModelCatalogView } from './core/model-catalog.ts'
+import { readSkillCatalog, type PresetScopeFace, type SkillRegistryFace } from './host/skill-catalog.ts'
+import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import {
   DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH,
   DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
@@ -533,6 +535,38 @@ function lookupOf(registry: AgentToolRegistry | undefined): { get: (name: string
 }
 
 /**
+ * Resolve the optional skill registry of a context without requiring it to be
+ * declared. The lookup is a `get`, for the same reason the tool service is
+ * looked up that way: cordis throws on a property read of a service the
+ * plugin did not declare.
+ * @param ctx - the plugin context.
+ * @returns the registry, or undefined when this deployment serves none.
+ */
+function resolveSkillRegistry(ctx: Context): SkillRegistryFace | undefined {
+  try {
+    const skills = ctx.get('skills') as SkillRegistryFace | undefined
+    return skills !== undefined && typeof skills.list === 'function' ? skills : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Resolve the optional agent-preset registry of a context without requiring it
+ * to be declared, for the same reason the skill registry is looked up that way.
+ * @param ctx - the plugin context.
+ * @returns the registry, or undefined when this deployment serves none.
+ */
+function resolvePresetRegistry(ctx: Context): PresetScopeFace | undefined {
+  try {
+    const presets = ctx.get('agentPresets') as PresetScopeFace | undefined
+    return presets !== undefined && typeof presets.acquireScope === 'function' ? presets : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * Resolve the optional agent-tool registry. The board deliberately does not
  * inject it: a deployment whose runtime serves no registry must still mount the
  * whole board and lose only the agent-tool surface, the same tolerance the
@@ -979,6 +1013,13 @@ function applyImpl(ctx: Context, config?: Config): void {
     return runner === undefined ? undefined : normalizeCatalog(await runner.modelCatalog())
   }
   /**
+   * Live reader of the deployment's skill roster: the skills a card may name
+   * for its runs. The registry and the preset registry are resolved per read,
+   * so a deployment that mounts them after the board still gains the roster.
+   */
+  const skillCatalog = async (query: { cwd?: string; mode?: string }): Promise<SkillCatalogEntry[] | undefined> =>
+    await readSkillCatalog(resolveSkillRegistry(ctx), resolvePresetRegistry(ctx), query)
+  /**
    * Live reader of the new-card defaults, read at every use like the switch
    * above: the create dialog prefills from the published snapshot, and each
    * creating session re-reads them when it submits the create. A blank value
@@ -1096,6 +1137,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     },
     cardDefaults,
     modelCatalog,
+    skillCatalog,
     attachments: () => attachmentStore,
     modelInfo: () => resolveModelInfoReader(ctx),
     legacyAgentTeams,

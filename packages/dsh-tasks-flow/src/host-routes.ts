@@ -467,6 +467,22 @@ export function makeTasksFlowRoutes(
       }
     },
   }
+  const skillCatalog: WebRoute = {
+    kind: 'exact',
+    path: `${TASKS_FLOW_API_PREFIX}/skill-catalog`,
+    handler: async (req, res): Promise<void> => {
+      if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
+      if (!guard(req, res)) return
+      const query = requestQuery(req)
+      const workspaceId = query.get('workspaceId') ?? undefined
+      const mode = query.get('mode') ?? undefined
+      try {
+        writeJson(res, 200, await service.skillCatalogOptions(workspaceId, mode), { 'cache-control': 'no-store' })
+      } catch (error) {
+        writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }, { 'cache-control': 'no-store' })
+      }
+    },
+  }
   const attachmentUpload: WebRoute = {
     kind: 'exact',
     path: `${TASKS_FLOW_API_PREFIX}/attachments/upload`,
@@ -549,7 +565,7 @@ export function makeTasksFlowRoutes(
   // Task board routes enforce their own Host/Origin, DSH connection, and
   // paired-device trust fence and must stay reachable when webServer defaults routes to auth: 'required'.
   type AuthAwareWebRoute = WebRoute & { readonly auth?: 'anonymous' | 'required' | 'deny' }
-  return [state, action, events, parse, modelCatalog, attachmentUpload, attachmentImage].map(
+  return [state, action, events, parse, modelCatalog, skillCatalog, attachmentUpload, attachmentImage].map(
     (route): AuthAwareWebRoute => ({ ...route, auth: 'anonymous' }),
   )
 }

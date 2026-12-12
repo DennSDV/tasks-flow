@@ -25,6 +25,7 @@ import { sanitizeFreezeSnapshot } from './freeze-snapshot.ts'
 import { sanitizeHandover } from './handover.ts'
 import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
+import { normalizeSkillSelection } from './skill-selection.ts'
 import { normalizeCardIsolation, isCardIsolationMode } from './branch-isolation.ts'
 import { normalizeReviewVerdict } from './review-verdict.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
@@ -426,6 +427,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // dropped, and a list that repairs to nothing clears the field instead of
     // dropping the task row.
     task.tags = normalizeTags(row.tags)
+    // The skills the card names are repaired the same way: a malformed name is
+    // dropped, and a list that repairs to nothing clears the field instead of
+    // dropping the task row.
+    task.skills = normalizeSkillSelection(row.skills)
     // The inheritance mode is repaired like the other optional card settings:
     // a mode this build does not know clears the field (the card hands nothing
     // down) instead of dropping the task row.

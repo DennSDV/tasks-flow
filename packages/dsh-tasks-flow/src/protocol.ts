@@ -9,6 +9,7 @@ import { sanitizeHandover, type TaskHandoverInput } from './core/handover.ts'
 import { TASKS_FLOW_MESSAGE_MAX_LENGTH, isTasksFlowExtensionPayload, normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './core/extension.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
+import { isSkillSelectionList } from './core/skill-selection.ts'
 import { isCardNumber } from './core/card-number.ts'
 import { isCardIsolationMode } from './core/branch-isolation.ts'
 import { isTestMode, normalizeTestAutoFix } from './core/test-gate.ts'
@@ -509,6 +510,10 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   // must carry a well-formed list or none at all, so a hand-edited export
   // cannot smuggle a malformed tag past the gate.
   if (value.tags !== undefined && !isTaskTagList(value.tags)) return false
+  // The skills the card names ride the import like the other card settings: a
+  // present list must be a well-formed one, so a hand-edited export cannot
+  // smuggle a name no skill could be loaded by.
+  if (value.skills !== undefined && !isSkillSelectionList(value.skills)) return false
   // The model pin is carried by the import (with the level bound to it), so a
   // non-string value is refused here like the other carried known fields.
   if (value.model !== undefined && typeof value.model !== 'string') return false
@@ -647,6 +652,10 @@ function importedTask(value: unknown): TaskRecord | undefined {
     ...(task.freeze === undefined ? {} : { freeze: task.freeze }),
     ...(task.handover === undefined ? {} : { handover: task.handover }),
     ...(task.tags === undefined ? {} : { tags: task.tags }),
+    // The skills the card names for its runs are card settings: they say what
+    // the NEXT run is told to load, so they ride the import like the labels
+    // do.
+    ...(task.skills === undefined ? {} : { skills: task.skills }),
     // The inheritance mode is card content: it says what the children of this
     // card are given, so it rides the import like the labels do. The record of
     // the inherited copies rides with it, so the split between the child's own
@@ -723,7 +732,7 @@ function handoverPayload(value: unknown): TaskHandoverInput | undefined {
 
 function createInput(value: unknown): value is NewTaskInput {
   const input = record(value)
-  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode', 'priority', 'testMode', 'testAutoFix', 'needReview', 'reviewLevel'])) return false
+  if (input === undefined || !exactKeys(input, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'type', 'parentId', 'workspaceId', 'mode', 'permission', 'schedule', 'freeze', 'handover', 'model', 'reasoningEffort', 'applyCardDefaults', 'reuseSession', 'tags', 'tagInheritance', 'integrations', 'attachments', 'isolationMode', 'priority', 'testMode', 'testAutoFix', 'needReview', 'reviewLevel', 'skills'])) return false
   if (input.parentId !== undefined && (typeof input.parentId !== 'string' || input.parentId.trim() === '')) return false
   if (typeof input.title !== 'string' || typeof input.description !== 'string' || typeof input.prompt !== 'string') return false
   // The expected result is free text like the prompt: the gate keeps a
@@ -760,6 +769,10 @@ function createInput(value: unknown): value is NewTaskInput {
   if (input.needReview !== undefined && typeof input.needReview !== 'boolean') return false
   if (input.reviewLevel !== undefined && !isReviewLevel(input.reviewLevel)) return false
   if (input.tags !== undefined && !isTaskTagList(input.tags)) return false
+  // The skills the card names for its runs: a present list must be a
+  // well-formed one (kebab-case names within the card-wide cap), so a stale
+  // caller cannot store a name no skill tool could be asked for.
+  if (input.skills !== undefined && !isSkillSelectionList(input.skills)) return false
   // The inheritance mode is a closed set of three; an unknown name is refused
   // here rather than repaired into "inherit nothing".
   if (input.tagInheritance !== undefined && !isTagInheritanceMode(input.tagInheritance)) return false
@@ -787,7 +800,7 @@ function createInput(value: unknown): value is NewTaskInput {
 
 function updatePatch(value: unknown): boolean {
   const patch = record(value)
-  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'testMode', 'testAutoFix', 'needReview', 'needReviewMode', 'reviewLevel', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority', 'isolationMode'])) return false
+  if (patch === undefined || !exactKeys(patch, ['title', 'description', 'prompt', 'expectedResult', 'reportResults', 'needTest', 'needTestMode', 'testMode', 'testAutoFix', 'needReview', 'needReviewMode', 'reviewLevel', 'workspaceId', 'mode', 'permission', 'freeze', 'handover', 'model', 'reasoningEffort', 'reuseSession', 'tags', 'tagInheritance', 'attachments', 'priority', 'isolationMode', 'skills'])) return false
   // The report request is a plain boolean: only a real boolean is accepted.
   if (patch.reportResults !== undefined && typeof patch.reportResults !== 'boolean') return false
   // The priority is a closed name this build knows; null clears it back to
@@ -822,6 +835,9 @@ function updatePatch(value: unknown): boolean {
   if (patch.permission !== undefined && !isTaskPermission(patch.permission)) return false
   // null clears the label set; a present array must be a well-formed list.
   if (patch.tags !== undefined && patch.tags !== null && !isTaskTagList(patch.tags)) return false
+  // null clears the skill set; a present array replaces it wholesale and must
+  // be a well-formed list within the card-wide limits.
+  if (patch.skills !== undefined && patch.skills !== null && !isSkillSelectionList(patch.skills)) return false
   // null clears the mode; a present value must be one of the three modes.
   if (patch.tagInheritance !== undefined && patch.tagInheritance !== null && !isTagInheritanceMode(patch.tagInheritance)) return false
   // null clears the attachment set; a present array replaces it wholesale and
