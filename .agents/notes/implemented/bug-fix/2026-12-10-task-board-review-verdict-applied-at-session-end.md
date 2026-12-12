@@ -2,7 +2,7 @@
 
 Status: implemented
 
-This note fixes WHEN the verdict of [the automatic review of a card](../feature/2026-12-10-task-board-automatic-review.md) becomes real; that note owns the review stage itself — the separate session, the tool, the rounds and the single rework.
+This note fixes WHEN the verdict of [the automatic review of a card](../feature/2026-12-10-task-board-automatic-review.md) becomes real; that note owns the review stage itself — the separate session, the structural verdict and the single rework. The shape of the verdict (`outcome`, `reason` and `findings`), the returns and their cap, and the level a review runs at belong to [a card's review runs at a level](../feature/2026-12-11-card-review-levels.md), which builds on this timing.
 
 ## Problem
 
@@ -55,7 +55,7 @@ Two further gaps sat on the same path: a verdict for a round could be delivered 
 - `tasks_flow_review` answers `recorded` for both decisions; `approved` / `rework` / `needs-human` remain the board's internal results of applying a verdict, no longer the tool's answer.
 - `isolation.review` gained an optional `decision`, and the two new statuses joined the vocabulary: the field is still additive, the ledger schema stays v18, and an old card record loads unchanged.
 - A Host restart between the record and the application leaves `recorded` plus `decision` on the card, because the in-flight review map is memory only. The boot reconciliation owes such a card an application of that decision, not a `silent`.
-- Two more computed labels on the card (`card.label.reviewRecorded`, `card.label.reviewCrashed`) with hints in `zh` / `en` / `ru`.
+- Two more computed labels on the card (`card.label.reviewRecorded`, `card.label.reviewCrashed`) with hints in the English dictionary and the Russian one.
 - The host half changed (when a verdict is applied, what the tool answers, the crash state), so the new behavior reaches the running service only after the user restarts the DSH service; the client half (labels) needs a page reload.
 
 ## Required verification
