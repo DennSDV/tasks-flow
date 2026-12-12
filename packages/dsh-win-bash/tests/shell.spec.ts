@@ -114,11 +114,30 @@ function ownTempDirs(): string[] {
 const BUDGET = { stdoutBytes: 64 * 1024, stderrBytes: 16 * 1024, timeoutMs: 30_000 }
 
 /**
- * The flood case prints 200 000 lines through a real bash, so it needs the
- * same two minutes its own command budget allows; the default test timeout
- * would cut it off on a loaded machine before the shell reports its status.
+ * The deadline of every case in this spec.
+ *
+ * Every case here drives a REAL bash process through the shipped payload, so
+ * the default five-second test timeout is not a budget this spec can live
+ * with: the flood case alone prints 200 000 lines through that shell, and
+ * under a full repository run - every package testing in parallel on one
+ * Windows machine - it takes several times longer than it does on an idle
+ * one. The flood case was killed at five seconds exactly that way, while it
+ * passes in isolation.
+ *
+ * The operator's decision for this gate: thirty seconds, with margin. Ten
+ * would be too tight, because the flood case already runs for more than a
+ * second on an idle machine and was killed at five under load.
  */
-const FLOOD_TEST_TIMEOUT_MS = 120_000
+const REAL_SHELL_TEST_TIMEOUT_MS = 30_000
+
+/**
+ * The flood command's own deadline, kept above the test deadline.
+ *
+ * The shell must not give up before the test does: a machine that is too
+ * slow is then reported as the test's own timeout, instead of as a shell
+ * timeout that hides how far the command actually got.
+ */
+const FLOOD_COMMAND_TIMEOUT_MS = REAL_SHELL_TEST_TIMEOUT_MS * 2
 
 describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
   it('user running two commands gets the first command\'s directory and variables in the second', async () => {
@@ -137,7 +156,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(second.stdout).toContain('mark=kept')
     expect(second.stdout.toLowerCase()).toContain(binDir().replace(/\\/g, '/').toLowerCase())
     await shells.disposeAll('test teardown')
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user running many commands gets each command\'s own exit code', async () => {
     // Given one shell running a command that succeeds, one that just fails,
@@ -154,7 +173,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(ok.stdout.trim()).toBe('one')
     expect(again.stdout.trim()).toBe('two')
     await shells.disposeAll('test teardown')
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user running a command that ends the shell gets that command\'s status and a fresh shell next time', async () => {
     // Given a command that ends the persistent shell with an explicit status,
@@ -172,7 +191,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(fresh.exitCode).toBe(0)
     expect(fresh.stdout.trim()).toBe('fresh')
     await shells.disposeAll('test teardown')
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user submitting a command with an unterminated quote keeps its shell usable', async () => {
     // Given a shell and a command whose quoting never closes,
@@ -188,7 +207,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(recovered.exitCode).toBe(0)
     expect(recovered.stdout.trim()).toBe('recovered')
     await shells.disposeAll('test teardown')
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user reading stderr gets it separately from stdout', async () => {
     // Given a command that writes to both streams,
@@ -202,7 +221,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(result.stdout).not.toContain('to-stderr')
     expect(result.stderr).toContain('to-stderr')
     await shells.disposeAll('test teardown')
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user running a command that prints past the visible budget gets the tail and a truncation flag', async () => {
     // Given a command printing well past this call's visible stdout budget,
@@ -220,7 +239,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(result.stdout).not.toContain('line-0\n')
     expect(result.stdoutTruncated).toBe(true)
     await shells.disposeAll('test teardown')
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user running a command whose output overflows the watch window still gets its exit status', async () => {
     // Given a command printing far past the frame watch window (the parser
@@ -228,7 +247,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     const shells = new ShellRegistry(provider())
     const owner = {}
     const flood = await shells.run(owner, { bash: bashPath(), bin: binDir() }, process.cwd(),
-      'i=0; while [ $i -lt 200000 ]; do echo "flood-$i"; i=$((i+1)); done', { ...BUDGET, timeoutMs: 120_000 })
+      'i=0; while [ $i -lt 200000 ]; do echo "flood-$i"; i=$((i+1)); done', { ...BUDGET, timeoutMs: FLOOD_COMMAND_TIMEOUT_MS })
     const after = await shells.run(owner, { bash: bashPath(), bin: binDir() }, process.cwd(), 'echo after-flood', BUDGET)
     // When the two calls settle,
     // Then the flooding call still reported a real status rather than hanging,
@@ -239,7 +258,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(after.exitCode).toBe(0)
     expect(after.stdout.trim()).toBe('after-flood')
     await shells.disposeAll('test teardown')
-  }, FLOOD_TEST_TIMEOUT_MS)
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user running a command that prints within the budget gets no truncation flag', async () => {
     // Given a command whose output fits the visible budget,
@@ -253,7 +272,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(result.stdoutTruncated).toBe(false)
     expect(result.stderrTruncated).toBe(false)
     await shells.disposeAll('test teardown')
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('operator disposing a session gets the shell process reclaimed', async () => {
     // Given a session's shell that has run a command,
@@ -266,7 +285,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     // Then the registry holds nothing and the process range is gone.
     expect(shells.size).toBe(0)
     expect(shells.has(owner)).toBe(false)
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user ending the shell with exit gets its private temp directory removed', async () => {
     // Given a shell that owns a private temp directory and has written to it,
@@ -283,7 +302,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     // session that exits and restarts many times leaves nothing behind.
     expect(exiting.exitCode).toBe(0)
     expect(existsSync(added[0] ?? '')).toBe(false)
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('operator disposing a session gets its shell\'s private temp directory removed', async () => {
     // Given a session's shell holding what a command wrote under its TMP,
@@ -299,7 +318,7 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     // Then the shell's private directory and the payload in it are reclaimed
     // with the process.
     expect(existsSync(added[0] ?? '')).toBe(false)
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 
   it('user running a command in a per-call workdir gets it resolved before the command', async () => {
     // Given a workdir argument pointing at the payload's own etc directory,
@@ -315,5 +334,5 @@ describe.skipIf(!RUNNABLE)('the persistent shell over the real payload', () => {
     expect(result.stdout.toLowerCase()).toContain('/etc')
     expect(result.stdout).toContain('fstab')
     await shells.disposeAll('test teardown')
-  })
+  }, REAL_SHELL_TEST_TIMEOUT_MS)
 })
