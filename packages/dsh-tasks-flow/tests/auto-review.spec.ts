@@ -525,6 +525,313 @@ describe('a card whose work the board reviews', () => {
   }, GIT_TEST_TIMEOUT_MS)
 })
 
+/**
+ * Deliver a verdict of the NEW form through the board's own review tool.
+ * @param live - the scenario.
+ * @param outcome - what the reviewer decided.
+ * @param reason - what the reviewer found.
+ * @param findings - the non-critical remarks of the review.
+ * @returns what the tool answered.
+ */
+async function verdict(
+  live: Scenario,
+  outcome: 'approved' | 'rejected' | 'reformat' | 'evidence',
+  reason: string,
+  findings: string[] = [],
+): Promise<Record<string, unknown>> {
+  const tool = buildTasksFlowTools(live.service).find(candidate => candidate.name === 'tasks_flow_review')
+  if (tool === undefined) throw new Error('the board declares no review tool')
+  return await tool.execute({ taskId: 'card-1', outcome, reason, ...(findings.length === 0 ? {} : { findings }) }, {} as never) as Record<string, unknown>
+}
+
+/**
+ * Send the work of a returned card on: the session rewrites its report and ends.
+ *
+ * A return is answered by the SAME record, rewritten: the card keeps exactly one
+ * result, and the run that answers a return owes no second one.
+ *
+ * @param live - the scenario.
+ * @param cardSession - the session the work happened in.
+ * @param resultId - the record the work rewrites.
+ */
+async function answerTheReturn(live: Scenario, cardSession: string, resultId: string): Promise<void> {
+  live.service.apply('rewrite-report', {
+    kind: 'report-result',
+    taskId: 'card-1',
+    operation: 'update',
+    resultId,
+    patch: { result: 'the widget is added, told plainly' },
+  })
+  live.host.respond(cardSession, 'completed', { text: 'the report is rewritten' })
+  await poll(live.service)
+  await flushLaunchChain()
+}
+
+/**
+ * The brief of the reviewer the board opened LAST.
+ *
+ * A review that follows a return or a rework is a new session, and it is the one
+ * that has to be told what the previous round said.
+ *
+ * @param live - the scenario.
+ * @returns the text of the last reviewer's first prompt.
+ */
+function lastReviewerBrief(live: Scenario): string {
+  const creates = live.host.creates
+  const reviewer = creates[creates.length - 1]
+  if (reviewer === undefined) throw new Error('the board opened no reviewer session')
+  const brief = live.host.prompts.find(prompt => prompt.sessionId === reviewer.sessionId)
+  if (brief === undefined) throw new Error('the last reviewer read no brief')
+  return brief.text
+}
+
+describe('the verdict form, the remarks and the returns of a review', () => {
+  it('operator sees the remarks of an approving review kept as questions of the card', async () => {
+    // Given a card whose work a reviewer approves with remarks
+    const live = scenario()
+    await workOnTheCard(live)
+    // When the reviewer delivers the approval together with two remarks
+    const answer = await verdict(live, 'approved', 'the widget does what the card asked', [
+      'the widget is not shown on the settings page',
+      'the label of the button is misspelled',
+    ])
+    expect(answer.ok).toBe(true)
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then the work went through, and the remarks stayed on the card as its own
+    // open questions, each named as raised by a review
+    expect(card(live).isolation?.review?.status).toBe('approved')
+    const questions = live.ledger.getTask('card-1')?.openQuestions ?? []
+    expect(questions.map(question => [question.text, question.source, question.status])).toEqual([
+      ['the widget is not shown on the settings page', 'review', 'open'],
+      ['the label of the button is misspelled', 'review', 'open'],
+    ])
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the remarks of a returned review kept for the next reviewer', async () => {
+    // Given a card whose report a reviewer sends back with a remark
+    const live = scenario()
+    await workOnTheCard(live)
+    // When the reviewer returns the report and names one remark beside it
+    await verdict(live, 'reformat', 'the report is a wall of text', ['the changed files are not named in the account'])
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then the remark is on the card, and the reviewer that follows is told both
+    // the return and the remark it carries
+    const questions = live.ledger.getTask('card-1')?.openQuestions ?? []
+    expect(questions.map(question => [question.text, question.source])).toEqual([
+      ['the changed files are not named in the account', 'review'],
+    ])
+    const cardSession = live.host.creates[0]?.sessionId as string
+    await answerTheReturn(live, cardSession, 'result-1')
+    // The reviewer that follows the return is a new session, and it reads both
+    // the remark the previous round left and what that round returned
+    const brief = lastReviewerBrief(live)
+    expect(brief).toContain('the changed files are not named in the account')
+    expect(brief).toContain('the report is a wall of text')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a verdict refused when it names neither an outcome nor the old flag', async () => {
+    // Given a card under review and a call that says nothing about its verdict
+    const live = scenario()
+    await workOnTheCard(live)
+    const tool = buildTasksFlowTools(live.service).find(candidate => candidate.name === 'tasks_flow_review')
+    if (tool === undefined) throw new Error('the board declares no review tool')
+
+    // When the call is delivered without an outcome and without a reason
+    const withoutOutcome = await tool.execute({ taskId: 'card-1', reason: 'the work is fine' }, {} as never) as Record<string, unknown>
+    const withoutReason = await tool.execute({ taskId: 'card-1', outcome: 'approved', reason: '  ' }, {} as never) as Record<string, unknown>
+
+    // Then both are refused by name and the card waits for its verdict still
+    expect(String(withoutOutcome.code)).toBe('outcome-required')
+    expect(String(withoutReason.code)).toBe('reason-required')
+    expect(card(live).isolation?.review?.status).toBe('pending')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a reformat return send the report back without spending a round', async () => {
+    // Given a card whose report a reviewer returns
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+    // When the reviewer returns the report and its session ends
+    const answer = await verdict(live, 'reformat', 'the report cannot be read by anyone who saw the work')
+    expect(answer.ok).toBe(true)
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then the verdict on the card names the return, and the card is back at work
+    expect(card(live).isolation?.review?.status).toBe('reformat')
+    expect(card(live).isolation?.review?.round).toBe(1)
+    expect(card(live).status).toBe('running')
+    // And the work continues in the very session it happened in, with the
+    // instructions of a return: rewrite the report, never touch the code
+    expect(card(live).executions).toHaveLength(2)
+    const cardPrompts = live.host.prompts.filter(prompt => prompt.sessionId === cardSession)
+    expect(cardPrompts).toHaveLength(2)
+    expect(cardPrompts[1].text).toContain('sent the REPORT back')
+    expect(cardPrompts[1].text).toContain('tasks_flow_report')
+    expect(cardPrompts[1].text).toContain('Do NOT touch any code')
+    expect(cardPrompts[1].text).toContain('the report cannot be read by anyone who saw the work')
+    // And the card carries the mark of the return while it waits for the rewrite
+    expect(cardLabels(live.ledger.getTask('card-1')!).map(label => label.key)).toContain('card.label.reviewReformat')
+    // And no second reviewer opened: a return spends no review round
+    expect(live.host.creates).toHaveLength(2)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees an evidence return ask for proof without spending a round', async () => {
+    // Given a card whose claim a reviewer asks to prove
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+    // When the reviewer asks for proof and its session ends
+    await verdict(live, 'evidence', 'the report says the test passed and no test ran')
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then the work went back with the instructions of a proof: the claim is
+    // answered in the report, and the code is touched only for a claim about code
+    expect(card(live).isolation?.review?.status).toBe('evidence')
+    const cardPrompts = live.host.prompts.filter(prompt => prompt.sessionId === cardSession)
+    expect(cardPrompts.at(-1)?.text).toContain('asked for PROOF')
+    expect(cardPrompts.at(-1)?.text).toContain('Do NOT change any code unless the claim itself is about the code')
+    expect(card(live).isolation?.review?.round).toBe(1)
+    expect(cardLabels(live.ledger.getTask('card-1')!).map(label => label.key)).toContain('card.label.reviewEvidence')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a rewritten report answer a return without a second result', async () => {
+    // Given a card returned for reformat whose work rewrote its only record
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+    await verdict(live, 'reformat', 'the report cannot be read')
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // When the work rewrote the record it had already written and ended
+    await answerTheReturn(live, cardSession, 'result-1')
+
+    // Then the return run came out successful, not failed for want of a report
+    const record = live.ledger.getTask('card-1')!
+    const last = record.executions.at(-1) as { result?: string; errorCode?: string } | undefined
+    expect(last?.result).toBe('succeeded')
+    expect(last?.errorCode).toBeUndefined()
+    // And the card keeps exactly one result, rewritten
+    expect(record.runResults?.map(entry => entry.result)).toEqual(['the widget is added, told plainly'])
+    // And the card is under review again, with the first round still its own
+    expect(live.host.creates).toHaveLength(3)
+    expect(record.isolation?.review?.round).toBe(1)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the next reviewer told what the previous round returned', async () => {
+    // Given a card whose report was returned and rewritten
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+    await verdict(live, 'reformat', 'the report names no files at all')
+    await endTheReview(live)
+    await flushLaunchChain()
+    await answerTheReturn(live, cardSession, 'result-1')
+
+    // When the reviewer that follows the return opened
+    const brief = lastReviewerBrief(live)
+
+    // Then it is told the return first, so that it checks the account against
+    // what the last round asked for
+    expect(brief).toContain('The previous round of this review returned the card')
+    expect(brief).toContain('the report of this card was sent back for reformatting')
+    expect(brief).toContain('the report names no files at all')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the card given to a person when the returns of a cycle are used up', async () => {
+    // Given a card whose report was returned three times and rewritten each time
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+    for (let round = 0; round < 3; round += 1) {
+      await verdict(live, 'reformat', 'the report is still not fit to read, take ' + String(round + 1))
+      await endTheReview(live)
+      await flushLaunchChain()
+      await answerTheReturn(live, cardSession, 'result-1')
+    }
+    expect(live.ledger.getTask('card-1')?.reviewReturns).toBe(3)
+
+    // When a fourth reviewer tries to return the report again
+    await verdict(live, 'reformat', 'the report is still not fit to read, take 4')
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then no fourth return was sent: the card waits in the review column for a
+    // person, the counter stops at the cap, and the work session got no new prompt
+    expect(live.ledger.getTask('card-1')?.reviewReturns).toBe(3)
+    expect(card(live).status).toBe('review')
+    expect(live.host.prompts.filter(prompt => prompt.sessionId === cardSession)).toHaveLength(4)
+    // The work session and four reviewers: the fifth verdict was delivered, and
+    // it is the cap that stopped the cycle, not a session that failed
+    expect(live.host.creates).toHaveLength(5)
+    const labels = cardLabels(live.ledger.getTask('card-1')!).map(label => label.key)
+    expect(labels).toContain('card.label.reviewReturnsExhausted')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees an undeliverable return cost nothing and park the card', async () => {
+    // Given a card under review whose work session the board has lost
+    const live = scenario()
+    await workOnTheCard(live)
+    const before = live.ledger.getTask('card-1')!
+    live.ledger.saveTaskRecord({
+      ...before,
+      executions: before.executions.map(execution => ({ ...execution, sessionId: undefined })),
+    })
+
+    // When a reviewer returns the report and its session ends
+    await verdict(live, 'evidence', 'the report claims a test that never ran')
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then the return was never delivered: no new run opened, the counter stayed
+    // unspent, and the card waits in the review column for a person
+    const record = live.ledger.getTask('card-1')!
+    expect(record.executions).toHaveLength(1)
+    expect(record.reviewReturns ?? 0).toBe(0)
+    expect(record.isolation?.review?.status).toBe('evidence')
+    expect(record.status).toBe('review')
+    // And the run of the card is not painted red by a return the board could not send
+    expect((record.executions.at(-1) as { result?: string }).result).toBe('succeeded')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a rejection still spend its round and buy one auto-fix', async () => {
+    // Given a card whose work a reviewer rejects in the new form, with remarks
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+    // When the reviewer rejects the work and names one blocking remark
+    await verdict(live, 'rejected', 'the widget is not on the main window', ['the icon is missing'])
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then the rejection spent the round and opened one fix in the same session,
+    // while the remark became a question of the card
+    expect(card(live).isolation?.review?.status).toBe('rejected')
+    expect(card(live).isolation?.review?.round).toBe(1)
+    expect(card(live).executions).toHaveLength(2)
+    const rework = (live.ledger.getTask('card-1')?.executions.at(-1) as { rework?: { origin?: string; instructions?: string } }).rework
+    // A rejection carries the shape the board has always written: no named
+    // origin, and the instructions of a work that has to be corrected
+    expect(rework?.origin).toBeUndefined()
+    expect(rework?.instructions).toContain('The review of this card\'s work was rejected')
+    expect(live.ledger.getTask('card-1')?.openQuestions?.map(question => [question.text, question.source])).toEqual([
+      ['the icon is missing', 'review'],
+    ])
+    // And a return spends nothing a rejection spends
+    expect(live.ledger.getTask('card-1')?.reviewReturns).toBeUndefined()
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+})
+
 describe('a card reviewed at a level', () => {
   it('operator sees the light reviewer told the account of the work and shown no code', async () => {
     // Given a card reviewed at the light level

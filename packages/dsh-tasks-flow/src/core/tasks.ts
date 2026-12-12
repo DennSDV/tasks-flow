@@ -7,14 +7,14 @@
 import type { ReviewVerdict } from './review-verdict.ts'
 import type { TestCheck, TestOutcome } from './test-report.ts'
 import type { TestMode } from './test-gate.ts'
-import type { ReviewLevel } from './review-level.ts'
+import type { GateMode, ReviewLevel } from './review-level.ts'
 import type { FreezeSnapshot } from './freeze-snapshot.ts'
 import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
 import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
 import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
-import { effectiveOutcome, failureAnswered, phaseColumn, reportMissing, REPORT_MISSING_ERROR_CODE } from './card-phase.ts'
+import { effectiveOutcome, failureAnswered, isReturnRework, phaseColumn, reportMissing, REPORT_MISSING_ERROR_CODE } from './card-phase.ts'
 import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
@@ -156,18 +156,20 @@ export interface ExecutionSummary {
 /**
  * Who sent the work back.
  *
- * The board knows four reasons a run continues in the card's own session:
+ * The board knows six reasons a run continues in the card's own session:
  * a reviewer rejected the work, the board's own test came out red, a person
- * sent the card back to work by hand, and the board's own check of the report
- * found that the report does not match the change. The reason decides what the
- * run is told about itself, so a run the board started by itself is never told
- * that a human reviewer sent it back.
+ * sent the card back to work by hand, the board's own check of the report
+ * found that the report does not match the change, and the two kinds of
+ * RETURN a reviewer may order: the report has to be rewritten (`reformat`)
+ * or proved (`evidence`). The reason decides what the run is told about
+ * itself, so a run the board started by itself is never told that a human
+ * reviewer sent it back.
  */
-export type ReworkOrigin = 'review' | 'test' | 'operator' | 'report'
+export type ReworkOrigin = 'review' | 'test' | 'operator' | 'report' | 'reformat' | 'evidence'
 
 /**
- * Rework input recorded on the execution it opened: the reviewer's instructions
- * for redoing work in the card's own session.
+ * The rework input recorded on the execution it opened: the reviewer's
+ * instructions for redoing work in the card's own session.
  */
 export interface ExecutionRework {
   /** The rework instructions this run was given, as the reviewer wrote them. */
@@ -175,6 +177,7 @@ export interface ExecutionRework {
   /** Who sent the work back; absent means a reviewer did. */
   origin?: ReworkOrigin
 }
+
 
 /**
  * Repair a persisted rework block: only a non-blank instruction string
@@ -190,7 +193,7 @@ export function normalizeExecutionRework(value: unknown): ExecutionRework | unde
   const origin = raw.origin
   return {
     instructions: trimmed,
-    ...(origin === 'review' || origin === 'test' || origin === 'operator' || origin === 'report' ? { origin } : {}),
+    ...(origin === 'review' || origin === 'test' || origin === 'operator' || origin === 'report' || origin === 'reformat' || origin === 'evidence' ? { origin } : {}),
   }
 }
 
@@ -403,6 +406,15 @@ export interface CardOpenQuestion {
   raisedByResultId?: string
   /** The state of the question. */
   status: 'open' | 'escalated' | 'resolved'
+  /**
+   * Who raised the question.
+   *
+   * `run` is the default: the work itself asked something. `review` means a
+   * reviewer raised it — a non-critical remark of the review, which the board
+   * keeps on the card exactly like a question of the work: a person can close
+   * it and can escalate it into a card of its own, and the reviewer may not.
+   */
+  source?: 'run' | 'review'
   /** The card the question was escalated into. */
   escalatedCardId?: string
   /** When the question was closed (ms epoch). */
@@ -447,6 +459,7 @@ export function normalizeOpenQuestions(value: unknown, limit: number = DEFAULT_R
       ? row.escalatedCardId.trim()
       : undefined
     const resolvedAt = typeof row.resolvedAt === 'number' && Number.isFinite(row.resolvedAt) ? row.resolvedAt : undefined
+    const source = row.source === 'review' ? 'review' : undefined
     questions.push({
       id,
       raisedAt,
@@ -455,6 +468,7 @@ export function normalizeOpenQuestions(value: unknown, limit: number = DEFAULT_R
       ...(raisedByResultId === undefined ? {} : { raisedByResultId }),
       ...(escalatedCardId === undefined ? {} : { escalatedCardId }),
       ...(resolvedAt === undefined ? {} : { resolvedAt }),
+      ...(source === undefined ? {} : { source }),
     })
     if (questions.length >= CARD_OPEN_QUESTIONS_LIMIT) break
   }
@@ -1392,6 +1406,19 @@ export interface TaskRecord {
    * verdict never closes the phase of work it did not judge.
    */
   phaseReview?: ReviewVerdict
+  /**
+   * How many RETURNS the current review cycle of this card has spent.
+   *
+   * A `reformat` and an `evidence` return together are limited to three per
+   * card review: the counter lives on the card, so it survives a restart of
+   * the Host, and it starts again at zero when the review approves the work,
+   * when a person sends the card back to work and when a person starts a new
+   * run. A rejection with its automatic fix does NOT start it again.
+   *
+   * Additive and absent on every card written before the field existed, so a
+   * card that never spent a return behaves exactly as it did.
+   */
+  reviewReturns?: number
 }
 
 /**
@@ -1899,10 +1926,22 @@ export function startExecution(
   // earlier run must never close this run's review or test. An isolated
   // card's fresh isolation record already carries no verdict. The record of
   // what the board's own test run found belongs to the work it judged too.
-  const { phaseReview: _phaseReview, testResult: _testResult, ...rest } = task
+  //
+  // A RETURN is the one exception: the card keeps the verdict that sent it
+  // back, so the card says what happened to it while the work session is
+  // rewriting the report. The next review overwrites that verdict with its
+  // own.
+  const keepsReview = rework !== undefined && isReturnRework(rework.origin)
+  const { phaseReview, testResult: _testResult, reviewReturns, ...rest } = task
   return {
     task: {
       ...rest,
+      ...(keepsReview && phaseReview !== undefined ? { phaseReview } : {}),
+      // A NEW run starts the review cycle of the card again: the returns of the
+      // cycle that just ended do not count against the next one. A rework is
+      // not a new run — a rejection with its automatic fix keeps the counter
+      // exactly as it was.
+      ...(rework !== undefined && reviewReturns !== undefined ? { reviewReturns } : {}),
       status: 'running',
       updatedAt: now,
       executions: retainRecentExecutions([...task.executions, execution]),

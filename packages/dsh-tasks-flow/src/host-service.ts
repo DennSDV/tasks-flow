@@ -24,18 +24,25 @@ import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type Card
 import {
   CRASHED_REVIEW_REASON,
   MAX_REVIEW_DIFF_CHARS,
+  MAX_REVIEW_RETURNS,
   MAX_REVIEW_ROUNDS,
+  nextReviewRound,
+  normalizeVerdictInput,
   reviewPromptSection,
   reviewIsConcluded,
   reworkInstructionsFor,
+  returnInstructionsFor,
   type ReviewBrief,
   type ReviewCardRequest,
   type ReviewFacts,
   type ReviewOpenQuestion,
   type ReviewOutcome,
   type ReviewParentFeature,
+  type ReviewReturnKind,
   type ReviewVerdict,
   type ReviewVerdictAnswer,
+  type ReviewVerdictInput,
+  type ReviewVerdictKind,
   verdictAtSessionEnd,
 } from './core/review-verdict.ts'
 import { REVIEW_TOOL_NAME, isReviewMaskError } from './core/review-mask.ts'
@@ -53,7 +60,7 @@ import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
-import { confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
+import { confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsExhausted, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
 import { testReworkInstructions } from './core/use-cases/task-phase.ts'
@@ -1536,11 +1543,13 @@ export class TasksFlowHostService {
         // A rework a REVIEWER ordered continues one conversation — the one the
         // reviewer read — and fails when that conversation is gone. A rework the
         // board's own CHECK of the report ordered continues it too: the agent
-        // still holds everything it wrote, and only its report has to change.
+        // still holds everything it wrote, and only its report has to change. A
+        // RETURN the reviewer ordered continues it for the same reason: the
+        // report is what has to be rewritten or proved.
         // A rework the board's own test or a person ordered is an ordinary new
         // run of the card: it continues the conversation while it is still
         // there, and opens a fresh one when it is not.
-        reuseSessionId = rework.origin === undefined || rework.origin === 'review' || rework.origin === 'report'
+        reuseSessionId = rework.origin === undefined || rework.origin === 'review' || rework.origin === 'report' || rework.origin === 'reformat' || rework.origin === 'evidence'
           ? await this.reworkSessionFor(opened.task)
           : await this.optionalReworkSessionFor(opened.task)
       }
@@ -2042,8 +2051,14 @@ export class TasksFlowHostService {
     // run settled; a verdict it already carries concluded the work.
     if (isolation !== undefined) {
       if (isolation.merge.status !== 'pending') return
-    } else if (reviewVerdictOf(task) !== undefined) {
-      return
+    } else {
+      // A card without isolation has no branch to merge, so its review starts
+      // as soon as the run settled; a verdict it already carries concluded the
+      // work — unless that verdict was a RETURN: the work session has to
+      // answer it, and the review that follows the return overwrites the
+      // verdict with its own.
+      const verdict = reviewVerdictOf(task)
+      if (verdict !== undefined && verdict.status !== 'reformat' && verdict.status !== 'evidence') return
     }
     // A review that is already open is not opened twice.
     const state = this.reviews.get(taskId)
@@ -2097,9 +2112,22 @@ export class TasksFlowHostService {
       return
     }
     this.reportReturns.delete(taskId)
-    const round = (this.reviews.get(taskId)?.round ?? 0) + 1
+    // The round of the review counts the ROUNDS THE CARD HAS SPENT: a
+    // rejection spends one, a return spends none. The verdict the card carries
+    // says which kind of round the last review was, so the round of the review
+    // that follows is read off the card — and survives a restart of the Host
+    // with it.
+    const previous = reviewVerdictOf(task)
+    const round = nextReviewRound(previous)
     const level = reviewLevelOf(task)
-    const brief = this.reviewBrief(task, isolation, round)
+    // What the PREVIOUS round returned, when it returned something: the review
+    // that follows a return has to look at the return first, and the verdict
+    // that ordered it stays on the card as history until this review writes its
+    // own.
+    const returned = previous !== undefined && (previous.status === 'reformat' || previous.status === 'evidence')
+      ? { kind: previous.status, reason: previous.reason }
+      : undefined
+    const brief = this.reviewBrief(task, isolation, round, returned)
     // The reviewer reads the card's work; it does not continue it. The card's
     // own prompt, its expected result and its report request belong to the
     // work, not to the review, and the handover bundle belongs to the run that
@@ -2189,9 +2217,11 @@ export class TasksFlowHostService {
    * @param task - the card under review.
    * @param isolation - the isolation the work lives in, when the card has one.
    * @param round - which round of the review this is.
+   * @param returned - what the previous round returned, when it returned
+   * something.
    * @returns the brief.
    */
-  private reviewBrief(task: TaskRecord, isolation: CardIsolation | undefined, round: number): ReviewBrief {
+  private reviewBrief(task: TaskRecord, isolation: CardIsolation | undefined, round: number, returned?: { kind: ReviewReturnKind; reason: string }): ReviewBrief {
     const level = reviewLevelOf(task)
     const parentFeature = this.reviewParentFeature(task)
     const openQuestions = this.reviewOpenQuestions(task)
@@ -2203,6 +2233,7 @@ export class TasksFlowHostService {
       card: this.reviewCardRequest(task),
       ...(parentFeature === undefined ? {} : { parentFeature }),
       ...(openQuestions.length === 0 ? {} : { openQuestions }),
+      ...(returned === undefined ? {} : { returned }),
     }
     if (level !== 'light' && isolation !== undefined) {
       brief.baseBranch = isolation.baseBranch
@@ -2321,6 +2352,7 @@ export class TasksFlowHostService {
     return (task.openQuestions ?? []).map(question => ({
       text: question.text,
       status: question.status,
+      ...(question.source === undefined ? {} : { source: question.source }),
     }))
   }
 
@@ -2529,11 +2561,18 @@ export class TasksFlowHostService {
     const state = this.reviews.get(taskId)
     const round = state?.round ?? verdict.round
     this.writeReviewVerdict(taskId, { ...verdict, round })
+    // The remarks of the review become open questions of the card, whatever the
+    // outcome was: a remark is a question about the work, and a person — not
+    // the reviewer — decides what happens to it.
+    this.addReviewFindings(taskId, verdict.findings ?? [])
     if (verdict.status === 'approved') {
       this.reviews.delete(taskId)
       // The approval releases the branch to the board's pipeline: the
       // synchronization with the base branch, the test of the branch, and
       // only a green test opens the way to the merge.
+      // An approval starts the review cycle again: the returns of the cycle
+      // that just ended do not count against the next one.
+      this.resetReviewReturns(taskId)
       this.driveStages(taskId)
       return 'approved'
     }
@@ -2554,6 +2593,34 @@ export class TasksFlowHostService {
       this.markCardForReview(taskId)
       return 'needs-human'
     }
+    const kind = this.returnKindOf(verdict)
+    if (kind !== undefined) {
+      // A RETURN: the report is not fit to read, or it claims what the facts do
+      // not show. The work goes back into the very session it happened in, no
+      // review round is spent and no automatic fix is started.
+      //
+      // The returns of one review cycle are limited: after the third the board
+      // and the work session did not agree on the report, and a person decides.
+      const task = this.ledger.getTask(taskId)
+      const spent = task === undefined ? 0 : reviewReturnsUsed(task)
+      if (spent >= MAX_REVIEW_RETURNS) {
+        this.reviews.delete(taskId)
+        this.markCardForReview(taskId)
+        safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' spent ' + String(spent)
+          + ' review returns; the board and the work session did not agree on the report, and the card waits for a person')
+        return 'needs-human'
+      }
+      this.reviews.set(taskId, { round })
+      this.spendReviewReturn(taskId)
+      const sent = this.sendReturn(taskId, kind, verdict.reason, verdict.sessionId)
+      if (sent) return 'returned'
+      // A return that could not be delivered does not spend the limit and does
+      // not fail the run: the card waits for a person in the review column.
+      this.refundReviewReturn(taskId)
+      this.reviews.delete(taskId)
+      this.markCardForReview(taskId)
+      return 'needs-human'
+    }
     if (round < MAX_REVIEW_ROUNDS) {
       // The round counter survives the rejection: the review that follows the
       // rework is the next round, and it is the last one.
@@ -2567,6 +2634,105 @@ export class TasksFlowHostService {
     this.reviews.delete(taskId)
     this.markCardForReview(taskId)
     return 'needs-human'
+  }
+
+  /**
+   * The kind of a RETURN, read out of the verdict.
+   *
+   * @param verdict - the verdict to read.
+   * @returns the kind of the return, or undefined when the verdict is not one.
+   */
+  private returnKindOf(verdict: ReviewVerdict): ReviewReturnKind | undefined {
+    if (verdict.status === 'reformat' || verdict.status === 'evidence') return verdict.status
+    return undefined
+  }
+
+  /**
+   * Keep the remarks of a review on the card as open questions.
+   *
+   * A remark is a question about the work, and it lives exactly like a question
+   * of the work itself: a person can close it and can escalate it into a card
+   * of its own. The reviewer may not close it — the reviewer only delivers a
+   * verdict.
+   *
+   * @param taskId - the card the remarks belong to.
+   * @param findings - the remarks of the review.
+   */
+  private addReviewFindings(taskId: string, findings: readonly string[]): void {
+    if (findings.length === 0) return
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    const existing = task.openQuestions ?? []
+    const seen = new Set(existing.map(question => question.text))
+    const questions = [...existing]
+    const now = this.now()
+    for (const raw of findings) {
+      const text = raw.trim()
+      if (text === '' || seen.has(text)) continue
+      seen.add(text)
+      questions.push({
+        id: 'review-question-' + taskId + '-' + String(questions.length + 1),
+        text,
+        raisedAt: now,
+        status: 'open',
+        source: 'review',
+      })
+    }
+    if (questions.length === existing.length) return
+    this.ledger.saveTaskRecord({ ...task, openQuestions: questions, updatedAt: now })
+  }
+
+  /**
+   * Spend one return of the current review cycle of a card.
+   *
+   * The counter lives on the card, so it survives a restart of the Host.
+   *
+   * @param taskId - the card whose cycle spends a return.
+   */
+  private spendReviewReturn(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    this.ledger.saveTaskRecord({
+      ...task,
+      reviewReturns: reviewReturnsUsed(task) + 1,
+      updatedAt: this.now(),
+    })
+  }
+
+  /**
+   * Give a return back to the cycle of a card.
+   *
+   * A return that could not be delivered does not count against the limit: the
+   * board never sent the work back, so nothing was spent.
+   *
+   * @param taskId - the card whose cycle gives a return back.
+   */
+  private refundReviewReturn(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    const used = reviewReturnsUsed(task)
+    if (used === 0) return
+    this.ledger.saveTaskRecord({
+      ...task,
+      reviewReturns: used - 1,
+      updatedAt: this.now(),
+    })
+  }
+
+  /**
+   * Start the review cycle of a card again: the returns of the cycle that just
+   * ended do not count against the next one.
+   *
+   * @param taskId - the card whose cycle starts again.
+   */
+  private resetReviewReturns(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined) return
+    if (task.reviewReturns === undefined) return
+    // The counter is written as an explicit `undefined`: a whole-card write
+    // keeps the fields its snapshot does not carry, so a snapshot that simply
+    // dropped the counter would not clear it.
+    this.ledger.saveTaskRecord({ ...task, reviewReturns: undefined, updatedAt: this.now() })
   }
 
   /**
@@ -2888,6 +3054,35 @@ export class TasksFlowHostService {
   }
 
   /**
+   * Send the work of a RETURNED card back, without spending a review round.
+   *
+   * The return goes through the board's own rework action, so it continues in
+   * the session the work happened in: the agent still holds everything it
+   * wrote, and only its REPORT has to change. The instructions say which kind
+   * of return this is, so the work knows what it may touch.
+   *
+   * @param taskId - the card whose work was returned.
+   * @param kind - the kind of the return.
+   * @param reason - what the reviewer found.
+   * @param initiator - the session that delivered the verdict.
+   * @returns whether the return was delivered.
+   */
+  private sendReturn(taskId: string, kind: ReviewReturnKind, reason: string, initiator: string | undefined): boolean {
+    try {
+      this.applyBoardAction(
+        crypto.randomUUID(),
+        { kind: 'rework', taskId, instructions: returnInstructionsFor(kind, reason), origin: kind },
+        initiator,
+      )
+      return true
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] the return of card ' + taskId + ' could not be delivered: '
+        + (error instanceof Error ? error.message : String(error)))
+      return false
+    }
+  }
+
+  /**
    * Park a card whose work the review did not approve in the review column.
    *
    * The work is not in the base branch and nobody is going to send it back
@@ -3034,7 +3229,7 @@ export class TasksFlowHostService {
    * @param verdict - what the reviewer decided.
    * @returns the answer the reviewer session reads.
    */
-  async recordReviewVerdict(taskId: string, verdict: { approved: boolean; reason: string }): Promise<ReviewVerdictAnswer> {
+  async recordReviewVerdict(taskId: string, verdict: ReviewVerdictInput): Promise<ReviewVerdictAnswer> {
     const task = this.ledger.getTask(taskId)
     if (task === undefined) return { ok: false, message: 'task not found: ' + taskId }
     const state = this.reviews.get(taskId)
@@ -3042,10 +3237,14 @@ export class TasksFlowHostService {
     if (state.sessionId === undefined) {
       return { ok: false, message: 'this card has no reviewer session running, so there is no review to deliver a verdict to' }
     }
-    const reason = verdict.reason.trim()
-    if (reason === '') return { ok: false, message: 'a review verdict needs a reason saying what the reviewer found' }
+    // Both forms of the verdict are read here: the old `{ approved, reason }`
+    // and the new `{ outcome, reason, findings }`. A provider that has not
+    // been updated keeps working.
+    const read = normalizeVerdictInput(verdict)
+    if ('error' in read) return { ok: false, message: read.error }
+    const reason = read.reason
     if (state.recorded !== undefined) {
-      const said = state.recorded.decision === 'approved' ? 'approved' : 'rejected'
+      const said = state.recorded.decision ?? 'unknown'
       return {
         ok: false,
         message: 'this review already delivered its verdict (' + said + ', round ' + state.recorded.round
@@ -3054,18 +3253,19 @@ export class TasksFlowHostService {
     }
     const recorded: ReviewVerdict = {
       status: 'recorded',
-      decision: verdict.approved ? 'approved' : 'rejected',
+      decision: read.outcome,
       reason,
       round: state.round,
       reviewedAt: this.now(),
       sessionId: state.sessionId,
+      ...(read.findings.length === 0 ? {} : { findings: read.findings }),
     }
     this.writeReviewVerdict(taskId, recorded)
     state.recorded = recorded
     return {
       ok: true,
       outcome: 'recorded',
-      message: 'Your verdict is recorded on the card. The board applies it — the merge, the rework, or the card going to a person — when this review session ends, so finish the session now: while it runs the card stays in the review phase and its checkout stays yours to read.',
+      message: 'Your verdict is recorded on the card. The board applies it — the merge, the rework, the return, or the card going to a person — when this review session ends, so finish the session now: while it runs the card stays in the review phase and its checkout stays yours to read.',
       verdict: { status: recorded.status, reason: recorded.reason, round: recorded.round },
     }
   }

@@ -45,6 +45,12 @@ export const MAX_REVIEW_ROUNDS = 2
  *   approval of the card.
  * - `approved` — the reviewer said the work may be merged.
  * - `rejected` — the reviewer said the work must not be merged as it is.
+ * - `reformat` — the reviewer said the REPORT is not fit to read: the work
+ *   goes back to the work session, no review round is spent and no automatic
+ *   fix is started.
+ * - `evidence` — the reviewer said the report claims what the facts do not
+ *   show: the work goes back to the work session, no review round is spent
+ *   and no automatic fix is started.
  * - `silent` — the reviewer session ended without a verdict at all, which is
  *   never an approval.
  * - `crashed` — the reviewer session ended WITHOUT FINISHING (it failed or was
@@ -55,10 +61,38 @@ export const MAX_REVIEW_ROUNDS = 2
  *   the reviewer's tools away, and it refuses to open a reviewer it cannot
  *   isolate. The work was judged by nobody, so the card waits for a person.
  */
-export type ReviewVerdictStatus = 'pending' | 'recorded' | 'approved' | 'rejected' | 'silent' | 'crashed' | 'unisolated'
+export type ReviewVerdictStatus = 'pending' | 'recorded' | 'approved' | 'rejected' | 'reformat' | 'evidence' | 'silent' | 'crashed' | 'unisolated'
 
 /** The closed set of review states a stored verdict may carry. */
-export const REVIEW_VERDICT_STATUSES: readonly ReviewVerdictStatus[] = ['pending', 'recorded', 'approved', 'rejected', 'silent', 'crashed', 'unisolated']
+export const REVIEW_VERDICT_STATUSES: readonly ReviewVerdictStatus[] = ['pending', 'recorded', 'approved', 'rejected', 'reformat', 'evidence', 'silent', 'crashed', 'unisolated']
+
+/**
+ * The kinds of RETURN a reviewer may order.
+ *
+ * A return is a rejection of the work's ACCOUNT, not of the work itself: the
+ * report is unreadable (`reformat`) or it claims what the facts do not show
+ * (`evidence`). Both go back into the work session, and NEITHER of them
+ * spends a review round nor starts an automatic fix.
+ */
+export type ReviewReturnKind = 'reformat' | 'evidence'
+
+/** The closed set of return kinds a reviewer may order. */
+export const REVIEW_RETURN_KINDS: readonly ReviewReturnKind[] = ['reformat', 'evidence']
+
+/**
+ * What the reviewer said about the work.
+ *
+ * - `approved` — the work may be merged.
+ * - `rejected` — the work must not be merged as it is: a blocking defect, or
+ *   the work does not do what the card asked. A rejection spends a review
+ *   round and buys one automatic fix.
+ * - `reformat` — the report is not fit to read.
+ * - `evidence` — the report claims what the facts do not show.
+ */
+export type ReviewVerdictKind = 'approved' | 'rejected' | ReviewReturnKind
+
+/** The closed set of verdicts a reviewer may deliver. */
+export const REVIEW_VERDICT_KINDS: readonly ReviewVerdictKind[] = ['approved', 'rejected', 'reformat', 'evidence']
 
 /**
  * What a reviewer said, before the board has applied it.
@@ -67,10 +101,20 @@ export const REVIEW_VERDICT_STATUSES: readonly ReviewVerdictStatus[] = ['pending
  * the board is still waiting for the review session to end, and `decision` says
  * what the board will do when it does.
  */
-export type ReviewDecision = 'approved' | 'rejected'
+export type ReviewDecision = ReviewVerdictKind
 
 /** The closed set of decisions a recorded verdict may carry. */
-export const REVIEW_DECISIONS: readonly ReviewDecision[] = ['approved', 'rejected']
+export const REVIEW_DECISIONS: readonly ReviewDecision[] = REVIEW_VERDICT_KINDS
+
+/**
+ * How many returns one review cycle may spend.
+ *
+ * A `reformat` and an `evidence` return together are limited to three per
+ * card review: after that the board and the work session did not agree on the
+ * report, and a person decides what happens next. The counter lives on the
+ * card, so it survives a restart of the Host.
+ */
+export const MAX_REVIEW_RETURNS = 3
 
 /**
  * The review states that mean the round is OVER.
@@ -79,7 +123,7 @@ export const REVIEW_DECISIONS: readonly ReviewDecision[] = ['approved', 'rejecte
  * is reading the work, the other is waiting for its reader to finish. Anything
  * else has been applied, and an applied round is not applied twice.
  */
-const CONCLUDED_REVIEW_STATUSES: readonly ReviewVerdictStatus[] = ['approved', 'rejected', 'silent', 'crashed', 'unisolated']
+const CONCLUDED_REVIEW_STATUSES: readonly ReviewVerdictStatus[] = ['approved', 'rejected', 'reformat', 'evidence', 'silent', 'crashed', 'unisolated']
 
 /**
  * Whether a review round has already been concluded.
@@ -97,10 +141,12 @@ export function reviewIsConcluded(status: ReviewVerdictStatus): boolean {
  *   session to end; the board has done nothing to the work yet.
  * - `approved` — the work may be merged and was.
  * - `rework` — the work was sent back once, and is reviewed again.
+ * - `returned` — the work was sent back without spending a review round: the
+ *   report has to be rewritten (`reformat`) or proved (`evidence`).
  * - `needs-human` — the board does not send the work back again; a person
  *   decides what happens to the card.
  */
-export type ReviewOutcome = 'recorded' | 'approved' | 'rework' | 'needs-human'
+export type ReviewOutcome = 'recorded' | 'approved' | 'rework' | 'returned' | 'needs-human'
 
 /** The answer the board gives a reviewer session that delivered a verdict. */
 export interface ReviewVerdictAnswer {
@@ -133,6 +179,14 @@ export interface ReviewVerdict {
   sessionId?: string
   /** What the reviewer said while its verdict waits for the session to end (set only on `recorded`). */
   decision?: ReviewDecision
+  /**
+   * The non-critical remarks the reviewer left with its verdict.
+   *
+   * A remark is not a verdict: it is a question the reviewer raised about the
+   * work, and the board keeps it on the card as an open question of the review.
+   * The remarks stay on the card whatever the outcome was.
+   */
+  findings?: string[]
 }
 
 /**
@@ -162,6 +216,9 @@ export function normalizeReviewVerdict(value: unknown): ReviewVerdict | undefine
   // would be a second, contradicting statement about the same review.
   const decision = source.decision
   const hasDecision = status === 'recorded' && (REVIEW_DECISIONS as readonly string[]).includes(String(decision))
+  // The remarks are the reviewer's own sentences: only real ones survive, and
+  // only a handful of them.
+  const findings = normalizeFindings(source.findings)
   return {
     status: status as ReviewVerdictStatus,
     reason: source.reason,
@@ -169,7 +226,121 @@ export function normalizeReviewVerdict(value: unknown): ReviewVerdict | undefine
     reviewedAt,
     ...(typeof sessionId === 'string' && sessionId !== '' ? { sessionId } : {}),
     ...(hasDecision ? { decision: decision as ReviewDecision } : {}),
+    ...(findings === undefined ? {} : { findings }),
   }
+}
+
+/**
+ * How many remarks one verdict may carry.
+ */
+const MAX_REVIEW_FINDINGS = 20
+
+/**
+ * Repair the remarks a stored verdict carries.
+ *
+ * A remark is one sentence about the work: a blank one is dropped, and the
+ * list itself is capped, so a hand-edited ledger cannot flood the card.
+ * @param value - the stored list.
+ * @returns the remarks, or undefined when none survive.
+ */
+function normalizeFindings(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const findings: string[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue
+    const text = entry.trim()
+    if (text === '') continue
+    findings.push(text)
+    if (findings.length >= MAX_REVIEW_FINDINGS) break
+  }
+  return findings.length === 0 ? undefined : findings
+}
+
+/**
+ * The verdict a reviewer session hands to the board.
+ *
+ * Two forms are accepted, and they mean the same thing:
+ *
+ * - the OLD form: `approved` (true when the work may be merged) and `reason`.
+ *   A call that carries no `outcome` is read as `approved` or `rejected`,
+ *   without remarks.
+ * - the NEW form: `outcome` (one of the four kinds), `reason`, and the
+ *   optional `findings` — the non-critical remarks that become open questions
+ *   of the card.
+ *
+ * A provider that has not been updated keeps working: its old call is still a
+ * verdict.
+ */
+export interface ReviewVerdictInput {
+  /** The old form: true when the work may be merged. */
+  approved?: boolean
+  /** The new form: what the reviewer said. */
+  outcome?: ReviewVerdictKind
+  /** What the reviewer found, in one or two sentences. */
+  reason: string
+  /** The non-critical remarks of the review, one sentence each. */
+  findings?: string[]
+}
+
+/**
+ * The verdict a reviewer session handed to the board, read out of either form.
+ */
+export interface NormalizedVerdictInput {
+  /** What the reviewer said. */
+  outcome: ReviewVerdictKind
+  /** What the reviewer found. */
+  reason: string
+  /** The non-critical remarks of the review. */
+  findings: string[]
+}
+
+/**
+ * Read a verdict out of the form it arrived in.
+ *
+ * The new form wins when it is there: a call that names an `outcome` says
+ * what it means, whatever else it carries. The old form is the fallback: an
+ * `approved` flag with no outcome is an approval or a rejection, without
+ * remarks. A call that names neither carries no verdict at all, and the
+ * caller is told so by name.
+ *
+ * @param input - what the reviewer delivered.
+ * @returns the verdict, or the reason why it carries none.
+ */
+export function normalizeVerdictInput(input: ReviewVerdictInput): NormalizedVerdictInput | { error: string; code: 'reason-required' | 'outcome-required' } {
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : ''
+  if (reason === '') return { error: 'a review verdict needs a reason saying what the reviewer found', code: 'reason-required' }
+  const outcome = typeof input.outcome === 'string' && (REVIEW_VERDICT_KINDS as readonly string[]).includes(input.outcome)
+    ? input.outcome as ReviewVerdictKind
+    : undefined
+  if (outcome === undefined) {
+    if (typeof input.approved !== 'boolean') {
+      return { error: 'a review verdict needs an outcome (approved, rejected, reformat or evidence)', code: 'outcome-required' }
+    }
+    return { outcome: input.approved ? 'approved' : 'rejected', reason, findings: readFindings(input.findings) }
+  }
+  return { outcome, reason, findings: readFindings(input.findings) }
+}
+
+/**
+ * Read the remarks of a verdict.
+ *
+ * A remark is one sentence: a blank one is dropped, and the list is capped, so
+ * a reviewer cannot flood the card with questions.
+ *
+ * @param value - the remarks as they arrived.
+ * @returns the remarks that survive.
+ */
+function readFindings(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const findings: string[] = []
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue
+    const text = entry.trim()
+    if (text === '') continue
+    findings.push(text)
+    if (findings.length >= MAX_REVIEW_FINDINGS) break
+  }
+  return findings
 }
 
 /** One recorded run result, as a reviewer reads it. */
@@ -225,6 +396,12 @@ export interface ReviewOpenQuestion {
   text: string
   /** Where the question stands: `open`, `escalated` or `resolved`. */
   status: string
+  /**
+   * Who raised the question: the work itself, or a reviewer of an earlier
+   * round. The reviewer has to see which it is: a remark of an earlier review
+   * is its own remark, and not a question the work asked again.
+   */
+  source?: 'run' | 'review'
 }
 
 /** How many lines one changed file gained and lost. */
@@ -298,6 +475,24 @@ export interface ReviewBrief {
   diffTruncated?: boolean
   /** What the run reported it produced. */
   runResults?: readonly ReviewRunResult[]
+  /**
+   * What the PREVIOUS round returned, when this review follows one.
+   *
+   * A return sends the work back to the work session, and the review that
+   * follows it has to look at what was returned first: the reviewer is told
+   * what the board asked for, so it can say whether the work answered it.
+   */
+  returned?: ReviewReturned
+}
+
+/**
+ * A return the previous round ordered, as the next reviewer reads it.
+ */
+export interface ReviewReturned {
+  /** The kind of the return: `reformat` or `evidence`. */
+  kind: ReviewReturnKind
+  /** What the reviewer said when it ordered the return. */
+  reason: string
 }
 
 /**
@@ -510,7 +705,10 @@ function appendOpenQuestions(lines: string[], brief: ReviewBrief): void {
   const questions = brief.openQuestions ?? []
   if (questions.length === 0) return
   lines.push('The open questions this card already carries (do not repeat them):')
-  for (const question of questions) lines.push(`- ${question.text} (status: ${question.status})`)
+  for (const question of questions) {
+    const from = question.source === 'review' ? ', raised by an earlier review' : ''
+    lines.push(`- ${question.text} (status: ${question.status}${from})`)
+  }
   lines.push('')
 }
 
@@ -547,17 +745,46 @@ function appendFacts(lines: string[], brief: ReviewBrief): void {
  * @param brief - what the reviewer is told about the work.
  */
 function appendSharedRules(lines: string[], brief: ReviewBrief): void {
-  lines.push('A non-critical remark is not a verdict: say it as a remark, and the board keeps it as a question on the card.')
+  lines.push('A non-critical remark is not a verdict: say it as a remark (findings), and the board keeps it as a question on the card.')
   lines.push('Never repeat the open questions this card already carries.')
   lines.push('The evidence rule: ask for proof only when the report and the facts disagree materially and you are at least 70% sure that the report is false. A disagreement you cannot prove is not a defect of the work.')
   lines.push('')
-  lines.push(`When you are done, call the tool tasks_flow_review ONCE with taskId "${brief.taskId}", approved (true when the work may be merged into ${brief.baseBranch ?? 'the base branch'}, false when it must not) and reason (what you found, in one or two sentences).`)
+  appendReturnedBrief(lines, brief)
+  lines.push('The four outcomes:')
+  lines.push('- approved: the work may be merged as it is;')
+  lines.push('- rejected: the work must not be merged as it is - a blocking defect, or the work does not do what the card asked (this spends a review round and buys one automatic fix);')
+  lines.push('- reformat: the report is not fit to read - the work goes back to the work session to rewrite the report, no review round is spent and no automatic fix is started;')
+  lines.push('- evidence: the report claims what the facts do not show - the work goes back to the work session to prove or correct the claim, no review round is spent and no automatic fix is started.')
+  lines.push(`When you are done, call the tool tasks_flow_review ONCE with taskId "${brief.taskId}", outcome (one of: approved, rejected, reformat, evidence), reason (what you found, in one or two sentences), and findings (optional non-critical remarks, one sentence each).`)
+  lines.push('The older form still works: approved (true when the work may be merged into ' + (brief.baseBranch ?? 'the base branch') + ', false when it must not) and reason, without an outcome, means approved or rejected.')
   lines.push('The tool call IS the verdict: a review that ends without it is not an approval, and the card will be sent back for rework. Do not write the verdict as text, and do not change any file — you are reading the work, not writing it.')
   if (brief.level === 'light') {
     lines.push('The board applies your verdict when YOUR SESSION ENDS, not when you call the tool: until then the card waits in the review phase. So call the tool, say what you found in one sentence, and finish the session — a review that keeps running after its verdict holds the card in the review phase.')
     return
   }
   lines.push('The board applies your verdict when YOUR SESSION ENDS, not when you call the tool: until then the branch is not merged and this checkout stays yours to read. So call the tool, say what you found in one sentence, and finish the session — a review that keeps running after its verdict holds the card in the review phase.')
+}
+
+/**
+ * What the PREVIOUS round returned, as the next reviewer reads it.
+ *
+ * The reviewer checks the returned work first: the return says what the board
+ * asked for, and a review that ignores it judges the work against a question
+ * nobody asked.
+ *
+ * @param lines - the brief, line by line.
+ * @param brief - what the reviewer is told about the work.
+ */
+function appendReturnedBrief(lines: string[], brief: ReviewBrief): void {
+  const returned = brief.returned
+  if (returned === undefined) return
+  const what = returned.kind === 'reformat'
+    ? 'the report of this card was sent back for reformatting'
+    : 'the report of this card was sent back for proof'
+  lines.push('The previous round of this review returned the card: ' + what + '.')
+  lines.push('What was returned: ' + returned.reason)
+  lines.push('Check that first: say whether the report now answers it, and judge the work as it stands now.')
+  lines.push('')
 }
 
 /**
@@ -575,6 +802,43 @@ export function reworkInstructionsFor(reason: string): string {
     'The review of this card\'s work was rejected, and the work has to be corrected on the same branch, in this same session.',
     `The reviewer said: ${finding}`,
     'Fix what the reviewer pointed at, keep the change on the card\'s own branch, commit it there, and do not merge it yourself: the board merges the branch after the review approves the work.',
+  ].join('\n')
+}
+
+/**
+ * The instructions a RETURN carries.
+ *
+ * A return is not a rejection of the work: it is a rejection of the ACCOUNT
+ * the work left. The work therefore goes back into the same session, and what
+ * it may touch depends on the kind:
+ *
+ * - `reformat` — the report is not fit to read. The same result is REWRITTEN
+ *   with the `update` action of `tasks_flow_report`, and no code is touched at
+ *   all: the work itself was not what was returned.
+ * - `evidence` — the report claims what the facts do not show. The proof is
+ *   added to the report, or the claim is corrected — and the code is touched
+ *   only when the claim is about the code itself.
+ *
+ * @param kind - the kind of the return.
+ * @param reason - what the reviewer found.
+ * @returns the instructions of the return.
+ */
+export function returnInstructionsFor(kind: ReviewReturnKind, reason: string): string {
+  const finding = reason.trim() === '' ? 'the reviewer did not say what was wrong' : reason.trim()
+  if (kind === 'reformat') {
+    return [
+      'The review of this card sent the REPORT back: it is not fit to read. The work itself was not returned.',
+      `The reviewer said: ${finding}`,
+      'Rewrite the SAME result with the `update` action of tasks_flow_report: a short conclusion a person who did not see the work can read, the steps that were really taken, the files that really changed and the commits that really exist.',
+      'Do NOT touch any code, do NOT change the branch and do NOT commit: only the report is rewritten, and the card keeps exactly one result.',
+    ].join('\n')
+  }
+  return [
+    'The review of this card asked for PROOF: the report claims something the facts of the change do not show.',
+    `The reviewer said: ${finding}`,
+    'Either add the proof to the report — the output of the command that shows it, the file path, the commit — or correct the claim, so that the report says only what the work really did.',
+    'Do NOT change any code unless the claim itself is about the code: a wrong claim in the report is fixed in the report.',
+    'Write the proof with the `update` action of tasks_flow_report, and keep the card with exactly one result.',
   ].join('\n')
 }
 
@@ -624,13 +888,54 @@ export function verdictAtSessionEnd(input: {
   const reason = recorded !== undefined && decision !== undefined
     ? appendNote(recorded.reason, outcome)
     : outcome === 'succeeded' ? SILENT_REVIEW_REASON : CRASHED_REVIEW_REASON
+  const findings = recorded !== undefined && recorded.round === round ? recorded.findings : undefined
   return {
     status: decision ?? (outcome === 'succeeded' ? 'silent' : 'crashed'),
     reason,
     round,
     reviewedAt: endedAt,
     ...(input.sessionId === undefined ? {} : { sessionId: input.sessionId }),
+    ...(findings === undefined ? {} : { findings }),
   }
+}
+
+/**
+ * Whether a verdict is a RETURN: the reviewer sent the work back without
+ * spending a review round.
+ *
+ * @param verdict - the verdict to read.
+ * @returns the kind of the return, or undefined when the verdict is not one.
+ */
+export function reviewReturnKindOf(verdict: ReviewVerdict | undefined): ReviewReturnKind | undefined {
+  if (verdict === undefined) return undefined
+  if (verdict.status === 'reformat' || verdict.status === 'evidence') return verdict.status
+  if (verdict.status === 'recorded' && (verdict.decision === 'reformat' || verdict.decision === 'evidence')) return verdict.decision
+  return undefined
+}
+
+/**
+ * The round of the review that follows the verdict a card carries.
+ *
+ * The round counts the ROUNDS THE CARD HAS SPENT, not the reviews it has had:
+ * a rejection spends a round, a return spends none. The verdict on the card
+ * says which kind of round the last review was, so the round of the review
+ * that follows is read off the card — and survives a restart of the Host with
+ * it.
+ *
+ * A card whose last verdict was a rejection (or a silence, which is not an
+ * approval either) goes on to the next round. A card whose last verdict was a
+ * return stays in the round it was in: the return did not spend one. A card
+ * whose review approved, crashed or could not be isolated starts its cycle
+ * again at the first round.
+ *
+ * @param previous - the verdict the card carries, if it carries one.
+ * @returns the round of the review that follows.
+ */
+export function nextReviewRound(previous: ReviewVerdict | undefined): number {
+  if (previous === undefined) return 1
+  if (previous.status === 'rejected' || previous.status === 'silent') return previous.round + 1
+  if (previous.status === 'reformat' || previous.status === 'evidence') return previous.round
+  return 1
 }
 
 /**

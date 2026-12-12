@@ -471,6 +471,14 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // model behind: what the board's own test run found is the only test
     // state a card carries, on `testResult`.
     task.phaseReview = normalizeReviewVerdict(row.phaseReview)
+    // The counter of the returns the current review cycle of the card has
+    // spent is repaired like the other optional card fields: a value that is
+    // not a whole number of returns clears the field instead of costing the
+    // card its row. The counter lives on the card, so it survives a restart of
+    // the Host.
+    task.reviewReturns = typeof row.reviewReturns === 'number' && Number.isInteger(row.reviewReturns) && row.reviewReturns >= 0
+      ? row.reviewReturns
+      : undefined
     task.hidden = row.hidden === true ? true : undefined
     tasks.push(task)
   }

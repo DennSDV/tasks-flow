@@ -10,7 +10,7 @@
  */
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
-import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewVerdictOf, testIsRunning } from '../../core/card-phase.ts'
+import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewReturnsExhausted, reviewVerdictOf, testIsRunning } from '../../core/card-phase.ts'
 import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
@@ -203,6 +203,14 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
       labels.push({ key: 'card.label.reviewRecorded', hint: 'card.label.reviewRecordedHint' })
     } else if (review.status === 'rejected' && task.status === 'review') {
       labels.push({ key: 'card.label.reviewRejected', hint: 'card.label.reviewRejectedHint' })
+    } else if (review.status === 'reformat') {
+      // The review sent the REPORT back: the work itself was not returned, and
+      // the report is being rewritten in the very session the work happened in.
+      labels.push({ key: 'card.label.reviewReformat', hint: 'card.label.reviewReformatHint' })
+    } else if (review.status === 'evidence') {
+      // The review asked for PROOF that the report is true: the claim is what
+      // was returned, and the work session has to answer it.
+      labels.push({ key: 'card.label.reviewEvidence', hint: 'card.label.reviewEvidenceHint' })
     } else if (review.status === 'silent') {
       labels.push({ key: 'card.label.reviewSilent', hint: 'card.label.reviewSilentHint' })
     } else if (review.status === 'crashed') {
@@ -217,6 +225,13 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
     } else if (review.status === 'approved') {
       labels.push({ key: 'card.label.reviewApproved', hint: 'card.label.reviewApprovedHint' })
     }
+  }
+  // The returns of one review cycle are limited: when they are used up, the
+  // board and the work session did not agree on the report, and a person
+  // decides what happens next. The mark is computed from the card's own
+  // counter, so it stores nothing of its own.
+  if (reviewReturnsExhausted(task)) {
+    labels.push({ key: 'card.label.reviewReturnsExhausted', hint: 'card.label.reviewReturnsExhaustedHint' })
   }
   // The board's test is a script run over the card's synchronized branch: the
   // card says what that run produced. A red run says so plainly — the base

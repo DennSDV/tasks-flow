@@ -627,6 +627,31 @@ export async function review(
 }
 
 /**
+ * Deliver a verdict of the NEW form, the way a reviewer session does.
+ *
+ * The new form names the outcome of the review instead of the `approved` flag,
+ * and it may carry the remarks of the review: the board keeps them as open
+ * questions of the card.
+ *
+ * @param live - the scenario.
+ * @param outcome - what the reviewer decided: `approved`, `rejected`, `reformat`
+ * or `evidence`.
+ * @param reason - what the reviewer found.
+ * @param findings - the non-critical remarks of the review.
+ * @returns what the board answered.
+ */
+export async function reviewWith(
+  live: WorkflowScenario,
+  outcome: 'approved' | 'rejected' | 'reformat' | 'evidence',
+  reason: string,
+  findings: string[] = [],
+): Promise<Record<string, unknown>> {
+  const tool = buildTasksFlowTools(live.service).find(candidate => candidate.name === 'tasks_flow_review')
+  if (tool === undefined) throw new Error('the board declares no review tool')
+  return await tool.execute({ taskId: live.cardId, outcome, reason, findings }, {} as never) as Record<string, unknown>
+}
+
+/**
  * The session of the automatic review the card is under.
  *
  * The board writes the id of the reviewer session onto the card's verdict, so a

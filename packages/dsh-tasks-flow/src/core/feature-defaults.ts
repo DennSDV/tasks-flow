@@ -27,7 +27,7 @@
  * composes the new card.
  */
 import type { CardIsolationMode } from './branch-isolation.ts'
-import { reviewLevelOf, type ReviewLevel } from './review-level.ts'
+import { reviewLevelOf, type GateMode, type ReviewLevel } from './review-level.ts'
 import type { TaskRecord } from './tasks.ts'
 import { testModeFromLegacy, type TestMode } from './test-gate.ts'
 

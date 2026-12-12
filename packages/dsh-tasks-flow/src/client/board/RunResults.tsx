@@ -169,6 +169,13 @@ function RunResultQuestion({
         {question.status === 'open' ? '!' : null}
       </span>
       <span className={css.runResultQuestionText}>{question.text}</span>
+      {question.source === 'review' && (
+        // A remark of the review is a question of the card like any other, and
+        // the mark says who raised it: the work asked, or the reviewer did.
+        <span className={css.runResultQuestionState} data-source="review">
+          {t('detail.runResults.question.source.review')}
+        </span>
+      )}
       <span className={css.runResultQuestionState} data-state={question.status}>{t(state)}</span>
       {question.status === 'escalated' && escalatedCard !== undefined && (
         <button

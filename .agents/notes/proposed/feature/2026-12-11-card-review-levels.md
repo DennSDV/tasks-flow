@@ -141,6 +141,16 @@ The `light` reviewer does not get its limits from the prompt. The board masks th
 
 **Why not a separate folder for the reviewer.** Opening the reviewer in a directory that holds only the card's packet does not isolate it: the Host mounts the file and shell tools at the root, `read-only` permission denies mutation but lets reads through, and a read-only shell reads any path by absolute path. The folder would shape what the reviewer sees in front of it, not what it can reach. With the mask the reviewer has no file tool at all, so the packet travels in the brief and no folder is needed.
 
+### What the builder chose (sections 4, 5 and 7 as built)
+
+The shipped shape of the verdict form, the returns and the labels, in the names the code now uses:
+
+- The verdict is normalized in one place (`normalizeVerdictInput` in `src/core/review-verdict.ts`): a call naming neither an outcome nor the legacy flag is refused with `outcome-required`, an empty reason with `reason-required`. When both forms arrive, `outcome` wins. The verdict stores `findings` beside `reason`, so an outcome and its remarks survive a Host restart on `isolation.review` (or `phaseReview` for a card without isolation) and the ledger repairs a hand-written verdict on read.
+- Findings reach the card through `addReviewFindings` (`src/host-service.ts`): blank and repeated texts are dropped, the whole set is capped at `MAX_REVIEW_FINDINGS` (20), and every question is written with `source: 'review'`. `normalizeOpenQuestions` reads any other value as `run`, so an older ledger row is a run question. Closing and escalating stay the human's and the work's: the reviewer holds no report tool at all.
+- A return is a `rework` execution whose `origin` names the kind (`reformat` / `evidence`); a rejection keeps the origin-less shape it has always had. That origin is what makes a rework continue the very session the work happened in (`host-runner.ts`, `reworkInput` in `host-ledger.ts`), what `isReturnRework` recognizes, and what exempts the run from `reportMissing` when the record it rewrote carries `editedAt >= execution.startedAt`.
+- The counter is `TaskRecord.reviewReturns`, an integer of the card that needs no schema bump: `startExecution` keeps it only when the run is a rework, so an ordinary or repeated run resets it; `applyReviewVerdict` spends it before delivery and refunds it when the ledger refuses the return; `applyApprovePhase` and `applyReturnToWork` clear it. `reviewReturnsUsed` / `reviewReturnsExhausted` in `src/core/card-phase.ts` are the only readers, so the label and the cap cannot disagree.
+- The labels are computed in `card-view.ts` and stored nowhere: `card.label.reviewReformat`, `card.label.reviewEvidence` and `card.label.reviewReturnsExhausted` (each with its hint), en in `src/client/locales.ts`, ru in `packages/dsh-i18n/src/client/ru/tasks-flow.ts`. The two return labels are not gated on the review column, because the card sits in Running while it answers a return.
+
 ## Context & Efficiency Impact
 
 - The default review no longer carries a diff of up to 40 000 characters into a prompt, opens no session for a report that fails the board's own checks, and asks for proof only on a real discrepancy. The cost of the default review is the report, the card's request and a short list of facts.

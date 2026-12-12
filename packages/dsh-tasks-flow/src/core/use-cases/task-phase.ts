@@ -161,7 +161,17 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
     status = 'done'
   }
   const next = tasks.map(item => item.id === id
-    ? { ...item, status, isolation, phaseReview, testConfirmed, updatedAt: now }
+    ? {
+        ...item,
+        status,
+        isolation,
+        phaseReview,
+        testConfirmed,
+        // An approved review starts the cycle again: the returns of the cycle
+        // that just ended do not count against the next one.
+        ...(phase === 'review' ? { reviewReturns: undefined } : {}),
+        updatedAt: now,
+      }
     : item)
   return { tasks: next, applied: true, phase }
 }
@@ -208,9 +218,11 @@ export function applyReturnToWork(
   const status: TaskStatus = card.executions.length > 0 ? 'running' : 'todo'
   // A person who sends the card back to work ends the streak of automatic
   // fixes: the fixes a person ordered are not the fixes the board may spend
-  // by itself, so the counter starts again at zero.
+  // by itself, so the counter starts again at zero. The same is true of the
+  // returns the review cycle spent: a person took the card over, so the
+  // returns of the cycle that just ended do not count against the next one.
   const next = tasks.map(item => item.id === id
-    ? { ...item, status, comments: [...(item.comments ?? []), record], testAutoFixSpent: 0, updatedAt: now }
+    ? { ...item, status, comments: [...(item.comments ?? []), record], testAutoFixSpent: 0, reviewReturns: undefined, updatedAt: now }
     : item)
   return { tasks: next, applied: true }
 }

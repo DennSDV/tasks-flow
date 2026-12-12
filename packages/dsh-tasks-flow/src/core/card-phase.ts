@@ -14,10 +14,51 @@
  */
 import type { BranchMergeStatus } from './branch-isolation.ts'
 import { mergeForbidden } from './card-kind.ts'
-import { reviewIsConcluded, type ReviewVerdict } from './review-verdict.ts'
+import { reviewIsConcluded, MAX_REVIEW_RETURNS, type ReviewVerdict } from './review-verdict.ts'
 import { DEFAULT_REVIEW_LEVEL, reviewLevelOf, type ReviewLevel } from './review-level.ts'
 import { testModeFromLegacy, autoFixBudget, normalizeAutoFixSpent, type TestMode } from './test-gate.ts'
-import type { ExecutionOutcome, ExecutionRecord, GateMode, TaskRecord, TaskStatus } from './tasks.ts'
+import type { ExecutionOutcome, ExecutionRecord, GateMode, ReworkOrigin, TaskRecord, TaskStatus } from './tasks.ts'
+
+/**
+ * Whether a rework origin is one of the RETURNS a reviewer ordered.
+ *
+ * A return is not a rejection of the work: it is a rejection of the ACCOUNT
+ * the work left. The run it opens continues the work session and owes no
+ * second result.
+ *
+ * @param origin - who sent the work back.
+ * @returns whether the origin is a return.
+ */
+export function isReturnRework(origin: ReworkOrigin | undefined): boolean {
+  return origin === 'reformat' || origin === 'evidence'
+}
+
+/**
+ * How many returns the current review cycle of a card has spent.
+ *
+ * The counter lives on the card, so it survives a restart of the Host: the
+ * board's own memory of a review is not the place a limit lives.
+ *
+ * @param task - the card whose counter is read.
+ * @returns the number of returns the cycle has spent.
+ */
+export function reviewReturnsUsed(task: TaskRecord): number {
+  const used = task.reviewReturns
+  return typeof used === 'number' && Number.isFinite(used) && used > 0 ? Math.floor(used) : 0
+}
+
+/**
+ * Whether a card has spent every return its review cycle may spend.
+ *
+ * After that the board and the work session did not agree on the report, and a
+ * person decides what happens next.
+ *
+ * @param task - the card whose counter is read.
+ * @returns whether the returns are used up.
+ */
+export function reviewReturnsExhausted(task: TaskRecord): boolean {
+  return reviewReturnsUsed(task) >= MAX_REVIEW_RETURNS
+}
 
 /**
  * The review verdict a card carries, wherever it lives.
@@ -418,6 +459,11 @@ export const REPORT_MISSING_ERROR_CODE = 'report-missing'
  * always know the execution id — when it was written no earlier than the run
  * itself started.
  *
+ * A RETURN owes no second result: the run a return opens continues the work
+ * session, and the report it owes is the record the work rewrote after the
+ * return started (or a new record the return wrote itself). A run that is
+ * sent back to rewrite its report must not fail for want of a SECOND one.
+ *
  * @param task - the card whose report request and history are read.
  * @param execution - the run that is being settled.
  * @returns whether the run owes a report it never wrote.
@@ -425,6 +471,16 @@ export const REPORT_MISSING_ERROR_CODE = 'report-missing'
 export function reportMissing(task: TaskRecord, execution: ExecutionRecord): boolean {
   if (task.reportResults !== true) return false
   const history = task.runResults ?? []
+  if (isReturnRework(execution.rework?.origin)) {
+    // A RETURN owes no second result: the record the work wrote earlier and
+    // rewrote after the return started satisfies it — the card keeps exactly
+    // one record — and so does a new record the return wrote itself. A run
+    // that is sent back to rewrite its report must not fail for want of a
+    // SECOND one, and a return that was never answered fails for want of any.
+    return !history.some(entry => entry.executionId === execution.id
+      || entry.createdAt >= execution.startedAt
+      || (entry.editedAt !== undefined && entry.editedAt >= execution.startedAt))
+  }
   return !history.some(entry => entry.executionId === execution.id
     || (entry.executionId === undefined && entry.createdAt >= execution.startedAt))
 }

@@ -256,6 +256,10 @@ export const en = {
   // A closed question stays on the card: it folds under "the other questions",
   // and a card with none still waiting folds its whole set into one line.
   'detail.runResults.question.resolved': 'closed',
+  // Where a question came from: the work itself asked something, or a reviewer
+  // left a remark. The remark lives on the card exactly like a question of the
+  // work, and the mark tells the two apart.
+  'detail.runResults.question.source.review': 'review remark',
   'detail.runResults.questions.settled': 'The other questions',
   'detail.runResults.questions.summary.total.one': '{count} in total',
   'detail.runResults.questions.summary.total.few': '{count} in total',
@@ -743,6 +747,12 @@ export const en = {
   'card.label.reviewRecordedHint': 'The review session gave its verdict and is still running: the board applies the verdict when that session ends, and until then the card\'s checkout stays with the reviewer.',
   'card.label.reviewRejected': 'review rejected',
   'card.label.reviewRejectedHint': 'The review session judged this change unfit to merge: the card was sent back for one rework, and a second rejection waits for a human.',
+  'card.label.reviewReformat': 'report sent back for reformatting',
+  'card.label.reviewReformatHint': 'The review session sent the report of this card back: the work itself was not returned, and the report is being rewritten in the same work session. No review round was spent.',
+  'card.label.reviewEvidence': 'review asked for proof',
+  'card.label.reviewEvidenceHint': 'The review session asked for proof that the report of this card is true: the work is adding the proof or correcting the claim, in the same work session. No review round was spent.',
+  'card.label.reviewReturnsExhausted': 'returns used up, a human is needed',
+  'card.label.reviewReturnsExhaustedHint': 'This card spent every return its review cycle may spend: the board and the work session did not agree on the report, so the card waits in the review column for a person.',
   'card.label.reviewSilent': 'review silent',
   'card.label.reviewSilentHint': 'The review session ended without a verdict — silence is not an approval, so the card is treated as rejected.',
   'card.label.reviewCrashed': 'review session crashed',

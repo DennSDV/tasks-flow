@@ -11,8 +11,9 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { BranchMergeStatus } from '../src/core/branch-isolation.ts'
-import { mergeIsThrough, phaseColumn, stageIsManual } from '../src/core/card-phase.ts'
-import { createTask, settledStatus, type TaskRecord } from '../src/core/tasks.ts'
+import { isReturnRework, mergeIsThrough, phaseColumn, reportMissing, reviewReturnsExhausted, reviewReturnsUsed, reviewVerdictOf, stageIsManual } from '../src/core/card-phase.ts'
+import { nextReviewRound, reviewReturnKindOf, type ReviewVerdict } from '../src/core/review-verdict.ts'
+import { createTask, settledStatus, type ExecutionRecord, type ReworkOrigin, type TaskRecord } from '../src/core/tasks.ts'
 
 const NOW = 1_700_000_000_000
 
@@ -548,5 +549,206 @@ describe('the rule that says a merge went through', () => {
     // Then the card is done: a merge only happens once the branch came out
     // green, and a branch with nothing to bring passed as much as any other
     expect(column).toBe('done')
+  })
+})
+
+describe('the returns a review cycle may spend', () => {
+  /** The origin of a run that continues the work session after a verdict. */
+  const origins: Array<ReworkOrigin | undefined> = ['review', 'test', 'operator', 'report', 'reformat', 'evidence', undefined]
+
+  it('operator sees only the two kinds of return recognized as returns', () => {
+    // Given every origin a rework of a card can carry
+    // When the rule is asked which rework origins are returns
+    const returned = origins.map(origin => isReturnRework(origin))
+
+    // Then a rejection, a red test, a human comment and the board's own report
+    // check are not returns: only reformat and evidence send the work back
+    // without spending a round
+    expect(returned).toEqual([false, false, false, false, true, true, false])
+  })
+
+  it('operator with a card that spent two of three returns sees the cycle not used up', () => {
+    // Given a card whose review cycle spent two returns
+    const task = card({ reviewReturns: 2 })
+
+    // When the board reads the counter
+    // Then two are used and the cycle still has one left
+    expect(reviewReturnsUsed(task)).toBe(2)
+    expect(reviewReturnsExhausted(task)).toBe(false)
+  })
+
+  it('operator with a card that spent every return sees the cycle used up', () => {
+    // Given a card whose counter reached the cap and a card that spent nothing
+    const spent = card({ reviewReturns: 3 })
+    const fresh = card()
+
+    // When the board reads the counters
+    // Then the first cycle is over and the second has all of its returns ahead
+    expect(reviewReturnsUsed(spent)).toBe(3)
+    expect(reviewReturnsExhausted(spent)).toBe(true)
+    expect(reviewReturnsUsed(fresh)).toBe(0)
+    expect(reviewReturnsExhausted(fresh)).toBe(false)
+  })
+
+  it('operator with a card whose counter says nothing sane sees no returns spent', () => {
+    // Given cards whose stored counter is zero, a count past the cap, and a
+    // hand-edited value that is not a number of returns at all
+    const zero = card({ reviewReturns: 0 })
+    const past = card({ reviewReturns: 4 })
+    const broken = card({ reviewReturns: Number.NaN })
+
+    // When the board reads the counters
+    // Then zero spends nothing, the past-cap value still says the cycle is over,
+    // and the unreadable one counts as a cycle that spent nothing
+    expect(reviewReturnsUsed(zero)).toBe(0)
+    expect(reviewReturnsUsed(past)).toBe(4)
+    expect(reviewReturnsExhausted(past)).toBe(true)
+    expect(reviewReturnsUsed(broken)).toBe(0)
+    expect(reviewReturnsExhausted(broken)).toBe(false)
+  })
+})
+
+describe('the round the review takes after a verdict', () => {
+  /** A verdict of one status delivered in the given round. */
+  function verdict(status: ReviewVerdict['status'], round: number): ReviewVerdict {
+    return { status, reason: 'the reviewer said', round, reviewedAt: NOW }
+  }
+
+  it('operator sees a rejection spend the round it was delivered in', () => {
+    // Given the rounds a card may go through: a rejection in round one and a
+    // silent review in the last one
+    // When the board asks what round the next review takes
+    // Then both spent their round, and the round after a silent second review
+    // is the third the card no longer gets
+    expect(nextReviewRound(verdict('rejected', 1))).toBe(2)
+    expect(nextReviewRound(verdict('silent', 2))).toBe(3)
+  })
+
+  it('operator sees a return keep the round for the review that follows it', () => {
+    // Given the two kinds of return delivered in the first round
+    // When the board asks what round the next review takes
+    // Then a return spends no round: the review that follows is still round one
+    expect(nextReviewRound(verdict('reformat', 1))).toBe(1)
+    expect(nextReviewRound(verdict('evidence', 1))).toBe(1)
+  })
+
+  it('operator sees an approval start the next cycle of the card again', () => {
+    // Given an approval of the second round
+    // When the board asks what round the next review takes
+    // Then the cycle of a fresh run starts over at one
+    expect(nextReviewRound(verdict('approved', 2))).toBe(1)
+  })
+
+  it('operator sees the kind of a return read off the verdict that carries it', () => {
+    // Given a decided verdict of each kind and a verdict that is not a return
+    const returned: ReviewVerdict[] = [verdict('reformat', 1), verdict('evidence', 1)]
+    const not: ReviewVerdict[] = [verdict('approved', 1), verdict('rejected', 1), verdict('silent', 1)]
+
+    // When the board asks which verdicts are returns
+    // Then only the two kinds answer, and a verdict before its decision does not
+    expect(returned.map(reviewReturnKindOf)).toEqual(['reformat', 'evidence'])
+    expect(not.every(verdict => reviewReturnKindOf(verdict) === undefined)).toBe(true)
+    expect(reviewReturnKindOf(verdict('recorded', 1))).toBeUndefined()
+  })
+
+  it('operator sees a recorded return counted as the return it will become', () => {
+    // Given a reviewer that recorded its return but is still reading the work
+    const recorded: ReviewVerdict = { status: 'recorded', decision: 'evidence', reason: 'prove it', round: 1, reviewedAt: NOW }
+
+    // When the board asks what this verdict is
+    // Then it is the return the session end will apply, and the round stays
+    expect(reviewReturnKindOf(recorded)).toBe('evidence')
+    expect(nextReviewRound(recorded)).toBe(1)
+  })
+
+  it('operator sees a card without isolation read its verdict from the card itself', () => {
+    // Given a card that carries its verdict directly, and one that carries it
+    // in its isolation as well
+    const plain = card({ phaseReview: verdict('reformat', 1) })
+    const both = card({
+      phaseReview: verdict('rejected', 1),
+      isolation: {
+        branch: 'tasks-flow/login-task-phase',
+        worktreePath: '/tmp/dsh-tasks-flow/task-phase',
+        repositoryRoot: '/tmp/dsh-tasks-flow/repo',
+        baseBranch: 'main',
+        baseCommit: '0123456789abcdef',
+        merge: { status: 'pending' },
+        review: verdict('reformat', 1),
+      },
+    })
+
+    // When the board reads the verdict that decides what happens next
+    // Then a bare card answers with its own verdict, and an isolated card with
+    // the copy its checkout carries
+    expect(reviewVerdictOf(plain)?.status).toBe('reformat')
+    expect(reviewVerdictOf(both)?.status).toBe('reformat')
+  })
+})
+
+describe('the report a returned run owes', () => {
+  /** A run the given rework origin opened, started after the old report. */
+  function run(origin: ReworkOrigin | undefined): ExecutionRecord {
+    return {
+      id: 'exec-return',
+      sessionId: 'session-work',
+      startedAt: NOW + 60_000,
+      endedAt: undefined,
+      result: undefined,
+      error: undefined,
+      ...(origin === undefined ? {} : { rework: { instructions: 'rewrite it', origin } }),
+    }
+  }
+
+  /** A card that asks for its report and carries one record written before the run. */
+  function reported(overrides: Partial<TaskRecord> = {}): TaskRecord {
+    return card({
+      reportResults: true,
+      runResults: [{ id: 'result-1', createdAt: NOW, result: 'the first account', steps: [], files: [], commits: [] }],
+      ...overrides,
+    })
+  }
+
+  it('operator sees a return answered by a rewritten report counted as answered', () => {
+    // Given a card whose only record was rewritten after the return started
+    const task = reported({ runResults: [{ id: 'result-1', createdAt: NOW, editedAt: NOW + 120_000, result: 'the account rewritten', steps: [], files: [], commits: [] }] })
+
+    // When the board settles the run the return opened
+    // Then the card owes no second result: the rewritten record answers the return
+    expect(reportMissing(task, run('reformat'))).toBe(false)
+  })
+
+  it('operator sees a return answered by a fresh record counted as answered', () => {
+    // Given a card that got a new record while the return ran
+    const task = reported({ runResults: [
+      { id: 'result-1', createdAt: NOW, result: 'the first account', steps: [], files: [], commits: [] },
+      { id: 'result-2', createdAt: NOW + 120_000, result: 'the record the return wrote', steps: [], files: [], commits: [] },
+    ] })
+
+    // When the board settles the return's run
+    // Then the report is there, whichever way the work chose to answer
+    expect(reportMissing(task, run('evidence'))).toBe(false)
+  })
+
+  it('operator sees a return nobody answered still owed its report', () => {
+    // Given a card whose record predates the return and was never touched
+    const task = reported()
+
+    // When the board settles the return's run
+    // Then the return was never answered and the run fails for want of a report
+    expect(reportMissing(task, run('reformat'))).toBe(true)
+  })
+
+  it('operator sees an ordinary rework not excused from its own report', () => {
+    // Given a card whose only record was written before the rework started, and
+    // the same record rewritten afterwards
+    const untouched = reported()
+    const rewritten = reported({ runResults: [{ id: 'result-1', createdAt: NOW, editedAt: NOW + 120_000, result: 'the account rewritten', steps: [], files: [], commits: [] }] })
+
+    // When the board settles a run the reviewer opened as a rejection
+    // Then a rejection still owes its own account: rewriting the old record is
+    // what a return accepts, not what a rework of the work accepts
+    expect(reportMissing(untouched, run('review'))).toBe(true)
+    expect(reportMissing(rewritten, run('review'))).toBe(true)
   })
 })

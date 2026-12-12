@@ -46,8 +46,10 @@ import {
   operatorCheckout,
   poll,
   respond,
+  restart,
   review,
   reviewSession,
+  reviewWith,
   scenario,
   workOnTheCard,
   type WorkflowScenario,
@@ -627,6 +629,191 @@ describe('the automatic review of a card', () => {
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })
 
+describe('the verdict form of a review', () => {
+  it('operator sees the remarks of an approval kept on the card as open questions', async () => {
+    // Given: карточка, которую одобрили с замечаниями
+    const live = reviewedCard()
+    await workOnTheCard(live)
+    // When: ревьюер доставил одобрение вместе с замечанием
+    await reviewWith(live, 'approved', 'the widget does what the card asked', ['the widget has no test'])
+    await endTheReview(live)
+
+    // Then: замечания лежат на карточке открытыми вопросами работы
+    const questions = card(live).openQuestions ?? []
+    expect(questions).toHaveLength(1)
+    expect(questions[0].text).toBe('the widget has no test')
+    expect(questions[0].status).toBe('open')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the remarks of a rejection kept on the card for the next reviewer', async () => {
+    // Given: карточку отклонили с замечаниями
+    const live = reviewedCard()
+    await workOnTheCard(live)
+    // When: ревьюер доставил отклонение вместе с замечанием
+    await reviewWith(live, 'rejected', 'the widget has no test', ['the widget is not mentioned in the readme'])
+    await endTheReview(live)
+
+    // Then: замечания остались на карточке открытыми вопросами
+    const questions = card(live).openQuestions ?? []
+    expect(questions.map(question => question.text)).toEqual(['the widget is not mentioned in the readme'])
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the old form of the verdict still work', async () => {
+    // Given: карточка, которую отклонили старым вызовом
+    const live = reviewedCard()
+    await workOnTheCard(live)
+    // When: ревьюер доставил вердикт старой формой, без outcome
+    const answer = await review(live, false, 'the widget has no test')
+
+    // Then: вызов без outcome читается как отклонение, без замечаний
+    expect(answer.ok).toBe(true)
+    await endTheReview(live)
+    expect(verdict(live).status).toBe('rejected')
+    expect(card(live).openQuestions ?? []).toHaveLength(0)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+})
+
+describe('the returns of a review', () => {
+  it('operator sees a reformat return send the work back without spending a round', async () => {
+    // Given: карточка, отчёт которой ревьюер вернул на переоформление
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await reviewWith(live, 'reformat', 'the report cannot be read')
+
+    // When: сессия ревьюера закончилась
+    await endTheReview(live)
+
+    // Then: работа ушла в ту же сессию работы
+    expect(card(live).executions.at(-1)?.sessionId).toBe(work.sessionId)
+    // And the round of the review did not move: a return spends no round
+    expect(card(live).isolation?.review?.round).toBe(1)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a reformat return ask for the report and forbid touching the code', async () => {
+    // Given: карточка, отчёт которой ревьюер вернул на переоформление
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await reviewWith(live, 'reformat', 'the report cannot be read')
+    // When: сессия ревьюера закончилась, и доработка открылась
+    await endTheReview(live)
+
+    // Then: доработка просит переписать отчёт и не трогать код
+    const prompts = workPrompts(live, work.sessionId)
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('tasks_flow_report')
+    expect(prompts[1]).toContain('Do NOT touch any code')
+    expect(prompts[1]).toContain('the report cannot be read')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees an evidence return ask for the proof instead of a rework', async () => {
+    // Given: карточка, отчёт которой ревьюер попросил доказать
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await reviewWith(live, 'evidence', 'the report claims a test that was never run')
+    // When: сессия ревьюера закончилась, и доработка открылась
+    await endTheReview(live)
+
+    // Then: доработка просит доказательство, а не исправление кода
+    const prompts = workPrompts(live, work.sessionId)
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('PROOF')
+    expect(prompts[1]).toContain('the report claims a test that was never run')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a return not spend a review round', async () => {
+    // Given: карточка, отчёт которой ревьюер вернул
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await reviewWith(live, 'reformat', 'the report cannot be read')
+    await endTheReview(live)
+
+    // When: работа переписала отчёт и закончилась
+    await respond(live, work.sessionId, 'completed', { text: 'the report is readable now' })
+
+    // Then: ревью идёт снова, и это тот же первый раунд — возврат раунд не тратит
+    expect(verdict(live).round).toBe(1)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the next reviewer told what was returned', async () => {
+    // Given: карточка, отчёт которой ревьюер вернул
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await reviewWith(live, 'reformat', 'the report cannot be read')
+    await endTheReview(live)
+    // When: работа переписала отчёт, закончилась, и ревью открылось снова
+    await respond(live, work.sessionId, 'completed', { text: 'the report is readable now' })
+
+    // Then: бриф нового ревьюера несёт, что именно возвращали
+    expect(reviewerBrief(live)).toContain('the report cannot be read')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the fourth return never happen', async () => {
+    // Given: карточка, у которой все положенные возвраты уже потрачены
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    // When: работа трижды отвечала на возврат и трижды получала его снова
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await reviewWith(live, 'reformat', 'the report cannot be read')
+      await endTheReview(live)
+      await respond(live, work.sessionId, 'completed', { text: 'the report is readable now' })
+    }
+
+    // Then: счётчик возвратов дошёл до трёх
+    expect(card(live).reviewReturns).toBe(3)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the card wait for a person when the returns are used up', async () => {
+    // Given: карточка, у которой три возврата уже потрачены
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await reviewWith(live, 'reformat', 'the report cannot be read')
+      await endTheReview(live)
+      await respond(live, work.sessionId, 'completed', { text: 'the report is readable now' })
+    }
+
+    // When: ревьюер вернул отчёт в четвёртый раз
+    await reviewWith(live, 'reformat', 'the report still cannot be read')
+    await endTheReview(live)
+
+    // Then: карточка ждёт человека, а четвёртого возврата не было
+    expect(card(live).reviewReturns).toBe(3)
+    expect(humanPhaseOf(card(live))).toBe('review')
+    expect(workPrompts(live, work.sessionId)).toHaveLength(4)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the counter of the returns survive a restart of the host', async () => {
+    // Given: карточка, у которой один возврат потрачен
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await reviewWith(live, 'reformat', 'the report cannot be read')
+    await endTheReview(live)
+    await respond(live, work.sessionId, 'completed', { text: 'the report is readable now' })
+
+    // When: доска перезапустилась над тем же реестром
+    restart(live)
+
+    // Then: счётчик возвратов на месте
+    expect(card(live).reviewReturns).toBe(1)
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees the approval start the counter of the returns again', async () => {
+    // Given: карточка, у которой один возврат потрачен
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await reviewWith(live, 'reformat', 'the report cannot be read')
+    await endTheReview(live)
+    await respond(live, work.sessionId, 'completed', { text: 'the report is readable now' })
+
+    // When: ревьюер одобрил работу
+    await review(live, true, 'the widget does what the card asked')
+    await endTheReview(live)
+
+    // Then: счётчик возвратов снова пуст
+    expect(card(live).reviewReturns).toBeUndefined()
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+})
+
 describe('the light review of a card', () => {
   it('operator sees the light reviewer hold nothing but the review tool', async () => {
     // Given: карточка, которую доска ревьюит на лайт-уровне
@@ -639,7 +826,7 @@ describe('the light review of a card', () => {
 
     // Then: сессия ревьюера замаскирована — остался только инструмент вердикта,
     // и маска легла ДО первого промта этой сессии
-    expect(reviewer).toBeDefined()
+    expect(live.host.creates).toHaveLength(2)
     expect(live.masks).toHaveLength(1)
     expect(live.masks[0].sessionId).toBe(reviewer?.sessionId)
     expect(live.masks[0].allow).toEqual(['tasks_flow_review'])

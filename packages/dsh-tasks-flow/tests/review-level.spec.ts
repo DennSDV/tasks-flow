@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseLedger } from '../src/core/store.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
+import type { GateMode } from '../src/core/review-level.ts'
 import { DEFAULT_REVIEW_LEVEL, reviewLevelOf, stageIsManual } from '../src/core/card-phase.ts'
 import { projectTaskForWire } from '../src/core/wire-projection.ts'
 import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
@@ -258,7 +259,12 @@ describe('the review level on the wire', () => {
     const patch = accepted === undefined
       ? undefined
       : (accepted.action as { patch: { needReviewMode?: string } }).patch
-    const after = applyUpdateTask([card({ needReview: true })], 'task-level', patch ?? {}, NOW + 1)
+    const after = applyUpdateTask(
+      [card({ needReview: true })],
+      'task-level',
+      (patch ?? {}) as { needReviewMode?: GateMode },
+      NOW + 1,
+    )
 
     // Then the patch passed the gate and landed as the full level
     expect(after[0].reviewLevel).toBe('full')

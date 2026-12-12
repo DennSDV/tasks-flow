@@ -46,7 +46,7 @@ import type { SetSchedulePatch } from '../core/use-cases/task-schedule.ts'
 import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
 import type { TasksFlowAction, TasksFlowSnapshot } from '../protocol.ts'
 import type { TasksFlowLaunchTrigger } from '../core/extension.ts'
-import type { ReviewVerdictAnswer } from '../core/review-verdict.ts'
+import { normalizeVerdictInput, type ReviewVerdictAnswer, type ReviewVerdictInput, type ReviewVerdictKind } from '../core/review-verdict.ts'
 
 
 /**
@@ -74,8 +74,11 @@ export interface TasksFlowToolHost {
    * by the Host service and not by the tool. The Host RECORDS the verdict here
    * and applies it when the reviewer session ends: the reviewer is still reading
    * the card's checkout, and an approval merges the branch and removes it.
+   *
+   * Both forms of the verdict are accepted: the old `{ approved, reason }` and
+   * the new `{ outcome, reason, findings }`.
    */
-  recordReviewVerdict?(taskId: string, verdict: { approved: boolean; reason: string }): Promise<ReviewVerdictAnswer> | ReviewVerdictAnswer
+  recordReviewVerdict?(taskId: string, verdict: ReviewVerdictInput): Promise<ReviewVerdictAnswer> | ReviewVerdictAnswer
 }
 
 /**
@@ -415,18 +418,22 @@ function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
     name: 'tasks_flow_review',
     description: [
       TASKS_FLOW_BOARD_SCOPE,
-      'Deliver the verdict of an automatic review of a card\'s work: approved (true when the work may be merged into the base branch, false when it must not) and reason (what you found, in one or two sentences).',
+      'Deliver the verdict of an automatic review of a card\'s work: outcome (approved — the work may be merged into the base branch; rejected — it must not be merged as it is, a blocking defect or the work does not do what the card asked; reformat — the report is not fit to read; evidence — the report claims what the facts do not show), reason (what you found, in one or two sentences), and findings (optional non-critical remarks, one sentence each; the board keeps them as open questions of the card).',
+      'The older form still works: approved (true when the work may be merged, false when it must not) and reason, without an outcome, means approved or rejected.',
       'Call this tool ONCE, when your review is done. The tool call IS the verdict: a review that ends without it is not an approval, and the card is sent back for rework instead.',
       'The board applies your verdict when YOUR SESSION ENDS, not when you call: until the session is over the card keeps waiting in the review phase and its checkout stays yours. Call the tool, say what you found, and finish.',
       'Only the session the board opened as the reviewer can deliver a verdict: a card that is not under review, and a review that already spoke, are both refused.',
       'The card\'s branch is NOT merged before you approve it, and your review does not change any file: you are reading the work, not writing it.',
       'A rejected card is sent back for rework exactly once and is reviewed again; a second rejection parks the card in the review column for a human to decide.',
+      'A reformat or an evidence return sends the work back to the work session without spending a review round; three of them park the card for a human.',
       'A card id this board does not know is refused by name. Review a foreign card through the board that owns it.',
     ].join(' '),
     parameters: {
       taskId: { type: 'string', required: true, description: 'The card under review.' },
-      approved: { type: 'boolean', required: true, description: 'True when the work may be merged into the base branch, false when it must not.' },
+      outcome: { type: 'string', description: 'What you decided: approved, rejected, reformat or evidence.' },
+      approved: { type: 'boolean', description: 'The older form: true when the work may be merged into the base branch, false when it must not.' },
       reason: { type: 'string', required: true, description: 'What the review found (one or two sentences).' },
+      findings: { type: 'array', items: { type: 'string' }, description: 'Non-critical remarks about the work, one sentence each; the board keeps them as open questions of the card.' },
     },
     output: { schema: { type: 'json' }, render: renderJson },
     async execute(args) {
@@ -434,9 +441,14 @@ function buildReviewTool(host: TasksFlowToolHost): ToolDefinition {
       if (host.recordReviewVerdict === undefined) {
         return refused('review-unavailable', 'this board does not run automatic reviews')
       }
-      const reason = typeof args.reason === 'string' ? args.reason.trim() : ''
-      if (reason === '') return refused('reason-required', 'a review verdict needs a reason saying what the reviewer found')
-      const answer = await host.recordReviewVerdict(args.taskId, { approved: args.approved === true, reason })
+      const verdict = normalizeVerdictInput({
+        ...(typeof args.approved === 'boolean' ? { approved: args.approved } : {}),
+        ...(typeof args.outcome === 'string' ? { outcome: args.outcome as ReviewVerdictKind } : {}),
+        reason: typeof args.reason === 'string' ? args.reason : '',
+        ...(Array.isArray(args.findings) ? { findings: args.findings as string[] } : {}),
+      })
+      if ('error' in verdict) return refused(verdict.code, verdict.error)
+      const answer = await host.recordReviewVerdict(args.taskId, verdict)
       if (!answer.ok) return refused('review-refused', answer.message ?? 'the verdict was refused')
       return json({
         ok: true,
@@ -751,6 +763,7 @@ function openQuestionView(question: CardOpenQuestion): Record<string, unknown> {
     text: question.text,
     raisedAt: question.raisedAt,
     status: question.status,
+    ...(question.source === undefined ? {} : { source: question.source }),
     ...(question.raisedByResultId === undefined ? {} : { raisedByResultId: question.raisedByResultId }),
     ...(question.escalatedCardId === undefined ? {} : { escalatedCardId: question.escalatedCardId }),
     ...(question.resolvedAt === undefined ? {} : { resolvedAt: question.resolvedAt }),
