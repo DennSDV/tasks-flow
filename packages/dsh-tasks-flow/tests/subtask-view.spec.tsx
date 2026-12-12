@@ -747,7 +747,9 @@ describe('new subtask form', () => {
     // permission stays unset so the Host inherits the binding AND its
     // confirmation stamp instead of pinning a fresh unconfirmed one. The
     // label inheritance mode is stated outright (the new card hands its own
-    // labels down by default).
+    // labels down by default). The workspace is NOT among the sent targets:
+    // a task works in the project of its feature, and the form has no
+    // workspace of its own to send.
     expect(created).toEqual([{
       title: '',
       description: '',
@@ -755,7 +757,6 @@ describe('new subtask form', () => {
       parentId: 'parent',
       freeze: undefined,
       handover: undefined,
-      workspaceId: 'ws-1',
       mode: 'preset-1',
       permission: undefined,
       model: 'p/m',
@@ -804,7 +805,7 @@ describe('new subtask form', () => {
 })
 
 describe('new subtask form with a stale parent target', () => {
-  it('user creating a subtask still sees the parent workspace the form will send', () => {
+  it('user creating a subtask sees no workspace picker and sends no workspace', () => {
     // Given a parent pinned to a workspace the runtime no longer lists
     const parent = task('parent', { workspaceId: 'ws-gone', mode: 'preset-gone', model: 'model-gone' })
     const { controller, created } = fakeController([parent])
@@ -813,16 +814,22 @@ describe('new subtask form with a stale parent target', () => {
     const container = render(<NewTaskModal controller={controller} parentTask={parent} onClose={() => {}} />)
     openFormSection(container, t('new.section.execution'))
 
-    // Then each stale pin stays visible as a selectable row
+    // Then the stale preset and model stay visible as selectable rows
     expect([...container.querySelectorAll('option')].map(option => option.value)).toEqual(
-      expect.arrayContaining(['ws-gone', 'preset-gone', 'model-gone']),
+      expect.arrayContaining(['preset-gone', 'model-gone']),
     )
 
-    // And submitting sends exactly those values, not the runtime defaults
+    // And the workspace of the parent is nowhere in the form: a task works in
+    // the project of its feature, so the form offers no project of its own
+    expect([...container.querySelectorAll('option')].map(option => option.value)).not.toContain('ws-gone')
+
+    // And submitting sends no workspace at all: the card inherits the project
+    // of its feature
     const form = container.querySelector('form')
     if (form === null) throw new Error('no modal form')
     act(() => { form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
-    expect(created).toEqual([expect.objectContaining({ workspaceId: 'ws-gone', mode: 'preset-gone', model: 'model-gone' })])
+    expect(created).toEqual([expect.objectContaining({ mode: 'preset-gone', model: 'model-gone' })])
+    expect(created[0]).not.toHaveProperty('workspaceId')
   })
 })
 

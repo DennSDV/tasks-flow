@@ -668,7 +668,7 @@ export const en = {
   'detail.subtasks.runLock': 'This task is running; it can be started again once it settles',
   'detail.subtasks.hostOnly': 'Connect to the Host to create or link subtasks.',
   'new.subtaskTitle': 'New Task',
-  'new.subtaskInherit': 'Execution settings left unset inherit the feature the task belongs to (workspace, mode, model, reasoning level, report request, test and review gates, isolation); override any of them here.',
+  'new.subtaskInherit': 'Execution settings left unset inherit the feature the task belongs to (mode, model, reasoning level, report request, test and review gates, isolation); override any of them here. The workspace is not among them: a task always works in the workspace of its feature.',
   'link.subtask.title': 'Link an existing task',
   'link.subtask.hint': 'Only an on-board task without a parent can be linked; it then becomes one task of this feature.',
   'link.subtask.empty': 'No task can be linked',

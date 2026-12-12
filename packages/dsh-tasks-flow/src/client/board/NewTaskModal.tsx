@@ -170,6 +170,13 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // confirmation, while picking a value pins this card's own binding and
   // re-arms the gate. A parent's permission never travels here at all.
   const [workspaceId, setWorkspaceId] = useState(initialTask?.workspaceId ?? parentTask?.workspaceId ?? defaultWorkspaceId ?? '')
+  // Whether the card being created works in the project of a feature. A card
+  // under a feature is a task, and a task works where its feature works: it
+  // has no project of its own to choose, so the dialog offers no project
+  // picker for it and the create sends no project at all. A copy of a task
+  // keeps its place under its feature and is therefore in the same case.
+  const workspaceInherited = parentTask !== undefined
+    || (isDuplicate && sourceType === 'task' && initialTask?.parentId !== undefined)
   const [mode, setMode] = useState(seed.mode)
   const [permission, setPermission] = useState(seed.permission)
   const [model, setModel] = useState(seed.model)
@@ -391,7 +398,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     const references = handoverText.split('\n').map(line => line.trim()).filter(line => line !== '')
     const handover = references.length === 0 ? undefined : {
       references,
-      workspaceId: workspaceId === '' ? undefined : workspaceId,
+      // The bundle of a task under a feature names no project of its own: the
+      // card runs in the project of its feature, and the bundle must not send
+      // the run anywhere else.
+      workspaceId: workspaceInherited || workspaceId === '' ? undefined : workspaceId,
       mode: mode === '' ? undefined : mode,
       permission: permission === '' ? undefined : permission as TaskPermission,
     }
@@ -476,8 +486,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       // A cleared picker is OMITTED, never sent as an empty value: absence is
       // how "no pin, resolved at run time" is stored, so blanking a field the
       // dialog opened prefilled really unpins it. This dialog never sends
-      // `applyCardDefaults` — the prefill above is the whole feature here.
-      ...(workspaceId === '' ? {} : { workspaceId }),
+      // `applyCardDefaults` — the prefill above is the whole feature here. A
+      // card under a feature sends no project at all: it works in the project
+      // of its feature, whatever this dialog would have picked.
+      ...(workspaceInherited || workspaceId === '' ? {} : { workspaceId }),
       ...(mode === '' ? {} : { mode }),
       ...(permission === '' ? {} : { permission: permission as TaskPermission }),
       ...(model === '' ? {} : { model }),
@@ -590,7 +602,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // A host-default model adds only the long parenthetical name to the
   // collapsed line, so it is summarized only once it is actually pinned.
   const executionSummary = [
-    workspaceLabel,
+    // A card under a feature names no project of its own, so the collapsed
+    // line does not claim one either.
+    ...(workspaceInherited ? [] : [workspaceLabel]),
     modeLabel,
     permissionLabel,
     ...(model === '' ? [] : [modelSummary]),
@@ -830,20 +844,24 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       </CollapsibleSection>
 
       <CollapsibleSection title={t('new.section.execution')} summary={executionSummary}>
-        <label className={css.field}>
-          <span className={css.fieldLabel}>{t('new.workspace')}</span>
-          <select
-            className={css.select}
-            value={workspaceId}
-            onChange={event => { setWorkspaceId(event.target.value) }}
-          >
-            <option value="">{t('exec.workspace.recent')}</option>
-            {!workspaceKnown && <option value={workspaceId}>{workspaceId}{t('exec.mode.removed')}</option>}
-            {options.workspaces.map(workspace => (
-              <option key={workspace.workspaceId} value={workspace.workspaceId}>{workspace.title}</option>
-            ))}
-          </select>
-        </label>
+        {/* A card under a feature has no project of its own: it works in the
+            project of its feature, so the picker is not offered for it. */}
+        {!workspaceInherited && (
+          <label className={css.field}>
+            <span className={css.fieldLabel}>{t('new.workspace')}</span>
+            <select
+              className={css.select}
+              value={workspaceId}
+              onChange={event => { setWorkspaceId(event.target.value) }}
+            >
+              <option value="">{t('exec.workspace.recent')}</option>
+              {!workspaceKnown && <option value={workspaceId}>{workspaceId}{t('exec.mode.removed')}</option>}
+              {options.workspaces.map(workspace => (
+                <option key={workspace.workspaceId} value={workspace.workspaceId}>{workspace.title}</option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <label className={css.field}>
           <span className={css.fieldLabel}>{t('new.agentPreset')}</span>

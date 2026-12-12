@@ -42,6 +42,7 @@ import {
   type TagInheritanceMode,
 } from '../core/tasks.ts'
 import { carriesRunPrompt, taskTypeOf, unknownTypeOf } from '../core/task-type.ts'
+import { featureWorkspaceSource } from '../core/feature-workspace.ts'
 import type { SetSchedulePatch } from '../core/use-cases/task-schedule.ts'
 import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
 import type { TasksFlowAction, TasksFlowSnapshot } from '../protocol.ts'
@@ -1057,6 +1058,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       'Create a task on the DSH task board, or a subtask by passing parentId.',
       TASKS_FLOW_FOREIGN_CARD_RULE,
       'A subtask inherits every execution target it does not override (workspace, agent preset, permission, model, reasoning effort) from its parent, and inherits the parent human permission confirmation together with an inherited binding.',
+      'The workspace of a task is the workspace of its feature, always: a workspace named for a card created with a parentId is ignored, and the card works where its feature works.',
       'A subtask also inherits the labels its parent hands down: the parent tagInheritance mode decides whether all of them, only the ones carrying a promptPrefix, or none are copied onto the new card.',
       'A parentId this board does not know is refused by name: the parent card may live on another board, and a subtask is created on the board that owns that card.',
       'The deployment caps subtask depth (default one level, maximum three): a subtask of a subtask is refused unless the board is configured deeper.',
@@ -1074,7 +1076,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       reportResults: { type: 'boolean', description: 'Ask the run of this card to write down what it produced: the prompt then requires one report with the board report tool (summary, steps, changed files, commits). Omit it for a card that asks for no report.' },
       parentId: { type: 'string', description: 'Parent task id, making this a subtask. Omit for a root task.' },
       type: { type: 'string', enum: ['feature', 'bug', 'research', 'experiment'], description: 'The kind of the card, and the kind decides what the card is FOR. Pick it by the shape of the work, not by habit: "feature" for work whose result is a change that stays in the project ("build it", "add it", "make it"), "bug" for work that fixes what is broken, "research" for work whose result is an ANSWER about the project and no change to it ("figure out how it works", "find out why it fails") - it works read-only, its work is never merged into the project, and it must state an expectedResult, "experiment" for work that tries a change out to see what happens ("test the hypothesis", "try it this way and see") - it works in a checkout of its own, its work is never merged into the project, and it must state an expectedResult. Use "research" when the note asks a question and "experiment" when it asks to try something out; use "feature" when the project is to CHANGE. Omit for a feature. A card created with a parentId is always a task, so this parameter does not apply to it.' },
-      workspaceId: { type: 'string', description: 'Workspace id the execution must run in; omit to inherit the workspace this session is in (root task) or the parent value (subtask).' },
+      workspaceId: { type: 'string', description: 'Workspace id the execution must run in; omit to inherit the workspace this session is in (root task) or the parent value (subtask). A task of a feature always runs in the workspace of its feature: a workspace named here for such a card is ignored, and the card is created in the workspace of its feature.' },
       mode: { type: 'string', description: 'Agent preset id the execution session is composed from; omit to adopt the board new-card default, and the deployment default when none is configured.' },
       permission: { type: 'string', enum: [...TASK_PERMISSIONS], description: 'Permission preset for the execution session; omit to adopt the board new-card default. An omitted permission is never taken from a parent: the launch resolves the parent binding instead. A value above the session default needs a human confirmation in the board UI before the card can run.' },
       model: { type: 'string', description: 'Pinned model as provider/model (or a model id); omit to adopt the board new-card default, and the host default when none is configured.' },
@@ -1143,7 +1145,14 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
         ...(args.parentId === undefined || args.parentId === ''
           ? { type: (args.type ?? 'feature') as TaskType }
           : {}),
-        ...(args.workspaceId === undefined || args.workspaceId === '' ? {} : { workspaceId: args.workspaceId }),
+        // A card under a feature works in the project of its feature: the
+        // workspace is not sent at all, whatever the caller named. A root card
+        // keeps the workspace it was given.
+        ...(args.parentId === undefined || args.parentId === ''
+          ? (args.workspaceId === undefined || args.workspaceId === ''
+            ? {}
+            : { workspaceId: args.workspaceId })
+          : {}),
         ...(args.mode === undefined || args.mode === '' ? {} : { mode: args.mode }),
         ...(args.permission === undefined ? {} : { permission: args.permission }),
         ...(args.model === undefined || args.model === '' ? {} : { model: args.model }),
@@ -1187,6 +1196,7 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       'Only the fields you pass change; pass an empty string to clear a target, or an empty labels array to clear the labels.',
       'A card id this board does not know is refused by name. Edit a card that lives on another board with that board\'s own tools, not here.',
       'Title, description, prompt, expected result and the report request freeze once the task has started executing; the execution targets stay editable because they only affect future runs.',
+      'The workspace of a task is the workspace of its feature and cannot be changed: a workspace named for such a card is refused by name.',
       'Changing the pinned permission re-arms the permission confirmation gate.',
     ].join(' '),
     parameters: {
@@ -1196,7 +1206,7 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       prompt: { type: 'string', description: 'New execution prompt. A feature carries no run prompt: it is not run on its own, it only runs the tasks inside it, so a prompt sent for a feature changes nothing.' },
       expectedResult: { type: 'string', description: 'New expected result: what a correct outcome of the card looks like. The run reads it as its own yardstick; an empty string clears it.' },
       reportResults: { type: 'boolean', description: 'Whether the run of this card is asked to write down what it produced. False takes the request back.' },
-      workspaceId: { type: 'string', description: 'New workspace id; an empty string clears it.' },
+      workspaceId: { type: 'string', description: 'New workspace id; an empty string clears it. A task of a feature runs in the workspace of its feature: such a card has no workspace of its own, and a workspace named here is refused by name.' },
       mode: { type: 'string', description: 'New agent preset id; an empty string clears it.' },
       // `enum` with a clearing value would advertise the empty string as a
       // legal member of the enum. Some OpenAI-compatible gateways forward the
@@ -1275,6 +1285,15 @@ function buildUpdateTool(host: TasksFlowToolHost): ToolDefinition {
       if (Object.keys(patch).length === 0) return refused('nothing-to-change', 'pass at least one field to update')
       // The card must exist on THIS board; the refusal names the board.
       if (!host.snapshot().tasks.some(task => task.id === args.taskId)) return unknownCard(args.taskId)
+      // A task of a feature runs in the project of its feature: the workspace of
+      // such a card is not its own, so a workspace named here is refused by name
+      // instead of being silently dropped.
+      const card = host.snapshot().tasks.find(task => task.id === args.taskId)
+      const feature = card === undefined ? undefined : featureWorkspaceSource(host.snapshot().tasks, card)
+      if (feature !== undefined && has(args, 'workspaceId') && typeof args.workspaceId === 'string'
+        && args.workspaceId.trim() !== (feature.workspaceId ?? '').trim()) {
+        return refused('workspace-inherited', 'a task of a feature runs in the workspace of its feature: the workspace of such a card cannot be changed')
+      }
       try {
         const snapshot = await host.apply(crypto.randomUUID(), { kind: 'update', taskId: args.taskId, patch }, callingSessionId(exec))
         const task = snapshot.tasks.find(item => item.id === args.taskId)

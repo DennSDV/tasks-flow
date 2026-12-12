@@ -111,6 +111,9 @@ export function applySetParent(
   if (!check.ok) return { tasks, applied: false, error: REJECTION_TEXT[check.reason ?? 'unknown-task'] }
   const nextParentId = parentId === null || parentId === '' ? undefined : parentId
   if (nextParentId === task.parentId) return { tasks: [...tasks], applied: true }
+  // The feature the card joins: a card that hangs under a feature is a task,
+  // and a task works in the project of its feature.
+  const newParent = nextParentId === undefined ? undefined : tasks.find(candidate => candidate.id === nextParentId)
   // The kind follows the position: a card that joins a feature becomes one of
   // its tasks, and a card that returns to the root becomes a feature. The
   // create path follows the same rule, so the two paths cannot disagree. A
@@ -127,6 +130,11 @@ export function applySetParent(
         // a container, it is not run on its own, so it loses the prompt it
         // carried as a task.
         ...(nextParentId === undefined ? { prompt: '' } : {}),
+        // The workspace follows the feature as well: a card that just became
+        // a task works where its feature works, so the project it carried of
+        // its own is dropped here and the card is counted in the project of
+        // the feature it joined.
+        ...(nextParentId === undefined ? {} : { workspaceId: newParent?.workspaceId }),
         updatedAt: now,
       }
     : candidate)

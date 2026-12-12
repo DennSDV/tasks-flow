@@ -15,6 +15,7 @@ import { normalizeAttachments, type TaskAttachment } from '../attachment.ts'
 import { isReviewLevel, reviewLevelFromGateMode, type GateMode, type ReviewLevel } from '../review-level.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
 import { carriesRunPrompt, taskTypeOf } from '../task-type.ts'
+import { featureWorkspaceSource } from '../feature-workspace.ts'
 import { DEFAULT_TEST_AUTO_FIX, isTestMode, normalizeTestAutoFix, testModeFromLegacy, type TestMode } from '../test-gate.ts'
 import type { FreezeSnapshot } from '../freeze-snapshot.ts'
 import type { TaskHandoverInput } from '../handover.ts'
@@ -165,6 +166,10 @@ function normalizePermission(
 /**
  * Apply an update across the ledger. Tasks that do not match the id are left
  * untouched; the matched task receives the patch plus a fresh updatedAt.
+ *
+ * A card under a feature does not own its workspace: it works in the project
+ * of its feature, so a patch that names another workspace changes nothing and
+ * the card keeps the workspace of its feature.
  * @param tasks - current ledger.
  * @param id - the task to update.
  * @param patch - editable-field changes.
@@ -176,6 +181,12 @@ export function applyUpdateTask(
   patch: TaskUpdatePatch,
   now: number,
 ): readonly TaskRecord[] {
+  // The feature the edited card belongs to: a card under a feature is a task,
+  // and a task works in the project of its feature — it has no project of its
+  // own to change. The lookup is done ONCE, on the card being edited, and not
+  // per card of the ledger.
+  const edited = tasks.find(task => task.id === id)
+  const feature = edited === undefined ? undefined : featureWorkspaceSource(tasks, edited)
   let patched = tasks.map(task => {
     if (task.id !== id) return task
     const { freeze: freezePatch, handover: handoverPatch, tags: tagsPatch, attachments: attachmentsPatch, tagInheritance: tagInheritancePatch, priority: priorityPatch, isolationMode: isolationModePatch, prompt: promptPatch, ...rest } = patch
@@ -317,7 +328,13 @@ export function applyUpdateTask(
     // Session reuse is a boolean opt-in; false (or an explicit null from a
     // caller that needs to clear it) returns the task to one session per run.
     if ('reuseSession' in patch) next.reuseSession = patch.reuseSession === true ? true : undefined
-    if (workspaceId !== undefined || 'workspaceId' in patch) next.workspaceId = workspaceId
+    // The workspace of a card under a feature is NOT its own: the card works
+    // in the project of its feature, so a patch that names another workspace
+    // changes nothing and the stored value stays the feature's own. A card
+    // without a feature above it (a root card, a standalone kind) keeps the
+    // ordinary rule: the patch names the project, or clears it.
+    if (feature !== undefined) next.workspaceId = feature.workspaceId
+    else if (workspaceId !== undefined || 'workspaceId' in patch) next.workspaceId = workspaceId
     if (mode !== undefined || 'mode' in patch) next.mode = mode
     if (permission !== undefined || 'permission' in patch) next.permission = permission
     if (model !== undefined || 'model' in patch) next.model = model

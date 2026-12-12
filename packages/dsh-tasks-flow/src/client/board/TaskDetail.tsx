@@ -82,12 +82,18 @@ function defaultsSummary(task: TaskRecord, options: ControllerSnapshot['executio
 }
 
 /** The execution-target editor: workspace / mode / permission pickers. */
-function ExecutionSettingsSection({ controller, task, pending, executionOptions }: {
+function ExecutionSettingsSection({ controller, task, pending, executionOptions, showWorkspace = true }: {
   controller: BoardController
   task: TaskRecord
   pending: boolean
   /** Picker option sets, owned by the detail overlay's snapshot. */
   executionOptions: ControllerSnapshot['executionOptions']
+  /**
+   * Whether the card chooses its own project. A card under a feature does
+   * not: it works in the project of its feature, so the picker is not offered
+   * for it and the ledger keeps the feature's own value whatever is sent.
+   */
+  showWorkspace?: boolean
 }) {
   const options = executionOptions
   const models = options.models ?? []
@@ -117,21 +123,23 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions 
     <section className={css.detailSection}>
       <h4>{t('detail.executionSettings')}</h4>
       <p className={css.detailText} title={t('exec.hint')}>{t('exec.hint.short')}</p>
-      <label className={css.field}>
-        <span className={css.fieldLabel}>{t('new.workspace')}</span>
-        <select
-          className={css.select}
-          value={workspaceId}
-          disabled={pending}
-          onChange={event => { controller.updateTask(task.id, { workspaceId: event.target.value }) }}
-        >
-          <option value="">{t('exec.workspace.recent')}</option>
-          {!workspaceKnown && <option value={workspaceId}>{workspaceId}{t('exec.mode.removed')}</option>}
-          {options.workspaces.map(workspace => (
-            <option key={workspace.workspaceId} value={workspace.workspaceId}>{workspace.title}</option>
-          ))}
-        </select>
-      </label>
+      {showWorkspace && (
+        <label className={css.field}>
+          <span className={css.fieldLabel}>{t('new.workspace')}</span>
+          <select
+            className={css.select}
+            value={workspaceId}
+            disabled={pending}
+            onChange={event => { controller.updateTask(task.id, { workspaceId: event.target.value }) }}
+          >
+            <option value="">{t('exec.workspace.recent')}</option>
+            {!workspaceKnown && <option value={workspaceId}>{workspaceId}{t('exec.mode.removed')}</option>}
+            {options.workspaces.map(workspace => (
+              <option key={workspace.workspaceId} value={workspace.workspaceId}>{workspace.title}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className={css.field}>
         <span className={css.fieldLabel}>{t('new.agentPreset')}</span>
         <select
@@ -1929,11 +1937,15 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                   </FoldSection>
                 ) : (
                   <>
+                    {/* A task of a feature works in the project of its feature:
+                        it has no project of its own to choose, so the picker is
+                        not offered for it. */}
                     <ExecutionSettingsSection
                       controller={controller}
                       task={current}
                       pending={pending}
                       executionOptions={snapshot.executionOptions}
+                      showWorkspace={feature === undefined}
                     />
 
                     {/* The providers' own task-detail sections answer the same

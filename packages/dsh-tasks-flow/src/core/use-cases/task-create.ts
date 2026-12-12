@@ -35,9 +35,13 @@ export interface CreateTaskResult {
  * caller sent wins, then the parent's own pins, then - only when the caller
  * opted in with `applyCardDefaults` - the deployment's configured new-card
  * defaults. Without the flag the resolution sees no defaults at all, which is
- * exactly the inline parent inheritance this path has always applied. The
- * workspace is not part of that resolution: a subtask still takes the parent's
- * workspace, and the defaults never name one.
+ * exactly the inline parent inheritance this path has always applied.
+ *
+ * The workspace is not part of that resolution, because a card under a
+ * feature does not choose its project at all: it works where its feature
+ * works, and the value it stores is the feature's own workspace whatever the
+ * caller sent (see `core/feature-workspace.ts`). A root card keeps the
+ * workspace it was given.
  * @param tasks - current ledger.
  * @param input - raw user input (title/description/prompt + optional schedule/parent).
  * @param now - clock instant (ms epoch).
@@ -160,14 +164,23 @@ export function applyCreateTask(
   // same project - otherwise a padded id (' ws-1 ') would mint the number in a
   // project of its own and land the card in another one, where the number it
   // carries may already be taken.
-  const workspaceId = normalizeTargetId(input.workspaceId) ?? parent?.workspaceId
+  //
+  // A card under a feature does NOT choose its project: it works where its
+  // feature works, and that is the case whether the caller named a workspace
+  // (another one included) or named none at all. A model that rarely passes a
+  // workspace and a model that passes the wrong one therefore get the same
+  // card - the one that runs inside its feature.
+  const workspaceId = parent === undefined
+    ? normalizeTargetId(input.workspaceId)
+    : normalizeTargetId(parent.workspaceId)
   // The scope the card is COUNTED in is not always the workspace it stores: a
   // card that names no project of its own is counted in the project of the
   // card it hangs under, all the way up the parents. That is the rule that
   // keeps a project whole: the subtask of a feature takes a number of that
   // project even when it was born before the feature was put into one.
-  const scope = normalizeTargetId(input.workspaceId)
-    ?? (parent === undefined ? LOOSE_SCOPE : cardScopeOf(tasks, parent))
+  const scope = parent === undefined
+    ? (normalizeTargetId(input.workspaceId) ?? LOOSE_SCOPE)
+    : cardScopeOf(tasks, parent)
   const effective: NewTaskInput = {
     ...input,
     type,
