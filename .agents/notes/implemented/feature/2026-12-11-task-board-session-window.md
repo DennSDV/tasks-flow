@@ -24,6 +24,16 @@ The bubble could not become that window by being stretched. Its body was one pla
 
 **The session stays observed while the window is open.** The channel lives as long as somebody watches the session: the pointer resting on the mark watches it, and so does the open window.
 
+**The window opens only for a card that is at work.** A card outside the "running" column has no window to open: there the mark carries the plain one-line hint, and a click on it opens the session itself. The rule is the card's own status (`task.status === 'running'`), and the card's mark decides which of the two surfaces it drives.
+
+**The window can be pinned, and a pinned window does not close.** The header carries a pin button (`data-dsh-part="session-window-pin"`); a pinned window ignores the pointer's leave and stays where it is until the operator unpins it, so a window whose text is worth reading can be read while the pointer goes elsewhere. The pin lives in the hint mechanism (`useHintSurface` takes a `pinned` option), not in the window's own code.
+
+**The output is split in two.** A short strip above the text carries the tool calls, one line each (the tool and what it was about, cut to the width); below it the reasoning and the answer, as they were. The window's content is therefore two lists — `tools` and `notes` — and not one list of blocks.
+
+**The strip of the calls stands at its end.** The calls run downwards, so the end of the strip is the newest call, and the strip scrolls to it by itself: when the window opens and when a new call arrives. The operator may scroll up to read an older call, and then the strip stays where it was read; the same rule the text below already follows.
+
+**The words that matter are painted.** The reasoning's key words and the names of the tools the session called are coloured apart from the prose (`highlightText` in `src/client/board/session-highlight.ts`), so the operator sees at a glance what the session is about.
+
 ## Alternatives considered
 
 **Stretching the existing bubble into a wide panel.** Rejected: the bubble's body is one plain-text block with its lines cut at a fixed length. A panel that wide would show the same cut text in a wider frame, which is a window that still hides the answer.
@@ -38,10 +48,13 @@ The bubble could not become that window by being stretched. Its body was one pla
 
 - The session mark opens a large window instead of a small bubble: the session's name, its present and its text, standing to the right of the mark over two columns.
 - The session's text is shown whole — the newest answer carries every word, the older blocks are no longer cut at 160 characters, and the history keeps 24 lines instead of 8.
+- The window opens only for a card in the "running" column; elsewhere the mark carries the plain one-line hint and a click opens the session.
+- A pinned window stays open when the pointer leaves it, and the pin is undone by the same button in the header.
+- The window shows the tool calls in a short strip above the reasoning and the answer, and the strip stands at the newest call.
 - The card itself did not change: the mark is the same `data-dsh-part="card-session"` button with the same click, the same icon and the same classes.
 - The Host half is untouched: the change is in the client half, so the plugin's browser bundle has to be rebuilt and the page reloaded, and the running DSH service does not need a restart.
 - The hint mechanism now carries two surfaces: `useHintSurface` owns the life of both, and `useTaskHint` is the bubble's thin wrapper over it.
 
 ## Required verification
 
-- `packages/dsh-tasks-flow/tests/session-window.spec.tsx` covers the live state (the state follows the written answer, the state names the running tool, no channel exists before a watcher arrives and the channel closes with the last watcher) and the card (the mark opens a window with the live state, the open window keeps up with the session while it writes, the window closes when the pointer leaves, the window stays open while the pointer reads it, the window carries the reasoning, the tool calls and the answer, the window shows the whole answer, the history keeps its lines while the session keeps writing, the window's body scrolls, the window stands to the right of the mark and spans two columns, a wide window opens even when the board cannot be measured, and the mark still opens the session with the card unchanged).
+- `packages/dsh-tasks-flow/tests/session-window.spec.tsx` covers the live state (the state follows the written answer, the state names the running tool, no channel exists before a watcher arrives and the channel closes with the last watcher) and the card (the mark opens a window with the live state, the open window keeps up with the session while it writes, the window closes when the pointer leaves, the window stays open while the pointer reads it, the window carries the reasoning, the tool calls and the answer, the window shows the whole answer, the history keeps its lines while the session keeps writing, the window's body scrolls, the window stands to the right of the mark and spans two columns, a wide window opens even when the board cannot be measured, and the mark still opens the session with the card unchanged). It also covers the pin (a pinned window does not close when the pointer leaves), the split output (the strip of the calls stands above the text and holds one line per call), the strip standing at the newest call, the card outside the "running" column getting the plain hint, and the painted words. `packages/dsh-tasks-flow/tests/session-highlight.spec.ts` covers the painting itself.
