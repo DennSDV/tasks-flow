@@ -169,6 +169,7 @@ describe('the board check of a run report', () => {
     // Given a report that wrote a summary instead of a result
     const report = goodReport({ result: undefined, summary: 'the widget is added\nand nothing else' })
 
+    // When the board reads the conclusion of that report
     // Then the conclusion is the first line of the summary
     expect(reportConclusion(report)).toBe('the widget is added')
     // And the check judges it as the conclusion

@@ -153,7 +153,10 @@ describe('the marks of a card in the test column', () => {
 
   it('user sees a card whose test came out red marked as a failed test', () => {
     // Given a card whose test came out red
-    const marks = cardLabels(redCard()).map(label => label.key)
+    const task = redCard()
+
+    // When the marks of the card are derived
+    const marks = cardLabels(task).map(label => label.key)
 
     // Then the card carries the mark of a red test
     expect(marks).toContain('card.label.testFailed')

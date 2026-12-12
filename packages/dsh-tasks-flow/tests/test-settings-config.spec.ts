@@ -22,7 +22,7 @@ function configField(field: string): { meta?: { volatile?: boolean } } | undefin
 }
 
 describe('the board test settings in the configuration document', () => {
-  it('a board with no test configured has no command and the default timeout', () => {
+  it('operator reading a board with no test configured finds no command and the default timeout', () => {
     // Given a row the Host hands without any test configured
     const value = Config({})
 
@@ -33,7 +33,7 @@ describe('the board test settings in the configuration document', () => {
     expect(readConfigField(value.testTimeoutMinutes, 0)).toBe(DEFAULT_TEST_TIMEOUT_MINUTES)
   })
 
-  it('a configured board reads back exactly what the operator set', () => {
+  it('operator reading a configured board sees exactly what they set', () => {
     // Given a row that names the command, the report and the timeout
     const value = Config({
       testCommand: 'npm run test:report',
@@ -66,7 +66,10 @@ describe('the board test settings in the configuration document', () => {
     expect(() => Config({ testTimeoutMinutes: 1.5 })).toThrow()
   })
 
-  it('the timeout of an hour is accepted as the default', () => {
+  it('operator setting the timeout of an hour sees it accepted as the default', () => {
+    // Given a timeout of an hour, the default the board waits with
+    // When the schema resolves the row
+    // Then the value is accepted as a timeout the board can wait with
     expect(() => Config({ testTimeoutMinutes: DEFAULT_TEST_TIMEOUT_MINUTES })).not.toThrow()
   })
 })

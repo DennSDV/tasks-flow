@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 /**
  * The board's own test settings as an operator meets them: one topic of the
  * settings card with the command, the report path and the timeout.
@@ -32,10 +32,11 @@ describe('the board test settings topic', () => {
     act(() => { header(container, en['settings.testTopic']).click() })
 
     // Then the command, the report path and the timeout are all there, each
-    // with its own label and its own one-line hint
-    expect(container.querySelector('#settings-tasks-flow-test-command')).not.toBeNull()
-    expect(container.querySelector('#settings-tasks-flow-test-report-path')).not.toBeNull()
-    expect(container.querySelector('#settings-tasks-flow-test-timeout-minutes')).not.toBeNull()
+    // with its own label and its own one-line hint: the two free-text fields
+    // start empty and the timeout carries the default of an hour
+    expect(container.querySelector<HTMLInputElement>('#settings-tasks-flow-test-command')?.value).toBe('')
+    expect(container.querySelector<HTMLInputElement>('#settings-tasks-flow-test-report-path')?.value).toBe('')
+    expect(container.querySelector<HTMLInputElement>('#settings-tasks-flow-test-timeout-minutes')?.value).toBe('60')
     expect(container.textContent).toContain(en['settings.testCommand'])
     expect(container.textContent).toContain(en['settings.testReportPath'])
     expect(container.textContent).toContain(en['settings.testTimeoutMinutes'])

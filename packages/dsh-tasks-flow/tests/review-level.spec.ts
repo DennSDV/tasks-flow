@@ -58,6 +58,7 @@ function storedRow(extra: Record<string, unknown> = {}): Record<string, unknown>
 describe('the review level of a new card', () => {
   it('operator creating a card with a review gate gets the light level by default', () => {
     // Given a card created with a review gate and no level
+    // When the board creates it
     const created = applyCreateTask([], { title: 'A', description: '', prompt: 'p', needReview: true }, NOW, 'new-1')
 
     // Then the card carries the default level
@@ -67,6 +68,7 @@ describe('the review level of a new card', () => {
 
   it('operator creating a card without a review gate still gets the default level', () => {
     // Given a card created without saying anything about a review
+    // When the board creates it
     const created = applyCreateTask([], { title: 'A', description: '', prompt: 'p' }, NOW, 'new-2')
 
     // Then the unset level is stored as the default, so the level a later
@@ -76,6 +78,7 @@ describe('the review level of a new card', () => {
 
   it('operator creating a card that names a level keeps the level it named', () => {
     // Given a card created with an explicit level
+    // When the board creates it
     const created = applyCreateTask([], { title: 'A', description: '', prompt: 'p', needReview: true, reviewLevel: 'full' }, NOW, 'new-3')
 
     // Then the named level is the stored one
@@ -170,7 +173,7 @@ describe('the review level in a loaded ledger', () => {
 })
 
 describe('the review level in an updated patch', () => {
-  it('caller patching only the old automatic mode gets the full level', () => {
+  it('operator with an old client patching only the old automatic mode gets the full level', () => {
     // Given a card at the light level
     const before = [card({ needReview: true, reviewLevel: 'light' })]
 
@@ -181,7 +184,7 @@ describe('the review level in an updated patch', () => {
     expect(after[0].reviewLevel).toBe('full')
   })
 
-  it('caller patching only the old manual mode gets the manual level', () => {
+  it('operator with an old client patching only the old manual mode gets the manual level', () => {
     // Given a card at the standard level
     const before = [card({ needReview: true, reviewLevel: 'standard' })]
 
@@ -192,7 +195,7 @@ describe('the review level in an updated patch', () => {
     expect(after[0].reviewLevel).toBe('manual')
   })
 
-  it('caller patching both the level and the old field gets the level it named', () => {
+  it('operator with an old client patching both the level and the old field gets the level it named', () => {
     // Given a card at the light level
     const before = [card({ needReview: true, reviewLevel: 'light' })]
 
@@ -215,7 +218,7 @@ describe('the review level in an updated patch', () => {
     expect(reviewLevelOf(after[0] as TaskRecord)).toBe('light')
   })
 
-  it('caller patching a level this build does not know keeps the level it had', () => {
+  it('operator with an old client patching a level this build does not know keeps the level it had', () => {
     // Given a card at the full level
     const before = [card({ needReview: true, reviewLevel: 'full' })]
 
@@ -234,7 +237,7 @@ describe('the review level in an updated patch', () => {
     expect(hasContentPatch({ reviewLevel: 'standard' })).toBe(false)
   })
 
-  it('caller patching the old field on a card that states no level gets the translated level', () => {
+  it('operator with an old client patching the old field on a card that states no level gets the translated level', () => {
     // Given a card that states no level
     const before = [card({ needReview: true })]
 
@@ -247,7 +250,7 @@ describe('the review level in an updated patch', () => {
 })
 
 describe('the review level on the wire', () => {
-  it('caller sending an update with only the old field gets it accepted and translated', () => {
+  it('operator with an old client sending an update with only the old field gets it accepted and translated', () => {
     // Given an update patch carrying only the old field
     const accepted = parseActionEnvelope({
       requestId: 'update-legacy-level',
@@ -270,7 +273,7 @@ describe('the review level on the wire', () => {
     expect(after[0].reviewLevel).toBe('full')
   })
 
-  it('caller sending an update with a level gets it accepted; a stranger is refused', () => {
+  it('operator with an old client sending an update with a level gets it accepted; a stranger is refused', () => {
     // Given an update patch naming a known level, and one naming a stranger
     const accepted = parseActionEnvelope({
       requestId: 'update-level',
@@ -339,7 +342,7 @@ describe('the review level on the wire', () => {
 })
 
 describe('the review level in a published snapshot', () => {
-  it('reader with an old tab sees the old field derived from the level', () => {
+  it('operator with an old tab sees the old field derived from the level', () => {
     // Given cards at three levels
     const light = projectTaskForWire(card({ needReview: true, reviewLevel: 'light' }))
     const manual = projectTaskForWire(card({ needReview: true, reviewLevel: 'manual' }))
@@ -356,7 +359,7 @@ describe('the review level in a published snapshot', () => {
     expect(full.reviewLevel).toBe('full')
   })
 
-  it('reader with an old tab sees no invented mode on a card that states nothing', () => {
+  it('operator with an old tab sees no invented mode on a card that states nothing', () => {
     // Given a card with no review gate and no level
     const projected = projectTaskForWire(card())
 
@@ -366,7 +369,7 @@ describe('the review level in a published snapshot', () => {
     expect(projected.reviewLevel).toBeUndefined()
   })
 
-  it('reader with an old tab sees the default mode on a card that owes a review but states no level', () => {
+  it('operator with an old tab sees the default mode on a card that owes a review but states no level', () => {
     // Given a card that owes a review and states no level
     const projected = projectTaskForWire(card({ needReview: true }))
 

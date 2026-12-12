@@ -469,7 +469,7 @@ describe('extension registry contract', () => {
     host.dispose()
   })
 
-  it('provider reading a card sees the review level the card carries', () => {
+  it('operator whose provider reads a card sees the review level the card carries', () => {
     // Given a board that holds a card with a review gate at the full level
     const host = makeBoard()
     const { face } = admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
@@ -489,7 +489,7 @@ describe('extension registry contract', () => {
     host.dispose()
   })
 
-  it('provider reading the published snapshot sees the retired review mode derived from the level', () => {
+  it('operator whose provider reads the published snapshot sees the retired review mode derived from the level', () => {
     // Given a board that holds a card at the manual level and one at the full
     const host = makeBoard()
     admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
@@ -517,7 +517,7 @@ describe('extension registry contract', () => {
     host.dispose()
   })
 
-  it('provider updating a card with the retired review mode still lands the level it means', () => {
+  it('operator whose provider updates a card with the retired review mode still lands the level it means', () => {
     // Given a card that owes a review at the light level
     const host = makeBoard()
     const { face } = admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })

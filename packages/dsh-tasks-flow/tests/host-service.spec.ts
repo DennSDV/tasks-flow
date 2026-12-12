@@ -404,7 +404,8 @@ describe('single-session runs', () => {
 })
 
 describe('TasksFlowHostService scheduling without a browser', () => {
-  it('fires one due run and records its independent session', async () => {
+  it('operator sees one due run fire and records its independent session', async () => {
+    // Given a recurring card whose next cron instant is a minute away
     let now = new Date(2026, 7, 16, 10, 0, 30).getTime()
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('create', {
@@ -433,8 +434,11 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     // The next cron instant after 10:00:30 is 10:01:00: the armed delay is exact.
     expect(probe.delay).toBe(30_000)
 
+    // When the due instant arrives and the armed timer fires
     now = new Date(2026, 7, 16, 10, 1, 0).getTime()
     await probe.trigger()
+
+    // Then one independent session is created, prompted and recorded for the run
     expect(create).toHaveBeenCalledOnce()
     expect(prompt).toHaveBeenCalledOnce()
     expect(ledger.state().tasks[0].executions).toHaveLength(1)
@@ -634,7 +638,8 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     service.dispose()
   })
 
-  it('does not launch an imported archived task with a legacy enabled schedule', async () => {
+  it('operator sees an imported archived task with a legacy enabled schedule is never launched', async () => {
+    // Given an imported archived task whose legacy schedule is still enabled
     const now = new Date(2026, 7, 16, 10, 1, 0).getTime()
     const ledger = new HostTaskLedger(root(), () => now)
     const base = createTask({ title: 'Archived', description: '', prompt: '' }, now - 60_000, 'archived')
@@ -654,16 +659,18 @@ describe('TasksFlowHostService scheduling without a browser', () => {
       now: () => now,
       workspaceRegistry: fixtureWorkspaces(),
     })
+    // When the service starts and arms its schedules
     service.start()
 
-    // The archived card is not an armed target, so nothing was ever armed.
+    // Then the archived card is not an armed target, so nothing was ever armed
     expect(probe.delay).toBe(0)
     expect(create).not.toHaveBeenCalled()
     expect(ledger.state().tasks[0].executions).toEqual([])
     service.dispose()
   })
 
-  it('skips a due occurrence on the recovery tick and rolls from current Host time', async () => {
+  it('operator sees a due occurrence skipped on the recovery tick and rolled from current Host time', async () => {
+    // Given a recurring card whose occurrence passed while the Host was down
     let now = new Date(2026, 7, 16, 10, 0, 30).getTime()
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('create', {
@@ -681,10 +688,13 @@ describe('TasksFlowHostService scheduling without a browser', () => {
       now: () => now,
       workspaceRegistry: fixtureWorkspaces(),
     })
+    // When the Host boots at the current time and the recovery tick runs
     // Boot is a recovery point: the 10:01:00 occurrence armed while the Host was
     // down is skipped, and the schedule rolls from the current Host time.
     now = new Date(2026, 7, 16, 10, 2, 0).getTime()
     service.start()
+
+    // Then the stale occurrence is skipped and the rule rolls to the next one
     expect(create).not.toHaveBeenCalled()
     expect(ledger.state().tasks[0].executions).toEqual([])
     expect(ledger.state().tasks[0].schedule?.nextRunAt).toBe(new Date(2026, 7, 16, 10, 3, 0).getTime())
@@ -794,20 +804,26 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     service.dispose()
   })
 
-  it('treats the first session snapshot after re-enable as unknown', () => {
+  it('operator sees the first session snapshot after re-enable is treated as unknown', () => {
+    // Given a service whose power snapshot reports a known session state
     const { gateway } = makeGateway(() => ({ items: [] }))
     const service = new TasksFlowHostService(gateway, {
       ledger: new HostTaskLedger(root()),
       power: new PowerInhibitor({ platform: 'linux' }),
     })
     service.power.updateReasons({ runningTasks: 0, pendingLaunches: 0, armedSchedules: 0, sessionStateKnown: true })
+
+    // When the plugin is disabled and then enabled again
     service.setConfiguration(false, true)
     service.setConfiguration(true, true)
+
+    // Then the first session snapshot after the re-enable is unknown
     expect(service.power.snapshot().sessionStateKnown).toBe(false)
     service.dispose()
   })
 
-  it('returns the first ledger result for a duplicate request id', () => {
+  it('operator gets the first ledger result for a duplicate request id', () => {
+    // Given a service that has already applied two create requests
     const { gateway } = makeGateway(() => ({ items: [] }))
     const service = new TasksFlowHostService(gateway, {
       ledger: new HostTaskLedger(root()),
@@ -819,9 +835,13 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     service.apply('request-b', {
       kind: 'create', id: 'task-b', input: { title: 'B', description: '', prompt: '' },
     })
+
+    // When the same request id is applied again
     const duplicate = service.apply('request-a', {
       kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' },
     })
+
+    // Then the first ledger result stands and a different action under that id is refused
     expect(duplicate.revision).toBeGreaterThan(first.revision)
     expect(duplicate.tasks.map(task => task.id)).toEqual(['task-a', 'task-b'])
     expect(() => service.apply('request-a', {
@@ -830,7 +850,8 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     service.dispose()
   })
 
-  it('continues settling an open execution after the plugin is disabled even if task status drifted', async () => {
+  it('operator sees an open execution settled after the plugin is disabled even if the task status drifted', async () => {
+    // Given an imported task whose status drifted away from its open execution
     const ledger = new HostTaskLedger(root())
     const base = createTask({ title: 'A', description: '', prompt: '' }, 1_000, 'task-a')
     const opened = startExecution(base, 1_100, 'execution-a').task
@@ -856,8 +877,11 @@ describe('TasksFlowHostService scheduling without a browser', () => {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),
     })
+    // When the poll settles the open execution while the plugin is disabled
     service.setConfiguration(false, false)
     await (service as unknown as { pollSessions(): Promise<void> }).pollSessions()
+
+    // Then the execution is settled and the card lands in done
     expect(ledger.state().tasks[0].executions[0].result).toBe('succeeded')
     expect(ledger.state().tasks[0].status).toBe('done')
     expect(stream).toHaveBeenCalledOnce()
@@ -1110,7 +1134,8 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     }
   })
 
-  it('holds exactly one recurring poll timer, and start() is idempotent', () => {
+  it('operator sees exactly one recurring poll timer held and start() is idempotent', () => {
+    // Given a board whose timers are observed
     const interval = vi.fn((_callback: () => void, _delay: number) => () => {})
     const { gateway } = makeGateway(() => ({ items: [] }))
     const service = new TasksFlowHostService(gateway, {
@@ -1118,8 +1143,12 @@ describe('TasksFlowHostService scheduling without a browser', () => {
       power: new PowerInhibitor({ platform: 'linux' }),
       timers: { timeout: () => () => {}, interval },
     })
+
+    // When the board is started twice
     service.start()
     service.start()
+
+    // Then the session-roster poll is the only recurring timer the board owns
     // The schedule is a one-shot re-armed at each target, not a heartbeat, so
     // the session-roster poll is the only recurring timer the board owns.
     expect(interval).toHaveBeenCalledOnce()
@@ -1158,7 +1187,7 @@ describe('TasksFlowHostService poll heartbeat', () => {
     }).gateway
   }
 
-  it('does not push SSE frames while the session and power snapshots stay unchanged', async () => {
+  it('operator sees no SSE frame pushed while the session and power snapshots stay unchanged', async () => {
     // Given a board that is actually watching a card, so it does poll
     const ledger = new HostTaskLedger(root())
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
@@ -1170,16 +1199,19 @@ describe('TasksFlowHostService poll heartbeat', () => {
     let pushes = 0
     service.subscribe(() => { pushes += 1 })
     const poll = service as unknown as { pollSessions(): Promise<void> }
+    // When the board polls the session roster repeatedly
     await poll.pollSessions()
     // The first poll flips sessionStateKnown, so exactly one push is expected.
     expect(pushes).toBe(1)
     await poll.pollSessions()
     await poll.pollSessions()
+
+    // Then no further frame is pushed while the snapshots stay unchanged
     expect(pushes).toBe(1)
     service.dispose()
   })
 
-  it('pushes an SSE frame when the running-session count changes', async () => {
+  it('operator sees an SSE frame pushed when the running-session count changes', async () => {
     let items: Array<{ sessionId: string; running: boolean }> = [{ sessionId: 'session-a', running: false }]
     const { gateway } = makeGateway(request => {
       if (request.namespace !== 'session' || request.method !== 'list') throw new Error('unexpected gateway call')
@@ -1201,8 +1233,12 @@ describe('TasksFlowHostService poll heartbeat', () => {
     await poll.pollSessions()
     await poll.pollSessions()
     const before = pushes
+
+    // When the roster reports the session as running
     items = [{ sessionId: 'session-a', running: true }]
     await poll.pollSessions()
+
+    // Then one more SSE frame is pushed
     expect(pushes).toBe(before + 1)
     service.dispose()
   })
@@ -1287,14 +1323,19 @@ describe('TasksFlowHostService poll heartbeat', () => {
     service.dispose()
   })
 
-  it('eventPayload carries revision/scheduler/power and never the task list', () => {
+  it('operator sees the event payload carry revision, scheduler and power but never the task list', () => {
+    // Given a board that holds one card
     const ledger = new HostTaskLedger(root())
     ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
     const service = new TasksFlowHostService(sessionsList([]), {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),
     })
+
+    // When the board builds its SSE event payload
     const payload = service.eventPayload()
+
+    // Then the payload carries revision, scheduler and power, and no task list
     expect(payload).not.toHaveProperty('tasks')
     expect(payload.revision).toBe(ledger.state().revision)
     expect(payload.scheduler).toEqual(ledger.summary().scheduler)
@@ -1302,7 +1343,8 @@ describe('TasksFlowHostService poll heartbeat', () => {
     service.dispose()
   })
 
-  it('settles open executions from the one session list each poll already fetched', async () => {
+  it('operator sees open executions settled from the one session list each poll already fetched', async () => {
+    // Given an imported task with an open execution bound to a session
     const ledger = new HostTaskLedger(root())
     const base = createTask({ title: 'A', description: '', prompt: '' }, 1_000, 'task-a')
     const opened = startExecution(base, 1_100, 'execution-a').task
@@ -1329,7 +1371,10 @@ describe('TasksFlowHostService poll heartbeat', () => {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),
     })
+    // When the board polls the roster once
     await (service as unknown as { pollSessions(): Promise<void> }).pollSessions()
+
+    // Then the open execution is settled from that single session list
     expect(ledger.state().tasks[0].executions[0].result).toBe('succeeded')
     expect(list).toHaveBeenCalledOnce()
     expect(stream).toHaveBeenCalledOnce()
@@ -1337,7 +1382,8 @@ describe('TasksFlowHostService poll heartbeat', () => {
     service.dispose()
   })
 
-  it('keeps hot polling and scheduling off the full-state clone', async () => {
+  it('operator sees hot polling and scheduling kept off the full-state clone', async () => {
+    // Given a ledger holding a long execution history
     const now = new Date(2026, 7, 16, 10, 0, 30).getTime()
     const ledger = new HostTaskLedger(root())
     const base = createTask({ title: 'A', description: '', prompt: '' }, now - 10_000, 'task-a')
@@ -1374,14 +1420,20 @@ describe('TasksFlowHostService poll heartbeat', () => {
     const state = vi.spyOn(ledger, 'state')
     const runtimeView = vi.spyOn(ledger, 'runtimeView')
 
+    // When the board polls the roster while the session list is unavailable
     await (service as unknown as { pollSessions(): Promise<void> }).pollSessions()
+
+    // Then one projection decides whether the pass may stand down
     expect(runtimeView).toHaveBeenCalledOnce()
     sessionStateAvailable = true
+
+    // And when the roster answers and the schedule is refreshed
     await (service as unknown as { pollSessions(): Promise<void> }).pollSessions()
     // Arming the schedule reads only the ledger's next target, never the
     // full-state clone the browser snapshot needs.
     service.refreshSchedule()
 
+    // Then the full-state clone was never read on the hot path
     expect(state).not.toHaveBeenCalled()
     // One projection decides whether the pass may stand down, and the second
     // re-reads what the roster RPC was in flight for.
@@ -1395,18 +1447,26 @@ describe('TasksFlowHostService poll heartbeat', () => {
     service.dispose()
   })
 
-  it('installs error guards on streams without crashing on emitted error (#1427)', () => {
+  it('operator sees error guards installed on streams without a crash on emitted error (#1427)', () => {
+    // Given the host stream error guards are installed
     installStreamErrorGuards()
+
+    // When a stream emits an error
+    // Then the guard absorbs it and the process does not crash
     expect(() => {
       process.stderr.emit('error', Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }))
       process.stdout.emit('error', Object.assign(new Error('EPIPE: broken pipe'), { code: 'EPIPE' }))
     }).not.toThrow()
   })
 
-  it('safeConsoleError suppresses console.error exceptions (#1427)', () => {
+  it('operator sees safeConsoleError suppress console.error exceptions (#1427)', () => {
+    // Given a console.error that throws
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {
       throw Object.assign(new Error('ENOSPC: write failed'), { code: 'ENOSPC' })
     })
+
+    // When the board logs an error through safeConsoleError
+    // Then the exception is suppressed and nothing escapes the call
     expect(() => {
       safeConsoleError('test message', new Error('sample'))
     }).not.toThrow()
@@ -1564,12 +1624,15 @@ describe('the board runs its own test on a card', () => {
     service.dispose()
   })
 
-  it('a card the board does not know gets no record at all', async () => {
+  it('operator sees an unknown card gets no record at all', async () => {
+    // Given a board that does not know the card
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger, { command: '', reportPath: 'report.json', timeoutMinutes: 1 })
 
+    // When the board runs the test of that unknown card
     const result = await service.runBoardTest('no-such-card')
 
+    // Then no record is written for it at all
     expect(result).toBeUndefined()
     service.dispose()
   })

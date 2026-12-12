@@ -66,8 +66,11 @@ process.exit(${exitCode})
 }
 
 describe('the board test runner', () => {
-  it('a report without a failed check is a passed test', async () => {
+  it('operator sees a report without a failed check as a passed test', async () => {
+    // Given a stub script whose report holds a single passed check
     const reportPath = join(scratch, 'report.json')
+
+    // When the board runs the test script
     const run = await runTestScript({
       command: stubWriting(JSON.stringify({ checks: [{ name: 'typecheck', status: 'passed' }] })),
       cwd: scratch,
@@ -75,14 +78,18 @@ describe('the board test runner', () => {
       timeoutMs: 30_000,
     })
 
+    // Then the run is a passed test that carries the check
     expect(run.outcome).toBe('passed')
     expect(run.checks).toEqual([{ name: 'typecheck', status: 'passed' }])
     expect(run.exitCode).toBe(0)
     expect(run.durationMs).toBeGreaterThanOrEqual(0)
   })
 
-  it('a report with one failed check is a red test', async () => {
+  it('operator sees a report with one failed check as a red test', async () => {
+    // Given a stub script whose report holds one failed check beside a passed one
     const reportPath = join(scratch, 'report.json')
+
+    // When the board runs the test script
     const run = await runTestScript({
       command: stubWriting(JSON.stringify({ checks: [{ name: 'typecheck', status: 'passed' }, { name: 'unit', status: 'failed', message: '3 tests failed' }] })),
       cwd: scratch,
@@ -90,12 +97,16 @@ describe('the board test runner', () => {
       timeoutMs: 30_000,
     })
 
+    // Then the run is a failed test that carries both checks
     expect(run.outcome).toBe('failed')
     expect(run.checks).toHaveLength(2)
   })
 
-  it('a skipped check is recorded and stays green', async () => {
+  it('operator sees a skipped check recorded and the test stays green', async () => {
+    // Given a stub script whose report holds one skipped check
     const reportPath = join(scratch, 'report.json')
+
+    // When the board runs the test script
     const run = await runTestScript({
       command: stubWriting(JSON.stringify({ checks: [{ name: 'e2e', status: 'skipped' }] })),
       cwd: scratch,
@@ -103,12 +114,16 @@ describe('the board test runner', () => {
       timeoutMs: 30_000,
     })
 
+    // Then the run is a passed test that records the skipped check
     expect(run.outcome).toBe('passed')
     expect(run.checks).toEqual([{ name: 'e2e', status: 'skipped' }])
   })
 
-  it('a non-zero exit code with green checks stays green and is recorded', async () => {
+  it('operator sees a non-zero exit code with green checks stays green and is recorded', async () => {
+    // Given a stub script whose report is green but whose exit code is 3
     const reportPath = join(scratch, 'report.json')
+
+    // When the board runs the test script
     const run = await runTestScript({
       command: stubWriting(JSON.stringify({ checks: [{ name: 'unit', status: 'passed' }] }), 3),
       cwd: scratch,
@@ -116,12 +131,16 @@ describe('the board test runner', () => {
       timeoutMs: 30_000,
     })
 
+    // Then the run is a passed test that records the exit code
     expect(run.outcome).toBe('passed')
     expect(run.exitCode).toBe(3)
   })
 
-  it('a missing report file is no report, not a red test', async () => {
+  it('operator sees a missing report file as no report, not a red test', async () => {
+    // Given a stub script that writes no report at all
     const reportPath = join(scratch, 'report.json')
+
+    // When the board runs the test script
     const run = await runTestScript({
       command: stubWriting(undefined),
       cwd: scratch,
@@ -129,13 +148,17 @@ describe('the board test runner', () => {
       timeoutMs: 30_000,
     })
 
+    // Then the run is no report, and the reason says that no report was written
     expect(run.outcome).toBe('no-report')
     expect(run.checks).toBeUndefined()
-    expect(run.error).toBeTruthy()
+    expect(run.error).toBe('the test script wrote no report')
   })
 
-  it('a report that does not parse is no report', async () => {
+  it('operator sees a report that does not parse as no report', async () => {
+    // Given a stub script whose report is not JSON
     const reportPath = join(scratch, 'report.json')
+
+    // When the board runs the test script
     const run = await runTestScript({
       command: stubWriting('not json at all'),
       cwd: scratch,
@@ -143,12 +166,16 @@ describe('the board test runner', () => {
       timeoutMs: 30_000,
     })
 
+    // Then the run is no report and carries no checks
     expect(run.outcome).toBe('no-report')
     expect(run.checks).toBeUndefined()
   })
 
-  it('a report without a single check is no report', async () => {
+  it('operator sees a report without a single check as no report', async () => {
+    // Given a stub script whose report holds an empty list of checks
     const reportPath = join(scratch, 'report.json')
+
+    // When the board runs the test script
     const run = await runTestScript({
       command: stubWriting(JSON.stringify({ checks: [] })),
       cwd: scratch,
@@ -156,12 +183,16 @@ describe('the board test runner', () => {
       timeoutMs: 30_000,
     })
 
+    // Then the run is no report and carries no checks
     expect(run.outcome).toBe('no-report')
     expect(run.checks).toBeUndefined()
   })
 
-  it('a script that runs past its timeout is stopped and the card waits for a person', async () => {
+  it('operator sees a script that runs past its timeout stopped and the card waits for a person', async () => {
+    // Given a stub script that never ends
     const reportPath = join(scratch, 'report.json')
+
+    // When the board runs the test script
     const run = await runTestScript({
       command: stubScript('setTimeout(() => {}, 60000)'),
       cwd: scratch,
@@ -169,11 +200,14 @@ describe('the board test runner', () => {
       timeoutMs: 1_000,
     })
 
+    // Then the run is a timeout that carries no checks
     expect(run.outcome).toBe('timeout')
     expect(run.checks).toBeUndefined()
   })
 
-  it('a board with no command has no test at all', async () => {
+  it('operator sees a board with no command has no test at all', async () => {
+    // Given a board whose test command is blank
+    // When the board runs the test script
     const run = await runTestScript({
       command: '   ',
       cwd: scratch,
@@ -181,11 +215,13 @@ describe('the board test runner', () => {
       timeoutMs: 30_000,
     })
 
+    // Then the run is not configured and took no time at all
     expect(run.outcome).toBe('not-configured')
     expect(run.durationMs).toBe(0)
   })
 
-  it('the script learns the absolute path of its report from the environment', async () => {
+  it('operator sees the script learn the absolute path of its report from the environment', async () => {
+    // Given a stub script that writes the report where the environment points it
     const reportPath = join(scratch, 'nested', 'report.json')
     const command = stubScript(`
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -194,6 +230,8 @@ const report = process.env.${TEST_REPORT_ENV_VAR}
 mkdirSync(dirname(report), { recursive: true })
 writeFileSync(report, JSON.stringify({ checks: [{ name: 'unit', status: 'passed' }] }), 'utf8')
 `)
+
+    // When the board runs the test script
     const run = await runTestScript({
       command,
       cwd: scratch,
@@ -202,17 +240,21 @@ writeFileSync(report, JSON.stringify({ checks: [{ name: 'unit', status: 'passed'
       env: { [TEST_REPORT_ENV_VAR]: reportPath },
     })
 
+    // Then the run is a passed test and the report is where the board asked for it
     expect(run.outcome).toBe('passed')
     expect(existsSync(reportPath)).toBe(true)
   })
 
-  it('the tail of the output is bounded, and the reason survives in it', async () => {
+  it('operator sees the tail of the output bounded and the reason survives in it', async () => {
+    // Given a stub script that prints a lot and ends with the reason
     const reportPath = join(scratch, 'report.json')
     const command = stubScript(`
 process.stdout.write('x'.repeat(50000))
 process.stdout.write('\\nTHE REASON\\n')
 process.exit(1)
 `)
+
+    // When the board runs the test script
     const run = await runTestScript({
       command,
       cwd: scratch,
@@ -221,12 +263,13 @@ process.exit(1)
       outputTailLimit: 500,
     })
 
-    expect(run.outputTail).toBeDefined()
-    expect(run.outputTail?.length).toBeLessThanOrEqual(500)
+    // Then the tail is exactly the bound the board asked for, and the reason is in it
+    expect(run.outputTail?.length).toBe(500)
     expect(run.outputTail).toContain('THE REASON')
   })
 
-  it('the record of a run carries everything the card shows', async () => {
+  it('operator sees the record of a run carry everything the card shows', async () => {
+    // Given a run whose report holds one failed check
     const reportPath = join(scratch, 'report.json')
     const run = await runTestScript({
       command: stubWriting(JSON.stringify({ checks: [{ name: 'unit', status: 'failed', message: 'boom' }] })),
@@ -234,8 +277,11 @@ process.exit(1)
       reportPath,
       timeoutMs: 30_000,
     })
+
+    // When the board turns the run into the record of the card
     const result = testResultOf(run, { command: 'npm test', commit: 'abc123', attempt: 2, ranAt: 1_700_000_000_000 })
 
+    // Then the record carries the outcome, the command, the commit, the attempt, the time and the checks
     expect(result.outcome).toBe('failed')
     expect(result.command).toBe('npm test')
     expect(result.commit).toBe('abc123')
@@ -248,15 +294,23 @@ process.exit(1)
 })
 
 describe('the settings of the board test', () => {
-  it('a board without settings has no command and the default timeout', () => {
+  it('operator sees a board without settings has no command and the default timeout', () => {
+    // Given a board that carries no test settings
+    // When the board reads its test settings
     const settings = boardTestSettingsOf()
+
+    // Then there is no command, no report path, and the default timeout of an hour
     expect(settings.command).toBe('')
     expect(settings.reportPath).toBe('')
     expect(settings.timeoutMinutes).toBe(60)
   })
 
-  it('the settings the board reads are the ones it was given', () => {
+  it('operator sees the settings the board reads are the ones it was given', () => {
+    // Given test settings the board was given
     const settings: BoardTestSettings = boardTestSettingsOf({ command: 'npm test', reportPath: 'reports/test.json', timeoutMinutes: 5 })
+
+    // When the board reads its test settings
+    // Then it reads exactly the command, the report path and the timeout it was given
     expect(settings.command).toBe('npm test')
     expect(settings.reportPath).toBe('reports/test.json')
     expect(settings.timeoutMinutes).toBe(5)
@@ -264,7 +318,7 @@ describe('the settings of the board test', () => {
 })
 
 describe('the board test runner in a real checkout', () => {
-  it('a card without isolation is tested at the HEAD of the working copy, and the working copy is never written to', async () => {
+  it('operator sees a card without isolation tested at the HEAD of the working copy, and the working copy never written to', async () => {
     const { createScenarioRepository } = await import('./harness/repository.ts')
     const repository = createScenarioRepository({ name: 'runner-repo' })
     try {
@@ -289,10 +343,12 @@ describe('the board test runner in a real checkout', () => {
     }
   }, RUNNER_TEST_TIMEOUT_MS)
 
-  it('a board with no command does not even open a checkout', async () => {
+  it('operator sees a board with no command does not even open a checkout', async () => {
+    // Given a board whose test command is blank
     const { createScenarioRepository } = await import('./harness/repository.ts')
     const repository = createScenarioRepository({ name: 'runner-repo-nocmd' })
     try {
+      // When the board tests a card
       const { runCardTest } = await import('../src/host/test-runner.ts')
       const result = await runCardTest({
         git: repository.git,
@@ -301,6 +357,7 @@ describe('the board test runner in a real checkout', () => {
         settings: { command: '', reportPath: 'report.json', timeoutMinutes: 1 },
       })
 
+      // Then there is no test, and the card carries no commit
       expect(result.outcome).toBe('not-configured')
       expect(result.commit).toBeUndefined()
     } finally {
@@ -308,7 +365,7 @@ describe('the board test runner in a real checkout', () => {
     }
   }, RUNNER_TEST_TIMEOUT_MS)
 
-  it('an isolated card is tested at the tip of its own branch, and the checkout is gone afterwards', async () => {
+  it('operator sees an isolated card tested at the tip of its own branch, and the checkout gone afterwards', async () => {
     const { createScenarioRepository } = await import('./harness/repository.ts')
     const { runCardTest } = await import('../src/host/test-runner.ts')
     const repository = createScenarioRepository({ name: 'runner-repo-branch' })
@@ -349,11 +406,13 @@ describe('the board test runner in a real checkout', () => {
     }
   }, RUNNER_TEST_TIMEOUT_MS)
 
-  it('a card whose branch does not exist gets no report, not a red test', async () => {
+  it('operator sees a card whose branch does not exist gets no report, not a red test', async () => {
+    // Given a card that names a branch which is not in the repository
     const { createScenarioRepository } = await import('./harness/repository.ts')
     const { runCardTest } = await import('../src/host/test-runner.ts')
     const repository = createScenarioRepository({ name: 'runner-repo-nobranch' })
     try {
+      // When the board tests the card
       const result = await runCardTest({
         git: repository.git,
         cardId: 'card-runner-4',
@@ -368,8 +427,9 @@ describe('the board test runner in a real checkout', () => {
         settings: { command: 'node -e ""', reportPath: 'report.json', timeoutMinutes: 1 },
       })
 
+      // Then the card has no report, and the reason names the branch that is missing
       expect(result.outcome).toBe('no-report')
-      expect(result.error).toBeTruthy()
+      expect(result.error).toBe('the branch tasks-flow/no-such-branch does not exist, so the card could not be checked out for the test')
     } finally {
       repository.cleanup()
     }
