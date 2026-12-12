@@ -575,4 +575,53 @@ describe('the automatic review of a card', () => {
     // Then: доска не открывала ревьюера — этап ждёт человека
     expect(found).toBeUndefined()
   }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a report that does not match the change sent back without a reviewer', async () => {
+    // Given: карточка с авторевью, отчёт которой назвал файл, которого работа
+    // не трогала
+    const live = reviewedCard()
+    const work = await workOnTheCard(live, { report: { files: ['widget.txt', 'a file nobody touched'] } })
+
+    // When: доска посмотрела на карточку после прогона
+    await poll(live)
+
+    // Then: ревьюер не открыт — раунд ревью не потрачен
+    expect(reviewVerdictOf(card(live))).toBeUndefined()
+    expect(live.host.creates).toHaveLength(1)
+    // And the work went back into the very session it happened in, with the
+    // list of what did not pass
+    const prompts = workPrompts(live, work.sessionId)
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('a file nobody touched')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a report without steps sent back without a reviewer', async () => {
+    // Given: карточка с авторевью, отчёт которой не назвал ни одного шага
+    const live = reviewedCard()
+    const work = await workOnTheCard(live, { report: { steps: [] } })
+
+    // When: доска посмотрела на карточку после прогона
+    await poll(live)
+
+    // Then: ревьюер не открыт
+    expect(reviewVerdictOf(card(live))).toBeUndefined()
+    // And сессия работы получила список того, что не прошло
+    const prompts = workPrompts(live, work.sessionId)
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('names no step')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a card that asks for no report not checked at all', async () => {
+    // Given: карточка, которая отказалась от отчёта, и отчёт, который не
+    // совпадает с изменением
+    const live = scenario({ isolationMode: 'worktree', needReview: true, reviewLevel: 'full', reportResults: false })
+    open.push(live)
+    await workOnTheCard(live, { report: { files: ['a file nobody touched'] } })
+
+    // When: доска посмотрела на карточку после прогона
+    await poll(live)
+
+    // Then: доска не проверяла отчёт и открыла ревьюера как обычно
+    expect(verdict(live).status).toBe('pending')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
 })

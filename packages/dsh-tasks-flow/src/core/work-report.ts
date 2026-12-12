@@ -55,6 +55,12 @@ export interface WorkReportTarget {
  * questions a human still has to decide, and the trail of the work for the
  * next run.
  *
+ * The wording asks for PROOF, not for a summary of the intent: every claim in
+ * the result names its support, what was not done and not checked is named
+ * plainly, and the steps, files and commits carry the real values of the work
+ * — because the board checks them against the change itself before it opens a
+ * reviewer (see `core/report-check.ts`).
+ *
  * The wording is deliberately short: it lands in the context of every run of
  * every card that asks for a report, and the detail it used to carry — the
  * four parts of a report, where the report lives, that it is written once —
@@ -65,9 +71,11 @@ export function defaultWorkReportInstruction(): string {
   return [
     'Report this run on card ' + WORK_REPORT_CARD_ID_TOKEN + " with tasks_flow_report({ action:'record', taskId:'" + WORK_REPORT_CARD_ID_TOKEN + "',",
     "result:'<one or two sentences: what is now true>', openQuestions:['<still open, needs a human decision>'],",
-    'steps:[], files:[], commits:[] }).',
-    'result is written for a person who did not see the work. openQuestions: only what a human must decide;',
-    'empty if none. steps/files/commits are the trail for the next run.',
+    "steps:['<the steps of the work>'], files:['<the files the work changed>'], commits:['<the commits the work made>'] }).",
+    'result is written for a person who did not see the work: say what is now true, and for every claim in it name its support - the output of the command or test that shows it, the file path, the commit hash.',
+    'Name plainly what was NOT done and what was NOT checked, so a reader knows what the report does not cover.',
+    'steps, files and commits carry the real values of the work, never empty lists: the board checks them against the change before a reviewer is opened.',
+    'openQuestions: only what a human must decide; empty if none.',
  ].join('\n')
 }
 

@@ -81,7 +81,7 @@ describe('the work report of a card run', () => {
     expect(text).toContain("taskId:'task-a'")
   })
 
-  it('operator running a card sees a report instruction three times shorter than it was', () => {
+  it('operator running a card sees a report instruction that asks for proof', () => {
     // Given the length of the instruction the board used before the report was
     // reshaped: 1198 characters of four-part report wording
     const previousLength = 1198
@@ -89,12 +89,20 @@ describe('the work report of a card run', () => {
     // When the instruction in use is read
     const instruction = DEFAULT_WORK_REPORT_INSTRUCTION
 
-    // Then the new one is about a third of the old one
-    expect(instruction.length).toBe(407)
-    expect(instruction.length).toBeLessThan(previousLength / 2)
+    // Then the new one stays shorter than the old wording
+    expect(instruction.length).toBeLessThan(previousLength)
     // And it says what a record must carry
     expect(instruction).toContain('result')
     expect(instruction).toContain('openQuestions')
+    // And it asks for the support of every claim of the result
+    expect(instruction).toContain('name its support')
+    expect(instruction).toContain('the output of the command or test that shows it')
+    expect(instruction).toContain('the commit hash')
+    // And it names what was not done and not checked
+    expect(instruction).toContain('what was NOT done and what was NOT checked')
+    // And it asks for the real values of the trail, never empty lists
+    expect(instruction).toContain('never empty lists')
+    expect(instruction).toContain("steps:['")
     // And it no longer asks for the four-part report of the old wording
     expect(instruction).not.toContain('four parts')
     expect(instruction).not.toContain('name that place')

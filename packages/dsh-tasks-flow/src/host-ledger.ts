@@ -2018,10 +2018,12 @@ export class HostTaskLedger {
     const settled = [...task.executions].reverse().find(entry => entry.endedAt !== undefined && entry.sessionId !== undefined)
     // A rework a REVIEWER ordered continues one conversation: the reviewer read
     // that conversation, and a run in a fresh one would answer nothing. A rework
-    // the board's own test or a person ordered is an ordinary new run of the
-    // card: it may continue the conversation when it is still there, and start
-    // a fresh one when it is not.
-    if (settled?.sessionId === undefined && origin === 'review') {
+    // the board's own CHECK of the report ordered continues that conversation
+    // too: the agent still holds everything it wrote, and only its report has
+    // to change. A rework the board's own test or a person ordered is an
+    // ordinary new run of the card: it may continue the conversation when it is
+    // still there, and start a fresh one when it is not.
+    if (settled?.sessionId === undefined && (origin === 'review' || origin === 'report')) {
       throw new Error('task ' + task.id + ' records no execution session to continue')
     }
     return { instructions, ...(origin === 'review' ? {} : { origin }) }

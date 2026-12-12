@@ -156,13 +156,14 @@ export interface ExecutionSummary {
 /**
  * Who sent the work back.
  *
- * The board knows three reasons a run continues in the card's own session:
- * a reviewer rejected the work, the board's own test came out red, and a
- * person sent the card back to work by hand. The reason decides what the run
- * is told about itself, so a run the board started by itself is never told
+ * The board knows four reasons a run continues in the card's own session:
+ * a reviewer rejected the work, the board's own test came out red, a person
+ * sent the card back to work by hand, and the board's own check of the report
+ * found that the report does not match the change. The reason decides what the
+ * run is told about itself, so a run the board started by itself is never told
  * that a human reviewer sent it back.
  */
-export type ReworkOrigin = 'review' | 'test' | 'operator'
+export type ReworkOrigin = 'review' | 'test' | 'operator' | 'report'
 
 /**
  * Rework input recorded on the execution it opened: the reviewer's instructions
@@ -189,7 +190,7 @@ export function normalizeExecutionRework(value: unknown): ExecutionRework | unde
   const origin = raw.origin
   return {
     instructions: trimmed,
-    ...(origin === 'review' || origin === 'test' || origin === 'operator' ? { origin } : {}),
+    ...(origin === 'review' || origin === 'test' || origin === 'operator' || origin === 'report' ? { origin } : {}),
   }
 }
 

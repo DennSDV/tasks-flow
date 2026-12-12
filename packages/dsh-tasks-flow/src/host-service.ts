@@ -35,6 +35,13 @@ import {
   verdictAtSessionEnd,
 } from './core/review-verdict.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
+import {
+  MAX_REPORT_CHECK_RETURNS,
+  checkRunReport,
+  reportCheckInstructions,
+  type CommitFact,
+  type ReportFacts,
+} from './core/report-check.ts'
 import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
 import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
@@ -42,6 +49,7 @@ import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './hos
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
+import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
 import { testReworkInstructions } from './core/use-cases/task-phase.ts'
 import { isolationRequired, mergeForbidden } from './core/card-kind.ts'
@@ -592,6 +600,18 @@ export class TasksFlowHostService {
    * round.
    */
   private readonly reviews = new Map<string, ReviewState>()
+
+  /**
+   * How many times the board sent a card back because its report did not match
+   * the change, keyed by card id.
+   *
+   * The check that sends a card back runs before a reviewer is opened, so the
+   * counter of the review rounds does not move: the work session simply writes
+   * the report again. A session that keeps writing a report the board cannot
+   * accept must not loop for ever, so the counter stops the returns after
+   * {@link MAX_REPORT_CHECK_RETURNS} of them and leaves the card to a person.
+   */
+  private readonly reportReturns = new Map<string, number>()
 
   /**
    * Settlements that waited for a merge conflict to be resolved.
@@ -1499,10 +1519,12 @@ export class TasksFlowHostService {
         if (forcedPreset !== undefined) throw new Error(REWORK_SESSION_REASON)
         // A rework a REVIEWER ordered continues one conversation — the one the
         // reviewer read — and fails when that conversation is gone. A rework the
-        // board's own test or a person ordered is an ordinary new run of the
-        // card: it continues the conversation while it is still there, and
-        // opens a fresh one when it is not.
-        reuseSessionId = rework.origin === undefined || rework.origin === 'review'
+        // board's own CHECK of the report ordered continues it too: the agent
+        // still holds everything it wrote, and only its report has to change.
+        // A rework the board's own test or a person ordered is an ordinary new
+        // run of the card: it continues the conversation while it is still
+        // there, and opens a fresh one when it is not.
+        reuseSessionId = rework.origin === undefined || rework.origin === 'review' || rework.origin === 'report'
           ? await this.reworkSessionFor(opened.task)
           : await this.optionalReworkSessionFor(opened.task)
       }
@@ -2016,6 +2038,11 @@ export class TasksFlowHostService {
   /**
    * Start the automatic review of a card's work.
    *
+   * The review opens in two steps. Step 0 is the board's own check of the
+   * report: the board compares what the run wrote against the facts it reads
+   * itself, and a report that does not match is sent back to the work session
+   * without a reviewer and without a round. Step 1 opens the reviewer.
+   *
    * The reviewer is a SEPARATE session: it never saw the code being written,
    * and it may not change anything. It opens in the card's own checkout — that
    * is where the changed files are — and it is told what to judge: the base
@@ -2031,6 +2058,29 @@ export class TasksFlowHostService {
    * @param isolation - the isolation the work lives in, when the card has one.
    */
   private async startReview(taskId: string, task: TaskRecord, isolation: CardIsolation | undefined): Promise<void> {
+    // Step 0: the board checks the report of the run against the facts of the
+    // change BEFORE it opens a reviewer. A report that does not match goes back
+    // into the very session the work happened in, and no reviewer is opened and
+    // no review round is spent.
+    const failures = this.reportCheckFailures(task, isolation)
+    if (failures.length > 0) {
+      const returns = this.reportReturns.get(taskId) ?? 0
+      if (returns >= MAX_REPORT_CHECK_RETURNS) {
+        // The work session keeps writing a report the board cannot accept:
+        // the card stops moving and waits in the review column for a person.
+        this.reportReturns.delete(taskId)
+        this.markCardForReview(taskId)
+        safeConsoleError('[dsh-tasks-flow] the report of card ' + taskId + ' did not pass the board\'s own check '
+          + returns + ' times; the card waits for a person')
+        return
+      }
+      this.reportReturns.set(taskId, returns + 1)
+      safeConsoleError('[dsh-tasks-flow] the report of card ' + taskId + ' did not pass the board\'s own check: '
+        + failures.join('; '))
+      if (!this.sendReportRework(taskId, failures)) this.markCardForReview(taskId)
+      return
+    }
+    this.reportReturns.delete(taskId)
     const round = (this.reviews.get(taskId)?.round ?? 0) + 1
     const brief = this.reviewBrief(task, isolation, round)
     // The reviewer reads the card's work; it does not continue it. The card's
@@ -2184,6 +2234,99 @@ export class TasksFlowHostService {
     if (parent.code !== 0) return undefined
     const value = parent.stdout.trim()
     return value === '' ? undefined : value
+  }
+
+  /**
+   * The facts the board reads itself about the change a card's run produced.
+   *
+   * An isolated card gives the board facts of its own: the branch it lives on,
+   * the commit it started from, the files the change touched and the commits
+   * it carries beyond its base. A card without isolation gives the board
+   * nothing — the base would have to be derived from the report that is under
+   * test, and a check against itself proves nothing — so its facts stay empty
+   * and only the report's own consistency is judged.
+   *
+   * Facts the board cannot read are facts it does not judge: an unreadable
+   * checkout leaves the check with nothing to compare, and the report is not
+   * sent back for a disagreement the board cannot prove.
+   *
+   * @param task - the card under review.
+   * @param isolation - the isolation the work lives in, when the card has one.
+   * @returns the facts the check may compare the report against.
+   */
+  private reportFacts(task: TaskRecord, isolation: CardIsolation | undefined): ReportFacts {
+    if (isolation === undefined) return { isolated: false }
+    const checkout = isolation.worktreePath
+      ?? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
+    const head = headCommitOf(this.git, checkout)
+    const base = isolation.baseCommit ?? this.runBaseCommit(task, checkout)
+    if (head === undefined || base === undefined) return { isolated: true }
+    const changed = this.git(checkout, ['diff', '--name-only', base, head])
+    const changedFiles = changed.code === 0
+      ? changed.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
+      : []
+    const log = this.git(checkout, ['log', '--format=%H%x1f%s', base + '..' + head])
+    const commits: CommitFact[] = log.code === 0
+      ? log.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '').map(line => {
+        const separator = line.indexOf('\u001f')
+        return separator < 0
+          ? { hash: line }
+          : { hash: line.slice(0, separator), subject: line.slice(separator + 1) }
+      })
+      : []
+    return { isolated: true, changedFiles, commits }
+  }
+
+  /**
+   * What did not pass the board's own check of the report.
+   *
+   * The check runs before a reviewer is opened and judges the report of the
+   * card's latest run: a card that asks for no report is not checked at all,
+   * and a card whose run wrote no report is owned by the `report-missing`
+   * code, so there is nothing here to judge.
+   *
+   * @param task - the card under review.
+   * @param isolation - the isolation the work lives in, when the card has one.
+   * @returns the list of what did not pass; an empty list means the report passed.
+   */
+  private reportCheckFailures(task: TaskRecord, isolation: CardIsolation | undefined): string[] {
+    // A card that asks for no report has nothing to check.
+    if (task.reportResults === false) return []
+    const report = latestRunResult(task)
+    // A run that wrote no report failed with `report-missing`, and that code
+    // owns the case: the board does not judge a report that is not there.
+    if (report === undefined) return []
+    return checkRunReport({
+      ...(report.result === undefined ? {} : { result: report.result }),
+      ...(report.summary === undefined ? {} : { summary: report.summary }),
+      steps: report.steps ?? [],
+      files: report.files ?? [],
+      commits: report.commits ?? [],
+    }, this.reportFacts(task, isolation))
+  }
+
+  /**
+   * Send a card back because its report does not match the change.
+   *
+   * The work goes back into the very session the work happened in, through the
+   * board's own rework path: the agent still holds everything it wrote, and
+   * only its report has to change. No reviewer is opened and no review round
+   * is spent — the card never reached a reviewer.
+   *
+   * @param taskId - the card whose report was sent back.
+   * @param failures - what did not pass.
+   * @returns whether the rework was started.
+   */
+  private sendReportRework(taskId: string, failures: readonly string[]): boolean {
+    const instructions = reportCheckInstructions(failures)
+    try {
+      this.applyBoardAction(crypto.randomUUID(), { kind: 'rework', taskId, instructions, origin: 'report' }, undefined)
+      return true
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] the report of card ' + taskId + ' could not be sent back: '
+        + (error instanceof Error ? error.message : String(error)))
+      return false
+    }
   }
 
   /**

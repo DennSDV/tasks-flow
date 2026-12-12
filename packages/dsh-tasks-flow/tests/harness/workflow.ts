@@ -258,7 +258,7 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
       ...(options.expectedResult === undefined && !expectedResultRequired(options.cardType)
         ? {}
         : { expectedResult: options.expectedResult ?? 'the answer names the file and the line' }),
-      ...(options.reportResults === undefined ? {} : { reportResults: options.reportResults }),
+      ...(options.reportResults === true ? { reportResults: true } : {}),
     },
   })
   const gates: Record<string, unknown> = {}
@@ -268,6 +268,9 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
   if (options.needTestMode !== undefined) gates.needTestMode = options.needTestMode
   if (options.testMode !== undefined) gates.testMode = options.testMode
   if (options.testAutoFix !== undefined) gates.testAutoFix = options.testAutoFix
+  // A card that refuses a report says so with an update: only an explicit
+  // true is stored at creation, and the refusal is a change of the card.
+  if (options.reportResults === false) gates.reportResults = false
   if (Object.keys(gates).length > 0) {
     live.ledger.applyRequest('seed-gates', { kind: 'update', taskId: cardId, patch: gates })
   }
@@ -490,6 +493,7 @@ export async function startTheCardRun(live: WorkflowScenario, options: {
   content?: string
   message?: string
   summary?: string
+  report?: { result?: string; steps?: string[]; files?: string[]; commits?: string[] }
 } = {}): Promise<CardWork> {
   const file = options.file ?? 'widget.txt'
   const content = options.content ?? 'the work of the card\n'
@@ -514,6 +518,10 @@ export async function startTheCardRun(live: WorkflowScenario, options: {
       steps: ['wrote ' + file],
       files: [file],
       commits: [message],
+      ...(options.report?.result === undefined ? {} : { result: options.report.result }),
+      ...(options.report?.steps === undefined ? {} : { steps: options.report.steps }),
+      ...(options.report?.files === undefined ? {} : { files: options.report.files }),
+      ...(options.report?.commits === undefined ? {} : { commits: options.report.commits }),
     },
   })
   return { sessionId, checkout }
@@ -540,6 +548,7 @@ export async function workOnTheCard(live: WorkflowScenario, options: {
   content?: string
   message?: string
   summary?: string
+  report?: { result?: string; steps?: string[]; files?: string[]; commits?: string[] }
   outcome?: FakeTurnOutcome
 } = {}): Promise<CardWork> {
   const work = await startTheCardRun(live, options)
