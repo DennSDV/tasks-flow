@@ -22,16 +22,29 @@ import type { JSX } from 'react'
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useHintSurface, type HintSurface, type TaskHintAnchor } from './task-hint.tsx'
+import { highlightText } from './session-highlight.ts'
+import { IconPin } from './icons.tsx'
+import { t } from '../locales.ts'
 import css from '../board.module.css'
 
-/** One block of the session's text: what it is and what it says. */
+/** One block of the session's own text: what it reasoned and what it answered. */
 export interface SessionWindowEntry {
   /** What the block stands for. */
-  readonly kind: 'reasoning' | 'tool' | 'answer'
-  /** The block's label (the reasoning, the tool, the answer). */
+  readonly kind: 'reasoning' | 'answer'
+  /** The block's label (the reasoning, the answer). */
   readonly label: string
-  /** The block's text (empty for a tool, whose label already names it). */
+  /** The block's text. */
   readonly text: string
+}
+
+/** One tool the session called: the call itself and what the call was about. */
+export interface SessionToolCall {
+  /** The line the strip shows: the tool's name in the board's own words. */
+  readonly label: string
+  /** The tool's own name, as the session carries it. */
+  readonly name: string
+  /** What the call was about (the file, the pattern, the command). */
+  readonly detail: string
 }
 
 /** What the window shows: a header, the session's present and its text. */
@@ -40,8 +53,10 @@ export interface SessionWindowContent {
   readonly header: string
   /** The line under the header: what the session does right now. */
   readonly status: string
-  /** The session's text, oldest block first. */
-  readonly entries: readonly SessionWindowEntry[]
+  /** The tool calls the session made, oldest first. */
+  readonly tools: readonly SessionToolCall[]
+  /** The session's own text: the reasoning and the answer. */
+  readonly notes: readonly SessionWindowEntry[]
 }
 
 /** The window's own state: where it stands and what it shows. */
@@ -69,7 +84,7 @@ export interface SessionWindowTrigger {
   readonly leave: () => void
   /** The pointer reached the window itself: a pending close is dropped. */
   readonly keepOpen: () => void
-  /** The pointer left the window itself: the window closes at once. */
+  /** The pointer left the window itself: the window closes. */
   readonly close: () => void
 }
 
@@ -147,9 +162,14 @@ export function sessionWindowArea(node: Element): SessionWindowArea | undefined 
  */
 function sameWindowContent(a: SessionWindowContent, b: SessionWindowContent): boolean {
   if (a.header !== b.header || a.status !== b.status) return false
-  if (a.entries.length !== b.entries.length) return false
-  return a.entries.every((entry, index) => {
-    const other = b.entries[index]
+  if (a.tools.length !== b.tools.length) return false
+  if (!a.tools.every((tool, index) => {
+    const other = b.tools[index]
+    return tool.label === other.label && tool.name === other.name && tool.detail === other.detail
+  })) return false
+  if (a.notes.length !== b.notes.length) return false
+  return a.notes.every((entry, index) => {
+    const other = b.notes[index]
     return entry.kind === other.kind && entry.label === other.label && entry.text === other.text
   })
 }
@@ -162,8 +182,13 @@ function sameWindowContent(a: SessionWindowContent, b: SessionWindowContent): bo
  * reads it, and it closes when the pointer leaves. The only thing this hook
  * adds is the window's own placement: it stands to the right of the mark and
  * spans two columns.
+ *
+ * A PINNED window is the one exception to that life: it stays where it is
+ * until the operator unpins it, so a window whose text is worth reading can
+ * be read while the pointer goes elsewhere.
  * @param content - the content the window shows; empty means no window at all.
- * @param options - how the window opens and whether it takes the pointer.
+ * @param options - how the window opens, whether it takes the pointer and
+ * whether it is pinned.
  * @returns the window's state and the handlers the mark calls.
  */
 export function useSessionWindow(content: SessionWindowContent, options: {
@@ -171,11 +196,13 @@ export function useSessionWindow(content: SessionWindowContent, options: {
   readonly delayMs?: number
   /** Whether the window takes the pointer and keeps itself open under it. */
   readonly interactive?: boolean
+  /** Whether the window is pinned: it then stays open on its own. */
+  readonly pinned?: boolean
   /** The window closed: the owner may stop what it did for the window. */
   readonly onClose?: () => void
 } = {}): SessionWindowTrigger {
   const surface: HintSurface<SessionWindowState> = useHintSurface(content, (anchor, node, value) => (
-    value.header === '' && value.entries.length === 0
+    value.header === '' && value.tools.length === 0 && value.notes.length === 0
       ? undefined
       : { anchor, content: value, area: sessionWindowArea(node) }
   ), { ...options, isEqual: sameWindowContent })
@@ -196,12 +223,22 @@ export function useSessionWindow(content: SessionWindowContent, options: {
  * cannot clip it. It stands where the board's columns to the right of the
  * card's own column stand, and it covers them exactly, so it reads as a part
  * of the board rather than as a bubble floating over it.
+ *
+ * The window is dressed in three parts: the header, which names the session
+ * and carries the pin; the status line, which says what the session does
+ * right now; and the text, which is split in two — a short strip of the tool
+ * calls (one line each, the tool and what it called) above the reasoning and
+ * the answer.
  * @param props - the window's state and the handlers of an open window.
  * @returns the portalled window, or nothing while it is closed.
  */
-export function SessionWindow({ state, onKeepOpen, onClose }: {
+export function SessionWindow({ state, pinned, onPin, onKeepOpen, onClose }: {
   /** The open window (undefined while it is closed). */
   state: SessionWindowState | undefined
+  /** Whether the window is pinned: it then does not close on its own. */
+  pinned?: boolean
+  /** The operator pinned or unpinned the window. */
+  onPin?: () => void
   /** The pointer reached the window itself: a pending close is dropped. */
   onKeepOpen?: () => void
   /** The pointer left the window itself: the window closes. */
@@ -245,6 +282,9 @@ export function SessionWindow({ state, onKeepOpen, onClose }: {
       const top = Math.max(8, Math.min(area.top, viewportHeight - height - 8))
       return { left, top, width, height }
     })()
+  // The names of the tools the session called: the prose below mentions them,
+  // and a mentioned tool is worth seeing in colour.
+  const toolNames = state.content.tools.map(tool => tool.name)
   return createPortal(
     <div
       className={css.sessionWindow}
@@ -260,27 +300,67 @@ export function SessionWindow({ state, onKeepOpen, onClose }: {
       onMouseEnter={onKeepOpen}
       onMouseLeave={onClose}
     >
-      <div className={css.sessionWindowHeader}>{state.content.header}</div>
+      <div className={css.sessionWindowHeader}>
+        <span className={css.sessionWindowTitle}>{state.content.header}</span>
+        <button
+          type="button"
+          className={css.sessionWindowPin}
+          data-dsh-part="session-window-pin"
+          data-pinned={pinned === true ? 'true' : 'false'}
+          aria-pressed={pinned === true}
+          title={t(pinned === true ? 'card.sessionHint.unpin' : 'card.sessionHint.pin')}
+          onClick={event => {
+            event.stopPropagation()
+            onPin?.()
+          }}
+        >
+          <IconPin size={14} />
+        </button>
+      </div>
       <div className={css.sessionWindowStatus}>{state.content.status}</div>
+      {state.content.tools.length > 0 && (
+        <div
+          className={css.sessionWindowTools}
+          data-dsh-part="session-window-tools"
+          aria-label={t('card.sessionHint.tools')}
+        >
+          {state.content.tools.map((tool, index) => (
+            <span className={css.sessionWindowToolLine} key={index}>
+              <span className={css.sessionWindowToolName}>{tool.label}</span>
+              {tool.detail !== '' && <span className={css.sessionWindowToolDetail}>{tool.detail}</span>}
+            </span>
+          ))}
+        </div>
+      )}
       <div
         className={css.sessionWindowBody}
+        data-dsh-part="session-window-body"
         ref={body}
         onScroll={event => {
           const element = event.currentTarget
           follows.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24
         }}
       >
-        {state.content.entries.map((entry, index) => (
+        {state.content.notes.map((entry, index) => (
           <div
             key={index}
-            className={entry.kind === 'tool'
-              ? css.sessionWindowEntryTool
-              : entry.kind === 'reasoning' ? css.sessionWindowEntryReasoning : css.sessionWindowEntryAnswer}
+            className={entry.kind === 'reasoning' ? css.sessionWindowEntryReasoning : css.sessionWindowEntryAnswer}
           >
             <span className={css.sessionWindowEntryLabel}>{entry.label}</span>
             {entry.text !== '' && (
-              <span className={entry.kind === 'tool' ? css.sessionWindowToolDetail : css.sessionWindowEntryText}>
-                {entry.text}
+              <span className={css.sessionWindowEntryText}>
+                {highlightText(entry.text, toolNames).map((segment, part) => (
+                  segment.kind === 'plain'
+                    ? <span key={part}>{segment.text}</span>
+                    : (
+                      <span
+                        key={part}
+                        className={segment.kind === 'tool' ? css.sessionWindowToolName : css.sessionWindowKeyword}
+                      >
+                        {segment.text}
+                      </span>
+                    )
+                ))}
               </span>
             )}
           </div>

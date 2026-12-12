@@ -727,6 +727,11 @@ export const en = {
   'card.sessionHint.reasoning': 'Reasoning',
   'card.sessionHint.toolLine': 'Tool {name}',
   'card.sessionHint.answer': 'Answer',
+  // The window of a running session: the pin that holds it open, and the
+  // strip of the tool calls it shows above the reasoning.
+  'card.sessionHint.pin': 'Pin the window',
+  'card.sessionHint.unpin': 'Unpin the window',
+  'card.sessionHint.tools': 'Tool calls',
   'card.tagsLabel': 'labels {tags}',
   // A computed state mark: not a tag and not a stored field, but derived from
   // what the card already holds — a card whose merge conflicted says so.

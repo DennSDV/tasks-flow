@@ -217,11 +217,15 @@ interface HintSurfaceState<C, S> {
  * look like and where they open — not in when they open. Both take their
  * timing from here, so there is one implementation of "the pointer rests, the
  * surface opens, the pointer leaves, the surface closes".
+ *
+ * A PINNED surface is the one exception: a pinned surface stays where it is
+ * until it is unpinned, so the pointer may go elsewhere while its text is
+ * being read.
  * @param content - the content the surface would show.
  * @param build - how the content becomes the surface's own state; undefined
  * means there is nothing to show, so no surface opens.
- * @param options - the delay, the pointer behavior, the release and the
- * comparison that tells whether the content changed.
+ * @param options - the delay, the pointer behavior, the pin, the release and
+ * the comparison that tells whether the content changed.
  * @returns the surface's state and the handlers its trigger calls.
  */
 export function useHintSurface<C, S>(
@@ -232,6 +236,8 @@ export function useHintSurface<C, S>(
     readonly delayMs?: number
     /** Whether the surface takes the pointer and keeps itself open under it. */
     readonly interactive?: boolean
+    /** Whether the surface is pinned: it then stays open on its own. */
+    readonly pinned?: boolean
     /** The surface closed: the owner may stop what it did for the surface. */
     readonly onClose?: () => void
     /** Whether two contents are the same content (the default: identity). */
@@ -243,9 +249,19 @@ export function useHintSurface<C, S>(
   const onClose = options.onClose
   const isEqual = options.isEqual ?? ((a: C, b: C) => Object.is(a, b))
   const [state, setState] = useState<HintSurfaceState<C, S> | undefined>(undefined)
+  // The same state in a ref: the effect that follows the content reads it
+  // without listing the state in its own dependencies, so a new state does
+  // not start the effect over.
+  const stateRef = useRef<HintSurfaceState<C, S> | undefined>(undefined)
+  stateRef.current = state
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const closer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const open = useRef(false)
+  // Whether the surface is pinned right now. The pin is read through a ref:
+  // the handlers of the trigger keep their identity, and the pin may change
+  // while the surface is open.
+  const pinned = useRef(options.pinned ?? false)
+  pinned.current = options.pinned ?? false
   // The newest content this surface would show. A live surface changes while
   // the pointer rests on the trigger, so it opens with the content of the
   // moment it opens and keeps up with it afterwards.
@@ -282,6 +298,8 @@ export function useHintSurface<C, S>(
 
   /** Close the surface and drop the pending opening. */
   const close = useCallback((): void => {
+    // A pinned surface stays where it is: the pin is what holds it.
+    if (pinned.current) return
     cancel()
     cancelClose()
     release()
@@ -290,6 +308,11 @@ export function useHintSurface<C, S>(
   /** Close the surface once the pointer had its chance to reach it. */
   const closeSoon = useCallback((): void => {
     cancel()
+    // A pinned surface stays where it is, whatever the pointer does.
+    if (pinned.current) {
+      cancelClose()
+      return
+    }
     if (!interactive) {
       close()
       return
@@ -336,14 +359,20 @@ export function useHintSurface<C, S>(
   // An open surface follows the content it shows: a live surface changes
   // under the pointer, and the surface is the only place that carries it.
   useEffect(() => {
-    setState(current => {
-      if (current === undefined) return current
-      if (isEqual(current.content, content)) return current
-      const value = buildRef.current(current.anchor, current.node, content)
-      if (value === undefined) return current
-      return { ...current, content, value }
-    })
-  }, [content, isEqual])
+    const current = stateRef.current
+    if (current === undefined) return
+    if (isEqual(current.content, content)) return
+    const value = buildRef.current(current.anchor, current.node, content)
+    // The content says nothing to show any more: the surface has nothing
+    // left to say, so it goes away instead of standing empty.
+    if (value === undefined) {
+      release()
+      return
+    }
+    const next = { ...current, content, value }
+    stateRef.current = next
+    setState(next)
+  }, [content, isEqual, release])
 
   // A pending opening must not survive the trigger's own unmount.
   useEffect(() => cancel, [cancel])

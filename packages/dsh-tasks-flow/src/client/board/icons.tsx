@@ -205,6 +205,21 @@ export function IconFlask(props: BoardIconProps): ReactElement {
 }
 
 /**
+ * Pin the window: the mark that keeps a surface where it is.
+ *
+ * The pin is a needle through a cap — the oldest metaphor of "hold this
+ * here" — and it is drawn with the board's own stroke recipe.
+ */
+export function IconPin(props: BoardIconProps): ReactElement {
+  return (
+    <Glyph {...props}>
+      <path d="M6 2.4h4M8 2.4v3.2L5.9 8.2h4.2L8 5.6" />
+      <path d="M8 8.2v5.4" />
+    </Glyph>
+  )
+}
+
+/**
  * The mark of an isolated card: a branch with a square on it.
  *
  * The card runs in its own branch and its own checkout, so the mark is a

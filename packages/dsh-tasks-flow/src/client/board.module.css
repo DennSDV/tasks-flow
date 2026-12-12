@@ -660,17 +660,55 @@
   pointer-events: auto;
 }
 
-/* The pinned header: it names the session and never scrolls away. */
+/* The pinned header: it names the session, carries the pin and never scrolls
+   away. */
 .sessionWindowHeader {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 8px 14px;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
   font-size: 13px;
   font-weight: 700;
   color: var(--dsw-alias-label-primary);
+}
+
+/* The name of the session: it gives the room to the pin. */
+.sessionWindowTitle {
+  flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* The pin: the control that holds the window where it is. It is a quiet
+   button until it is pressed, and a pressed pin says so in colour. */
+.sessionWindowPin {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.sessionWindowPin:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.sessionWindowPin[data-pinned='true'] {
+  border-color: var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-state-warn-primary);
 }
 
 /* The status line: what the session does right now, under its name. */
@@ -679,6 +717,40 @@
   padding: 8px 14px;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
   color: var(--dsw-alias-label-secondary);
+}
+
+/* The strip of the tool calls: a short band above the text, where every call
+   stands on one line — the tool and what it called. The band is small on
+   purpose: it is a glance at what the session touched, not the transcript. */
+.sessionWindowTools {
+  flex: none;
+  max-height: 76px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l3) var(--dsw-alias-interactive-bg-hover);
+}
+
+/* One call: the tool and what it called, on one line. The line that does not
+   fit is cut, and the whole call is in the title of the line. */
+.sessionWindowToolLine {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* The name of the tool: the same colour it wears in the prose below. */
+.sessionWindowToolName {
+  flex: none;
+  font-weight: 600;
+  color: var(--dsw-alias-state-warn-primary);
 }
 
 /* The session's text: its own scrolling region, so a long transcript can be
@@ -709,11 +781,9 @@
   border-radius: 4px;
 }
 
-/* One block of the session's text: the reasoning, a tool it called, the
-   answer it gave. The label stands above the text, so a long answer keeps its
-   own kind readable. */
+/* One block of the session's text: the reasoning and the answer it gave. The
+   label stands above the text, so a long answer keeps its own kind readable. */
 .sessionWindowEntryReasoning,
-.sessionWindowEntryTool,
 .sessionWindowEntryAnswer {
   display: flex;
   flex-direction: column;
@@ -731,10 +801,6 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.sessionWindowEntryTool .sessionWindowEntryLabel {
-  color: var(--dsw-alias-label-primary);
-}
-
 .sessionWindowEntryAnswer .sessionWindowEntryLabel {
   color: var(--dsw-alias-label-primary);
 }
@@ -747,15 +813,26 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* The tool's own line: what the call was about — the file that was read, the
+/* The call's own line: what the call was about — the file that was read, the
    pattern that was searched, the command that ran. It is a path or a command,
-   so it wears the board's monospace face. */
+   so it wears the board's monospace face, and it is cut when it does not fit
+   the line. */
 .sessionWindowToolDetail {
-  white-space: pre-wrap;
-  word-break: break-all;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--dsw-alias-font-mono, ui-monospace, monospace);
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
+}
+
+/* A word the reasoning turns on: it is painted, so the eye finds the
+   decisions in the prose without reading every word of it. */
+.sessionWindowKeyword {
+  font-weight: 600;
+  color: var(--dsw-alias-state-business-primary);
 }
 
 /* The meta line holds values that all have to stay readable — the stamp, the

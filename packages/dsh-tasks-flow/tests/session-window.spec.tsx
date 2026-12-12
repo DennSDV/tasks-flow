@@ -199,6 +199,26 @@ const runningTask: TaskRecord = {
   executions: [openRun],
 }
 
+const settledRun: ExecutionRecord = {
+  id: 'e-done',
+  sessionId: 'session-1',
+  startedAt: 3_000,
+  endedAt: 9_000,
+  result: 'succeeded',
+  error: undefined,
+}
+
+const settledTask: TaskRecord = {
+  id: 'settled',
+  title: 'Settled card',
+  description: '',
+  prompt: '',
+  status: 'done',
+  createdAt: 0,
+  updatedAt: 0,
+  executions: [settledRun],
+}
+
 /** The window the card's session mark opened. */
 function openWindow(): HTMLElement | null {
   return document.querySelector<HTMLElement>('[role="tooltip"]')
@@ -598,5 +618,156 @@ describe('Given a card with a running session', () => {
     // Then the session opens and the card looks exactly as it did.
     expect(sessions).toEqual(['session-1'])
     expect([...card.children].map(node => node.tagName)).toEqual(['BUTTON', 'SPAN', 'SPAN', 'SPAN'])
+  })
+})
+
+describe('Given a card that waits outside the working column', () => {
+  it('operator sees the plain hint of the session instead of the big window', async () => {
+    // Given a card that already settled and waits in the settled column.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={settledTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    // When the pointer rests on the mark.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the plain hint stands where the window would have stood, and the
+    // big window is not there at all.
+    expect(document.querySelector('[data-dsh-part="session-window-pin"]')).toBeNull()
+    expect(openWindow()?.textContent).toContain(t('card.sessionHint.connecting'))
+  })
+
+  it('operator sees the session mark open the session on a click', async () => {
+    // Given a card that already settled.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const sessions: string[] = []
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={settledTask} pending={false} onClick={() => {}} onOpenSession={id => { sessions.push(id) }} />
+      </SessionLiveProvider>,
+    )
+    const card = container.querySelector<HTMLElement>('article[data-dsh-part="card"]')!
+    // When the user clicks the session mark.
+    act(() => { card.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!.click() })
+    // Then the session opens.
+    expect(sessions).toEqual(['session-1'])
+  })
+})
+
+describe('Given an open window of a running card', () => {
+  it('operator sees the pinned window stay where it is when the pointer leaves it', async () => {
+    // Given a card whose session writes an answer.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    const window = openWindow()!
+    // When the operator pins the window.
+    act(() => { window.querySelector<HTMLButtonElement>('[data-dsh-part="session-window-pin"]')!.click() })
+    // And the pointer leaves the mark and the window itself.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
+    act(() => { window.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
+    act(() => { vi.advanceTimersByTime(HINT_CLOSE_DELAY_MS + 50) })
+    // Then the window is still there: the pin holds it.
+    expect(openWindow()).toBe(window)
+    expect(window.querySelector('[data-dsh-part="session-window-pin"]')?.getAttribute('data-pinned')).toBe('true')
+  })
+
+  it('operator sees the unpinned window close when the pointer leaves it again', async () => {
+    // Given a card whose session writes an answer.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    const window = openWindow()!
+    // When the operator pins the window and unpins it again.
+    act(() => { window.querySelector<HTMLButtonElement>('[data-dsh-part="session-window-pin"]')!.click() })
+    act(() => { window.querySelector<HTMLButtonElement>('[data-dsh-part="session-window-pin"]')!.click() })
+    // And the pointer leaves the mark and the window itself.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
+    act(() => { window.dispatchEvent(new MouseEvent('mouseout', { bubbles: true })) })
+    act(() => { vi.advanceTimersByTime(HINT_CLOSE_DELAY_MS + 50) })
+    // Then the window closes as it did before the pin.
+    expect(openWindow()).toBeNull()
+  })
+
+  it('operator sees the tool calls in their own strip above the reasoning', async () => {
+    // Given a card whose session reasons and calls a tool.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    // When the pointer rests on the mark and the session reasons and calls a
+    // tool.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    channel.push(reasoningChunk('Сначала подумаю'))
+    await deliver()
+    channel.push(toolCallWith('read', JSON.stringify({ file_path: 'src/client/board/TaskCard.tsx' })))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    const window = openWindow()!
+    const strip = window.querySelector<HTMLElement>('[data-dsh-part="session-window-tools"]')!
+    const body = window.querySelector<HTMLElement>('[data-dsh-part="session-window-body"]')!
+    // Then the call stands in the strip on one line, and the reasoning stands
+    // in the text below it.
+    expect(strip.textContent).toContain(t('card.sessionHint.toolLine', { name: 'read' }))
+    expect(strip.textContent).toContain('file_path: src/client/board/TaskCard.tsx')
+    const lines = strip.querySelectorAll('[class*="sessionWindowToolLine"]')
+    expect(lines).toHaveLength(1)
+    expect(lines[0].children).toHaveLength(2)
+    expect(body.textContent).toContain(t('card.sessionHint.reasoning'))
+    expect(body.textContent).toContain('Сначала подумаю')
+    expect(body.textContent).not.toContain('file_path: src/client/board/TaskCard.tsx')
+  })
+
+  it('operator sees the words of the reasoning and the names of the tools painted', async () => {
+    // Given a card whose session reasons about a tool and calls it.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={runningTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    // When the pointer rests on the mark and the session reasons about a tool
+    // and calls it.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    channel.push(reasoningChunk('Сделаю grep, потому что так.'))
+    await deliver()
+    channel.push(toolCall('grep'))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    const body = openWindow()!.querySelector<HTMLElement>('[data-dsh-part="session-window-body"]')!
+    // Then the word the reasoning turns on and the name of the tool stand out
+    // of the prose in colour.
+    const keyword = body.querySelector<HTMLElement>('[class*="sessionWindowKeyword"]')!
+    const tool = body.querySelector<HTMLElement>('[class*="sessionWindowToolName"]')!
+    expect(keyword.textContent).toBe('потому что')
+    expect(tool.textContent).toBe('grep')
   })
 })

@@ -16,7 +16,7 @@
  * card on the board. The per-card callbacks are built with a stable task
  * reference by the board, so the memo boundary is effective.
  */
-import { memo, useMemo, useState } from 'react'
+import { memo, useCallback, useMemo, useState } from 'react'
 import type { DragEvent } from 'react'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
@@ -32,7 +32,14 @@ import { IconBranch, IconCardType, IconClock, IconSession } from './icons.tsx'
 import css from '../board.module.css'
 import { markdownExcerpt, markdownToPlainText } from './task-markdown.tsx'
 import { useSessionLiveSource, useSessionLiveState, type SessionLiveState } from './session-live.tsx'
-import { SessionWindow, useSessionWindow, type SessionWindowContent, type SessionWindowEntry } from './session-window.tsx'
+import {
+  SessionWindow,
+  useSessionWindow,
+  type SessionWindowContent,
+  type SessionWindowEntry,
+  type SessionToolCall,
+} from './session-window.tsx'
+import { TaskHint, useTaskHint, type TaskHintContent } from './task-hint.tsx'
 
 /**
  * Built formatters, keyed by time zone ('' = the browser's own). Constructing
@@ -41,6 +48,13 @@ import { SessionWindow, useSessionWindow, type SessionWindowContent, type Sessio
  * cached formatter keeps that cost off the render path.
  */
 const HOST_TIMESTAMP_FORMATS = new Map<string, Intl.DateTimeFormat>()
+
+/**
+ * The content of a window that has nothing to show. A card whose session is
+ * not watched (or whose card does not wait in the working column) hands this
+ * content to the window, and an empty content opens no window at all.
+ */
+const EMPTY_WINDOW_CONTENT: SessionWindowContent = { header: '', status: '', tools: [], notes: [] }
 
 function hostTimestampFormat(timeZone: string | undefined): Intl.DateTimeFormat {
   const key = timeZone ?? ''
@@ -108,9 +122,33 @@ export function formatCardTime(ms: number, timeZone?: string, now: number = Date
 }
 
 /**
+ * What the session does right now, in one line.
+ *
+ * The line is read from the live state alone, so the same words say the same
+ * thing in the window of a running card and in the plain hint of a card that
+ * waits somewhere else.
+ * @param state - the session's live state.
+ * @param timeZone - Host IANA zone; absent uses the browser zone.
+ * @returns the status line.
+ */
+export function sessionStatusText(state: SessionLiveState, timeZone?: string): string {
+  let status: string
+  if (state.status === 'connecting') status = t('card.sessionHint.connecting')
+  else if (state.status === 'writing') status = t('card.sessionHint.writing')
+  else if (state.status === 'tool') status = t('card.sessionHint.tool', { name: state.tool })
+  else if (state.status === 'offline') status = t('card.sessionHint.offline')
+  else if (state.updatedAt > 0) status = t('card.sessionHint.idle', { time: formatHostTimestamp(state.updatedAt, timeZone) })
+  else status = t('card.sessionHint.quiet')
+  return status
+}
+
+/**
  * The content of the session window: the session's name in the pinned header,
- * what the session does right now under it, and the session's own text — the
- * reasoning, the tools it called and the answer it gave.
+ * what the session does right now under it, and the session's own text.
+ *
+ * The text is split in two: the tool calls stand above, one line each (the
+ * tool and what it called), and the model's own text — the reasoning and the
+ * answer — stands below them.
  *
  * The window has room for the whole text, so nothing is cut here: the answer
  * the session writes right now is taken from the live text, which carries
@@ -122,41 +160,39 @@ export function formatCardTime(ms: number, timeZone?: string, now: number = Date
  */
 export function sessionWindowContent(state: SessionLiveState, sessionId: string, timeZone?: string): SessionWindowContent {
   const header = t('card.sessionHint.title', { id: sessionId })
-  let status: string
-  if (state.status === 'connecting') status = t('card.sessionHint.connecting')
-  else if (state.status === 'writing') status = t('card.sessionHint.writing')
-  else if (state.status === 'tool') status = t('card.sessionHint.tool', { name: state.tool })
-  else if (state.status === 'offline') status = t('card.sessionHint.offline')
-  else if (state.updatedAt > 0) status = t('card.sessionHint.idle', { time: formatHostTimestamp(state.updatedAt, timeZone) })
-  else status = t('card.sessionHint.quiet')
+  const status = sessionStatusText(state, timeZone)
   // The session's text: what it reasoned about, which tools it called and
   // what it answered. A window that showed only the current status forgot
   // everything the session did a moment ago.
-  const entries: SessionWindowEntry[] = []
+  const tools: SessionToolCall[] = []
+  const notes: SessionWindowEntry[] = []
   let newestAnswer = -1
   for (const line of state.history) {
     const text = line.text.trim()
     if (text === '') continue
-    const label = line.kind === 'reasoning'
-      ? t('card.sessionHint.reasoning')
-      : line.kind === 'tool' ? t('card.sessionHint.toolLine', { name: text }) : t('card.sessionHint.answer')
-    if (line.kind === 'answer') newestAnswer = entries.length
-    // A tool line names the tool in its label, so it does not repeat the name
-    // as its own text; it shows instead what the call was about — the file
-    // that was read, the pattern that was searched, the command that ran.
-    entries.push({
-      kind: line.kind,
-      label,
-      text: line.kind === 'tool' ? (line.detail ?? '') : text,
-    })
+    if (line.kind === 'tool') {
+      // A tool line names the tool in its label, so it does not repeat the
+      // name as its own text; it shows instead what the call was about — the
+      // file that was read, the pattern that was searched, the command that
+      // ran.
+      tools.push({
+        label: t('card.sessionHint.toolLine', { name: text }),
+        name: text,
+        detail: line.detail ?? '',
+      })
+      continue
+    }
+    const label = line.kind === 'reasoning' ? t('card.sessionHint.reasoning') : t('card.sessionHint.answer')
+    if (line.kind === 'answer') newestAnswer = notes.length
+    notes.push({ kind: line.kind, label, text })
   }
   // The newest answer is shown whole: the live text carries every word of the
   // answer the session writes now, while the history keeps a bounded copy of
   // the older blocks.
   if (newestAnswer >= 0 && state.text.trim() !== '') {
-    entries[newestAnswer] = { ...entries[newestAnswer], text: state.text.trim() }
+    notes[newestAnswer] = { ...notes[newestAnswer], text: state.text.trim() }
   }
-  return { header, status, entries }
+  return { header, status, tools, notes }
 }
 
 function TaskCardInner({
@@ -235,19 +271,52 @@ function TaskCardInner({
   const sessionSource = useSessionLiveSource()
   const [sessionWatched, setSessionWatched] = useState(false)
   const sessionLive = useSessionLiveState(sessionSource, sessionId, sessionWatched)
+  // The big window is the surface of a card that is AT WORK: it is the only
+  // place where the session's text can be read while it is being written. A
+  // card that waits somewhere else — the queue, the review, the settled
+  // column — gets the plain hint instead: a glance at what its session is
+  // doing, and a click that opens the session itself.
+  const inProgress = task.status === 'running'
   // The window of the session: a pinned header with the session's name, a
   // status line and the session's own text. The text makes the window long,
   // so the window takes the pointer — and the session stays watched while the
   // window is open, so the text is still there when the operator scrolls it.
   const sessionText = useMemo(
     () => sessionId === undefined
-      ? { header: '', status: '', entries: [] }
+      ? EMPTY_WINDOW_CONTENT
       : sessionWindowContent(sessionLive, sessionId, timeZone),
     [sessionLive, sessionId, timeZone],
   )
-  const sessionWindow = useSessionWindow(sessionText, {
+  // Whether the window is pinned: a pinned window stays where it is until the
+  // operator unpins it, so a transcript worth reading can be read while the
+  // pointer goes elsewhere.
+  const [sessionPinned, setSessionPinned] = useState(false)
+  const releaseWindow = useCallback((): void => {
+    setSessionPinned(false)
+    if (inProgress) setSessionWatched(false)
+  }, [inProgress])
+  const releaseHint = useCallback((): void => {
+    if (!inProgress) setSessionWatched(false)
+  }, [inProgress])
+  const sessionWindow = useSessionWindow(inProgress ? sessionText : EMPTY_WINDOW_CONTENT, {
     interactive: true,
-    onClose: () => { setSessionWatched(false) },
+    pinned: sessionPinned,
+    onClose: releaseWindow,
+  })
+  // The plain hint of a card that waits somewhere else: one line about what
+  // its session is doing right now.
+  const hintText = useMemo(
+    () => inProgress ? '' : sessionStatusText(sessionLive, timeZone),
+    [inProgress, sessionLive, timeZone],
+  )
+  const hintContent = useMemo((): TaskHintContent => (
+    hintText === '' ? { header: '', lines: [] } : {
+      header: sessionId === undefined ? '' : t('card.sessionHint.title', { id: sessionId }),
+      lines: [hintText],
+    }
+  ), [hintText, sessionId])
+  const sessionHint = useTaskHint(hintContent, {
+    onClose: releaseHint,
   })
   const tagNames = (task.tags ?? []).map(tag => tag.name)
   // Computed marks: the card says what it waits for, without storing a field
@@ -360,9 +429,25 @@ function TaskCardInner({
     </span>
   )
   // The session mark says nothing about what its session does right now, so a
-  // pointer resting on it opens a window that follows that session live. The
-  // session is watched only while the pointer rests there or while its
-  // window is open: an unwatched card holds no channel.
+  // pointer resting on it opens a window that follows that session live (a
+  // card at work) or the plain hint of that session's present (a card that
+  // waits somewhere else). The session is watched only while the pointer
+  // rests there or while its window is open: an unwatched card holds no
+  // channel.
+  const watchSession = (node: Element): void => {
+    setSessionWatched(true)
+    sessionWindow.hover(node)
+    sessionHint.hover(node)
+  }
+  const focusSession = (node: Element): void => {
+    setSessionWatched(true)
+    sessionWindow.focus(node)
+    sessionHint.focus(node)
+  }
+  const releaseSession = (): void => {
+    sessionWindow.leave()
+    sessionHint.leave()
+  }
   const sessionMark = sessionId !== undefined && (onOpenSession !== undefined ? (
     <button
       type="button"
@@ -370,10 +455,10 @@ function TaskCardInner({
       data-dsh-part="card-session"
       aria-label={t('card.openSession')}
       onClick={() => { onOpenSession(sessionId) }}
-      onMouseEnter={event => { setSessionWatched(true); sessionWindow.hover(event.currentTarget) }}
-      onMouseLeave={() => { sessionWindow.leave() }}
-      onFocus={event => { setSessionWatched(true); sessionWindow.focus(event.currentTarget) }}
-      onBlur={() => { sessionWindow.leave() }}
+      onMouseEnter={event => { watchSession(event.currentTarget) }}
+      onMouseLeave={() => { releaseSession() }}
+      onFocus={event => { focusSession(event.currentTarget) }}
+      onBlur={() => { releaseSession() }}
     >
       <IconSession size={14} />
     </button>
@@ -381,8 +466,8 @@ function TaskCardInner({
     <span
       className={css.cardSession}
       aria-label={t('card.openSession')}
-      onMouseEnter={event => { setSessionWatched(true); sessionWindow.hover(event.currentTarget) }}
-      onMouseLeave={() => { sessionWindow.leave() }}
+      onMouseEnter={event => { watchSession(event.currentTarget) }}
+      onMouseLeave={() => { releaseSession() }}
     >
       <IconSession size={12} />
     </span>
@@ -618,7 +703,14 @@ function TaskCardInner({
           </span>
         </>
       )}
-      <SessionWindow state={sessionWindow.window} onKeepOpen={sessionWindow.keepOpen} onClose={sessionWindow.close} />
+      <SessionWindow
+        state={sessionWindow.window}
+        pinned={sessionPinned}
+        onPin={() => { setSessionPinned(pinned => !pinned) }}
+        onKeepOpen={sessionWindow.keepOpen}
+        onClose={sessionWindow.close}
+      />
+      <TaskHint hint={sessionHint.hint} onKeepOpen={sessionHint.keepOpen} onClose={sessionHint.close} />
       {/* The mark of a result nobody read yet: a dot in the card's top right
           corner, in the card's own padding so it never covers the title. It
           takes no pointer, so the click that opens the card still opens it. */}
