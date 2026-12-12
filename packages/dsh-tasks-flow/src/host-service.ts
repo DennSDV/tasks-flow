@@ -70,7 +70,7 @@ import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import type { TaskPermission } from './core/handover.ts'
 import type { TaskAttachment } from './core/attachment.ts'
-import type { TasksFlowTextLimits } from './core/text-limits.ts'
+import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './core/text-limits.ts'
 import { aggregateFeatureSpends, type FeatureSpendReport, type SessionSpend } from './core/feature-spend.ts'
 import { aggregateCardSpends, type CardSpendReport } from './core/card-spend.ts'
 import { cardSessionIds } from './host-spend-recovery.ts'
@@ -565,6 +565,16 @@ export class TasksFlowHostService {
   private readonly boardTestSettings: () => BoardTestSettings
 
   /**
+   * Live reader of the board's configured text-length limits.
+   *
+   * The ledger bounds every run result it stores by them, and the board's own
+   * check of a report judges the length of the conclusion by them too: the
+   * length the operator configured for the short outcome of a run result is
+   * the length a report may have.
+   */
+  private readonly textLimits: () => TasksFlowTextLimits
+
+  /**
    * The git runner the isolation lifecycle uses. It is created once and lives
    * as long as the board does.
    */
@@ -856,6 +866,7 @@ export class TasksFlowHostService {
     this.recoverSpend = options.recoverSpend
     this.branchIsolationBaseBranch = options.branchIsolationBaseBranch
     this.boardTestSettings = options.boardTestSettings ?? (() => boardTestSettingsOf())
+    this.textLimits = options.textLimits ?? (() => DEFAULT_TEXT_LIMITS)
     this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
     this.modelCatalog = options.modelCatalog ?? (async () => undefined)
@@ -2525,6 +2536,10 @@ export class TasksFlowHostService {
    * and a card whose run wrote no report is owned by the `report-missing`
    * code, so there is nothing here to judge.
    *
+   * The length the conclusion of the report may have is the length the
+   * operator configured for the short outcome of a run result, so a board that
+   * was configured for longer reports judges them by that length.
+   *
    * @param task - the card under review.
    * @param isolation - the isolation the work lives in, when the card has one.
    * @returns the list of what did not pass; an empty list means the report passed.
@@ -2542,7 +2557,7 @@ export class TasksFlowHostService {
       steps: report.steps ?? [],
       files: report.files ?? [],
       commits: report.commits ?? [],
-    }, this.reportFacts(task, isolation))
+    }, this.reportFacts(task, isolation), this.textLimits())
   }
 
   /**

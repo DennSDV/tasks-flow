@@ -21,15 +21,7 @@
  * Pure logic: no cordis, no runtime imports.
  */
 
-/**
- * The longest result a report may carry.
- *
- * The result is a conclusion for a person who did not see the work: one or two
- * sentences. A wall of text is not a conclusion, and the board can tell the
- * difference without reading it — so the threshold is a constant of the board
- * and not a matter of taste.
- */
-export const MAX_REPORT_RESULT_LENGTH = 600
+import { DEFAULT_TEXT_LIMITS, isDroppedTextLength, isUnlimitedTextLength, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
  * How many times the board may send a card back because its report does not
@@ -152,6 +144,33 @@ function commitExists(named: string, commits: readonly CommitFact[]): boolean {
 }
 
 /**
+ * The length the conclusion of a report may have, as the operator configured it.
+ *
+ * The conclusion of a report is the short outcome a person who did not see the
+ * work reads first, and the operator states how long that outcome may be in
+ * the board's configuration (`runResultResultMaxLength`, see
+ * `core/text-limits.ts`). The check reads that length instead of a constant of
+ * its own: an operator whose reports are longer than the board's default says
+ * so in the configuration, and the check obeys it.
+ *
+ * The three readings of the length are the module's contract: a negative
+ * length means NO length limit (there is nothing to break), a length of zero
+ * means the short outcome is not stored at all (so there is no stored
+ * conclusion to measure), and a positive length is the number of characters
+ * the conclusion may have.
+ *
+ * @param limits - the board's configured text-length limits.
+ * @returns the length the conclusion may have, or undefined when there is no
+ * length to judge it by.
+ */
+function conclusionLengthLimit(limits: TasksFlowTextLimits): number | undefined {
+  const limit = limits.runResultResultMaxLength
+  if (isUnlimitedTextLength(limit)) return undefined
+  if (isDroppedTextLength(limit)) return undefined
+  return limit
+}
+
+/**
  * Check a run report against the facts the board read itself.
  *
  * The check names every disagreement and returns them as a list: the list is
@@ -160,16 +179,25 @@ function commitExists(named: string, commits: readonly CommitFact[]): boolean {
  *
  * @param report - the report of the run.
  * @param facts - the facts the board read about the change.
+ * @param limits - the board's configured text-length limits; the length of the
+ * conclusion is judged by the short outcome length they state.
  * @returns the list of what did not pass; an empty list means the report passed.
  */
-export function checkRunReport(report: ReportUnderCheck, facts: ReportFacts): string[] {
+export function checkRunReport(
+  report: ReportUnderCheck,
+  facts: ReportFacts,
+  limits: TasksFlowTextLimits = DEFAULT_TEXT_LIMITS,
+): string[] {
   const failures: string[] = []
   const conclusion = reportConclusion(report)
   if (conclusion === '') {
     failures.push('the report states no result: say in one or two sentences what is now true')
-  } else if (conclusion.length > MAX_REPORT_RESULT_LENGTH) {
-    failures.push('the result is ' + conclusion.length + ' characters long: a conclusion is at most '
-      + MAX_REPORT_RESULT_LENGTH + ' characters, so it stays readable for a person who did not see the work')
+  } else {
+    const limit = conclusionLengthLimit(limits)
+    if (limit !== undefined && conclusion.length > limit) {
+      failures.push('the result is ' + conclusion.length + ' characters long: a conclusion is at most '
+        + limit + ' characters, so it stays readable for a person who did not see the work')
+    }
   }
   if (report.steps.length === 0) {
     failures.push('the report names no step: list the steps the work took, one line each')

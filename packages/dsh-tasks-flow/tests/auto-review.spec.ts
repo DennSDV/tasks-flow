@@ -17,6 +17,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
+import { DEFAULT_TEXT_LIMITS } from '../src/core/text-limits.ts'
 import { buildTasksFlowTools } from '../src/host/agent-tools.ts'
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
@@ -102,13 +103,19 @@ interface Scenario {
 
 /**
  * A board with one card that owes an automatic review of its own work.
+ * @param options.outcomeLength - the length the operator configured for the
+ * short outcome of a run result; absent means the board's own default.
  * @returns the scenario.
  */
-function scenario(): Scenario {
+function scenario(options: { outcomeLength?: number } = {}): Scenario {
   const sandbox = createRepository()
   const host = new FakeHost({ now: () => NOW })
   const commands = new FakeCommandDispatcher()
-  const ledger = new HostTaskLedger(join(sandbox.root, 'ledger'), () => NOW)
+  const limits = options.outcomeLength === undefined
+    ? undefined
+    : { ...DEFAULT_TEXT_LIMITS, runResultResultMaxLength: options.outcomeLength }
+  const ledger = new HostTaskLedger(join(sandbox.root, 'ledger'), () => NOW,
+    limits === undefined ? undefined : { textLimits: () => limits })
   ledger.applyRequest('seed', {
     kind: 'create',
     id: 'card-1',
@@ -133,6 +140,7 @@ function scenario(): Scenario {
     now: () => NOW,
     commandDispatcher: commands,
     workspaceRegistry: workspaceOn(sandbox.repo),
+    ...(limits === undefined ? {} : { textLimits: () => limits }),
   })
   return { repo: sandbox.repo, host, commands, ledger, service }
 }
@@ -152,9 +160,13 @@ async function poll(service: TasksFlowHostService): Promise<void> {
  * checkout, the work is committed there, and the run then ends.
  * @param live - the scenario.
  * @param options.openQuestions - the questions the run leaves for a human.
+ * @param options.result - the short outcome the run wrote, when it wrote one.
  * @returns the session the card's work ran in.
  */
-async function workOnTheCard(live: Scenario, options: { openQuestions?: string[] } = {}): Promise<string> {
+async function workOnTheCard(
+  live: Scenario,
+  options: { openQuestions?: string[]; result?: string } = {},
+): Promise<string> {
   live.service.apply('run-card', { kind: 'run', taskId: 'card-1' })
   await flushLaunchChain()
   const sessionId = live.host.creates[0]?.sessionId
@@ -171,6 +183,7 @@ async function workOnTheCard(live: Scenario, options: { openQuestions?: string[]
     record: {
       resultId: 'result-1',
       summary: 'the widget is added',
+      ...(options.result === undefined ? {} : { result: options.result }),
       steps: ['wrote widget.txt'],
       files: ['widget.txt'],
       commits: ['the work of the card'],
@@ -313,6 +326,20 @@ async function endTheReview(live: Scenario, outcome: FakeTurnOutcome = 'complete
 }
 
 describe('a card whose work the board reviews', () => {
+  it('operator who configured a long short outcome sees a long report reach the reviewer', async () => {
+    // Given a board whose operator configured a long short outcome for a run result
+    const live = scenario({ outcomeLength: 1200 })
+
+    // And a run that wrote a conclusion of a thousand characters
+    await workOnTheCard(live, { result: 'x'.repeat(1000) })
+
+    // When the run settled
+    // Then the report passed the board's own check and a reviewer opened
+    expect(live.host.creates).toHaveLength(2)
+    expect(card(live).status).toBe('review')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
   it('operator sees the work merged back after the approving reviewer ends', async () => {
     // Given a card that owes an automatic review and a run that did the work
     const live = scenario()
