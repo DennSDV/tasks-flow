@@ -10,7 +10,7 @@
 import { closeSync, createReadStream, createWriteStream, mkdirSync, openSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { basename, join } from 'node:path'
+import { join, posix } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomBytes } from 'node:crypto'
 import { WebSocketServer } from 'ws'
@@ -502,7 +502,12 @@ const maxUploadBytes = deps.maxUploadBytes ?? MAX_UPLOAD_BYTES
           res.writeHead(200, {
             'content-type': 'application/octet-stream',
             'content-length': String(outcome.bytes),
-            'content-disposition': `attachment; filename="${safeAttachmentFilename(basename(remotePath))}"`,
+            // The remote path belongs to the REMOTE (Unix) machine, so its
+            // basename is read with POSIX semantics: the platform basename of
+            // a Windows host would cut the name at a backslash before the
+            // sanitizer sees it and would name a different file than the one
+            // that was actually downloaded.
+            'content-disposition': `attachment; filename="${safeAttachmentFilename(posix.basename(remotePath))}"`,
             'referrer-policy': 'no-referrer',
           })
           await new Promise<void>((resolve, reject) => {
