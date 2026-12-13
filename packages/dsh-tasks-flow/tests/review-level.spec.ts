@@ -407,6 +407,18 @@ describe('the review level and who waits for the review', () => {
     // Then nobody does: the stage is not owed at all
     expect(stageIsManual(task, 'review')).toBe(false)
   })
+
+  it('operator sees the review of the run an answer opened taken at the level that run asked for', () => {
+    // Given a card reviewed automatically, and an answer that asked for the
+    // full workflow of its own run
+    const task = card({ needReview: true, reviewLevel: 'full', runGates: { needReview: true, reviewLevel: 'manual' } })
+
+    // When the phase rules are asked who takes the review and how
+    // Then the run the answer opened is the one that decides: the operator
+    // takes its review, though the card itself never would
+    expect(reviewLevelOf(task)).toBe('manual')
+    expect(stageIsManual(task, 'review')).toBe(true)
+  })
 })
 
 describe('the review level at the Host boundary', () => {
