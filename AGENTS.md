@@ -56,10 +56,10 @@ Only an explicit current release request authorizes publication; CI repair, cred
 - [docs/AGENTS.md](docs/AGENTS.md): documentation structure, writing, and i18n rules.
 - [packages/dsh-tasks-flow/AGENTS.md](packages/dsh-tasks-flow/AGENTS.md): the task board plugin rules; per-capability contracts in [packages/dsh-tasks-flow/docs/features/](packages/dsh-tasks-flow/docs/features/).
 
-## Instruction Budget
+## Instruction Sizes
 
-- Every `AGENTS.md` stays at most 8192 bytes, and one injection path (repository root down to the working directory) stays at most 32768 bytes in total; the gate is [scripts/agents-budget.mjs](scripts/agents-budget.mjs).
-- The mechanism and the limits: [docs/agent-instructions.md](docs/agent-instructions.md); the decision: [the budget note](.agents/notes/implemented/process/2026-12-13-agent-instruction-injection-budget.md).
-- A file over budget is compressed, not trimmed of rules: the detail moves into the owning document and a one-line rule with a link stays.
+- `AGENTS.md` files have no size ceiling: a file is written and read at any size, and [scripts/agents-budget.mjs](scripts/agents-budget.mjs) reports their sizes and the size of each injection path instead of rejecting a file.
+- The mechanism and the numbers: [docs/agent-instructions.md](docs/agent-instructions.md); the decision: [the instruction size note](.agents/notes/implemented/process/2026-12-13-agent-instructions-report-not-gate.md).
+- Keep each file focused because the context it costs is real, not because a gate rejects it: the detail moves into the owning document and a one-line rule with a link stays.
 
 Keep each rule in its owning file. Prefer short rules and links over duplicated explanations.

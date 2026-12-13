@@ -120,15 +120,16 @@ jobs:
       - name: Bilingual dictionary consistency
         run: pnpm i18n:check
 
-      # The AGENTS.md instruction budget: one file must stay under 8192 bytes
-      # and one directory's instruction chain (its own AGENTS.md plus every
-      # ancestor's up to the repository root) under 32768 bytes, so the
-      # injected instruction tree cannot grow the context budget of every
-      # session unnoticed. It is a pure read of the working tree (no build, no
-      # dependency), so it belongs to this lane next to the other rule gates
-      # rather than to a lane of its own: adding a step to an existing lane
+      # The AGENTS.md instruction sizes: one file at any size and one
+      # directory's instruction chain (its own AGENTS.md plus every ancestor's
+      # up to the repository root) are reported so the injected instruction tree
+      # stays measurable. The step never fails over a size -- the DSH core keeps
+      # the rendered chain inside its own render budget -- and pruning is a
+      # separate maintenance task. It is a pure read of the working tree (no
+      # build, no dependency), so it belongs to this lane next to the other rule
+      # gates rather than to a lane of its own: adding a step to an existing lane
       # keeps the frozen required contexts and the job-record count unchanged.
-      - name: AGENTS.md instruction budget
+      - name: AGENTS.md instruction sizes
         run: pnpm agents:check
 
       # Oxlint, syntax-only: .oxlintrc.json scopes the scan to hand-written

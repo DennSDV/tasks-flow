@@ -25,7 +25,7 @@ pnpm test:standards    # test discipline gate (BDD structure / deterministic tim
 pnpm docs:check        # documentation consistency (links / README / single-language rule)
 pnpm i18n:check        # English/Russian key-set parity plus the CJK leak audit
 pnpm emoji:check       # pictograph audit of hand-written sources
-pnpm agents:check      # instruction budget of the AGENTS.md files (8192 bytes per file, 32768 bytes per injection path)
+pnpm agents:check      # instruction sizes of the AGENTS.md files and of each injection path (a report, never a failure)
 pnpm libs:check        # verifies the committed lib/ artifacts match the source fingerprints
 pnpm coverage:check    # coverage ratchet (Tier 2, bounded concurrency per core count, cap of two)
 ```
@@ -49,7 +49,7 @@ Two packages commit their build output under `lib/` (`dsh-market`, `dsh-web-all`
 
 Market site changes must also commit the regenerated `market/dist`; the committed artifacts are never rebuilt in CI (`market:check` verifies their consistency, `deploy-market.yml` deploys them). The build order is: build `market/shell` first (its dist is git-ignored), then `node scripts/market-build` to refresh `market/dist` (`tryon/` copies the shell build, `tryon-assets/` is derived with Skin Center `transformSkinCss`), and deploy with `node scripts/deploy-market`. In a clean checkout without the shell dist, `market-build --check` verifies the committed `tryon/` against its hash manifest instead of rebuilding.
 
-Before committing a change, run at least `pnpm typecheck && pnpm lint && pnpm test && pnpm test:standards && pnpm docs:check && pnpm i18n:check && pnpm agents:check`; when the aggregate package or the market is involved, run the matching `pnpm aggregate:check` / `pnpm market:check`; the gates for skins, pets and the community plugin index run in their own standalone repos; CI runs all gates in full.
+Before committing a change, run at least `pnpm typecheck && pnpm lint && pnpm test && pnpm test:standards && pnpm docs:check && pnpm i18n:check && pnpm agents:check`; when the aggregate package or the market is involved, run the matching `pnpm aggregate:check` / `pnpm market:check`; the gates for skins, pets and the community plugin index run in their own standalone repos; CI runs all gates in full. `agents:check` reports the instruction sizes and never fails over one, because the instruction files carry no per-file ceiling: keeping them pruned is a scheduled task of its own, not a condition of a write.
 
 ## Testing and Gates
 

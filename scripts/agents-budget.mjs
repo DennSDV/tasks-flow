@@ -1,24 +1,34 @@
 #!/usr/bin/env node
 /**
- * AGENTS.md instruction budget gate.
+ * AGENTS.md instruction size report.
  *
  * Every AGENTS.md in this repository is injected into the agent context of the
  * sessions that touch its directory, so the instruction tree grows the context
- * budget of every session without anybody noticing. This gate makes that growth
- * measurable and keeps it bounded.
+ * budget of every session without anybody noticing. This tool makes that growth
+ * measurable.
  *
- * Two limits are checked:
+ * It measures two things and rejects neither:
  *
- *   - per file: an AGENTS.md must not exceed FILE_LIMIT_BYTES;
+ *   - per file: the size of every AGENTS.md;
  *   - per path: the instruction chain of one directory -- the sum of the
  *     AGENTS.md of that directory and of every ancestor directory up to the
- *     repository root -- must not exceed PATH_LIMIT_BYTES. This is the cost a
- *     session pays for touching a file, and it mirrors how the DSH core
- *     assembles instructions: @deepseek-ai/dsh-agent-instructions walks the
- *     descendant directories between the project root and the touched file
- *     (files.ts, descendantDirsBetween) and loads the AGENTS.md of each of
- *     them, so the per-file limit alone cannot catch a tree whose files are
- *     each small but whose chain is tens of kilobytes.
+ *     repository root. This is the cost a session pays for touching a file, and
+ *     it mirrors how the DSH core assembles instructions:
+ *     @deepseek-ai/dsh-agent-instructions walks the descendant directories
+ *     between the project root and the touched file (files.ts,
+ *     descendantDirsBetween) and loads the AGENTS.md of each of them, so a
+ *     single-file number alone cannot describe the cost of a deep directory.
+ *
+ * No size is a failure. An AGENTS.md of any size is written, read and measured
+ * like any other file: the measurement never blocks a write, never exits
+ * non-zero over a size, and never asks for the content to be compressed.
+ * Bounding the injected context is the DSH core's job, not this tool's: the core
+ * keeps the rendered chain inside its own render budget and drops or truncates
+ * the broadest files on overflow (render.ts, buildInstructionText), and it
+ * ignores a source file above maxSourceBytes (default 1 MiB, config.ts). A
+ * repository-side rejection on top of that only cost the writing session cycles
+ * it could spend on the work. Keeping the files pruned over time is a separate,
+ * scheduled concern; this gate reports the sizes and stops there.
  *
  * Excluded subtrees (not repository content, or not hand-written here):
  *
@@ -27,16 +37,16 @@
  *   - satellites/    : the satellite repositories are separate projects with
  *                      their own AGENTS.md files; only their gitlink lives in
  *                      this repository, so their instruction files are not
- *                      injected by this repository's sessions and are not this
- *                      repository's to compress;
+ *                      injected by this repository's sessions;
  *   - .market-inputs/: generated market content materialized by
  *                      scripts/market-fetch-inputs.mjs.
  *
- * The gate is a pure read: it never writes to disk.
+ * The tool is a pure read: it never writes to disk.
  *
  * Usage:
- *   node scripts/agents-budget.mjs --check  # CI mode: report on stderr, exit 1 on a violation
+ *   node scripts/agents-budget.mjs --check  # CI mode: report on stderr, exit 0 always
  *   node scripts/agents-budget.mjs --list   # human report on stdout
+ *   node scripts/agents-budget.mjs --check --root <dir>  # report on another tree
  */
 import { readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
@@ -47,12 +57,6 @@ const ROOT = join(dirname(SCRIPT_PATH), '..')
 
 /** The instruction file name the DSH core discovers. */
 export const INSTRUCTION_FILE = 'AGENTS.md'
-
-/** Maximum size of one AGENTS.md file. */
-export const FILE_LIMIT_BYTES = 8192
-
-/** Maximum size of the whole instruction chain of one directory. */
-export const PATH_LIMIT_BYTES = 32768
 
 /** Directory names whose subtree is not repository content. */
 export const SKIP_DIR_NAMES = new Set(['node_modules', '.git', '.market-inputs'])
@@ -145,26 +149,16 @@ export function worstPath(budgets) {
 }
 
 /**
- * The files that exceed the per-file limit.
+ * The formatted report table: the path and the size of every instruction file.
+ * A size is printed as a measurement; it is never marked as a violation.
  * @param files - the files returned by collectInstructionFiles.
- * @param limit - the per-file limit in bytes.
- * @returns {Array<{ path: string, bytes: number }>}
- */
-export function oversizedFiles(files, limit = FILE_LIMIT_BYTES) {
-  return files.filter((file) => file.bytes > limit)
-}
-
-/**
- * The formatted report table.
- * @param files - the files returned by collectInstructionFiles.
- * @param fileLimit - the per-file limit in bytes.
  * @returns {string}
  */
-export function formatTable(files, fileLimit = FILE_LIMIT_BYTES) {
+export function formatTable(files) {
   const width = Math.max(INSTRUCTION_FILE.length, ...files.map((file) => file.path.length))
-  const lines = ['path'.padEnd(width) + '  bytes  limit']
+  const lines = ['path'.padEnd(width) + '  bytes']
   for (const file of files) {
-    lines.push(file.path.padEnd(width) + '  ' + String(file.bytes).padStart(5) + '  ' + (file.bytes > fileLimit ? 'OVER' : 'ok'))
+    lines.push(file.path.padEnd(width) + '  ' + String(file.bytes).padStart(5))
   }
   return lines.join('\n')
 }
@@ -172,28 +166,36 @@ export function formatTable(files, fileLimit = FILE_LIMIT_BYTES) {
 /**
  * Parse the command line.
  * @param argv - the arguments without the node executable and the script path.
- * @returns {{ mode: 'check' | 'list', error: string | null }}
+ * @returns {{ mode: 'check' | 'list', root: string | null, error: string | null }}
  */
 export function parseArgs(argv) {
   let mode = 'list'
-  for (const arg of argv) {
+  let root = null
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]
     if (arg === '--check') mode = 'check'
     else if (arg === '--list') mode = 'list'
-    else if (arg === '--help' || arg === '-h') return { mode: 'list', error: 'help' }
-    else return { mode, error: 'unknown argument: ' + arg }
+    else if (arg === '--root') {
+      const value = argv[index + 1]
+      if (value === undefined || value.startsWith('--')) return { mode, root, error: '--root needs a directory' }
+      root = value
+      index += 1
+    } else if (arg === '--help' || arg === '-h') return { mode, root, error: 'help' }
+    else return { mode, root, error: 'unknown argument: ' + arg }
   }
-  return { mode, error: null }
+  return { mode, root, error: null }
 }
 
 const USAGE = [
-  'Usage: node scripts/agents-budget.mjs [--check | --list]',
+  'Usage: node scripts/agents-budget.mjs [--check | --list] [--root <dir>]',
   '',
-  '  --check  CI mode: report on stderr, exit 1 when a limit is exceeded',
-  '  --list   human report on stdout (default)',
+  '  --check       CI mode: report on stderr (a size is never a failure)',
+  '  --list        human report on stdout (default)',
+  '  --root <dir>  measure that directory instead of this repository',
 ].join('\n')
 
 function main(argv) {
-  const { mode, error } = parseArgs(argv)
+  const { mode, root, error } = parseArgs(argv)
   if (error === 'help') {
     console.log(USAGE)
     return 0
@@ -204,43 +206,29 @@ function main(argv) {
     return 2
   }
 
-  const files = collectInstructionFiles(ROOT)
+  const target = root === null ? ROOT : resolve(root)
+  const files = collectInstructionFiles(target)
   const budgets = computePathBudgets(files)
   const worst = worstPath(budgets)
-  const over = oversizedFiles(files)
-  const overPaths = budgets.filter((budget) => budget.bytes > PATH_LIMIT_BYTES)
 
   const report = []
   report.push(formatTable(files))
   report.push('')
-  report.push('files: ' + files.length + ', per-file limit: ' + FILE_LIMIT_BYTES + ' bytes, per-path limit: ' + PATH_LIMIT_BYTES + ' bytes')
+  report.push('files: ' + files.length + ', total: ' + files.reduce((sum, file) => sum + file.bytes, 0) + ' bytes')
   report.push('worst path: ' + (worst ? (worst.dir === '' ? '<repository root>' : worst.dir) : '<none>') + ' = ' + (worst ? worst.bytes : 0) + ' bytes')
   if (worst) report.push('worst path chain: ' + (worst.chain.length === 0 ? '<none>' : worst.chain.map((dir) => (dir === '' ? '<repository root>' : dir)).join(' -> ')))
   report.push('')
+  report.push('sizes are a report, not a gate: no AGENTS.md is rejected for its size, and pruning is a separate task')
   report.push('skipped subtrees: ' + [...SKIP_DIR_NAMES].sort().join(', ') + ', ' + SKIP_DIR_PREFIXES.join(', '))
 
   if (mode === 'list') {
-    console.log('[agents-budget] AGENTS.md instruction budget')
+    console.log('[agents-budget] AGENTS.md instruction sizes')
     console.log(report.join('\n'))
   } else {
-    console.error('[agents-budget] AGENTS.md instruction budget')
+    console.error('[agents-budget] AGENTS.md instruction sizes')
     console.error(report.join('\n'))
   }
-
-  const emit = mode === 'list' ? console.log : console.error
-  if (over.length === 0 && overPaths.length === 0) {
-    emit('[agents-budget] OK: ' + files.length + ' instruction file(s) within budget')
-    return 0
-  }
-
-  for (const file of over) {
-    emit('[agents-budget] FAIL: ' + file.path + ' is ' + file.bytes + ' bytes, over the per-file limit of ' + FILE_LIMIT_BYTES + ' bytes')
-  }
-  for (const budget of overPaths) {
-    const name = budget.dir === '' ? '<repository root>' : budget.dir
-    emit('[agents-budget] FAIL: the instruction path of ' + name + ' is ' + budget.bytes + ' bytes, over the per-path limit of ' + PATH_LIMIT_BYTES + ' bytes')
-  }
-  return 1
+  return 0
 }
 
 const invokedDirectly = process.argv[1] ? resolve(process.argv[1]) === SCRIPT_PATH : false

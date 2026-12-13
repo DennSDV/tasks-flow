@@ -8,7 +8,7 @@
  * `docs/features/model-prompt-language.md`), and it is generated without a
  * model: a case pins the exact facts the run has to carry — the report
  * environment variable, the report shape, the passport path and schema, the
- * AGENTS.md section with the instruction budget, the project gates and the
+ * AGENTS.md section with no size ceiling, the project gates and the
  * commit. Only the pure core module is under test here; the flow that uses it
  * lives in `workflow-test-infra-bootstrap.spec.ts`.
  */
@@ -100,13 +100,14 @@ describe('the bootstrap brief', () => {
     expect(brief().prompt).toContain('git add -f .dsh-tasks-flow/test.json')
   })
 
-  it('operator reads the brief sees the AGENTS.md section inside the instruction budget', () => {
-    // Given the instruction budget every AGENTS.md must fit
+  it('operator reads the brief sees the AGENTS.md section with no size ceiling', () => {
+    // Given instruction files that carry no per-file ceiling
     const prompt = brief().prompt
     // When the brief asks the run to document the gates
-    // Then it names the file and states the byte budget
+    // Then it names the file and states that a larger section is accepted
     expect(prompt).toContain('AGENTS.md')
-    expect(prompt).toContain('8192')
+    expect(prompt).toContain('a larger file is accepted')
+    expect(prompt).not.toMatch(/8192|8\s?KiB|byte budget/i)
   })
 
   it('operator reads the brief sees the gates and the commit the run owes', () => {

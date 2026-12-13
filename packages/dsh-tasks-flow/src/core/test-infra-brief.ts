@@ -13,8 +13,8 @@
  * - the test passport lives at `.dsh-tasks-flow/test.json` with the schema of
  *   `core/test-passport.ts` (`command`, `reportPath`, `timeoutMinutes`,
  *   `runner`), read from the BASE branch;
- * - the project's AGENTS.md gains a test section inside the 8192-byte
- *   instruction budget;
+ * - the project's AGENTS.md gains a test section a later run can follow, with
+ *   no size ceiling and no compression step;
  * - the project's own gates pass and the result is committed.
  *
  * All model-facing text is English (contract
@@ -138,9 +138,10 @@ export function testInfraBootstrapBrief(input: TestInfraBriefInput): TestInfraBr
     '## 3. Teach the project in AGENTS.md',
     '',
     'Add a short section to the project\'s AGENTS.md (create the file when the repository has none): how tests '
-      + 'are written here, where test files live, and how to run them. Instruction files are budgeted: every '
-      + 'AGENTS.md must stay within 8192 bytes, so keep the section compact and move any deep detail into the '
-      + 'project\'s own docs, linked from it.',
+      + 'are written here, where test files live, and how to run them. Keep the section to the rules a future run '
+      + 'needs and move deep detail into the project\'s own docs, linked from it: a larger file is accepted, and '
+      + 'pruning the instruction files over time is a separate maintenance task, never a reason to compress '
+      + 'the section you are writing.',
     '',
     '## 4. Prove it',
     '',
@@ -157,8 +158,8 @@ export function testInfraBootstrapBrief(input: TestInfraBriefInput): TestInfraBr
   ].join('\n')
 
   const expectedResult = `The base branch carries a working test passport at ${PASSPORT_PATH}; the runner it `
-    + `names writes a JSON checks report to the path of ${REPORT_ENV_VAR}; the project's AGENTS.md holds a test `
-    + 'section within the 8192-byte budget; the project gates pass and the result is committed.'
+    + `names writes a JSON checks report to the path of ${REPORT_ENV_VAR}; the project's AGENTS.md carries a test `
+    + 'section the next run can follow; the project gates pass and the result is committed.'
 
   return { title: testInfraBootstrapTitle(input.projectName), description, prompt, expectedResult }
 }

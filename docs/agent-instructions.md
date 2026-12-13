@@ -1,6 +1,6 @@
 # Workspace Instruction Injection
 
-The DeepSeek Harness core injects `AGENTS.md`-compatible instruction files into every session. This document describes that mechanism and the levers that control it. The repository-side decision that keeps this repository's injected instructions small is recorded in [the Agent Note on the instruction injection budget](../.agents/notes/implemented/process/2026-12-13-agent-instruction-injection-budget.md); the gate that enforces it is [scripts/agents-budget.mjs](../scripts/agents-budget.mjs), described in the same note.
+The DeepSeek Harness core injects `AGENTS.md`-compatible instruction files into every session. This document describes that mechanism and the levers that control it. The repository-side decision to report the size of those files instead of gating it is recorded in [the instruction size note](../.agents/notes/implemented/process/2026-12-13-agent-instructions-report-not-gate.md); the reporting tool is [scripts/agents-budget.mjs](../scripts/agents-budget.mjs), described in the same note.
 
 Source paths below are relative to the installed host tree, `node_modules/@deepseek-ai/` inside the `@deepseek-ai/dsh` installation. The instruction plugin is the package `dsh-agent-instructions`.
 
@@ -58,12 +58,13 @@ The user patch layer of the installed web profile (`C:\Users\Denis\.dsh\profiles
 
 ## What this repository does about it
 
-The mechanism above gives the repository three ways to spend instruction bytes: the number of `AGENTS.md` files on an injection path, their size, and the render budget that bounds the chain. This repository uses the first two and leaves the third alone.
+The mechanism above gives the repository three ways to spend instruction bytes: the number of `AGENTS.md` files on an injection path, their size, and the render budget that bounds the chain. This repository measures the first two and leaves the third alone.
 
-- Content compression: every `AGENTS.md` file is compressed to at most 8 KB, keeping the file names and the rule structure intact.
-- A repository-side size gate: at most 32768 bytes per injection path (the sum of the `AGENTS.md` files from the project root down to the working directory). The gate is [scripts/agents-budget.mjs](../scripts/agents-budget.mjs), with a per-file limit of 8192 bytes; its wiring into the package scripts and the CI workflow is recorded in [the instruction injection budget note](../.agents/notes/implemented/process/2026-12-13-agent-instruction-injection-budget.md).
+- Content: every `AGENTS.md` file is written and injected at any size. The repository sets no per-file ceiling, so no write is rejected for its size and no file is compressed to fit one.
+- A repository-side size report: [scripts/agents-budget.mjs](../scripts/agents-budget.mjs) prints the size of every `AGENTS.md` and the total of each injection path (the sum of the files from the project root down to the working directory), and exits zero whatever those numbers are. Its wiring into the package scripts and the CI workflow is recorded in [the instruction size note](../.agents/notes/implemented/process/2026-12-13-agent-instructions-report-not-gate.md).
+- Pruning the files over time is a separate maintenance task, not a consequence of the report.
 
-The measured worst injection path before compression was 78065 bytes: the root `AGENTS.md` (16948 bytes) plus `packages/AGENTS.md` (12433 bytes) plus `packages/dsh-tasks-flow/AGENTS.md` (48684 bytes), which is the chain of a session working inside that package.
+The deepest injection path currently measures 24380 bytes: the root `AGENTS.md` (8220 bytes) plus `packages/AGENTS.md` (7983 bytes) plus `packages/dsh-tasks-flow/AGENTS.md` (8177 bytes), which is the chain of a session working inside that package. `pnpm agents:list` prints the current numbers.
 
 ## Evidence
 
@@ -89,6 +90,5 @@ Every claim above was verified against the installed host tree, `@deepseek-ai/ds
 
 ## Related
 
-- [The Agent Note on the instruction injection budget](../.agents/notes/implemented/process/2026-12-13-agent-instruction-injection-budget.md) owns the decision to compress the instruction files and to keep the host profile untouched.
-- [The budget gate note](../.agents/notes/implemented/process/2026-12-13-agent-instruction-injection-budget.md) owns the gate, its limits, and its place in the CI lanes.
+- [The instruction size note](../.agents/notes/implemented/process/2026-12-13-agent-instructions-report-not-gate.md) owns the decision to report the instruction sizes instead of gating them, and the separate pruning task.
 - [packages/AGENTS.md](../packages/AGENTS.md) owns the rule that a package with cross-directory rules carries its own `AGENTS.md`.

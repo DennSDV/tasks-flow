@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> Superseded by [report the AGENTS.md sizes instead of gating them](2026-12-13-agent-instructions-report-not-gate.md): the per-file limit of 8192 bytes and the per-path limit of 32768 bytes are removed, so the gate no longer rejects or compresses a file. The leaf decisions recorded here stand: the host profile stays untouched, the instruction files keep their structure and their ownership, and `scripts/agents-budget.mjs` remains the tool. This note keeps its rationale for the compression it measured.
+
 ## Problem
 
 Every session in this repository pays for the instruction files the DSH core
