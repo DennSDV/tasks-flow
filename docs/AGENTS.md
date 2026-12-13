@@ -18,6 +18,7 @@ Every fact is written once in its owning layer; the other layers reference it by
 | docs/archive/ | Task handoffs, validation snapshots, one-off records (frozen history) | Descriptions of current behavior |
 
 - **Required README structure**: features (What it does), installation (Install), configuration (Config), known limitations (Known limitations). Packages involving security must have a "Security model" section.
+- **Security semantics stay in sync**: a package that touches keys, credentials, remote execution or token revocation (such as `dsh-ssh`, `dsh-remote-bridge`) updates its README and its tests in sync with every change of the security semantics, and the security model description lives in the package README's "Security model" section.
 - **docs/ holds long-lived docs only**: task handoffs and one-off validation records always go to docs/archive/; the long-lived docs directory never carries timestamped snapshots.
 - **README heading levels**: H1 is the package name, ## is a top-level section, ### is a subsection; parallel installation options use ### and must not use # to break the hierarchy.
 

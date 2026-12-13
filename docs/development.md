@@ -25,11 +25,31 @@ pnpm test:standards    # test discipline gate (BDD structure / deterministic tim
 pnpm docs:check        # documentation consistency (links / README / single-language rule)
 pnpm i18n:check        # English/Russian key-set parity plus the CJK leak audit
 pnpm emoji:check       # pictograph audit of hand-written sources
+pnpm agents:check      # instruction budget of the AGENTS.md files (8192 bytes per file, 32768 bytes per injection path)
 pnpm libs:check        # verifies the committed lib/ artifacts match the source fingerprints
 pnpm coverage:check    # coverage ratchet (Tier 2, bounded concurrency per core count, cap of two)
 ```
 
-Before committing a change, run at least `pnpm typecheck && pnpm lint && pnpm test && pnpm test:standards && pnpm docs:check && pnpm i18n:check`; when the aggregate package or the market is involved, run the matching `pnpm aggregate:check` / `pnpm market:check`; the gates for skins, pets and the community plugin index run in their own standalone repos; CI runs all gates in full.
+## Repository Commands
+
+```sh
+pnpm run deps:install   # pnpm install --ignore-scripts, then pins node_modules/@deepseek-ai to the host DSH tree
+pnpm test:scripts       # tests of the repository tools under scripts/
+pnpm aggregate:check    # the generated aggregate package matches packages/dsh-web-all/aggregate.yml
+pnpm market:fetch       # materialize the pinned skin / pet / community content into .market-inputs/
+pnpm market:check       # the committed market/dist matches the generated one
+pnpm deploy:market      # deploy the committed market artifacts
+node scripts/dsh-plugin-new <name>          # scaffold a new package
+node scripts/link-profile.mjs               # link the local family and the satellite packages into the DSH profile
+```
+
+`deps:install` is the dependency install entry point because of the host SDK pin (see [the host SDK pin note](../.agents/notes/implemented/process/2026-11-01-host-sdk-pin-and-install-entry.md)): when a complete host SDK tree is available, `node_modules/@deepseek-ai` is a symlink into that host installation and pnpm cannot write through it, so the script detaches the pin, installs and pins it back. A plain registry install is the supported CI and incomplete-host fallback.
+
+Two packages commit their build output under `lib/` (`dsh-market`, `dsh-web-all`); the satellite repositories keep the same rule in their own CI. After changing the `src/` of either committing package, rebuild with `pnpm build`, record the new fingerprints with `pnpm libs:write`, and commit the refreshed `lib/` together with `scripts/lib-artifact-fingerprints.json`; `pnpm libs:check` is the gate. A child plugin's client sources stay out of the aggregate's fingerprint, so a child's `src/` change moves only that child's own `lib/`. The rule is owned by [the committed lib artifact note](../.agents/notes/implemented/process/2026-09-12-committed-lib-artifact-gate.md).
+
+Market site changes must also commit the regenerated `market/dist`; the committed artifacts are never rebuilt in CI (`market:check` verifies their consistency, `deploy-market.yml` deploys them). The build order is: build `market/shell` first (its dist is git-ignored), then `node scripts/market-build` to refresh `market/dist` (`tryon/` copies the shell build, `tryon-assets/` is derived with Skin Center `transformSkinCss`), and deploy with `node scripts/deploy-market`. In a clean checkout without the shell dist, `market-build --check` verifies the committed `tryon/` against its hash manifest instead of rebuilding.
+
+Before committing a change, run at least `pnpm typecheck && pnpm lint && pnpm test && pnpm test:standards && pnpm docs:check && pnpm i18n:check && pnpm agents:check`; when the aggregate package or the market is involved, run the matching `pnpm aggregate:check` / `pnpm market:check`; the gates for skins, pets and the community plugin index run in their own standalone repos; CI runs all gates in full.
 
 ## Testing and Gates
 
@@ -46,6 +66,8 @@ The gates have two layers: `ci.yml` is the PR gate, splitting all checks into th
 The storage in the test environment is fixed once and for all by `shared/vitest.setup.ts` (Node 25 defines `globalThis.localStorage`, and that stub would survive into the DOM tests; the mechanism is described in that file's header); a package's own vitest setup must hook into it — use `shared/vitest.config.ts`, import `shared/vitest.setup.ts`, or add it to the copy list in `scripts/sync-shared.mjs` — otherwise that package runs the degraded path on Node 25 and its coverage comes out lower.
 
 Auditing failure paths is a delivery requirement of business features, and each of the following branches must have its own test, or its unreachability must be stated in the delivery notes: concurrency and idempotency (duplicate submission, races, lock expiry), resource exhaustion (insufficient balance, out of stock, rate limiting), infrastructure failures (deadlock retry, transaction rollback, dropped connections), third-party failures (a fake implementation returning 500, gateway timeout, circuit-breaker degradation), and validation and security (cross-tenant access, signature tampering, illegal state transitions).
+
+Every package carries tests that pass under `vitest run`, and the repository gate `pnpm test` runs them all; a behavior change comes with tests, while the smoke tests of the pure UI presentation layer may be relaxed to lightweight mount assertions. The tests live in the package's `tests/` directory, and a test file never depends on fixtures from a DSH source checkout. The aggregate carrier package `dsh-web-all` may have no unit tests, but the aggregate generator keeps a `--check` consistency gate (the check mode of [scripts/aggregate.mjs](../scripts/aggregate.mjs)).
 
 ## Common Tasks
 
@@ -97,6 +119,12 @@ The release process is described in [publish-prep.md](publish-prep.md) and .gith
 ### Multi-Agent Parallel Development Resource Discipline
 
 Multi-subagent concurrent workflows (such as wave batch implementation and parallel worktree development) share the CPU and memory of the same machine with the local DSH Web GUI. The concrete concurrency hard limits, worktree management and anti-stall rules are in [multi-agent-resources.md](multi-agent-resources.md).
+
+## Running the DSH Service
+
+- The DSH service currently running (`dsh web` and its host process) must not be interrupted or restarted during a session: no `kill` / `pkill` / `SIGTERM`, and no replacement instance taking over its port.
+- A change that only takes effect after a service restart is not restarted by the agent; the delivery report marks it as "requires the user to restart the DSH service before it takes effect". Verifications that do not disturb the service (page refreshes, read-only probes) are unaffected.
+- A verification host instance uses its own `DSH_HOME` (by convention `/tmp/dsh-verify-<topic>`) and every process it starts is stopped within the session, because the task board ledger allows only one writer. A shared service reporting a foreign occupant is handled by attributing the pid first and terminating only processes this probe can attribute: [2026-10-02-shared-dsh-home-probe-isolation](../.agents/notes/implemented/process/2026-10-02-shared-dsh-home-probe-isolation.md).
 
 ## Architecture and Cross-Package Guidance
 

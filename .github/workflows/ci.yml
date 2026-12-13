@@ -102,14 +102,15 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # The three rule gates below are tree-wide text scans over hand-written
+      # The rule gates below are tree-wide text scans over hand-written
       # sources: they need neither the built artifacts nor a type program, yet
       # they answer the failures a contributor most often has to fix (emoji,
-      # test discipline, dictionary parity). Running them before Typecheck and
-      # Build turns such a violation into a fast, well-named failure instead of
-      # a red run that spent a minute compiling first. The rule itself (ranges,
-      # out-of-scope trees, strict-UTF-8 handling) is a reviewed, unit-tested
-      # script (pnpm test:scripts), so the identical check runs locally too.
+      # test discipline, dictionary parity, instruction budget). Running them
+      # before Typecheck and Build turns such a violation into a fast,
+      # well-named failure instead of a red run that spent a minute compiling
+      # first. The rule itself (ranges, out-of-scope trees, strict-UTF-8
+      # handling) is a reviewed, unit-tested script (pnpm test:scripts), so the
+      # identical check runs locally too.
       - name: Emoji rule
         run: pnpm emoji:check
 
@@ -118,6 +119,17 @@ jobs:
 
       - name: Bilingual dictionary consistency
         run: pnpm i18n:check
+
+      # The AGENTS.md instruction budget: one file must stay under 8192 bytes
+      # and one directory's instruction chain (its own AGENTS.md plus every
+      # ancestor's up to the repository root) under 32768 bytes, so the
+      # injected instruction tree cannot grow the context budget of every
+      # session unnoticed. It is a pure read of the working tree (no build, no
+      # dependency), so it belongs to this lane next to the other rule gates
+      # rather than to a lane of its own: adding a step to an existing lane
+      # keeps the frozen required contexts and the job-record count unchanged.
+      - name: AGENTS.md instruction budget
+        run: pnpm agents:check
 
       # Oxlint, syntax-only: .oxlintrc.json scopes the scan to hand-written
       # sources and enables the defect-shaped rule categories (correctness,

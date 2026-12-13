@@ -14,7 +14,7 @@ The repository also had no recorded answer to the standard CI questions: faster 
 
 | job | name | content |
 | --- | --- | --- |
-| `static-checks` | Static checks | elastic checkout, actionlint, setup, the three text rules **before** `pnpm install`, install, lint, typecheck, build |
+| `static-checks` | Static checks | elastic checkout, actionlint, setup, install, the four rule gates (emoji, test standards, dictionary parity, AGENTS.md instruction budget), lint, typecheck, build |
 | `unit-tests` | Unit tests (`shard: [1,2,3,4]`) | elastic checkout, setup, install, `node scripts/test-shard.mjs <shard> 4` — no build |
 | `consistency` | Consistency gates | elastic checkout, setup, install, then sync-shared, libs, aggregate, docs, runtime-deps and script tests — never builds |
 | `team-hub` | Team hub | elastic checkout, setup, then `go vet ./...` and `go test ./...` inside `team-hub/go` - unconditional, because the Go toolchain is on the runner image and the module cache is keyed by `team-hub/go/go.sum` |
@@ -27,6 +27,8 @@ The repository also had no recorded answer to the standard CI questions: faster 
 `team-hub` is one Go module that belongs to no workspace and to no other lane, so none of the three root lanes reaches it. The lane runs unconditionally: vet and test finish in seconds on the preinstalled toolchain, and the module cache is keyed by `team-hub/go/go.sum`. Before the Go rewrite the lane carried a change probe and a one-minute `pnpm install`; the probe existed only to skip the install, and it had to fail open on every unresolvable comparison (an absent comparison commit, a failed fetch, a push deeper than the bounded fetch), so both costs left with the install. Dropping the probe is what makes this lane shorter than the one it replaces: a false "unchanged" used to be the one failure mode that silently dropped this project gate.
 
 The required context names are frozen by the repository ruleset `integration-branch-policy` — `CI checks`, `plugin-mount`, `Validate PR contribution evidence`, `guard-agent-notes` — so the fan-in job carries the old name instead of the lanes becoming new required contexts, and the aggregate check is explicit rather than left to `needs` defaults: a skipped or cancelled lane must never satisfy a required check.
+
+The AGENTS.md instruction budget gate is a step of the `static-checks` lane and nothing else: it creates no job, renames no job and adds no required context, so the four frozen contexts keep their meaning and the job-record count of a run stays where it was. It is a pure read of the working tree that needs no dependency and no build, so it belongs with the other rule gates of that lane, above Typecheck and Build. It advances item 12 of the checklist below (batch small checks, applied inverted): the check is a step inside an existing lane rather than a lane or a job of its own, and the required wall clock does not move by the length of a lane.
 
 `windows.yml` sits outside all of this and outside the required checks: its single job `Windows smoke` runs on `windows-latest` for a push to `dev` or `main` and for `workflow_dispatch`, installs the workspace with `--frozen-lockfile --ignore-scripts` and runs the `@linxin666/dsh-remote-bridge` and `@linxin666/dsh-client-ui-browser-view` suites with no build, because the only platform-colored change in v0.4.9 — the serial `#writeQueue` in `packages/dsh-remote-bridge/src/core/devices.ts`, through which roster writes are fed because Windows rejects overlapping renames — had never executed on Windows while every other lane runs on `ubuntu-latest`. It renames no job and is not named in any `needs`, so the four frozen contexts keep their meaning and the required wall clock does not move; it advances none of the checklist items below — each measures the required check's latency or runner cost — and the workflow header carries the per-item answers.
 
@@ -65,6 +67,8 @@ Every CI change states which item it advances, or why the item does not apply he
 | 15 | Shards past the setup boundary | **Applied.** Setup is ~12s per lane, so a shard costs one checkout, one setup and one install while the required wall clock is now bounded by the static lane rather than by the suite. |
 
 The `team-hub` lane advances items 1 and 2 of the table: replacing a one-minute install and a fail-open change probe with `go vet` and `go test` on the preinstalled toolchain both shortens the lane and removes a branch that had to guess right. Item 12 is what makes a tenth job record acceptable here - standard runner minutes are free on this repository and the required context stays one fan-in name - and item 9 stays not applicable because the lane tests its own module instead of filtering the root workspace graph.
+
+The AGENTS.md instruction budget gate advances item 12 as well: it is a step of the existing `static-checks` lane, so the job-record count of a run and the frozen required contexts stay unchanged, and the cost it adds to that lane is the runtime of a directory walk over the instruction tree rather than the length of a lane. The [instruction injection budget note](2026-12-13-agent-instruction-injection-budget.md) owns the gate itself.
 
 ## Measured effect
 
