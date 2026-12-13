@@ -41,6 +41,8 @@ A stored field would have been a second source of truth that could drift from th
 
 **The prompt of a return run is the operator's comment, and nothing else.** A return that continues the card's own conversation sends the comment alone (`promptText` in `src/host-runner.ts`): the conversation above already holds the card's instruction, its yardstick and the report of the previous work, so repeating them would make the model read the same task twice, and the comment is the only thing that says what has to change now. The report instruction stays, because the run still owes the card its result. A return that opens a FRESH conversation (the card's checkout is gone, so there is no directory to continue in) keeps the full prompt: that conversation has never seen the card, and the card's own instruction is the only instruction it can act on.
 
+**A return owes no second result: the account the work keeps is the one it rewrites.** The card keeps ONE result record, and the work that continues the conversation keeps it true: the model answers the comment by rewriting that record (`update`) or by writing a new one. Either way the return is answered, so a return run is not judged by the ordinary rule that a run owes a result of its own — `reportMissing` (`src/core/card-phase.ts`) exempts every return of an ACCOUNT through `owesNoSecondResult`: the review's returns (`reformat`, `evidence`), the board's own return of a report that does not match the change (`report`) and the operator's return (`return`). A rewritten record counts when its `editedAt` is at or after the run's start; a return nobody answered (the record untouched and no new one) still fails with `report-missing`, exactly like any run without a report. A run that REDID the work (a rejection, a red test) keeps the strict rule and owes an account of its own: the record that was on the card talks about the work before it.
+
 **Two actions joined the wire protocol.** `approve-phase` (with `taskId`) and `return-to-work` (with `taskId` and `comment`) are members of the `TasksFlowAction` union in `src/protocol.ts`, are parsed by `parseEnvelopeAction` (the comment must be non-blank and within `MAX_COMMENT_LENGTH`), are listed in `ACTION_KINDS` in `src/host-service.ts`, and are applied by the ledger through the same two use cases. The browser half reaches them through `BoardController.approvePhase` and `BoardController.returnToWork`.
 
 **The merge outcome is on the panel.** The right column shows the merge status, the card's branch, the base branch and the merge commit — the facts the board itself wrote down.
@@ -71,6 +73,10 @@ A stored field would have been a second source of truth that could drift from th
 
 **Adding the phase and the merge outcome to the model prompt.** Rejected: the operator asked for the interface, and the model has no business approving phases or reading git history. The prompt stays what it is.
 
+**Making the return run write a second result.** Rejected: the card keeps one account of its work, and a second record would leave two accounts of the same work on the card, of which the newer one describes the state the older one describes no more. The rule of the card is one account that the work keeps true, so the return answers it by rewriting it.
+
+**Exempting every run that continues a session from the report requirement.** Rejected: a run that redid the work (a rejection, a red test) talks about work the card's account does not describe, so it owes an account of its own; the exemption belongs to the returns of an ACCOUNT, and to them alone.
+
 ## Consequences
 
 - The board can no longer be read as "which column is the card in": a card that waits for a person says so on the card and in the panel.
@@ -78,9 +84,12 @@ A stored field would have been a second source of truth that could drift from th
 - Two new actions are on the wire: an older client never sends them, and a newer client talking to an older Host is refused by name ("this card is not waiting for a person") rather than silently doing nothing.
 - The ledger schema version stays at 18: `TaskRecord.comments` is an additive optional field, repaired on load.
 - The host half changes (the approval path, the merge that follows it, the ledger actions): the new behavior reaches the running service after the user restarts the DSH service. The client half (labels, buttons, merge outcome) needs a page reload.
+- A card that was sent back to work and whose account was rewritten by the answering run no longer wears a failure it never had: the run is judged by the record it rewrote, and a card that already carries such a run is repaired on the next start of the board (`repairSatisfiedReports`).
 
 ## Required verification
 
 - `packages/dsh-tasks-flow/tests/card-phase-actions.spec.ts` covers the pure rules: which phase a card waits in, which of them a person may confirm, the column each confirmation leads to, the refusals (unknown card, archived card, a card that waits for nobody, a comment without a word), and the ledger applying both actions.
 - `packages/dsh-tasks-flow/tests/card-phase-ui.spec.tsx` renders the panel: each mark in its own state, the Approve button active only when the card waits for a human and inactive in an automatic stage, the Return button writing exactly the comment that was typed, and the merge outcome on the panel.
 - `packages/dsh-tasks-flow/tests/return-to-work.spec.ts` covers the board half of the same button over a real ledger and a scripted gateway: the card lands in the running column, the comment reaches the very session the card worked in as the whole prompt (the card's own instruction is not repeated), the run of the comment is recorded on the card, a card that never ran stays in the queue, a card that is already running and a comment without a word are refused, and a card whose checkout is gone answers the comment in a fresh conversation that still carries the card's own instruction.
+- `packages/dsh-tasks-flow/tests/card-phase.spec.ts` pins the report of a return: a run that answers a return with a rewritten record and a run that answers it with a fresh record owe nothing more, a return nobody answered still owes its report, and a run that redid the work (a rejection, a red test) owes an account of its own.
+- `packages/dsh-tasks-flow/tests/return-to-work.spec.ts` pins the same over a real ledger: the run of the comment keeps its success when the work answers the comment by rewriting the account it left before.

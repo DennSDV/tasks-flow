@@ -76,12 +76,12 @@ function scriptedGateway(script: { roster?: Array<{ sessionId: string, running: 
 }
 
 /** A board over the scripted gateway. */
-function makeBoard(gateway: TypertGateway): { ledger: HostTaskLedger; service: TasksFlowHostService } {
-  const ledger = new HostTaskLedger(tempDir(), () => NOW)
+function makeBoard(gateway: TypertGateway, clock: () => number = () => NOW): { ledger: HostTaskLedger; service: TasksFlowHostService } {
+  const ledger = new HostTaskLedger(tempDir(), clock)
   const service = new TasksFlowHostService(gateway, {
     ledger,
     power: new PowerInhibitor({ platform: 'linux' }),
-    now: () => NOW,
+    now: clock,
     workspaceRegistry: fixtureWorkspaces(['workspace-fixture']),
   })
   return { ledger, service }
@@ -243,6 +243,38 @@ describe('the card that goes back to work with a comment', () => {
     expect(prompts[0].sessionId).toBe(creates[0])
     expect(prompts[0].text).toContain('one more thing')
     expect(prompts[0].text).toContain('do the work')
+    service.dispose()
+  })
+
+  it('operator sees the run of the comment keep its success when the account was rewritten', async () => {
+    // Given a card that asks for a report, that worked in session-1 and that
+    // carries the account of that work
+    let clock = NOW
+    const { gateway } = scriptedGateway({ roster: [{ sessionId: 'session-1', running: false }] })
+    const { ledger, service } = makeBoard(gateway, () => clock)
+    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { title: 'Widget rework', description: '', prompt: 'do the work', type: 'bug', reportResults: true } })
+    const task = ledger.getTask('card') as TaskRecord
+    ledger.saveTaskRecord(startExecution(task, clock - 10_000, 'exec-1').task)
+    ledger.attachSession('card', 'exec-1', 'session-1')
+    ledger.applyRequest('seed-report', { kind: 'report-result', taskId: 'card', operation: 'record', record: { resultId: 'result-1', result: 'the account of the first work' } })
+    ledger.settle('card', 'exec-1', 'succeeded')
+
+    // When the operator sends the card back to work
+    clock = NOW + 60_000
+    service.apply('return-1', { kind: 'return-to-work', taskId: 'card', comment: 'one more thing' })
+    await flushLaunchChain()
+
+    // And the work answers the comment by rewriting the account it left before
+    clock = NOW + 90_000
+    ledger.applyRequest('seed-rewrite', { kind: 'report-result', taskId: 'card', operation: 'update', resultId: 'result-1', patch: { result: 'the account with the comment answered' } })
+    const run = (ledger.getTask('card') as TaskRecord).executions.at(-1)
+    ledger.settle('card', run?.id ?? 'exec-2', 'succeeded')
+
+    // Then the run keeps its success: the rewritten account answers the
+    // comment, and the card does not wear a failure it never had
+    const settled = (ledger.getTask('card') as TaskRecord).executions.at(-1)
+    expect(settled?.result).toBe('succeeded')
+    expect(settled?.errorCode).toBeUndefined()
     service.dispose()
   })
 })

@@ -751,4 +751,61 @@ describe('the report a returned run owes', () => {
     expect(reportMissing(untouched, run('review'))).toBe(true)
     expect(reportMissing(rewritten, run('review'))).toBe(true)
   })
+
+  it('operator sees the return of a card to work answered by a rewritten report counted as answered', () => {
+    // Given a card whose only record was rewritten after the operator sent the
+    // card back to work
+    const task = reported({ runResults: [{ id: 'result-1', createdAt: NOW, editedAt: NOW + 120_000, result: 'the account rewritten', steps: [], files: [], commits: [] }] })
+
+    // When the board settles the run the return opened
+    // Then the card owes no second result: the rewritten record answers the
+    // return, exactly as it answers the return of a reviewer
+    expect(reportMissing(task, run('return'))).toBe(false)
+  })
+
+  it('operator sees the return of a card to work answered by a fresh record counted as answered', () => {
+    // Given a card that got a new record while the return ran
+    const task = reported({ runResults: [
+      { id: 'result-1', createdAt: NOW, result: 'the first account', steps: [], files: [], commits: [] },
+      { id: 'result-2', createdAt: NOW + 120_000, result: 'the record the return wrote', steps: [], files: [], commits: [] },
+    ] })
+
+    // When the board settles the run the return opened
+    // Then the report is there, whichever way the work chose to answer
+    expect(reportMissing(task, run('return'))).toBe(false)
+  })
+
+  it('operator sees the return of a card to work nobody answered still owed its report', () => {
+    // Given a card whose record predates the return and was never touched
+    const task = reported()
+
+    // When the board settles the run the return opened
+    // Then the return was never answered and the run fails for want of a report
+    expect(reportMissing(task, run('return'))).toBe(true)
+  })
+
+  it('operator sees the return of a report that does not match the change answered by a rewritten report counted as answered', () => {
+    // Given a card whose only record was rewritten after the board sent the
+    // report back into the session the work happened in
+    const task = reported({ runResults: [{ id: 'result-1', createdAt: NOW, editedAt: NOW + 120_000, result: 'the account rewritten', steps: [], files: [], commits: [] }] })
+
+    // When the board settles the run that return opened
+    // Then the card owes no second result: the rewritten record answers it
+    expect(reportMissing(task, run('report'))).toBe(false)
+  })
+
+  it('operator sees the run of a rework of the work still owed its own account', () => {
+    // Given a card whose only record was written before the rework started, and
+    // the same record rewritten afterwards
+    const untouched = reported()
+    const rewritten = reported({ runResults: [{ id: 'result-1', createdAt: NOW, editedAt: NOW + 120_000, result: 'the account rewritten', steps: [], files: [], commits: [] }] })
+
+    // When the board settles a run that redid the work
+    // Then the account on the card talks about the work before it, so the run
+    // owes an account of its own
+    expect(reportMissing(untouched, run('test'))).toBe(true)
+    expect(reportMissing(rewritten, run('test'))).toBe(true)
+    expect(reportMissing(untouched, run('operator'))).toBe(true)
+    expect(reportMissing(rewritten, run('operator'))).toBe(true)
+  })
 })

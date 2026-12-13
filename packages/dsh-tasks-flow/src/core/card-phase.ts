@@ -34,6 +34,29 @@ export function isReturnRework(origin: ReworkOrigin | undefined): boolean {
 }
 
 /**
+ * Whether a run that answers a return owes the card a SECOND result.
+ *
+ * A return sends the work back into the very session it happened in, and the
+ * account the card keeps is ONE account that the work keeps true: the model
+ * answers the return by rewriting the record it wrote before, and that record
+ * is the answer. A return therefore owes no second result — neither the
+ * review's returns (`reformat`, `evidence`), nor the board's own return of a
+ * report that does not match the change (`report`), nor the operator's
+ * «Вернуть в работу» (`return`).
+ *
+ * A rework that REDID the work is a different thing: a rejection (`review`),
+ * a red test (`test`) and the operator's rework of a failed test (`operator`)
+ * owe an account of their own, because the account that is on the card talks
+ * about the work before them.
+ *
+ * @param origin - who sent the work back.
+ * @returns whether the run owes no second result.
+ */
+export function owesNoSecondResult(origin: ReworkOrigin | undefined): boolean {
+  return isReturnRework(origin) || origin === 'return' || origin === 'report'
+}
+
+/**
  * How many returns the current review cycle of a card has spent.
  *
  * The counter lives on the card, so it survives a restart of the Host: the
@@ -481,6 +504,13 @@ export const REPORT_MISSING_ERROR_CODE = 'report-missing'
  * return started (or a new record the return wrote itself). A run that is
  * sent back to rewrite its report must not fail for want of a SECOND one.
  *
+ * The same holds for the operator's «Вернуть в работу» and for the board's
+ * own return of a report that does not match the change: both continue the
+ * session the work happened in, and both keep ONE account on the card, which
+ * the work updates instead of adding a second one. A run that redid the work
+ * owes an account of its own, and the record that was on the card before the
+ * rework does not answer for it.
+ *
  * @param task - the card whose report request and history are read.
  * @param execution - the run that is being settled.
  * @returns whether the run owes a report it never wrote.
@@ -488,7 +518,7 @@ export const REPORT_MISSING_ERROR_CODE = 'report-missing'
 export function reportMissing(task: TaskRecord, execution: ExecutionRecord): boolean {
   if (task.reportResults !== true) return false
   const history = task.runResults ?? []
-  if (isReturnRework(execution.rework?.origin)) {
+  if (owesNoSecondResult(execution.rework?.origin)) {
     // A RETURN owes no second result: the record the work wrote earlier and
     // rewrote after the return started satisfies it — the card keeps exactly
     // one record — and so does a new record the return wrote itself. A run
