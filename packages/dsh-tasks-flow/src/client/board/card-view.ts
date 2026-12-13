@@ -14,6 +14,8 @@ import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewRetu
 import type { ReviewVerdictStatus } from '../../core/review-verdict.ts'
 import { cardRunOf } from '../../core/card-results.ts'
 import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
+import { isTestInfraBootstrapCard, isWaitingForTestInfra } from '../../core/test-infra-queue.ts'
+import { isTestDoctorCard } from '../../core/test-doctor.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
 /** A title split into its bracketed type prefix and the remaining text. */
@@ -282,6 +284,21 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
     } else if (test.outcome === 'timeout') {
       labels.push({ key: 'card.label.testTimedOut', hint: 'card.label.testTimedOutHint' })
     }
+  }
+  // The test-infrastructure queue (design 2026-12-13 §4.4): a card held back
+  // because its project cannot be tested yet says so, and the one bootstrap card
+  // that builds that infrastructure is marked. Both are read off the card's own
+  // record — the waiting field and the board tags — never stored as a label.
+  if (isWaitingForTestInfra(task)) {
+    labels.push({ key: 'card.label.waitingTestInfra', hint: 'card.label.waitingTestInfraHint' })
+  }
+  if (isTestInfraBootstrapCard(task)) {
+    labels.push({ key: 'card.label.testInfraBootstrap', hint: 'card.label.testInfraBootstrapHint' })
+  }
+  // The doctor's own bug card: the base branch failed its scheduled check, and
+  // this card is the board's single open marker for that workspace's repair.
+  if (isTestDoctorCard(task)) {
+    labels.push({ key: 'card.label.testDoctor', hint: 'card.label.testDoctorHint' })
   }
   return labels
 }

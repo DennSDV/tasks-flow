@@ -84,7 +84,7 @@ import {
   type CommitFact,
   type ReportFacts,
 } from './core/report-check.ts'
-import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot } from './protocol.ts'
+import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPayload, type TasksFlowSnapshot, type TasksFlowTestInfraSnapshot } from './protocol.ts'
 import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
@@ -2265,6 +2265,42 @@ export class TasksFlowHostService {
    */
   async runTestDoctor(workspaceId: string): Promise<DoctorRunRecord | undefined> {
     return await this.testDoctor.checkNow(workspaceId)
+  }
+
+  /**
+   * The settings surface's read of every workspace's test infrastructure
+   * (task T4, design §4.2, §4.5): the roster with each workspace's configured
+   * mode, the fresh probe outcome where one runs, and the doctor's state — all
+   * assembled from the Host methods the board already runs, so the two settings
+   * surfaces read one source and can never disagree. It gathers facts only: no
+   * mode is decided, no probe is invented and no doctor is armed here.
+   *
+   * A registry the deployment does not offer leaves an empty roster: there are
+   * no workspaces to report, the same way the board's other registry-fed
+   * surfaces degrade rather than guess.
+   *
+   * @returns one entry per workspace the registry knows, in registry order.
+   */
+  testInfraSnapshot(): TasksFlowTestInfraSnapshot {
+    const workspaces = this.workspaceRegistry?.list?.() ?? []
+    return {
+      workspaces: workspaces.map(entry => {
+        const infra = this.testInfraStatus(entry.id)
+        const doctor = this.testDoctorStatus(entry.id)
+        const title = (entry.title ?? '').trim()
+        return {
+          workspaceId: entry.id,
+          title: title !== '' ? title : entry.path,
+          mode: infra.mode,
+          ...(infra.status === undefined ? {} : { status: infra.status }),
+          ...(infra.reason === undefined ? {} : { reason: infra.reason }),
+          doctorEnabled: doctor.enabled,
+          doctorCron: doctor.cron,
+          ...(doctor.nextRunAt === undefined ? {} : { nextRunAt: doctor.nextRunAt }),
+          ...(doctor.last === undefined ? {} : { last: doctor.last }),
+        }
+      }),
+    }
   }
 
   /**

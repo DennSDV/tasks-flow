@@ -38,9 +38,10 @@ import {
   reconcileReasoningEffort,
 } from './board/model-options.ts'
 import type { CardActions, CardShell } from './settings-form.ts'
-import type { TasksFlowSettingsCardState } from './TasksFlowSettingsCard.tsx'
+import type { TasksFlowConfigurationFace, TasksFlowSettingsCardState } from './TasksFlowSettingsCard.tsx'
 import type { TasksFlowKey } from './locales.ts'
 import settingsCss from './board-settings.module.css'
+import { TestInfraSettings } from './TestInfraSettings.tsx'
 
 /**
  * Props of the board's configuration body.
@@ -66,6 +67,14 @@ export interface TasksFlowSettingsBodyProps {
    * so the board's configuration window leaves it unset.
    */
   dispatch?: TasksFlowExtensionDispatch | undefined
+  /**
+   * Write one workspace's test-infrastructure settings into the configuration
+   * document (mode, doctor cron, doctor flag). Both surfaces carry it: the
+   * settings page through its card face, the configuration window through the
+   * configuration face — both bound to the same Host configuration document.
+   * Absent only on a read-only deployment, where the topic is shown disabled.
+   */
+  setTestInfraConfig?: TasksFlowConfigurationFace['setTestInfraConfig'] | undefined
 }
 
 /**
@@ -86,6 +95,7 @@ export function TasksFlowSettingsBody({
   modelCatalog,
   renderSlot,
   dispatch,
+  setTestInfraConfig,
 }: TasksFlowSettingsBodyProps) {
   const disabled = !state.writable
   const catalog: ModelCatalogView = modelCatalog?.catalog ?? { groups: [] }
@@ -395,6 +405,20 @@ export function TasksFlowSettingsBody({
           onReset={() => { actions.resetField('testTimeoutMinutes') }}
         />
       </PluginSettingsCard>
+
+      {/* The project's test infrastructure (task T4, design 2026-12-13 §4.3–
+          §4.5): per workspace, the mode that turns the whole board feature on or
+          off, the doctor's schedule and switch, a manual verify, and the last
+          doctor result. These ride the same Host configuration document as the
+          board's test command, so the two surfaces read and write one source. */}
+      <TestInfraSettings
+        t={t}
+        disabled={disabled}
+        setConfig={setTestInfraConfig}
+        nestedShell={nestedShell}
+        onSave={actions.save}
+        onDiscard={actions.discard}
+      />
 
       {/* Auto-review output: how every future reviewer words its verdict and
           remarks. These belong to the BOARD, not to a card: the three choices
