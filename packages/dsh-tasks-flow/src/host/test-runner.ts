@@ -12,6 +12,9 @@
  *
  * - the RUN itself: the command in a given directory, the wait for its end,
  *   the timeout that stops it, the exit code and the duration;
+ * - the SETTINGS: which settings a run uses (resolveTestSettings — the
+ *   project's test passport wins over the board's global settings, and the
+ *   board's settings stand when the project has no passport);
  * - the OUTPUT: the tail of what the script printed, bounded, so a card can
  *   show why a test failed without storing a whole build log;
  * - the REPORT: the file the script wrote, read and parsed against the
@@ -30,6 +33,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseTestReport, testOutcomeOfReport, TEST_REPORT_ENV_VAR, type TestCheck, type TestOutcome } from '../core/test-report.ts'
 import { DEFAULT_TEST_TIMEOUT_MINUTES } from '../core/test-gate.ts'
+import type { TestPassport } from '../core/test-passport.ts'
 import type { CardTestResult } from '../core/tasks.ts'
 import type { CardIsolation } from '../core/branch-isolation.ts'
 import type { GitRunner } from './git-branch.ts'
@@ -92,6 +96,37 @@ export function boardTestSettingsOf(settings?: Partial<BoardTestSettings>): Boar
     command: settings?.command ?? '',
     reportPath: settings?.reportPath ?? '',
     timeoutMinutes: settings?.timeoutMinutes ?? DEFAULT_TEST_TIMEOUT_MINUTES,
+  }
+}
+
+/**
+ * The settings one test run uses: the project's passport wins, the board
+ * stands behind it.
+ *
+ * A repository that carries a valid test passport (read from the BASE branch
+ * by `probeTestInfra`, never from the working copy) owns its own test: the
+ * passport's command and report path replace the board's global settings, and
+ * its timeout replaces the board's when it names one. A project without a
+ * passport behaves exactly as before: the board's settings are the settings.
+ *
+ * The function is pure so the rule itself, not only its call sites, is what
+ * the tests pin.
+ *
+ * @param board - the board's global test settings, if any.
+ * @param passport - the passport the probe read from the base branch, if any.
+ * @returns the settings the test runs with.
+ */
+export function resolveTestSettings(
+  board?: Partial<BoardTestSettings>,
+  passport?: TestPassport | null,
+): BoardTestSettings {
+  const base = boardTestSettingsOf(board)
+  if (passport === undefined || passport === null) return base
+  if (passport.command.trim() === '') return base
+  return {
+    command: passport.command,
+    reportPath: passport.reportPath,
+    timeoutMinutes: passport.timeoutMinutes ?? base.timeoutMinutes,
   }
 }
 

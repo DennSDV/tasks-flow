@@ -33,6 +33,7 @@ import { DEFAULT_WORK_REPORT_INSTRUCTION } from './core/work-report.ts'
 import { DEFAULT_CARD_LAUNCH_INSTRUCTION } from './core/launch-context.ts'
 import { DEFAULT_SESSION_PERMISSION } from './core/handover.ts'
 import { DEFAULT_TEST_TIMEOUT_MINUTES, TEST_TIMEOUT_MAX_MINUTES, TEST_TIMEOUT_MIN_MINUTES, normalizeTestTimeoutMinutes } from './core/test-gate.ts'
+import { TEST_INFRA_MODES, type TestInfraMode } from './core/test-infra.ts'
 import type { BoardTestSettings } from './host/test-runner.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { buildTasksFlowTools, TASKS_FLOW_TOOL_NAMES } from './host/agent-tools.ts'
@@ -318,6 +319,19 @@ export interface Config {
    * minutes (volatile, default 60).
    */
   testTimeoutMinutes?: Volatile<number>
+  /**
+   * How the board takes the test infrastructure check per workspace (volatile,
+   * default empty = every workspace `auto`).
+   *
+   * The map is keyed by the board's workspace id, and its value is `auto` (the
+   * board may probe the project's test passport and act on the outcome) or
+   * `off` (the probe and everything that follows from it are switched off for
+   * that workspace). The mode belongs to the BOARD, not to the repository: the
+   * passport itself lives in the project, the decision whether the board
+   * polices it is the board's. An entry the board cannot read as a mode falls
+   * back to `auto`, so a broken entry never silences the check by accident.
+   */
+  testInfraMode?: Volatile<Record<string, TestInfraMode>>
 }
 
 /**
@@ -391,6 +405,8 @@ export interface ConfigInput {
   testReportPath?: string
   /** How long the board waits for the test script, in minutes; default 60. */
   testTimeoutMinutes?: number
+  /** Per-workspace test infrastructure mode (`auto` | `off`); unlisted workspaces are `auto`. */
+  testInfraMode?: Record<string, TestInfraMode>
 }
 
 export const Config: z<ConfigInput, Config> = z.object({
@@ -424,6 +440,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   testCommand: z.string().default('').volatile(),
   testReportPath: z.string().default('').volatile(),
   testTimeoutMinutes: z.number().min(TEST_TIMEOUT_MIN_MINUTES).max(TEST_TIMEOUT_MAX_MINUTES).step(1).default(DEFAULT_TEST_TIMEOUT_MINUTES).volatile(),
+  testInfraMode: z.dict(z.union(TEST_INFRA_MODES)).default({}).volatile(),
 })
 
 declare module '@deepseek-ai/cordis' {
