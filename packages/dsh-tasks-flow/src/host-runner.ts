@@ -25,6 +25,7 @@ import { cardLaunchContextSection, type CardLaunchContext } from './core/launch-
 import { escapeProvenanceDelimiter } from './core/provenance.ts'
 import { workReportSection, type WorkReportTarget } from './core/work-report.ts'
 import { isolationPromptSection, type CardIsolation, type IsolationPhase } from './core/branch-isolation.ts'
+import { artifactsPromptSection } from './core/run-artifacts.ts'
 import { ReviewMaskError } from './core/review-mask.ts'
 
 /**
@@ -318,6 +319,16 @@ export interface PromptContext {
    * prompt it always had.
    */
   isolationPhase?: IsolationPhase
+  /**
+   * The artifacts directory of this run: the one place the run may leave the
+   * logs of its gates, its temporary files, its dumps and its screenshots.
+   *
+   * Present exactly when the board prepared a directory for the run, which
+   * needs a repository to work in. The section tells the model where that
+   * directory is and what it may and may not leave behind, so the run does
+   * not drop its traces into the working tree of the operator.
+   */
+  artifacts?: { path: string; fallbackPath?: string }
 }
 
 /**
@@ -530,7 +541,13 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
   // instruction of this run and therefore the one read immediately before the
   // card body.
   const reworkSection = reworkPromptPreamble(context)
-  const preambles = [isolationSection, launchPreamble, tagPreamble, skillsPreamble, attachmentSection, handoverSection, schedulePreamble, runPreamble, reworkSection]
+  // The artifacts section names the one directory the run may leave its
+  // traces in. It sits beside the tag prompts: it is a standing instruction
+  // of the run, not a fact about the card.
+  const artifactsSection = context.artifacts === undefined
+    ? undefined
+    : artifactsPromptSection(context.artifacts)
+  const preambles = [isolationSection, launchPreamble, tagPreamble, skillsPreamble, artifactsSection, attachmentSection, handoverSection, schedulePreamble, runPreamble, reworkSection]
     .filter((part): part is string => part !== undefined)
   const preamble = preambles.length === 0 ? undefined : preambles.join('\n\n')
   // The expected result states what a correct outcome looks like, so it sits

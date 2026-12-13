@@ -68,6 +68,7 @@
 Красный тест откатывать нечего: слияния ещё не было, базовая ветка стоит на месте. Автоисправления тратит только карточка в режиме `auto` с ненулевым бюджетом: доска отправляет карточку в работу сама, красные пункты и хвост вывода уходят в промпт, а цикл начинается с ревью. Провалившийся прогон карточку не двигает: она остаётся в `running`, потому что работа не закончена, её чинят.
 
 Рабочая копия оператора не меняется ни на одном шаге воркфлоу: синхронизация, слияние и тест идут во временных чекаутах, а сама базовая ветка переставляется через `git update-ref`. Подробнее: [docs/features/branch-isolation.md](docs/features/branch-isolation.md)
+- Артефакты прогона карточки: один каталог `.dsh-tasks-flow/artifacts/<cardId>`, скрыт от git, одноразовый, удаляет оператор: [docs/features/run-artifacts.md](docs/features/run-artifacts.md)
 
 Подробнее: [docs/features/branch-isolation.md](docs/features/branch-isolation.md), [docs/features/test-review-gates.md](docs/features/test-review-gates.md), [docs/features/auto-review.md](docs/features/auto-review.md), [docs/features/auto-verification.md](docs/features/auto-verification.md), [docs/features/card-phase-interface.md](docs/features/card-phase-interface.md)
 

@@ -17,6 +17,8 @@ import {
   settleCardIsolation,
 } from './host/branch-isolation.ts'
 import { createGitRunner, headCommitOf, type GitRunner } from './host/git-branch.ts'
+import { repositoryRootOf } from './host/git-branch.ts'
+import { prepareRunArtifacts as prepareArtifactsDirectory } from './host/run-artifacts.ts'
 import { boardTestSettingsOf, runCardTest, type BoardTestSettings } from './host/test-runner.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
@@ -1611,6 +1613,22 @@ export class TasksFlowHostService {
       }
       // A cron-triggered run additionally states its own firing instant and
       // rule zone, so a scheduled job can resolve "today" without guessing.
+      // The isolated checkout this run works in, when the board isolates card
+      // runs and this run opens a fresh session. A reused session keeps the
+      // directory it already has, so it is never moved into a checkout — UNLESS
+      // that directory is gone: a card whose work already reached the base
+      // branch lost its checkout with the merge, and the conversation it worked
+      // in can only carry work again if the directory is there once more. The
+      // checkout is prepared at the very path the conversation works in, so the
+      // session keeps its own directory and the card's branch starts over from
+      // the base.
+      const isolation = reuseSessionId === undefined || checkoutClosed(opened.task)
+        ? this.prepareIsolation(opened.task)
+        : undefined
+      if (isolation !== undefined) this.ledger.setIsolation(opened.task.id, isolation)
+      // The one directory this run may leave its traces in. It is prepared
+      // before the prompt is assembled, because the prompt names it.
+      const artifacts = this.prepareRunArtifacts(opened.task, isolation)
       const contextParts = {
         // The launch gate's preamble opens the prompt: a provider that keeps the
         // run local states its own context once, ahead of everything the board
@@ -1631,6 +1649,7 @@ export class TasksFlowHostService {
           })),
         }),
         ...(schedule === undefined ? {} : { schedule }),
+        ...(artifacts === undefined ? {} : { artifacts }),
         ...(rework === undefined
           ? {}
           : { rework: { ...rework, continued: reuseSessionId !== undefined } }),
@@ -1646,19 +1665,6 @@ export class TasksFlowHostService {
       // others. One group, one catalog — and still frozen before the group's
       // first session is prompted.
       const { catalog } = await (freezeCatalog ?? (() => this.readRunCatalog()))()
-      // The isolated checkout this run works in, when the board isolates card
-      // runs and this run opens a fresh session. A reused session keeps the
-      // directory it already has, so it is never moved into a checkout — UNLESS
-      // that directory is gone: a card whose work already reached the base
-      // branch lost its checkout with the merge, and the conversation it worked
-      // in can only carry work again if the directory is there once more. The
-      // checkout is prepared at the very path the conversation works in, so the
-      // session keeps its own directory and the card's branch starts over from
-      // the base.
-      const isolation = reuseSessionId === undefined || checkoutClosed(opened.task)
-        ? this.prepareIsolation(opened.task)
-        : undefined
-      if (isolation !== undefined) this.ledger.setIsolation(opened.task.id, isolation)
       const sessionId = await this.runner.launch(opened.task, {
         ...(reuseSessionId === undefined ? {} : { reuseSessionId }),
         ...(forcedPreset === undefined ? {} : { agentPreset: forcedPreset }),
@@ -1768,6 +1774,45 @@ export class TasksFlowHostService {
       return undefined
     }
     return prepared.isolation
+  }
+
+  /**
+   * Prepare the artifacts directory of one card run.
+   *
+   * The directory lives inside the repository the run works in, so a run with
+   * `workspace-write` may write into it, and the repository's own local
+   * exclude file hides it from git: the operator's `git status` stays what it
+   * was, and the leftover commit of the card never takes an artifact with it.
+   *
+   * An isolated run works in the card's own checkout, and a sandbox may forbid
+   * it from writing into the root of the repository; such a run gets a
+   * fallback directory inside its own checkout, which the same exclude pattern
+   * hides.
+   *
+   * A run without a repository to work in (a workspace that is not a git
+   * repository) gets no artifacts directory at all: there is nowhere to put it
+   * that would not pollute the tree of the operator.
+   *
+   * @param task - the card being launched.
+   * @param isolation - the isolation the run works under, when it has one.
+   * @returns the prepared artifacts, or undefined when the run has none.
+   */
+  private prepareRunArtifacts(task: TaskRecord, isolation: CardIsolation | undefined): { path: string; fallbackPath?: string } | undefined {
+    const workspaceId = this.executionWorkspaceId(task)
+    const workspacePath = workspaceId === undefined ? undefined : this.workspacePathFor(workspaceId)
+    // An isolated run knows its repository through the checkout it works in; a
+    // run without isolation knows it through its own workspace.
+    const repositoryRoot = isolation?.repositoryRoot
+      ?? (workspacePath === undefined ? undefined : repositoryRootOf(this.git, workspacePath))
+    if (repositoryRoot === undefined) return undefined
+    const cardDirectory = isolation?.worktreePath
+    const prepared = prepareArtifactsDirectory({
+      repositoryRoot,
+      cardId: task.id,
+      ...(cardDirectory === undefined ? {} : { cardDirectory }),
+    })
+    if (prepared === undefined) return undefined
+    return { path: prepared.path, ...(prepared.fallbackPath === undefined ? {} : { fallbackPath: prepared.fallbackPath }) }
   }
 
   /**

@@ -31,8 +31,8 @@
  * result the board writes on the card, never an exception that takes the run
  * down with it.
  */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   attachWorktree,
   addDetachedWorktree,
@@ -60,6 +60,7 @@ import {
   type BranchMergeOutcome,
   type CardIsolation,
 } from '../core/branch-isolation.ts'
+import { excludeBoardDirectory } from './board-directory.ts'
 
 /**
  * The directory the board keeps its isolated checkouts in, relative to the
@@ -110,52 +111,19 @@ export function temporaryCheckoutPathFor(repositoryRoot: string, name: string): 
 }
 
 /**
- * The `.git` directory of a checkout, whether it is a plain clone (a
- * directory) or itself a worktree (a file that names the real directory).
- *
- * @param repositoryRoot - the checkout to inspect.
- * @returns the git directory, or undefined when the checkout has none.
- */
-function gitDirOf(repositoryRoot: string): string | undefined {
-  const dotGit = join(repositoryRoot, '.git')
-  if (!existsSync(dotGit)) return undefined
-  if (statSync(dotGit).isDirectory()) return dotGit
-  // A checkout that is itself a worktree keeps a `.git` FILE that names the
-  // administrative directory it borrows.
-  const content = readFileSync(dotGit, 'utf8')
-  const match = /^gitdir:\s*(.+)$/m.exec(content)
-  if (match === null) return undefined
-  const target = match[1].trim()
-  return resolve(repositoryRoot, target)
-}
-
-/**
- * Hide the board's checkout directory from the operator's checkout.
+ * Hide the board's directory from the operator's checkout.
  *
  * The exclude file is the repository's own LOCAL exclude list: it is never
  * committed and never leaves the machine, so the board's bookkeeping cannot
- * show up as an untracked directory in the operator's `git status`.
+ * show up as an untracked directory in the operator's `git status`. The
+ * pattern covers the whole board directory, so the checkouts of the cards and
+ * the artifacts of the runs are hidden by the same line.
  *
  * @param repositoryRoot - the repository to hide the directory in.
  * @returns whether the directory is hidden (or already was).
  */
 function excludeWorktreeDirectory(repositoryRoot: string): boolean {
-  const gitDir = gitDirOf(repositoryRoot)
-  if (gitDir === undefined) return false
-  const excludeFile = join(gitDir, 'info', 'exclude')
-  const pattern = `/${WORKTREE_DIRECTORY}/`
-  try {
-    mkdirSync(dirname(excludeFile), { recursive: true })
-    const content = existsSync(excludeFile) ? readFileSync(excludeFile, 'utf8') : ''
-    if (content.split(/\r?\n/).some(line => line.trim() === pattern)) return true
-    const separator = content.length === 0 || content.endsWith('\n') ? '' : '\n'
-    appendFileSync(excludeFile, `${separator}${pattern}\n`, 'utf8')
-    return true
-  } catch {
-    // A repository whose exclude file cannot be written still works: the
-    // checkout simply shows up as untracked in the operator's status.
-    return false
-  }
+  return excludeBoardDirectory(repositoryRoot)
 }
 
 /**
