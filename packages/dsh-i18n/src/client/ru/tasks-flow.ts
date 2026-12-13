@@ -372,6 +372,7 @@ export const ru: Record<string, string> = {
   'detail.runResults.question.author.model': 'модель',
   'detail.runResults.question.author.board': 'доска',
   'detail.runResults.question.explain': 'Объяснить',
+  'detail.runResults.question.explain.show': 'Показать объяснение',
   'detail.runResults.question.escalateInSession': 'Эскалировать в сессии',
   'detail.runResults.question.comment': 'Комментарий',
   'detail.runResults.question.reopen': 'Переоткрыть',

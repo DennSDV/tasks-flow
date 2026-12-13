@@ -300,6 +300,9 @@ export const en = {
   'detail.runResults.question.author.model': 'the model',
   'detail.runResults.question.author.board': 'the board',
   'detail.runResults.question.explain': 'Explain',
+  // The Explain button of a question whose explanation has arrived gives its
+  // place to this one, which reopens the window of the explanation.
+  'detail.runResults.question.explain.show': 'Show explanation',
   'detail.runResults.question.escalateInSession': 'Escalate in session',
   'detail.runResults.question.comment': 'Comment',
   'detail.runResults.question.reopen': 'Reopen',

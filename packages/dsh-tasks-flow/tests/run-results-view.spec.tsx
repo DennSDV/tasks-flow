@@ -11,7 +11,9 @@
  *
  * The actions are five for a question that waits — explain it, escalate it in
  * a session, escalate it into a card, comment on it, close it — and two for a
- * question that no longer waits: reopen it and comment on it.
+ * question that no longer waits: reopen it and comment on it. Once the
+ * explanation of a waiting question has arrived, its Explain action is replaced
+ * in place by Show explanation; no second button is added under the row.
  *
  * Each action that needs words opens a dialog of its own, and the dialogs are
  * windows above the card: they take the keyboard, they close on Escape, and
@@ -585,9 +587,35 @@ describe('the explanation a run wrote', () => {
     // When the operator reads the question
     const row = questionRow(container)
 
-    // Then the question offers the window of the explanation
-    expect(row.querySelector('[data-run-question-explanation="question-1"]')?.textContent)
-      .toBe(t('detail.runResults.question.explanation.view'))
+    // Then the question offers the window of the explanation from its actions,
+    // and no second button was added for it under the row
+    const view = row.querySelector('[data-run-question-explanation="question-1"]')
+    expect(view?.textContent).toBe(t('detail.runResults.question.explain.show'))
+    expect(row.querySelectorAll('[data-run-question-explanation="question-1"]')).toHaveLength(1)
+    expect(row.querySelector('[data-run-question-actions]')?.contains(view ?? null)).toBe(true)
+    expect(row.querySelector('[data-run-question-explain="question-1"]')).toBeNull()
+  })
+
+  it('operator reads Show explanation in place of Explain once the explanation has arrived', () => {
+    // Given a card whose open question carries an explanation of the model
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ entries: [entry({ kind: 'explanation', author: 'model', text: 'the flag is read once' })] })] })}
+    />)
+
+    // When the operator reads the actions of the question
+    const row = questionRow(container)
+
+    // Then the waiting question still carries five actions, and the first is
+    // Show explanation where Explain stood before the answer came
+    expect(actionLabels(row)).toEqual([
+      t('detail.runResults.question.explain.show'),
+      t('detail.runResults.question.escalateInSession'),
+      t('detail.runResults.question.escalate'),
+      t('detail.runResults.question.comment'),
+      t('detail.runResults.question.resolve'),
+    ])
   })
 
   it('operator opening the window of the explanation reads it with the three actions of the window', async () => {
@@ -645,6 +673,26 @@ describe('the explanation a run wrote', () => {
 
     // Then the board is asked to close that question
     expect(resolved).toEqual([['t1', 'question-1']])
+  })
+
+  it('operator reading a closed question with an explanation still gets the separate view button', async () => {
+    // Given a card whose closed question carries an explanation of the model
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ status: 'resolved', entries: [entry({ kind: 'explanation', author: 'model', text: 'the flag is read once' })] })] })}
+    />)
+
+    // When the operator opens the fold of the answered questions and reads the row
+    await openSettledFold(container)
+    const row = questionRow(container)
+
+    // Then the view button stands on its own with its own copy, since the row
+    // carries no Explain button for it to replace
+    expect(row.querySelector('[data-run-question-explanation="question-1"]')?.textContent)
+      .toBe(t('detail.runResults.question.explanation.view'))
+    expect(row.querySelector('[data-run-question-actions]')?.contains(row.querySelector('[data-run-question-explanation="question-1"]') ?? null))
+      .toBe(false)
   })
 })
 
