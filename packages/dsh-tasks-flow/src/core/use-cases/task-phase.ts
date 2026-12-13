@@ -13,10 +13,11 @@
  * not by the column the operator would have dragged it into.
  */
 import { confirmPhaseOf, reviewVerdictOf, testWaitsForHuman, type HumanPhase, phaseColumn } from '../card-phase.ts'
+import { mergeForbidden } from '../card-kind.ts'
 import type { CardIsolation } from '../branch-isolation.ts'
 import { appendReviewHistory, reviewIsLive, STOPPED_REVIEW_REASON, type ReviewVerdict } from '../review-verdict.ts'
 import { MAX_COMMENT_LENGTH, type TaskComment, type TaskRecord, type TaskStatus } from '../tasks.ts'
-import { hasOpenExecution } from '../tasks.ts'
+import { hasOpenExecution, settledStatus } from '../tasks.ts'
 import { failedTestChecks, testFailurePromptSection, type TestCheck } from '../test-report.ts'
 
 /** The longest comment a card keeps. */
@@ -120,7 +121,11 @@ function withReviewVerdict(isolation: CardIsolation | undefined, verdict: { stat
  * - The review is confirmed: the card takes the column its own phase rule
  *   derives from the merge state the Host just produced — the test column,
  *   where the branch is synchronized with the base and tested before any
- *   merge, or done when the merge already got through.
+ *   merge, or done when the merge already got through. For a card whose KIND
+ *   forbids the merge the review stage is no judgement of a diff — there is
+ *   none — but the READING of the answer the card produced: the confirmation
+ *   marks the reading done, and the settle rule places the card: done, or
+ *   back to the queue when its schedule is due again.
  * - The test is confirmed: for a card without isolation this is the whole of
  *   the stage and the card is done; for an isolated card the Host has already
  *   tried the merge before this transition, and the phase rule says whether
@@ -147,25 +152,37 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
   let phaseReview = card.phaseReview
   let testConfirmed = card.testConfirmed
   let reviewHistory = card.reviewHistory
+  let reviewConfirmed = card.reviewConfirmed
   if (phase === 'review') {
-    const verdict = {
-      status: 'approved' as const,
-      reason: 'approved by the operator',
-      round: 1,
-      reviewedAt: now,
+    if (mergeForbidden(card.type)) {
+      // The review stage of such a card is the reading of its answer, not a
+      // judgement of a diff: no approval verdict is written — there is no
+      // diff to approve — and the mark says a person took the stage. The
+      // column is the settle rule's own answer for the card now that the
+      // reading is behind it: done, or back to the queue for a card whose
+      // schedule is due again.
+      reviewConfirmed = true
+      status = settledStatus({ ...card, reviewConfirmed }, 'succeeded')
+    } else {
+      const verdict = {
+        status: 'approved' as const,
+        reason: 'approved by the operator',
+        round: 1,
+        reviewedAt: now,
+      }
+      // The verdict lives where the card's phase verdicts live: on the
+      // isolation record for an isolated card, on the card itself otherwise —
+      // a card without isolation still has to say its review is behind it.
+      if (isolation === undefined) phaseReview = verdict
+      else isolation = withReviewVerdict(isolation, verdict)
+      // A confirmed review is a concluded round: the card remembers it in its
+      // own history, the same way the board remembers what its reviewer said.
+      reviewHistory = appendReviewHistory(reviewHistory, verdict)
+      // The column is the phase rule's own answer, read with the verdict the
+      // person just gave and the merge state the Host produced before this
+      // transition: review approved, then synchronization, test and merge.
+      status = phaseColumn({ ...card, isolation, phaseReview }, isolation?.merge.status)
     }
-    // The verdict lives where the card's phase verdicts live: on the
-    // isolation record for an isolated card, on the card itself otherwise —
-    // a card without isolation still has to say its review is behind it.
-    if (isolation === undefined) phaseReview = verdict
-    else isolation = withReviewVerdict(isolation, verdict)
-    // A confirmed review is a concluded round: the card remembers it in its
-    // own history, the same way the board remembers what its reviewer said.
-    reviewHistory = appendReviewHistory(reviewHistory, verdict)
-    // The column is the phase rule's own answer, read with the verdict the
-    // person just gave and the merge state the Host produced before this
-    // transition: review approved, then synchronization, test and merge.
-    status = phaseColumn({ ...card, isolation, phaseReview }, isolation?.merge.status)
   } else if (phase === 'test') {
     // The confirmation IS the human passing of the test stage; there is no
     // verdict to record any more. A card without isolation has no merge to
@@ -186,6 +203,7 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
         isolation,
         phaseReview,
         testConfirmed,
+        reviewConfirmed,
         // An approved review starts the cycle again: the returns of the cycle
         // that just ended do not count against the next one.
         ...(phase === 'review' ? { reviewHistory, reviewReturns: undefined } : {}),
@@ -245,10 +263,11 @@ export function applyReturnToWork(
   // The work of the card moved, so the branch is no longer synchronized with
   // the base branch, and the verdict of the review that judged the OLD work
   // goes with it: the cycle starts at the review again, so the new work is
-  // judged before it is tested again.
+  // judged before it is tested again. The mark that a person had already read
+  // the answer goes with it too: fresh work owes a fresh read.
   const isolation = card.isolation === undefined ? undefined : { ...card.isolation, sync: undefined, review: undefined }
   const next = tasks.map(item => item.id === id
-    ? { ...item, status, isolation, comments: [...(item.comments ?? []), record], testAutoFixSpent: 0, reviewReturns: undefined, updatedAt: now }
+    ? { ...item, status, isolation, comments: [...(item.comments ?? []), record], testAutoFixSpent: 0, reviewReturns: undefined, reviewConfirmed: undefined, updatedAt: now }
     : item)
   // The comment is the work order: the run that opens carries the very text
   // the operator wrote, so the model reads what the card says and not a

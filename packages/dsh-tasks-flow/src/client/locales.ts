@@ -603,6 +603,7 @@ export const en = {
   // drag it into.
   'detail.phase.title': 'Current phase',
   'detail.phase.waiting.review': 'This card waits for a review: once the review is through, the board merges its work back into the base branch.',
+  'detail.phase.waiting.read': 'The automatic part of the work is over: the result of this card is the answer it says. Read it and confirm — the card closes only after that.',
   'detail.phase.waiting.test': 'This card waits for the board test: the test runs on the card branch that was synchronized with the base branch, and only a green test merges the card and closes it.',
   'detail.phase.waiting.failed-run': 'The last run did not succeed, so the card stays in the Running column and you decide whether to run it again, send it back to work, or confirm it closed.',
   'detail.phase.approve': 'Approve',

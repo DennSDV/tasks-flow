@@ -136,6 +136,17 @@ describe('status transitions', () => {
     expect(execution.titleSnapshot).toBe(task.title)
   })
 
+  it('startExecution clears the mark that a person read the result of the card', () => {
+    // Given a research card whose answer a person has already read and closed
+    const read: TaskRecord = { ...sampleTask(), type: 'research', status: 'done', reviewConfirmed: true }
+
+    // When a new run of the card opens
+    const { task } = startExecution(read, NOW, 'exec-1')
+
+    // Then the fresh work owes a fresh read: the mark is gone with the old run
+    expect(task.reviewConfirmed).toBeUndefined()
+  })
+
   it('user keeps earlier snapshots unchanged when card content is edited', () => {
     // Given a first execution and a card edited before its next run
     const task = sampleTask()

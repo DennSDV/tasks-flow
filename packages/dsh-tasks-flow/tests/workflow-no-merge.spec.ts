@@ -10,8 +10,9 @@
  * - успешный прогон такой карточки оставляет базовую ветку ровно там же,
  *   где она стояла: работа остаётся только в отчёте карточки;
  * - ветка карточки и её каталог удаляются: работа выброшена, а не спрятана;
- * - карточка доходит до `done`: ждать больше нечего, слияния не будет и
- *   не было;
+ * - после полного автоматического прохода карточка ждёт в `review`: её
+ *   результат — текст, который должен прочесть человек, и в `done` она
+ *   приходит только после подтверждения оператора;
  * - `skipped` («работа не закончена») остаётся прежним: провалившийся прогон
  *   такой карточки оставляет карточку в `running`;
  * - обычная карточка (`feature`, `bug`) сливается как прежде.
@@ -149,18 +150,37 @@ describe('a card whose work is never merged', () => {
     }).toEqual({ branches: ['main'], checkoutGone: true })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees the card done and the merge marked as discarded', async () => {
+  it('operator sees the card wait in review with the merge marked as discarded', async () => {
     // Given: карточка типа `experiment`
     const live = runnableCardOfType({ cardType: 'experiment' })
 
     // When: карточка работает и её прогон заканчивается успехом
     await workOnTheCard(live)
 
-    // Then: карточка дошла до `done`, а исход слияния — «выброшено»
+    // Then: автоматический проход закончен, а исход слияния — «выброшено»;
+    // карточка ждёт в `review`, потому что её результат — текст, который
+    // должен прочесть человек
     expect({
       status: card(live).status,
       merge: isolationOf(live).status,
-    }).toEqual({ status: 'done', merge: 'discarded' })
+    }).toEqual({ status: 'review', merge: 'discarded' })
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator confirming the review of an experiment card closes it', async () => {
+    // Given: карточка типа `experiment`, чей прогон закончился успехом
+    const live = runnableCardOfType({ cardType: 'experiment' })
+    await workOnTheCard(live)
+    expect(card(live).status).toBe('review')
+
+    // When: оператор подтверждает фазу, ознакомившись с результатом
+    await live.service.apply('approve-1', { kind: 'approve-phase', taskId: live.cardId })
+
+    // Then: карточка дошла до `done` только теперь, и на ней стоит отметка,
+    // что результат прочитан
+    expect({
+      status: card(live).status,
+      reviewConfirmed: card(live).reviewConfirmed,
+    }).toEqual({ status: 'done', reviewConfirmed: true })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees a research card with isolation discarded as well', async () => {
@@ -171,12 +191,12 @@ describe('a card whose work is never merged', () => {
     // When: карточка работает и её прогон заканчивается успехом
     await workOnTheCard(live)
 
-    // Then: работа выброшена, базовая ветка не тронута, карточка — `done`
+    // Then: работа выброшена, базовая ветка не тронута, карточка ждёт в `review`
     expect({
       base: baseCommitOf(live),
       status: card(live).status,
       merge: isolationOf(live).status,
-    }).toEqual({ base: before, status: 'done', merge: 'discarded' })
+    }).toEqual({ base: before, status: 'review', merge: 'discarded' })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees an ordinary card merged back as before', async () => {
@@ -230,10 +250,10 @@ describe('a card whose work is never merged', () => {
     // When: карточка работает и её прогон заканчивается успехом
     await workOnTheCard(live, { summary: 'the try-out shows the cache is cold' })
 
-    // Then: ответ карточки — это её отчёт, а карточка пришла в `done`
+    // Then: ответ карточки — это её отчёт, а карточка ждёт прочтения в `review`
     expect({
       status: card(live).status,
       reports: (card(live).runResults ?? []).map(result => result.summary),
-    }).toEqual({ status: 'done', reports: ['the try-out shows the cache is cold'] })
+    }).toEqual({ status: 'review', reports: ['the try-out shows the cache is cold'] })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 })

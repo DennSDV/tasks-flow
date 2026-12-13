@@ -79,27 +79,85 @@ describe('the kinds whose work never reaches the base branch', () => {
 })
 
 describe('the column of a card whose work is never merged', () => {
-  it('operator with an experiment card that owes no stage finds the card done', () => {
+  it('operator with an experiment card that owes no stage finds the card waiting in review', () => {
     // Given a card whose kind forbids the merge
     const task = cardOfKind('experiment')
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
 
-    // Then the card waits nowhere: there is no merge phase, no review and no
-    // project test for a card whose work is thrown away
-    expect(column).toBe('done')
+    // Then the card waits in review: the result of such a card is the text it
+    // says, and a person has to read it before the card is done
+    expect(column).toBe('review')
   })
 
-  it('operator with an experiment card that owes a review finds the card done', () => {
+  it('operator with an experiment card that owes a review finds the card waiting in review', () => {
     // Given a card whose kind forbids the merge and that asks for a review
     const task = cardOfKind('experiment', { needReview: true })
 
     // When the column of the card is derived
     const column = phaseColumn(task, task.isolation?.merge.status)
 
-    // Then the card waits nowhere: a review judges a diff that never reaches
-    // the base branch, so such a card owes no review
+    // Then the card waits in review just the same: a reviewer's verdict about
+    // a discarded diff does not read the answer in the operator's place
+    expect(column).toBe('review')
+  })
+
+  it('operator with a research card whose discarded work left no branch finds the card waiting in review', () => {
+    // Given a card whose kind forbids the merge and whose work was thrown away
+    const task = cardOfKind('research', {
+      isolation: {
+        branch: 'tasks-flow/how-does-it-work-card-kind',
+        worktreePath: '/tmp/dsh-tasks-flow/card-kind',
+        repositoryRoot: '/tmp/dsh-tasks-flow/repo',
+        baseBranch: 'main',
+        baseCommit: '0123456789abcdef',
+        merge: { status: 'discarded' },
+      },
+    })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the card waits in review: the automatic part of the workflow is
+    // over, and what is left is a person reading the answer
+    expect(column).toBe('review')
+  })
+
+  it('operator with a research card approved by a verdict but not yet read finds the card waiting in review', () => {
+    // Given a card whose kind forbids the merge that carries an approved review
+    const task = cardOfKind('research', {
+      needReview: true,
+      phaseReview: { status: 'approved', reason: 'the answer holds up', round: 1, reviewedAt: NOW },
+    })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the card still waits in review: an approval of the work is not a
+    // person having read the answer
+    expect(column).toBe('review')
+  })
+
+  it('operator with a research card confirmed as read finds the card done', () => {
+    // Given a card whose kind forbids the merge and that a person confirmed
+    const task = cardOfKind('research', { reviewConfirmed: true })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the card is done: the reading was the last stage of such a card
+    expect(column).toBe('done')
+  })
+
+  it('operator with an experiment card confirmed as read finds the card done', () => {
+    // Given a card whose kind forbids the merge and that a person confirmed
+    const task = cardOfKind('experiment', { reviewConfirmed: true })
+
+    // When the column of the card is derived
+    const column = phaseColumn(task, task.isolation?.merge.status)
+
+    // Then the card is done
     expect(column).toBe('done')
   })
 

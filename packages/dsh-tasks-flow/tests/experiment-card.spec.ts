@@ -139,16 +139,16 @@ describe('the rules the kind of an experiment card decides', () => {
     expect(isolationRequired('experiment')).toBe(true)
   })
 
-  it('operator with an experiment card that owes no stage finds the card done', () => {
+  it('operator with an experiment card that owes no stage finds the card waiting in review', () => {
     // Given an experiment card
     const card = createCard({ type: 'experiment', expectedResult: 'the answer names the file and the line' }) as TaskRecord
 
     // When the column of the card is derived
     const column = phaseColumn(card, card.isolation?.merge.status)
 
-    // Then the card waits nowhere: there is no merge phase, no review and no
-    // project test for a card whose work is thrown away
-    expect(column).toBe('done')
+    // Then the card waits in review: the finding of an experiment is the text
+    // it says, and a person reads it before the card is done
+    expect(column).toBe('review')
   })
 
   it('operator with an experiment card whose run failed finds the card at work', () => {

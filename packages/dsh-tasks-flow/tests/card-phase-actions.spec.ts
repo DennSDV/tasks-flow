@@ -269,6 +269,99 @@ describe('the confirmation of the phase', () => {
     expect(result.applied).toBe(false)
     expect(result.error).toBe('archived task is read-only')
   })
+
+  it('operator with a research card that waits in review finds the reading confirmable', () => {
+    // Given a research card whose run succeeded and that waits in the review column
+    const task = card({
+      type: 'research',
+      status: 'review',
+      executions: [{ id: 'e1', sessionId: 's1', startedAt: NOW, endedAt: NOW + 10, result: 'succeeded', error: undefined }],
+    })
+
+    // When the phase of the card is derived
+    const phase = humanPhaseOf(task)
+
+    // Then the card waits for a person, and it is that person's to confirm:
+    // the result of such a card is the answer, and nobody but a person reads it
+    expect(phase).toBe('review')
+    expect(confirmPhaseOf(task)).toBe('review')
+  })
+
+  it('operator with an experiment card that waits in review finds the reading confirmable', () => {
+    // Given an experiment card whose work was discarded and that waits in review
+    const task = isolated({ status: 'discarded' }, {
+      type: 'experiment',
+      status: 'review',
+      executions: [{ id: 'e1', sessionId: 's1', startedAt: NOW, endedAt: NOW + 10, result: 'succeeded', error: undefined }],
+    })
+
+    // When the phase of the card is derived
+    // Then the card is confirmable in its review phase all the same
+    expect(confirmPhaseOf(task)).toBe('review')
+  })
+
+  it('operator confirming the review of a research card closes it with the mark of a read result', () => {
+    // Given a research card that waits in review after a successful run
+    const tasks = [card({
+      type: 'research',
+      status: 'review',
+      executions: [{ id: 'e1', sessionId: 's1', startedAt: NOW, endedAt: NOW + 10, result: 'succeeded', error: undefined }],
+    })]
+
+    // When the operator confirms the phase
+    const result = applyApprovePhase(tasks, 't1', NOW + 100)
+
+    // Then the card is done and it carries the mark that a person took the
+    // stage; no approval verdict is written: there was no diff to approve
+    expect(result.applied).toBe(true)
+    expect(result.phase).toBe('review')
+    expect(result.tasks[0].status).toBe('done')
+    expect(result.tasks[0].reviewConfirmed).toBe(true)
+    expect(result.tasks[0].phaseReview).toBeUndefined()
+  })
+
+  it('operator confirming the review of an experiment card closes it too', () => {
+    // Given an experiment card whose discarded work waits in review
+    const tasks = [isolated({ status: 'discarded' }, {
+      type: 'experiment',
+      status: 'review',
+      executions: [{ id: 'e1', sessionId: 's1', startedAt: NOW, endedAt: NOW + 10, result: 'succeeded', error: undefined }],
+    })]
+
+    // When the operator confirms the phase
+    const result = applyApprovePhase(tasks, 't1', NOW + 100)
+
+    // Then the card is done: the reading was the last stage of such a card
+    expect(result.tasks[0].status).toBe('done')
+    expect(result.tasks[0].reviewConfirmed).toBe(true)
+  })
+
+  it('operator confirming a recurring research card sends it back to the queue', () => {
+    // Given a scheduled research card whose answer the operator has read
+    const tasks = [card({
+      type: 'research',
+      status: 'review',
+      schedule: { enabled: true, mode: 'cron', nextRunAt: NOW + 60_000, lastTriggeredAt: undefined, runCount: 1 },
+      executions: [{ id: 'e1', sessionId: 's1', startedAt: NOW, endedAt: NOW + 10, result: 'succeeded', error: undefined }],
+    })]
+
+    // When the operator confirms the phase
+    const result = applyApprovePhase(tasks, 't1', NOW + 100)
+
+    // Then the rule is due again: a card that closes with an armed schedule
+    // returns to the queue instead of resting in done
+    expect(result.tasks[0].status).toBe('todo')
+    expect(result.tasks[0].reviewConfirmed).toBe(true)
+  })
+
+  it('operator confirming a research card keeps an ordinary card with an automatic review unconfirmable', () => {
+    // Given an ordinary card whose review the board takes by itself
+    const task = isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'full' })
+
+    // When the phase of the card is derived
+    // Then nothing changed for the kinds that owe a merge: the board is on it
+    expect(confirmPhaseOf(task)).toBeUndefined()
+  })
 })
 
 describe('the move that sends a card back to work', () => {

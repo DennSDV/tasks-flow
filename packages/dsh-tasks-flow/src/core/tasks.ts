@@ -2216,6 +2216,25 @@ export interface TaskRecord {
    * card the board never concluded a review on behaves exactly as it did.
    */
   reviewHistory?: ReviewVerdict[]
+  /**
+   * Whether a person confirmed the review stage of a card whose KIND forbids
+   * the merge.
+   *
+   * The result of a `research` card is its answer and the result of an
+   * `experiment` card is its finding: both are TEXT the operator created the
+   * card to read, so a finished run does not close such a card — the reading
+   * does. The mark is what says the stage is behind the card, exactly as
+   * `testConfirmed` says it for the test stage: the column is derived from it,
+   * and it is cleared when a new run opens because fresh work owes a fresh
+   * read.
+   *
+   * Only the kinds whose work never reaches the base branch carry this mark:
+   * an ordinary card is passed by a review verdict, and the confirmation of
+   * its review writes one.
+   *
+   * Additive and absent on every card written before the field existed.
+   */
+  reviewConfirmed?: boolean
 }
 
 /**
@@ -2772,7 +2791,10 @@ export function startExecution(
   // continuation of a question asked for, and the card goes back to its own
   // gates the moment the next piece of work opens.
   const runGates = continuation?.gates
-  const { phaseReview, testResult: _testResult, reviewReturns, runGates: _runGates, ...rest } = task
+  // The mark that a person read the answer of a card whose kind forbids the
+  // merge belongs to the answer that was read: fresh work owes a fresh read,
+  // so a new run clears it unconditionally — a rework included.
+  const { phaseReview, testResult: _testResult, reviewReturns, runGates: _runGates, reviewConfirmed: _reviewConfirmed, ...rest } = task
   return {
     task: {
       ...rest,

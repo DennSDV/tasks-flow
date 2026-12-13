@@ -408,6 +408,7 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
       : undefined
     task.testRunning = typeof row.testRunning === 'boolean' ? row.testRunning : undefined
     task.testConfirmed = typeof row.testConfirmed === 'boolean' ? row.testConfirmed : undefined
+    task.reviewConfirmed = typeof row.reviewConfirmed === 'boolean' ? row.reviewConfirmed : undefined
     // The record of what the board's own test run found is repaired like the
     // other optional fields: a malformed record from a hand-edited document
     // clears the field instead of dropping the task row.

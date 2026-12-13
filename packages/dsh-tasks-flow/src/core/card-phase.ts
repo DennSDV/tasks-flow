@@ -7,6 +7,9 @@
  * phases is fixed: **review, then the synchronization of the card branch
  * with the base branch, then the test ON that branch, and only then the
  * merge** — the base branch only ever receives a tree that has passed.
+ * A card whose KIND forbids the merge (`research`, `experiment`) has no
+ * synchronization, test or merge at all: its review stage is the reading of
+ * the answer, and only a person closes such a card.
  *
  * The rule is one pure function, so every surface that has to name the column
  * of a card (the settlement of a run, the board, a test) reads the same
@@ -362,6 +365,11 @@ export function testWaitsForHuman(task: TaskRecord): boolean {
  * answers yes for a run that failed, because a failed run moves no card and
  * leaves the decision to a person.
  *
+ * The review stage of a card whose KIND forbids the merge is the operator's
+ * whatever the gates say: such a card waits for a reader, not for a verdict,
+ * and the confirmation means "I have read the answer and it is understood" —
+ * there is no diff for the board to judge in the operator's place.
+ *
  * It answers no for a stage the board takes by itself: an automatic reviewer
  * is on the card, the board's own test script is running, or the card's test
  * came out green — a button that confirmed their work would only invite a
@@ -375,6 +383,7 @@ export function confirmPhaseOf(task: TaskRecord): HumanPhase | undefined {
   if (phase === undefined) return undefined
   if (phase === 'failed-run') return phase
   if (phase === 'test') return phase
+  if (phase === 'review' && mergeForbidden(task.type)) return phase
   return stageIsManual(task, phase) ? phase : undefined
 }
 
@@ -421,16 +430,19 @@ export function checkoutClosed(task: TaskRecord): boolean {
  * - **The merge is through** (`merged`, or nothing to merge): the tested tree
  *   stands in the base branch — the board merges a branch only after its test
  *   came out green — so the card is done.
- * - **The work was discarded** (`discarded`): the card's work was never meant
- *   to reach the base branch and never will, so there is nothing to review
- *   and nothing to test — the card is done.
  * - **The merge was not attempted** (`skipped`): the work still sits on the
  *   card's branch, so the card is still at work and waits in the running
  *   column.
  * - **The KIND of the card forbids the merge** (`research`, `experiment`):
  *   such a card has no merge phase at all — its work is thrown away on
- *   purpose, so there is no diff to review and no branch to test, and
- *   the card is done.
+ *   purpose, so there is no diff to review and no branch to test. Its result
+ *   is the TEXT it says, and a finished automatic pass is not the end of the
+ *   card: the person has to read the answer, so the card waits in the review
+ *   column until a confirmation of the reading closes it.
+ * - **The work was discarded** (`discarded`, ordinary kinds): the card's work
+ *   was thrown away by a person, never meant to reach the base branch and
+ *   never will, so there is nothing to review and nothing to test — the card
+ *   is done.
  * - **A review is owed and it has not been approved**: the review comes before
  *   the synchronization, the test and the merge, so the card waits in the
  *   review column — whether the board takes that review or the operator does.
@@ -463,18 +475,20 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
   // The merge is through: the work — and only a tree whose test came out
   // green ever gets merged — stands in the base branch, and the card is done.
   if (mergeIsThrough(mergeStatus)) return 'done'
-  // The work of this card was thrown away on purpose: it never reached the
-  // base branch and never will, so the review and the project test have
-  // nothing to judge. The card is done.
-  if (mergeStatus === 'discarded') return 'done'
   // A merge that was never attempted leaves the work on the card's branch:
   // the card is still at work.
   if (mergeStatus === 'skipped') return 'running'
   // A card of a kind whose work never reaches the base branch has no merge
   // phase at all: there is no diff to review and no merged project to test,
-  // so the card waits for nothing and is done. The work of such a card is
-  // thrown away, and what it produced is what it says.
-  if (mergeForbidden(task.type)) return 'done'
+  // and the work of such a card is thrown away on purpose. What the card
+  // produced is what it SAYS, and a finished run is not the end of it: a
+  // person has to read the answer. The card waits in review until a
+  // confirmation of the reading marks the stage behind it.
+  if (mergeForbidden(task.type)) return task.reviewConfirmed === true ? 'done' : 'review'
+  // The work of an ordinary card was thrown away by a person: it never
+  // reached the base branch and never will, so the review and the project
+  // test have nothing to judge. The card is done.
+  if (mergeStatus === 'discarded') return 'done'
   // The review comes before the synchronization, the test and the merge, so
   // it holds the card whoever takes it: only an APPROVED verdict lets the
   // card go on — a rejection, a silence, a crash, or no verdict at all keep

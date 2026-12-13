@@ -109,7 +109,8 @@ pnpm --filter @local/dsh-tasks-flow test
 |---|---|
 | База не тронута прогоном карточки без слияния | `operator sees the base branch alone after the run of an experiment card` |
 | Ветка и каталог карточки удаляются | `operator sees the card branch and its checkout gone after the run` |
-| Карточка закрыта, слияние помечено как выброшенное | `operator sees the card done and the merge marked as discarded` |
+| Карточка ждёт прочтения, слияние помечено как выброшенное | `operator sees the card wait in review with the merge marked as discarded` |
+| Подтверждение оператора закрывает карточку без слияния | `operator confirming the review of an experiment card closes it` |
 | То же и для карточки типа `research` | `operator sees a research card with isolation discarded as well` |
 | Обычная карточка сливается как прежде | `operator sees an ordinary card merged back as before` |
 | Провалившийся прогон оставляет карточку в `running` | `operator sees the card wait in running after a failed run of an experiment card` |

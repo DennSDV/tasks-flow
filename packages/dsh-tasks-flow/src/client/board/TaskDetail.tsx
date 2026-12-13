@@ -1443,7 +1443,10 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
       <h4>{t('detail.phase.title')}</h4>
       {waiting !== undefined && (
         <>
-          <p className={css.detailText} data-dsh-part="phase-waiting">{t(`detail.phase.waiting.${waiting}` as TasksFlowKey)}</p>
+          {/* A card whose kind forbids the merge waits in review for a READER,
+              not for a verdict on a diff: the board merged nothing and will
+              nothing, and what is owed now is a person having read the answer. */}
+          <p className={css.detailText} data-dsh-part="phase-waiting">{t(waiting === 'review' && mergeForbidden(task.type) ? 'detail.phase.waiting.read' : `detail.phase.waiting.${waiting}` as TasksFlowKey)}</p>
           {/* The confirm button is there exactly when a person may confirm.
               A stage the board takes by itself has no button at all: a
               disabled control teaches the operator that the board has
