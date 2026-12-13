@@ -60,7 +60,7 @@ import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
-import { hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { appendOpenQuestions, hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type NewOpenQuestion, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
@@ -2773,22 +2773,34 @@ export class TasksFlowHostService {
     if (task === undefined) return
     const existing = task.openQuestions ?? []
     const seen = new Set(existing.map(question => question.text))
-    const questions = [...existing]
+    const added: NewOpenQuestion[] = []
     const now = this.now()
     for (const raw of findings) {
       const text = raw.trim()
       if (text === '' || seen.has(text)) continue
       seen.add(text)
-      questions.push({
-        id: 'review-question-' + taskId + '-' + String(questions.length + 1),
+      added.push({
+        id: 'review-question-' + taskId + '-' + String(existing.length + added.length + 1),
         text,
         raisedAt: now,
         status: 'open',
         source: 'review',
+        // A remark of the review is always something a person has to decide:
+        // the reviewer does not close questions and does not rank them.
+        kind: 'decision',
+        entries: [],
       })
     }
-    if (questions.length === existing.length) return
-    this.ledger.saveTaskRecord({ ...task, openQuestions: questions, updatedAt: now })
+    if (added.length === 0) return
+    // The numbering is the card's: a review remark takes the next number the
+    // card has not spent, exactly like a question of the work.
+    const numbered = appendOpenQuestions(task, added)
+    this.ledger.saveTaskRecord({
+      ...task,
+      openQuestions: numbered.openQuestions,
+      questionNextNumber: numbered.questionNextNumber,
+      updatedAt: now,
+    })
   }
 
   /**

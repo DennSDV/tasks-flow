@@ -54,6 +54,9 @@ function question(overrides: Partial<CardOpenQuestion> = {}): CardOpenQuestion {
     text: 'Does the flag need a default?',
     raisedAt: Date.UTC(2026, 0, 2, 10, 0, 0),
     status: 'open',
+    number: 1,
+    kind: 'decision',
+    entries: [],
     ...overrides,
   }
 }
@@ -613,4 +616,3 @@ describe('the open questions on the board tile', () => {
     expect(open?.getAttribute('aria-label')).not.toContain(t('card.questions', { count: '0' }))
   })
 })
-

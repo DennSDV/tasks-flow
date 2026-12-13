@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, normalizeExecutionRework, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type CardTestResult, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, nextQuestionNumber, normalizeExecutionRework, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type CardTestResult, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -455,8 +455,17 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     task.runResults = normalizeRunResults(row.runResults, limits)
     // The open questions of the card are repaired the same way: a broken
     // question loses itself, and a list that repairs to nothing clears the
-    // field instead of dropping the task row.
+    // field instead of dropping the task row. Their numbers are minted once
+    // and never reused, so the counter of the next number survives the load:
+    // it is the greater of what the card stored and one past the highest
+    // number its questions carry, and a card that never asked anything keeps
+    // no counter at all.
     task.openQuestions = normalizeOpenQuestions(row.openQuestions, limits.runResultQuestionMaxLength)
+    task.questionNextNumber = nextQuestionNumber(task.openQuestions, [
+      typeof row.questionNextNumber === 'number' && Number.isInteger(row.questionNextNumber) && row.questionNextNumber >= 1
+        ? row.questionNextNumber
+        : undefined,
+    ])
     // The comments of the operator are repaired entry by entry, like the run
     // results: a broken entry loses itself, and a list that repairs to nothing
     // clears the field instead of dropping the task row.

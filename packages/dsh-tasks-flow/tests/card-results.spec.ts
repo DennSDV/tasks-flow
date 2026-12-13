@@ -18,7 +18,16 @@ const NOW = 1_700_000_000_000
 
 /** One open question of a card. */
 function question(overrides: Partial<CardOpenQuestion> = {}): CardOpenQuestion {
-  return { id: 'q1', text: 'Does the flag need a default?', raisedAt: NOW, status: 'open', ...overrides }
+  return {
+    id: 'q1',
+    text: 'Does the flag need a default?',
+    raisedAt: NOW,
+    status: 'open',
+    number: 1,
+    kind: 'decision',
+    entries: [],
+    ...overrides,
+  }
 }
 
 /** One recorded run result. */

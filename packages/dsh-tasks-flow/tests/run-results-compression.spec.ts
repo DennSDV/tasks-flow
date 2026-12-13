@@ -47,6 +47,9 @@ function question(extra: Partial<CardOpenQuestion> = {}): CardOpenQuestion {
     raisedAt: NOW - 500,
     raisedByResultId: 'result-1',
     status: 'open',
+    number: 1,
+    kind: 'decision',
+    entries: [],
     ...extra,
   }
 }

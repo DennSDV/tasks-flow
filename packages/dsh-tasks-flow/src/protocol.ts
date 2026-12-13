@@ -18,7 +18,9 @@ import type { FeatureSpendReport } from './core/feature-spend.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 19 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 20 as const
+/** Ledger documents written before v20 (the number, the kind and the history of a question). */
+export const TASKS_FLOW_PRE_OPEN_QUESTIONS_SCHEMA_VERSION = 19 as const
 /** Ledger documents written before v19 (the card's review level). */
 export const TASKS_FLOW_PRE_REVIEW_LEVEL_SCHEMA_VERSION = 18 as const
 /** Ledger documents written before v18 (the card's own isolation request). */
@@ -69,17 +71,19 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * request, v12 only added the card's test and review gates, v13 only added
  * the card's kind, v14 only added the card's branch isolation record, v15
  * only added the card's informational related-card links, v16 only added
- * the card's immutable number, v17 only added the card's triage priority, and
- * v18 only added the card's own isolation request, so the migration is the
- * normalization pass
- * that re-validates each row, stamps the kind its position implies and
- * numbers the cards written before numbers existed (a card written before the
+ * the card's immutable number, v17 only added the card's triage priority,
+ * v18 only added the card's own isolation request, and v19 only added the
+ * card's review level, so the migration is the normalization pass
+ * that re-validates each row, stamps the kind its position implies, numbers
+ * the cards written before numbers existed and numbers the questions of a
+ * card written before the questions had numbers (a card written before the
  * priority simply has none, so nothing is back-filled for it, and a card
  * written before the review level carries the level its old gate mode meant,
  * so the retired field does not survive the load); a document from any listed
  * generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_OPEN_QUESTIONS_SCHEMA_VERSION,
   TASKS_FLOW_PRE_REVIEW_LEVEL_SCHEMA_VERSION,
   TASKS_FLOW_PRE_ISOLATION_MODE_SCHEMA_VERSION,
   TASKS_FLOW_PRE_PRIORITY_SCHEMA_VERSION,
@@ -561,6 +565,12 @@ function validImportedKnownFields(value: Record<string, unknown>): boolean {
   // list is refused rather than half-read.
   if (value.inheritedTags !== undefined
     && (!Array.isArray(value.inheritedTags) || value.inheritedTags.some(name => typeof name !== 'string'))) return false
+  // The counter of the card's next question number rides the import beside the
+  // questions it numbers: a malformed counter is refused here rather than
+  // repaired on the way in, because a repaired counter could hand out a number
+  // the card already spent.
+  if (value.questionNextNumber !== undefined
+    && !(typeof value.questionNextNumber === 'number' && Number.isInteger(value.questionNextNumber) && value.questionNextNumber >= 1)) return false
   if (value.integrations !== undefined && normalizeTaskIntegrations(value.integrations) === undefined) return false
   // Security gate (adversarial scenario e): import does not accept
   // attachments - older browser exports never carry attachments, so an import
@@ -676,8 +686,12 @@ function importedTask(value: unknown): TaskRecord | undefined {
     ...(task.runResults === undefined ? {} : { runResults: task.runResults }),
     // The open questions ride the import with the run results: they are the
     // card's own history of what its runs left for a human, so a browser
-    // backup that carries them does not lose them on the way in.
+    // backup that carries them does not lose them on the way in. The counter
+    // of the next number rides with them, because a number is handed out once:
+    // an incoming card that lost its counter would read its own highest number
+    // and could hand out a number it already spent.
     ...(task.openQuestions === undefined ? {} : { openQuestions: task.openQuestions }),
+    ...(task.questionNextNumber === undefined ? {} : { questionNextNumber: task.questionNextNumber }),
     // The isolation record is NOT carried by the import: it names the paths of
     // the Host's own filesystem, and a browser document may not point the Host
     // at a checkout or a repository of its own choosing. The card keeps the

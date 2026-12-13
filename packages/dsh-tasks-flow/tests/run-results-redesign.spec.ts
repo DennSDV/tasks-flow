@@ -69,6 +69,9 @@ function cardWithQuestion(id: string, question: Partial<CardOpenQuestion> = {}):
       raisedAt: NOW - 500,
       raisedByResultId: 'result-0',
       status: 'open',
+      number: 1,
+      kind: 'decision',
+      entries: [],
       ...question,
     }],
   })
@@ -420,6 +423,9 @@ describe('the open questions of a card', () => {
         raisedAt: NOW - 100,
         raisedByResultId: 'result-2',
         status: 'open',
+        number: 2,
+        kind: 'decision',
+        entries: [],
       }],
     })
 

@@ -13,7 +13,7 @@
  *
  * @module @local/dsh-tasks-flow/core/card-results
  */
-import { runResultOutcome, type CardOpenQuestion, type RunResultRecord, type TaskRecord } from './tasks.ts'
+import { runResultOutcome, type CardOpenQuestion, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
 
 /** The card fields the derivations read. */
 type QuestionCarrier = Pick<TaskRecord, 'openQuestions'>
@@ -91,6 +91,24 @@ export function questionBreakdown(task: QuestionCarrier): QuestionBreakdown {
     resolved: of('resolved'),
     escalated: of('escalated'),
   }
+}
+
+/**
+ * Whether the person at the board said something about a question.
+ *
+ * The mark is the question's own history, not the fact that it ended: a
+ * question closed as uninteresting, an escalation the board carried out and the
+ * mandatory instruction of a session escalation are all service records the
+ * model and the board write, and none of them says that a human took a
+ * position. Only an entry the OPERATOR wrote as a comment or saved as an
+ * architectural decision does — that is what the tile's mark and the briefs
+ * trust, and why the author of an entry is repaired rather than guessed.
+ * @param question - the question to read.
+ * @returns true when the operator left a comment or a decision on it.
+ */
+export function hasOperatorMark(question: Pick<CardOpenQuestion, 'entries'>): boolean {
+  return question.entries.some((entry: QuestionEntry) =>
+    entry.author === 'operator' && (entry.kind === 'comment' || entry.kind === 'decision'))
 }
 
 /**

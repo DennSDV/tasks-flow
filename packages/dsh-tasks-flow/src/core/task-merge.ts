@@ -23,18 +23,21 @@
  * - the run results are merged BY ID: a record is kept when either side has
  *   it, and the incoming side's text wins for a record both sides carry (the
  *   newer snapshot knows the newer wording);
-* - the executions are merged by id as well, so a snapshot that was taken
-*   before a run settled cannot drop that run;
+ * - the executions are merged by id as well, so a snapshot that was taken
+ *   before a run settled cannot drop that run;
  * - the open questions are merged by id as well, so a snapshot that was taken
  *   before a question was raised cannot drop it;
-* - the isolation record is the incoming one, and the one the board holds when
+ * - a question keeps the number the board minted for it and the whole history
+ *   of what was said about it, and the card's counter of the next question
+ *   number only ever moves forward;
+ * - the isolation record is the incoming one, and the one the board holds when
  *   the incoming snapshot carries none: the board never forgets where a card's
  *   work happened;
  * - the number of a card is immutable: the board's own number wins.
  */
 import type { CardIsolation } from './branch-isolation.ts'
 import type { ReviewVerdict } from './review-verdict.ts'
-import type { CardOpenQuestion, ExecutionRecord, RunResultRecord, TaskRecord } from './tasks.ts'
+import { nextQuestionNumber, type CardOpenQuestion, type ExecutionRecord, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
 
 /**
  * The record of one run that went further than the other.
@@ -95,12 +98,56 @@ export function mergeRunResults(
 }
 
 /**
+ * The history of one question, merged by entry id.
+ *
+ * The entries are the question's history, so a snapshot that was taken before
+ * an entry was written does not drop it: an entry is kept when either side
+ * holds it, the incoming text wins for an entry both sides carry, and the order
+ * is the order the entries were written in.
+ *
+ * @param existing - the history the board holds.
+ * @param incoming - the history of the incoming snapshot.
+ * @returns every entry of both sides, oldest first.
+ */
+export function mergeQuestionEntries(
+  existing: readonly QuestionEntry[] | undefined,
+  incoming: readonly QuestionEntry[] | undefined,
+): QuestionEntry[] {
+  const byId = new Map<string, QuestionEntry>()
+  for (const entry of [...(existing ?? []), ...(incoming ?? [])]) {
+    byId.set(entry.id, entry)
+  }
+  return [...byId.values()].sort((x, y) => x.at - y.at)
+}
+
+/**
+ * One question of a card, merged from the two snapshots that carry it.
+ *
+ * The number is minted once and never changes, so the board's own number wins
+ * exactly like the number of the card itself; the state, the kind and the text
+ * are the incoming snapshot's (the newer snapshot knows whether the question
+ * was closed in the meantime), and the history is merged instead of replaced.
+ *
+ * @param existing - the question the board holds.
+ * @param incoming - the question of the incoming snapshot.
+ * @returns the question to keep.
+ */
+function mergeQuestion(existing: CardOpenQuestion, incoming: CardOpenQuestion): CardOpenQuestion {
+  return {
+    ...incoming,
+    number: existing.number ?? incoming.number,
+    entries: mergeQuestionEntries(existing.entries, incoming.entries),
+  }
+}
+
+/**
  * The open questions of one card, merged by question id.
  *
  * A question is kept when either side holds it, and the incoming side wins
  * for a question both sides carry: the newer snapshot knows whether the
- * question was closed in the meantime. The order is the order the questions
- * were raised in.
+ * question was closed in the meantime. What a number and a history make
+ * immutable is kept by {@link mergeQuestion}. The order is the order the
+ * questions were raised in.
  *
  * @param existing - the questions the board holds.
  * @param incoming - the questions of the incoming snapshot.
@@ -113,7 +160,8 @@ export function mergeOpenQuestions(
   if (existing === undefined && incoming === undefined) return undefined
   const byId = new Map<string, CardOpenQuestion>()
   for (const entry of [...(existing ?? []), ...(incoming ?? [])]) {
-    byId.set(entry.id, entry)
+    const previous = byId.get(entry.id)
+    byId.set(entry.id, previous === undefined ? entry : mergeQuestion(previous, entry))
   }
   return [...byId.values()].sort((x, y) => x.raisedAt - y.raisedAt)
 }
@@ -173,6 +221,10 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   const number = existing.number ?? incoming.number
   const runResults = mergeRunResults(existing.runResults, incoming.runResults)
   const openQuestions = mergeOpenQuestions(existing.openQuestions, incoming.openQuestions)
+  // The counter of the next question number only moves forward: a snapshot
+  // taken before a question was raised carries a counter the board has already
+  // spent, and going back to it would hand the same number out twice.
+  const questionNextNumber = nextQuestionNumber(openQuestions, [existing.questionNextNumber, incoming.questionNextNumber])
   const isolation = mergeIsolation(existing.isolation, incoming.isolation)
   const phaseReview = mergePhaseVerdict<ReviewVerdict>(existing.phaseReview, incoming.phaseReview)
   const merged: TaskRecord = {
@@ -187,6 +239,8 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   else merged.runResults = runResults
   if (openQuestions === undefined) delete merged.openQuestions
   else merged.openQuestions = openQuestions
+  if (questionNextNumber === undefined) delete merged.questionNextNumber
+  else merged.questionNextNumber = questionNextNumber
   if (isolation === undefined) delete merged.isolation
   else merged.isolation = isolation
   if (phaseReview === undefined) delete merged.phaseReview

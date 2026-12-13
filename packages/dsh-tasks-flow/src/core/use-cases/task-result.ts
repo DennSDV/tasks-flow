@@ -26,7 +26,7 @@
  * The module is pure: it rewrites the list of cards it is given and answers
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
-import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, normalizeOpenQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, normalizeOpenQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
@@ -163,20 +163,22 @@ function withFields(task: TaskRecord, fields: Partial<TaskRecord>): TaskRecord {
  * A question the card already carries (the same text) is not added twice: the
  * question is one thing that several runs may mention. The appended question
  * gets a stable id derived from the record that raised it, so the id does not
- * change between two loads of the same document.
- * @param existing - the questions the card carries.
+ * change between two loads of the same document. The question carries no
+ * number: the card mints it (see `appendOpenQuestions`), because a number is
+ * the card's to hand out once.
+ * @param existing - the questions the card already carries.
  * @param raised - the texts the run raised.
  * @param resultId - the id of the record that raised them.
  * @param now - the clock instant (ms epoch) the questions are stamped with.
- * @returns the questions of the card after the run.
+ * @returns the questions the run adds, in the order it raised them.
  */
 function appendQuestions(
   existing: readonly CardOpenQuestion[],
   raised: readonly string[],
   resultId: string,
   now: number,
-): CardOpenQuestion[] {
-  const questions = [...existing]
+): NewOpenQuestion[] {
+  const questions: NewOpenQuestion[] = []
   const seen = new Set(existing.map(question => question.text))
   for (const raw of raised) {
     const body = raw.trim()
@@ -188,6 +190,8 @@ function appendQuestions(
       raisedAt: now,
       raisedByResultId: resultId,
       status: 'open',
+      kind: 'decision',
+      entries: [],
     })
   }
   return questions
@@ -312,9 +316,15 @@ function recordResult(
   const [record] = normalizeRunResults([candidate], limits) ?? []
   if (record === undefined) return { tasks, applied: false, error: REFUSED_NO_SUMMARY }
   // The questions of the card are repaired the way every stored list of the
-  // board is repaired: a question without a usable text loses itself.
+  // board is repaired: a question without a usable text loses itself. The
+  // questions this run raised are numbered by the card, from the number it has
+  // not spent yet, so a number is never handed out twice.
+  const raisedQuestions = appendQuestions(task.openQuestions ?? [], raised, record.id, now)
+  const numbered = raisedQuestions.length === 0
+    ? { openQuestions: task.openQuestions ?? [], questionNextNumber: task.questionNextNumber }
+    : appendOpenQuestions(task, raisedQuestions)
   const questions = normalizeOpenQuestions(closeQuestions(
-    appendQuestions(task.openQuestions ?? [], raised, record.id, now),
+    numbered.openQuestions,
     textList(input.resolvedQuestions),
     now,
   ), limits.runResultQuestionMaxLength) ?? []
@@ -323,6 +333,7 @@ function recordResult(
       ? withFields(item, {
         runResults: [...history, record],
         ...(questions.length === 0 ? {} : { openQuestions: questions }),
+        ...(numbered.questionNextNumber === undefined ? {} : { questionNextNumber: numbered.questionNextNumber }),
         updatedAt: now,
       })
       : item)),

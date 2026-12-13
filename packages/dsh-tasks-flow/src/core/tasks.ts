@@ -416,6 +416,108 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
 }
 
 /**
+ * What one open question asks of the reader.
+ *
+ * The kind is the MODEL's advisory mark, never a decision: `decision` says the
+ * question waits for a person's choice, `info` says the run only had to tell
+ * the reader something. Both are always shown — the model may be wrong, and
+ * the board never hides what a run asked — and only a person closes a question.
+ * Nothing said otherwise reads as `decision`, so a question written before the
+ * field existed needs a decision.
+ */
+export type QuestionKind = 'decision' | 'info'
+
+/** Every question kind this build knows. */
+export const ALL_QUESTION_KINDS: readonly QuestionKind[] = ['decision', 'info']
+
+/**
+ * Whether an unknown value names a question kind this build knows.
+ * @param value - the value to read.
+ * @returns true when the value is a known kind.
+ */
+export function isQuestionKind(value: unknown): value is QuestionKind {
+  return typeof value === 'string' && (ALL_QUESTION_KINDS as readonly string[]).includes(value)
+}
+
+/**
+ * What one entry of a question's history records.
+ *
+ * The history is the question's own: a comment of the operator, a comment the
+ * operator saved as an architectural decision, an explanation the model wrote,
+ * the operator's instruction when the question is escalated into a session
+ * run, and the record of an escalation into a card of its own.
+ */
+export type QuestionEntryKind = 'comment' | 'decision' | 'explanation' | 'instruction' | 'escalation'
+
+/** Every question entry kind this build knows. */
+export const ALL_QUESTION_ENTRY_KINDS: readonly QuestionEntryKind[] = ['comment', 'decision', 'explanation', 'instruction', 'escalation']
+
+/**
+ * Whether an unknown value names a question entry kind this build knows.
+ * @param value - the value to read.
+ * @returns true when the value is a known kind.
+ */
+export function isQuestionEntryKind(value: unknown): value is QuestionEntryKind {
+  return typeof value === 'string' && (ALL_QUESTION_ENTRY_KINDS as readonly string[]).includes(value)
+}
+
+/**
+ * Who wrote one entry of a question's history.
+ *
+ * `operator` is the person at the board and the only author whose comment or
+ * decision marks the question as answered by a human; `model` is the work or
+ * the reviewer; `board` is the Host's own record (an escalation, a carried
+ * instruction) and the repair value for an entry whose author cannot be read —
+ * an unknown author is never read as the person.
+ */
+export type QuestionEntryAuthor = 'operator' | 'model' | 'board'
+
+/** Every question entry author this build knows. */
+export const ALL_QUESTION_ENTRY_AUTHORS: readonly QuestionEntryAuthor[] = ['operator', 'model', 'board']
+
+/**
+ * Whether an unknown value names an author of a question entry this build knows.
+ * @param value - the value to read.
+ * @returns true when the value is a known author.
+ */
+export function isQuestionEntryAuthor(value: unknown): value is QuestionEntryAuthor {
+  return typeof value === 'string' && (ALL_QUESTION_ENTRY_AUTHORS as readonly string[]).includes(value)
+}
+
+/**
+ * One thing that was said about an open question.
+ *
+ * The entries are the ONE home of the question's history: they live on the
+ * question, so they survive the compression of the card's run history and a
+ * whole-card write, and a reader of the question sees who said what and when
+ * without reading a session.
+ */
+export interface QuestionEntry {
+  /** Stable id of the entry within its question. */
+  id: string
+  /** When the entry was written (ms epoch). */
+  at: number
+  /** What the entry records. */
+  kind: QuestionEntryKind
+  /** Who wrote it. */
+  author: QuestionEntryAuthor
+  /** The text of the entry. */
+  text: string
+  /** The card the entry points at (an escalation into a card of its own). */
+  cardId?: string
+  /** The run the entry points at (an explanation a run wrote). */
+  executionId?: string
+}
+
+/**
+ * How many entries one question's history keeps at most.
+ *
+ * A history is not a text: the cap is a fixed counter, like the cap of the
+ * card's questions, so it does not follow the configured text limits.
+ */
+export const CARD_QUESTION_ENTRIES_LIMIT = 100
+
+/**
  * One question a run left for a human to decide.
  *
  * The questions live on the card rather than on the record that raised them:
@@ -430,6 +532,18 @@ export interface CardOpenQuestion {
   text: string
   /** When the question was raised (ms epoch). */
   raisedAt: number
+  /**
+   * The number of the question within its card (schema v20).
+   *
+   * It is minted once, it is never reused and it never changes, so the link a
+   * reader writes down (`#<card number>/<question number>`) keeps pointing at
+   * the same question for as long as the card lives.
+   */
+  number: number
+  /** What the question asks of the reader (the model's advisory mark). */
+  kind: QuestionKind
+  /** What people and runs said about the question, oldest first. */
+  entries: QuestionEntry[]
   /** The record that raised the question. */
   raisedByResultId?: string
   /** The state of the question. */
@@ -450,6 +564,133 @@ export interface CardOpenQuestion {
 }
 
 /**
+ * The number the next question of a card is minted from.
+ *
+ * A number is minted once and never reused, so the card remembers the one it
+ * has not spent yet: the counter is the greater of what the card stored and
+ * one past the highest number its questions carry. A card that never asked
+ * anything and stores no counter has none — the first question it raises is
+ * number one.
+ * @param questions - the questions the card keeps.
+ * @param stored - the counter values the card (or a snapshot of it) carries.
+ * @returns the next number, or undefined when nothing was ever minted.
+ */
+export function nextQuestionNumber(
+  questions: readonly CardOpenQuestion[] | undefined,
+  stored: readonly (number | undefined)[] = [],
+): number | undefined {
+  const counters = stored.filter((value): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1)
+  const kept = questions ?? []
+  if (counters.length === 0 && kept.length === 0) return undefined
+  const floor = kept.reduce((max, question) => Math.max(max, question.number + 1), 1)
+  return Math.max(1, floor, ...counters)
+}
+
+/**
+ * One question as a writer states it: everything but the number, which the
+ * card mints.
+ */
+export type NewOpenQuestion = Omit<CardOpenQuestion, 'number'>
+
+/**
+ * Add questions to a card, numbering them from the card's own counter.
+ *
+ * The numbering is the board's, not the writer's: a question takes the number
+ * the card has not spent yet and the counter moves past it, so two questions
+ * never share a number and a number is never handed out twice.
+ * @param task - the card the questions are raised on.
+ * @param added - the questions to add, in the order they were raised.
+ * @returns the questions of the card and the counter after them.
+ */
+export function appendOpenQuestions(
+  task: Pick<TaskRecord, 'openQuestions' | 'questionNextNumber'>,
+  added: readonly NewOpenQuestion[],
+): { openQuestions: CardOpenQuestion[]; questionNextNumber: number } {
+  const openQuestions = [...(task.openQuestions ?? [])]
+  let next = nextQuestionNumber(openQuestions, [task.questionNextNumber]) ?? 1
+  for (const question of added) {
+    openQuestions.push({ ...question, number: next })
+    next += 1
+  }
+  return { openQuestions, questionNextNumber: next }
+}
+
+/**
+ * Repair the history one question carries.
+ *
+ * Only a readable entry survives: a non-blank text bounded by the configured
+ * limit, an id the entry states or a derived one that stays the same between
+ * two loads of the same document. An entry of a kind this build does not know
+ * reads as a comment, and an entry whose author cannot be read belongs to the
+ * board — an unknown author is never taken for the person whose comment marks
+ * the question as decided.
+ * @param value - the persisted entries.
+ * @param limit - the configured length limit of one entry's text.
+ * @returns the repaired history, oldest first, capped in count.
+ */
+function normalizeQuestionEntries(value: unknown, limit: number): QuestionEntry[] {
+  if (!Array.isArray(value)) return []
+  const entries: QuestionEntry[] = []
+  const seen = new Set<string>()
+  for (const raw of value) {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
+    const row = raw as Record<string, unknown>
+    if (typeof row.text !== 'string') continue
+    const text = boundTextLength(row.text.trim(), limit)
+    if (text === undefined || text === '') continue
+    const at = typeof row.at === 'number' && Number.isFinite(row.at) ? row.at : 0
+    const id = typeof row.id === 'string' && row.id.trim() !== ''
+      ? row.id.trim()
+      : `question-entry-${String(at)}-${String(entries.length + 1)}`
+    if (seen.has(id)) continue
+    seen.add(id)
+    const cardId = typeof row.cardId === 'string' && row.cardId.trim() !== '' ? row.cardId.trim() : undefined
+    const executionId = typeof row.executionId === 'string' && row.executionId.trim() !== '' ? row.executionId.trim() : undefined
+    entries.push({
+      id,
+      at,
+      kind: isQuestionEntryKind(row.kind) ? row.kind : 'comment',
+      author: isQuestionEntryAuthor(row.author) ? row.author : 'board',
+      text,
+      ...(cardId === undefined ? {} : { cardId }),
+      ...(executionId === undefined ? {} : { executionId }),
+    })
+    if (entries.length >= CARD_QUESTION_ENTRIES_LIMIT) break
+  }
+  return entries
+}
+
+/**
+ * Number the repaired questions of one card.
+ *
+ * A question that states a usable number keeps it (the first one to state it
+ * wins, like every other list repair of the board); the rest are numbered in
+ * the order they were RAISED, after the highest number in use. The pass is
+ * what numbers the questions of a card written before the number existed, and
+ * it is idempotent: a numbered card reads back exactly as it was.
+ * @param pending - the repaired questions with the number each one states.
+ * @returns the questions, every one of them numbered.
+ */
+function numberQuestions(pending: readonly { question: NewOpenQuestion; number: number | undefined }[]): CardOpenQuestion[] {
+  const taken = new Set<number>()
+  const chosen: (number | undefined)[] = pending.map(item => {
+    if (item.number === undefined || taken.has(item.number)) return undefined
+    taken.add(item.number)
+    return item.number
+  })
+  let next = taken.size === 0 ? 1 : Math.max(...taken) + 1
+  const unnumbered = pending
+    .map((_, index) => index)
+    .filter(index => chosen[index] === undefined)
+    .sort((left, right) => (pending[left]?.question.raisedAt ?? 0) - (pending[right]?.question.raisedAt ?? 0) || left - right)
+  for (const index of unnumbered) {
+    chosen[index] = next
+    next += 1
+  }
+  return pending.map((item, index) => ({ ...item.question, number: chosen[index] ?? 1 }))
+}
+
+/**
  * Repair the open questions one card carries.
  *
  * The list follows the rules of the card's other lists: blank text is
@@ -459,14 +700,17 @@ export interface CardOpenQuestion {
  *
  * A question without a usable id keeps a derived one, so it stays addressable
  * — the derivation is stable, so the id does not change between two loads of
- * the same document.
+ * the same document. A question without a number is numbered in the order the
+ * questions were raised (see {@link numberQuestions}), and its kind and its
+ * history are repaired entry by entry (see {@link normalizeQuestionEntries}).
  * @param value - the persisted list.
- * @param limit - the configured length limit of one question's text.
+ * @param limit - the configured length limit of one question's text; the same
+ * limit bounds the text of one history entry.
  * @returns the repaired questions, or undefined when none survive.
  */
 export function normalizeOpenQuestions(value: unknown, limit: number = DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH): CardOpenQuestion[] | undefined {
   if (!Array.isArray(value)) return undefined
-  const questions: CardOpenQuestion[] = []
+  const pending: { question: NewOpenQuestion; number: number | undefined }[] = []
   const seen = new Set<string>()
   for (const entry of value) {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
@@ -478,7 +722,7 @@ export function normalizeOpenQuestions(value: unknown, limit: number = DEFAULT_R
     const raisedAt = typeof row.raisedAt === 'number' && Number.isFinite(row.raisedAt) ? row.raisedAt : 0
     const id = typeof row.id === 'string' && row.id.trim() !== ''
       ? row.id.trim()
-      : `open-question-${String(raisedAt)}-${String(questions.length + 1)}`
+      : `open-question-${String(raisedAt)}-${String(pending.length + 1)}`
     const status = row.status === 'escalated' || row.status === 'resolved' ? row.status : 'open'
     const raisedByResultId = typeof row.raisedByResultId === 'string' && row.raisedByResultId.trim() !== ''
       ? row.raisedByResultId.trim()
@@ -488,19 +732,25 @@ export function normalizeOpenQuestions(value: unknown, limit: number = DEFAULT_R
       : undefined
     const resolvedAt = typeof row.resolvedAt === 'number' && Number.isFinite(row.resolvedAt) ? row.resolvedAt : undefined
     const source = row.source === 'review' ? 'review' : undefined
-    questions.push({
-      id,
-      raisedAt,
-      text,
-      status,
-      ...(raisedByResultId === undefined ? {} : { raisedByResultId }),
-      ...(escalatedCardId === undefined ? {} : { escalatedCardId }),
-      ...(resolvedAt === undefined ? {} : { resolvedAt }),
-      ...(source === undefined ? {} : { source }),
+    const number = typeof row.number === 'number' && Number.isInteger(row.number) && row.number >= 1 ? row.number : undefined
+    pending.push({
+      number,
+      question: {
+        id,
+        raisedAt,
+        text,
+        kind: isQuestionKind(row.kind) ? row.kind : 'decision',
+        entries: normalizeQuestionEntries(row.entries, limit),
+        status,
+        ...(raisedByResultId === undefined ? {} : { raisedByResultId }),
+        ...(escalatedCardId === undefined ? {} : { escalatedCardId }),
+        ...(resolvedAt === undefined ? {} : { resolvedAt }),
+        ...(source === undefined ? {} : { source }),
+      },
     })
-    if (questions.length >= CARD_OPEN_QUESTIONS_LIMIT) break
+    if (pending.length >= CARD_OPEN_QUESTIONS_LIMIT) break
   }
-  return questions.length === 0 ? undefined : questions
+  return pending.length === 0 ? undefined : numberQuestions(pending)
 }
 
 /**
@@ -1392,6 +1642,19 @@ export interface TaskRecord {
    * old card behaves exactly as it did.
    */
   openQuestions?: CardOpenQuestion[]
+  /**
+   * The number the next question of this card is minted from (schema v20).
+   *
+   * A question number is minted once and never reused — a link `#12/3` must
+   * keep pointing at the same question — so the card remembers the number it
+   * has not spent yet instead of deriving it from the questions it currently
+   * keeps: closing, escalating or losing the highest-numbered question must not
+   * make its number available again.
+   *
+   * Additive and absent on a card that never asked anything; a card written
+   * before the field existed gets it on load from the questions it carries.
+   */
+  questionNextNumber?: number
   /**
    * What the operator wrote down on this card by hand.
    *

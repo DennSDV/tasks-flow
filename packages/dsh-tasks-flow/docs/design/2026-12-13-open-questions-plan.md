@@ -4,7 +4,7 @@
 
 **Goal:** Сделать открытый вопрос карточки единицей triage: номер для ссылок, совещательный вид от модели, комментарии и архитектурные решения человека, объяснение без гейтов, эскалация в сессию как работа, эскалация в карточку с переносом решения, переоткрытие и история эскалаций.
 
-**Architecture:** Host — единственный писатель реестра; все изменения через действия протокола и единые use-case. Вопросы живут на карточке (`TaskRecord.openQuestions`) и переживают сжатие истории и слияние. Новые поля вопроса (number, kind, entries) добавляются миграцией schema v19 без потерь. Прогоны продолжения по вопросу переиспользуют механизм возврата в работу, но с политикой гейтов и освобождением от report-missing.
+**Architecture:** Host — единственный писатель реестра; все изменения через действия протокола и единые use-case. Вопросы живут на карточке (`TaskRecord.openQuestions`) и переживают сжатие истории и слияние. Новые поля вопроса (number, kind, entries) добавляются миграцией schema v19 → v20 без потерь. Прогоны продолжения по вопросу переиспользуют механизм возврата в работу, но с политикой гейтов и освобождением от report-missing.
 
 **Tech Stack:** TypeScript, Cordis-плагин `@local/dsh-tasks-flow`, vitest (BDD), CSS Modules, locale en+ru.
 
@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Host — единственный писатель; браузер шлёт действия и показывает подтверждённый снимок; все записи через `applyReportResult` / `applyEscalateQuestion` / use-case продолжения.
-- Schema реестра v18 → v19, миграция без потерь; нормализация по регламенту `normalizeOpenQuestions`; пределы текста — настройки `src/core/text-limits.ts`.
+- Schema реестра v19 → v20, миграция без потерь (план называл поколение v18 → v19, но v19 уже занят уровнем ревью карточки, поэтому шаг взял следующее свободное поколение); нормализация по регламенту `normalizeOpenQuestions`; пределы текста — настройки `src/core/text-limits.ts`.
 - Архивная карточка неизменна целиком; замороженное содержимое и шлюз прав действуют как прежде.
 - `comment-question` (с флагом решения) и `reopen-question` — только оператор (Host-действия, не в поверхности модели); `answer-question` — модель, статус не меняет, флаг решения не ставит. Автор записи проверяется в `applyReportResult`.
 - Ревьюер не закрывает вопросы; замечания ревью — вопросы `source:'review'`, вид всегда `decision`.
@@ -72,11 +72,11 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 
 **Interfaces:** Produces `CardOpenQuestion` (+number, kind, entries), `QuestionEntry`, `questionNextNumber`, `hasOperatorMark`, нормализацию и слияние новых полей.
 
-- [ ] Тест: миграция v18→v19 нумерует существующие вопросы в порядке `raisedAt`, номера не переиспользуются после удаления; kind по умолчанию `decision`; entries пусты у старых.
-- [ ] Тест: нормализация чинит entries (автор, kind, пределы текста), слияние целой карточки сохраняет number/kind/entries и счётчик.
-- [ ] Реализовать поля, счётчик, нормализацию, слияние, миграцию.
-- [ ] `pnpm --filter @local/dsh-tasks-flow exec vitest run tests/open-questions-model.spec.ts tests/task-merge.spec.ts` → PASS.
-- [ ] Обновить run-results.md (данные), написать Agent Note решения. Коммит `feat(tasks-flow): open question numbers, kind and entries`.
+- [x] Тест: миграция v19→v20 нумерует существующие вопросы в порядке `raisedAt`, номера не переиспользуются после удаления; kind по умолчанию `decision`; entries пусты у старых.
+- [x] Тест: нормализация чинит entries (автор, kind, пределы текста), слияние целой карточки сохраняет number/kind/entries и счётчик.
+- [x] Реализовать поля, счётчик, нормализацию, слияние, миграцию.
+- [x] `pnpm --filter @local/dsh-tasks-flow exec vitest run tests/open-questions-model.spec.ts tests/task-merge.spec.ts` → PASS.
+- [x] Обновить run-results.md (данные), написать Agent Note решения. Коммит `feat(tasks-flow): open question numbers, kind and entries`.
 
 ### Task 2: Инструменты, Host-действия и эскалация
 
