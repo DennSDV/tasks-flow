@@ -507,6 +507,22 @@ export type TasksFlowAction =
    */
   | { kind: 'report-result'; taskId: string; operation: 'reopen-question'; questionId: string }
   /**
+   * Remove the latest explanation the model wrote on one open question.
+   *
+   * An OPERATOR action, like the comment: the person decides the explanation
+   * says nothing worth keeping, the entry goes away and the question offers
+   * the Explain run again. The rules live in `core/use-cases/task-result.ts`.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'delete-explanation'; questionId: string }
+  /**
+   * Let the latest explanation of a question replace the text of the question.
+   *
+   * An OPERATOR action: the explanation settles what the question is about, so
+   * it becomes the question's own text and its entry is removed. The question
+   * keeps the state it had.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'question-from-explanation'; questionId: string }
+  /**
    * Turn one open question of a card into a card of its own.
    *
    * The action is the escalation itself: the card is created and the question
@@ -1153,6 +1169,20 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId'])) return undefined
     if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
     return { kind: 'report-result', taskId, operation: 'reopen-question', questionId: action.questionId }
+  }
+  if (action.operation === 'delete-explanation') {
+    // Taking the model's explanation away is the person's call: a closed set of
+    // keys, the question named, nothing else travels.
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId'])) return undefined
+    if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
+    return { kind: 'report-result', taskId, operation: 'delete-explanation', questionId: action.questionId }
+  }
+  if (action.operation === 'question-from-explanation') {
+    // The explanation becomes the question: the board owns the move, so only
+    // the question is named here and no text travels over the wire.
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId'])) return undefined
+    if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
+    return { kind: 'report-result', taskId, operation: 'question-from-explanation', questionId: action.questionId }
   }
   return undefined
 }

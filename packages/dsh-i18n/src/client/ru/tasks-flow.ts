@@ -408,12 +408,14 @@ export const ru: Record<string, string> = {
   'detail.runResults.question.comment.required': 'Комментарий не может быть пустым.',
   'detail.runResults.question.comment.submit': 'Сохранить комментарий',
   'detail.runResults.question.comment.failed': 'Комментарий не принят.',
-  // Окно объяснения, которое написал прогон.
+  // Окно объяснения, которое написал прогон: оно решает судьбу объяснения, а не
+  // вопроса (закрыть и эскалировать — в основном блоке действий вопроса).
   'detail.runResults.question.explanation.title': 'Объяснение вопроса',
   'detail.runResults.question.explanation.empty': 'Прогон не написал объяснения.',
-  'detail.runResults.question.explanation.save': 'Сохранить как комментарий',
-  'detail.runResults.question.explanation.close': 'Закрыть вопрос',
-  'detail.runResults.question.explanation.escalate': 'Эскалировать',
+  'detail.runResults.question.explanation.save': 'Добавить в комментарий',
+  'detail.runResults.question.explanation.closeWindow': 'Закрыть окно',
+  'detail.runResults.question.explanation.delete': 'Удалить объяснение',
+  'detail.runResults.question.explanation.promote': 'Заменить вопрос объяснением',
   // Гейты карточки, в которую вопрос эскалирован: это её настройки, а у
   // исследовательской карточки их нет.
   'detail.runResults.question.escalate.gates': 'Ревью и тест новой карточки',

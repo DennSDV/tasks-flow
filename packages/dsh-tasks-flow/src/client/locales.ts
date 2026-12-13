@@ -338,12 +338,15 @@ export const en = {
   'detail.runResults.question.comment.required': 'The comment cannot be empty.',
   'detail.runResults.question.comment.submit': 'Save the comment',
   'detail.runResults.question.comment.failed': 'The comment was not accepted.',
-  // The window of the explanation a run wrote.
+  // The window of the explanation a run wrote: it decides what happens to the
+  // explanation, never to the question (closing and escalating belong to the
+  // question's own block of actions).
   'detail.runResults.question.explanation.title': 'The explanation of the question',
   'detail.runResults.question.explanation.empty': 'The run wrote no explanation.',
-  'detail.runResults.question.explanation.save': 'Save as a comment',
-  'detail.runResults.question.explanation.close': 'Close the question',
-  'detail.runResults.question.explanation.escalate': 'Escalate',
+  'detail.runResults.question.explanation.save': 'Add to comment',
+  'detail.runResults.question.explanation.closeWindow': 'Close window',
+  'detail.runResults.question.explanation.delete': 'Delete explanation',
+  'detail.runResults.question.explanation.promote': 'Change main question',
   // The gates of the card a question is escalated into: they are the settings
   // of that card, and a research card has none.
   'detail.runResults.question.escalate.gates': 'Review and test of the new card',

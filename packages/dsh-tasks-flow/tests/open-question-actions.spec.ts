@@ -136,6 +136,52 @@ describe('the question actions of the Host', () => {
     ledger.dispose()
   })
 
+  it('operator deleting the explanation through the registry takes the entry away and leaves the question', () => {
+    // Given a question whose run wrote an explanation
+    const ledger = board()
+    withQuestion(ledger, {
+      entries: [{ id: 'entry-1', at: NOW - 300, kind: 'explanation', author: 'model', text: 'both formats parse; the short one is printed' }],
+    })
+
+    // When the operator deletes the explanation through the registry
+    ledger.applyRequest('delete-explanation-1', {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'delete-explanation',
+      questionId: 'question-1',
+    })
+
+    // Then the history is empty, the question keeps its text and still waits
+    const updated = theQuestion(ledger)
+    expect(updated?.entries).toEqual([])
+    expect(updated?.text).toBe('which of the two report formats is the standard one?')
+    expect(updated?.status).toBe('open')
+    ledger.dispose()
+  })
+
+  it('operator changing the main question through the registry makes the explanation the question', () => {
+    // Given a question whose run wrote an explanation
+    const ledger = board()
+    withQuestion(ledger, {
+      entries: [{ id: 'entry-1', at: NOW - 300, kind: 'explanation', author: 'model', text: 'the real question is which format is the standard one' }],
+    })
+
+    // When the operator asks that the explanation replace the question
+    ledger.applyRequest('question-from-explanation-1', {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'question-from-explanation',
+      questionId: 'question-1',
+    })
+
+    // Then the explanation is the question now and its entry is gone
+    const updated = theQuestion(ledger)
+    expect(updated?.text).toBe('the real question is which format is the standard one')
+    expect(updated?.entries).toEqual([])
+    expect(updated?.status).toBe('open')
+    ledger.dispose()
+  })
+
   it('operator escalating through the registry carries their decision into the new card and applies its gates', () => {
     // Given a card whose question carries the operator's decision
     const ledger = board()

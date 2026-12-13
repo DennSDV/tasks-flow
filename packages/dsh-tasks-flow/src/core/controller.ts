@@ -736,6 +736,55 @@ export class BoardController {
   }
 
   /**
+   * Remove the latest explanation the model wrote on one open question.
+   *
+   * The person decides the explanation says nothing worth keeping: the entry
+   * goes away, the question keeps its state, and the row offers the Explain
+   * run again. An operator action like the comment, so it travels as a
+   * `report-result` action and never through an agent tool.
+   * @param taskId - the card that holds the question.
+   * @param questionId - the question whose explanation is taken away.
+   * @returns true when the authority accepted the write.
+   */
+  async deleteOpenQuestionExplanation(taskId: string, questionId: string): Promise<boolean> {
+    const action = { kind: 'report-result', taskId, operation: 'delete-explanation', questionId } as const
+    if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
+    const outcome = applyReportResult(this.tasks, action, this.now())
+    if (!outcome.applied) {
+      this.transportError = outcome.error
+      this.notify()
+      return false
+    }
+    this.tasks = [...outcome.tasks]
+    this.persistAndNotify()
+    return true
+  }
+
+  /**
+   * Let the latest explanation of a question replace the text of the question.
+   *
+   * The explanation settles what the question is about, so it becomes the
+   * question's own text and its entry is removed; the question keeps the state
+   * it had. An operator action like the comment.
+   * @param taskId - the card that holds the question.
+   * @param questionId - the question whose text the explanation becomes.
+   * @returns true when the authority accepted the write.
+   */
+  async replaceQuestionWithExplanation(taskId: string, questionId: string): Promise<boolean> {
+    const action = { kind: 'report-result', taskId, operation: 'question-from-explanation', questionId } as const
+    if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
+    const outcome = applyReportResult(this.tasks, action, this.now())
+    if (!outcome.applied) {
+      this.transportError = outcome.error
+      this.notify()
+      return false
+    }
+    this.tasks = [...outcome.tasks]
+    this.persistAndNotify()
+    return true
+  }
+
+  /**
    * Replace (a part of) the picker option sets the UI feeds (workspace list
    * and agent-preset roster come from the runtime, not the ledger).
    */

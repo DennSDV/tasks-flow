@@ -108,12 +108,16 @@ function controllerFake(tasks: TaskRecord[] = []): {
   commented: Comment[]
   reopened: string[][]
   resolved: string[][]
+  deleted: string[][]
+  promoted: string[][]
 } {
   const continued: Continuation[] = []
   const escalated: Escalation[] = []
   const commented: Comment[] = []
   const reopened: string[][] = []
   const resolved: string[][] = []
+  const deleted: string[][] = []
+  const promoted: string[][] = []
   const snapshot: ControllerSnapshot = {
     tasks,
     boardOpen: true,
@@ -144,6 +148,14 @@ function controllerFake(tasks: TaskRecord[] = []): {
       reopened.push([taskId, questionId])
       return true
     }),
+    deleteOpenQuestionExplanation: vi.fn(async (taskId: string, questionId: string) => {
+      deleted.push([taskId, questionId])
+      return true
+    }),
+    replaceQuestionWithExplanation: vi.fn(async (taskId: string, questionId: string) => {
+      promoted.push([taskId, questionId])
+      return true
+    }),
     commentOpenQuestion: vi.fn(async (taskId: string, questionId: string, text: string, decision = false) => {
       commented.push({ taskId, questionId, text, decision })
       return true
@@ -165,7 +177,7 @@ function controllerFake(tasks: TaskRecord[] = []): {
     }),
     isHostBacked: () => true,
   } as unknown as BoardController
-  return { controller, continued, escalated, commented, reopened, resolved }
+  return { controller, continued, escalated, commented, reopened, resolved, deleted, promoted }
 }
 
 function render(element: JSX.Element): HTMLElement {
@@ -669,15 +681,22 @@ describe('the explanation a run wrote', () => {
     // When the operator opens the window of the explanation
     await press(buttonBy(container, '[data-run-question-explanation="question-1"]'))
 
-    // Then the window shows the explanation and offers to keep it, to close the question and to escalate it
+    // Then the window shows the explanation and offers to add it to the comments,
+    // to delete it and to let it replace the question — and nothing that moves
+    // the question itself (no close, no escalate)
     const dialog = dialogByLabel(t('detail.runResults.question.explanation.title'))
     expect(dialog?.querySelector('[data-run-explanation-text]')?.textContent).toContain('the flag is read once')
     expect(dialog?.querySelectorAll('[data-run-explanation-save]')).toHaveLength(1)
-    expect(dialog?.querySelectorAll('[data-run-explanation-close]')).toHaveLength(1)
-    expect(dialog?.querySelectorAll('[data-run-explanation-escalate]')).toHaveLength(1)
+    expect(dialog?.querySelectorAll('[data-run-explanation-delete]')).toHaveLength(1)
+    expect(dialog?.querySelectorAll('[data-run-explanation-promote]')).toHaveLength(1)
+    expect(dialog?.querySelectorAll('[data-run-explanation-close]')).toHaveLength(0)
+    expect(dialog?.querySelectorAll('[data-run-explanation-escalate]')).toHaveLength(0)
+    // And the way out of the window is named for what it does
+    const footerButtons = dialog?.querySelectorAll<HTMLButtonElement>('footer button') ?? []
+    expect(footerButtons[0]?.textContent).toBe(t('detail.runResults.question.explanation.closeWindow'))
   })
 
-  it('operator keeping the explanation on the card asks the board for a comment of it', async () => {
+  it('operator keeping the explanation on the card asks the board once and the button is gone after', async () => {
     // Given a card whose question carries an explanation of the model
     const { controller, commented } = controllerFake()
     const container = render(<TaskDetail
@@ -685,34 +704,82 @@ describe('the explanation a run wrote', () => {
       task={card({ openQuestions: [question({ entries: [entry({ kind: 'explanation', author: 'model', text: 'the flag is read once' })] })] })}
     />)
 
-    // When the operator opens the window and saves the explanation as a comment
+    // When the operator opens the window and adds the explanation to the comments
     await press(buttonBy(container, '[data-run-question-explanation="question-1"]'))
     const dialog = dialogByLabel(t('detail.runResults.question.explanation.title'))
     if (dialog === undefined) throw new Error('the window of the explanation is not open')
     await press(buttonBy(dialog, '[data-run-explanation-save]'))
 
-    // Then the board is asked for that comment, and it is not a decision
+    // Then the board is asked for that comment once, and it is not a decision
     expect(commented).toHaveLength(1)
     expect(commented[0]?.text).toBe('the flag is read once')
     expect(commented[0]?.decision).toBe(false)
+    // And the window stays open for its other actions with the add button gone
+    expect(dialog.querySelector('[data-run-explanation-save]')).toBeNull()
+    expect(dialog.querySelectorAll('[data-run-explanation-delete]')).toHaveLength(1)
   })
 
-  it('operator closing the question from the window of the explanation asks the board to close it', async () => {
+  it('operator reopening the window of an already added explanation reads no add button', async () => {
+    // Given a question whose explanation the operator has already added as a comment
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({
+        openQuestions: [question({
+          entries: [
+            entry({ id: 'entry-1', kind: 'explanation', author: 'model', text: 'the flag is read once' }),
+            entry({ id: 'entry-2', kind: 'comment', author: 'operator', text: 'the flag is read once' }),
+          ],
+        })],
+      })}
+    />)
+
+    // When the operator opens the window of the explanation
+    await press(buttonBy(container, '[data-run-question-explanation="question-1"]'))
+
+    // Then the window shows the explanation but offers it to the comments no more
+    const dialog = dialogByLabel(t('detail.runResults.question.explanation.title'))
+    expect(dialog?.querySelector('[data-run-explanation-save]')).toBeNull()
+    expect(dialog?.querySelectorAll('[data-run-explanation-delete]')).toHaveLength(1)
+  })
+
+  it('operator deleting the explanation from the window asks the board to take it away', async () => {
     // Given a card whose question carries an explanation of the model
-    const { controller, resolved } = controllerFake()
+    const { controller, deleted } = controllerFake()
     const container = render(<TaskDetail
       controller={controller}
       task={card({ openQuestions: [question({ entries: [entry({ kind: 'explanation', author: 'model', text: 'the flag is read once' })] })] })}
     />)
 
-    // When the operator closes the question from the window
+    // When the operator opens the window and deletes the explanation
     await press(buttonBy(container, '[data-run-question-explanation="question-1"]'))
     const dialog = dialogByLabel(t('detail.runResults.question.explanation.title'))
     if (dialog === undefined) throw new Error('the window of the explanation is not open')
-    await press(buttonBy(dialog, '[data-run-explanation-close]'))
+    await press(buttonBy(dialog, '[data-run-explanation-delete]'))
 
-    // Then the board is asked to close that question
-    expect(resolved).toEqual([['t1', 'question-1']])
+    // Then the board is asked to take that explanation away, and the window is gone
+    expect(deleted).toEqual([['t1', 'question-1']])
+    expect(dialogByLabel(t('detail.runResults.question.explanation.title'))).toBeUndefined()
+  })
+
+  it('operator changing the main question from the window asks the board to make the explanation the question', async () => {
+    // Given a card whose question carries an explanation of the model
+    const { controller, promoted } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ entries: [entry({ kind: 'explanation', author: 'model', text: 'the flag is read once' })] })] })}
+    />)
+
+    // When the operator opens the window and changes the main question
+    await press(buttonBy(container, '[data-run-question-explanation="question-1"]'))
+    const dialog = dialogByLabel(t('detail.runResults.question.explanation.title'))
+    if (dialog === undefined) throw new Error('the window of the explanation is not open')
+    await press(buttonBy(dialog, '[data-run-explanation-promote]'))
+
+    // Then the board is asked to let that explanation become the question, and the
+    // window is gone
+    expect(promoted).toEqual([['t1', 'question-1']])
+    expect(dialogByLabel(t('detail.runResults.question.explanation.title'))).toBeUndefined()
   })
 
   it('operator reading a closed question with an explanation gets the small view button in the row of actions', async () => {

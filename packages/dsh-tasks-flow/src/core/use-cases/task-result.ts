@@ -27,7 +27,7 @@
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
 import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
-import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
+import { DEFAULT_TEXT_LIMITS, boundTextLength, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
 export interface RunResultTextPatch {
@@ -107,6 +107,22 @@ export type ReportResultAction =
    * waits for a decision again, with every entry it collected.
    */
   | { kind: 'report-result'; taskId: string; operation: 'reopen-question'; questionId: string }
+  /**
+   * Remove the latest explanation the model wrote on one open question.
+   *
+   * This is the OPERATOR's action alone: the person reads the explanation and
+   * decides it says nothing worth keeping, so the entry goes away and the
+   * question offers the Explain run again. The question itself is not moved.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'delete-explanation'; questionId: string }
+  /**
+   * Let the latest explanation of a question replace the text of the question.
+   *
+   * This is the OPERATOR's action alone: the explanation settled what the
+   * question was really about, so it becomes the question's own text and the
+   * explanation entry goes away — the question stays in the state it was in.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'question-from-explanation'; questionId: string }
 
 /** The outcome of one report action. */
 export interface ReportResultOutcome {
@@ -148,6 +164,8 @@ const REFUSED_NO_TEXT = 'a question entry needs text'
 const REFUSED_DECISION = 'only the operator marks an architectural decision'
 /** Refusal: the author of an entry is decided by the action that writes it. */
 const REFUSED_AUTHOR = 'the author of a question entry is the action that writes it'
+/** Refusal: the question carries no explanation to take away. */
+const REFUSED_NO_EXPLANATION = 'this question carries no explanation'
 
 /**
  * The keys that hold a fact of the run. A record may CARRY the prompt, the
@@ -307,6 +325,10 @@ export function applyReportResult(
       return answerQuestion(tasks, task, action, now, limits)
     case 'reopen-question':
       return reopenQuestion(tasks, task, action.questionId, now)
+    case 'delete-explanation':
+      return deleteExplanation(tasks, task, action.questionId, now)
+    case 'question-from-explanation':
+      return questionFromExplanation(tasks, task, action.questionId, now, limits)
     case 'attach-prompt':
       return attachPrompt(tasks, task, action.resultId, action.prompt, now, limits)
     default:
@@ -721,4 +743,67 @@ function reopenQuestion(
   if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
   const { resolvedAt: _closed, escalatedCardId: _escalated, ...rest } = question
   return withQuestion(tasks, task, { ...rest, status: 'open' }, now)
+}
+
+/**
+ * The position of the newest explanation entry of a question, oldest-first list.
+ * @param question - the question to read.
+ * @returns the index of the entry, or -1 when the question carries none.
+ */
+function latestExplanationIndex(question: CardOpenQuestion): number {
+  for (let index = question.entries.length - 1; index >= 0; index -= 1) {
+    if (question.entries[index]?.kind === 'explanation') return index
+  }
+  return -1
+}
+
+/**
+ * Remove the latest explanation the model wrote on one open question.
+ *
+ * The person reads the explanation and decides it is worth nothing: the entry
+ * goes away, every other entry stays, and the question keeps the state it had
+ * — deleting an answer is not answering. A question without an explanation is
+ * refused by name, so a stale window never rewrites the card.
+ */
+function deleteExplanation(
+  tasks: readonly TaskRecord[],
+  task: TaskRecord,
+  questionId: string,
+  now: number,
+): ReportResultOutcome {
+  const question = questionById(task, questionId)
+  if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
+  const index = latestExplanationIndex(question)
+  if (index < 0) return { tasks, applied: false, error: REFUSED_NO_EXPLANATION }
+  const entries = question.entries.filter((_, position) => position !== index)
+  return withQuestion(tasks, task, { ...question, entries }, now)
+}
+
+/**
+ * Let the latest explanation of a question replace the text of the question.
+ *
+ * The explanation settled what the question was really about, so it becomes the
+ * question's own text: the person reads the new question in the row of the
+ * card, the explanation entry goes away (the window that showed it has nothing
+ * left to show), and the Explain action of the row returns. The text is bounded
+ * by the limit of one question exactly like a raised question is. The state of
+ * the question is not moved: replacing a text is not a decision.
+ */
+function questionFromExplanation(
+  tasks: readonly TaskRecord[],
+  task: TaskRecord,
+  questionId: string,
+  now: number,
+  limits: TasksFlowTextLimits,
+): ReportResultOutcome {
+  const question = questionById(task, questionId)
+  if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
+  const index = latestExplanationIndex(question)
+  if (index < 0) return { tasks, applied: false, error: REFUSED_NO_EXPLANATION }
+  const entry = question.entries[index]
+  if (entry === undefined) return { tasks, applied: false, error: REFUSED_NO_EXPLANATION }
+  const body = boundTextLength(entry.text.trim(), limits.runResultQuestionMaxLength)
+  if (body === undefined || body === '') return { tasks, applied: false, error: REFUSED_NO_TEXT }
+  const entries = question.entries.filter((_, position) => position !== index)
+  return withQuestion(tasks, task, { ...question, text: body, entries }, now)
 }

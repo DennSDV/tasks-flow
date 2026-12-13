@@ -469,7 +469,7 @@ function question(extra: Partial<CardOpenQuestion> = {}): CardOpenQuestion {
 
 /** One question action. */
 function questionAction(
-  operation: 'comment-question' | 'answer-question' | 'reopen-question',
+  operation: 'comment-question' | 'answer-question' | 'reopen-question' | 'delete-explanation' | 'question-from-explanation',
   fields: Record<string, unknown> = {},
 ): ReportResultAction {
   return { kind: 'report-result', taskId: 'card-a', operation, questionId: 'question-1', ...fields } as unknown as ReportResultAction
@@ -610,6 +610,80 @@ describe('the question actions of a card', () => {
     expect(outcome.applied).toBe(false)
     expect(outcome.error).toContain('question')
   })
+
+  it('operator deleting the explanation takes away the newest explanation entry only', () => {
+    // Given a question whose model wrote two explanations, with a comment between
+    const withEntries = question({
+      entries: [
+        { id: 'entry-1', at: NOW - 400, kind: 'explanation', author: 'model', text: 'the first answer' },
+        { id: 'entry-2', at: NOW - 300, kind: 'comment', author: 'operator', text: 'not clear enough' },
+        { id: 'entry-3', at: NOW - 200, kind: 'explanation', author: 'model', text: 'the second answer' },
+      ],
+    })
+    const tasks = [card('card-a', { openQuestions: [withEntries] })]
+
+    // When the operator deletes the explanation from the window
+    const outcome = applyReportResult(tasks, questionAction('delete-explanation'), NOW)
+
+    // Then the newest explanation is gone, the comment and the older explanation
+    // stay, and the question keeps its text and its open state
+    expect(outcome.applied).toBe(true)
+    const updated = outcome.tasks[0]?.openQuestions?.[0]
+    expect(updated?.status).toBe('open')
+    expect(updated?.text).toBe('which of the two report formats is the standard one?')
+    expect(updated?.entries?.map(e => [e.id, e.kind])).toEqual([
+      ['entry-1', 'explanation'],
+      ['entry-2', 'comment'],
+    ])
+  })
+
+  it('operator deleting an explanation a question does not carry is refused', () => {
+    // Given a question that carries no explanation
+    const tasks = [card('card-a', { openQuestions: [question()] })]
+
+    // When the operator asks to delete the explanation anyway
+    const outcome = applyReportResult(tasks, questionAction('delete-explanation'), NOW)
+
+    // Then the write is refused by name and the card is untouched
+    expect(outcome.applied).toBe(false)
+    expect(outcome.error).toContain('explanation')
+    expect(outcome.tasks[0]?.openQuestions?.[0]?.entries).toEqual([])
+  })
+
+  it('operator changing the main question lets the explanation become the question text', () => {
+    // Given a question whose last entry is the model's explanation
+    const withEntry = question({
+      entries: [
+        { id: 'entry-1', at: NOW - 300, kind: 'comment', author: 'operator', text: 'say it plainly' },
+        { id: 'entry-2', at: NOW - 200, kind: 'explanation', author: 'model', text: '  does the short format need a default?  ' },
+      ],
+    })
+    const tasks = [card('card-a', { openQuestions: [withEntry] })]
+
+    // When the operator asks that the explanation replace the question
+    const outcome = applyReportResult(tasks, questionAction('question-from-explanation'), NOW)
+
+    // Then the trimmed explanation is the question now, its entry is gone, the
+    // comment stays, and the question keeps its open state
+    expect(outcome.applied).toBe(true)
+    const updated = outcome.tasks[0]?.openQuestions?.[0]
+    expect(updated?.text).toBe('does the short format need a default?')
+    expect(updated?.status).toBe('open')
+    expect(updated?.entries?.map(e => [e.id, e.kind])).toEqual([['entry-1', 'comment']])
+  })
+
+  it('operator changing the main question of a question without an explanation is refused', () => {
+    // Given a question that carries no explanation
+    const tasks = [card('card-a', { openQuestions: [question()] })]
+
+    // When the operator asks that its explanation replace the question
+    const outcome = applyReportResult(tasks, questionAction('question-from-explanation'), NOW)
+
+    // Then the write is refused and the question keeps its own text
+    expect(outcome.applied).toBe(false)
+    expect(outcome.error).toContain('explanation')
+    expect(outcome.tasks[0]?.openQuestions?.[0]?.text).toBe('which of the two report formats is the standard one?')
+  })
 })
 
 describe('the kind of a question a run raises', () => {
@@ -738,6 +812,34 @@ describe('the run-result wire gate', () => {
 
     // Then the action survives the gate
     expect(parsed?.action).toEqual(action)
+  })
+
+  it('operator sending the explanation actions gets them accepted', () => {
+    // Given the two explanation actions of the explanation window
+    const deleteAction = { kind: 'report-result', taskId: 'card-a', operation: 'delete-explanation', questionId: 'question-1' }
+    const promoteAction = { kind: 'report-result', taskId: 'card-a', operation: 'question-from-explanation', questionId: 'question-1' }
+
+    // When each action envelope is parsed
+    const deleted = parseActionEnvelope({ requestId: 'explain-del-ok', action: deleteAction })
+    const promoted = parseActionEnvelope({ requestId: 'explain-promote-ok', action: promoteAction })
+
+    // Then both survive the gate exactly as they were
+    expect(deleted?.action).toEqual(deleteAction)
+    expect(promoted?.action).toEqual(promoteAction)
+  })
+
+  it('operator sending an explanation action with an extra key or no question is refused', () => {
+    // Given explanation actions that carry a key of their own or name no question
+    const rejected = [
+      { kind: 'report-result', taskId: 'card-a', operation: 'delete-explanation', questionId: 'question-1', text: 'extra' },
+      { kind: 'report-result', taskId: 'card-a', operation: 'question-from-explanation' },
+    ]
+
+    // When each action envelope is parsed
+    const parsed = rejected.map((action, index) => parseActionEnvelope({ requestId: `explain-bad-${String(index)}`, action }))
+
+    // Then every one of them is refused
+    expect(parsed).toEqual(rejected.map(() => undefined))
   })
 
   it('operator sending a question action with an unknown key or a blank text gets it refused', () => {

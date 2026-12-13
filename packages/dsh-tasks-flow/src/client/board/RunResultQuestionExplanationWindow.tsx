@@ -3,12 +3,20 @@
  *
  * An explanation is the model's own voice, and it is not a decision: it never
  * closes the question and it never becomes the position of the board. The
- * window is where a person reads it and says what happens next, so it carries
+ * window is where a person reads it and says what happens to IT, and it carries
  * three actions and nothing else:
  *
- * - save the explanation as a comment, so the card keeps it as its own record;
- * - close the question, when the explanation settles it;
- * - escalate the question, when it does not.
+ * - add the explanation to the comments, so the card keeps it as its own
+ *   record — once, because the same words added twice say nothing new: after
+ *   the first accepted write the button is gone, and it does not come back
+ *   while the card already carries the explanation as a comment;
+ * - delete the explanation, when it says nothing worth keeping: the entry
+ *   leaves the question and the row offers the Explain run again;
+ * - change the main question, when the explanation settled what the question
+ *   was really about: its text becomes the question's own and the entry leaves.
+ *
+ * Closing and escalating the question are NOT actions of this window: the main
+ * block of the question carries them, and the window only closes itself.
  *
  * The window is portalled to the document body: it opens above a card, and a
  * card that is being hovered carries a transform, which would make a fixed
@@ -36,8 +44,6 @@ export interface RunResultQuestionExplanationWindowProps {
   phase?: OverlayPhase
   /** Close the window. */
   onClose: () => void
-  /** Open the escalation window of the question. */
-  onEscalate: (question: CardOpenQuestion) => void
 }
 
 /**
@@ -52,16 +58,25 @@ export function RunResultQuestionExplanationWindow({
   explanation,
   phase = 'open',
   onClose,
-  onEscalate,
 }: RunResultQuestionExplanationWindowProps) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
+  // The explanation travels to the comments ONCE. It is already added when the
+  // card carries the very same words as a comment or a decision of the person,
+  // so reopening the window cannot offer the duplicate a second time either.
+  const [added, setAdded] = useState(() => {
+    const own = explanation.trim()
+    return own !== '' && question.entries.some(
+      entry => (entry.kind === 'comment' || entry.kind === 'decision') && entry.author === 'operator' && entry.text === own,
+    )
+  })
 
   /**
    * Keep the explanation on the card as a comment of the operator.
    *
    * The person decides to keep it, so it is their comment — but it is not a
-   * decision, and it never carries the decision flag.
+   * decision, and it never carries the decision flag. After the accepted write
+   * the button is gone; the window stays open for the other two actions.
    */
   const save = async (): Promise<void> => {
     setPending(true)
@@ -72,16 +87,33 @@ export function RunResultQuestionExplanationWindow({
       setError(controller.getSnapshot().transportError ?? t('detail.runResults.question.comment.failed'))
       return
     }
+    setAdded(true)
+  }
+
+  /**
+   * Take the explanation away: it says nothing worth keeping, and the question
+   * offers the Explain run again.
+   */
+  const remove = async (): Promise<void> => {
+    setPending(true)
+    setError(undefined)
+    const written = await controller.deleteOpenQuestionExplanation(task.id, question.id)
+    setPending(false)
+    if (!written) {
+      setError(controller.getSnapshot().transportError ?? t('detail.runResults.question.comment.failed'))
+      return
+    }
     onClose()
   }
 
   /**
-   * Close the question: the explanation settled it.
+   * Make the explanation the question itself: it settled what the question was
+   * really about, so its text replaces the original one.
    */
-  const close = async (): Promise<void> => {
+  const promote = async (): Promise<void> => {
     setPending(true)
     setError(undefined)
-    const written = await controller.resolveOpenQuestion(task.id, question.id)
+    const written = await controller.replaceQuestionWithExplanation(task.id, question.id)
     setPending(false)
     if (!written) {
       setError(controller.getSnapshot().transportError ?? t('detail.runResults.question.comment.failed'))
@@ -98,34 +130,37 @@ export function RunResultQuestionExplanationWindow({
       pending={pending}
       phase={phase}
       onClose={onClose}
+      cancelLabel={t('detail.runResults.question.explanation.closeWindow')}
       actions={(
         <>
+          {!added && (
+            <button
+              type="button"
+              className={css.ghostButton}
+              disabled={pending}
+              data-run-explanation-save=""
+              onClick={() => { void save() }}
+            >
+              {t('detail.runResults.question.explanation.save')}
+            </button>
+          )}
           <button
             type="button"
             className={css.ghostButton}
             disabled={pending}
-            data-run-explanation-save=""
-            onClick={() => { void save() }}
+            data-run-explanation-delete=""
+            onClick={() => { void remove() }}
           >
-            {t('detail.runResults.question.explanation.save')}
-          </button>
-          <button
-            type="button"
-            className={css.ghostButton}
-            disabled={pending}
-            data-run-explanation-close=""
-            onClick={() => { void close() }}
-          >
-            {t('detail.runResults.question.explanation.close')}
+            {t('detail.runResults.question.explanation.delete')}
           </button>
           <button
             type="button"
             className={css.primaryButton}
             disabled={pending}
-            data-run-explanation-escalate=""
-            onClick={() => { onEscalate(question) }}
+            data-run-explanation-promote=""
+            onClick={() => { void promote() }}
           >
-            {t('detail.runResults.question.explanation.escalate')}
+            {t('detail.runResults.question.explanation.promote')}
           </button>
         </>
       )}

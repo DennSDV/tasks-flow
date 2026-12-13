@@ -36,6 +36,11 @@ export interface QuestionModalShellProps {
   children: ReactNode
   /** The actions of the footer; the cancel button is added by the shell. */
   actions: ReactNode
+  /**
+   * The label of the cancel button; the dialogs that only read and close name
+   * it after what the button really does (see `Close window`).
+   */
+  cancelLabel?: string
 }
 
 /**
@@ -52,6 +57,7 @@ export function QuestionModalShell({
   onClose,
   children,
   actions,
+  cancelLabel,
 }: QuestionModalShellProps) {
   const dialog = useDialog<HTMLDivElement>(onClose, phase)
   const body = (
@@ -69,7 +75,7 @@ export function QuestionModalShell({
         {error !== undefined && <p className={css.formError}>{error}</p>}
         <footer className={css.modalFooter}>
           <button type="button" className={css.ghostButton} onClick={onClose}>
-            {t('new.cancel')}
+            {cancelLabel ?? t('new.cancel')}
           </button>
           {actions}
         </footer>

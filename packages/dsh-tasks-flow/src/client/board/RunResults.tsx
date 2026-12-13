@@ -878,7 +878,6 @@ export function RunResultsSection({
           explanation={latestExplanationOf(written)?.text ?? ''}
           phase={writtenPresence.phase}
           onClose={() => { setWritten(undefined) }}
-          onEscalate={picked => { setWritten(undefined); setEscalation(picked) }}
         />
       )}
 
