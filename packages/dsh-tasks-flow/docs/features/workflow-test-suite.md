@@ -138,6 +138,16 @@ pnpm --filter @local/dsh-tasks-flow test
 | Импорт не стирает историю карточки (ИЗВЕСТНЫЙ ДЕФЕКТ, баг #112) | `operator sees a browser import keep the run results of the card`; `operator sees a browser import keep the isolation of the card`; `operator sees a browser import keep the gates of the card`; `operator sees a second import of the same browser document change nothing`; `operator sees a browser import leave the cards it does not mention alone` |
 | Примирение фаз после перезапуска (ИЗВЕСТНЫЙ ДЕФЕКТ, баг #115) | `operator sees a phase session lost across a Host restart not leave the card pending for ever`; `operator sees a card whose test came out red wait in the test column across a Host restart`; `operator sees a phase session that survived the Host restart keep waiting` |
 
+### `tests/workflow-test-infra-bootstrap.spec.ts` (bootstrap тест-инфраструктуры, карточка T2)
+
+| Кейс воркфлоу | Имя кейса |
+|---|---|
+| Карточка держится, bootstrap-карточка создаётся одна | `operator sees a card held and one bootstrap card created when the passport is missing` |
+| Вторая карточка переиспользует открытую bootstrap-карточку | `operator sees a second held card reuse the open bootstrap card instead of creating another` |
+| Слияние bootstrap-карточки освобождает очередь и стартует её | `operator sees the waiting card released and started once the bootstrap card merges` |
+| Режим `off` пропускает запуск без проб-держания | `operator sees the workspace in the off mode start its run without a probe hold` |
+| Проект без кода стартует обычно и не поднимает инфраструктуру | `operator sees the workspace with no code start its run and ask for no infrastructure` |
+
 ## Известные дефекты и какие кейсы их ловят
 
 Каждый дефект назван в ожидании своего кейса; кейс при возврате дефекта падает с названием дефекта, а не пропускается. Карточки дефектов #111, #112, #113 и #115 закрыты (`done`), #114 открыта (`running`): на момент написания документа все пять дефектов уже исправлены в дереве, поэтому ловящие их кейсы зелёные и остаются в наборе как защита от регрессии.

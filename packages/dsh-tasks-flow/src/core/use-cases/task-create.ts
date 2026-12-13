@@ -98,7 +98,11 @@ export function applyCreateTask(
       return { task: undefined, tasks, error: 'unknown card kind' }
     }
     type = requested ?? 'feature'
-    if (!isAllowedTaskType(type, false)) {
+    // The one exception to the position rule: the board's OWN creation path
+    // may place a root task — the test-infrastructure bootstrap card (design
+    // 2026-12-13 §4.4). The flag is board-internal (core/tasks.ts): no wire
+    // surface states it, so this line opens nothing to a caller.
+    if (!isAllowedTaskType(type, false) && !(type === 'task' && input.boardOwned === true)) {
       return { task: undefined, tasks, error: 'a task must hang under a feature' }
     }
   }

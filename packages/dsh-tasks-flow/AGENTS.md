@@ -37,14 +37,14 @@
 - Гейты: `testMode`/`testAutoFix`, `needReview`/`reviewLevel`: [test-review-gates](docs/features/test-review-gates.md)
 - Авторевью: уровень, шаг 0, вердикт в конце сессии: [auto-review](docs/features/auto-review.md)
 - Автотест: тест запускает сама доска: [auto-verification](docs/features/auto-verification.md)
+- Тест-инфраструктура: bootstrap-карточка и очередь: [auto-verification](docs/features/auto-verification.md)
 - Тесты воркфлоу: `tests/workflow-*.spec.ts`: [workflow-test-suite](docs/features/workflow-test-suite.md)
-- Интерфейс фазы: метки и кнопки «Принять», «Одобрить», «Вернуть в работу»: [card-phase-interface](docs/features/card-phase-interface.md)
+- Интерфейс фазы: метки и кнопки фазовых решений: [card-phase-interface](docs/features/card-phase-interface.md)
 
 ## Пофазный воркфлоу карточки
 
-- Цикл: ветка → работа → ревью → синхронизация → тест → слияние → `done`: [branch-isolation](docs/features/branch-isolation.md)
-- Копия оператора не меняется, база через `git update-ref`: [branch-isolation](docs/features/branch-isolation.md)
-- Артефакты прогона — один каталог `.dsh-tasks-flow/artifacts/<cardId>`, одноразовый, удаляет оператор: [run-artifacts](docs/features/run-artifacts.md)
+- Цикл: ветка → работа → ревью → синхронизация → тест → слияние → `done`; копия оператора не меняется, база через `git update-ref`: [branch-isolation](docs/features/branch-isolation.md)
+- Артефакты прогона: `.dsh-tasks-flow/artifacts/<cardId>`, одноразовый каталог: [run-artifacts](docs/features/run-artifacts.md)
 
 ## Структура доски
 

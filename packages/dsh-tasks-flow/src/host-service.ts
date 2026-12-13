@@ -20,6 +20,18 @@ import { createGitRunner, headCommitOf, type GitRunner } from './host/git-branch
 import { repositoryRootOf } from './host/git-branch.ts'
 import { prepareRunArtifacts as prepareArtifactsDirectory } from './host/run-artifacts.ts'
 import { boardTestSettingsOf, runCardTest, type BoardTestSettings } from './host/test-runner.ts'
+import { probeTestInfra, type TestInfraProbeResult, type TestInfraStatus } from './host/test-infra.ts'
+import { resolveTestInfraMode, type TestInfraMode } from './core/test-infra.ts'
+import { testInfraBootstrapBrief, testInfraBootstrapTags } from './core/test-infra-brief.ts'
+import {
+  clearTestInfraWaiting,
+  isTestInfraBootstrapCard,
+  isWaitingForTestInfra,
+  markTestInfraWaiting,
+  openTestInfraBootstrap,
+  testInfraWaitingTasks,
+  type TestInfraWait,
+} from './core/test-infra-queue.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
@@ -60,7 +72,7 @@ import { TASKS_FLOW_SCHEMA_VERSION, type TasksFlowAction, type TasksFlowEventPay
 import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
-import type { TasksFlowExtension, TasksFlowLaunchTrigger } from './core/extension.ts'
+import type { TasksFlowExtension, TasksFlowLaunchContext, TasksFlowLaunchDecision, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { appendOpenQuestions, hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type NewOpenQuestion, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { latestRunResult } from './core/card-results.ts'
@@ -585,6 +597,34 @@ export class TasksFlowHostService {
   private readonly boardTestSettings: () => BoardTestSettings
 
   /**
+   * Live reader of the per-workspace test-infrastructure modes (the volatile
+   * `testInfraMode` board setting, design 2026-12-13 §4.3). Absent means every
+   * workspace keeps the default `auto`: the board probes and acts.
+   */
+  private readonly testInfraModes: () => Record<string, TestInfraMode>
+
+  /**
+   * The probe face of the project test infrastructure. Injectable so a
+   * deployment (or a test) can answer without git; absent runs the real
+   * `probeTestInfra` through the board's own git runner.
+   */
+  private readonly testInfraProbe: (probeOptions: { workspacePath: string; baseBranch?: string }) => TestInfraProbeResult
+
+  /**
+   * Launches the gate held THIS write, keyed by card, waiting to be queued
+   * once the ledger write lands.
+   *
+   * The launch gate runs inside a ledger write that may still throw on the
+   * refusal; queueing side effects (marking the wait, creating the bootstrap
+   * card) must not commit a half-applied write, so the gate only records here
+   * and `drainTestInfraHolds` carries it out afterwards.
+   */
+  private readonly pendingTestInfraHolds = new Map<string, TestInfraWait>()
+
+  /** Cards whose wait went stale (the probe passed while they stayed marked), to clear after the write. */
+  private readonly pendingTestInfraClears = new Set<string>()
+
+  /**
    * Live reader of the board's configured text-length limits.
    *
    * The ledger bounds every run result it stores by them, and the board's own
@@ -799,6 +839,19 @@ export class TasksFlowHostService {
      */
     boardTestSettings?: () => BoardTestSettings
     /**
+     * Live reader of the per-workspace test-infrastructure modes from the
+     * board configuration (`testInfraMode`, volatile). Absent means every
+     * workspace keeps the default `auto`: the board probes its test
+     * infrastructure at launch and holds cards when it finds none.
+     */
+    testInfraModes?: () => Record<string, TestInfraMode>
+    /**
+     * The face that checks a workspace's test infrastructure. Injectable for
+     * deployments that read the passport differently and for tests; absent
+     * runs the board's own `probeTestInfra` through its git runner.
+     */
+    testInfraProbe?: (probeOptions: { workspacePath: string; baseBranch?: string }) => TestInfraProbeResult
+    /**
      * Whether the board's model-facing tools are registered right now. Read
      * at launch: a card run asks for a work report only when the board's
      * report tool can be called, so a deployment without a tool registry keeps
@@ -886,6 +939,9 @@ export class TasksFlowHostService {
     this.recoverSpend = options.recoverSpend
     this.branchIsolationBaseBranch = options.branchIsolationBaseBranch
     this.boardTestSettings = options.boardTestSettings ?? (() => boardTestSettingsOf())
+    this.testInfraModes = options.testInfraModes ?? (() => ({}))
+    this.testInfraProbe = options.testInfraProbe
+      ?? (probeOptions => probeTestInfra({ ...probeOptions, git: this.git }))
     this.textLimits = options.textLimits ?? (() => DEFAULT_TEXT_LIMITS)
     this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
@@ -913,7 +969,7 @@ export class TasksFlowHostService {
     // schedule, the run tool — is opened by the ledger, so attaching the gate
     // there is what makes one point cover all of them, before a session exists
     // and before an execution record is written.
-    this.ledger.setLaunchGate((task, context) => this.extensions.interceptLaunch(task, context))
+    this.ledger.setLaunchGate((task, context) => this.interceptBoardLaunch(task, context))
     installStreamErrorGuards()
     this.ledger.subscribe(() => {
       this.syncPowerReasons()
@@ -1645,7 +1701,11 @@ export class TasksFlowHostService {
     }
     const before = this.statusMap()
     if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework' || action.kind === 'test-rework' || action.kind === 'return-to-work' || action.kind === 'question-continuation') this.assertSpendCap()
-    const result = this.ledger.applyRequest(requestId, this.withInheritedWorkspace(action, initiator), initiator, trigger)
+    // The test-infrastructure hold records itself DURING this write (the launch
+    // gate runs inside it) and is carried out the moment the write lands — a
+    // refusal of the run is exactly the case that queues the card.
+    const result = this.withTestInfraDrain(() =>
+      this.ledger.applyRequest(requestId, this.withInheritedWorkspace(action, initiator), initiator, trigger))
     if (result.runs !== undefined) this.dispatchRuns(result.runs)
     // A committed write that can move a rule moves the nearest trigger;
     // re-arm from the ledger so a created or edited schedule fires at its own
@@ -1930,6 +1990,259 @@ export class TasksFlowHostService {
   }
 
   /**
+   * The board's own launch interception, the single gate every run passes.
+   *
+   * An extension that TAKES the run over or refuses it speaks first — its
+   * decision is the provider's contract, not the board's test plumbing.
+   * Anything the board itself would run then faces the test-infrastructure
+   * hold: a card whose project cannot be tested yet does not start (design
+   * 2026-12-13 §4.4).
+   *
+   * @param task - the card about to run.
+   * @param context - how the run was requested.
+   * @returns the launch decision, when there is one.
+   */
+  private interceptBoardLaunch(task: TaskRecord, context: TasksFlowLaunchContext): TasksFlowLaunchDecision | undefined {
+    const decided = this.extensions.interceptLaunch(task, context)
+    if (decided !== undefined && decided.kind !== 'local') return decided
+    return this.testInfraLaunchHold(task) ?? decided
+  }
+
+  /**
+   * The test-infrastructure hold of one launch, or nothing when the run may
+   * go.
+   *
+   * A card is held when its OWN test gate is on, the workspace is in `auto`
+   * mode, and the probe says the project cannot be tested yet (`missing` or
+   * `broken`). `ready` and `no-code` let the run through exactly as it ran
+   * before; a workspace the board cannot resolve, and a probe that cannot
+   * speak, never hold anything — the hold must not become a new way to break
+   * a working board. The board's own bootstrap card is never held: it is the
+   * way out of the hold, and asking it for a passport it is building would
+   * deadlock the queue.
+   */
+  private testInfraLaunchHold(task: TaskRecord): TasksFlowLaunchDecision | undefined {
+    if (isTestInfraBootstrapCard(task)) return undefined
+    if (testModeOf(task) === 'off') return undefined
+    const workspaceId = this.executionWorkspaceId(task)
+    if (workspaceId === undefined) return undefined
+    if (resolveTestInfraMode(this.testInfraModes(), workspaceId) !== 'auto') return undefined
+    const workspacePath = this.workspacePathFor(workspaceId)
+    if (workspacePath === undefined) return undefined
+    const probe = this.probeWorkspaceTestInfra(workspacePath)
+    if (probe === undefined) return undefined
+    if (probe.status === 'ready' || probe.status === 'no-code') {
+      // Infrastructure the operator brought up by hand frees the mark on the
+      // next launch attempt, without waiting for a bootstrap merge.
+      if (isWaitingForTestInfra(task)) this.pendingTestInfraClears.add(task.id)
+      return undefined
+    }
+    const carried = isWaitingForTestInfra(task) ? task.testInfraWait : undefined
+    this.pendingTestInfraHolds.set(task.id, {
+      workspaceId,
+      since: carried?.since ?? this.now(),
+      status: probe.status,
+      ...(probe.reason === undefined ? {} : { reason: probe.reason }),
+    })
+    return {
+      kind: 'refuse',
+      code: 'test-infra',
+      reason: 'the project test infrastructure is ' + probe.status + ' — '
+        + (probe.reason ?? 'the board found no usable test passport')
+        + '; the card waits in the queue for the bootstrap card',
+    }
+  }
+
+  /**
+   * The probe of one workspace, or undefined when it cannot answer at all.
+   *
+   * The probe itself never throws (contract: every failure is an outcome), but
+   * an injected face might; a face that cannot speak must not stop a run that
+   * would otherwise go.
+   */
+  private probeWorkspaceTestInfra(workspacePath: string): TestInfraProbeResult | undefined {
+    const baseBranch = this.branchIsolationBaseBranch?.()?.trim()
+    try {
+      return this.testInfraProbe({
+        workspacePath,
+        ...(baseBranch === undefined || baseBranch === '' ? {} : { baseBranch }),
+      })
+    } catch (error) {
+      safeConsoleError('[dsh-tasks-flow] the test-infrastructure probe of ' + workspacePath + ' failed: '
+        + (error instanceof Error ? error.message : String(error)))
+      return undefined
+    }
+  }
+
+  /**
+   * The test-infrastructure state of one workspace, as data for the settings
+   * surface: the configured mode and a fresh probe answer, the `no-code`
+   * reason included. The board writes nothing here; the interface (task T4)
+   * shows what this says.
+   *
+   * @param workspaceId - the workspace to answer for.
+   * @returns the mode, and the probe outcome when one could run.
+   */
+  testInfraStatus(workspaceId: string): { mode: TestInfraMode; status?: TestInfraStatus; reason?: string } {
+    const mode = resolveTestInfraMode(this.testInfraModes(), workspaceId)
+    const workspacePath = this.workspacePathFor(workspaceId)
+    const probe = mode === 'auto' && workspacePath !== undefined ? this.probeWorkspaceTestInfra(workspacePath) : undefined
+    return {
+      mode,
+      ...(probe === undefined ? {} : { status: probe.status, ...(probe.reason === undefined ? {} : { reason: probe.reason }) }),
+    }
+  }
+
+  /**
+   * Run one ledger write with the test-infrastructure queue drained after it.
+   *
+   * The hold is recorded INSIDE the write (the launch gate runs there) and
+   * carried out only once the write has landed — committed or thrown, the
+   * recording stands because a refusal is itself the answer. Draining inside
+   * the write would commit a half-applied document through the reentrant
+   * ledger calls the queueing needs.
+   */
+  private withTestInfraDrain<T>(write: () => T): T {
+    try {
+      return write()
+    } finally {
+      this.drainTestInfraHolds()
+    }
+  }
+
+  /** Carry out every hold and stale-clear the launch gate recorded this write. */
+  private drainTestInfraHolds(): void {
+    if (this.pendingTestInfraHolds.size === 0 && this.pendingTestInfraClears.size === 0) return
+    const clears = [...this.pendingTestInfraClears]
+    const holds = [...this.pendingTestInfraHolds.entries()]
+    this.pendingTestInfraClears.clear()
+    this.pendingTestInfraHolds.clear()
+    for (const taskId of clears) this.releaseTestInfraWait(taskId)
+    for (const [taskId, wait] of holds) {
+      try {
+        this.queueCardForTestInfra(taskId, wait)
+      } catch (error) {
+        safeConsoleError('[dsh-tasks-flow] the test-infrastructure hold of card ' + taskId + ' could not be queued: '
+          + (error instanceof Error ? error.message : String(error)))
+      }
+    }
+  }
+
+  /**
+   * Put one held card into the queue: mark the wait, and make sure the
+   * workspace has exactly one open bootstrap card carrying the brief.
+   *
+   * A card whose run went through after all (an open execution) or that a
+   * person archived leaves the queue on its own. Re-running an already waiting
+   * card re-marks it — the probe answer may have changed from `missing` to
+   * `broken` — and finds the existing bootstrap instead of duplicating it.
+   */
+  private queueCardForTestInfra(taskId: string, wait: TestInfraWait): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined || task.archivedAt !== undefined) return
+    if (task.status === 'done' || hasOpenExecution(task)) return
+    const bootstrap = openTestInfraBootstrap(this.ledger.allTasks(), wait.workspaceId)
+    if (bootstrap === undefined) this.createTestInfraBootstrapCard(task, wait)
+    else if (!(bootstrap.relatedTaskIds ?? []).includes(task.id)) {
+      this.ledger.saveTaskRecord({
+        ...bootstrap,
+        relatedTaskIds: [...(bootstrap.relatedTaskIds ?? []), task.id],
+        updatedAt: this.now(),
+      })
+    }
+    this.ledger.saveTaskRecord(markTestInfraWaiting(task, wait, this.now()))
+  }
+
+  /**
+   * Create the workspace's bootstrap card — the ONLY thing the board does
+   * about a missing test infrastructure. The board never writes a repository
+   * file itself (design 2026-12-13 §4.4): the card states the whole job in a
+   * generated English brief, and a human starts its run.
+   *
+   * The card is a ROOT task (the design's kind; `NewTaskInput.boardOwned` is
+   * the board-internal exemption that places it), isolated so its merge into
+   * the base branch is the event that releases the queue, and with its OWN
+   * test gate off, so the run that builds the passport is not held by the
+   * missing passport it is there to build.
+   */
+  private createTestInfraBootstrapCard(waiting: TaskRecord, wait: TestInfraWait): void {
+    const workspace = (this.workspaceRegistry?.list() ?? []).find(entry => entry.id === wait.workspaceId)
+    const pathName = workspace === undefined ? '' : (workspace.path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '')
+    const projectName = (workspace?.title ?? '').trim() !== '' ? (workspace?.title as string).trim()
+      : pathName !== '' ? pathName : wait.workspaceId
+    const brief = testInfraBootstrapBrief({
+      projectName,
+      baseBranch: this.branchIsolationBaseBranch?.()?.trim(),
+      probe: { status: wait.status, ...(wait.reason === undefined ? {} : { reason: wait.reason }) },
+      waitingCard: {
+        id: waiting.id,
+        ...(waiting.number === undefined ? {} : { number: waiting.number }),
+        title: waiting.title,
+      },
+    })
+    const id = crypto.randomUUID()
+    this.applyBoardAction(crypto.randomUUID(), {
+      kind: 'create',
+      id,
+      input: {
+        title: brief.title,
+        description: brief.description,
+        prompt: brief.prompt,
+        expectedResult: brief.expectedResult,
+        type: 'task',
+        boardOwned: true,
+        workspaceId: wait.workspaceId,
+        isolationMode: 'worktree',
+        testMode: 'off',
+        tags: testInfraBootstrapTags(),
+      },
+    }, 'board')
+    const created = this.ledger.getTask(id)
+    if (created === undefined) return
+    this.ledger.saveTaskRecord({
+      ...created,
+      relatedTaskIds: [...new Set([...(created.relatedTaskIds ?? []), waiting.id])],
+      updatedAt: this.now(),
+    })
+  }
+
+  /**
+   * A branch that landed in the base branch is the board's cue to re-read the
+   * project's test passport.
+   *
+   * Only the bootstrap card carries that cue: when it got home and the probe
+   * now says READY, every card the workspace was holding comes off the wait
+   * and goes back into an ordinary run. A ready passport with a waiting card
+   * means the operator fixed the project by hand — the queue opens all the
+   * same.
+   */
+  private afterBranchLanded(taskId: string): void {
+    const merged = this.ledger.getTask(taskId)
+    if (merged === undefined || !isTestInfraBootstrapCard(merged)) return
+    const workspaceId = merged.workspaceId ?? ''
+    const workspacePath = this.workspacePathFor(workspaceId)
+    if (workspacePath === undefined) return
+    const probe = this.probeWorkspaceTestInfra(workspacePath)
+    if (probe === undefined || probe.status !== 'ready') return
+    for (const waiting of testInfraWaitingTasks(this.ledger.allTasks(), workspaceId)) {
+      try {
+        this.releaseTestInfraWait(waiting.id)
+        this.applyBoardAction(crypto.randomUUID(), { kind: 'run', taskId: waiting.id }, 'board')
+      } catch (error) {
+        safeConsoleError('[dsh-tasks-flow] the held card ' + waiting.id + ' could not start after the test infrastructure landed: '
+          + (error instanceof Error ? error.message : String(error)))
+      }
+    }
+  }
+
+  /** Take the wait off one card: the state field and the display marker. */
+  private releaseTestInfraWait(taskId: string): void {
+    const task = this.ledger.getTask(taskId)
+    if (task === undefined || !isWaitingForTestInfra(task)) return
+    this.ledger.saveTaskRecord(clearTestInfraWaiting(task, this.now()))
+  }
+
+  /**
    * Prepare the isolated checkout a card run works in.
    *
    * The isolation is the card's own request and best effort: a card that does
@@ -2075,6 +2388,10 @@ export class TasksFlowHostService {
         ...((reviewHolds || testHolds) && !discard ? { defer: true } : {}),
       })
       this.ledger.setIsolation(taskId, settled)
+      // A branch that came home is the board's cue to re-read the project's
+      // test passport: the merged BOOTSTRAP card releases the queue it held
+      // (design 2026-12-13 §4.4).
+      if (mergeIsThrough(settled.merge.status)) this.afterBranchLanded(taskId)
       if (settled.merge.status === 'conflict') {
         // The collision is reported, and the settlement of the run waits: the
         // board opens the resolution only AFTER the waiting settlement is on
@@ -2263,6 +2580,8 @@ export class TasksFlowHostService {
         if (!mergeIsThrough(merged.merge.status)) {
           safeConsoleError('[dsh-tasks-flow] the merge of card ' + taskId + ' did not come clean after the resolution: '
             + (merged.merge.message ?? 'the merge conflicted again') + '; the card waits for a person')
+        } else {
+          this.afterBranchLanded(taskId)
         }
       }
       await this.applyDeferredSettlement(taskId)
@@ -3204,6 +3523,7 @@ export class TasksFlowHostService {
     this.ledger.setIsolation(taskId, merged)
     if (mergeIsThrough(merged.merge.status)) {
       safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was tested green and merged into ' + merged.baseBranch)
+      this.afterBranchLanded(taskId)
       this.savePhaseStatus(taskId)
       return
     }
@@ -3288,6 +3608,7 @@ export class TasksFlowHostService {
     this.ledger.setIsolation(taskId, merged)
     if (mergeIsThrough(merged.merge.status)) {
       safeConsoleError('[dsh-tasks-flow] card ' + taskId + ' was confirmed by a person and merged into ' + merged.baseBranch)
+      this.afterBranchLanded(taskId)
       return
     }
     if (merged.merge.status === 'conflict') {
@@ -4344,19 +4665,23 @@ export class TasksFlowHostService {
       return
     }
     const before = this.statusMap()
-    for (const schedule of this.ledger.dueSchedules(now)) {
-      // The ledger owns both the budget gate and the next target: it refuses a
-      // rule that already spent its runs and stops a one-shot as it fires.
-      this.dispatchRuns(
-        this.ledger.openScheduled(schedule.taskId, now),
-        {
-          triggeredAt: now,
-          timeZone: schedule.timeZone,
-          mode: schedule.mode,
-          ...(schedule.cron === undefined ? {} : { cron: schedule.cron }),
-        },
-      )
-    }
+    // A due rule whose card is held by the test infrastructure records the
+    // hold during this write; the queue drains the moment it lands.
+    this.withTestInfraDrain(() => {
+      for (const schedule of this.ledger.dueSchedules(now)) {
+        // The ledger owns both the budget gate and the next target: it refuses a
+        // rule that already spent its runs and stops a one-shot as it fires.
+        this.dispatchRuns(
+          this.ledger.openScheduled(schedule.taskId, now),
+          {
+            triggeredAt: now,
+            timeZone: schedule.timeZone,
+            mode: schedule.mode,
+            ...(schedule.cron === undefined ? {} : { cron: schedule.cron }),
+          },
+        )
+      }
+    })
     this.emitStatusChanges(before)
     // The launched run (or the rolled-forward target) moved every due schedule,
     // so the next nearest target has to be recomputed from the ledger.

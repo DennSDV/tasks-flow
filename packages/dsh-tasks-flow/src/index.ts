@@ -1045,6 +1045,13 @@ function applyImpl(ctx: Context, config?: Config): void {
       ?? DEFAULT_TEST_TIMEOUT_MINUTES,
   })
 
+  /**
+   * Live reader of the per-workspace test-infrastructure modes (volatile
+   * config, design 2026-12-13 §4.3). The board resolves the mode of a card's
+   * workspace from this map; an absent entry is the default `auto`.
+   */
+  const testInfraModes = (): Record<string, TestInfraMode> => readConfigField(config?.testInfraMode, {})
+
   // The catalog reader needs the service, and the service needs the reader;
   // the reader only runs after start(), so a late holder is enough.
   let hostForCatalog: TasksFlowHostService | undefined
@@ -1192,6 +1199,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     textLimits,
     branchIsolationBaseBranch,
     boardTestSettings,
+    testInfraModes,
     timers: resolveHostTimers(ctx),
     // The mask of a light review: the live agent of the reviewer session is
     // restricted to the review tool, in the scope of that agent, before the

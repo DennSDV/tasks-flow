@@ -15,6 +15,7 @@ import { normalizeAttachments, type TaskAttachment } from './attachment.ts'
 import { normalizeSkillSelection } from './skill-selection.ts'
 import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
+import type { TestInfraWait } from './test-infra-queue.ts'
 import { effectiveOutcome, failureAnswered, isReturnRework, phaseColumn, reportMissing, REPORT_MISSING_ERROR_CODE } from './card-phase.ts'
 import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isCutText, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
 
@@ -1632,6 +1633,17 @@ export interface TaskRecord {
    */
   testResult?: CardTestResult
   /**
+   * What the board remembers while it holds this card's launch because the
+   * project has no usable test infrastructure (design 2026-12-13 §4.4).
+   *
+   * The wait is a STATE, never a column: the held card stays in the planning
+   * column it was in, and the board releases it when the bootstrap card lands
+   * in the base branch with a passport the probe accepts.
+   *
+   * Additive and absent on every card written before the field existed.
+   */
+  testInfraWait?: TestInfraWait
+  /**
    * Whether this card's work has to be reviewed before it counts as finished.
    * `true` says the card needs the Review stage, `false` says explicitly that
    * it does not, and an absent field says nothing about it.
@@ -2100,6 +2112,14 @@ export interface NewTaskInput {
    * not allow.
    */
   type?: TaskType
+  /**
+   * Board-internal only: the one exception to "a task must hang under a
+   * feature". The test-infrastructure bootstrap card is a ROOT task by design
+   * (design 2026-12-13 §4.4), and only the Host's own creation path may say
+   * so — the wire gate never lets the flag through, so no client, model or
+   * extension can place a root task with it.
+   */
+  boardOwned?: boolean
   /**
    * The number the card is created with. The create use case mints it from the
    * project the card lands in, so a caller never states one; the field exists

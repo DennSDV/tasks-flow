@@ -34,6 +34,7 @@ import { isCardNumber } from './card-number.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from './text-limits.ts'
 import { migrateTestGate, normalizeAutoFixSpent } from './test-gate.ts'
 import { isTestCheckStatus, isTestOutcome, type TestCheck } from './test-report.ts'
+import { normalizeTestInfraWait } from './test-infra-queue.ts'
 
 /** Persistence seam for the task ledger. */
 export interface TaskStore {
@@ -411,6 +412,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // other optional fields: a malformed record from a hand-edited document
     // clears the field instead of dropping the task row.
     task.testResult = normalizeCardTestResult(row.testResult)
+    // The wait for the project's test infrastructure is repaired like the other
+    // optional fields: a malformed value clears the field, so a hand-edited
+    // ledger can never hold a card in a queue this build cannot explain.
+    task.testInfraWait = normalizeTestInfraWait(row.testInfraWait)
     task.needReview = typeof row.needReview === 'boolean' ? row.needReview : undefined
     // The review level is MIGRATED, not repaired: a card written before the
     // level existed says what it says through the old gate mode, and the

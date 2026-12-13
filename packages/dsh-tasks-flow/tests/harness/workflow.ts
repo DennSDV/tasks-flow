@@ -39,6 +39,7 @@ import type { CardIsolationMode } from '../../src/core/branch-isolation.ts'
 import { reviewVerdictOf } from '../../src/core/card-phase.ts'
 import { expectedResultRequired } from '../../src/core/card-kind.ts'
 import type { TestMode } from '../../src/core/test-gate.ts'
+import type { TestInfraMode } from '../../src/core/test-infra.ts'
 import type { GateMode, TaskRecord, TaskType } from '../../src/core/tasks.ts'
 import type { ReviewLevel } from '../../src/core/review-level.ts'
 import type { TasksFlowAction } from '../../src/protocol.ts'
@@ -102,6 +103,14 @@ export interface WorkflowScenarioOptions {  /** The card's id; every helper of t
   testMode?: TestMode
   /** How many automatic fixes the board may spend on a red test. */
   testAutoFix?: number
+  /**
+   * The mode of the project test-infrastructure check for this scenario's
+   * workspace (design 2026-12-13 §4.3): `auto` lets the board probe the base
+   * branch at launch and hold cards that owe a test, `off` switches the check
+   * out of the way. Absent means `off`: a case that never names the mode runs
+   * exactly as it ran before the check existed.
+   */
+  testInfraMode?: TestInfraMode
  /** Whether the card asks its run to write down what it produced. */
  reportResults?: boolean
   /**
@@ -163,6 +172,8 @@ export interface WorkflowScenario {
   readonly workspaceId: string
   /** The board's test script the scenario was built with, when it has one. */
   readonly boardTest?: ScenarioBoardTest
+  /** The test-infrastructure mode of the scenario's workspace, when it names one. */
+  readonly testInfraMode?: TestInfraMode
   /** Every mask the board applied to a review session. */
   readonly masks: Array<{ sessionId: string; allow: readonly string[]; promptsAtMask: number }>
   /** The face that isolates a reviewer, when the scenario has one. */
@@ -269,6 +280,10 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
     commandDispatcher: commands,
     workspaceRegistry: workspaceOn(repository.repo, workspaceId),
     boardTestSettings: () => boardTestSettingsFor(boardTest),
+    // A scenario that never names the mode keeps the check out of the way: the
+    // probe is real git in the real repository, and a case that wants it says
+    // so through `testInfraMode`.
+    testInfraModes: () => ({ [workspaceId]: (options.testInfraMode ?? 'off') }),
     // The hold of the machine against sleep is never wanted in a test, and the
     // inhibitor is told a platform it cannot serve, so no process is ever
     // spawned for it.
@@ -290,6 +305,7 @@ export function scenario(options: WorkflowScenarioOptions = {}): WorkflowScenari
     clock,
     workspaceId,
     boardTest,
+    ...(options.testInfraMode === undefined ? {} : { testInfraMode: options.testInfraMode }),
     masks,
     ...(reviewToolMask === undefined ? {} : { reviewToolMask }),
   }
@@ -355,6 +371,7 @@ export function restart(live: WorkflowScenario): WorkflowScenario {
     commandDispatcher: live.commands,
     workspaceRegistry: workspaceOn(live.repository.repo, live.workspaceId),
     boardTestSettings: () => boardTestSettingsFor(live.boardTest),
+    testInfraModes: () => ({ [live.workspaceId]: (live.testInfraMode ?? 'off') }),
     power: new PowerInhibitor({ platform: 'linux' }),
     sessionDefaultPermission: 'read-only',
     ...(live.reviewToolMask === undefined ? {} : { reviewToolMask: live.reviewToolMask }),

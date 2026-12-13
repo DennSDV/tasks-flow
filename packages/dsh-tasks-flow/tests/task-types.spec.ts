@@ -115,6 +115,20 @@ describe('creating a card of a chosen kind', () => {
     expect(created.error).toContain('a task must hang under a feature')
   })
 
+  it('operator sees the board place a board-owned root task alone on the planning columns', () => {
+    // Given the board with no card on it
+    const board: TaskRecord[] = []
+
+    // When the host creates the bootstrap card of the test-infrastructure queue
+    const created = applyCreateTask(board, {
+      title: 't', description: '', prompt: 'p', type: 'task', boardOwned: true,
+    }, NOW, 't')
+
+    // Then the root task exists, unparented, with the kind it was created as
+    expect(created.task?.type).toBe('task')
+    expect(created.task?.parentId).toBeUndefined()
+  })
+
   it('user creating a card under a feature gets a task', () => {
     // Given a feature on the board
     const feature = applyCreateTask([], { title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
