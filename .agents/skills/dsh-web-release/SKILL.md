@@ -18,7 +18,7 @@ This skill fixes the complete release flow of the dsh-web bundle: one repository
 
 ## Repository facts (read first; they decide how each step is done)
 
-- Repository: DennSDV/tasks-flow (**PUBLIC**), local path D:\AI\DSH_Plugins\tasks-flow\tasks-flow-web.
+- Repository: DennSDV/tasks-flow (**PUBLIC**), local path D:\AI\DSH_Plugins\tasks-flow.
 - This repository's family packages are derived by `scripts/lib/family-packages.mjs`; the version and the package count come from the output of `node scripts/verify-version.mjs X.Y.Z` and no fixed number is copied by hand into this skill; everything is published to the npm scope `@linxin666`, and the registry is fixed at registry.npmjs.org.
 - **Satellite repositories (4)**: the Skin Center, the pet, the community plugin index and the preset center own the independent repositories dsh-skins / dsh-pet / dsh-community-plugins / dsh-presets, each with its own CI, gates and tag release pipeline; this repository consumes them as published npm packages; the ownership of the manifest and the market pin is described in the [family-satellite Note](../../../.agents/notes/implemented/architecture/2026-09-23-family-satellite-repositories.md).
 - **Satellite version policy (from the next version on, see section 2)**: the satellite repositories no longer carry their own version lines; every release publishes the same `X.Y.Z` from the four satellites and from this repository, and the satellites release first while this repository releases after. Existing versions are not retroactively aligned; the alignment starts only from the next version.
