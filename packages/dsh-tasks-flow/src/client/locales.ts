@@ -306,7 +306,6 @@ export const en = {
   'detail.runResults.question.escalateInSession': 'Escalate in session',
   'detail.runResults.question.comment': 'Comment',
   'detail.runResults.question.reopen': 'Reopen',
-  'detail.runResults.question.explanation.view': 'View the explanation',
   // The explanation dialog: the words are optional, the route is not.
   'detail.runResults.question.explain.title': 'Explain the question',
   'detail.runResults.question.explain.words': 'What to clarify (optional)',

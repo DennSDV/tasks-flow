@@ -223,10 +223,10 @@ function RunResultQuestionHistory({ question }: { question: CardOpenQuestion }) 
  *
  * Once an explanation of the question has arrived, its Explain button is
  * replaced in place by a Show explanation button that reopens the window of
- * that explanation: no second button is added under a waiting question. Only
- * a question that carries no Explain button of its own — one whose answer run
- * is still at work, or one that no longer waits — keeps the separate view
- * button where it stood.
+ * that explanation. No separate row of buttons is ever added for the view: a
+ * question that carries no Explain button of its own — one whose answer run is
+ * still at work, one that no longer waits, or one on an archived card — gets
+ * the same Show explanation button inside its actions instead.
  *
  * The row also carries the ADDRESS of the question (`#<card>/<question>`), the
  * advisory mark of its kind, the mark of a decision the person made, the
@@ -382,23 +382,14 @@ function RunResultQuestion({
         </button>
       )}
 
-      {/* The explanation a run wrote, for a question that carries no Explain
-          button of its own (its answer run is at work, or it no longer waits):
-          only there does it get a separate view button, read in the window. */}
-      {explanation !== undefined && !(open && !answering) && (
-        <button
-          type="button"
-          className={css.ghostButton}
-          data-run-question-explanation={question.id}
-          onClick={() => { onViewExplanation(question) }}
-        >
-          {t('detail.runResults.question.explanation.view')}
-        </button>
-      )}
-
-      {editable && (
+      {/* The view of the explanation never stands on a row of its own: it is a
+          small button inside the actions — replacing Explain in place for a
+          question that still waits, and joining the other actions for one that
+          carries no Explain button (its answer run is at work, it no longer
+          waits, or the card is archived). */}
+      {(editable || explanation !== undefined) && (
         <span className={css.runResultQuestionActions} data-run-question-actions={question.id}>
-          {open && !answering && (
+          {editable && open && !answering && (
             <>
               {explanation === undefined
                 ? (
@@ -434,7 +425,18 @@ function RunResultQuestion({
               </button>
             </>
           )}
-          {open && (
+          {explanation !== undefined && !(editable && open && !answering) && (
+            // The same small button where there is no Explain to replace.
+            <button
+              type="button"
+              className={css.ghostButton}
+              data-run-question-explanation={question.id}
+              onClick={() => { onViewExplanation(question) }}
+            >
+              {t('detail.runResults.question.explain.show')}
+            </button>
+          )}
+          {editable && open && (
             <button
               type="button"
               className={css.ghostButton}
@@ -444,35 +446,39 @@ function RunResultQuestion({
               {t('detail.runResults.question.escalate')}
             </button>
           )}
-          <button
-            type="button"
-            className={css.ghostButton}
-            data-run-question-comment={question.id}
-            onClick={() => { onComment(question) }}
-          >
-            {t('detail.runResults.question.comment')}
-          </button>
-          {open
-            ? (
+          {editable && (
+            <>
               <button
                 type="button"
                 className={css.ghostButton}
-                data-run-question-resolve={question.id}
-                onClick={() => { onResolve(question) }}
+                data-run-question-comment={question.id}
+                onClick={() => { onComment(question) }}
               >
-                {t('detail.runResults.question.resolve')}
+                {t('detail.runResults.question.comment')}
               </button>
-            )
-            : (
-              <button
-                type="button"
-                className={css.ghostButton}
-                data-run-question-reopen={question.id}
-                onClick={() => { onReopen(question) }}
-              >
-                {t('detail.runResults.question.reopen')}
-              </button>
-            )}
+              {open
+                ? (
+                  <button
+                    type="button"
+                    className={css.ghostButton}
+                    data-run-question-resolve={question.id}
+                    onClick={() => { onResolve(question) }}
+                  >
+                    {t('detail.runResults.question.resolve')}
+                  </button>
+                )
+                : (
+                  <button
+                    type="button"
+                    className={css.ghostButton}
+                    data-run-question-reopen={question.id}
+                    onClick={() => { onReopen(question) }}
+                  >
+                    {t('detail.runResults.question.reopen')}
+                  </button>
+                )}
+            </>
+          )}
         </span>
       )}
     </li>

@@ -376,7 +376,6 @@ export const ru: Record<string, string> = {
   'detail.runResults.question.escalateInSession': 'Эскалировать в сессии',
   'detail.runResults.question.comment': 'Комментарий',
   'detail.runResults.question.reopen': 'Переоткрыть',
-  'detail.runResults.question.explanation.view': 'Просмотреть объяснение',
   // Диалог объяснения: слова необязательны, маршрут — нет.
   'detail.runResults.question.explain.title': 'Объяснение вопроса',
   'detail.runResults.question.explain.words': 'Что уточнить (необязательно)',

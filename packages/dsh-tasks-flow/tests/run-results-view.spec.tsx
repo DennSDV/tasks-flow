@@ -372,13 +372,12 @@ describe('the row of an open question', () => {
     const head = row.firstElementChild as HTMLElement
 
     // Then the comments sit right after the text and above the buttons
-    expect(history).not.toBeNull()
-    expect(actions).not.toBeNull()
-    expect((head.compareDocumentPosition(history!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
-    expect((history!.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
+    if (history === null || actions === null) throw new Error('the row has no history block or no actions')
+    expect((head.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
+    expect((history.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
   })
 
-  it('question without comments keeps its text and its actions in one piece', () => {
+  it('operator reads a question without comments as one piece of text and actions', () => {
     // Given a card whose question carries no comment at all
     const { controller } = controllerFake()
     const container = render(<TaskDetail controller={controller} task={card({ openQuestions: [question()] })} />)
@@ -390,9 +389,9 @@ describe('the row of an open question', () => {
 
     // Then there is no history block, and the buttons still follow the text
     expect(row.querySelector('[data-run-question-history]')).toBeNull()
-    expect(actions).not.toBeNull()
+    if (actions === null) throw new Error('the row has no actions')
     expect(head.textContent).toContain('Does the flag need a default?')
-    expect((head.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
+    expect((head.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
   })
 })
 
@@ -716,7 +715,7 @@ describe('the explanation a run wrote', () => {
     expect(resolved).toEqual([['t1', 'question-1']])
   })
 
-  it('operator reading a closed question with an explanation still gets the separate view button', async () => {
+  it('operator reading a closed question with an explanation gets the small view button in the row of actions', async () => {
     // Given a card whose closed question carries an explanation of the model
     const { controller } = controllerFake()
     const container = render(<TaskDetail
@@ -728,12 +727,16 @@ describe('the explanation a run wrote', () => {
     await openSettledFold(container)
     const row = questionRow(container)
 
-    // Then the view button stands on its own with its own copy, since the row
-    // carries no Explain button for it to replace
-    expect(row.querySelector('[data-run-question-explanation="question-1"]')?.textContent)
-      .toBe(t('detail.runResults.question.explanation.view'))
-    expect(row.querySelector('[data-run-question-actions]')?.contains(row.querySelector('[data-run-question-explanation="question-1"]') ?? null))
-      .toBe(false)
+    // Then no separate button row was added: the view sits inside the actions,
+    // on one line with the comment and the reopening
+    const view = row.querySelector('[data-run-question-explanation="question-1"]')
+    expect(row.querySelectorAll('[data-run-question-explanation="question-1"]')).toHaveLength(1)
+    expect(row.querySelector('[data-run-question-actions]')?.contains(view ?? null)).toBe(true)
+    expect(actionLabels(row)).toEqual([
+      t('detail.runResults.question.explain.show'),
+      t('detail.runResults.question.comment'),
+      t('detail.runResults.question.reopen'),
+    ])
   })
 })
 
