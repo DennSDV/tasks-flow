@@ -136,7 +136,7 @@ describe('status transitions', () => {
     expect(execution.titleSnapshot).toBe(task.title)
   })
 
-  it('startExecution clears the mark that a person read the result of the card', () => {
+  it('operator loses the read mark when a new run of the card opens', () => {
     // Given a research card whose answer a person has already read and closed
     const read: TaskRecord = { ...sampleTask(), type: 'research', status: 'done', reviewConfirmed: true }
 

@@ -42,7 +42,7 @@
 
 ## Пофазный воркфлоу карточки
 
-- Цикл: ветка → работа → ревью → синхронизация → тест → слияние → `done`; карточки `research`/`experiment` после автоматического прохода ждут прочтения в `review` и закрываются подтверждением оператора; копия оператора не меняется, база через `git update-ref`: [branch-isolation](docs/features/branch-isolation.md)
+- Цикл: ветка → работа → ревью → синхронизация → тест → слияние → `done`; `research`/`experiment` после автопрохода ждут подтверждения прочтения оператором в `review`: [branch-isolation](docs/features/branch-isolation.md)
 - Артефакты прогона: `.dsh-tasks-flow/artifacts/<cardId>`, одноразовый каталог: [run-artifacts](docs/features/run-artifacts.md)
 
 ## Структура доски
