@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isQuestionKind, isReviewLevel, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ReworkOrigin, type ReviewLevel, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isQuestionKind, isReviewLevel, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type QuestionContinuationIntent, type QuestionContinuationRoute, type ReworkOrigin, type ReviewLevel, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -370,6 +370,42 @@ export type TasksFlowAction =
    * next person — and the next run — reads what the operator wrote.
    */
   | { kind: 'return-to-work'; taskId: string; comment: string }
+  /**
+   * Answer one open question of a card with a run of its own.
+   *
+   * The operator reads a question the work raised and says something about it.
+   * An `explain` answer asks the model to explain the question from what it
+   * already knows: it changes nothing, it closes nothing, and the card returns
+   * to the column it stood in. An `instruction` answer is work: the model acts
+   * on the operator's words, may close the question, and may raise new ones.
+   *
+   * The `route` says which conversation the answer runs in — the one the card
+   * worked in (`reuse`), or a fresh one (`new`) — and the gates, when stated,
+   * are the stages THIS answer goes through instead of the card's own. Only an
+   * instruction may carry gates, and they are refused where the card cannot
+   * have those stages at all.
+   */
+  | {
+    kind: 'question-continuation'
+    taskId: string
+    questionId: string
+    intent: QuestionContinuationIntent
+    words?: string
+    route: QuestionContinuationRoute
+    needReview?: boolean
+    reviewLevel?: ReviewLevel
+    testMode?: TestMode
+    testAutoFix?: number
+    /**
+     * Whether the run the card already has absorbs the answer.
+     *
+     * This is the HOST's own knowledge, never the caller's: the Host service
+     * inspects the open run and sets this flag only after it saw that the run
+     * stopped to ask a person something. The wire parser refuses the field, so
+     * an outside caller cannot claim a waiting run that is not there.
+     */
+    absorbed?: true
+  }
   /**
    * Send a card whose board test came out red back to work.
    *
@@ -1301,6 +1337,42 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
           taskId,
           questionId: action.questionId,
           type: action.type,
+          ...(words === '' ? {} : { words }),
+          ...(action.needReview === undefined ? {} : { needReview: action.needReview as boolean }),
+          ...(action.reviewLevel === undefined ? {} : { reviewLevel: action.reviewLevel as ReviewLevel }),
+          ...(action.testMode === undefined ? {} : { testMode: action.testMode as TestMode }),
+          ...(action.testAutoFix === undefined ? {} : { testAutoFix: action.testAutoFix as number }),
+        },
+      }
+    }
+    case 'question-continuation': {
+      if (!exactKeys(action, ['kind', 'taskId', 'questionId', 'intent', 'words', 'route', 'needReview', 'reviewLevel', 'testMode', 'testAutoFix'])) return undefined
+      if (taskId === undefined) return undefined
+      if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
+      // The intent and the route are closed sets: an answer this build cannot
+      // read is refused rather than guessed at.
+      if (action.intent !== 'explain' && action.intent !== 'instruction') return undefined
+      if (action.route !== 'reuse' && action.route !== 'new') return undefined
+      if (!optionalString(action.words)) return undefined
+      const words = typeof action.words === 'string' ? action.words.trim() : ''
+      if (words.length > TASKS_FLOW_MESSAGE_MAX_LENGTH) return undefined
+      // The gates are a one-shot override of THIS run, but they are validated
+      // exactly like the permanent gates of a card: a value this build does not
+      // know is refused rather than stored and guessed at.
+      if (action.needReview !== undefined && typeof action.needReview !== 'boolean') return undefined
+      if (action.reviewLevel !== undefined && !isReviewLevel(action.reviewLevel)) return undefined
+      if (action.testMode !== undefined && !isTestMode(action.testMode)) return undefined
+      if (action.testAutoFix !== undefined && normalizeTestAutoFix(action.testAutoFix) === undefined) return undefined
+      const intent = action.intent as QuestionContinuationIntent
+      const route = action.route as QuestionContinuationRoute
+      return {
+        requestId: envelope.requestId,
+        action: {
+          kind: 'question-continuation',
+          taskId,
+          questionId: action.questionId,
+          intent,
+          route,
           ...(words === '' ? {} : { words }),
           ...(action.needReview === undefined ? {} : { needReview: action.needReview as boolean }),
           ...(action.reviewLevel === undefined ? {} : { reviewLevel: action.reviewLevel as ReviewLevel }),

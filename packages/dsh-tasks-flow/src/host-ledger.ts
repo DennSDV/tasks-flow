@@ -5,9 +5,10 @@ import { dirname, join } from 'node:path'
 import { dshHome } from './dsh-home.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from './core/schedule.ts'
 import { isTaskRecord, parseLedger } from './core/store.ts'
+import { isStandaloneAnswer } from './core/card-results.ts'
 import { continuationSince, effectiveOutcome } from './core/card-phase.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ReworkOrigin, type ScheduleMode, type ScheduleStopReason, type TaskRecord, type CardTestResult } from './core/tasks.ts'
+import { absorbQuestionContinuation, canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, openExecutionOf, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionQuestionContinuation, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ReworkOrigin, type ScheduleMode, type ScheduleStopReason, type TaskRecord, type CardTestResult } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
   ancestorChain,
@@ -37,6 +38,7 @@ import { assignMissingNumbers, cardNumberConflicts, hasUniqueCardNumbers } from 
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
 import { applyApprovePhase, applyReturnToWork, applyTestAccept, applyTestRework } from './core/use-cases/task-phase.ts'
+import { prepareQuestionContinuation, REFUSED_RUNNING } from './core/use-cases/task-question-continuation.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { applyTagInheritance } from './core/tag-inheritance.ts'
 import { taskTypeOf, unknownTypeOf, withoutFeatureRunPrompts } from './core/task-type.ts'
@@ -1226,7 +1228,7 @@ export class HostTaskLedger {
     if (task === undefined || execution === undefined || execution.endedAt !== undefined) return
     // The Host writes the snapshot of the run's prompt into the record the
     // model wrote, so the card shows what this run was asked to do.
-    if (this.attachRunSnapshot(taskId, executionId, now)) this.commit()
+    if (this.attachRunFacts(taskId, executionId, now)) this.commit()
     const groupId = execution.runGroupId
     if (groupId === undefined) {
       this.document.tasks = this.document.tasks.map(item => item.id === taskId
@@ -1332,46 +1334,84 @@ export class HostTaskLedger {
   }
 
   /**
-   * Write the Host's snapshot of the run's prompt into the record of that run.
+   * Write the facts of the run into the record that run wrote.
    *
    * The Host composes the prompt of every run and keeps it on the execution;
    * the run result the model wrote carries a bounded copy of it, so a reader
    * of the card sees what the run was asked to do without the model having
    * spent a token on an echo.
    *
+   * The record also LEARNS WHICH RUN IT CAME FROM here. A record normally
+   * arrives with no execution id at all — the model rarely knows one, and the
+   * board does — and a record that names no run cannot be traced back to the
+   * conversation that wrote it. That trace is what makes a question raised by
+   * a run answerable in the conversation that raised it, so the binding is
+   * written by the board whenever it knows the run, and never rewritten once
+   * the record carries one.
+   *
    * The record of the run is the one that names the execution, or — the usual
    * case, because the model does not always know the execution id — the
    * newest one written no earlier than the run started. A record that already
-   * carries a prompt keeps it.
+   * carries a prompt keeps it, and so does a record that already names a run.
    *
    * @param taskId - the card the run belongs to.
-   * @param executionId - the run the snapshot belongs to.
+   * @param executionId - the run the record belongs to.
    * @param now - the clock instant (ms epoch).
    * @returns whether the document changed.
    */
-  private attachRunSnapshot(taskId: string, executionId: string, now: number): boolean {
+  private attachRunFacts(taskId: string, executionId: string, now: number): boolean {
     const task = this.document.tasks.find(item => item.id === taskId)
     const execution = task?.executions.find(entry => entry.id === executionId)
     if (task === undefined || execution === undefined) return false
-    const prompt = execution.assembledPrompt
-    if (prompt === undefined || prompt === '') return false
+    const prompt = execution.assembledPrompt === '' ? undefined : execution.assembledPrompt
     const history = task.runResults ?? []
     const named = history.filter(entry => entry.executionId === executionId)
+    // An answer to an open question is a run of its own kind: it writes no
+    // result of the card and it must not take over one that was already on the
+    // card when it opened. Its own records are the ones written AFTER it
+    // started, so a record that was there at its first instant belongs to the
+    // work before it.
+    const mine = isStandaloneAnswer(execution)
+      ? (entry: { createdAt: number }): boolean => entry.createdAt > execution.startedAt
+      : (entry: { createdAt: number }): boolean => entry.createdAt >= execution.startedAt
     const candidates = named.length > 0
       ? named
-      : history.filter(entry => entry.executionId === undefined && entry.createdAt >= execution.startedAt)
+      : history.filter(entry => entry.executionId === undefined && mine(entry))
     const record = candidates[candidates.length - 1]
     if (record === undefined) return false
-    const outcome = applyReportResult(this.document.tasks, {
-      kind: 'report-result',
-      taskId,
-      operation: 'attach-prompt',
-      resultId: record.id,
-      prompt,
-    }, now, this.textLimits())
-    if (!outcome.applied) return false
-    this.document.tasks = [...outcome.tasks]
-    return true
+    let changed = false
+    // The binding is a fact of the run and is written before the snapshot, so a
+    // snapshot the model brought itself cannot stop the board from recording
+    // which run wrote the record.
+    const binding = record.executionId === undefined
+      ? {
+        executionId,
+        ...(execution.sessionId === undefined ? {} : { sessionId: execution.sessionId }),
+      }
+      : {}
+    if (Object.keys(binding).length > 0) {
+      this.document.tasks = this.document.tasks.map(item => item.id !== taskId ? item : {
+        ...item,
+        updatedAt: now,
+        runResults: (item.runResults ?? []).map(entry => entry.id === record.id ? { ...entry, ...binding } : entry),
+      })
+      changed = true
+    }
+    // A snapshot the model brought itself is never overwritten.
+    if (prompt !== undefined && (record.prompt === undefined || record.prompt === '')) {
+      const outcome = applyReportResult(this.document.tasks, {
+        kind: 'report-result',
+        taskId,
+        operation: 'attach-prompt',
+        resultId: record.id,
+        prompt,
+      }, now, this.textLimits())
+      if (outcome.applied) {
+        this.document.tasks = [...outcome.tasks]
+        changed = true
+      }
+    }
+    return changed
   }
 
   attachSession(taskId: string, executionId: string, sessionId: string): void {
@@ -1639,7 +1679,7 @@ export class HostTaskLedger {
         if (action.operation === 'record') {
           const task = this.document.tasks.find(item => item.id === action.taskId)
           const execution = task?.executions.find(entry => entry.endedAt === undefined)
-          if (execution !== undefined && this.attachRunSnapshot(action.taskId, execution.id, now)) this.commit()
+          if (execution !== undefined && this.attachRunFacts(action.taskId, execution.id, now)) this.commit()
         }
         // A report that arrived after the run was closed cures the failure it
         // caused: the run that was recorded as failed for want of its report
@@ -1751,6 +1791,58 @@ export class HostTaskLedger {
           runs = started.runs
           startCommitted = started.committed
         }
+        break
+      }
+      case 'question-continuation': {
+        // Answering an open question is work of its own: the rules of what such
+        // an answer is (which question, in whose words, for what, under which
+        // gates) live in the use-case module, and the run that carries it is
+        // opened below like every other run of the card.
+        const prepared = prepareQuestionContinuation(this.document.tasks, action, now)
+        if (!prepared.applied || prepared.continuation === undefined) {
+          throw new Error(prepared.error ?? 'question continuation refused')
+        }
+        if (prepared.gatesRefusal !== undefined) throw new Error(prepared.gatesRefusal)
+        // The operator's own words about an INSTRUCTION land on the question
+        // itself: the history of the question is where a later person reads
+        // what was asked and when, and the words are the work order of the run.
+        if (prepared.continuation.intent === 'instruction' && prepared.continuation.words !== '') {
+          const commented = applyReportResult(this.document.tasks, {
+            kind: 'report-result',
+            taskId: action.taskId,
+            operation: 'comment-question',
+            questionId: action.questionId,
+            text: prepared.continuation.words,
+          }, now, this.textLimits())
+          if (commented.applied) this.document.tasks = [...commented.tasks]
+        }
+        const card = this.document.tasks.find(item => item.id === action.taskId)
+        if (card === undefined) throw new Error('task not found')
+        if (action.absorbed === true) {
+          // The card's own run stopped to ask its question: it waits for exactly
+          // this answer, so the answer is written onto that run instead of a
+          // second execution being opened. The Host service delivers the words
+          // into the conversation of that run after this write lands.
+          const open = openExecutionOf(card)
+          if (open === undefined) throw new Error(REFUSED_RUNNING)
+          this.document.tasks = this.document.tasks.map(item => item.id === card.id
+            ? absorbQuestionContinuation(item, open.id, prepared.continuation!, now)
+            : item)
+          break
+        }
+        const started = this.startRun(
+          card,
+          now,
+          initiator,
+          false,
+          undefined,
+          undefined,
+          'manual',
+          undefined,
+          prepared.continuation,
+        )
+        runs = started.runs
+        startCommitted = started.committed
         break
       }
       case 'test-rework': {
@@ -2095,6 +2187,8 @@ export class HostTaskLedger {
    * @param trigger - which entry asked for this run, handed to the gate.
    * @param cardContext - the launch context of a card-originated run; absent
    *   for every launch nobody pressed on a card.
+   * @param continuation - the open question this run answers, when it answers
+   *   one instead of working the card.
    */
   private startRun(
     root: TaskRecord,
@@ -2105,6 +2199,7 @@ export class HostTaskLedger {
     rework?: ExecutionRework,
     trigger: TasksFlowLaunchTrigger = 'manual',
     cardContext?: CardLaunchContext,
+    continuation?: ExecutionQuestionContinuation,
   ): StartRunOutcome {
     const before = this.document.tasks
     const [participant] = cascadeTargets(before, root.id)
@@ -2152,7 +2247,7 @@ export class HostTaskLedger {
     }
     const groupId = crypto.randomUUID()
     const base = rerun ? withStatus(participant, 'todo', now) : participant
-    const opened = startExecution(base, now, crypto.randomUUID(), initiator, groupId, rework)
+    const opened = startExecution(base, now, crypto.randomUUID(), initiator, groupId, rework, undefined, undefined, continuation)
     let tasks: readonly TaskRecord[] = before.map(task => task.id === participant.id ? opened.task : task)
     if (progress !== undefined) tasks = applyScheduleProgress(tasks, root.id, progress, now)
     this.document.tasks = [...tasks]

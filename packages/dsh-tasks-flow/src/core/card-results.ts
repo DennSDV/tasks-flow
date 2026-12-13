@@ -13,11 +13,11 @@
  *
  * @module @local/dsh-tasks-flow/core/card-results
  */
-import { runResultOutcome, type CardOpenQuestion, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
+import { runResultOutcome, type CardOpenQuestion, type ExecutionRecord, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
 
 /** The card fields the derivations read. */
 type QuestionCarrier = Pick<TaskRecord, 'openQuestions'>
-type ResultCarrier = Pick<TaskRecord, 'runResults'>
+type ResultCarrier = Pick<TaskRecord, 'runResults'> & Partial<Pick<TaskRecord, 'executions'>>
 
 /**
  * The questions of a card that still wait for a decision.
@@ -112,16 +112,59 @@ export function hasOperatorMark(question: Pick<CardOpenQuestion, 'entries'>): bo
 }
 
 /**
+ * Whether a run answers an open question with a run of its own.
+ *
+ * A run that merely ABSORBED the answer is not one of these: it was already the
+ * card's own run, it stopped to ask, and it went on with the answer, so it is
+ * read as the card's run like any other.
+ * @param execution - the run to read.
+ * @returns whether the run only carried an answer to a question.
+ */
+export function isStandaloneAnswer(execution: ExecutionRecord): boolean {
+  return execution.continuation !== undefined && execution.continuation.absorbed !== true
+}
+
+/**
+ * The run of the card whose outcome the card reports.
+ *
+ * A card's own work is its newest run, whichever way that run ended. An answer
+ * to an open question is not that: it neither becomes the card's result nor
+ * paints the tile red when the explanation could not be delivered, so the run
+ * the card reports is the newest one that was not an answer.
+ * @param executions - the run history of the card, oldest first.
+ * @returns the newest run that is not a standalone answer, if any.
+ */
+export function cardRunOf(executions: readonly ExecutionRecord[]): ExecutionRecord | undefined {
+  for (let index = executions.length - 1; index >= 0; index -= 1) {
+    const candidate = executions[index]
+    if (candidate !== undefined && !isStandaloneAnswer(candidate)) return candidate
+  }
+  return undefined
+}
+
+/**
  * The outcome of the card's last run.
  *
  * The last run is the newest record of the history. A record that says nothing
  * (neither an outcome nor a report) does not count as a run the reader can
  * read, so the search walks back to the newest record that says something.
+ *
+ * A record written by a continuation of an open question is skipped: answering
+ * a question is not the work of the card, so it can never become the outcome
+ * the card claims as its own. The card's result stays the work that produced it
+ * — and the answer is read where it belongs, on the question itself.
+ *
+ * The one exception is the run that merely ABSORBED the answer: that run was
+ * the card's own work, so what it reported is still the card's newest result.
  * @param task - the card to read.
  * @returns the newest record that carries a readable outcome, if any.
  */
 export function latestRunResult(task: ResultCarrier): RunResultRecord | undefined {
-  const records = [...(task.runResults ?? [])]
+  const answers = new Set((task.executions ?? [])
+    .filter(isStandaloneAnswer)
+    .map(execution => execution.id))
+  const records = [...(task.runResults ?? [])].filter(record =>
+    record.executionId === undefined || !answers.has(record.executionId))
   records.sort((left, right) => right.createdAt - left.createdAt || right.id.localeCompare(left.id))
   return records.find(record => (runResultOutcome(record) ?? '') !== '')
 }

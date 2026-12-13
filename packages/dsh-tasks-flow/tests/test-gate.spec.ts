@@ -383,6 +383,18 @@ describe('the budget of automatic fixes', () => {
     expect(budget).toBe(DEFAULT_TEST_AUTO_FIX)
   })
 
+  it('operator sees the budget of the run an answer opened read from the gates of that run', () => {
+    // Given a card that tests by hand and an answer that asked for the
+    // automatic test with a budget of its own
+    const task = card({ testMode: 'manual', runGates: { testMode: 'auto', testAutoFix: 3 } })
+
+    // When the budget is read
+    const budget = autoFixBudget(task)
+
+    // Then the run spends what the answer asked for, not what the card always does
+    expect(budget).toBe(3)
+  })
+
   it('operator reads a counter that is not a whole number and sees that it is no counter', () => {
     // Given stored values of the counter
     // When they are read

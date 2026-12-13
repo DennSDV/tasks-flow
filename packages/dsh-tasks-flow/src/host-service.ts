@@ -2,11 +2,11 @@ import type { TypertGateway } from '@deepseek-ai/dsh-api-gateway'
 import { DEFAULT_RUN_LAUNCH_WIDTH, normalizeRunLaunchWidth } from './core/launch-width.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
 import { DEFAULT_SESSION_POLL_SECONDS, normalizeSessionPollSeconds, sessionPollMs } from './core/poll-cadence.ts'
-import { newestSettledSessionId, reusableSessionId } from './core/session-reuse.ts'
+import { continuationSessionId, newestSettledSessionId, reusableSessionId, type ContinuationSessionChoice } from './core/session-reuse.ts'
 import { LaunchAdmissionQueue, type QueuedLaunch } from './host/launch-admission.ts'
 import { HostTaskLedger, type LedgerRuntimeView, type OpenedRun, type OpenExecutionReference } from './host-ledger.ts'
 import { continueCardOnOperatorMessage } from './host-continuation.ts'
-import { HostExecutionRunner, SessionLaunchError, type GatewayPeer, type ReviewToolMaskFace, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
+import { HostExecutionRunner, questionContinuationPromptSection, SessionLaunchError, type GatewayPeer, type ReviewToolMaskFace, type SessionCommandDispatcher, type SessionSummary, type TasksFlowWorkspaceRegistry } from './host-runner.ts'
 import {
   abortCardMerge,
   deleteCardBranch,
@@ -403,6 +403,14 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
    */
   'approve-phase': true,
   'return-to-work': true,
+  /**
+   * Answer one open question of a card with a run of its own.
+   *
+   * The answer is work — an explanation or an instruction — and it opens a run
+   * of the card like any other; a card whose run is still at work refuses it
+   * (the question is answered in that run, or after it).
+   */
+  'question-continuation': true,
   /**
    * Send a card with a red test back to work, or take the red test as it is.
    *
@@ -1379,10 +1387,110 @@ export class TasksFlowHostService {
     if (action.kind === 'test-accept') {
       return this.applyTestAcceptance(requestId, action, initiator)
     }
+    // Answering an open question has to know whether the card's own run is
+    // waiting for that answer, and only the runner can read that off the
+    // session. The read happens BEFORE the write, so the ledger is told what the
+    // answer is: a step of the run that asked, or a run of its own.
+    if (action.kind === 'question-continuation') {
+      return this.applyQuestionContinuation(requestId, action, initiator, trigger)
+    }
     // The answer to a write is a read like any other — it crosses the same wire
     // (the HTTP action route and the remote bridge's board.apply) — so it leaves
     // through the same projection as snapshot().
     return projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator, false, trigger))
+  }
+
+  /**
+   * Answer one open question of a card.
+   *
+   * A run that stopped to ask a person something is still at work on the card:
+   * its session is open and its next turn is the answer. The words therefore go
+   * into that conversation — the run absorbs them and goes on — instead of a
+   * second execution opening on a card that already has one.
+   *
+   * Any other card answers the question with a run of its own, which the ledger
+   * opens like any other run; a card whose run is genuinely at work refuses,
+   * because two agents must never write the same checkout.
+   *
+   * @param requestId - the id of the request.
+   * @param action - the answer as the operator stated it.
+   * @param initiator - who answered.
+   * @param trigger - what opened the run, when the answer opens one.
+   * @returns the snapshot after the answer.
+   */
+  private async applyQuestionContinuation(
+    requestId: string,
+    action: Extract<TasksFlowAction, { kind: 'question-continuation' }>,
+    initiator?: string,
+    trigger?: TasksFlowLaunchTrigger,
+  ): Promise<TasksFlowSnapshot> {
+    const card = this.ledger.getTask(action.taskId)
+    if (card === undefined) throw new Error('task not found')
+    const waiting = await this.runWaitingForAnswer(card)
+    const absorbed = waiting === undefined ? action : { ...action, absorbed: true as const }
+    const snapshot = projectSnapshotForWire(this.applyBoardAction(requestId, absorbed, initiator, false, trigger))
+    if (waiting !== undefined) this.deliverQuestionAnswer(card, waiting, action)
+    return snapshot
+  }
+
+  /**
+   * The run of a card that stopped to ask a person something, if it has one.
+   *
+   * The question is the LAST thing that run said: the inspection reads the same
+   * verdict the board's own poll reads, so an answer that is accepted here is
+   * exactly the answer that run is waiting for. Any other open run — one whose
+   * turn is still in progress, one that never ended a turn — is not waiting for
+   * anybody, and the caller refuses the answer instead of guessing.
+   *
+   * @param card - the card being answered.
+   * @returns the waiting execution, or undefined when nothing waits.
+   */
+  private async runWaitingForAnswer(card: TaskRecord): Promise<OpenExecutionReference | undefined> {
+    const open = this.ledger.runtimeView().openExecutions.find(execution => execution.taskId === card.id)
+    if (open?.sessionId === undefined) return undefined
+    try {
+      const inspection = await this.runner.inspect(open.sessionId, open.startedAt, undefined, { awaitUserAnswer: true })
+      return inspection.outcome === 'pending' && inspection.reason === 'awaiting-user' ? open : undefined
+    } catch {
+      // A run whose session cannot be read is not known to wait for anybody.
+      return undefined
+    }
+  }
+
+  /**
+   * Deliver the answer into the conversation of the run that asked.
+   *
+   * The delivery is the runner's own session wire call, and it is queued behind
+   * whatever the session is doing: a run that asked and then went on to another
+   * turn reads the answer after that turn. A delivery that fails leaves the
+   * run as it was — it is still the card's run, and the question is still open.
+   *
+   * @param card - the card being answered.
+   * @param waiting - the run that stopped to ask.
+   * @param action - the answer.
+   */
+  private deliverQuestionAnswer(
+    card: TaskRecord,
+    waiting: OpenExecutionReference,
+    action: Extract<TasksFlowAction, { kind: 'question-continuation' }>,
+  ): void {
+    const sessionId = waiting.sessionId
+    if (sessionId === undefined) return
+    const question = (card.openQuestions ?? []).find(entry => entry.id === action.questionId)
+    const text = questionContinuationPromptSection({
+      questionId: action.questionId,
+      questionNumber: question?.number ?? 1,
+      ...(card.number === undefined ? {} : { cardNumber: card.number }),
+      questionText: question?.text ?? 'the question this run answers',
+      intent: action.intent,
+      words: action.words ?? '',
+      // The run that asked is the conversation that holds the card: the block
+      // alone is the whole message.
+      continued: true,
+    })
+    void this.runner.followUp(sessionId, text).catch((error: unknown) => {
+      safeConsoleError('[dsh-tasks-flow] the answer of card ' + card.id + ' could not be delivered into its waiting run', error)
+    })
   }
 
   /**
@@ -1472,7 +1580,7 @@ export class TasksFlowHostService {
       throw new Error('attachments must be applied through the verified attachment action route')
     }
     const before = this.statusMap()
-    if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework' || action.kind === 'test-rework' || action.kind === 'return-to-work') this.assertSpendCap()
+    if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework' || action.kind === 'test-rework' || action.kind === 'return-to-work' || action.kind === 'question-continuation') this.assertSpendCap()
     const result = this.ledger.applyRequest(requestId, this.withInheritedWorkspace(action, initiator), initiator, trigger)
     if (result.runs !== undefined) this.dispatchRuns(result.runs)
     // A committed write that can move a rule moves the nearest trigger;
@@ -1583,13 +1691,26 @@ export class TasksFlowHostService {
       // The rework this execution carries, when it carries one: it decides both
       // the session this run continues in and the section the prompt states.
       const rework = opened.execution.rework
+      // The open question this execution answers, when it answers one: it
+      // decides the conversation as well, and it decides what the prompt says.
+      const continuation = opened.execution.continuation
       // A forced preset is not the card's own composition, so continuing a
       // session composed from another preset would be refused anyway: mint a
       // fresh one and run the tree the way this execution requires. A rework
       // has no such freedom — its whole point is the conversation the reviewer
       // read — so it fails instead of quietly opening a new one.
       let reuseSessionId: string | undefined
-      if (rework === undefined) {
+      // Whether the conversation this answer runs in already holds the question.
+      // A fresh conversation never does, and neither does a conversation that
+      // was only the card's newest one instead of the one that raised it.
+      let raisedHere = false
+      if (continuation !== undefined) {
+        const choice = continuation.route === 'new'
+          ? { raisedHere: false }
+          : await this.continuationSessionFor(opened.task, continuation.questionId)
+        reuseSessionId = choice.sessionId
+        raisedHere = choice.raisedHere
+      } else if (rework === undefined) {
         reuseSessionId = forcedPreset === undefined ? await this.reuseSessionFor(opened.task) : undefined
       } else {
         if (forcedPreset !== undefined) throw new Error(REWORK_SESSION_REASON)
@@ -1653,6 +1774,19 @@ export class TasksFlowHostService {
         ...(rework === undefined
           ? {}
           : { rework: { ...rework, continued: reuseSessionId !== undefined } }),
+        ...(continuation === undefined
+          ? {}
+          : {
+            continuation: {
+              questionId: continuation.questionId,
+              questionNumber: continuation.questionNumber,
+              questionText: opened.task.openQuestions?.find(question => question.id === continuation.questionId)?.text
+                ?? 'the question this run answers',
+              intent: continuation.intent,
+              words: continuation.words,
+              continued: raisedHere,
+            },
+          }),
       }
       const promptContext = Object.keys(contextParts).length === 0 ? undefined : contextParts
       // Freeze this run group's model catalog BEFORE the session is prompted: a
@@ -3883,6 +4017,41 @@ export class TasksFlowHostService {
         + (error instanceof Error ? error.message : String(error)))
       return undefined
     }
+  }
+
+  /**
+   * The conversation an answer to an open question runs in.
+   *
+   * The question was raised by a run, and that run happened in a conversation:
+   * that conversation holds the question, so it is the best place to answer it.
+   * When it is gone — archived, closed, or raised by a reviewer whose read-only
+   * session may not be continued — the card's newest conversation answers
+   * instead, and the prompt repeats the card and the question because that
+   * conversation never saw them. When neither can be reached, the answer opens
+   * a fresh conversation: an answer that is asked for must not fail over the
+   * conversation it would have preferred.
+   *
+   * @param task - the card the question belongs to.
+   * @param questionId - the question being answered.
+   * @returns the session to continue in, and whether it raised the question.
+   */
+  private async continuationSessionFor(task: TaskRecord, questionId: string): Promise<ContinuationSessionChoice> {
+    let running: Awaited<ReturnType<HostExecutionRunner['listRunning']>>
+    try {
+      running = await this.runner.listRunning()
+    } catch (error) {
+      this.notePollFailure()
+      safeConsoleError('[dsh-tasks-flow] the session probe of the question continuation failed; the answer starts a fresh conversation', error)
+      return { raisedHere: false }
+    }
+    if (!running.known) return { raisedHere: false }
+    const archived = this.archivedSessionIds()
+    return continuationSessionId(
+      task,
+      questionId,
+      new Set(running.items.filter(item => !item.running).map(item => item.sessionId)),
+      archived === undefined ? {} : { archivedSessionIds: archived },
+    )
   }
 
   /**

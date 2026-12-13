@@ -452,6 +452,35 @@ describe('HostExecutionRunner', () => {
     expect(verdict).toEqual({ outcome: 'pending', reason: 'awaiting-user' })
   })
 
+  it('operator sees a waiting run still report that it waits on the next inspection', async () => {
+    // Given an idle session whose completed turn asked the operator something
+    const gateway = {
+      invoke: fakeInvoke(async (request: GatewayRequest) => request.method === 'list'
+        ? { items: [{ sessionId: 'session-a', running: false }] }
+        : request.method === 'projections'
+          ? { values: { goal: null } }
+          : { records: [], hasMore: false }),
+      stream: fakeStream(async () => ({
+        async *[Symbol.asyncIterator]() {
+          yield snapshot([
+            sessionEvent('assistant/message', 100, 1_100, { message: { content: [{ type: 'text', text: 'Which branch should I merge into?' }] } }),
+            sessionEvent('turn/end', 101, 1_200, { reason: { kind: 'completed' } }),
+          ], 101, false)
+        },
+      })),
+    }
+    const runner = new HostExecutionRunner(gateway)
+
+    // When the execution is inspected twice without the session moving
+    const first = await runner.inspect('session-a', 1_000, undefined, { awaitUserAnswer: true })
+    const second = await runner.inspect('session-a', 1_000, undefined, { awaitUserAnswer: true })
+
+    // Then the memoized verdict still names what the run waits for: the board
+    // tells an answer which run to deliver it into by that reason alone
+    expect(first).toEqual({ outcome: 'pending', reason: 'awaiting-user' })
+    expect(second).toEqual({ outcome: 'pending', reason: 'awaiting-user' })
+  })
+
   it('carries the session list in listRunning and reuses it in inspect without another list RPC', async () => {
     const items = [{ sessionId: 'session-a', running: false }]
     const list = vi.fn(async () => ({ items }))

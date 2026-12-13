@@ -95,10 +95,10 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 
 **Interfaces:** Consumes Task 1, 2. Produces действие `question-continuation`, промт блока вопроса, политику гейтов, освобождение от report-missing, тихий возврат.
 
-- [ ] Тест: активный прогон → отказ; awaiting-user → продолжение той сессии; reuse выбирает сессию, поднявшую вопрос, fallback новейшую рабочую, повтор блока карточки если сессия её не держит; review-вопрос не продолжает ревьюера.
-- [ ] Тест: explain без гейтов возвращает в прежнюю колонку, не проваливается по report-missing, не становится итогом; упавшая сессия → тихий возврат; instruction с гейтами на done → ре-изоляция и цикл; гейты недоступны на research/experiment/без изоляции.
-- [ ] Реализовать use-case, промт (en), маршрутизацию, политику.
-- [ ] vitest + workflow → PASS. Обновить docs. Коммит `feat(tasks-flow): question-scoped continuation runs (explain/instruction)`.
+- [x] Тест: активный прогон → отказ; awaiting-user → продолжение той сессии; reuse выбирает сессию, поднявшую вопрос, fallback новейшую рабочую, повтор блока карточки если сессия её не держит; review-вопрос не продолжает ревьюера (`tests/question-continuation.spec.ts`, `tests/workflow-question-continuation.spec.ts`).
+- [x] Тест: explain без гейтов возвращает в прежнюю колонку, не проваливается по report-missing, не становится итогом; упавшая сессия → тихий возврат; instruction с гейтами на done → ре-изоляция и цикл; гейты недоступны на research/experiment/без изоляции (`tests/question-continuation.spec.ts`, `tests/workflow-question-continuation.spec.ts`).
+- [x] Реализовать use-case, промт (en), маршрутизацию, политику (`src/core/use-cases/task-question-continuation.ts`, `src/core/session-reuse.ts`, `src/host-runner.ts`, `src/host-service.ts`, `src/core/card-phase.ts`, `src/host-ledger.ts`, `src/protocol.ts`).
+- [x] vitest + workflow → PASS. Обновить docs (`execution-runner`, `card-phase-interface`, `report-request`). Коммит `feat(tasks-flow): question-scoped continuation runs (explain/instruction)`.
 
 ### Task 4: Клиентский интерфейс
 

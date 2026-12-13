@@ -535,6 +535,8 @@ export interface CardWork {
  * @param options.content - what the file says.
  * @param options.message - the commit message of the work.
  * @param options.summary - the summary the run reports.
+ * @param options.openQuestions - the questions the run leaves for a person.
+ * @param options.resultId - the id of the run result; unique per card.
  * @returns the session the work runs in and the checkout it runs in.
  */
 export async function startTheCardRun(live: WorkflowScenario, options: {
@@ -543,6 +545,15 @@ export async function startTheCardRun(live: WorkflowScenario, options: {
   message?: string
   summary?: string
   report?: { result?: string; steps?: string[]; files?: string[]; commits?: string[] }
+  /** The open questions the run leaves on the card, in the order it raised them. */
+  openQuestions?: string[]
+  /**
+   * The id of the run result this run writes.
+   *
+   * A card holds one result per run, so a case that runs the card twice names
+   * the second result itself.
+   */
+  resultId?: string
 } = {}): Promise<CardWork> {
   const file = options.file ?? 'widget.txt'
   const content = options.content ?? 'the work of the card\n'
@@ -562,7 +573,7 @@ export async function startTheCardRun(live: WorkflowScenario, options: {
     taskId: live.cardId,
     operation: 'record',
     record: {
-      resultId: 'result-' + live.cardId,
+      resultId: options.resultId ?? 'result-' + live.cardId,
       summary,
       steps: ['wrote ' + file],
       files: [file],
@@ -571,6 +582,7 @@ export async function startTheCardRun(live: WorkflowScenario, options: {
       ...(options.report?.steps === undefined ? {} : { steps: options.report.steps }),
       ...(options.report?.files === undefined ? {} : { files: options.report.files }),
       ...(options.report?.commits === undefined ? {} : { commits: options.report.commits }),
+      ...(options.openQuestions === undefined ? {} : { openQuestions: options.openQuestions }),
     },
   })
   return { sessionId, checkout }
@@ -589,6 +601,8 @@ export async function startTheCardRun(live: WorkflowScenario, options: {
  * @param options.content - what the file says.
  * @param options.message - the commit message of the work.
  * @param options.summary - the summary the run reports.
+ * @param options.openQuestions - the questions the run leaves for a person.
+ * @param options.resultId - the id of the run result; unique per card.
  * @param options.outcome - how the run ends; `completed` by default.
  * @returns the session the card's work ran in and the checkout it ran in.
  */
@@ -598,6 +612,10 @@ export async function workOnTheCard(live: WorkflowScenario, options: {
   message?: string
   summary?: string
   report?: { result?: string; steps?: string[]; files?: string[]; commits?: string[] }
+  /** The open questions the run leaves on the card, in the order it raised them. */
+  openQuestions?: string[]
+  /** The id of the run result this run writes. */
+  resultId?: string
   outcome?: FakeTurnOutcome
 } = {}): Promise<CardWork> {
   const work = await startTheCardRun(live, options)

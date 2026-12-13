@@ -51,6 +51,92 @@ export function newestSettledSessionId(task: TaskRecord): string | undefined {
 }
 
 /**
+ * The session that raised one question of a card, or undefined when the card
+ * no longer names it.
+ *
+ * A question is raised by a run, and the run happened in a conversation: the
+ * record the question came from names the execution, and the execution names
+ * the session. That conversation is the one that holds the question, so it is
+ * the one that can answer it — an explanation asked in a fresh conversation
+ * would be an explanation of a question that conversation never asked.
+ *
+ * A question a REVIEWER raised has no such conversation: the reviewer read the
+ * card's work through a session of its own that may change nothing, and
+ * continuing it would let an answer into a read-only judge. The answer belongs
+ * to the card's own work conversation instead (or to a fresh one), so this
+ * answer is undefined for such a question.
+ *
+ * @param task - the card the question belongs to.
+ * @param questionId - the question whose raiser is asked for.
+ * @returns the session that raised the question, if the card still names it.
+ */
+export function raiserSessionId(task: TaskRecord, questionId: string): string | undefined {
+  const question = (task.openQuestions ?? []).find(entry => entry.id === questionId)
+  if (question === undefined || question.source === 'review') return undefined
+  if (question.raisedByResultId === undefined) return undefined
+  const record = (task.runResults ?? []).find(entry => entry.id === question.raisedByResultId)
+  if (record?.sessionId !== undefined && record.sessionId !== '') return record.sessionId
+  if (record?.executionId === undefined) return undefined
+  const execution = task.executions.find(entry => entry.id === record.executionId)
+  const sessionId = execution?.sessionId
+  return sessionId === undefined || sessionId === '' ? undefined : sessionId
+}
+
+/** What a continuation of one question runs in, and what it has to be told. */
+export interface ContinuationSessionChoice {
+  /** The session to continue in; absent means a fresh conversation. */
+  sessionId?: string
+  /**
+   * Whether that session is the one that raised the question.
+   *
+   * A session that is not the raiser never saw the question (the card was
+   * answered in an older conversation, or the raise was recorded under a run
+   * whose session is gone), so the prompt has to repeat the card and the
+   * question instead of referring to a conversation that does not hold them.
+   */
+  raisedHere: boolean
+}
+
+/**
+ * Pick the session a continuation of an open question runs in.
+ *
+ * The rules, in order:
+ *
+ * - the session that RAISED the question, when the card still names it, the
+ *   roster sees it as present and idle, and it is not archived — that
+ *   conversation holds the question and everything the model needs to answer
+ *   it;
+ * - otherwise the newest settled session that can still be reused, because the
+ *   work conversation of the card is the next best place to answer a question
+ *   about that work (and the prompt then repeats the card and the question);
+ * - otherwise nothing: a fresh conversation is always safe, prompting into a
+ *   session the board cannot see is not.
+ *
+ * @param task - the card whose questions and history are read.
+ * @param questionId - the question the continuation answers.
+ * @param idleSessionIds - ids the last roster saw as present and idle;
+ *   undefined when that roster is unknown.
+ * @param options - the archive set; see {@link ReuseOptions}.
+ * @returns the session to continue in and whether it holds the question.
+ */
+export function continuationSessionId(
+  task: TaskRecord,
+  questionId: string,
+  idleSessionIds: ReadonlySet<string> | undefined,
+  options: ReuseOptions = {},
+): ContinuationSessionChoice {
+  if (idleSessionIds === undefined) return { raisedHere: false }
+  const archived = options.archivedSessionIds
+  const usable = (sessionId: string | undefined): sessionId is string =>
+    sessionId !== undefined && idleSessionIds.has(sessionId) && archived?.has(sessionId) !== true
+  const raiser = raiserSessionId(task, questionId)
+  if (usable(raiser)) return { sessionId: raiser, raisedHere: true }
+  const newest = newestSettledSessionId(task)
+  if (usable(newest)) return { sessionId: newest, raisedHere: newest === raiser }
+  return { raisedHere: false }
+}
+
+/**
  * Pick the session a new execution of this task may continue in, or undefined
  * to mint a fresh conversation. Reuse requires ALL of:
  * - the task opted in (`reuseSession === true`) unless the caller forces it;

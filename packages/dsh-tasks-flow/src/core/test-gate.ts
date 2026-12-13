@@ -161,10 +161,24 @@ export function normalizeAutoFixSpent(value: unknown): number | undefined {
  * @param task - the card whose budget is read.
  * @returns the number of fixes the card may still spend.
  */
-export function autoFixBudget(task: { testMode?: TestMode; testAutoFix?: number; needTest?: unknown; needTestMode?: unknown }): number {
-  const mode = normalizeTestMode(task.testMode) ?? testModeFromLegacy(task)
+export function autoFixBudget(task: {
+  testMode?: TestMode
+  testAutoFix?: number
+  needTest?: unknown
+  needTestMode?: unknown
+  /**
+   * The gate override of the card's current run, when it carries one.
+   *
+   * A continuation of an open question may ask for the automatic test without
+   * the card being turned into one that always tests, so the mode and the
+   * budget of the override are read before the card's own — the same order
+   * every other gate of a run reads them in.
+   */
+  runGates?: { testMode?: unknown; testAutoFix?: unknown }
+}): number {
+  const mode = normalizeTestMode(task.runGates?.testMode) ?? normalizeTestMode(task.testMode) ?? testModeFromLegacy(task)
   if (mode !== 'auto') return 0
-  return normalizeTestAutoFix(task.testAutoFix) ?? DEFAULT_TEST_AUTO_FIX
+  return normalizeTestAutoFix(task.runGates?.testAutoFix) ?? normalizeTestAutoFix(task.testAutoFix) ?? DEFAULT_TEST_AUTO_FIX
 }
 
 /**

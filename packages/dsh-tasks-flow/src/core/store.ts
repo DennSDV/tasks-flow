@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, nextQuestionNumber, normalizeExecutionRework, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type CardTestResult, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, nextQuestionNumber, normalizeExecutionContinuation, normalizeExecutionRework, normalizeExecutionRunGates, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type CardTestResult, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -331,6 +331,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
       // A malformed rework block is dropped on the same terms: the run itself
       // is what the history is for, and only its instructions are unrecoverable.
       rework: normalizeExecutionRework(execution.rework),
+      // A malformed continuation block is dropped on the same terms: the run
+      // itself survives, and only the fact that it answered a question is lost,
+      // which turns it back into an ordinary run of the card.
+      continuation: normalizeExecutionContinuation(execution.continuation),
       external: execution.external === true ? true : undefined,
       errorCode: typeof execution.errorCode === 'string' && execution.errorCode !== '' ? execution.errorCode : undefined,
       retryHint: typeof execution.retryHint === 'string' && execution.retryHint !== '' ? execution.retryHint : undefined,
@@ -466,6 +470,11 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
         ? row.questionNextNumber
         : undefined,
     ])
+    // The gate override of the card's current run is repaired like the gates a
+    // card states: a value this build does not know is dropped, and a block
+    // that repairs to nothing clears the field instead of costing the card its
+    // row — the card then obeys its own gates again.
+    task.runGates = normalizeExecutionRunGates(row.runGates)
     // The comments of the operator are repaired entry by entry, like the run
     // results: a broken entry loses itself, and a list that repairs to nothing
     // clears the field instead of dropping the task row.

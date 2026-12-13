@@ -131,7 +131,26 @@ export function reviewUnisolated(task: TaskRecord): boolean {
  * @returns the mode of the card's test stage.
  */
 export function testModeOf(task: TaskRecord): TestMode {
-  return task.testMode ?? testModeFromLegacy({ needTest: task.needTest, needTestMode: task.needTestMode })
+  // The gates a continuation of an open question asked for belong to its run,
+  // so they are read before the card's own: the operator who asked the model to
+  // act on a question may want that answer reviewed and tested without turning
+  // the card into one that always owes those stages.
+  const override = task.runGates?.testMode
+  return override ?? task.testMode ?? testModeFromLegacy({ needTest: task.needTest, needTestMode: task.needTestMode })
+}
+
+/**
+ * Whether the card owes a review right now.
+ *
+ * The card's own flag is the answer, unless the current run brought a gate
+ * override of its own: a continuation of an open question that was asked to go
+ * through the full workflow owes a review even when the card never does.
+ *
+ * @param task - the card whose gate is read.
+ * @returns whether a review is owed.
+ */
+export function needReviewOf(task: TaskRecord): boolean {
+  return task.runGates?.needReview ?? task.needReview === true
 }
 
 /**
@@ -182,7 +201,7 @@ export type HumanPhase = 'review' | 'test' | 'failed-run'
  */
 export function stageIsManual(task: TaskRecord, stage: 'review' | 'test'): boolean {
   if (stage === 'review') {
-    return task.needReview === true && reviewLevelOf(task) === 'manual'
+    return needReviewOf(task) && reviewLevelOf(task) === 'manual'
   }
   return testModeOf(task) === 'manual'
 }
@@ -460,7 +479,7 @@ export function phaseColumn(task: TaskRecord, mergeStatus: BranchMergeStatus | u
   // it holds the card whoever takes it: only an APPROVED verdict lets the
   // card go on — a rejection, a silence, a crash, or no verdict at all keep
   // it here, for the rework round or for a person.
-  if (task.needReview === true && reviewVerdictOf(task)?.status !== 'approved') return 'review'
+  if (needReviewOf(task) && reviewVerdictOf(task)?.status !== 'approved') return 'review'
   // Past the review an isolated card belongs to the test column: the
   // synchronization of its branch, the test of that branch and the merge all
   // answer under this column's name — a merge that collided or failed waits
@@ -516,6 +535,11 @@ export const REPORT_MISSING_ERROR_CODE = 'report-missing'
  * @returns whether the run owes a report it never wrote.
  */
 export function reportMissing(task: TaskRecord, execution: ExecutionRecord): boolean {
+  // A continuation of an open question never owes the card its result: the run
+  // answers a question, it does not do the card's work, and an answer that is
+  // missing is not a failure of the card — most of all not of a card whose
+  // question the operator raised from a finished run.
+  if (execution.continuation !== undefined) return false
   if (task.reportResults !== true) return false
   const history = task.runResults ?? []
   if (owesNoSecondResult(execution.rework?.origin)) {

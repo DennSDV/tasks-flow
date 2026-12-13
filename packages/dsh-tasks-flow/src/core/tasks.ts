@@ -6,8 +6,8 @@
  */
 import type { ReviewVerdict } from './review-verdict.ts'
 import type { TestCheck, TestOutcome } from './test-report.ts'
-import type { TestMode } from './test-gate.ts'
-import type { GateMode, ReviewLevel } from './review-level.ts'
+import { isTestMode, normalizeTestAutoFix, type TestMode } from './test-gate.ts'
+import { isReviewLevel, type GateMode, type ReviewLevel } from './review-level.ts'
 import type { FreezeSnapshot } from './freeze-snapshot.ts'
 import type { TaskHandover, TaskHandoverInput } from './handover.ts'
 import { normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './extension.ts'
@@ -197,6 +197,141 @@ export function normalizeExecutionRework(value: unknown): ExecutionRework | unde
     instructions: trimmed,
     ...(origin === 'review' || origin === 'test' || origin === 'operator' || origin === 'return' || origin === 'report' || origin === 'reformat' || origin === 'evidence' ? { origin } : {}),
   }
+}
+
+/**
+ * The gates ONE run obeys instead of the card's own.
+ *
+ * A continuation of an open question may ask for the full workflow — a review,
+ * a test — without rewriting the card: the operator answers a question, and
+ * the answer is work that has to be judged like any other work, but the card
+ * they answered is not suddenly a card that always owes a review. The override
+ * therefore travels with the RUN, and the phase rules read it there.
+ */
+export interface ExecutionRunGates {
+  /** Whether this run owes a review; absent keeps the card's own answer. */
+  needReview?: boolean
+  /** The level of the review this run owes, when it owes one. */
+  reviewLevel?: ReviewLevel
+  /** The test gate this run obeys. */
+  testMode?: TestMode
+  /** How many automatic fixes the board may spend on a red test of this run. */
+  testAutoFix?: number
+}
+
+/** What the operator asked a continuation of an open question for. */
+export type QuestionContinuationIntent = 'explain' | 'instruction'
+
+/** The conversation a continuation of an open question runs in. */
+export type QuestionContinuationRoute = 'reuse' | 'new'
+
+/**
+ * The open question a run continues.
+ *
+ * A question is answered by a run of its own: the operator reads the question,
+ * says something about it and asks the model either to explain it or to act on
+ * it. Such a run is not the work of the card — it is an answer to a question
+ * the work asked — so it carries its own record: which question it answers,
+ * what was asked of it, in whose words, and the column the card stood in before
+ * it started. That column is where a card that could not be answered returns
+ * to, quietly, instead of wearing a failure it never had.
+ */
+export interface ExecutionQuestionContinuation {
+  /** The question this run answers, as the card holds it. */
+  questionId: string
+  /** The number of that question within its card. */
+  questionNumber: number
+  /** What the operator asked for. */
+  intent: QuestionContinuationIntent
+  /** The operator's own words; the empty string when they said nothing extra. */
+  words: string
+  /** The conversation the operator chose for this answer. */
+  route: QuestionContinuationRoute
+  /** The column the card stood in when this run opened. */
+  previousStatus: TaskStatus
+  /** The gates this run obeys instead of the card's own, when it states any. */
+  gates?: ExecutionRunGates
+  /**
+   * Whether the run the card already had absorbed the answer.
+   *
+   * A run that stopped to ask a person something is still the card's own run:
+   * the answer goes into that very conversation and the run goes on with it, so
+   * no second execution opens on the card. Such a run answers a question all
+   * the same — it owes no report of its own, and the history says which question
+   * it answered — but it settles like any other run of the card, because the
+   * work it was doing is the work the card opened it for.
+   */
+  absorbed?: true
+}
+
+/** The longest "what to clarify" text a continuation of a question carries. */
+export const CONTINUATION_WORDS_MAX_LENGTH = 4000
+
+/**
+ * Repair a persisted gate override: only the values this build knows survive,
+ * so a hand-edited ledger loses the override instead of the run.
+ * @param value - the stored value.
+ * @returns the override, or undefined when nothing usable is left.
+ */
+export function normalizeExecutionRunGates(value: unknown): ExecutionRunGates | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const raw = value as Record<string, unknown>
+  const needReview = typeof raw.needReview === 'boolean' ? raw.needReview : undefined
+  const reviewLevel = isReviewLevel(raw.reviewLevel) ? raw.reviewLevel : undefined
+  const testMode = isTestMode(raw.testMode) ? raw.testMode : undefined
+  const testAutoFix = normalizeTestAutoFix(raw.testAutoFix)
+  if (needReview === undefined && reviewLevel === undefined && testMode === undefined && testAutoFix === undefined) return undefined
+  return {
+    ...(needReview === undefined ? {} : { needReview }),
+    ...(reviewLevel === undefined ? {} : { reviewLevel }),
+    ...(testMode === undefined ? {} : { testMode }),
+    ...(testAutoFix === undefined ? {} : { testAutoFix }),
+  }
+}
+
+/**
+ * Repair a persisted question-continuation block of an execution record.
+ *
+ * Only a block that still names its question, a known intent and a known route
+ * survives: the record is what makes a run a continuation, and a half-read
+ * block would make the board treat the run as work it has to judge.
+ * @param value - the stored value.
+ * @returns the block, or undefined when the value is not one.
+ */
+export function normalizeExecutionContinuation(value: unknown): ExecutionQuestionContinuation | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const raw = value as Record<string, unknown>
+  const questionId = typeof raw.questionId === 'string' && raw.questionId.trim() !== '' ? raw.questionId.trim() : undefined
+  if (questionId === undefined) return undefined
+  const intent = raw.intent === 'explain' || raw.intent === 'instruction' ? raw.intent : undefined
+  const route = raw.route === 'reuse' || raw.route === 'new' ? raw.route : undefined
+  if (intent === undefined || route === undefined) return undefined
+  const previousStatus = isTaskStatus(raw.previousStatus) ? raw.previousStatus : 'running'
+  const questionNumber = typeof raw.questionNumber === 'number' && Number.isInteger(raw.questionNumber) && raw.questionNumber >= 1
+    ? raw.questionNumber
+    : 1
+  return {
+    questionId,
+    questionNumber,
+    intent,
+    route,
+    previousStatus,
+    words: typeof raw.words === 'string' ? raw.words.slice(0, CONTINUATION_WORDS_MAX_LENGTH) : '',
+    ...(raw.absorbed === true ? { absorbed: true as const } : {}),
+    ...(() => {
+      const gates = normalizeExecutionRunGates(raw.gates)
+      return gates === undefined ? {} : { gates }
+    })(),
+  }
+}
+
+/**
+ * Whether a run answers an open question instead of working the card.
+ * @param execution - the run to read.
+ * @returns whether the run is a continuation of a question.
+ */
+export function isQuestionContinuation(execution: ExecutionRecord | undefined): boolean {
+  return execution?.continuation !== undefined
 }
 
 /**
@@ -927,6 +1062,16 @@ export interface ExecutionRecord {
    * every ordinary run.
    */
   rework?: ExecutionRework
+  /**
+   * The open question this run answers, when it is a continuation rather than a
+   * run of the card's own work.
+   *
+   * The block is what makes the board treat the run as an answer: it is exempt
+   * from the report request, it never becomes the card's own outcome, and a
+   * card whose answer could not be delivered returns quietly to the column it
+   * stood in. Absent on every ordinary run.
+   */
+  continuation?: ExecutionQuestionContinuation
   /** Freeze instant captured from the card snapshot when the run opened. */
   frozenAt?: number
   /** Freeze source session captured from the card snapshot when the run opened. */
@@ -1757,6 +1902,19 @@ export interface TaskRecord {
    */
   questionNextNumber?: number
   /**
+   * The gates the card's CURRENT run obeys instead of the card's own.
+   *
+   * A continuation of an open question may be asked to go through the full
+   * workflow: the answer is work like any other, and a person who asked for it
+   * wants it reviewed and tested. That request belongs to the RUN, not to the
+   * card — the operator answered a question, they did not turn the card into
+   * one that always owes a review — so it is kept apart from the card's own
+   * `needReview` / `testMode` and is read only while that run and the stages it
+   * opened are the card's present. The Host writes it when a continuation
+   * starts and clears it when the card closes or an ordinary run begins.
+   */
+  runGates?: ExecutionRunGates
+  /**
    * What the operator wrote down on this card by hand.
    *
    * A comment is the operator's own word about the card: why it was sent back
@@ -2144,9 +2302,20 @@ export function hasOpenExecution(task: TaskRecord): boolean {
  * is in flight after such a run, so the card is not *busy*: unlike a card
  * parked in `running` by hand or by an outside run, it holds no work that
  * anybody is waiting for, and the scheduler may serve it again.
+ *
+ * The run read here is the card's own: an answer to an open question is a run
+ * of its own kind, and its failure is about the answer, not about the card.
  */
 export function lastRunFailed(task: TaskRecord): boolean {
-  return task.executions.at(-1)?.result === 'failed'
+  for (let index = task.executions.length - 1; index >= 0; index -= 1) {
+    const execution = task.executions[index]
+    if (execution === undefined) continue
+    // An answer to an open question is a run of its own kind: its failure is
+    // about the answer, not about the card.
+    if (execution.continuation !== undefined && execution.continuation.absorbed !== true) continue
+    return execution.result === 'failed'
+  }
+  return false
 }
 
 /** Normalize one optional execution-target string: trim; blank collapses to undefined. */
@@ -2303,6 +2472,9 @@ export function withSchedule(
  * @param startedAt - the instant the run really began, when that is not the
  *   instant the record was written: a continued conversation began when the
  *   operator asked for it, not when the board noticed.
+ * @param continuation - the open question this run answers, when it answers
+ *   one; the column the card stands in now is stamped on it as the column the
+ *   answer returns to.
  */
 export function startExecution(
   task: TaskRecord,
@@ -2313,6 +2485,7 @@ export function startExecution(
   rework?: ExecutionRework,
   sessionId?: string,
   startedAt?: number,
+  continuation?: ExecutionQuestionContinuation,
 ): { task: TaskRecord; execution: ExecutionRecord } {
   const execution: ExecutionRecord = {
     id: executionId,
@@ -2322,6 +2495,10 @@ export function startExecution(
     result: undefined,
     error: undefined,
     ...(rework === undefined ? {} : { rework }),
+    // The column the card stands in NOW is the one an answer that never arrives
+    // returns to, so it is stamped here: the caller decides what a continuation
+    // is, and the card decides where it was.
+    ...(continuation === undefined ? {} : { continuation: { ...continuation, previousStatus: task.status } }),
     ...(runGroupId === undefined || runGroupId === '' ? {} : { runGroupId }),
     ...(initiatedBy === undefined || initiatedBy === '' ? {} : { initiatedBy }),
     // Capture the card's freeze provenance on the execution record so the
@@ -2346,11 +2523,17 @@ export function startExecution(
   // rewriting the report. The next review overwrites that verdict with its
   // own.
   const keepsReview = rework !== undefined && isReturnRework(rework.origin)
-  const { phaseReview, testResult: _testResult, reviewReturns, ...rest } = task
+  // The gates a run obeys are the CARD's, unless this run brought its own
+  // override: an ordinary run therefore never inherits the override a
+  // continuation of a question asked for, and the card goes back to its own
+  // gates the moment the next piece of work opens.
+  const runGates = continuation?.gates
+  const { phaseReview, testResult: _testResult, reviewReturns, runGates: _runGates, ...rest } = task
   return {
     task: {
       ...rest,
       ...(keepsReview && phaseReview !== undefined ? { phaseReview } : {}),
+      ...(runGates === undefined ? {} : { runGates }),
       // A NEW run starts the review cycle of the card again: the returns of the
       // cycle that just ended do not count against the next one. A rework is
       // not a new run — a rejection with its automatic fix keeps the counter
@@ -2361,6 +2544,49 @@ export function startExecution(
       executions: retainRecentExecutions([...task.executions, execution]),
     },
     execution,
+  }
+}
+
+/**
+ * The open execution of a card, if it has one.
+ * @param task - the card to read.
+ * @returns the run that has not settled yet, or undefined.
+ */
+export function openExecutionOf(task: TaskRecord): ExecutionRecord | undefined {
+  return task.executions.find(execution => execution.endedAt === undefined)
+}
+
+/**
+ * Hand the answer to an open question to the run that is already on the card.
+ *
+ * A run stops to ask a person something and waits for the answer; the answer is
+ * not new work but a step of that same run, so no second execution is opened.
+ * The run then carries the question it answered, the gates the answer asked for
+ * (they judge the stages this run opens from here), and the operator's words in
+ * the history of the question.
+ *
+ * @param task - the card whose run absorbs the answer.
+ * @param executionId - the run that is waiting.
+ * @param continuation - the answer, as the board prepared it.
+ * @param now - the clock instant (ms epoch).
+ * @returns the card with the answer written onto the run.
+ */
+export function absorbQuestionContinuation(
+  task: TaskRecord,
+  executionId: string,
+  continuation: ExecutionQuestionContinuation,
+  now: number,
+): TaskRecord {
+  const absorbed: ExecutionQuestionContinuation = { ...continuation, absorbed: true, previousStatus: task.status }
+  const runGates = absorbed.gates
+  const { runGates: _previous, ...rest } = task
+  return {
+    ...rest,
+    ...(runGates === undefined ? {} : { runGates }),
+    updatedAt: now,
+    executions: task.executions.map(execution => execution.id === executionId
+      ? { ...execution, continuation: absorbed }
+      : execution),
   }
 }
 
@@ -2415,6 +2641,31 @@ export function settledStatus(task: TaskRecord, outcome: ExecutionOutcome): Task
 }
 
 /**
+ * The column a settled continuation of an open question leaves the card in,
+ * when the run itself does not decide it.
+ *
+ * A question is not the work of the card: answering it neither closes the card
+ * nor fails it. An answer that was asked to go through the workflow (it carries
+ * gates of its own) and that came through is therefore the only one the phase
+ * rules judge; every other answer — one that asked for no stage, and one that
+ * never arrived — puts the card back exactly where the question found it.
+ *
+ * @param execution - the run that settled.
+ * @param outcome - the outcome the run earned.
+ * @returns the column to restore, or undefined to let the phase rules decide.
+ */
+function continuationStatus(execution: ExecutionRecord, outcome: ExecutionOutcome): TaskStatus | undefined {
+  const continuation = execution.continuation
+  if (continuation === undefined) return undefined
+  // A run the card already had, which only absorbed the answer to its own
+  // question, settles like any other run of the card: the work it was doing is
+  // still the work the card opened it for, and its gates still judge it.
+  if (continuation.absorbed === true) return undefined
+  if (continuation.gates === undefined || outcome !== 'succeeded') return continuation.previousStatus
+  return undefined
+}
+
+/**
  * Settle a running execution: record the outcome and move the task into the
  * matching column. No-op (returns the input task) when the execution is not
  * the task's latest or is already settled.
@@ -2448,7 +2699,13 @@ export function settleExecution(
   }
   const executions = [...task.executions]
   executions[index] = settled
-  return { ...task, status: settledStatus(task, earned.result), updatedAt: now, executions }
+  const restored = continuationStatus(execution, earned.result)
+  const status = restored ?? settledStatus(task, earned.result)
+  // The gates a continuation asked for belong to its run and to the stages that
+  // run opened: a card that reached its final column carries none any more, so
+  // the next work of the card obeys the card's own gates again.
+  const { runGates: _spent, ...closed } = task
+  return { ...(status === 'done' ? closed : task), status, updatedAt: now, executions }
 }
 
 /**

@@ -11,6 +11,7 @@
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
 import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewReturnsExhausted, reviewVerdictOf, testIsRunning } from '../../core/card-phase.ts'
+import { cardRunOf } from '../../core/card-results.ts'
 import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import type { TasksFlowKey } from '../locales.ts'
 
@@ -104,11 +105,15 @@ export interface CardOutcome {
 
 /**
  * Derive the card's execution outcome.
+ *
+ * The run the card reports is its own work: an answer to an open question is a
+ * run of its own kind and never becomes the card's result, so an explanation
+ * that could not be delivered leaves the tile exactly as it was.
  * @param task - the task record.
  * @param archived - whether the card renders in the archive view.
  */
 export function cardOutcome(task: TaskRecord, archived: boolean): CardOutcome {
-  const latest = task.executions[task.executions.length - 1]
+  const latest = cardRunOf(task.executions)
   if (latest === undefined) return { declared: false }
   if (hasOpenExecution(task)) return archived ? { latest, declared: false } : { tone: 'running', latest, declared: false }
   const result = latest.result

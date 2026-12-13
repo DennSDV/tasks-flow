@@ -117,8 +117,20 @@ export function migrateReviewLevel(row: { reviewLevel?: unknown; needReviewMode?
  * @param task - the card whose level is read.
  * @returns the level the review runs under.
  */
-export function reviewLevelOf(task: { reviewLevel?: unknown; needReviewMode?: unknown }): ReviewLevel {
-  return migrateReviewLevel(task) ?? DEFAULT_REVIEW_LEVEL
+export function reviewLevelOf(task: {
+  reviewLevel?: unknown
+  needReviewMode?: unknown
+  /**
+   * The gate override of the card's current run, when it carries one.
+   *
+   * A continuation of an open question may be asked to go through the full
+   * workflow without the card itself being rewritten, so the override is read
+   * here, in the one place every surface asks "who takes this stage".
+   */
+  runGates?: { reviewLevel?: unknown }
+}): ReviewLevel {
+  const override = normalizeReviewLevel(task.runGates?.reviewLevel)
+  return override ?? migrateReviewLevel(task) ?? DEFAULT_REVIEW_LEVEL
 }
 
 /**
