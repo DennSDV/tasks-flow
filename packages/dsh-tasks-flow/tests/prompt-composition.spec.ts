@@ -12,11 +12,21 @@
 import { describe, expect, it } from 'vitest'
 import { promptText, RUN_INSTRUCTION_BLOCK_HEADER } from '../src/host-runner.ts'
 import { createTask } from '../src/core/tasks.ts'
-import type { TaskRecord } from '../src/core/tasks.ts'
+import type { TaskRecord, TaskType } from '../src/core/tasks.ts'
 
 const NOW = Date.UTC(2026, 11, 13, 12, 0, 0)
 
-function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
+/**
+ * What a test hands to the card helper.
+ *
+ * The stored card carries the kind of a card as it was written down, which
+ * may be a kind this build does not know; the create input takes the closed
+ * set of kinds only. The helper therefore narrows the kind back to the known
+ * ones and leaves every other field of the card as it is.
+ */
+type CardOverrides = Omit<Partial<TaskRecord>, 'type'> & { type?: TaskType }
+
+function card(overrides: CardOverrides = {}): TaskRecord {
   return createTask(
     { title: 'The button', description: '', prompt: 'Fix the red button', ...overrides },
     NOW,
@@ -68,7 +78,7 @@ describe('the single instruction block of a card run prompt', () => {
       cardContext: { cardId: 'task-1', linked: [] },
       workReport: { cardId: 'task-1' },
       artifacts: { path: 'C:\\artifacts\\task-1' },
-      isolation: { repositoryRoot: 'C:\\repo', worktreePath: 'C:\\wt', branch: 'tasks-flow/1', baseBranch: 'dev', baseCommit: 'abc' },
+      isolation: { repositoryRoot: 'C:\\repo', worktreePath: 'C:\\wt', branch: 'tasks-flow/1', baseBranch: 'dev', baseCommit: 'abc', merge: { status: 'pending' } },
       launchPreamble: 'The gate says what this run is.',
       files: [{ name: 'shot.png', path: 'C:\\store\\shot.png', bytes: 10, mediaType: 'image/png' }],
     })
