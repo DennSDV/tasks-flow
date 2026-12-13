@@ -32,6 +32,17 @@ import {
   testInfraWaitingTasks,
   type TestInfraWait,
 } from './core/test-infra-queue.ts'
+import { TestDoctor, runDoctorBaseTest, type DoctorTestRun } from './host/test-doctor.ts'
+import {
+  doctorBugBrief,
+  hasOpenTestDoctorBugCard,
+  isDoctorActive,
+  resolveDoctorCron,
+  testDoctorTags,
+  type DoctorRunRecord,
+} from './core/test-doctor.ts'
+import { resolveHostTimeZone } from './core/schedule.ts'
+import type { TestPassport } from './core/test-passport.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
@@ -611,6 +622,28 @@ export class TasksFlowHostService {
   private readonly testInfraProbe: (probeOptions: { workspacePath: string; baseBranch?: string }) => TestInfraProbeResult
 
   /**
+   * Live readers of the per-workspace doctor cron and enable flag (volatile
+   * `doctorCron` / `doctorEnabled` board settings, design 2026-12-13 §4.5).
+   * Absent means every workspace keeps the daily default, enabled.
+   */
+  private readonly doctorCrons: () => Record<string, unknown>
+  private readonly doctorEnabledFlags: () => Record<string, unknown>
+
+  /**
+   * The test doctor itself: the host-side cron that runs the project's full
+   * test of the BASE branch and opens one bug card when the base is broken
+   * (design 2026-12-13 §4.5). Constructed with the Host, started and stopped
+   * with it; a run in flight when the Host goes down is never guessed at.
+   */
+  private readonly testDoctor: TestDoctor
+
+  /**
+   * The last doctor result per workspace, for the settings surface (T4 reads
+   * it through `testDoctorStatus`). It is board state, not a card.
+   */
+  private readonly doctorResults = new Map<string, DoctorRunRecord>()
+
+  /**
    * Launches the gate held THIS write, keyed by card, waiting to be queued
    * once the ledger write lands.
    *
@@ -852,6 +885,20 @@ export class TasksFlowHostService {
      */
     testInfraProbe?: (probeOptions: { workspacePath: string; baseBranch?: string }) => TestInfraProbeResult
     /**
+     * Live readers of the test doctor's per-workspace settings (volatile
+     * config): the cron each workspace is checked on (`doctorCron`) and the
+     * enable flag (`doctorEnabled`). Absent means the daily default, enabled;
+     * a workspace whose test-infrastructure mode is `off` is never checked.
+     */
+    doctorCron?: () => Record<string, unknown>
+    doctorEnabled?: () => Record<string, unknown>
+    /**
+     * The face that runs one full test of the base branch. Injectable for
+     * tests; absent runs the board's own base checkout test through its git
+     * runner — the passport's command, the report contract, the temp checkout.
+     */
+    testDoctorRun?: (options: { workspacePath: string; passport: TestPassport; workspaceId: string }) => Promise<DoctorTestRun>
+    /**
      * Whether the board's model-facing tools are registered right now. Read
      * at launch: a card run asks for a work report only when the board's
      * report tool can be called, so a deployment without a tool registry keeps
@@ -945,6 +992,44 @@ export class TasksFlowHostService {
     this.textLimits = options.textLimits ?? (() => DEFAULT_TEXT_LIMITS)
     this.git = createGitRunner()
     this.launches = new LaunchAdmissionQueue(() => normalizeRunLaunchWidth(this.runLaunchWidth()))
+    // The test doctor (design 2026-12-13 §4.5): built with the Host, started
+    // and stopped with it, re-armed from the live config on every edit. Its
+    // faces read the board settings lazily, so a config change reaches the
+    // next tick without rebuilding the doctor.
+    this.doctorCrons = options.doctorCron ?? (() => ({}))
+    this.doctorEnabledFlags = options.doctorEnabled ?? (() => ({}))
+    this.testDoctor = new TestDoctor({
+      // A workspace the deployment's registry cannot place on disk is nothing
+      // the doctor could ever test, and a registry that offers no listing at
+      // all leaves the doctor with no workspaces: no timer is armed then, the
+      // same way the board's other registry-fed surfaces degrade.
+      workspaces: () => (this.workspaceRegistry?.list?.() ?? [])
+        .flatMap(entry => typeof entry.path === 'string' && entry.path !== ''
+          ? [{ id: entry.id, path: entry.path }]
+          : []),
+      isEnabled: workspaceId => isDoctorActive(this.doctorEnabledFlags(), this.testInfraModes(), workspaceId),
+      cronOf: workspaceId => resolveDoctorCron(this.doctorCrons(), workspaceId),
+      probe: workspacePath => this.probeWorkspaceTestInfra(workspacePath),
+      run: options.testDoctorRun ?? (runOptions => runDoctorBaseTest({
+        git: this.git,
+        workspacePath: runOptions.workspacePath,
+        passport: runOptions.passport,
+        name: `doctor-${runOptions.workspaceId}`,
+        baseBranch: this.branchIsolationBaseBranch?.()?.trim(),
+        board: this.boardTestSettings(),
+        now: this.now,
+      })),
+      hasOpenDoctorCard: workspaceId => hasOpenTestDoctorBugCard(this.ledger.allTasks(), workspaceId),
+      reportFailure: (workspaceId, record) => { this.createTestDoctorBugCard(workspaceId, record) },
+      onResult: (workspaceId, record) => {
+        this.doctorResults.set(workspaceId, record)
+        this.emit()
+      },
+      timers: this.timers,
+      now: this.now,
+      timeZone: () => this.ledger.state().scheduler.timeZone ?? resolveHostTimeZone(),
+      log: message => { safeConsoleError('[dsh-tasks-flow] ' + message) },
+    })
     this.modelCatalog = options.modelCatalog ?? (async () => undefined)
     this.skillCatalog = options.skillCatalog
     this.extensions = new TasksFlowExtensionRegistry({
@@ -1003,6 +1088,10 @@ export class TasksFlowHostService {
     // normally by the timer below.
     this.recoverSchedule()
     this.recoverSpendOfCards()
+    // The test doctor arms its timers from the live config at every Host
+    // start; an occurrence missed while the Host was down is skipped, never
+    // replayed, and an interrupted run is not guessed at (design §4.5).
+    this.testDoctor.start()
   }
 
   /**
@@ -1182,10 +1271,12 @@ export class TasksFlowHostService {
     if (resumed) {
       this.schedulePoll()
       this.recoverSchedule()
+      this.testDoctor.start()
     } else if (!active) {
       // A disabled board holds no timer: its schedules must not fire while the
       // master switch is off.
       this.clearScheduleTimer()
+      this.testDoctor.stop()
     }
     this.emit()
   }
@@ -1797,6 +1888,7 @@ export class TasksFlowHostService {
     }
     this.extensions.dispose()
     this.clearScheduleTimer()
+    this.testDoctor.stop()
     this.clearPollBackoff()
     this.pollTimer?.()
     this.pollTimer = undefined
@@ -2097,6 +2189,90 @@ export class TasksFlowHostService {
       mode,
       ...(probe === undefined ? {} : { status: probe.status, ...(probe.reason === undefined ? {} : { reason: probe.reason }) }),
     }
+  }
+
+  /**
+   * Re-read the doctor's config: call it when `doctorCron` or `doctorEnabled`
+   * changed, so an edit re-arms the timers at the new points without waiting
+   * for the next Host start. A workspace turned off loses its timer; one
+   * turned on gets the next instant of its cron.
+   */
+  refreshTestDoctor(): void {
+    this.testDoctor.refresh()
+  }
+
+  /**
+   * The doctor's state for one workspace, as data for the settings surface
+   * (task T4 shows it; the board itself writes no UI here): whether it is
+   * active, the cron it follows, when the armed timer waits, and the last
+   * recorded result.
+   *
+   * @param workspaceId - the workspace to answer for.
+   * @returns the doctor state; `last` is absent until the first recorded tick.
+   */
+  testDoctorStatus(workspaceId: string): {
+    enabled: boolean
+    cron: string
+    nextRunAt?: number
+    last?: DoctorRunRecord
+  } {
+    const enabled = isDoctorActive(this.doctorEnabledFlags(), this.testInfraModes(), workspaceId)
+    const nextRunAt = this.testDoctor.nextRunAt(workspaceId)
+    const last = this.doctorResults.get(workspaceId)
+    return {
+      enabled,
+      cron: resolveDoctorCron(this.doctorCrons(), workspaceId),
+      ...(nextRunAt === undefined ? {} : { nextRunAt }),
+      ...(last === undefined ? {} : { last }),
+    }
+  }
+
+  /**
+   * Ask for one doctor check NOW, outside the cron (the settings surface's
+   * manual verify, design §4.5). Same pipeline, same rules, same record.
+   *
+   * @param workspaceId - the workspace to check.
+   * @returns the run's result, or undefined when nothing ran (a check already
+   *   in flight, or a probe that could not answer).
+   */
+  async runTestDoctor(workspaceId: string): Promise<DoctorRunRecord | undefined> {
+    return await this.testDoctor.checkNow(workspaceId)
+  }
+
+  /**
+   * Create the doctor's bug card — the board's only move on a broken base
+   * (design 2026-12-13 §4.5). The card is the ordinary bug kind created with
+   * the create-bug mechanics: an operator-visible Russian title, an English
+   * model-facing brief carrying the report and the output tail. The dedup
+   * happened before this call: a workspace has at most one open doctor card.
+   *
+   * @param workspaceId - the workspace whose base failed the check.
+   * @param record - the tick that failed, verbatim.
+   */
+  private createTestDoctorBugCard(workspaceId: string, record: DoctorRunRecord): void {
+    const workspace = (this.workspaceRegistry?.list() ?? []).find(entry => entry.id === workspaceId)
+    const workspacePath = this.workspacePathFor(workspaceId) ?? ''
+    const pathName = workspacePath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
+    const projectName = (workspace?.title ?? '').trim() !== '' ? (workspace?.title as string).trim()
+      : pathName !== '' ? pathName : workspaceId
+    const brief = doctorBugBrief({
+      projectName,
+      baseBranch: this.branchIsolationBaseBranch?.()?.trim(),
+      record,
+    })
+    this.applyBoardAction(crypto.randomUUID(), {
+      kind: 'create',
+      id: crypto.randomUUID(),
+      input: {
+        title: brief.title,
+        description: brief.description,
+        prompt: brief.prompt,
+        expectedResult: brief.expectedResult,
+        type: 'bug',
+        workspaceId,
+        tags: testDoctorTags(),
+      },
+    }, 'board')
   }
 
   /**

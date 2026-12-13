@@ -599,6 +599,45 @@ export function createWorkspaceTestCheckout(
 
 
 /**
+ * Open the temporary checkout the test doctor runs the BASE test in.
+ *
+ * The doctor judges the base branch itself, not any card's work, so the
+ * checkout is detached at the commit the base branch points at — the same
+ * reading path the passport probe uses (`refs/heads/<base>`), so what the
+ * doctor tests is exactly what the probe promised. The operator's working copy
+ * and its HEAD are never involved.
+ *
+ * @param git - the git runner.
+ * @param workspacePath - the workspace whose repository is checked out.
+ * @param options - the checkout's owner name, and the configured base branch.
+ * @returns the checkout paths and the base it holds, or why there is none.
+ */
+export function createBaseTestCheckout(
+  git: GitRunner,
+  workspacePath: string,
+  options: { name: string; baseBranch?: string },
+): { path: string; commit: string; repositoryRoot: string; baseBranch: string } | { error: string } {
+  const repositoryRoot = repositoryRootOf(git, workspacePath)
+  if (repositoryRoot === undefined) {
+    return { error: 'the workspace is not a git repository, so the base branch could not be checked out for the test' }
+  }
+  const baseBranch = resolveBaseBranch(options.baseBranch, currentBranchOf(git, repositoryRoot))
+  const commit = commitOfRef(git, repositoryRoot, `refs/heads/${baseBranch}`)
+  if (commit === undefined) {
+    return { error: `the base branch ${baseBranch} does not exist, so it could not be checked out for the test` }
+  }
+  const path = testCheckoutPathFor(repositoryRoot, options.name)
+  clearStaleCheckout(git, repositoryRoot, path)
+  const added = addDetachedWorktree(git, { repositoryRoot, path, commit })
+  if (added.code !== 0) {
+    return {
+      error: `the temporary checkout of the base branch ${baseBranch} could not be created: ${added.stderr.trim() || added.stdout.trim()}`,
+    }
+  }
+  return { path, commit, repositoryRoot, baseBranch }
+}
+
+/**
  * Close the temporary checkout a board test ran in.
  *
  * The test checkout lives only as long as the test does: it is removed right

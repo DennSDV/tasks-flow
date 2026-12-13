@@ -332,6 +332,20 @@ export interface Config {
    * back to `auto`, so a broken entry never silences the check by accident.
    */
   testInfraMode?: Volatile<Record<string, TestInfraMode>>
+  /**
+   * The test doctor's per-workspace cron (design 2026-12-13 §4.5), keyed by the
+   * board's workspace id: the base branch's full test runs at every instant of
+   * this 5-field expression, in the board's scheduling zone. An absent or
+   * unreadable entry falls back to the daily default — validation reuses
+   * `core/schedule.ts`, so a typo widens the check, it never silences it.
+   */
+  doctorCron?: Volatile<Record<string, string>>
+  /**
+   * The test doctor's per-workspace switch, keyed by the board's workspace id.
+   * Absent means enabled; an explicit `false` stops the check for that
+   * workspace, and the `off` test-infrastructure mode outranks any entry here.
+   */
+  doctorEnabled?: Volatile<Record<string, boolean>>
 }
 
 /**
@@ -407,6 +421,10 @@ export interface ConfigInput {
   testTimeoutMinutes?: number
   /** Per-workspace test infrastructure mode (`auto` | `off`); unlisted workspaces are `auto`. */
   testInfraMode?: Record<string, TestInfraMode>
+  /** Per-workspace doctor cron (5-field); unlisted or invalid workspaces get the daily default. */
+  doctorCron?: Record<string, string>
+  /** Per-workspace doctor switch; unlisted workspaces are enabled. */
+  doctorEnabled?: Record<string, boolean>
 }
 
 export const Config: z<ConfigInput, Config> = z.object({
@@ -441,6 +459,8 @@ export const Config: z<ConfigInput, Config> = z.object({
   testReportPath: z.string().default('').volatile(),
   testTimeoutMinutes: z.number().min(TEST_TIMEOUT_MIN_MINUTES).max(TEST_TIMEOUT_MAX_MINUTES).step(1).default(DEFAULT_TEST_TIMEOUT_MINUTES).volatile(),
   testInfraMode: z.dict(z.union(TEST_INFRA_MODES)).default({}).volatile(),
+  doctorCron: z.dict(z.string()).default({}).volatile(),
+  doctorEnabled: z.dict(z.boolean()).default({}).volatile(),
 })
 
 declare module '@deepseek-ai/cordis' {
@@ -1052,6 +1072,15 @@ function applyImpl(ctx: Context, config?: Config): void {
    */
   const testInfraModes = (): Record<string, TestInfraMode> => readConfigField(config?.testInfraMode, {})
 
+  /**
+   * Live readers of the test doctor's per-workspace settings (volatile config,
+   * design 2026-12-13 §4.5). The board validates the cron itself through
+   * `core/schedule.ts` — an unreadable entry falls back to the daily default,
+   * so this reader only hands over what the operator stored.
+   */
+  const doctorCron = (): Record<string, string> => readConfigField(config?.doctorCron, {})
+  const doctorEnabled = (): Record<string, boolean> => readConfigField(config?.doctorEnabled, {})
+
   // The catalog reader needs the service, and the service needs the reader;
   // the reader only runs after start(), so a late holder is enough.
   let hostForCatalog: TasksFlowHostService | undefined
@@ -1200,6 +1229,8 @@ function applyImpl(ctx: Context, config?: Config): void {
     branchIsolationBaseBranch,
     boardTestSettings,
     testInfraModes,
+    doctorCron,
+    doctorEnabled,
     timers: resolveHostTimers(ctx),
     // The mask of a light review: the live agent of the reviewer session is
     // restricted to the review tool, in the scope of that agent, before the
@@ -1377,7 +1408,7 @@ function applyImpl(ctx: Context, config?: Config): void {
   }, 'tasks-flow: host ledger, scheduler, and routes')
 
   let disposeSection: (() => void) | undefined
-  let applied: { enabled: boolean; announceToAgent: boolean; preventIdleSleep: boolean; maxSubtaskDepth: number; sessionPollSeconds: number } | undefined
+  let applied: { enabled: boolean; announceToAgent: boolean; preventIdleSleep: boolean; maxSubtaskDepth: number; sessionPollSeconds: number; doctorKey: string } | undefined
 
   // Apply the current values to the host service and the announcement. A
   // commit that changes nothing visible is a no-op, so following a coarse
@@ -1391,13 +1422,18 @@ function applyImpl(ctx: Context, config?: Config): void {
       preventIdleSleep: preventIdleSleep(),
       maxSubtaskDepth: maxSubtaskDepth(),
       sessionPollSeconds: sessionPollSeconds(),
+      // The doctor re-arms from the live config maps; a change of either one
+      // must reach the armed timers now, not on the next Host start.
+      doctorKey: JSON.stringify([doctorCron(), doctorEnabled()]),
     }
-    if (applied !== undefined && applied.enabled === next.enabled && applied.announceToAgent === next.announceToAgent && applied.preventIdleSleep === next.preventIdleSleep && applied.maxSubtaskDepth === next.maxSubtaskDepth && applied.sessionPollSeconds === next.sessionPollSeconds) {
+    if (applied !== undefined && applied.enabled === next.enabled && applied.announceToAgent === next.announceToAgent && applied.preventIdleSleep === next.preventIdleSleep && applied.maxSubtaskDepth === next.maxSubtaskDepth && applied.sessionPollSeconds === next.sessionPollSeconds && applied.doctorKey === next.doctorKey) {
       return
     }
+    const doctorChanged = applied !== undefined && applied.doctorKey !== next.doctorKey
     applied = next
     host.ledger.setMaxSubtaskDepth(next.maxSubtaskDepth)
     host.setConfiguration(next.enabled, next.preventIdleSleep, next.sessionPollSeconds)
+    if (doctorChanged) host.refreshTestDoctor()
     setToolsEnabled(next.enabled)
     if (disposeSection !== undefined) {
       disposeSection()

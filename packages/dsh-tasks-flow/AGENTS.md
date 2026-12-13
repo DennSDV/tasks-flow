@@ -36,8 +36,7 @@
 - `reportResults`: без отчёта провал (`report-missing`): [report-request](docs/features/report-request.md)
 - Гейты: `testMode`/`testAutoFix`, `needReview`/`reviewLevel`: [test-review-gates](docs/features/test-review-gates.md)
 - Авторевью: уровень, шаг 0, вердикт в конце сессии: [auto-review](docs/features/auto-review.md)
-- Автотест: тест запускает сама доска: [auto-verification](docs/features/auto-verification.md)
-- Тест-инфраструктура: bootstrap-карточка и очередь: [auto-verification](docs/features/auto-verification.md)
+- Автотест, тест-инфраструктура (bootstrap-карточка, очередь) и тест-доктор: [auto-verification](docs/features/auto-verification.md)
 - Тесты воркфлоу: `tests/workflow-*.spec.ts`: [workflow-test-suite](docs/features/workflow-test-suite.md)
 - Интерфейс фазы: метки и кнопки фазовых решений: [card-phase-interface](docs/features/card-phase-interface.md)
 
