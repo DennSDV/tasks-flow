@@ -13,12 +13,14 @@
  *
  * Beside the fields the reply may carry a structured analysis of the work
  * (skills, tools, a feature-container proposal, context, constraints,
- * dependencies, risks, unknowns, definition of done). The Host passes the
- * deployment's skill and tool rosters into the call and filters the suggested
- * skills against the roster it passed, so a suggested skill is one the run
- * could actually load. The analysis is a creation-time enrichment: the form
- * shows it for review and nothing in it reaches the ledger without the
- * operator.
+ * dependencies, risks, unknowns, proposals, definition of done), and the
+ * request carries what the form is creating (the kind, the parent feature,
+ * the duplicate source) so the model shapes every field around that position
+ * on the board. The Host passes the deployment's skill and tool rosters into
+ * the call and filters the suggested skills against the roster it passed, so
+ * a suggested skill is one the run could actually load. The draft is a
+ * creation-time enrichment: the form shows it as one editable report and
+ * nothing reaches the ledger until the operator applies and submits it.
  */
 import { createUserMessage, type LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { openOneShotStream } from './host/llm-dispatch.ts'
@@ -26,7 +28,7 @@ import { ROOT_TASK_TYPES } from './core/task-type.ts'
 import { normalizeParseAnalysis } from './core/parse-analysis.ts'
 import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import type { TaskType } from './core/tasks.ts'
-import type { TasksFlowParseDraft, TasksFlowParseRequest } from './protocol.ts'
+import type { TasksFlowParseContext, TasksFlowParseDraft, TasksFlowParseRequest } from './protocol.ts'
 
 /** How long one parse may take before the Host gives up on the model. */
 export const TASK_PARSE_TIMEOUT_MS = 45_000
@@ -61,6 +63,13 @@ export class TaskParseError extends Error {
 
 const SYSTEM_PROMPT = [
   'You turn one pasted note into a task for a kanban board.',
+  'When the user message carries a CARD CONTEXT section, the card it describes is the one being created:',
+  'shape every field and every analysis facet around that position on the board.',
+  'A task under a feature is one step of that feature: keep it inside the feature scope, name the feature in the description,',
+  'and read dependencies and risks against the parent work.',
+  'A bug tied to a source card reports what is broken in that card: name the source card and what it was meant to deliver.',
+  'A research card answers a question about the project, an experiment card tries a change out and throws it away:',
+  'for both, the prompt states the question or claim and the expected result states the answer that would settle it.',
   'Reply with a single JSON object and nothing else, with exactly these keys:',
   '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string, "analysis": object}',
   '- title: one line, at most 80 characters, in the language of the note.',
@@ -75,7 +84,7 @@ const SYSTEM_PROMPT = [
   '- expectedResult: what a correct outcome of the card looks like, as a verifiable outcome.',
   '  A "research" or an "experiment" card must have one, so fill it whenever the note says what the answer is.',
   '- analysis: a structured review of the work, an object with exactly these keys:',
-  '  {"skills": string[], "tools": string[], "feature": {"title": string, "reason": string} or null, "context": string[], "constraints": string[], "dependencies": string[], "risks": string[], "unknowns": string[], "definitionOfDone": string[]}',
+  '  {"skills": string[], "tools": string[], "feature": {"title": string, "reason": string} or null, "context": string[], "constraints": string[], "dependencies": string[], "risks": string[], "unknowns": string[], "suggestions": string[], "definitionOfDone": string[]}',
   '  - skills: names from the AVAILABLE SKILLS list the run should load before it acts; only names that list states, at most 8; empty when none fits or no list is given.',
   '  - tools: names from the AVAILABLE TOOLS list the work will need; when no list is given, name the common DSH tools the work needs (such as read, grep, glob, pwsh, web_fetch). Advice only, never an execution grant.',
   '  - feature: a feature container for the work ONLY when the note describes an effort larger than one card (several steps or deliverables that belong together); title is the feature name in the language of the note, reason says why one card is not enough. null when one card is enough.',
@@ -84,29 +93,45 @@ const SYSTEM_PROMPT = [
   '  - dependencies: what must exist or happen first (other work, services, decisions).',
   '  - risks: what could go wrong.',
   '  - unknowns: what the note leaves unclear and a person or a run must find out.',
+  '  - suggestions: how the work is best approached: recommended steps, their order, the method to use.',
   '  - definitionOfDone: verifiable checks that say the work is complete.',
   '  Every list holds short plain-text items in the language of the note; use an empty list when the note says nothing about that facet.',
 ].join('\n')
 
 /**
- * The roster preamble of the user message: the stable system prompt carries
- * the rules, the changing evidence (the rosters) travels with the note. With
- * no roster at all the message stays the bare note, byte-identical to the
- * pre-analysis request.
+ * The preamble of the user message: the stable system prompt carries the
+ * rules, the changing evidence (the card context, the rosters) travels with
+ * the note. With no context and no roster the message stays the bare note,
+ * byte-identical to the pre-analysis request.
+ * @param context - what the form is creating, bounded by the request gate.
  * @param catalogs - the rosters the Host read for this parse.
  * @returns the preamble to put before the note, or an empty string.
  */
-function rosterPreamble(catalogs: ParseCatalogs): string {
+function rosterPreamble(context: TasksFlowParseContext | undefined, catalogs: ParseCatalogs): string {
+  const parts: string[] = []
+  if (context !== undefined) {
+    const lines = [`- the card being created is a ${context.type.toUpperCase()}`]
+    if (context.parent !== undefined) {
+      lines.push(`- it nests under the ${context.parent.type.toUpperCase()} "${context.parent.title}"`)
+    }
+    if (context.source !== undefined) {
+      lines.push(`- it duplicates the ${context.source.type.toUpperCase()} "${context.source.title}"`)
+    }
+    parts.push(`CARD CONTEXT:\n${lines.join('\n')}`)
+  }
   const skills = (catalogs.skills ?? []).slice(0, PARSE_SKILL_ROSTER_LIMIT)
   const tools = (catalogs.tools ?? []).slice(0, PARSE_TOOL_ROSTER_LIMIT)
-  if (skills.length === 0 && tools.length === 0) return ''
-  const skillLines = skills.length === 0
-    ? 'AVAILABLE SKILLS: (none)'
-    : `AVAILABLE SKILLS:\n${skills.map(skill => `- ${skill.name}: ${skill.description.slice(0, PARSE_SKILL_DESCRIPTION_LIMIT)}`).join('\n')}`
-  const toolLines = tools.length === 0
-    ? 'AVAILABLE TOOLS: (none)'
-    : `AVAILABLE TOOLS:\n${tools.map(name => `- ${name}`).join('\n')}`
-  return `${skillLines}\n\n${toolLines}\n\nNOTE:\n`
+  if (skills.length > 0 || tools.length > 0) {
+    const skillLines = skills.length === 0
+      ? 'AVAILABLE SKILLS: (none)'
+      : `AVAILABLE SKILLS:\n${skills.map(skill => `- ${skill.name}: ${skill.description.slice(0, PARSE_SKILL_DESCRIPTION_LIMIT)}`).join('\n')}`
+    const toolLines = tools.length === 0
+      ? 'AVAILABLE TOOLS: (none)'
+      : `AVAILABLE TOOLS:\n${tools.map(name => `- ${name}`).join('\n')}`
+    parts.push(`${skillLines}\n\n${toolLines}`)
+  }
+  if (parts.length === 0) return ''
+  return `${parts.join('\n\n')}\n\nNOTE:\n`
 }
 
 /** Split a qualified `provider/model` route the same way the runner does. */
@@ -252,7 +277,7 @@ export async function parseTaskDraft(
       { provider: route.provider, model: route.model },
       {
         system: SYSTEM_PROMPT,
-        messages: [createUserMessage({ content: [{ type: 'text', text: `${rosterPreamble(catalogs)}${text}` }], source: { kind: 'user' } })],
+        messages: [createUserMessage({ content: [{ type: 'text', text: `${rosterPreamble(request.context, catalogs)}${text}` }], source: { kind: 'user' } })],
         signal: timeout.signal,
       },
     )

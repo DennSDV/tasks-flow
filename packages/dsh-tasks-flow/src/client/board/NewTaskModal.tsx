@@ -12,7 +12,8 @@ import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
 import { collectKnownTags, TASK_PERMISSIONS, ALL_TASK_PRIORITIES, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode, type TaskPriority } from '../../core/tasks.ts'
 import { carriesRunPrompt, taskTypeOf, typeHintKeyOfType } from '../../core/task-type.ts'
-import { formatParseAnalysisBlock, type TasksFlowParseAnalysis } from '../../core/parse-analysis.ts'
+import { formatParseReportNotes, parseParseReport, renderParseReport, type ParseReportLabels } from '../../core/parse-report.ts'
+import type { TasksFlowParseAnalysis } from '../../core/parse-analysis.ts'
 import { normalizeSkillSelection } from '../../core/skill-selection.ts'
 import type { TaskType } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
@@ -292,19 +293,26 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   const [parsePending, setParsePending] = useState(false)
   const [parseError, setParseError] = useState<string | undefined>(undefined)
   const parseAbort = useRef<AbortController | undefined>(undefined)
-  // The structured analysis the last parse returned: skills, tools, a feature
-  // container proposal, context, constraints, dependencies, risks, unknowns
-  // and the definition of done. It is shown for review inside the parse
-  // region; nothing in it reaches the ledger without the operator.
+  // The structured analysis the last parse returned, kept for the feature
+  // container proposal it may carry. Everything else the parse found is
+  // reviewed inside the editable report below, never written into the form.
   const [analysis, setAnalysis] = useState<TasksFlowParseAnalysis | undefined>(undefined)
+  // The editable report of the last parse: the proposed field values and the
+  // analysis sections as one plain-text block. The operator rewords it and
+  // adds their own sections; only "Add to fields" maps it onto the form.
+  const [report, setReport] = useState<string | undefined>(undefined)
+  // The label set the report was rendered with — parsing reads the report
+  // back with the same labels, so a language switch mid-review cannot orphan
+  // the sections that are already written.
+  const [reportLabels, setReportLabels] = useState<ParseReportLabels | undefined>(undefined)
+  // The report text as it stood at the last apply: while it still matches,
+  // the form says the fields are up to date with the report.
+  const [appliedReport, setAppliedReport] = useState<string | undefined>(undefined)
   // The feature container the operator accepted from the analysis. Nothing is
   // created while the form is open: the feature card is created at submit,
   // and the work card is nested under it as a task. `createdId` remembers a
   // feature a previous submit already created, so a retry never duplicates it.
   const [featurePlan, setFeaturePlan] = useState<{ title: string; reason: string; createdId?: string } | undefined>(undefined)
-  // Whether the analysis block was appended to the description; a re-parse
-  // replaces the description and resets the flag.
-  const [analysisInDescription, setAnalysisInDescription] = useState(false)
   const models = options.models ?? []
   // A pinned target may have disappeared from the runtime (workspace deleted,
   // preset removed) — especially when the form starts from a subtask's parent.
@@ -334,6 +342,55 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     writeParseModelPreference('')
   }, [parseModel, options.models])
 
+  /**
+   * The section labels of the report, in the language the dialog shows. The
+   * same set renders and re-reads one report, so the snapshot travels with
+   * the text rather than being rebuilt on every render.
+   */
+  const buildReportLabels = (): ParseReportLabels => ({
+    title: t('new.aiReport.fieldTitle'),
+    type: t('new.aiReport.fieldType'),
+    expectedResult: t('new.aiReport.fieldExpected'),
+    skills: t('new.aiAnalysis.skills'),
+    tools: t('new.aiAnalysis.tools'),
+    description: t('new.aiReport.fieldDescription'),
+    prompt: t('new.aiReport.fieldPrompt'),
+    context: t('new.aiAnalysis.context'),
+    constraints: t('new.aiAnalysis.constraints'),
+    dependencies: t('new.aiAnalysis.dependencies'),
+    risks: t('new.aiAnalysis.risks'),
+    unknowns: t('new.aiAnalysis.unknowns'),
+    suggestions: t('new.aiAnalysis.suggestions'),
+    definitionOfDone: t('new.aiAnalysis.definitionOfDone'),
+    kinds: {
+      feature: t('type.feature'),
+      task: t('type.task'),
+      bug: t('type.bug'),
+      research: t('type.research'),
+      experiment: t('type.experiment'),
+    },
+  })
+
+  /**
+   * The shape of this form as the parse sees it: the kind the card will get
+   * (fixed by position for a subtask or a copy) and the cards around it (the
+   * feature a task nests under, the source a copy started from). The model
+   * reads it as prompt context; the Host bounds it at the request gate.
+   */
+  const buildParseContext = () => {
+    const parentKind = parentTask === undefined ? undefined : taskTypeOf(parentTask)
+    const sourceKind = initialTask === undefined ? undefined : sourceType
+    return {
+      type: fixedType ?? cardType,
+      ...(parentTask === undefined || parentKind === undefined
+        ? {}
+        : { parent: { type: parentKind, title: parentTask.title } }),
+      ...(initialTask === undefined || sourceKind === undefined
+        ? {}
+        : { source: { type: sourceKind, title: initialTask.title } }),
+    }
+  }
+
   const runParse = async (): Promise<void> => {
     const text = parseText.trim()
     if (text === '') {
@@ -345,48 +402,32 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     setParsePending(true)
     setParseError(undefined)
     try {
-      // The form's current targets travel with the note: the Host reads the
-      // skill roster of the project and preset the card would run with, and
-      // resolves the workspace id to a path itself.
+      // The form's current targets and shape travel with the note: the Host
+      // reads the skill roster of the project and preset the card would run
+      // with, resolves the workspace id to a path itself, and hands the model
+      // the kind and the surrounding cards as context.
       const draft = await controller.parseTaskDraft({
         text,
         ...(parseModel === '' ? {} : { model: parseModel }),
         ...(workspaceId === '' ? {} : { workspaceId }),
         ...(mode === '' ? {} : { mode }),
+        context: buildParseContext(),
       }, abort.signal)
-      setTitle(draft.title)
-      setDescription(draft.description)
-      setPrompt(draft.prompt)
-      // The kind the note asked for: a note about a question is a research
-      // card, a note about a try-out is an experiment card. The kind of a card
-      // is the operator's own choice, so the parse only PROPOSES one: it
-      // never picks it and never overwrites a kind named by hand. A kind the
-      // position fixes (a subtask is always a task, a copy keeps the kind of
-      // its source) is not proposed at all — there is nothing to choose there.
-      if (fixedType === undefined && draft.type !== undefined && isPickerType(draft.type)) {
-        setParsedKind(draft.type)
-      }
-      // The expected result travels with the kind: a research card and an
-      // experiment card cannot be created without one, so a parse that names
-      // such a kind fills the field the form demands.
-      if (draft.expectedResult !== undefined && draft.expectedResult !== '') {
-        setExpectedResult(draft.expectedResult)
-      }
-      // A fresh parse replaces the whole previous review: the analysis, the
-      // description block flag, and a feature plan accepted from the OLD
-      // analysis (the form returns to the standalone kind it proposed from).
+      // The parse never fills the form: it answers with one editable report —
+      // the proposed values with their field names, the analysis sections,
+      // room for the operator's own columns below — and "Add to fields" is
+      // the step that maps the (edited) report onto the form.
+      const labels = buildReportLabels()
+      setReportLabels(labels)
+      setReport(renderParseReport(draft, labels))
+      setAppliedReport(undefined)
+      // A fresh parse replaces the whole previous review: the analysis, and a
+      // feature plan accepted from the OLD analysis (the form returns to the
+      // standalone kind it proposed from).
       setAnalysis(draft.analysis)
-      setAnalysisInDescription(false)
       if (featurePlan !== undefined) {
         setFeaturePlan(undefined)
         setCardType('feature')
-      }
-      // The skills the analysis picked join the operator's own pick: the Host
-      // already filtered them against the roster, and the shared normalizer
-      // dedupes and caps the union at the card's skill limit.
-      if (draft.analysis !== undefined && draft.analysis.skills.length > 0) {
-        const suggested = draft.analysis.skills
-        setSkills(current => normalizeSkillSelection([...current, ...suggested]) ?? [])
       }
     } catch (parseFailure) {
       // A cancelled parse reports nothing: the user asked for it to stop.
@@ -395,6 +436,43 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       parseAbort.current = undefined
       setParsePending(false)
     }
+  }
+
+  /**
+   * Map the (edited) report onto the form: the known sections fill their
+   * fields, the suggested skills join the operator's own pick, the kind
+   * becomes a proposal the operator takes or overrules, and everything that
+   * is not a field — facets, the operator's own columns — is appended to the
+   * description as a labelled block so it persists with the card. Empty
+   * sections leave their field untouched: a report section the operator
+   * deleted is them leaving that field alone, not a request to erase it.
+   * The feature proposal is not a field and keeps its own accept action.
+   */
+  const applyReport = (): void => {
+    if (report === undefined || reportLabels === undefined) return
+    const parsed = parseParseReport(report, reportLabels)
+    if (parsed.title !== '') setTitle(parsed.title)
+    if (parsed.expectedResult !== '') setExpectedResult(parsed.expectedResult)
+    if (parsed.prompt !== '') setPrompt(parsed.prompt)
+    const notes = formatParseReportNotes(parsed, reportLabels, t('new.aiAnalysis.blockHeading'))
+    if (parsed.description !== '' || notes !== '') {
+      const text = [parsed.description, notes].filter(part => part !== '').join('\n\n')
+      setDescription(text)
+    }
+    if (parsed.skills.length > 0) {
+      // The Host already filtered the suggested skills against the roster;
+      // the shared normalizer dedupes and caps the union with the pick.
+      const suggested = parsed.skills
+      setSkills(current => normalizeSkillSelection([...current, ...suggested]) ?? [])
+    }
+    // The kind the report names is still only a proposal: the kind of a card
+    // belongs to the operator, and a kind named by hand or fixed by position
+    // has nothing left to propose.
+    const namedKind = parsed.type as TaskType
+    if (fixedType === undefined && !kindChosenByHand && parsed.type !== '' && isPickerType(namedKind)) {
+      setParsedKind(namedKind)
+    }
+    setAppliedReport(report)
   }
 
   /**
@@ -746,38 +824,6 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     && fixedType === undefined
     && cardType === 'feature'
     && featurePlan === undefined
-  // The analysis facets shown as item lists, in the order the review reads.
-  const analysisSections: Array<{ key: TasksFlowKey; items: readonly string[] }> = analysis === undefined ? [] : [
-    { key: 'new.aiAnalysis.context', items: analysis.context },
-    { key: 'new.aiAnalysis.constraints', items: analysis.constraints },
-    { key: 'new.aiAnalysis.dependencies', items: analysis.dependencies },
-    { key: 'new.aiAnalysis.risks', items: analysis.risks },
-    { key: 'new.aiAnalysis.unknowns', items: analysis.unknowns },
-    { key: 'new.aiAnalysis.definitionOfDone', items: analysis.definitionOfDone },
-  ]
-
-  /**
-   * Append the analysis to the description as a structured block: the one
-   * explicit step that makes the review persist with the card and reach the
-   * running model. Skills stay in the card's own field and the feature
-   * proposal becomes a card of its own, so neither is written here.
-   */
-  const applyAnalysisToDescription = (): void => {
-    if (analysis === undefined) return
-    const block = formatParseAnalysisBlock(analysis, {
-      heading: t('new.aiAnalysis.blockHeading'),
-      tools: t('new.aiAnalysis.tools'),
-      context: t('new.aiAnalysis.context'),
-      constraints: t('new.aiAnalysis.constraints'),
-      dependencies: t('new.aiAnalysis.dependencies'),
-      risks: t('new.aiAnalysis.risks'),
-      unknowns: t('new.aiAnalysis.unknowns'),
-      definitionOfDone: t('new.aiAnalysis.definitionOfDone'),
-    })
-    if (block === '') return
-    setDescription(current => current.trim() === '' ? block : `${current.trimEnd()}\n\n${block}`)
-    setAnalysisInDescription(true)
-  }
 
   return (
     <ModalShell
@@ -841,35 +887,31 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
                   )}
             </div>
             {parseError !== undefined && <p className={css.formError}>{parseError}</p>}
-            {/* The structured review of the work. It lives inside the parse
-                region: the skills already joined the picker below, and the
-                rest is the operator's to apply or ignore. */}
-            {analysis !== undefined && (
+            {/* The editable report of the parse: proposed field values with
+                their names first, the analysis sections below, room for the
+                operator's own columns at the end. It lives inside the parse
+                region; nothing touches the form until "Add to fields". */}
+            {report !== undefined && (
               <div className={css.aiAnalysis}>
-                <span className={css.fieldLabel}>{t('new.aiAnalysis.title')}</span>
-                <p className={css.fieldHint}>{t('new.aiAnalysis.hint')}</p>
-                {analysis.skills.length > 0 && (
-                  <p className={css.aiAnalysisLine}>{t('new.aiAnalysis.skills')}: {analysis.skills.join(', ')}</p>
-                )}
-                {analysis.tools.length > 0 && (
-                  <p className={css.aiAnalysisLine}>{t('new.aiAnalysis.tools')}: {analysis.tools.join(', ')}</p>
-                )}
-                {analysisSections.filter(section => section.items.length > 0).map(section => (
-                  <div key={section.key} className={css.aiAnalysisSection}>
-                    <span className={css.aiAnalysisLabel}>{t(section.key)}</span>
-                    <ul className={css.aiAnalysisList}>
-                      {section.items.map(entry => <li key={entry}>{entry}</li>)}
-                    </ul>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  className={css.ghostButton}
-                  disabled={analysisInDescription}
-                  onClick={applyAnalysisToDescription}
-                >
-                  {analysisInDescription ? t('new.aiAnalysis.addedToDescription') : t('new.aiAnalysis.addToDescription')}
-                </button>
+                <span className={css.fieldLabel}>{t('new.aiReport.title')}</span>
+                <p className={css.fieldHint}>{t('new.aiReport.hint')}</p>
+                <textarea
+                  className={css.input}
+                  rows={14}
+                  value={report}
+                  aria-label={t('new.aiReport.title')}
+                  placeholder={t('new.aiReport.placeholder')}
+                  spellCheck={false}
+                  onChange={event => { setReport(event.target.value) }}
+                />
+                <div className={css.aiParseRow}>
+                  <button type="button" className={css.ghostButton} onClick={applyReport}>
+                    {t('new.aiReport.apply')}
+                  </button>
+                  {appliedReport === report && report !== '' && (
+                    <p className={css.aiAnalysisLine}>{t('new.aiReport.applied')}</p>
+                  )}
+                </div>
               </div>
             )}
             {/* The feature container the parse proposes. Accepting it turns

@@ -300,6 +300,42 @@ describe('tasks-flow parse route (#1540)', () => {
     expect(parseTask.mock.calls[0]![0]).toEqual({ text: 'pasted note' })
   })
 
+  it('operator parsing from a shaped form gets the card context passed to the Host parser', async () => {
+    // Given a parse request naming the kind and the parent feature
+    await start()
+
+    // When the route takes the request
+    const response = await post({
+      text: 'pasted note',
+      context: { type: 'task', parent: { type: 'feature', title: '  Export   rework  ' } },
+    })
+
+    // Then the Host parser receives the context with the title bounded to one line
+    expect(response.status).toBe(200)
+    expect(parseTask.mock.calls[0]![0]).toEqual({
+      text: 'pasted note',
+      context: { type: 'task', parent: { type: 'feature', title: 'Export rework' } },
+    })
+  })
+
+  it('operator sending a malformed context still parses with the context dropped', async () => {
+    // Given requests whose context names an unknown kind or a junk shape
+    await start()
+
+    // When the route takes each of them
+    const badKind = await post({ text: 'pasted note', context: { type: 'incident' } })
+    const junk = await post({ text: 'pasted note', context: 'the whole shape' })
+    const blankParent = await post({ text: 'pasted note', context: { type: 'task', parent: { type: 'feature', title: ' ' } } })
+
+    // Then the parse proceeds and the unusable context never reaches the parser
+    expect(badKind.status).toBe(200)
+    expect(junk.status).toBe(200)
+    expect(blankParent.status).toBe(200)
+    expect(parseTask.mock.calls[0]![0]).toEqual({ text: 'pasted note' })
+    expect(parseTask.mock.calls[1]![0]).toEqual({ text: 'pasted note' })
+    expect(parseTask.mock.calls[2]![0]).toEqual({ text: 'pasted note', context: { type: 'task' } })
+  })
+
   it('keeps the same fence as the rest of the API', async () => {
     await start()
     expect((await post({ text: 'pasted note' }, { 'content-type': 'application/json' })).status).toBe(403)

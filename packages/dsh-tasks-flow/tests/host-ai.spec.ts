@@ -243,6 +243,7 @@ describe('task parse structured analysis', () => {
       dependencies: ['the storage refactor'],
       risks: ['large ledgers time out'],
       unknowns: ['the target memory budget'],
+      suggestions: ['stream the payload'],
       definitionOfDone: ['a 10k-card ledger exports under 5s'],
     },
   })
@@ -265,6 +266,7 @@ describe('task parse structured analysis', () => {
       dependencies: ['the storage refactor'],
       risks: ['large ledgers time out'],
       unknowns: ['the target memory budget'],
+      suggestions: ['stream the payload'],
       definitionOfDone: ['a 10k-card ledger exports under 5s'],
     })
   })
@@ -325,7 +327,8 @@ describe('task parse structured analysis', () => {
   })
 
   it('operator parsing without rosters gets the bare note', async () => {
-    // Given a deployment with no skill roster and no tool roster
+    // Given a deployment with no skill roster, no tool roster, and a root form
+    // that names no surrounding cards
     const calls: GenerateOptions[] = []
     const llm = fakeLlm(['{"title":"T","description":"D","prompt":"P"}'], calls)
 
@@ -334,5 +337,47 @@ describe('task parse structured analysis', () => {
 
     // Then the user message is the bare note, byte-identical to the pre-analysis request
     expect(calls[0]!.messages[0]!.content).toEqual([{ type: 'text', text: 'the note' }])
+  })
+
+  it('operator parsing a task under a feature gets the card context before the note', async () => {
+    // Given a form creating a task under a feature, with the rosters empty
+    const calls: GenerateOptions[] = []
+    const llm = fakeLlm(['{"title":"T","description":"D","prompt":"P"}'], calls)
+
+    // When the board parses a note with that shape
+    await parseTaskDraft(
+      llm,
+      { text: 'the note', model: 'p/m', context: { type: 'task', parent: { type: 'feature', title: 'Export rework' } } },
+      undefined,
+      { skills: [], tools: [] },
+    )
+
+    // Then the context travels before the note and the rules stay in the system prompt
+    const text = (calls[0]!.messages[0]!.content[0] as { type: 'text'; text: string }).text
+    expect(text).toContain('CARD CONTEXT:')
+    expect(text).toContain('- the card being created is a TASK')
+    expect(text).toContain('- it nests under the FEATURE "Export rework"')
+    expect(text.endsWith('NOTE:\nthe note')).toBe(true)
+    expect(calls[0]!.system).toContain('CARD CONTEXT')
+  })
+
+  it('operator parsing a copy gets the source card named in the context', async () => {
+    // Given a form duplicating a research card, plus a skill roster as well
+    const calls: GenerateOptions[] = []
+    const llm = fakeLlm(['{"title":"T","description":"D","prompt":"P"}'], calls)
+
+    // When the board parses a note with that shape and rosters
+    await parseTaskDraft(
+      llm,
+      { text: 'the note', model: 'p/m', context: { type: 'research', source: { type: 'research', title: 'Study the parser' } } },
+      undefined,
+      { skills: [{ name: 'card-skills', description: 'the skill picker', modelInvocable: true }], tools: ['read'] },
+    )
+
+    // Then the context comes first, and the rosters follow it before the note
+    const text = (calls[0]!.messages[0]!.content[0] as { type: 'text'; text: string }).text
+    expect(text.indexOf('CARD CONTEXT:')).toBeLessThan(text.indexOf('AVAILABLE SKILLS:'))
+    expect(text).toContain('- it duplicates the RESEARCH "Study the parser"')
+    expect(text.endsWith('NOTE:\nthe note')).toBe(true)
   })
 })

@@ -2,9 +2,11 @@
 /**
  * "Parse pasted text" section of the new-task form (issue #1540): it appears
  * only where the deployment can parse, sends the pasted text plus the picked
- * model route to the Host, fills the three fields from the draft, offers the
- * kind the parse named as a proposal the operator takes or ignores, and shows a
- * plain-language reason when the parse fails.
+ * model route and the shape of the card the form creates to the Host, and
+ * answers with ONE EDITABLE REPORT — the proposed values under their field
+ * names, the analysis facets, room for the operator's own columns. Nothing
+ * touches the form until "Add to fields" maps the (edited) report back onto
+ * it, and a failed parse still shows a plain-language reason.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -115,18 +117,46 @@ function chooseCardType(container: HTMLElement, type: 'feature' | 'bug'): void {
   act(() => { choice.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
 }
 
+/** Find a button by its exact label. */
+function buttonByText(container: HTMLElement, label: string): HTMLButtonElement {
+  const button = [...container.querySelectorAll<HTMLButtonElement>('button')].find(candidate => candidate.textContent === label)
+  if (button === undefined) throw new Error(`no button labelled ${label}`)
+  return button
+}
+
+/** Click a button and let the async handler settle. */
+async function click(button: HTMLButtonElement): Promise<void> {
+  await act(async () => { button.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+}
+
+/** Run one parse of a pasted note. */
+async function runParseOf(container: HTMLElement, note: string): Promise<void> {
+  typeInto(field(container, t('new.aiParsePlaceholder')), note)
+  await click(parseButton(container))
+}
+
+/** Apply the report shown in the form, as the operator's one step. */
+async function applyReport(container: HTMLElement): Promise<void> {
+  await click(buttonByText(container, t('new.aiReport.apply')))
+}
+
+/** The report textarea's current text. */
+function reportText(container: HTMLElement): string {
+  return field(container, t('new.aiReport.placeholder')).value
+}
+
 describe('new-task AI parse section (#1540)', () => {
   it('stays hidden when the deployment cannot parse', () => {
     const { container } = renderModal({ canParseTask: false })
     expect(container.querySelector('[data-dsh-part="ai-parse"]')).toBeNull()
   })
 
-  it('sends the pasted text and the picked model, then fills the form', async () => {
+  it('sends the pasted text, the picked model and the form shape; the report fills nothing on its own', async () => {
     const { container, parseTaskDraft } = renderModal()
     const section = container.querySelector('[data-dsh-part="ai-parse"]')
     expect(section).not.toBeNull()
-    // A bug is the kind that carries a run prompt, so the parse has a prompt
-    // field to fill; a feature has none (see the card-kind rule).
+    // A bug is the kind that carries a run prompt, so the report has a prompt
+    // section to propose; a feature has none (see the card-kind rule).
     chooseCardType(container, 'bug')
     // Issue #1621: with nothing remembered the picker starts on the Host
     // default, not on the roster's first entry.
@@ -134,29 +164,69 @@ describe('new-task AI parse section (#1540)', () => {
     chooseOption(section!.querySelector('select')!, 'deepseek/deepseek-chat')
     expect(parseButton(container).disabled).toBe(true)
 
-    typeInto(field(container, t('new.aiParsePlaceholder')), '  Send the quote to Zhang Gong before next Wednesday  ')
-    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    await runParseOf(container, '  Send the quote to Zhang Gong before next Wednesday  ')
 
     expect(parseTaskDraft).toHaveBeenCalledOnce()
-    expect(parseTaskDraft.mock.calls[0]![0]).toEqual({ text: 'Send the quote to Zhang Gong before next Wednesday', model: 'deepseek/deepseek-chat' })
+    expect(parseTaskDraft.mock.calls[0]![0]).toEqual({
+      text: 'Send the quote to Zhang Gong before next Wednesday',
+      model: 'deepseek/deepseek-chat',
+      context: { type: 'bug' },
+    })
+    // The parse answers with the editable report, never with the form: every
+    // proposed value stands under its field name, the fields stay untouched.
+    expect(reportText(container)).toContain(`${t('new.aiReport.fieldTitle')}: ${draft.title}`)
+    expect(reportText(container)).toContain(`${t('new.aiReport.fieldDescription')}:`)
+    expect(reportText(container)).toContain(draft.description)
+    expect(reportText(container)).toContain(`${t('new.aiReport.fieldPrompt')}:`)
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', '')
+    expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', '')
+    expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', '')
+
+    // When the operator adds the report to the fields
+    await applyReport(container)
+
+    // Then the form carries exactly what the report proposed
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', draft.title)
     expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', draft.description)
     expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
   })
 
-  it('operator sees the kind the parse named offered, never picked for them', async () => {
+  it('operator edits the report and the apply step writes the edited words', async () => {
+    // Given a rendered report whose title the operator reworded in place
+    const { container } = renderModal()
+    await runParseOf(container, 'some note')
+    const report = field(container, t('new.aiReport.placeholder'))
+    typeInto(report, reportText(container).replace(draft.title, 'The quote to Zhang Gong'))
+
+    // When the report is applied
+    await applyReport(container)
+
+    // Then the edited words reach the form, not the model's original
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', 'The quote to Zhang Gong')
+    // And the applied marker reads as current only while nothing changed since.
+    expect(container.textContent).toContain(t('new.aiReport.applied'))
+    typeInto(report, `${reportText(container)}\n`)
+    expect(container.textContent).not.toContain(t('new.aiReport.applied'))
+  })
+
+  it('operator sees the kind the report names offered, never picked for them', async () => {
     // Given a parse that answers with a research kind and an expected result
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => ({ ...draft, type: 'research' as const, expectedResult: 'the answer names the file' })),
     })
-    typeInto(field(container, t('new.aiParsePlaceholder')), 'why is the cache cold?')
 
     // When the parse runs
-    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    await runParseOf(container, 'why is the cache cold?')
 
-    // Then the kind picker still shows the kind the operator had, the parse
-    // offers the research kind as a proposal, and the expected result the
-    // form demands of that kind is filled
+    // Then the report names the kind under its field name, and nothing is
+    // proposed or filled before the operator applies the report.
+    expect(reportText(container)).toContain(`${t('new.aiReport.fieldType')}: ${t('type.research')}`)
+    expect(container.querySelector('[data-dsh-part="new-card-type-proposal"]')).toBeNull()
+    await applyReport(container)
+
+    // Then the kind picker still shows the kind the operator had, the applied
+    // report offers the research kind as a proposal, and the expected result
+    // the form demands of that kind is filled.
     expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="feature"]')?.getAttribute('aria-pressed')).toBe('true')
     expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]')?.getAttribute('aria-pressed')).toBe('false')
     expect(container.querySelector('[data-dsh-part="new-card-type-proposal"]')?.textContent).toContain(t('type.research'))
@@ -164,12 +234,12 @@ describe('new-task AI parse section (#1540)', () => {
   })
 
   it('operator takes the proposed kind with one click', async () => {
-    // Given a parse that answered with a research kind
+    // Given an applied report that answered with a research kind
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => ({ ...draft, type: 'research' as const, expectedResult: 'the answer names the file' })),
     })
-    typeInto(field(container, t('new.aiParsePlaceholder')), 'why is the cache cold?')
-    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    await runParseOf(container, 'why is the cache cold?')
+    await applyReport(container)
 
     // When the operator takes the proposal
     const apply = container.querySelector<HTMLButtonElement>('[data-dsh-part="new-card-type-proposal-apply"]')
@@ -181,19 +251,17 @@ describe('new-task AI parse section (#1540)', () => {
     expect(container.querySelector('[data-dsh-part="new-card-type-proposal"]')).toBeNull()
   })
 
-  it('operator keeps the kind they named by hand when the parse proposes another', async () => {
+  it('operator keeps the kind they named by hand when the report proposes another', async () => {
     // Given a parse that answered with a research kind, on a form where the
     // operator already named the kind by hand
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => ({ ...draft, type: 'research' as const, expectedResult: 'the answer names the file' })),
     })
     chooseCardType(container, 'bug')
-    typeInto(field(container, t('new.aiParsePlaceholder')), 'why is the cache cold?')
+    await runParseOf(container, 'why is the cache cold?')
+    await applyReport(container)
 
-    // When the parse runs
-    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-
-    // Then the kind of the operator stands, and the parse proposes nothing
+    // Then the kind of the operator stands, and the report proposes nothing
     expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="bug"]')?.getAttribute('aria-pressed')).toBe('true')
     expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]')?.getAttribute('aria-pressed')).toBe('false')
     expect(container.querySelector('[data-dsh-part="new-card-type-proposal"]')).toBeNull()
@@ -201,8 +269,7 @@ describe('new-task AI parse section (#1540)', () => {
 
   it('shows the reason a parse failed', async () => {
     const { container } = renderModal({ parseTaskDraft: vi.fn(async () => { throw new Error('no model available') }) })
-    typeInto(field(container, t('new.aiParsePlaceholder')), 'some note')
-    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    await runParseOf(container, 'some note')
     expect(container.querySelector('[data-dsh-part="ai-parse"]')!.textContent).toContain('no model available')
     // A failed parse never overwrites what the user already typed.
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', '')
@@ -211,9 +278,30 @@ describe('new-task AI parse section (#1540)', () => {
   it('keeps already typed fields when the parse fails', async () => {
     const { container } = renderModal({ parseTaskDraft: vi.fn(async () => { throw new Error('boom') }) })
     typeInto(field(container, t('new.titlePlaceholder')), 'a hand-written title')
-    typeInto(field(container, t('new.aiParsePlaceholder')), 'some note')
-    await act(async () => { parseButton(container).dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    await runParseOf(container, 'some note')
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', 'a hand-written title')
+  })
+
+  it('a failed parse after a good one keeps the applied fields and the report', async () => {
+    // Given a filled form from a first, successful parse
+    let second = false
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => {
+        if (second) throw new Error('boom')
+        second = true
+        return draft
+      }),
+    })
+    await runParseOf(container, 'first note')
+    await applyReport(container)
+    const report = reportText(container)
+
+    // When a second parse fails
+    await runParseOf(container, 'second note')
+
+    // Then what the operator already took stands, and the old report is kept
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', draft.title)
+    expect(reportText(container)).toBe(report)
   })
 
   it('user sees the picker start from the model this browser used last (#1621)', () => {
@@ -272,24 +360,6 @@ describe('new-task AI parse section (#1540)', () => {
   })
 })
 
-/** Find a button by its exact label. */
-function buttonByText(container: HTMLElement, label: string): HTMLButtonElement {
-  const button = [...container.querySelectorAll<HTMLButtonElement>('button')].find(candidate => candidate.textContent === label)
-  if (button === undefined) throw new Error(`no button labelled ${label}`)
-  return button
-}
-
-/** Click a button and let the async handler settle. */
-async function click(button: HTMLButtonElement): Promise<void> {
-  await act(async () => { button.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
-}
-
-/** Run one parse of a pasted note. */
-async function runParseOf(container: HTMLElement, note: string): Promise<void> {
-  typeInto(field(container, t('new.aiParsePlaceholder')), note)
-  await click(parseButton(container))
-}
-
 const analysis = {
   skills: ['dsh-web-agent-coding'],
   tools: ['read', 'grep'],
@@ -298,11 +368,12 @@ const analysis = {
   dependencies: [],
   risks: ['large ledgers time out'],
   unknowns: [],
+  suggestions: ['stream the payload'],
   definitionOfDone: ['a 10k-card ledger exports under 5s'],
 }
 
-describe('new-task AI parse analysis', () => {
-  it('operator parsing a note sees the structured review inside the parse region', async () => {
+describe('new-task AI parse report', () => {
+  it('operator parsing a note sees the fields and the analysis as one editable report', async () => {
     // Given the create dialog whose parse returns a full analysis
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
@@ -311,31 +382,91 @@ describe('new-task AI parse analysis', () => {
     // When the operator parses a note
     await runParseOf(container, 'rework the export')
 
-    // Then the review reads inside the parse region, and empty facets are not rendered
-    const region = container.querySelector('[data-dsh-part="ai-parse"]')!
-    expect(region.textContent).toContain(t('new.aiAnalysis.title'))
-    expect(region.textContent).toContain('the export loads everything into memory')
-    expect(region.textContent).toContain('keep the v1 format')
-    expect(region.textContent).toContain('large ledgers time out')
-    expect(region.textContent).toContain('a 10k-card ledger exports under 5s')
-    expect(region.textContent).toContain('read, grep')
-    expect(region.textContent).not.toContain(t('new.aiAnalysis.dependencies'))
+    // Then the single report text carries the named values, then the facets;
+    // empty facets are not written at all.
+    const report = reportText(container)
+    expect(report).toContain(`${t('new.aiReport.fieldTitle')}: ${draft.title}`)
+    expect(report).toContain(`${t('new.aiAnalysis.skills')}: dsh-web-agent-coding`)
+    expect(report).toContain(`${t('new.aiAnalysis.tools')}: read, grep`)
+    expect(report).toContain(`${t('new.aiAnalysis.context')}:\n- the export loads everything into memory`)
+    expect(report).toContain(`${t('new.aiAnalysis.risks')}:\n- large ledgers time out`)
+    expect(report).toContain(`${t('new.aiAnalysis.suggestions')}:\n- stream the payload`)
+    expect(report).toContain(`${t('new.aiAnalysis.definitionOfDone')}:\n- a 10k-card ledger exports under 5s`)
+    expect(report).not.toContain(t('new.aiAnalysis.dependencies'))
   })
 
-  it('operator creating a card after a parse gets the suggested skills on it', async () => {
+  it('operator applying the report moves the non-field sections into the description', async () => {
+    // Given a parse whose analysis carries facets and tools
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
+    })
+    await runParseOf(container, 'rework the export')
+
+    // When the operator applies the report
+    await applyReport(container)
+
+    // Then the description carries the operator's words plus the labelled
+    // block of everything that is not a field, and nothing is written twice
+    // on a second apply of the same text.
+    const description = field(container, t('new.descriptionPlaceholder')).value
+    expect(description).toContain(draft.description)
+    expect(description).toContain(t('new.aiAnalysis.blockHeading'))
+    expect(description).toContain('- the export loads everything into memory')
+    expect(description).toContain(`${t('new.aiAnalysis.tools')}: read, grep`)
+    await applyReport(container)
+    expect(field(container, t('new.descriptionPlaceholder')).value).toBe(description)
+  })
+
+  it('operator columns added to the report survive the apply into the description', async () => {
+    // Given a report the operator extended with a column of their own
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
+    })
+    await runParseOf(container, 'rework the export')
+    const report = field(container, t('new.aiReport.placeholder'))
+    typeInto(report, `${reportText(container)}\n\nWho reviews:\n- the platform team`)
+
+    // When the report is applied
+    await applyReport(container)
+
+    // Then the added column rides into the description block
+    const description = field(container, t('new.descriptionPlaceholder')).value
+    expect(description).toContain('Who reviews:')
+    expect(description).toContain('- the platform team')
+  })
+
+  it('operator creating a card after applying the report gets the suggested skills on it', async () => {
     // Given a parse that suggests a skill, and a bug kind that carries a run prompt
     const { container, createTaskConfirmed } = renderModal({
       parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
     })
     chooseCardType(container, 'bug')
 
-    // When the operator parses and submits the form
+    // When the operator parses, applies the report and submits the form
     await runParseOf(container, 'fix the export')
+    await applyReport(container)
     await click(container.querySelector<HTMLButtonElement>('button[type="submit"]')!)
 
     // Then the created card names the suggested skill
     expect(createTaskConfirmed).toHaveBeenCalledOnce()
     expect(createTaskConfirmed.mock.calls[0]![0]).toMatchObject({ type: 'bug', skills: ['dsh-web-agent-coding'] })
+  })
+
+  it('a parse without an apply leaves the skills the report named out of the card', async () => {
+    // Given a parse that suggests a skill and a form the operator fills by hand
+    const { container, createTaskConfirmed } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
+    })
+    chooseCardType(container, 'bug')
+    typeInto(field(container, t('new.titlePlaceholder')), 'a hand-written title')
+
+    // When the operator submits without applying the report
+    await click(container.querySelector<HTMLButtonElement>('button[type="submit"]')!)
+
+    // Then the report was a proposal, not a write: the skill never joined
+    expect(createTaskConfirmed).toHaveBeenCalledOnce()
+    expect(createTaskConfirmed.mock.calls[0]![0]).toMatchObject({ type: 'bug' })
+    expect(createTaskConfirmed.mock.calls[0]![0]).not.toHaveProperty('skills')
   })
 
   it('operator parsing from a workspace-targeted form sends that workspace', async () => {
@@ -345,41 +476,42 @@ describe('new-task AI parse analysis', () => {
     // When the operator parses a note
     await runParseOf(container, 'a note')
 
-    // Then the request carries the workspace so the Host reads its skill roster
-    expect(parseTaskDraft.mock.calls[0]![0]).toEqual({ text: 'a note', workspaceId: 'ws-1' })
+    // Then the request carries the workspace and the kind the form creates
+    expect(parseTaskDraft.mock.calls[0]![0]).toEqual({ text: 'a note', workspaceId: 'ws-1', context: { type: 'feature' } })
   })
 
-  it('operator appending the analysis to the description does it once', async () => {
-    // Given a parse whose analysis carries facets and tools
-    const { container } = renderModal({
-      parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
+  it('operator parsing from a subtask form says which feature the task nests under', async () => {
+    // Given the subtask form under an existing feature
+    const parentTask = { id: 'parent-1', number: 7, title: 'Parent feature', type: 'feature' } as unknown as TaskRecord
+    const { container, parseTaskDraft } = renderModal({ parentTask })
+
+    // When the operator parses a note
+    await runParseOf(container, 'a note')
+
+    // Then the Host model sees a task under that feature by name
+    expect(parseTaskDraft.mock.calls[0]![0]).toMatchObject({
+      text: 'a note',
+      context: { type: 'task', parent: { type: 'feature', title: 'Parent feature' } },
     })
-    await runParseOf(container, 'rework the export')
-
-    // When the operator appends the analysis to the description
-    await click(buttonByText(container, t('new.aiAnalysis.addToDescription')))
-
-    // Then the description carries the labelled block, and the action is spent
-    const description = field(container, t('new.descriptionPlaceholder')).value
-    expect(description).toContain(draft.description)
-    expect(description).toContain(t('new.aiAnalysis.blockHeading'))
-    expect(description).toContain('- the export loads everything into memory')
-    expect(description).toContain(`${t('new.aiAnalysis.tools')}: read, grep`)
-    expect(buttonByText(container, t('new.aiAnalysis.addedToDescription')).disabled).toBe(true)
   })
+})
+
+describe('new-task AI parse feature proposal', () => {
+  const withFeature = vi.fn(async () => ({
+    ...draft,
+    analysis: { ...analysis, feature: { title: 'Export rework', reason: 'several deliverables' } },
+  }))
 
   it('operator accepting the feature proposal gets the feature created at submit and the card nested as a task', async () => {
     // Given a parse that proposes a feature container
     const { container, createTaskConfirmed } = renderModal({
-      parseTaskDraft: vi.fn(async () => ({
-        ...draft,
-        analysis: { ...analysis, feature: { title: 'Export rework', reason: 'several deliverables' } },
-      })),
+      parseTaskDraft: withFeature,
       createTaskConfirmed: async (input: { type?: string }) => ({
         id: input.type === 'feature' ? 'feature-1' : 'task-1',
       }),
     })
     await runParseOf(container, 'rework the export, it is several deliverables')
+    await applyReport(container)
 
     // When the operator accepts the proposal and submits
     await click(buttonByText(container, t('new.aiAnalysis.featureApply')))
@@ -408,6 +540,7 @@ describe('new-task AI parse analysis', () => {
       })),
     })
     await runParseOf(container, 'rework the export')
+    await applyReport(container)
     await click(buttonByText(container, t('new.aiAnalysis.featureApply')))
 
     // When the operator cancels the plan and submits
@@ -421,16 +554,34 @@ describe('new-task AI parse analysis', () => {
     expect(createTaskConfirmed.mock.calls[0]![0]).not.toHaveProperty('parentId')
   })
 
+  it('a re-parse replaces the report and forgets a plan accepted from the old one', async () => {
+    // Given an accepted plan from a parse that proposed a feature
+    let parses = 0
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => {
+        parses += 1
+        return parses === 1
+          ? { ...draft, analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } } }
+          : { ...draft, analysis }
+      }),
+    })
+    await runParseOf(container, 'rework the export')
+    await click(buttonByText(container, t('new.aiAnalysis.featureApply')))
+    expect(container.textContent).toContain(t('new.aiAnalysis.featurePlanned', { title: 'Export rework' }))
+
+    // When a second parse answers without a feature proposal
+    await runParseOf(container, 'again, rework the export')
+
+    // Then the plan is forgotten, the kind picker is back, and the report was
+    // replaced by the fresh one
+    expect(container.querySelector('[data-dsh-part="new-card-type"]')).not.toBeNull()
+    expect([...container.querySelectorAll('button')].some(button => button.textContent === t('new.aiAnalysis.featureApply'))).toBe(false)
+  })
+
   it('operator creating a subtask is offered no feature container', async () => {
     // Given the subtask form under an existing feature
     const parentTask = { id: 'parent-1', number: 7, title: 'Parent feature', type: 'feature' } as unknown as TaskRecord
-    const { container } = renderModal({
-      parentTask,
-      parseTaskDraft: vi.fn(async () => ({
-        ...draft,
-        analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } },
-      })),
-    })
+    const { container } = renderModal({ parentTask, parseTaskDraft: withFeature })
 
     // When the operator parses a note that proposes a feature
     await runParseOf(container, 'rework the export')
@@ -441,12 +592,7 @@ describe('new-task AI parse analysis', () => {
 
   it('operator naming a standalone kind is offered no feature container', async () => {
     // Given the create dialog with the bug kind named by hand
-    const { container } = renderModal({
-      parseTaskDraft: vi.fn(async () => ({
-        ...draft,
-        analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } },
-      })),
-    })
+    const { container } = renderModal({ parseTaskDraft: withFeature })
     chooseCardType(container, 'bug')
 
     // When the operator parses a note that proposes a feature
@@ -460,10 +606,7 @@ describe('new-task AI parse analysis', () => {
     // Given an accepted plan whose first card create fails and whose retry succeeds
     let taskCreates = 0
     const { container, createTaskConfirmed } = renderModal({
-      parseTaskDraft: vi.fn(async () => ({
-        ...draft,
-        analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } },
-      })),
+      parseTaskDraft: withFeature,
       createTaskConfirmed: async (input: { type?: string }) => {
         if (input.type === 'feature') return { id: 'feature-1' }
         taskCreates += 1
@@ -471,6 +614,7 @@ describe('new-task AI parse analysis', () => {
       },
     })
     await runParseOf(container, 'rework the export')
+    await applyReport(container)
     await click(buttonByText(container, t('new.aiAnalysis.featureApply')))
 
     // When the first submit fails at the card create

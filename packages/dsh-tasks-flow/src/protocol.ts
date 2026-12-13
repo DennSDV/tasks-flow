@@ -264,6 +264,58 @@ export interface TasksFlowParseRequest {
   workspaceId?: string
   /** The agent preset the form targets; the roster is read in its scope. */
   mode?: string
+  /**
+   * What the form is about to create: the kind of the card plus the cards
+   * around it (the feature a task nests under, the source a duplicate copies).
+   * The model reads it as prompt context only; every member is bounded and
+   * untrusted, and an unusable block is dropped, never rejected outright.
+   */
+  context?: TasksFlowParseContext
+}
+
+/** One card the parse context names (the parent feature, the duplicate source). */
+export interface TasksFlowParseCardRef {
+  /** The kind of that card, one of the five known kinds. */
+  type: TaskType
+  /** Its title, bounded; prompt context only, never a lookup key. */
+  title: string
+}
+
+/** The shape of the card the form is creating, as context for the model. */
+export interface TasksFlowParseContext {
+  /** The kind the form will create (a subtask form says "task"). */
+  type: TaskType
+  /** The feature the new task would nest under, when the form has one. */
+  parent?: TasksFlowParseCardRef
+  /** The card a duplicate started from, when the form is a copy. */
+  source?: TasksFlowParseCardRef
+}
+
+/** Longest title the parse context carries for one related card. */
+const PARSE_CONTEXT_TITLE_LIMIT = 200
+
+/** Read one bounded card ref of the parse context; undefined when unusable. */
+function parseContextRef(value: unknown): TasksFlowParseCardRef | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const record = value as { type?: unknown; title?: unknown }
+  if (typeof record.type !== 'string' || !isTaskType(record.type)) return undefined
+  if (typeof record.title !== 'string') return undefined
+  const title = record.title.replace(/\s+/g, ' ').trim().slice(0, PARSE_CONTEXT_TITLE_LIMIT)
+  if (title === '') return undefined
+  return { type: record.type, title }
+}
+
+/** Read the bounded card context of a parse request; undefined drops it. */
+function parseCardContext(value: unknown): TasksFlowParseContext | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const record = value as { type?: unknown; parent?: unknown; source?: unknown }
+  if (typeof record.type !== 'string' || !isTaskType(record.type)) return undefined
+  const context: TasksFlowParseContext = { type: record.type }
+  const parent = record.parent === undefined ? undefined : parseContextRef(record.parent)
+  if (parent !== undefined) context.parent = parent
+  const source = record.source === undefined ? undefined : parseContextRef(record.source)
+  if (source !== undefined) context.source = source
+  return context
 }
 
 /** Draft fields a parse returns; the user reviews them before creating the task. */
@@ -300,7 +352,7 @@ export interface TasksFlowParseDraft {
 /** Strict parse of a `/parse` request body; undefined rejects the request. */
 export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const record = value as { text?: unknown; model?: unknown; workspaceId?: unknown; mode?: unknown }
+  const record = value as { text?: unknown; model?: unknown; workspaceId?: unknown; mode?: unknown; context?: unknown }
   if (typeof record.text !== 'string' || record.text.trim() === '') return undefined
   if (record.model !== undefined && typeof record.model !== 'string') return undefined
   if (record.workspaceId !== undefined && typeof record.workspaceId !== 'string') return undefined
@@ -308,11 +360,15 @@ export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | u
   const model = typeof record.model === 'string' ? record.model.trim() : ''
   const workspaceId = typeof record.workspaceId === 'string' ? record.workspaceId.trim() : ''
   const mode = typeof record.mode === 'string' ? record.mode.trim() : ''
+  // The card context is advisory prompt material: an unusable block is
+  // dropped so a stale form still parses, never rejected with the request.
+  const context = record.context === undefined ? undefined : parseCardContext(record.context)
   return {
     text: record.text,
     ...(model === '' ? {} : { model }),
     ...(workspaceId === '' ? {} : { workspaceId }),
     ...(mode === '' ? {} : { mode }),
+    ...(context === undefined ? {} : { context }),
   }
 }
 

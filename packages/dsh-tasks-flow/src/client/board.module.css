@@ -4408,9 +4408,8 @@ button.priorityValue:hover:not(:disabled) {
   flex: none;
 }
 
-/* The structured analysis a parse returns: the review reads as labelled
-   item lists inside the parse region, with one action that appends it to
-   the description. */
+/* The editable report a parse returns: one plain-text block inside the parse
+   region with "Add to fields" beneath it; the applied hint rides the same row. */
 .aiAnalysis {
   display: flex;
   flex-direction: column;
@@ -4425,31 +4424,12 @@ button.priorityValue:hover:not(:disabled) {
   color: var(--dsw-alias-label-secondary);
 }
 
-.aiAnalysisSection {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.aiAnalysisLabel {
+/* The report reads as plain text: a monospace-ish block that keeps its
+   section lines lined up while the operator edits it. */
+.aiAnalysis textarea {
+  font-family: var(--dsw-alias-font-mono, ui-monospace, monospace);
   font-size: 12px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.aiAnalysisList {
-  margin: 0;
-  padding-left: 18px;
-  font-size: 12px;
-  color: var(--dsw-alias-label-primary);
-}
-
-.aiAnalysisList li {
-  margin: 0;
-}
-
-.aiAnalysis .ghostButton {
-  align-self: flex-start;
+  line-height: 1.5;
 }
 
 /* --- subtask tree (parent link, cascade runs) ---------------------------------

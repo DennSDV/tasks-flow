@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  formatParseAnalysisBlock,
   normalizeParseAnalysis,
   PARSE_ANALYSIS_ITEM_LIMIT,
   PARSE_ANALYSIS_LIST_LIMIT,
   PARSE_ANALYSIS_TOOL_LIMIT,
   PARSE_FEATURE_TITLE_LIMIT,
-  type TasksFlowParseAnalysis,
 } from '../src/core/parse-analysis.ts'
 
 describe('parse analysis normalization', () => {
@@ -40,6 +38,7 @@ describe('parse analysis normalization', () => {
       dependencies: ['the storage refactor'],
       risks: ['large ledgers time out'],
       unknowns: ['the memory budget'],
+      suggestions: ['split the payload'],
       definitionOfDone: ['exports under 5s'],
     }
 
@@ -55,6 +54,7 @@ describe('parse analysis normalization', () => {
       dependencies: ['the storage refactor'],
       risks: ['large ledgers time out'],
       unknowns: ['the memory budget'],
+      suggestions: ['split the payload'],
       definitionOfDone: ['exports under 5s'],
     })
   })
@@ -125,71 +125,5 @@ describe('parse analysis normalization', () => {
     expect(sliced?.feature?.title).toHaveLength(PARSE_FEATURE_TITLE_LIMIT)
     expect(sliced?.feature?.reason).toBe('several deliverables')
     expect(kept?.feature).toEqual({ title: 'Export rework', reason: '' })
-  })
-})
-
-describe('parse analysis description block', () => {
-  const labels = {
-    heading: 'AI analysis',
-    tools: 'Tools',
-    context: 'Context',
-    constraints: 'Constraints',
-    dependencies: 'Dependencies',
-    risks: 'Risks',
-    unknowns: 'Unknowns',
-    definitionOfDone: 'Definition of done',
-  }
-  const analysis: TasksFlowParseAnalysis = {
-    skills: ['some-skill'],
-    tools: ['read', 'grep'],
-    feature: { title: 'A feature', reason: 'why' },
-    context: ['the export is slow'],
-    constraints: [],
-    dependencies: [],
-    risks: ['large ledgers time out'],
-    unknowns: [],
-    definitionOfDone: ['exports under 5s'],
-  }
-
-  it('operator appending the analysis gets the non-empty facets as labelled lists', () => {
-    // Given an analysis with three non-empty facets and tools
-    // When the board formats the description block
-    const block = formatParseAnalysisBlock(analysis, labels)
-
-    // Then the heading, the item lists and the tools line are written in order
-    expect(block).toBe([
-      'AI analysis',
-      'Context:',
-      '- the export is slow',
-      'Risks:',
-      '- large ledgers time out',
-      'Definition of done:',
-      '- exports under 5s',
-      'Tools: read, grep',
-    ].join('\n'))
-  })
-
-  it('operator appending the analysis gets skills and the feature proposal left out', () => {
-    // Given an analysis carrying a skill and a feature proposal
-    // When the board formats the description block
-    const block = formatParseAnalysisBlock(analysis, labels)
-
-    // Then neither is written: they have their own homes on the card
-    expect(block).not.toContain('some-skill')
-    expect(block).not.toContain('A feature')
-  })
-
-  it('operator appending an empty analysis gets nothing written', () => {
-    // Given an analysis whose every facet is empty
-    const empty: TasksFlowParseAnalysis = {
-      skills: ['some-skill'], tools: [], context: [], constraints: [],
-      dependencies: [], risks: [], unknowns: [], definitionOfDone: [],
-    }
-
-    // When the board formats the description block
-    const block = formatParseAnalysisBlock(empty, labels)
-
-    // Then the block is empty, not a bare heading
-    expect(block).toBe('')
   })
 })

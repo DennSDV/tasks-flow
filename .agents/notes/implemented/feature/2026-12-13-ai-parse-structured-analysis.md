@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Partially superseded by: [The AI parse answers with one editable report](2026-12-13-ai-parse-editable-report.md) — the report and its apply step replaced the review panel and the one-shot description-append action; the analysis facets, the roster feeding, and the submit-time feature plan stand as decided here.
+
 ## Problem
 
 Card #16 asked the board's AI parse to grow past the three text fields: pick the skills the work needs, name the tools it will use, judge whether the work deserves a feature of its own (proposing its title or creating it), state the expected result, and surface context, constraints, dependencies, risks, unknowns, and definition of done — structured, and ready to become a kanban card. The parse itself is owned by [AI parsing of pasted text](2026-09-13-task-board-ai-task-parsing.md); the kind proposal and expected result by [the new-kind model surface](2026-12-11-task-board-new-kind-model-surface.md). This note owns the analysis that rides beside them.
@@ -16,7 +18,7 @@ Card #16 asked the board's AI parse to grow past the three text fields: pick the
 
 **The facet lists are defensively normalized and never reject the draft.** Context, constraints, dependencies, risks, unknowns, and definition of done are lists of short items in the note's language: at most 12 items of 300 characters each, trimmed and deduped; the feature title is capped at 120 characters and its reason at 300. A malformed analysis is dropped whole, an analysis with nothing usable is omitted, and the three text fields survive either way. `expectedResult` stays the form field the parse fills; `definitionOfDone` is the broader checklist the operator may carry into the description.
 
-**The panel lives inside the existing parse region.** No new `data-dsh-part` values: the review renders inside `ai-parse` in `NewTaskModal.tsx`, so the satellite skin contract is untouched. One explicit action, "Add analysis to description", appends a labelled block (`formatParseAnalysisBlock`: heading, non-empty sections as item lists, tools on one line) exactly once; skills and the feature proposal are excluded because they have their own homes. A re-parse replaces the description and resets the spent flag.
+**The review lives inside the existing parse region.** No new `data-dsh-part` values: the review renders inside `ai-parse` in `NewTaskModal.tsx`, so the satellite skin contract is untouched. (The original one-shot "Add analysis to description" panel was replaced the same day by the editable report and its "Add to fields" step — see the superseding note; the durable form of the facets is still a labelled block carried into the description, and skills and the feature proposal still have their own homes.)
 
 ## Alternatives considered
 
@@ -36,4 +38,4 @@ The parse spends one model call as before; the 45 s budget and the 16 KiB paste 
 
 ## Testing
 
-`tests/parse-analysis.spec.ts` covers the normalization (caps, dedupe, grammar, roster filter, feature proposal) and the description block. `tests/host-ai.spec.ts` covers the analysis extraction, the roster filtering, the malformed and empty drops, and the roster preamble (present with catalogs, absent without). `tests/ai-parse.spec.tsx` covers the panel, the skills joining the created card, the workspace target in the request, the one-shot description append, the feature accept/cancel/submit flows, the hidden offer for subtasks and standalone kinds, and the retry reusing the created feature. `tests/host-routes.spec.ts` covers the form targets passing through the wire gate.
+`tests/parse-analysis.spec.ts` covers the normalization (caps, dedupe, grammar, roster filter, feature proposal). `tests/host-ai.spec.ts` covers the analysis extraction, the roster filtering, the malformed and empty drops, and the user-message preamble (present with catalogs or card context, absent without). `tests/ai-parse.spec.tsx` covers the report flow around these decisions, the skills joining the created card, the workspace target in the request, the feature accept/cancel/submit flows, the hidden offer for subtasks and standalone kinds, and the retry reusing the created feature. `tests/host-routes.spec.ts` covers the form targets passing through the wire gate. The description block and its report grammar are covered by `tests/parse-report.spec.ts` in the superseding note.

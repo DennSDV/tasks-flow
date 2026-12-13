@@ -1,11 +1,10 @@
 /**
  * The structured analysis a parse may carry beside the three draft fields.
  *
- * The analysis is a CREATION-TIME enrichment, not a ledger field: it fills the
- * form's existing fields (skills, expected result), proposes a feature
- * container the operator accepts, and can be appended to the description as a
- * structured block so it persists with the card. Nothing here reaches the
- * ledger on its own — the operator submits the form.
+ * The analysis is a CREATION-TIME enrichment, not a ledger field: it rides the
+ * editable report (`src/core/parse-report.ts`) the operator reviews before
+ * "Add to fields" maps it onto the form. Nothing here reaches the ledger on
+ * its own — the operator submits the form.
  *
  * The reply is untrusted text, so normalization is defensive: every list keeps
  * well-formed short items only, skills keep the deployment's name grammar and
@@ -59,22 +58,12 @@ export interface TasksFlowParseAnalysis {
   dependencies: string[]
   /** What could go wrong. */
   risks: string[]
-  /** What the note leaves unclear. */
+  /** What the note leaves unclear (the report shows them as open questions). */
   unknowns: string[]
+  /** How the work is best approached: recommended steps, order, methods. */
+  suggestions: string[]
   /** Verifiable checks that say the work is complete. */
   definitionOfDone: string[]
-}
-
-/** The section labels the description block is written with. */
-export interface ParseAnalysisBlockLabels {
-  heading: string
-  tools: string
-  context: string
-  constraints: string
-  dependencies: string
-  risks: string
-  unknowns: string
-  definitionOfDone: string
 }
 
 /** Trim one model-provided item to a bounded single line. */
@@ -153,6 +142,7 @@ export function normalizeParseAnalysis(value: unknown, skillRoster?: readonly st
     dependencies: itemList(record.dependencies),
     risks: itemList(record.risks),
     unknowns: itemList(record.unknowns),
+    suggestions: itemList(record.suggestions),
     definitionOfDone: itemList(record.definitionOfDone),
   }
   const feature = featureProposal(record.feature)
@@ -165,36 +155,7 @@ export function normalizeParseAnalysis(value: unknown, skillRoster?: readonly st
     && analysis.dependencies.length === 0
     && analysis.risks.length === 0
     && analysis.unknowns.length === 0
+    && analysis.suggestions.length === 0
     && analysis.definitionOfDone.length === 0
   return empty ? undefined : analysis
-}
-
-/**
- * Render the analysis as the structured plain-text block the description
- * carries once the operator applies it. Skills and the feature proposal are
- * left out: skills live in the card's own field, and the feature proposal
- * becomes a card of its own when accepted.
- *
- * @param analysis - the normalized analysis.
- * @param labels - the section labels in the active language.
- * @returns the block, or an empty string when there is nothing to write.
- */
-export function formatParseAnalysisBlock(analysis: TasksFlowParseAnalysis, labels: ParseAnalysisBlockLabels): string {
-  const sections: Array<[string, readonly string[]]> = [
-    [labels.context, analysis.context],
-    [labels.constraints, analysis.constraints],
-    [labels.dependencies, analysis.dependencies],
-    [labels.risks, analysis.risks],
-    [labels.unknowns, analysis.unknowns],
-    [labels.definitionOfDone, analysis.definitionOfDone],
-  ]
-  const lines: string[] = []
-  for (const [label, items] of sections) {
-    if (items.length === 0) continue
-    lines.push(`${label}:`)
-    for (const entry of items) lines.push(`- ${entry}`)
-  }
-  if (analysis.tools.length > 0) lines.push(`${labels.tools}: ${analysis.tools.join(', ')}`)
-  if (lines.length === 0) return ''
-  return [labels.heading, ...lines].join('\n')
 }
