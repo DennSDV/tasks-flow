@@ -32,6 +32,7 @@ import {
   type CardOpenQuestion,
   type ExecutionRecord,
   type NewTaskInput,
+  type QuestionEntry,
   type RunResultRecord,
   type ScheduleMode,
   type ScheduleRule,
@@ -755,15 +756,38 @@ function runResultView(result: RunResultRecord): Record<string, unknown> {
 }
 
 /**
- * One open question of a card, as the model reads it back: the question, the
- * state it is in and the record that raised it.
+ * One entry of a question's history, as the model reads it back.
+ *
+ * The history is what people and runs said about the question, oldest first.
+ * A model's own words are marked as the model's (`author: 'model'`), so a
+ * reader never takes them for a decision of the person at the board.
+ */
+function questionEntryView(entry: QuestionEntry): Record<string, unknown> {
+  return {
+    id: entry.id,
+    at: entry.at,
+    kind: entry.kind,
+    author: entry.author,
+    text: entry.text,
+    ...(entry.cardId === undefined ? {} : { cardId: entry.cardId }),
+    ...(entry.executionId === undefined ? {} : { executionId: entry.executionId }),
+  }
+}
+
+/**
+ * One open question of a card, as the model reads it back: the number a reader
+ * links at, the text, the kind the run asked for, the history of the question,
+ * the state it is in and the record that raised it.
  */
 function openQuestionView(question: CardOpenQuestion): Record<string, unknown> {
   return {
     id: question.id,
+    number: question.number,
     text: question.text,
+    kind: question.kind,
     raisedAt: question.raisedAt,
     status: question.status,
+    entries: question.entries.map(questionEntryView),
     ...(question.source === undefined ? {} : { source: question.source }),
     ...(question.raisedByResultId === undefined ? {} : { raisedByResultId: question.raisedByResultId }),
     ...(question.escalatedCardId === undefined ? {} : { escalatedCardId: question.escalatedCardId }),
@@ -782,6 +806,28 @@ function openQuestionView(question: CardOpenQuestion): Record<string, unknown> {
 const RUN_FACT_KEYS = ['prompt', 'executionId', 'sessionId'] as const
 
 /**
+ * The causes the board refuses a report for, each named by its own code.
+ *
+ * The prefix is how the refusal of the use case is recognised: the message is
+ * the one the rule raised, so a refusal can never be reworded here without the
+ * code following it.
+ */
+const REPORT_REFUSALS: readonly { prefix: string; code: string }[] = [
+  { prefix: 'archived task', code: 'archived' },
+  { prefix: 'task not found', code: 'task-not-found' },
+  { prefix: 'this card holds no run result', code: 'result-not-found' },
+  { prefix: 'this card holds no open question', code: 'question-not-found' },
+  // A decision is the person's own mark: a run explains, the operator decides,
+  // so the board refuses the flag from this tool by name.
+  { prefix: 'only the operator marks', code: 'decision-is-the-operators' },
+  { prefix: 'the author of a question entry', code: 'not-your-voice' },
+  { prefix: 'a question entry needs', code: 'text-required' },
+  { prefix: 'this card already holds', code: 'duplicate-result' },
+  { prefix: 'the facts of a run', code: 'fact-not-editable' },
+  { prefix: 'a run result needs', code: 'summary-required' },
+]
+
+/**
  * The refusal a report action answers with, named by its cause.
  *
  * The board refuses a report for a handful of reasons, and a model that only
@@ -791,22 +837,8 @@ const RUN_FACT_KEYS = ['prompt', 'executionId', 'sessionId'] as const
  * @returns the refusal value.
  */
 function reportRefusal(message: string): Json {
-  const code = message.startsWith('archived task')
-    ? 'archived'
-    : message.startsWith('task not found')
-      ? 'task-not-found'
-      : message.startsWith('this card holds no run result')
-        ? 'result-not-found'
-        : message.startsWith('this card holds no open question')
-          ? 'question-not-found'
-        : message.startsWith('this card already holds')
-          ? 'duplicate-result'
-          : message.startsWith('the facts of a run')
-            ? 'fact-not-editable'
-            : message.startsWith('a run result needs')
-              ? 'summary-required'
-              : 'refused'
-  return refused(code, message)
+  const cause = REPORT_REFUSALS.find(entry => message.startsWith(entry.prefix))
+  return refused(cause?.code ?? 'refused', message)
 }
 
 /**
@@ -827,7 +859,9 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       'Carry the PROOF, not only the claim: for every statement in result name its support - the output of the command or test that shows it, the path of the file it is about, the hash of the commit that made it.',
       'Name plainly what was NOT done and what was NOT checked, so a reader knows what the report does not cover. A report that hides a gap is worse than one that names it.',
       'Fill steps, files and commits with the real values of the work, never with empty lists: the board checks them against the change itself and sends the report back, without opening a reviewer, when they disagree.',
-      'Actions: record appends one result to the card history; update rewrites the TEXT of one result (result, summary, steps, files and commits only - the prompt snapshot, the writing time and the execution binding are facts of the run and never change); delete removes one result; clear empties the whole history; resolve-question closes one open question of the card by its id.',
+      'Actions: record appends one result to the card history; update rewrites the TEXT of one result (result, summary, steps, files and commits only - the prompt snapshot, the writing time and the execution binding are facts of the run and never change); delete removes one result; clear empties the whole history; resolve-question closes one open question of the card by its id; answer-question adds what the run already knows to the history of one open question.',
+      'An answer (answer-question) is an explanation, not a decision: it lands in the history of the question, the question stays exactly as open or as closed as it was, and only the person at the board closes a question or marks a decision. The board refuses a decision flag from this tool by name, and the comment and reopen actions of a question are not part of this surface at all.',
+      'A raised question (openQuestions) is either its own text or an object with text and kind: kind "decision" says a person has to choose, kind "info" says the run only had to tell the reader something. A question without a kind waits for a decision.',
       'A record needs a result or a summary; the other fields are optional. The tool reports the id of every result it records, and that id is what update and delete address.',
       'A card id this board does not know is refused by name. Report a foreign card through the board that owns it, never as a copy here.',
       'The result field is NOT frozen: a result may be written while the run is still open, which is exactly when you should write it. An archived card refuses every report action, because a card is immutable once it is archived.',
@@ -840,7 +874,7 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       action: {
         type: 'string',
         required: true,
-        enum: ['record', 'update', 'delete', 'clear', 'resolve-question'],
+        enum: ['record', 'update', 'delete', 'clear', 'resolve-question', 'answer-question'],
         description: 'What to do with the run results of the card.',
       },
       resultId: {
@@ -860,8 +894,20 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       commits: { type: 'array', items: { type: 'string' }, description: 'The commits the work produced, as hashes or subjects; the board checks them against the branch of the card.' },
       openQuestions: {
         type: 'array',
-        items: { type: 'string' },
-        description: 'The questions this run leaves for a human to decide (record); they stay open on the card until somebody closes them.',
+        items: {
+          oneOf: [
+            { type: 'string' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                text: { type: 'string', required: true },
+                kind: { type: 'string', enum: ['decision', 'info'] },
+              },
+            },
+          ],
+        },
+        description: 'The questions this run leaves for a human (record): the text, or an object that names the text and its kind - decision when a person has to choose, info when the run only had to tell the reader something. They stay on the card until somebody closes them.',
       },
       resolvedQuestions: {
         type: 'array',
@@ -870,8 +916,9 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       },
       questionId: {
         type: 'string',
-        description: 'Which open question of the card to close (required for resolve-question).',
+        description: 'Which open question of the card the action addresses (required for resolve-question and answer-question).',
       },
+      text: { type: 'string', description: 'The explanation this run gives to one open question (answer-question).' },
       prompt: { type: 'string', description: 'A snapshot of the prompt the run was given (record only).' },
       executionId: { type: 'string', description: 'The execution this result belongs to (record only).' },
       sessionId: { type: 'string', description: 'The session this result belongs to (record only).' },
@@ -946,6 +993,19 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
         const questionId = typeof args.questionId === 'string' ? args.questionId.trim() : ''
         if (questionId === '') return refused('question-required', 'resolve-question needs the questionId of the question it closes')
         action = { kind: 'report-result', taskId: args.taskId, operation: 'resolve-question', questionId }
+      } else if (operation === 'answer-question') {
+        const questionId = typeof args.questionId === 'string' ? args.questionId.trim() : ''
+        if (questionId === '') return refused('question-required', 'answer-question needs the questionId of the question it answers')
+        const answer = typeof args.text === 'string' ? args.text.trim() : ''
+        if (answer === '') return refused('text-required', 'answer-question needs the text of the explanation')
+        // The decision flag is the person's: the board refuses it from this
+        // tool by name rather than dropping it silently, so a run cannot
+        // believe it marked a question as decided by a human.
+        if ((args as unknown as Record<string, unknown>).decision !== undefined) {
+          return refused('decision-is-the-operators', 'a decision belongs to the person at the board: answer the question with what the run knows, '
+            + 'and let the operator close it or mark it as decided')
+        }
+        action = { kind: 'report-result', taskId: args.taskId, operation: 'answer-question', questionId, text: answer }
       } else {
         action = { kind: 'report-result', taskId: args.taskId, operation: 'clear' }
       }
@@ -960,13 +1020,9 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
           // The whole history, so the model reads back what the card holds.
           results: (task.runResults ?? []).map(runResultView),
           // The open questions of the card, so the model reads back what it
-          // raised and what is still waiting for a human.
-          openQuestions: (task.openQuestions ?? []).map(question => ({
-            id: question.id,
-            text: question.text,
-            status: question.status,
-            raisedAt: question.raisedAt,
-          })),
+          // raised, what people said about it and what is still waiting for a
+          // human.
+          openQuestions: (task.openQuestions ?? []).map(openQuestionView),
           task: taskSummary(task, snapshot.tasks, snapshot.sessionDefaultPermission, host),
         })
       } catch (error) {

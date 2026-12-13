@@ -17,7 +17,7 @@ import type { TaskAttachment, TaskAttachmentKind } from './attachment.ts'
 import { applyArchiveTask, applyRestoreTask } from './use-cases/task-archive.ts'
 import { applyCreateTask } from './use-cases/task-create.ts'
 import { applyDeleteTask } from './use-cases/task-delete.ts'
-import { applyEscalateQuestion, type EscalationCardType } from './use-cases/task-escalation.ts'
+import { applyEscalateQuestion, type EscalationCardType, type EscalationGates } from './use-cases/task-escalation.ts'
 import { applyScheduleNextRun as applyScheduleRollForward, applySetSchedule, type SetSchedulePatch } from './use-cases/task-schedule.ts'
 import { resolveHostTimeZone } from './schedule.ts'
 import { applySetParent } from './use-cases/task-parent.ts'
@@ -563,6 +563,89 @@ export class BoardController {
   }
 
   /**
+   * Write the operator's own words on one open question.
+   *
+   * The comment is the person's voice, so it travels as a `report-result`
+   * comment action and never through an agent tool: the Host owns the rule
+   * that only the operator marks a decision, and the browser learns the
+   * outcome from the confirmed snapshot.
+   * @param taskId - the card that holds the question.
+   * @param questionId - the question to comment on.
+   * @param text - the operator's words.
+   * @param decision - whether the comment is saved as an architectural decision.
+   * @returns true when the authority accepted the write.
+   */
+  async commentOpenQuestion(taskId: string, questionId: string, text: string, decision = false): Promise<boolean> {
+    const own = text.trim()
+    const action = {
+      kind: 'report-result',
+      taskId,
+      operation: 'comment-question',
+      questionId,
+      text: own,
+      ...(decision ? { decision: true } : {}),
+    } as const
+    if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
+    const outcome = applyReportResult(this.tasks, action, this.now())
+    if (!outcome.applied) {
+      this.transportError = outcome.error
+      this.notify()
+      return false
+    }
+    this.tasks = [...outcome.tasks]
+    this.persistAndNotify()
+    return true
+  }
+
+  /**
+   * Write an explanation on one open question.
+   *
+   * The answer never moves the question: only a person closes it. The route is
+   * the same one the model's own answer takes, so the board decides a second
+   * time whether the entry may land.
+   * @param taskId - the card that holds the question.
+   * @param questionId - the question to answer.
+   * @param text - the explanation.
+   * @returns true when the authority accepted the write.
+   */
+  async answerOpenQuestion(taskId: string, questionId: string, text: string): Promise<boolean> {
+    const action = { kind: 'report-result', taskId, operation: 'answer-question', questionId, text: text.trim() } as const
+    if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
+    const outcome = applyReportResult(this.tasks, action, this.now())
+    if (!outcome.applied) {
+      this.transportError = outcome.error
+      this.notify()
+      return false
+    }
+    this.tasks = [...outcome.tasks]
+    this.persistAndNotify()
+    return true
+  }
+
+  /**
+   * Return one closed question to the open list, keeping its history.
+   *
+   * An operator action like the comment: the person decides that a question
+   * closed too early is open again, and the entries it collected stay.
+   * @param taskId - the card that holds the question.
+   * @param questionId - the question to reopen.
+   * @returns true when the authority accepted the write.
+   */
+  async reopenOpenQuestion(taskId: string, questionId: string): Promise<boolean> {
+    const action = { kind: 'report-result', taskId, operation: 'reopen-question', questionId } as const
+    if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
+    const outcome = applyReportResult(this.tasks, action, this.now())
+    if (!outcome.applied) {
+      this.transportError = outcome.error
+      this.notify()
+      return false
+    }
+    this.tasks = [...outcome.tasks]
+    this.persistAndNotify()
+    return true
+  }
+
+  /**
    * Escalate one open question of a card into a card of its own.
    *
    * The escalation IS the card creation: it travels to the Host as one write
@@ -575,11 +658,26 @@ export class BoardController {
    * @param type - the kind of the card the question becomes.
    * @param words - the operator's own words; they shape the title and the
    *   prompt of the new card (the question itself stays in its description).
+   * @param gates - the gates the new card is born with; a gate the operator
+   *   does not state is the default of the board.
    * @returns true when the authority accepted the escalation.
    */
-  async escalateOpenQuestion(taskId: string, questionId: string, type: EscalationCardType, words?: string): Promise<boolean> {
+  async escalateOpenQuestion(
+    taskId: string,
+    questionId: string,
+    type: EscalationCardType,
+    words?: string,
+    gates: EscalationGates = {},
+  ): Promise<boolean> {
     const own = words?.trim() ?? ''
-    const action = { kind: 'escalate-question', taskId, questionId, type, ...(own === '' ? {} : { words: own }) } as const
+    const action = {
+      kind: 'escalate-question',
+      taskId,
+      questionId,
+      type,
+      ...(own === '' ? {} : { words: own }),
+      ...gates,
+    } as const
     if (this.deps.transport !== undefined) {
       return await this.commitRemote(action, taskId)
     }

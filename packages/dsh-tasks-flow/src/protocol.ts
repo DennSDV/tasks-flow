@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isReviewLevel, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ReworkOrigin, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isQuestionKind, isReviewLevel, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type ReworkOrigin, type ReviewLevel, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -12,7 +12,7 @@ import { isTaskAttachmentList } from './core/attachment.ts'
 import { isSkillSelectionList } from './core/skill-selection.ts'
 import { isCardNumber } from './core/card-number.ts'
 import { isCardIsolationMode } from './core/branch-isolation.ts'
-import { isTestMode, normalizeTestAutoFix } from './core/test-gate.ts'
+import { isTestMode, normalizeTestAutoFix, type TestMode } from './core/test-gate.ts'
 import type { FeatureSpendReport } from './core/feature-spend.ts'
 
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
@@ -420,6 +420,30 @@ export type TasksFlowAction =
    */
   | { kind: 'report-result'; taskId: string; operation: 'resolve-question'; questionId: string }
   /**
+   * Add the person's own words to the history of one open question.
+   *
+   * This is an OPERATOR action: the board offers it to the person, and the
+   * agent tool does not carry it, so a model cannot speak in the person's
+   * voice. The `decision` flag is the person's own mark of an architectural
+   * decision; the rules live in `core/use-cases/task-result.ts`.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'comment-question'; questionId: string; text: string; decision?: boolean }
+  /**
+   * Answer one open question with what a run already knows.
+   *
+   * The answer is the model's: it lands in the history of the question as an
+   * explanation, the question keeps its state, and the decision flag of the
+   * person is never set by it.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'answer-question'; questionId: string; text: string; executionId?: string }
+  /**
+   * Return one closed question to the open list, keeping its history.
+   *
+   * An OPERATOR action, like the comment: only a person decides that a
+   * question closed too early is open again.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'reopen-question'; questionId: string }
+  /**
    * Turn one open question of a card into a card of its own.
    *
    * The action is the escalation itself: the card is created and the question
@@ -429,7 +453,28 @@ export type TasksFlowAction =
    * and the run, the place the new card may live) live in
    * `core/use-cases/task-escalation.ts`.
    */
-  | { kind: 'escalate-question'; taskId: string; questionId: string; type: 'task' | 'bug' | 'feature' | 'research'; words?: string }
+  | {
+    kind: 'escalate-question'
+    taskId: string
+    questionId: string
+    type: 'task' | 'bug' | 'feature' | 'research'
+    words?: string
+    /**
+     * The gates the new card is born with.
+     *
+     * The escalation hands a question to a card of its own, so the gates of
+     * that card are the permanent settings of a new card rather than a
+     * one-run override. A gate the caller does not state is the default of the
+     * board, exactly as in the create dialog.
+     */
+    needReview?: boolean
+    /** The level of the review the new card takes. */
+    reviewLevel?: ReviewLevel
+    /** The test gate of the new card. */
+    testMode?: TestMode
+    /** How many automatic fixes a red test of the new card may spend. */
+    testAutoFix?: number
+  }
 
   /** Ledger-wide label management; see core/use-cases/task-tag.ts. */
   | { kind: 'rename-tag'; from: string; to: string }
@@ -903,6 +948,28 @@ function isStringList(value: unknown): boolean {
 }
 
 /**
+ * A list of raised questions on the wire.
+ *
+ * A question is stated either as its own text or as an object that names the
+ * text and the kind. A kind this build does not know is refused here, so a
+ * question is never stored with a kind no rule of this build can read; a
+ * question that states no kind waits for a decision, which is the shape every
+ * older run already sends.
+ * @param value - the value the action carries.
+ * @returns true when the value is a list of raised questions.
+ */
+function isRaisedQuestionList(value: unknown): boolean {
+  if (!Array.isArray(value)) return false
+  return value.every(entry => {
+    if (typeof entry === 'string') return true
+    const row = record(entry)
+    if (row === undefined || !exactKeys(row, ['text', 'kind'])) return false
+    if (typeof row.text !== 'string') return false
+    return row.kind === undefined || isQuestionKind(row.kind)
+  })
+}
+
+/**
  * Whether a text carries nothing: it is absent, or it is a string of blanks.
  * @param value - the value to read.
  * @returns true when the text says nothing.
@@ -937,9 +1004,8 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     for (const key of ['steps', 'files', 'commits'] as const) {
       if (entry[key] !== undefined && !isStringList(entry[key])) return undefined
     }
-    for (const key of ['openQuestions', 'resolvedQuestions'] as const) {
-      if (entry[key] !== undefined && !isStringList(entry[key])) return undefined
-    }
+    if (entry.openQuestions !== undefined && !isRaisedQuestionList(entry.openQuestions)) return undefined
+    if (entry.resolvedQuestions !== undefined && !isStringList(entry.resolvedQuestions)) return undefined
     for (const key of ['prompt', 'executionId', 'sessionId'] as const) {
       if (!optionalString(entry[key])) return undefined
     }
@@ -983,6 +1049,47 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId'])) return undefined
     if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
     return { kind: 'report-result', taskId, operation: 'resolve-question', questionId: action.questionId }
+  }
+  if (action.operation === 'comment-question') {
+    // The comment is the person's, and the flag of a decision is theirs alone.
+    // The action is a closed set of keys: a caller that tries to state the
+    // author of the entry, or a decision that is not a boolean, is refused
+    // rather than repaired into someone else's voice.
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId', 'text', 'decision'])) return undefined
+    if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
+    if (isBlankText(action.text)) return undefined
+    if (action.decision !== undefined && typeof action.decision !== 'boolean') return undefined
+    return {
+      kind: 'report-result',
+      taskId,
+      operation: 'comment-question',
+      questionId: action.questionId,
+      text: (action.text as string).trim(),
+      ...(action.decision === true ? { decision: true } : {}),
+    }
+  }
+  if (action.operation === 'answer-question') {
+    // The model's own answer: the words and the run they came from. The
+    // decision flag and the author of the entry belong to the person, so they
+    // are not part of this action at all.
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId', 'text', 'executionId'])) return undefined
+    if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
+    if (isBlankText(action.text)) return undefined
+    if (!optionalString(action.executionId)) return undefined
+    const executionId = typeof action.executionId === 'string' ? action.executionId.trim() : ''
+    return {
+      kind: 'report-result',
+      taskId,
+      operation: 'answer-question',
+      questionId: action.questionId,
+      text: (action.text as string).trim(),
+      ...(executionId === '' ? {} : { executionId }),
+    }
+  }
+  if (action.operation === 'reopen-question') {
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId'])) return undefined
+    if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
+    return { kind: 'report-result', taskId, operation: 'reopen-question', questionId: action.questionId }
   }
   return undefined
 }
@@ -1166,7 +1273,7 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
       return report === undefined ? undefined : { requestId: envelope.requestId, action: report }
     }
     case 'escalate-question': {
-      if (!exactKeys(action, ['kind', 'taskId', 'questionId', 'type', 'words'])) return undefined
+      if (!exactKeys(action, ['kind', 'taskId', 'questionId', 'type', 'words', 'needReview', 'reviewLevel', 'testMode', 'testAutoFix'])) return undefined
       if (taskId === undefined) return undefined
       if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
       // The kind of the new card is a closed set: the escalation offers a
@@ -1179,6 +1286,14 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
       if (!optionalString(action.words)) return undefined
       const words = typeof action.words === 'string' ? action.words.trim() : ''
       if (words.length > TASKS_FLOW_MESSAGE_MAX_LENGTH) return undefined
+      // The gates of the new card are the permanent settings of a card, so
+      // each of them is gated exactly like the create dialog gates one: a
+      // value this build does not know is refused rather than stored and
+      // guessed at.
+      if (action.needReview !== undefined && typeof action.needReview !== 'boolean') return undefined
+      if (action.reviewLevel !== undefined && !isReviewLevel(action.reviewLevel)) return undefined
+      if (action.testMode !== undefined && !isTestMode(action.testMode)) return undefined
+      if (action.testAutoFix !== undefined && normalizeTestAutoFix(action.testAutoFix) === undefined) return undefined
       return {
         requestId: envelope.requestId,
         action: {
@@ -1187,6 +1302,10 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
           questionId: action.questionId,
           type: action.type,
           ...(words === '' ? {} : { words }),
+          ...(action.needReview === undefined ? {} : { needReview: action.needReview as boolean }),
+          ...(action.reviewLevel === undefined ? {} : { reviewLevel: action.reviewLevel as ReviewLevel }),
+          ...(action.testMode === undefined ? {} : { testMode: action.testMode as TestMode }),
+          ...(action.testAutoFix === undefined ? {} : { testAutoFix: action.testAutoFix as number }),
         },
       }
     }

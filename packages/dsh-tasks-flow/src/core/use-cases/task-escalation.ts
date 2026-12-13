@@ -32,7 +32,10 @@ import { type CardDefaults } from '../card-defaults.ts'
 import { canOwnChildren, carriesRunPrompt, taskTypeOf } from '../task-type.ts'
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth } from '../subtask.ts'
 import { resolveHostTimeZone } from '../schedule.ts'
-import { normalizeOpenQuestions, type CardOpenQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { appendQuestionEntry, normalizeOpenQuestions, type CardOpenQuestion, type QuestionEntry, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH } from '../text-limits.ts'
+import type { ReviewLevel } from '../review-level.ts'
+import type { TestMode } from '../test-gate.ts'
 import { applyCreateTask } from './task-create.ts'
 
 /**
@@ -43,8 +46,26 @@ import { applyCreateTask } from './task-create.ts'
  */
 export type EscalationCardType = 'task' | 'bug' | 'feature' | 'research'
 
+/**
+ * The gates the card a question becomes is born with.
+ *
+ * They are the permanent settings of a new card: a card created with a review
+ * gate is reviewed, a card created without one is not. A gate that is not
+ * stated is the default of the board, exactly as in the create dialog.
+ */
+export interface EscalationGates {
+  /** Whether the new card is reviewed. */
+  needReview?: boolean
+  /** The level of the review the new card takes. */
+  reviewLevel?: ReviewLevel
+  /** The test gate of the new card. */
+  testMode?: TestMode
+  /** How many automatic fixes a red test of the new card may spend. */
+  testAutoFix?: number
+}
+
 /** The action that escalates one open question of a card. */
-export interface EscalateQuestionAction {
+export interface EscalateQuestionAction extends EscalationGates {
   kind: 'escalate-question'
   /** The card that holds the question. */
   taskId: string
@@ -139,11 +160,26 @@ export function raisedRecordOf(source: TaskRecord, question: CardOpenQuestion): 
 }
 
 /**
+ * What the person said about the question, as the description repeats it.
+ *
+ * Only the OPERATOR's own entries are carried: a comment and a decision are
+ * the position the new card must respect, while the model's explanation is not
+ * a fact the person stated and is never presented as one. The entries keep the
+ * order they were written in.
+ * @param question - the question to escalate.
+ * @returns the operator's entries, oldest first.
+ */
+export function escalationCarriedEntries(question: CardOpenQuestion): QuestionEntry[] {
+  return question.entries.filter(entry => entry.author === 'operator' && (entry.kind === 'comment' || entry.kind === 'decision'))
+}
+
+/**
  * The description of the card a question becomes.
  *
- * The description repeats the question (so the card reads on its own) and
- * names where the question came from: the card it was raised on and the run
- * that raised it.
+ * The description repeats the question (so the card reads on its own), carries
+ * what the person already said about it (so the decision they made is not
+ * lost with the old card) and names where the question came from: the card it
+ * was raised on and the run that raised it.
  * @param source - the card the question belongs to.
  * @param question - the question to escalate.
  * @param record - the record that raised the question, when it is still there.
@@ -155,8 +191,16 @@ export function escalationDescription(
   record: RunResultRecord | undefined,
 ): string {
   const run = record?.executionId ?? record?.id ?? 'unknown'
+  const carried = escalationCarriedEntries(question)
   return [
     question.text,
+    ...(carried.length === 0
+      ? []
+      : [
+        '',
+        'What the operator said about it:',
+        ...carried.map(entry => `- ${entry.kind === 'decision' ? 'Decision' : 'Comment'}: ${entry.text}`),
+      ]),
     '',
     `Escalated from card ${source.id}: ${source.title}`,
     `Raised by run ${run}.`,
@@ -255,6 +299,7 @@ export function applyEscalateQuestion(
   const record = raisedRecordOf(source, question)
   const words = action.words
   const prompt = escalationPrompt(action.type, words)
+  const title = escalationTitle(source, words)
   // A feature is a container: the board's own rule drops the run prompt of
   // such a card (`carriesRunPrompt`), so the instruction the escalation built
   // and the operator's words would vanish with it. They are appended to the
@@ -267,7 +312,7 @@ export function applyEscalateQuestion(
   const created = applyCreateTask(
     tasks,
     {
-      title: escalationTitle(source, words),
+      title,
       description,
       // The question itself stays in the description: the prompt says what the
       // kind of the card asks for and carries the operator's own words.
@@ -277,6 +322,13 @@ export function applyEscalateQuestion(
       // one of its own wording, so the create path never refuses it.
       expectedResult: escalationExpectedResult(action.type),
       ...(parentId === undefined ? {} : { parentId }),
+      // The gates of the new card are the settings of a card, so the create
+      // path owns them (and the defaults of the board) exactly as it does for a
+      // card the person creates by hand.
+      ...(action.needReview === undefined ? {} : { needReview: action.needReview }),
+      ...(action.reviewLevel === undefined ? {} : { reviewLevel: action.reviewLevel }),
+      ...(action.testMode === undefined ? {} : { testMode: action.testMode }),
+      ...(action.testAutoFix === undefined ? {} : { testAutoFix: action.testAutoFix }),
     },
     now,
     options.id,
@@ -289,12 +341,24 @@ export function applyEscalateQuestion(
   // The new card names the card it came from, so the pair reads as one piece
   // of work from either side.
   const linked = { ...card, relatedTaskIds: [source.id] }
+  // The question ends as escalated and points at the card it became. What the
+  // operator wrote about the escalation itself goes into the history of the
+  // question as the board's own record — the reason the question became a card
+  // stays readable after the question is reopened and escalated again. An
+  // escalation without the operator's words is recorded by the title of the
+  // card it became, so the history never carries a sentence the Host invented
+  // about the matter itself.
+  const escalated = appendQuestionEntry(
+    { ...question, status: 'escalated', escalatedCardId: card.id },
+    { kind: 'escalation', author: 'board', text: words ?? title, cardId: card.id },
+    now,
+  )
   const marked = created.tasks.map(task => {
     if (task.id === card.id) return linked
     if (task.id !== source.id) return task
     const questions = normalizeOpenQuestions((task.openQuestions ?? []).map(entry => entry.id === question.id
-      ? { ...entry, status: 'escalated', escalatedCardId: card.id }
-      : entry)) ?? []
+      ? escalated
+      : entry), DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH) ?? []
     return { ...task, openQuestions: questions, updatedAt: now }
   })
   return { tasks: marked, applied: true, cardId: card.id, questionId: question.id }

@@ -593,6 +593,107 @@ export function nextQuestionNumber(
 export type NewOpenQuestion = Omit<CardOpenQuestion, 'number'>
 
 /**
+ * One thing a writer adds to the history of a question.
+ *
+ * The writer states WHAT was said and WHO said it; the id and the instant
+ * belong to the board, so a caller never mints them and two entries written in
+ * one action never share one.
+ */
+export interface NewQuestionEntry {
+  /** What the entry records. */
+  kind: QuestionEntryKind
+  /** Who wrote it. */
+  author: QuestionEntryAuthor
+  /** The text of the entry. */
+  text: string
+  /** The card the entry points at (an escalation into a card of its own). */
+  cardId?: string
+  /** The run the entry points at (an explanation a run wrote). */
+  executionId?: string
+}
+
+/**
+ * Add one entry to the history of a question.
+ *
+ * The history is a bounded list, and a reader needs the NEWEST words: a
+ * question that already holds the cap loses its oldest entry rather than the
+ * one being written. A text that says nothing adds nothing, so the question is
+ * returned exactly as it was.
+ * @param question - the question the entry belongs to.
+ * @param entry - what was said and who said it.
+ * @param now - the clock instant (ms epoch) the entry is stamped with.
+ * @param limit - the configured length limit of one entry's text.
+ * @returns the question with the entry in its history.
+ */
+export function appendQuestionEntry(
+  question: CardOpenQuestion,
+  entry: NewQuestionEntry,
+  now: number,
+  limit: number = DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH,
+): CardOpenQuestion {
+  const text = boundTextLength(entry.text.trim(), limit)
+  if (text === undefined || text === '') return question
+  const cardId = entry.cardId?.trim() ?? ''
+  const executionId = entry.executionId?.trim() ?? ''
+  const written: QuestionEntry = {
+    // The id is derived from the instant and the position, so two entries of
+    // one write never share one and a reload derives the same ids.
+    id: `question-entry-${String(now)}-${String(question.entries.length + 1)}`,
+    at: now,
+    kind: entry.kind,
+    author: entry.author,
+    text,
+    ...(cardId === '' ? {} : { cardId }),
+    ...(executionId === '' ? {} : { executionId }),
+  }
+  const entries = [...question.entries, written]
+  return {
+    ...question,
+    entries: entries.length > CARD_QUESTION_ENTRIES_LIMIT ? entries.slice(-CARD_QUESTION_ENTRIES_LIMIT) : entries,
+  }
+}
+
+/**
+ * One question a run states as it raises it.
+ *
+ * The text is what a reader sees; the kind is the run's own advisory mark. A
+ * run that raises a question as plain text states no kind, and a question
+ * without a kind waits for a decision.
+ */
+export interface RaisedQuestion {
+  /** The text of the question. */
+  text: string
+  /** What the question asks of the reader. */
+  kind?: QuestionKind
+}
+
+/**
+ * Read the questions a run raised, however they were written.
+ *
+ * A question is stated either as its own text (the older form, which always
+ * means a decision) or as an object that names the text and the kind. A value
+ * of neither shape states nothing, and a kind this build does not know reads
+ * as a decision: the repair pass of the ledger decides the same way.
+ * @param value - the raised questions, as they arrived.
+ * @returns the questions the run raised, in the order it raised them.
+ */
+export function normalizeRaisedQuestions(value: unknown): RaisedQuestion[] {
+  if (!Array.isArray(value)) return []
+  const raised: RaisedQuestion[] = []
+  for (const entry of value) {
+    if (typeof entry === 'string') {
+      raised.push({ text: entry })
+      continue
+    }
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+    const row = entry as Record<string, unknown>
+    if (typeof row.text !== 'string') continue
+    raised.push({ text: row.text, ...(isQuestionKind(row.kind) ? { kind: row.kind } : {}) })
+  }
+  return raised
+}
+
+/**
  * Add questions to a card, numbering them from the card's own counter.
  *
  * The numbering is the board's, not the writer's: a question takes the number

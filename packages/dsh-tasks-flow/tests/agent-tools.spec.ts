@@ -123,6 +123,17 @@ async function onlyTaskId(live: Harness): Promise<string> {
   return id
 }
 
+/** The questions of one card as the model reads them back. */
+async function questions(live: Harness, taskId: string): Promise<Array<Record<string, unknown>>> {
+  const get = await call(live, 'tasks_flow_get', { taskId })
+  return (get.task as { openQuestions?: Array<Record<string, unknown>> }).openQuestions ?? []
+}
+
+/** The ids of the questions of one card, in the order the card holds them. */
+async function questionIds(live: Harness, taskId: string): Promise<string[]> {
+  return (await questions(live, taskId)).map(question => question.id as string)
+}
+
 
 describe('agent tool definitions', () => {
   it('operator builds every declared tool with a unique name', () => {
@@ -1061,6 +1072,105 @@ describe('tasks_flow_report', () => {
     const after = await call(live, 'tasks_flow_get', { taskId })
     const questions = (after.task as { openQuestions?: Array<{ status: string }> }).openQuestions ?? []
     expect(questions[0]?.status).toBe('resolved')
+  })
+
+  it('user reads a question with its number, its kind and its history', async () => {
+    // Given a card whose run raised one informational question
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      result: 'the report tool now stores the outcome',
+      openQuestions: [{ text: 'the build takes about a minute', kind: 'info' }],
+    })
+
+    // When the model reads the card back
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const questions = (get.task as { openQuestions?: Array<Record<string, unknown>> }).openQuestions ?? []
+
+    // Then the question carries the number a link points at, the kind the run
+    // stated, and the history of what was said about it
+    expect(questions[0]).toMatchObject({ number: 1, kind: 'info', status: 'open', entries: [] })
+  })
+
+  it('user answering a question writes an explanation and leaves the question open', async () => {
+    // Given a card whose run raised a question
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      result: 'the report tool now stores the outcome',
+      openQuestions: ['which of the two report formats is the standard one?'],
+    })
+    const questionId = (await questionIds(live, taskId))[0] as string
+
+    // When the model answers it
+    const answered = await call(live, 'tasks_flow_report', {
+      taskId, action: 'answer-question', questionId, text: 'the short format is the standard one',
+    })
+
+    // Then the explanation is in the history, written by the model
+    expect(answered.ok).toBe(true)
+    const question = (await questions(live, taskId))[0]
+    expect(question?.status).toBe('open')
+    expect(question?.entries).toEqual([
+      expect.objectContaining({ kind: 'explanation', author: 'model', text: 'the short format is the standard one' }),
+    ])
+  })
+
+  it('user answering a question cannot state the decision flag of the person', async () => {
+    // Given a card whose run raised a question
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      result: 'the report tool now stores the outcome',
+      openQuestions: ['which of the two report formats is the standard one?'],
+    })
+    const questionId = (await questionIds(live, taskId))[0] as string
+
+    // When the model tries to save its own answer as an architectural decision
+    const answered = await call(live, 'tasks_flow_report', {
+      taskId, action: 'answer-question', questionId, text: 'the short format is the standard one', decision: true,
+    })
+
+    // Then the Host refuses by name, because a decision is the person's
+    expect(answered.ok).toBe(false)
+    expect(answered.code).toBe('decision-is-the-operators')
+
+    // And the question remembers nothing, because no entry was written
+    expect((await questions(live, taskId))[0]?.entries).toEqual([])
+  })
+
+  it('user finds no tool that could comment on a question or reopen it', async () => {
+    // Given a card whose run raised a question
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+    await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      result: 'the report tool now stores the outcome',
+      openQuestions: ['which of the two report formats is the standard one?'],
+    })
+    const questionId = (await questionIds(live, taskId))[0] as string
+
+    // When the model tries both operator-only actions through the report tool
+    // Then each is rejected before the ledger runs, because the action enum of
+    // the tool holds neither of them
+    await expect(call(live, 'tasks_flow_report', { taskId, action: 'comment-question', questionId, text: 'the short format wins' })).rejects.toThrow()
+    await expect(call(live, 'tasks_flow_report', { taskId, action: 'reopen-question', questionId })).rejects.toThrow()
+
+    // And the question is exactly as it was
+    const question = (await questions(live, taskId))[0]
+    expect(question?.status).toBe('open')
+    expect(question?.entries).toEqual([])
   })
 })
 

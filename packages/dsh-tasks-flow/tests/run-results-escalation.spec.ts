@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyEscalateQuestion } from '../src/core/use-cases/task-escalation.ts'
+import { hasOperatorMark } from '../src/core/card-results.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { createTask, type CardOpenQuestion, type TaskRecord } from '../src/core/tasks.ts'
 import { parseActionEnvelope } from '../src/protocol.ts'
@@ -190,6 +191,95 @@ describe('the escalation of an open question', () => {
     const escalated = outcome.tasks.find(task => task.id === 'card-a')?.openQuestions?.[0]
     expect(escalated?.status).toBe('escalated')
     expect(escalated?.escalatedCardId).toBe(NEW_CARD_ID)
+  })
+
+  it('operator sees their comments and decisions carried into the description of the new card', () => {
+    // Given a question the operator commented on and saved a decision about
+    const tasks = [feature(), sourceCard({
+      openQuestions: [question({
+        entries: [
+          { id: 'entry-1', at: NOW - 400, kind: 'comment', author: 'operator', text: 'the board prints the short format' },
+          { id: 'entry-2', at: NOW - 300, kind: 'decision', author: 'operator', text: 'the short format is the standard' },
+          { id: 'entry-3', at: NOW - 200, kind: 'explanation', author: 'model', text: 'both formats parse' },
+        ],
+      })],
+    })]
+
+    // When the question is escalated into a task
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the description carries the question and what the person decided,
+    // and it never presents the model's explanation as the person's position
+    const description = outcome.tasks.find(task => task.id === NEW_CARD_ID)?.description ?? ''
+    expect(description).toContain('which of the two report formats is the standard one?')
+    expect(description).toContain('the board prints the short format')
+    expect(description).toContain('the short format is the standard')
+    expect(description).not.toContain('both formats parse')
+  })
+
+  it('operator sees the escalation recorded in the history of the question it came from', () => {
+    // Given a card that carries one open question
+    const tasks = [feature(), sourceCard()]
+
+    // When the question is escalated into a task with the operator's words
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+      words: 'decide which report format the board prints',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the history of the question keeps a board record of the escalation
+    const escalated = outcome.tasks.find(task => task.id === 'card-a')?.openQuestions?.[0]
+    expect(escalated?.entries).toEqual([
+      { id: expect.any(String), at: NOW, kind: 'escalation', author: 'board', text: 'decide which report format the board prints', cardId: NEW_CARD_ID },
+    ])
+    // And a clean escalation leaves no mark of a human position on the tile
+    expect(hasOperatorMark(escalated as CardOpenQuestion)).toBe(false)
+  })
+
+  it('operator sees the gate options of the escalation on the new card', () => {
+    // Given a card that carries one open question
+    const tasks = [feature(), sourceCard()]
+
+    // When the question is escalated with the review and test gates turned on
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+      needReview: true,
+      testMode: 'auto',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the new card carries exactly the gates the escalation stated
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    expect(created?.needReview).toBe(true)
+    expect(created?.testMode).toBe('auto')
+  })
+
+  it('operator escalating without stating a gate leaves the new card without it', () => {
+    // Given a card that carries one open question
+    const tasks = [feature(), sourceCard()]
+
+    // When the question is escalated without gate options
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the new card states no review gate of its own and no test mode
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    expect(created?.needReview).toBeUndefined()
+    expect(created?.testMode ?? 'off').toBe('off')
   })
 
   it('operator sees the new card hang under the feature of the source card', () => {
@@ -404,5 +494,37 @@ describe('the escalation of an open question', () => {
     // When the action is parsed
     // Then the words pass the gate trimmed
     expect(accepted?.action).toMatchObject({ kind: 'escalate-question', type: 'bug', words: 'the header is broken' })
+  })
+
+  it('operator sees the wire gate carry the gate options of the new card, and refuse a test mode it does not know', () => {
+    // Given an escalation that turns the review and test gates on
+    const accepted = parseActionEnvelope({
+      requestId: 'request-5',
+      action: {
+        kind: 'escalate-question',
+        taskId: 'card-a',
+        questionId: 'question-1',
+        type: 'task',
+        needReview: true,
+        testMode: 'auto',
+      },
+    })
+
+    // And one that names a test mode this build does not know
+    const refused = parseActionEnvelope({
+      requestId: 'request-6',
+      action: {
+        kind: 'escalate-question',
+        taskId: 'card-a',
+        questionId: 'question-1',
+        type: 'task',
+        testMode: 'sometimes',
+      },
+    })
+
+    // When both actions are parsed
+    // Then the gates pass and the unknown mode is refused
+    expect(accepted?.action).toMatchObject({ kind: 'escalate-question', needReview: true, testMode: 'auto' })
+    expect(refused).toBeUndefined()
   })
 })

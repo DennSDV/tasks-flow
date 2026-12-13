@@ -19,8 +19,10 @@ import {
 import {
   RUN_RESULT_COMMITS_LIMIT,
   createTask,
+  type CardOpenQuestion,
   type TaskRecord,
 } from '../src/core/tasks.ts'
+import { hasOperatorMark } from '../src/core/card-results.ts'
 import { DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH, DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH } from '../src/core/text-limits.ts'
 import { parseActionEnvelope } from '../src/protocol.ts'
 
@@ -451,6 +453,187 @@ describe('the run-result rules of a card', () => {
   })
 })
 
+/** One open question of a card, as the card stores it. */
+function question(extra: Partial<CardOpenQuestion> = {}): CardOpenQuestion {
+  return {
+    id: 'question-1',
+    text: 'which of the two report formats is the standard one?',
+    raisedAt: NOW - 500,
+    number: 1,
+    kind: 'decision',
+    entries: [],
+    status: 'open',
+    ...extra,
+  }
+}
+
+/** One question action. */
+function questionAction(
+  operation: 'comment-question' | 'answer-question' | 'reopen-question',
+  fields: Record<string, unknown> = {},
+): ReportResultAction {
+  return { kind: 'report-result', taskId: 'card-a', operation, questionId: 'question-1', ...fields } as unknown as ReportResultAction
+}
+
+describe('the question actions of a card', () => {
+  it('operator writing a comment leaves it on the question and keeps the question open', () => {
+    // Given a card whose run left one open question
+    const tasks = [card('card-a', { openQuestions: [question()] })]
+
+    // When the operator writes a comment on it
+    const outcome = applyReportResult(tasks, questionAction('comment-question', { text: '  use the short format  ' }), NOW)
+
+    // Then the comment is in the history of the question, written by the person
+    // in their own trimmed words, and the question still waits for a decision
+    expect(outcome.applied).toBe(true)
+    const updated = outcome.tasks[0]?.openQuestions?.[0]
+    expect(updated?.status).toBe('open')
+    expect(updated?.entries).toHaveLength(1)
+    expect(updated?.entries[0]).toMatchObject({ kind: 'comment', author: 'operator', text: 'use the short format', at: NOW })
+  })
+
+  it('operator saving a comment as an architectural decision gives a decision entry', () => {
+    // Given a card whose run left one open question
+    const tasks = [card('card-a', { openQuestions: [question()] })]
+
+    // When the operator writes the same words with the decision flag
+    const outcome = applyReportResult(tasks, questionAction('comment-question', { text: 'the short format is the standard', decision: true }), NOW)
+
+    // Then the entry is a decision of the person, and the tile mark sees it
+    expect(outcome.applied).toBe(true)
+    const updated = outcome.tasks[0]?.openQuestions?.[0]
+    expect(updated?.entries[0]).toMatchObject({ kind: 'decision', author: 'operator', text: 'the short format is the standard' })
+    expect(hasOperatorMark(updated as CardOpenQuestion)).toBe(true)
+  })
+
+  it('operator seeing a run explain a question finds it unmoved and unmarked', () => {
+    // Given a card whose run left one open question
+    const tasks = [card('card-a', { openQuestions: [question()] })]
+
+    // When the model answers it with an explanation
+    const outcome = applyReportResult(tasks, questionAction('answer-question', { text: 'the short format is used by the board', executionId: 'exec-1' }), NOW)
+
+    // Then the explanation is in the history, written by the model, and the
+    // question is exactly as open as it was, with no mark of a human position
+    expect(outcome.applied).toBe(true)
+    const updated = outcome.tasks[0]?.openQuestions?.[0]
+    expect(updated?.status).toBe('open')
+    expect(updated?.entries).toEqual([
+      { id: expect.any(String), at: NOW, kind: 'explanation', author: 'model', text: 'the short format is used by the board', executionId: 'exec-1' },
+    ])
+    expect(hasOperatorMark(updated as CardOpenQuestion)).toBe(false)
+  })
+
+  it('operator sees a run explaining a closed question leave it closed', () => {
+    // Given a question the operator already closed
+    const tasks = [card('card-a', { openQuestions: [question({ status: 'resolved', resolvedAt: NOW - 100 })] })]
+
+    // When the model writes an explanation on it
+    const outcome = applyReportResult(tasks, questionAction('answer-question', { text: 'for the record: the short format won' }), NOW)
+
+    // Then the explanation lands and the question keeps its closed state
+    expect(outcome.applied).toBe(true)
+    expect(outcome.tasks[0]?.openQuestions?.[0]?.status).toBe('resolved')
+    expect(outcome.tasks[0]?.openQuestions?.[0]?.entries?.[0]?.kind).toBe('explanation')
+  })
+
+  it('operator sees a run that marks a decision through its answer refused', () => {
+    // Given a card whose run left one open question
+    const tasks = [card('card-a', { openQuestions: [question()] })]
+
+    // When the model answers it and states the decision flag of the person
+    const outcome = applyReportResult(tasks, questionAction('answer-question', { text: 'the short format is the standard', decision: true }), NOW)
+
+    // Then the write is refused by name and the question remembers nothing
+    expect(outcome.applied).toBe(false)
+    expect(outcome.error).toContain('operator')
+    expect(outcome.tasks[0]?.openQuestions?.[0]?.entries).toEqual([])
+  })
+
+  it('operator sees a run that writes an entry in their name refused', () => {
+    // Given a card whose run left one open question
+    const tasks = [card('card-a', { openQuestions: [question()] })]
+
+    // When the model's answer claims the author of the person
+    const outcome = applyReportResult(tasks, questionAction('answer-question', { text: 'the short format is the standard', author: 'operator' }), NOW)
+
+    // Then the claim is refused: the author of an entry is the action's own
+    expect(outcome.applied).toBe(false)
+    expect(outcome.error).toContain('author')
+    expect(outcome.tasks[0]?.openQuestions?.[0]?.entries).toEqual([])
+  })
+
+  it('operator writing a comment without text is refused', () => {
+    // Given a card whose run left one open question
+    const tasks = [card('card-a', { openQuestions: [question()] })]
+
+    // When the operator sends a comment of blanks
+    const outcome = applyReportResult(tasks, questionAction('comment-question', { text: '   ' }), NOW)
+
+    // Then the write is refused and nothing is recorded
+    expect(outcome.applied).toBe(false)
+    expect(outcome.error).toContain('text')
+    expect(outcome.tasks[0]?.openQuestions?.[0]?.entries).toEqual([])
+  })
+
+  it('operator reopening a closed question brings it back with its history', () => {
+    // Given a question the operator closed after leaving a decision on it
+    const closed = question({
+      status: 'resolved',
+      resolvedAt: NOW - 200,
+      escalatedCardId: 'card-escalated',
+      entries: [{ id: 'entry-1', at: NOW - 300, kind: 'decision', author: 'operator', text: 'the short format is the standard' }],
+    })
+    const tasks = [card('card-a', { openQuestions: [closed] })]
+
+    // When the operator reopens it
+    const outcome = applyReportResult(tasks, questionAction('reopen-question'), NOW)
+
+    // Then it waits for a decision again, its history and the decision intact
+    expect(outcome.applied).toBe(true)
+    const reopened = outcome.tasks[0]?.openQuestions?.[0]
+    expect(reopened?.status).toBe('open')
+    expect(reopened?.resolvedAt).toBeUndefined()
+    expect(reopened?.escalatedCardId).toBeUndefined()
+    expect(reopened?.entries?.map(entry => entry.text)).toEqual(['the short format is the standard'])
+    expect(hasOperatorMark(reopened as CardOpenQuestion)).toBe(true)
+  })
+
+  it('operator reopening a question the card does not hold is refused', () => {
+    // Given a card that holds no such question
+    const tasks = [card('card-a')]
+
+    // When the operator asks to reopen it
+    const outcome = applyReportResult(tasks, questionAction('reopen-question'), NOW)
+
+    // Then the write is refused by name
+    expect(outcome.applied).toBe(false)
+    expect(outcome.error).toContain('question')
+  })
+})
+
+describe('the kind of a question a run raises', () => {
+  it('operator sees a raised question state its kind, and a plain text read as a decision', () => {
+    // Given a card with no questions yet
+    const tasks = [card('card-a')]
+
+    // When the run raises one informational question and one plain text
+    const outcome = applyReportResult(tasks, recordAction('card-a', {
+      openQuestions: [{ text: 'the build takes a minute', kind: 'info' }, 'which format is the standard one?'],
+    }) as ReportResultAction, NOW)
+
+    // Then both questions are on the card, each with the kind it was given
+    expect(outcome.applied).toBe(true)
+    const questions = outcome.tasks[0]?.openQuestions ?? []
+    expect(questions.map(entry => [entry.text, entry.kind])).toEqual([
+      ['the build takes a minute', 'info'],
+      ['which format is the standard one?', 'decision'],
+    ])
+    // And the record still traces the texts it raised
+    expect(outcome.tasks[0]?.runResults?.[0]?.raisedQuestions).toEqual(['the build takes a minute', 'which format is the standard one?'])
+  })
+})
+
 describe('the run-result wire gate', () => {
   it('operator sending a well-formed report action gets it accepted', () => {
     // Given a record action that carries the fields of one result
@@ -519,5 +702,79 @@ describe('the run-result wire gate', () => {
 
     // Then the action survives the gate
     expect(parsed?.action).toEqual({ kind: 'report-result', taskId: 'card-a', operation: 'clear' })
+  })
+
+  it('operator sending a comment with a decision flag gets it accepted, trimmed', () => {
+    // Given a comment the person saved as an architectural decision
+    const action = {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'comment-question',
+      questionId: 'question-1',
+      text: '  the short format is the standard  ',
+      decision: true,
+    }
+
+    // When the action envelope is parsed
+    const parsed = parseActionEnvelope({ requestId: 'comment-ok', action })
+
+    // Then the action survives with the flag and the trimmed words
+    expect(parsed?.action).toEqual({
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'comment-question',
+      questionId: 'question-1',
+      text: 'the short format is the standard',
+      decision: true,
+    })
+  })
+
+  it('operator sending a reopen gets it accepted', () => {
+    // Given a reopen action
+    const action = { kind: 'report-result', taskId: 'card-a', operation: 'reopen-question', questionId: 'question-1' }
+
+    // When the action envelope is parsed
+    const parsed = parseActionEnvelope({ requestId: 'reopen-ok', action })
+
+    // Then the action survives the gate
+    expect(parsed?.action).toEqual(action)
+  })
+
+  it('operator sending a question action with an unknown key or a blank text gets it refused', () => {
+    // Given question actions that carry a key of their own or say nothing
+    const rejected = [
+      { kind: 'report-result', taskId: 'card-a', operation: 'comment-question', questionId: 'question-1', text: 'the standard', author: 'model' },
+      { kind: 'report-result', taskId: 'card-a', operation: 'answer-question', questionId: 'question-1', text: 'the standard', decision: true },
+      { kind: 'report-result', taskId: 'card-a', operation: 'comment-question', questionId: 'question-1', text: '   ' },
+      { kind: 'report-result', taskId: 'card-a', operation: 'comment-question', questionId: 'question-1', text: 'the standard', decision: 'yes' },
+      { kind: 'report-result', taskId: 'card-a', operation: 'reopen-question' },
+    ]
+
+    // When each action envelope is parsed
+    const parsed = rejected.map((action, index) => parseActionEnvelope({ requestId: `question-bad-${String(index)}`, action }))
+
+    // Then every one of them is refused
+    expect(parsed).toEqual(rejected.map(() => undefined))
+  })
+
+  it('operator sending a raised question with its kind gets it accepted, and a kind this build does not know is refused', () => {
+    // Given a record that states the kind of the question it raises
+    const accepted = {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'record',
+      record: { resultId: 'result-1', summary: 'shipped it', openQuestions: [{ text: 'the build takes a minute', kind: 'info' }, 'which format is the standard one?'] },
+    }
+
+    // When that record, and one with a kind this build does not know, is parsed
+    const good = parseActionEnvelope({ requestId: 'raised-kind-ok', action: accepted })
+    const bad = parseActionEnvelope({
+      requestId: 'raised-kind-bad',
+      action: { ...accepted, record: { ...accepted.record, openQuestions: [{ text: 'the build takes a minute', kind: 'trivial' }] } },
+    })
+
+    // Then the known kind passes and the unknown one is refused
+    expect(good?.action).toEqual(accepted)
+    expect(bad).toBeUndefined()
   })
 })

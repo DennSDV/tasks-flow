@@ -177,6 +177,97 @@ describe('closing an open question', () => {
   })
 })
 
+describe('writing on an open question', () => {
+  it('operator commenting asks the Host for a comment on that question of that card', async () => {
+    // Given a Host-backed controller whose card holds one open question
+    const task = card({ openQuestions: [question()] })
+    const action = vi.fn(async () => snapshot(2, [task]))
+    const transport: TasksFlowTransport = {
+      bootstrap: async () => snapshot(1, [task]),
+      state: async () => snapshot(1, [task]),
+      action,
+      subscribe: () => () => undefined,
+    }
+    const controller = new BoardController({
+      store: new InMemoryTaskStore(), sessions: sessions(), transport, now: () => NOW,
+    })
+    controller.start()
+    await controller.retryHostSync()
+
+    // When the operator writes a comment and saves it as a decision
+    await controller.commentOpenQuestion('task-a', 'q1', '  the flag defaults to off  ', true)
+
+    // Then the Host is asked for exactly that comment, flagged as a decision
+    expect(action).toHaveBeenCalledWith({
+      kind: 'report-result',
+      taskId: 'task-a',
+      operation: 'comment-question',
+      questionId: 'q1',
+      text: 'the flag defaults to off',
+      decision: true,
+    }, undefined)
+    controller.dispose()
+  })
+
+  it('operator sees an explanation stay an explanation, and a reclosed question reopen', async () => {
+    // Given a legacy controller whose card holds one open question
+    const store = new InMemoryTaskStore()
+    store.save([card({ openQuestions: [question()] })])
+    const controller = new BoardController({ store, sessions: sessions(), now: () => NOW })
+    controller.start()
+
+    // When an explanation is written on the question
+    const explained = await controller.answerOpenQuestion('task-a', 'q1', 'the flag reads its default from the board')
+
+    // Then the question keeps its place and the words land in its history
+    expect(explained).toBe(true)
+    const afterAnswer = controller.getSnapshot().tasks[0]?.openQuestions?.[0]
+    expect(afterAnswer?.status).toBe('open')
+    expect(afterAnswer?.entries[0]).toMatchObject({ kind: 'explanation', author: 'model', text: 'the flag reads its default from the board' })
+
+    // When the question is closed and then reopened
+    await controller.resolveOpenQuestion('task-a', 'q1')
+    const reopened = await controller.reopenOpenQuestion('task-a', 'q1')
+
+    // Then it waits for a decision again with its history intact
+    expect(reopened).toBe(true)
+    const afterReopen = controller.getSnapshot().tasks[0]?.openQuestions?.[0]
+    expect(afterReopen?.status).toBe('open')
+    expect(afterReopen?.entries).toHaveLength(1)
+  })
+
+  it('operator escalating with gates asks the Host for a card born with them', async () => {
+    // Given a Host-backed controller whose card holds one open question
+    const task = card({ openQuestions: [question()] })
+    const action = vi.fn(async () => snapshot(2, [task]))
+    const transport: TasksFlowTransport = {
+      bootstrap: async () => snapshot(1, [task]),
+      state: async () => snapshot(1, [task]),
+      action,
+      subscribe: () => () => undefined,
+    }
+    const controller = new BoardController({
+      store: new InMemoryTaskStore(), sessions: sessions(), transport, now: () => NOW,
+    })
+    controller.start()
+    await controller.retryHostSync()
+
+    // When the operator escalates the question with the review gate on
+    await controller.escalateOpenQuestion('task-a', 'q1', 'task', '  make the flag explicit  ', { needReview: true })
+
+    // Then the Host is asked for that card, with the operator's words and the gate
+    expect(action).toHaveBeenCalledWith({
+      kind: 'escalate-question',
+      taskId: 'task-a',
+      questionId: 'q1',
+      type: 'task',
+      words: 'make the flag explicit',
+      needReview: true,
+    }, undefined)
+    controller.dispose()
+  })
+})
+
 /** The sessions face the controller needs. */
 function sessions(): SessionsControllerFace {
   return { current: () => undefined, subscribe: () => () => undefined, open: vi.fn() }

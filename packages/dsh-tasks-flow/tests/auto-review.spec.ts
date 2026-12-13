@@ -646,12 +646,14 @@ describe('the verdict form, the remarks and the returns of a review', () => {
     await flushLaunchChain()
 
     // Then the work went through, and the remarks stayed on the card as its own
-    // open questions, each named as raised by a review
+    // open questions, each named as raised by a review and waiting for a person
+    // to decide: a remark of a review is never something the run only had to
+    // know, so its kind is always a decision
     expect(card(live).isolation?.review?.status).toBe('approved')
     const questions = live.ledger.getTask('card-1')?.openQuestions ?? []
-    expect(questions.map(question => [question.text, question.source, question.status])).toEqual([
-      ['the widget is not shown on the settings page', 'review', 'open'],
-      ['the label of the button is misspelled', 'review', 'open'],
+    expect(questions.map(question => [question.text, question.source, question.status, question.kind])).toEqual([
+      ['the widget is not shown on the settings page', 'review', 'open', 'decision'],
+      ['the label of the button is misspelled', 'review', 'open', 'decision'],
     ])
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)

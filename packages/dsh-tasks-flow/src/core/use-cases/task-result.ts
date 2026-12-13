@@ -26,7 +26,7 @@
  * The module is pure: it rewrites the list of cards it is given and answers
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
-import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, normalizeOpenQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
@@ -63,7 +63,7 @@ export interface RunResultRecordInput {
    * They are appended to the card's own list of open questions (repeats are
    * dropped by text), and the record keeps the trace of what it raised.
    */
-  openQuestions?: string[]
+  openQuestions?: (string | RaisedQuestion)[]
   /** The ids of the card's open questions this run closes. */
   resolvedQuestions?: string[]
   /** A snapshot of the prompt the run was given. */
@@ -82,6 +82,31 @@ export type ReportResultAction =
   | { kind: 'report-result'; taskId: string; operation: 'clear' }
   | { kind: 'report-result'; taskId: string; operation: 'resolve-question'; questionId: string }
   | { kind: 'report-result'; taskId: string; operation: 'attach-prompt'; resultId: string; prompt: string }
+  /**
+   * Add the person's own words to the history of one open question.
+   *
+   * This is the OPERATOR's action alone: the Host actions carry it and the
+   * agent tool does not, so a model cannot speak in the person's voice. The
+   * `decision` flag is the person's own mark — a comment saved as an
+   * architectural decision — and it is what the tile of the card reads as a
+   * human position (see `hasOperatorMark` in `core/card-results.ts`).
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'comment-question'; questionId: string; text: string; decision?: boolean }
+  /**
+   * Answer one open question with what the run already knows.
+   *
+   * This is the MODEL's action: the answer lands in the history of the question
+   * as an explanation, the question itself is not moved — only a person closes
+   * a question — and the answer can never be marked as a decision.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'answer-question'; questionId: string; text: string }
+  /**
+   * Return one closed question to the open list, keeping its history.
+   *
+   * This is the OPERATOR's action alone: a question that was closed too early
+   * waits for a decision again, with every entry it collected.
+   */
+  | { kind: 'report-result'; taskId: string; operation: 'reopen-question'; questionId: string }
 
 /** The outcome of one report action. */
 export interface ReportResultOutcome {
@@ -111,6 +136,18 @@ const REFUSED_DUPLICATE = 'this card already holds a run result with that id'
 const REFUSED_FACT = 'the facts of a run are never rewritten by hand'
 /** Refusal: the card holds no open question with that id. */
 const REFUSED_NO_QUESTION = 'this card holds no open question with that id'
+/** Refusal: the text an entry carries says nothing. */
+const REFUSED_NO_TEXT = 'a question entry needs text'
+/**
+ * Refusal: only the person at the board marks a decision.
+ *
+ * The decision flag is what the tile of the card reads as a human position, so
+ * it is never set by the model's own answer: the model explains, the person
+ * decides.
+ */
+const REFUSED_DECISION = 'only the operator marks an architectural decision'
+/** Refusal: the author of an entry is decided by the action that writes it. */
+const REFUSED_AUTHOR = 'the author of a question entry is the action that writes it'
 
 /**
  * The keys that hold a fact of the run. A record may CARRY the prompt, the
@@ -174,14 +211,14 @@ function withFields(task: TaskRecord, fields: Partial<TaskRecord>): TaskRecord {
  */
 function appendQuestions(
   existing: readonly CardOpenQuestion[],
-  raised: readonly string[],
+  raised: readonly { text: string; kind: QuestionKind }[],
   resultId: string,
   now: number,
 ): NewOpenQuestion[] {
   const questions: NewOpenQuestion[] = []
   const seen = new Set(existing.map(question => question.text))
   for (const raw of raised) {
-    const body = raw.trim()
+    const body = raw.text.trim()
     if (body === '' || seen.has(body)) continue
     seen.add(body)
     questions.push({
@@ -190,7 +227,10 @@ function appendQuestions(
       raisedAt: now,
       raisedByResultId: resultId,
       status: 'open',
-      kind: 'decision',
+      // The kind is the run's own advisory mark: a run that states none asks
+      // for a decision, because the board must never hide a question a person
+      // may have to answer.
+      kind: raw.kind,
       entries: [],
     })
   }
@@ -261,6 +301,12 @@ export function applyReportResult(
       return clearResults(tasks, task, now)
     case 'resolve-question':
       return resolveQuestion(tasks, task, action.questionId, now)
+    case 'comment-question':
+      return commentQuestion(tasks, task, action, now, limits)
+    case 'answer-question':
+      return answerQuestion(tasks, task, action, now, limits)
+    case 'reopen-question':
+      return reopenQuestion(tasks, task, action.questionId, now)
     case 'attach-prompt':
       return attachPrompt(tasks, task, action.resultId, action.prompt, now, limits)
     default:
@@ -298,7 +344,11 @@ function recordResult(
   if (history.some(entry => entry.id === id)) {
     return { tasks, applied: false, error: REFUSED_DUPLICATE }
   }
-  const raised = textList(input.openQuestions).map(entry => entry.trim()).filter(entry => entry !== '')
+  // A question a run raises may state its kind (`info` for something the run
+  // only had to tell). A question that states none asks for a decision.
+  const raised = normalizeRaisedQuestions(input.openQuestions)
+    .map(entry => ({ text: entry.text.trim(), kind: entry.kind ?? 'decision' as QuestionKind }))
+    .filter(entry => entry.text !== '')
     .slice(0, RUN_RESULT_RAISED_QUESTIONS_LIMIT)
   const candidate: RunResultRecord = {
     id,
@@ -308,7 +358,7 @@ function recordResult(
     steps: textList(input.steps),
     files: textList(input.files),
     commits: textList(input.commits),
-    ...(raised.length === 0 ? {} : { raisedQuestions: raised }),
+    ...(raised.length === 0 ? {} : { raisedQuestions: raised.map(entry => entry.text) }),
     ...(text(input.prompt) === '' ? {} : { prompt: text(input.prompt) }),
     ...(text(input.executionId) === '' ? {} : { executionId: text(input.executionId) }),
     ...(text(input.sessionId) === '' ? {} : { sessionId: text(input.sessionId) }),
@@ -530,4 +580,145 @@ function resolveQuestion(
     applied: true,
     questionId: id,
   }
+}
+
+/**
+ * The card with one question of it rewritten in place.
+ *
+ * The question keeps its place in the list of the card, so the reader of the
+ * card sees the same order of questions before and after the write.
+ * @param tasks - the current cards.
+ * @param task - the card that holds the question.
+ * @param question - the question after the write.
+ * @param now - the clock instant (ms epoch).
+ * @returns the rewritten cards and the question the action addressed.
+ */
+function withQuestion(
+  tasks: readonly TaskRecord[],
+  task: TaskRecord,
+  question: CardOpenQuestion,
+  now: number,
+): ReportResultOutcome {
+  const next = (task.openQuestions ?? []).map(entry => (entry.id === question.id ? question : entry))
+  return {
+    tasks: tasks.map(item => (item.id === task.id ? withFields(item, { openQuestions: next, updatedAt: now }) : item)),
+    applied: true,
+    questionId: question.id,
+  }
+}
+
+/**
+ * The question of a card that the given id names.
+ * @param task - the card to read.
+ * @param questionId - the id to look for.
+ * @returns the question, or undefined when the card holds none with that id.
+ */
+function questionById(task: TaskRecord, questionId: string): CardOpenQuestion | undefined {
+  const id = text(questionId)
+  if (id === '') return undefined
+  return (task.openQuestions ?? []).find(question => question.id === id)
+}
+
+/**
+ * The keys an action arrived with, as the payload they are.
+ *
+ * The action type states what a surface may send; this read is what the rules
+ * check, because a caller that is not the Host (a test, an embedder, a bug in a
+ * surface) may send more than the type allows and the rule must refuse it
+ * rather than drop it silently.
+ * @param action - the action as it arrived.
+ * @returns the action as its own row of keys.
+ */
+function payloadOf(action: object): Record<string, unknown> {
+  return action as Record<string, unknown>
+}
+
+/**
+ * Add the operator's own words to the history of one open question.
+ *
+ * The comment is the PERSON's voice: the entry is written as the operator's,
+ * and the decision flag — the mark of an architectural decision the tile of the
+ * card reads — is only honoured from this action. A question that the card does
+ * not hold is refused by name; a comment that says nothing is refused too, so
+ * the history never carries an empty entry.
+ */
+function commentQuestion(
+  tasks: readonly TaskRecord[],
+  task: TaskRecord,
+  action: Extract<ReportResultAction, { operation: 'comment-question' }>,
+  now: number,
+  limits: TasksFlowTextLimits,
+): ReportResultOutcome {
+  const row = payloadOf(action)
+  // The flag is a plain boolean of the person. A value this build cannot read
+  // is refused rather than taken for a decision, and an entry that claims
+  // another author is refused by name.
+  if (row.decision !== undefined && typeof row.decision !== 'boolean') {
+    return { tasks, applied: false, error: REFUSED_DECISION }
+  }
+  if (row.author !== undefined && row.author !== 'operator') {
+    return { tasks, applied: false, error: REFUSED_AUTHOR }
+  }
+  const body = text(action.text)
+  if (body === '') return { tasks, applied: false, error: REFUSED_NO_TEXT }
+  const question = questionById(task, action.questionId)
+  if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
+  const written = appendQuestionEntry(question, {
+    kind: row.decision === true ? 'decision' : 'comment',
+    author: 'operator',
+    text: body,
+  }, now, limits.runResultQuestionMaxLength)
+  return withQuestion(tasks, task, written, now)
+}
+
+/**
+ * Answer one open question with what the run already knows.
+ *
+ * The answer is the MODEL's voice and nothing more: it lands in the history as
+ * an explanation, the question keeps the state it had (only a person closes a
+ * question), and the decision flag of the person is refused by name, so a
+ * model's own words are never read as a human decision.
+ */
+function answerQuestion(
+  tasks: readonly TaskRecord[],
+  task: TaskRecord,
+  action: Extract<ReportResultAction, { operation: 'answer-question' }>,
+  now: number,
+  limits: TasksFlowTextLimits,
+): ReportResultOutcome {
+  const row = payloadOf(action)
+  if (row.decision !== undefined) return { tasks, applied: false, error: REFUSED_DECISION }
+  if (row.author !== undefined) return { tasks, applied: false, error: REFUSED_AUTHOR }
+  const body = text(action.text)
+  if (body === '') return { tasks, applied: false, error: REFUSED_NO_TEXT }
+  const question = questionById(task, action.questionId)
+  if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
+  const executionId = typeof row.executionId === 'string' ? row.executionId.trim() : ''
+  const written = appendQuestionEntry(question, {
+    kind: 'explanation',
+    author: 'model',
+    text: body,
+    ...(executionId === '' ? {} : { executionId }),
+  }, now, limits.runResultQuestionMaxLength)
+  return withQuestion(tasks, task, written, now)
+}
+
+/**
+ * Return one closed question to the open list, keeping its history.
+ *
+ * A question closed too early waits for a decision again. Its entries stay —
+ * the history is the reason the question is worth reopening — while the marks
+ * of a closure and of the card it was escalated into go away, because the
+ * question is not closed and not escalated any more.
+ */
+function reopenQuestion(
+  tasks: readonly TaskRecord[],
+  task: TaskRecord,
+  questionId: string,
+  now: number,
+): ReportResultOutcome {
+  const question = questionById(task, questionId)
+  if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
+  const { resolvedAt: _closed, escalatedCardId: _escalated, ...rest } = question
+  return withQuestion(tasks, task, { ...rest, status: 'open' }, now)
 }

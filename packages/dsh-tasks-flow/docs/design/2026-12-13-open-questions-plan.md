@@ -84,10 +84,10 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 
 **Interfaces:** Consumes Task 1. Produces действия comment/answer/reopen-question с проверкой авторства, вид вопроса в `openQuestions`/`findings`, эскалацию с переносом записей и опциями гейтов.
 
-- [ ] Тест: модель не может comment-question/reopen-question/поставить флаг решения; answer-question пишет объяснение без смены статуса; операторский комментарий с флагом даёт `decision`-запись.
-- [ ] Тест: `openQuestions` принимает вид (`info`/`decision`), `findings` всегда `decision`; эскалация переносит комментарий/решение в описание новой карточки и принимает опции гейтов.
-- [ ] Реализовать действия, авторство, вид, расширение эскалации.
-- [ ] vitest по файлам → PASS. Обновить docs. Коммит `feat(tasks-flow): question comment/answer/reopen actions and escalation carry-over`.
+- [x] Тест: модель не может comment-question/reopen-question/поставить флаг решения; answer-question пишет объяснение без смены статуса; операторский комментарий с флагом даёт `decision`-запись (`tests/report-result.spec.ts`, `tests/agent-tools.spec.ts`, `tests/open-question-actions.spec.ts`, `tests/card-results.spec.ts`).
+- [x] Тест: `openQuestions` принимает вид (`info`/`decision`), `findings` всегда `decision`; эскалация переносит комментарий/решение в описание новой карточки и принимает опции гейтов (`tests/run-results-escalation.spec.ts`, `tests/auto-review.spec.ts`).
+- [x] Реализовать действия, авторство, вид, расширение эскалации.
+- [x] vitest по файлам → PASS. Обновить docs. Коммит `feat(tasks-flow): question comment/answer/reopen actions and escalation carry-over`.
 
 ### Task 3: Прогоны продолжения по вопросу
 
