@@ -27,7 +27,7 @@
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
 import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, carryQuestionText, questionEntryRuns, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionEntry, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
-import { DEFAULT_TEXT_LIMITS, boundTextLength, type TasksFlowTextLimits } from '../text-limits.ts'
+import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
 export interface RunResultTextPatch {
