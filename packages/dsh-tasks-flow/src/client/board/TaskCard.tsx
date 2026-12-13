@@ -26,6 +26,7 @@ import { isolationRequired } from '../../core/card-kind.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { cardLabels, cardOutcome, cardNumberTitle, cardTimeline, MERGE_STATUS_KEY, RESULT_KEY, splitTitleKind } from './card-view.ts'
+import { settledMarkCount } from './question-summary.ts'
 import { CardNumber } from './CardNumber.tsx'
 import { dropEdgeOf, type DropEdge } from './column-order.ts'
 import { IconBranch, IconCardType, IconClock, IconSession } from './icons.tsx'
@@ -324,9 +325,13 @@ function TaskCardInner({
   const labels = cardLabels(task)
   // The questions the card's runs left for a person, split by the state each
   // one stands in. Read off the card's own list, so the tile can never disagree
-  // with the detail view — and a card whose questions are all answered still
-  // knows how many it went through.
+  // with the list the detail view shows.
   const questions = questionBreakdown(task)
+  // The stamp of the settled questions counts only the ones a person took a
+  // position on: a card that closed its questions as trivia, or handed them to a
+  // session with an instruction alone, carries no stamp — nothing of a human is
+  // on those questions, and the tile does not claim it is.
+  const settledMark = settledMarkCount(task)
 
   // The kind of the card, stated on the card itself: a feature owns a list of
   // tasks, a task is its leaf, a defect stands on its own, a research card
@@ -384,7 +389,7 @@ function TaskCardInner({
     subtasksRunning > 0 ? t('card.subtasksRunning', { count: String(subtasksRunning) }) : '',
     questions.open > 0
       ? t('card.questions', { count: String(questions.open) })
-      : questions.total > 0 ? t('card.questions.settled', { count: String(questions.total) }) : '',
+      : settledMark > 0 ? t('card.questions.settled', { count: String(settledMark) }) : '',
     ...labels.map(label => t(label.hint)),
     tagNames.length > 0 ? t('card.tagsLabel', { tags: tagNames.join(', ') }) : '',
   ].filter(Boolean).join(' · ')
@@ -514,8 +519,11 @@ function TaskCardInner({
   //
   // A card whose questions are all closed keeps a badge too: the counter would
   // vanish and a settled card would read exactly like one that never asked
-  // anything. The closed stamp names the same count in a neutral tone, and it
-  // is what the Done column shows when the last question is answered.
+  // anything. The stamp names the questions a person actually took a position
+  // on — a comment or an architectural decision — in a neutral tone, and it is
+  // what the Done column shows when the last question is answered. A card whose
+  // questions the work settled by itself wears no stamp: nothing human was said
+  // about them.
   const openQuestions = questions.open
   const questionBadge = openQuestions > 0
     ? (
@@ -527,13 +535,13 @@ function TaskCardInner({
         {t('card.questions', { count: String(openQuestions) })}
       </span>
     )
-    : questions.total > 0 && (
+    : settledMark > 0 && (
       <span
         className={css.cardQuestions}
-        data-settled-questions={String(questions.total)}
+        data-settled-questions={String(settledMark)}
         title={t('card.questions.settled.hint')}
       >
-        {t('card.questions.settled', { count: String(questions.total) })}
+        {t('card.questions.settled', { count: String(settledMark) })}
       </span>
     )
 

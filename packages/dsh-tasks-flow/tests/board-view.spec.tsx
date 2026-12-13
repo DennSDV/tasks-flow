@@ -10,8 +10,9 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { TasksFlowPanel } from '../src/client/native-panel.tsx'
 import { TasksFlow } from '../src/client/board/TasksFlow.tsx'
+import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
-import type { TaskRecord } from '../src/core/tasks.ts'
+import type { CardOpenQuestion, QuestionEntry, TaskRecord } from '../src/core/tasks.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -443,5 +444,108 @@ describe('TasksFlow card rows, density switches and column rails', () => {
     // the density switch stays out of it
     expect(archiveColumn.querySelector('header h3 + span')?.textContent).toBe('1')
     expect(archiveColumn.querySelectorAll('button[data-dsh-part="density-toggle"]')).toHaveLength(0)
+  })
+})
+
+describe('TasksFlow tile mark of the settled questions', () => {
+  const settledRun = { id: 'e-settled', sessionId: 's', startedAt: 1, endedAt: 2, result: 'succeeded' as const, error: undefined }
+
+  /** One question of a card, closed unless the case says otherwise. */
+  function question(overrides: Partial<CardOpenQuestion> = {}): CardOpenQuestion {
+    return {
+      id: 'q1',
+      text: 'Does the flag need a default?',
+      raisedAt: 1,
+      status: 'resolved',
+      number: 1,
+      kind: 'decision',
+      entries: [],
+      ...overrides,
+    }
+  }
+
+  /** One thing said about a question, written by the operator unless said otherwise. */
+  function entry(overrides: Partial<QuestionEntry> = {}): QuestionEntry {
+    return { id: 'e1', at: 2, kind: 'comment', author: 'operator', text: 'Keep the operator default.', ...overrides }
+  }
+
+  /** The tile of the card carrying the given title. */
+  function tileOf(container: HTMLElement, title: string): HTMLElement {
+    const tile = [...container.querySelectorAll<HTMLElement>('article[data-dsh-part="card"]')]
+      .find(card => card.textContent?.includes(title) === true)
+    if (tile === undefined) throw new Error(`the board paints no card titled ${title}`)
+    return tile
+  }
+
+  it('operator scanning the board sees no mark on a card whose questions settled without their word', async () => {
+    // Given a done card whose trivia question was closed silently and whose
+    // other question was escalated into a session with an instruction alone
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const controller = fakeController({
+      tasks: [task({
+        id: 't-quiet',
+        title: 'Quiet card',
+        status: 'done',
+        executions: [settledRun],
+        openQuestions: [
+          question({ id: 'q1', kind: 'info', entries: [] }),
+          question({
+            id: 'q2',
+            number: 2,
+            status: 'escalated',
+            escalatedCardId: 't-child',
+            entries: [
+              entry({ id: 'e1', kind: 'instruction', text: 'Rename the flag and update the docs.' }),
+              entry({ id: 'e2', kind: 'escalation', author: 'board', cardId: 't-child', text: 'Rename the flag' }),
+            ],
+          }),
+        ],
+      })],
+    })
+
+    // When the board paints the tile
+    await act(async () => { root.render(<TasksFlow controller={controller} />) })
+
+    // Then the card says nothing about waiting questions
+    const tile = tileOf(container, 'Quiet card')
+    expect(tile.querySelector('[data-open-questions]')).toBeNull()
+    // And it wears no mark either: no person took a position on those questions
+    expect(tile.querySelector('[data-settled-questions]')).toBeNull()
+  })
+
+  it('operator scanning the board sees the mark name the settled questions they spoke on', async () => {
+    // Given a done card with three settled questions: one carrying a comment of
+    // the operator, one a saved decision, and one closed as trivia
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    roots.push(root)
+    const controller = fakeController({
+      tasks: [task({
+        id: 't-spoken',
+        title: 'Spoken card',
+        status: 'done',
+        executions: [settledRun],
+        openQuestions: [
+          question({ id: 'q1', entries: [entry({ id: 'e1', kind: 'comment' })] }),
+          question({ id: 'q2', number: 2, entries: [entry({ id: 'e2', kind: 'decision' })] }),
+          question({ id: 'q3', number: 3, kind: 'info', entries: [] }),
+        ],
+      })],
+    })
+
+    // When the board paints the tile
+    await act(async () => { root.render(<TasksFlow controller={controller} />) })
+
+    // Then the mark counts the two questions the operator answered, not the
+    // third one the card closed on its own
+    const stamp = tileOf(container, 'Spoken card').querySelector<HTMLElement>('[data-settled-questions]')
+    expect(stamp?.getAttribute('data-settled-questions')).toBe('2')
+    expect(stamp?.textContent).toContain('2')
+    // And its hint names what the number means
+    expect(stamp?.getAttribute('title')).toBe(t('card.questions.settled.hint'))
   })
 })

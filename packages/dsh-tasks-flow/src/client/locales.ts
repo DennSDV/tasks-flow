@@ -799,11 +799,13 @@ export const en = {
   'card.isolationLabel': 'isolated mode',
   'card.questions': '{count} open questions',
   'card.questions.hint': 'This card still has {count} open questions that need a decision.',
-  // A card whose questions are all answered keeps a stamp of it: the badge says
-  // how many questions the card went through, so a settled card never reads as
-  // one that never asked anything.
-  'card.questions.settled': '{count} questions all settled',
-  'card.questions.settled.hint': 'This card has no open questions left.',
+  // A card whose settled questions carry the word of a person keeps a stamp of
+  // it: the badge names the questions the operator took a position on, so a card
+  // settled by hand never reads as one that never asked anything. A card that
+  // closed its questions as trivia or handed them to a session wears no stamp:
+  // nothing of a person is on them.
+  'card.questions.settled': '{count} questions you commented on',
+  'card.questions.settled.hint': 'No open questions left. The number names the settled questions carrying your comment or your decision.',
   'card.subtasksBreakdown': 'Tasks {total}: {todo} to do, {running} running, {done} done',
   'card.result.succeeded': 'last succeeded',
   'card.result.failed': 'last failed',

@@ -562,11 +562,16 @@ describe('the open questions on the board tile', () => {
   })
 
   it('operator scanning the board sees the stamp of a card whose questions are all answered', () => {
-    // Given a card whose questions are all closed
+    // Given a card whose only question is closed and carries a comment of the operator
     controllerFake()
     const container = render(
       <TaskCard
-        task={card({ openQuestions: [question({ status: 'resolved' })] })}
+        task={card({
+          openQuestions: [question({
+            status: 'resolved',
+            entries: [{ id: 'e1', at: Date.UTC(2026, 0, 2, 11, 0, 0), kind: 'comment', author: 'operator', text: 'Keep the operator default.' }],
+          })],
+        })}
         pending={false}
         onClick={() => {}}
       />,
@@ -597,11 +602,16 @@ describe('the open questions on the board tile', () => {
   })
 
   it('operator reading the label of a settled card hears that its questions are answered', () => {
-    // Given a card whose questions are all closed
+    // Given a card whose only question is closed after the operator saved a decision
     controllerFake()
     const container = render(
       <TaskCard
-        task={card({ openQuestions: [question({ status: 'resolved' })] })}
+        task={card({
+          openQuestions: [question({
+            status: 'resolved',
+            entries: [{ id: 'e1', at: Date.UTC(2026, 0, 2, 11, 0, 0), kind: 'decision', author: 'operator', text: 'One module stays.' }],
+          })],
+        })}
         pending={false}
         onClick={() => {}}
       />,
