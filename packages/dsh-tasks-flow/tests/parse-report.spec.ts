@@ -43,6 +43,7 @@ const analysis: TasksFlowParseAnalysis = {
 describe('parse report rendering', () => {
   it('operator parsing a draft sees the field values under their names first', () => {
     // Given a parse draft with all three fields and a kind
+    // When the report is rendered
     const report = renderParseReport({
       title: 'Rework the export',
       type: 'bug',
@@ -64,6 +65,7 @@ describe('parse report rendering', () => {
 
   it('operator parsing a draft without an analysis gets only the field sections', () => {
     // Given a plain three-field draft
+    // When the report is rendered
     const report = renderParseReport({ title: 'T', description: 'D', prompt: 'P' }, labels)
 
     // Then no analysis section is rendered, and skills and tools are absent
@@ -75,6 +77,7 @@ describe('parse report rendering', () => {
 
   it('operator parsing facets sees them as bulleted sections in the review order', () => {
     // Given a draft whose analysis carries six non-empty facets
+    // When the report is rendered
     const report = renderParseReport({ title: '', description: '', prompt: '', analysis }, labels)
 
     // Then each facet reads as a label with dash items, empty ones absent
@@ -88,6 +91,7 @@ describe('parse report rendering', () => {
 
   it('operator parsing a body line that looks like a section sees it escaped', () => {
     // Given a description that carries a line starting like a known label
+    // When the report is rendered
     const report = renderParseReport({ title: 'T', description: 'Two ways:\nTools: read, grep\nDone.', prompt: 'P' }, labels)
 
     // Then the body line is escaped so parsing cannot mistake it for a section
@@ -106,6 +110,7 @@ describe('parse report read-back', () => {
       prompt: 'Rework the export to stream the payload.',
       analysis,
     }
+    // When the report is rendered and read back without edits
     const parsed = parseParseReport(renderParseReport(draft, labels), labels)
 
     // Then every field, skill, tool and facet survives the round trip
@@ -127,6 +132,7 @@ describe('parse report read-back', () => {
     const report = renderParseReport({ title: 'Rework the export', description: 'D', prompt: 'P', analysis }, labels)
       .replace('Title: Rework the export', 'Title: Speed up the export')
       .replace('- large ledgers time out', '- huge ledgers stall the request')
+    // When the edited report is read back
     const parsed = parseParseReport(report, labels)
 
     // Then the edited words are what the form would receive
@@ -137,6 +143,7 @@ describe('parse report read-back', () => {
   it('operator adding own columns keeps them as extra sections', () => {
     // Given a report the operator extended with two columns of their own
     const report = `${renderParseReport({ title: 'T', description: 'D', prompt: 'P' }, labels)}\n\nWho reviews:\n- the team\n\nRollback:\n- revert the one commit`
+    // When the extended report is read back
     const parsed = parseParseReport(report, labels)
 
     // Then the added columns survive verbatim for the description block
@@ -148,6 +155,7 @@ describe('parse report read-back', () => {
 
   it('operator naming the kind in its own words still gets the kind', () => {
     // Given Kind lines with the display name, the raw id and a foreign word
+    // When each line is read back
     const byDisplay = parseParseReport('Kind: Research', labels)
     const byId = parseParseReport('Kind: bug', labels)
     const unknown = parseParseReport('Kind: incident', labels)
@@ -160,6 +168,7 @@ describe('parse report read-back', () => {
 
   it('operator deleting a section leaves that field for the apply step to skip', () => {
     // Given a report stripped of the title and prompt sections
+    // When the stripped report is read back
     const parsed = parseParseReport('Description:\njust the note', labels)
 
     // Then the removed sections read empty rather than throwing
@@ -171,6 +180,7 @@ describe('parse report read-back', () => {
   it('operator writing malformed values gets them bounded, not fatal', () => {
     // Given a skills line past the card cap and a kind of a wrong shape
     const report = `Skills: ${Array.from({ length: PARSE_REPORT_LIST_LIMIT + 4 }, (_, i) => `s${i}`).join(', ')}\n\nTitle: ${'x'.repeat(400)}`
+    // When the malformed report is read back
     const parsed = parseParseReport(report, labels)
 
     // Then skills keep the card's own cap and the title keeps the line cap
@@ -181,6 +191,7 @@ describe('parse report read-back', () => {
   it('operator adding more extra columns than the cap gets the first ones kept', () => {
     // Given more extra sections than the report keeps
     const report = Array.from({ length: PARSE_REPORT_EXTRA_LIMIT + 3 }, (_, index) => `Column ${index}:\n- item ${index}`).join('\n\n')
+    // When the crowded report is read back
     const parsed = parseParseReport(report, labels)
 
     // Then only the cap survives, in order
@@ -190,6 +201,7 @@ describe('parse report read-back', () => {
 
   it('operator writing text before any label gets it kept as an unlabeled extra', () => {
     // Given a free preamble line that names no section
+    // When the report is read back
     const parsed = parseParseReport('a stray thought\n\nTitle: T', labels)
 
     // Then nothing is lost: the preamble rides the extra sections
@@ -200,6 +212,7 @@ describe('parse report read-back', () => {
   it('operator parsing a facet list past the cap gets it bounded and deduped', () => {
     // Given a Risks section with repeats and more items than the cap
     const many = Array.from({ length: PARSE_REPORT_LIST_LIMIT + 5 }, (_, index) => `- risk ${index % 30}`)
+    // When the long list is read back
     const parsed = parseParseReport(['Risks:', ...many].join('\n'), labels)
 
     // Then the list stops at the cap without duplicates
@@ -209,6 +222,7 @@ describe('parse report read-back', () => {
 
   it('operator applying an empty report gets the signal that there is nothing to write', () => {
     // Given a report with no value anywhere
+    // When the report is read back
     const parsed = parseParseReport('\n\n   \n', labels)
 
     // Then the apply step has nothing to do
@@ -239,6 +253,7 @@ describe('parse report notes block', () => {
     // Given a report that names no facet and carries no extra section
     const parsed = parseParseReport(renderParseReport({ title: 'T', description: 'D', prompt: 'P' }, labels), labels)
 
+    // When the apply step builds the notes block
     // Then the description stays the operator's text alone
     expect(formatParseReportNotes(parsed, labels, 'AI analysis')).toBe('')
   })

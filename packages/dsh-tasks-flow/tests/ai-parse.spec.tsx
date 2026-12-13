@@ -146,15 +146,20 @@ function reportText(container: HTMLElement): string {
 }
 
 describe('new-task AI parse section (#1540)', () => {
-  it('stays hidden when the deployment cannot parse', () => {
+  it('operator sees no parse section when the deployment cannot parse', () => {
+    // Given a deployment that offers no parse capability
     const { container } = renderModal({ canParseTask: false })
+
+    // When the new-task form renders
+    // Then the parse section is absent
     expect(container.querySelector('[data-dsh-part="ai-parse"]')).toBeNull()
   })
 
-  it('sends the pasted text, the picked model and the form shape; the report fills nothing on its own', async () => {
+  it('operator starts a parse sees the pasted text, the picked model and the form shape sent; the report fills nothing on its own', async () => {
+    // Given a rendered new-task modal carrying the parse section
     const { container, parseTaskDraft } = renderModal()
     const section = container.querySelector('[data-dsh-part="ai-parse"]')
-    expect(section).not.toBeNull()
+    if (section === null) throw new Error('the parse section is missing')
     // A bug is the kind that carries a run prompt, so the report has a prompt
     // section to propose; a feature has none (see the card-kind rule).
     chooseCardType(container, 'bug')
@@ -164,6 +169,7 @@ describe('new-task AI parse section (#1540)', () => {
     chooseOption(section!.querySelector('select')!, 'deepseek/deepseek-chat')
     expect(parseButton(container).disabled).toBe(true)
 
+    // When the operator parses a pasted note with a model picked
     await runParseOf(container, '  Send the quote to Zhang Gong before next Wednesday  ')
 
     expect(parseTaskDraft).toHaveBeenCalledOnce()
@@ -276,6 +282,9 @@ describe('new-task AI parse section (#1540)', () => {
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => ({ ...draft, type: 'research' as const, expectedResult: 'the answer names the file' })),
     })
+
+    // When the operator picks a kind by hand, then parses and applies a report
+    // that proposes another
     chooseCardType(container, 'bug')
     await runParseOf(container, 'why is the cache cold?')
     await applyReport(container)
@@ -286,9 +295,14 @@ describe('new-task AI parse section (#1540)', () => {
     expect(container.querySelector('[data-dsh-part="new-card-type-proposal"]')).toBeNull()
   })
 
-  it('shows the reason a parse failed', async () => {
+  it('operator sees the reason a parse failed', async () => {
+    // Given a parse that cannot run: the model is not available
     const { container } = renderModal({ parseTaskDraft: vi.fn(async () => { throw new Error('no model available') }) })
+
+    // When the operator parses a note
     await runParseOf(container, 'some note')
+
+    // Then the report names the reason, and the typed fields stay as they were
     expect(container.querySelector('[data-dsh-part="ai-parse"]')!.textContent).toContain('no model available')
     // A failed parse never overwrites what the user already typed.
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', '')
