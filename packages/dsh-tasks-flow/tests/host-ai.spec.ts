@@ -226,3 +226,113 @@ describe('task parse through the llm service', () => {
     await expect(parseTaskDraft(fakeLlm(['{}']), { text: '   ', model: 'p/m' })).rejects.toMatchObject({ code: 'parse-failed' })
   })
 })
+
+describe('task parse structured analysis', () => {
+  const analysisReply = JSON.stringify({
+    title: 'Rework the export',
+    description: 'The note',
+    prompt: 'Do the rework',
+    type: 'feature',
+    expectedResult: 'the export streams',
+    analysis: {
+      skills: ['dsh-web-agent-coding', 'not-in-roster'],
+      tools: ['read', 'grep'],
+      feature: { title: 'Export rework', reason: 'several deliverables' },
+      context: ['the export loads everything into memory'],
+      constraints: ['keep the v1 format'],
+      dependencies: ['the storage refactor'],
+      risks: ['large ledgers time out'],
+      unknowns: ['the target memory budget'],
+      definitionOfDone: ['a 10k-card ledger exports under 5s'],
+    },
+  })
+
+  it('operator parsing a note gets the normalized analysis beside the draft fields', () => {
+    // Given a model reply carrying the three fields and a full analysis
+    // When the board builds the draft from it
+    const draft = draftFromReply(analysisReply, 'the note')
+
+    // Then the fields survive and the analysis rides beside them
+    expect(draft.title).toBe('Rework the export')
+    expect(draft.analysis).toEqual({
+      // Without a roster the names survive: the Host filters only against
+      // the roster it actually passed to the model.
+      skills: ['dsh-web-agent-coding', 'not-in-roster'],
+      tools: ['read', 'grep'],
+      feature: { title: 'Export rework', reason: 'several deliverables' },
+      context: ['the export loads everything into memory'],
+      constraints: ['keep the v1 format'],
+      dependencies: ['the storage refactor'],
+      risks: ['large ledgers time out'],
+      unknowns: ['the target memory budget'],
+      definitionOfDone: ['a 10k-card ledger exports under 5s'],
+    })
+  })
+
+  it('operator parsing with a skill roster gets only served skills suggested', () => {
+    // Given a reply naming a served skill and an invented one
+    // When the board builds the draft against the roster it passed the model
+    const draft = draftFromReply(analysisReply, 'the note', {
+      skills: [{ name: 'dsh-web-agent-coding', description: 'coding workflow', modelInvocable: true }],
+    })
+
+    // Then only the served skill survives
+    expect(draft.analysis?.skills).toEqual(['dsh-web-agent-coding'])
+  })
+
+  it('operator parsing a malformed analysis keeps the three fields', () => {
+    // Given a reply whose analysis is not an object
+    const reply = '{"title":"T","description":"D","prompt":"P","analysis":"not an object"}'
+
+    // When the board builds the draft from it
+    const draft = draftFromReply(reply, 'source')
+
+    // Then the fields survive and no analysis is carried
+    expect(draft).toEqual({ title: 'T', description: 'D', prompt: 'P' })
+    expect('analysis' in draft).toBe(false)
+  })
+
+  it('operator parsing an analysis with nothing usable gets no analysis field', () => {
+    // Given a reply whose analysis holds only blanks and a titleless feature
+    const reply = '{"title":"T","description":"D","prompt":"P","analysis":{"skills":[],"context":["  "],"feature":{"title":""}}}'
+
+    // When the board builds the draft from it
+    const draft = draftFromReply(reply, 'source')
+
+    // Then the empty analysis is omitted, not carried empty
+    expect('analysis' in draft).toBe(false)
+  })
+
+  it('operator parsing with rosters gets them in the user message before the note', async () => {
+    // Given a deployment serving one skill and two tools
+    const calls: GenerateOptions[] = []
+    const llm = fakeLlm(['{"title":"T","description":"D","prompt":"P"}'], calls)
+
+    // When the board parses a note with those rosters
+    await parseTaskDraft(llm, { text: 'the note', model: 'p/m' }, undefined, {
+      skills: [{ name: 'card-skills', description: 'the skill picker', modelInvocable: true }],
+      tools: ['read', 'grep'],
+    })
+
+    // Then the rosters travel before the note and the rules stay in the system prompt
+    const message = calls[0]!.messages[0]!.content[0]!
+    expect(message.type).toBe('text')
+    const text = (message as { type: 'text'; text: string }).text
+    expect(text).toContain('AVAILABLE SKILLS:\n- card-skills: the skill picker')
+    expect(text).toContain('AVAILABLE TOOLS:\n- read\n- grep')
+    expect(text.endsWith('NOTE:\nthe note')).toBe(true)
+    expect(calls[0]!.system).toContain('analysis')
+  })
+
+  it('operator parsing without rosters gets the bare note', async () => {
+    // Given a deployment with no skill roster and no tool roster
+    const calls: GenerateOptions[] = []
+    const llm = fakeLlm(['{"title":"T","description":"D","prompt":"P"}'], calls)
+
+    // When the board parses a note
+    await parseTaskDraft(llm, { text: 'the note', model: 'p/m' }, undefined, { skills: [], tools: [] })
+
+    // Then the user message is the bare note, byte-identical to the pre-analysis request
+    expect(calls[0]!.messages[0]!.content).toEqual([{ type: 'text', text: 'the note' }])
+  })
+})

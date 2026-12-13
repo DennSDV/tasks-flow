@@ -4269,6 +4269,50 @@ button.priorityValue:hover:not(:disabled) {
   flex: none;
 }
 
+/* The structured analysis a parse returns: the review reads as labelled
+   item lists inside the parse region, with one action that appends it to
+   the description. */
+.aiAnalysis {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.aiAnalysisLine {
+  margin: 0;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.aiAnalysisSection {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.aiAnalysisLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.aiAnalysisList {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.aiAnalysisList li {
+  margin: 0;
+}
+
+.aiAnalysis .ghostButton {
+  align-self: flex-start;
+}
+
 /* --- subtask tree (parent link, cascade runs) ---------------------------------
  * A subtask is an ordinary card with a parent link; the badges below only mark
  * the lineage on the board, and the detail block lists the direct children

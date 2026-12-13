@@ -583,6 +583,34 @@ export function resolveToolRegistry(ctx: Context): AgentToolRegistry | undefined
   }
 }
 
+/** Most tool names the parse roster carries (the registry can be large). */
+const PARSE_TOOL_ROSTER_LIMIT = 100
+
+/**
+ * The tool names the deployment serves, for the parse analysis.
+ *
+ * The read is defensive like every optional-service lookup here: a registry
+ * without a listing face, or one that throws, leaves the analysis without a
+ * tool roster instead of failing the parse. Names only — the analysis advises
+ * which tools the work needs, it never grants an execution.
+ * @param ctx - the plugin context.
+ * @returns the bounded tool names, or undefined when none can be read.
+ */
+function resolveToolRoster(ctx: Context): string[] | undefined {
+  try {
+    const tools = ctx.get('tools') as { getAll?: () => readonly { name?: unknown }[] } | undefined
+    if (tools === undefined || typeof tools.getAll !== 'function') return undefined
+    const names: string[] = []
+    for (const definition of tools.getAll()) {
+      if (typeof definition?.name === 'string' && definition.name !== '') names.push(definition.name)
+      if (names.length >= PARSE_TOOL_ROSTER_LIMIT) break
+    }
+    return names
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * The part of the tool service the review mask uses: a scoped restriction.
  *
@@ -1281,7 +1309,21 @@ function applyImpl(ctx: Context, config?: Config): void {
         parseTask: async (request, signal) => {
           const llm = resolveLlmRuntime(ctx)
           if (llm === undefined) throw new TaskParseError('no-model', 'this deployment serves no llm service')
-          return await parseTaskDraft(llm, request, signal)
+          // The rosters the analysis picks from: the same skill roster the
+          // form's picker shows (the Host resolves the workspace id itself),
+          // and the tool names when the registry exposes a listing face. A
+          // roster read failure degrades the analysis, never the parse.
+          let skills: SkillCatalogEntry[] = []
+          try {
+            skills = (await host.skillCatalogOptions(request.workspaceId, request.mode)).skills
+          } catch {
+            skills = []
+          }
+          const tools = resolveToolRoster(ctx)
+          return await parseTaskDraft(llm, request, signal, {
+            skills,
+            ...(tools === undefined ? {} : { tools }),
+          })
         },
       })
       for (const route of routes) disposers.push(ctx.webServer.register(route))

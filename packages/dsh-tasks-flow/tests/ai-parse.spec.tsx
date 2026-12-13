@@ -13,6 +13,7 @@ import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { openFormSection } from './form-sections.ts'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
+import type { TaskRecord } from '../src/core/tasks.ts'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -27,11 +28,19 @@ afterEach(() => {
 
 const draft = { title: 'Parsed title', description: 'Parsed description', prompt: 'Parsed prompt' }
 
-function renderModal(options: { canParseTask?: boolean; parseTaskDraft?: unknown } = {}): {
+function renderModal(options: {
+  canParseTask?: boolean
+  parseTaskDraft?: unknown
+  parentTask?: TaskRecord
+  defaultWorkspaceId?: string
+  createTaskConfirmed?: (input: never) => Promise<unknown>
+} = {}): {
   container: HTMLElement
   parseTaskDraft: ReturnType<typeof vi.fn>
+  createTaskConfirmed: ReturnType<typeof vi.fn>
 } {
   const parseTaskDraft = (options.parseTaskDraft ?? vi.fn(async () => draft)) as ReturnType<typeof vi.fn>
+  const createTaskConfirmed = vi.fn(options.createTaskConfirmed ?? (async () => undefined)) as ReturnType<typeof vi.fn>
   const snapshot: ControllerSnapshot = {
     tasks: [],
     boardOpen: true,
@@ -48,17 +57,26 @@ function renderModal(options: { canParseTask?: boolean; parseTaskDraft?: unknown
   const controller = {
     getSnapshot: () => snapshot,
     subscribe: () => () => {},
-    createTaskConfirmed: vi.fn(),
+    createTaskConfirmed,
     parseTaskDraft,
   } as unknown as BoardController
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
   roots.push(root)
-  act(() => { root.render(<NewTaskModal controller={controller} onClose={() => undefined} />) })
+  act(() => {
+    root.render(
+      <NewTaskModal
+        controller={controller}
+        onClose={() => undefined}
+        {...(options.parentTask === undefined ? {} : { parentTask: options.parentTask })}
+        {...(options.defaultWorkspaceId === undefined ? {} : { defaultWorkspaceId: options.defaultWorkspaceId })}
+      />,
+    )
+  })
   // The parse region starts collapsed; every test below drives its fields.
   if (options.canParseTask !== false) openFormSection(container, t('new.section.parse'))
-  return { container, parseTaskDraft }
+  return { container, parseTaskDraft, createTaskConfirmed }
 }
 
 function field(container: HTMLElement, placeholder: string): HTMLInputElement | HTMLTextAreaElement {
@@ -251,5 +269,223 @@ describe('new-task AI parse section (#1540)', () => {
     expect(run?.getAttribute('type')).toBe('button')
     expect(run?.closest('[data-dsh-part="ai-parse"]')).toBe(container.querySelector('[data-dsh-part="ai-parse"]'))
     expect(run?.className).not.toBe(submit?.className)
+  })
+})
+
+/** Find a button by its exact label. */
+function buttonByText(container: HTMLElement, label: string): HTMLButtonElement {
+  const button = [...container.querySelectorAll<HTMLButtonElement>('button')].find(candidate => candidate.textContent === label)
+  if (button === undefined) throw new Error(`no button labelled ${label}`)
+  return button
+}
+
+/** Click a button and let the async handler settle. */
+async function click(button: HTMLButtonElement): Promise<void> {
+  await act(async () => { button.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+}
+
+/** Run one parse of a pasted note. */
+async function runParseOf(container: HTMLElement, note: string): Promise<void> {
+  typeInto(field(container, t('new.aiParsePlaceholder')), note)
+  await click(parseButton(container))
+}
+
+const analysis = {
+  skills: ['dsh-web-agent-coding'],
+  tools: ['read', 'grep'],
+  context: ['the export loads everything into memory'],
+  constraints: ['keep the v1 format'],
+  dependencies: [],
+  risks: ['large ledgers time out'],
+  unknowns: [],
+  definitionOfDone: ['a 10k-card ledger exports under 5s'],
+}
+
+describe('new-task AI parse analysis', () => {
+  it('operator parsing a note sees the structured review inside the parse region', async () => {
+    // Given the create dialog whose parse returns a full analysis
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
+    })
+
+    // When the operator parses a note
+    await runParseOf(container, 'rework the export')
+
+    // Then the review reads inside the parse region, and empty facets are not rendered
+    const region = container.querySelector('[data-dsh-part="ai-parse"]')!
+    expect(region.textContent).toContain(t('new.aiAnalysis.title'))
+    expect(region.textContent).toContain('the export loads everything into memory')
+    expect(region.textContent).toContain('keep the v1 format')
+    expect(region.textContent).toContain('large ledgers time out')
+    expect(region.textContent).toContain('a 10k-card ledger exports under 5s')
+    expect(region.textContent).toContain('read, grep')
+    expect(region.textContent).not.toContain(t('new.aiAnalysis.dependencies'))
+  })
+
+  it('operator creating a card after a parse gets the suggested skills on it', async () => {
+    // Given a parse that suggests a skill, and a bug kind that carries a run prompt
+    const { container, createTaskConfirmed } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
+    })
+    chooseCardType(container, 'bug')
+
+    // When the operator parses and submits the form
+    await runParseOf(container, 'fix the export')
+    await click(container.querySelector<HTMLButtonElement>('button[type="submit"]')!)
+
+    // Then the created card names the suggested skill
+    expect(createTaskConfirmed).toHaveBeenCalledOnce()
+    expect(createTaskConfirmed.mock.calls[0]![0]).toMatchObject({ type: 'bug', skills: ['dsh-web-agent-coding'] })
+  })
+
+  it('operator parsing from a workspace-targeted form sends that workspace', async () => {
+    // Given the create dialog opened with a default workspace
+    const { container, parseTaskDraft } = renderModal({ defaultWorkspaceId: 'ws-1' })
+
+    // When the operator parses a note
+    await runParseOf(container, 'a note')
+
+    // Then the request carries the workspace so the Host reads its skill roster
+    expect(parseTaskDraft.mock.calls[0]![0]).toEqual({ text: 'a note', workspaceId: 'ws-1' })
+  })
+
+  it('operator appending the analysis to the description does it once', async () => {
+    // Given a parse whose analysis carries facets and tools
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
+    })
+    await runParseOf(container, 'rework the export')
+
+    // When the operator appends the analysis to the description
+    await click(buttonByText(container, t('new.aiAnalysis.addToDescription')))
+
+    // Then the description carries the labelled block, and the action is spent
+    const description = field(container, t('new.descriptionPlaceholder')).value
+    expect(description).toContain(draft.description)
+    expect(description).toContain(t('new.aiAnalysis.blockHeading'))
+    expect(description).toContain('- the export loads everything into memory')
+    expect(description).toContain(`${t('new.aiAnalysis.tools')}: read, grep`)
+    expect(buttonByText(container, t('new.aiAnalysis.addedToDescription')).disabled).toBe(true)
+  })
+
+  it('operator accepting the feature proposal gets the feature created at submit and the card nested as a task', async () => {
+    // Given a parse that proposes a feature container
+    const { container, createTaskConfirmed } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({
+        ...draft,
+        analysis: { ...analysis, feature: { title: 'Export rework', reason: 'several deliverables' } },
+      })),
+      createTaskConfirmed: async (input: { type?: string }) => ({
+        id: input.type === 'feature' ? 'feature-1' : 'task-1',
+      }),
+    })
+    await runParseOf(container, 'rework the export, it is several deliverables')
+
+    // When the operator accepts the proposal and submits
+    await click(buttonByText(container, t('new.aiAnalysis.featureApply')))
+    // The kind picker is replaced by the plan statement.
+    expect(container.querySelector('[data-dsh-part="new-card-type"]')).toBeNull()
+    expect(container.textContent).toContain(t('new.aiAnalysis.featurePlanned', { title: 'Export rework' }))
+    await click(container.querySelector<HTMLButtonElement>('button[type="submit"]')!)
+
+    // Then nothing was created before the submit, and the submit creates the
+    // feature first and the work card as a task under it
+    expect(createTaskConfirmed).toHaveBeenCalledTimes(2)
+    expect(createTaskConfirmed.mock.calls[0]![0]).toMatchObject({
+      title: 'Export rework', type: 'feature', description: 'several deliverables',
+    })
+    expect(createTaskConfirmed.mock.calls[1]![0]).toMatchObject({
+      title: draft.title, type: 'task', parentId: 'feature-1', skills: ['dsh-web-agent-coding'],
+    })
+  })
+
+  it('operator cancelling the plan gets the standalone feature form back', async () => {
+    // Given an accepted feature plan
+    const { container, createTaskConfirmed } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({
+        ...draft,
+        analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } },
+      })),
+    })
+    await runParseOf(container, 'rework the export')
+    await click(buttonByText(container, t('new.aiAnalysis.featureApply')))
+
+    // When the operator cancels the plan and submits
+    await click(buttonByText(container, t('new.aiAnalysis.featureCancel')))
+    await click(container.querySelector<HTMLButtonElement>('button[type="submit"]')!)
+
+    // Then the form is a standalone feature again and no parent link is sent
+    expect(container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="feature"]')?.getAttribute('aria-pressed')).toBe('true')
+    expect(createTaskConfirmed).toHaveBeenCalledOnce()
+    expect(createTaskConfirmed.mock.calls[0]![0]).toMatchObject({ type: 'feature' })
+    expect(createTaskConfirmed.mock.calls[0]![0]).not.toHaveProperty('parentId')
+  })
+
+  it('operator creating a subtask is offered no feature container', async () => {
+    // Given the subtask form under an existing feature
+    const parentTask = { id: 'parent-1', number: 7, title: 'Parent feature', type: 'feature' } as unknown as TaskRecord
+    const { container } = renderModal({
+      parentTask,
+      parseTaskDraft: vi.fn(async () => ({
+        ...draft,
+        analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } },
+      })),
+    })
+
+    // When the operator parses a note that proposes a feature
+    await runParseOf(container, 'rework the export')
+
+    // Then no feature offer appears: the subtask already has a container
+    expect([...container.querySelectorAll('button')].some(button => button.textContent === t('new.aiAnalysis.featureApply'))).toBe(false)
+  })
+
+  it('operator naming a standalone kind is offered no feature container', async () => {
+    // Given the create dialog with the bug kind named by hand
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({
+        ...draft,
+        analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } },
+      })),
+    })
+    chooseCardType(container, 'bug')
+
+    // When the operator parses a note that proposes a feature
+    await runParseOf(container, 'fix the export')
+
+    // Then no feature offer appears: a standalone kind is not nested
+    expect([...container.querySelectorAll('button')].some(button => button.textContent === t('new.aiAnalysis.featureApply'))).toBe(false)
+  })
+
+  it('operator retrying a failed card create reuses the feature the first attempt created', async () => {
+    // Given an accepted plan whose first card create fails and whose retry succeeds
+    let taskCreates = 0
+    const { container, createTaskConfirmed } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({
+        ...draft,
+        analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } },
+      })),
+      createTaskConfirmed: async (input: { type?: string }) => {
+        if (input.type === 'feature') return { id: 'feature-1' }
+        taskCreates += 1
+        return taskCreates === 1 ? undefined : { id: 'task-1' }
+      },
+    })
+    await runParseOf(container, 'rework the export')
+    await click(buttonByText(container, t('new.aiAnalysis.featureApply')))
+
+    // When the first submit fails at the card create
+    await click(container.querySelector<HTMLButtonElement>('button[type="submit"]')!)
+
+    // Then the feature exists, the plan says so, and the cancel is gone with it
+    expect(createTaskConfirmed).toHaveBeenCalledTimes(2)
+    expect(container.textContent).toContain(t('new.aiAnalysis.featureCreated', { title: 'Export rework' }))
+    expect([...container.querySelectorAll('button')].some(button => button.textContent === t('new.aiAnalysis.featureCancel'))).toBe(false)
+
+    // When the operator retries the submit
+    await click(container.querySelector<HTMLButtonElement>('button[type="submit"]')!)
+
+    // Then three creates in total: one feature, two card attempts — never a second feature
+    expect(createTaskConfirmed).toHaveBeenCalledTimes(3)
+    expect(createTaskConfirmed.mock.calls[2]![0]).toMatchObject({ type: 'task', parentId: 'feature-1' })
   })
 })

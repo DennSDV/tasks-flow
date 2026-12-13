@@ -8,11 +8,11 @@ Issue #1540 asked the board to turn pasted text, such as a conversation copied f
 
 ## Decision
 
-The new-task form carries a paste box, a model picker, and one action button. The picker is built from the same `executionOptions.models` roster the task's own model pin uses, with the first entry preselected. `POST {TASK_BOARD_API_PREFIX}/parse` sits behind the board's existing loopback and same-origin fence, accepts `{ text, model }`, and answers `{ ok: true, draft }` or a typed failure whose code maps onto a status: `no-model` 503, `parse-failed` and `model-error` 502, `timeout` 504. The client phrases each code in the active language, so no status code reaches the form.
+The new-task form carries a paste box, a model picker, and one action button. The picker is built from the same `executionOptions.models` roster the task's own model pin uses, with the first entry preselected. `POST {TASK_BOARD_API_PREFIX}/parse` sits behind the board's existing loopback and same-origin fence, accepts `{ text, model }` plus the optional form targets `workspaceId` and `mode` the structured analysis reads its rosters from, and answers `{ ok: true, draft }` or a typed failure whose code maps onto a status: `no-model` 503, `parse-failed` and `model-error` 502, `timeout` 504. The client phrases each code in the active language, so no status code reaches the form.
 
 The Host resolves the `llm` service lazily per request and deliberately does not list it in the plugin's `inject` array: a deployment without a model must still mount the whole board, and the route then answers `no-model` instead of the plugin failing to load. One one-shot call runs on the qualified `provider/model` route with a system prompt that demands a single JSON object, a 45 s budget, and an abort wired to the client disconnecting. It dispatches through `src/host/llm-dispatch.ts`, which opens the stream with the registration-bound `prepareCall(config).stream(request)` the official agent loop uses, falling back to the public `llm.stream(options)` only when the runtime exposes no `prepareCall`; the public method is a mutable instance property a third-party provider plugin may replace with its `llm/stream` listener signature. Extraction strips code fences and reads the first JSON object; an unusable reply falls back to the pasted text for the title and prompt, so nothing the user wrote is lost.
 
-The draft fills title, description, and run prompt only. Nothing reaches the ledger until the user submits the form, so a model cannot create or execute a task on its own.
+The draft fills title, description, and run prompt, and carries the kind proposal and expected result of [the new-kind model surface](2026-12-11-task-board-new-kind-model-surface.md) and the structured analysis of [the structured-analysis extension](2026-12-13-ai-parse-structured-analysis.md). Nothing reaches the ledger until the user submits the form, so a model cannot create or execute a task on its own.
 
 ## Alternatives considered
 
@@ -28,8 +28,8 @@ Creating the task directly from the model reply was rejected: a pasted note can 
 
 ## Consequences
 
-Every parse spends the deployment's own model quota; the action is explicit, cancellable, and bounded by the timeout. Only three fields come back, so tags, schedules, and execution pins stay manual. The model call itself is not exercised in this repository's environment — there is no model channel here — so the shipped evidence is a fake `llm` service plus the route, transport, and form tests.
+Every parse spends the deployment's own model quota; the action is explicit, cancellable, and bounded by the timeout. The draft's fields are the form's to review, so tags, schedules, and execution pins stay manual. The model call itself is not exercised in this repository's environment — there is no model channel here — so the shipped evidence is a fake `llm` service plus the route, transport, and form tests.
 
 ## Testing
 
-`tests/host-ai.spec.ts` covers route splitting, reply extraction, the fallbacks, the abort and timeout paths, and the empty paste. `tests/host-routes.spec.ts` covers the fence, every failure status, and the input cap. `tests/host-api.spec.ts` covers the browser-side classification, and `tests/ai-parse.spec.tsx` covers section visibility, the prefill, and the failure copy.
+`tests/host-ai.spec.ts` covers route splitting, reply extraction, the fallbacks, the abort and timeout paths, and the empty paste. `tests/host-routes.spec.ts` covers the fence, every failure status, the input cap, and the form targets. `tests/host-api.spec.ts` covers the browser-side classification, and `tests/ai-parse.spec.tsx` covers section visibility, the prefill, and the failure copy. The structured analysis adds `tests/parse-analysis.spec.ts` and extends the other three; its decision record is [the structured-analysis note](2026-12-13-ai-parse-structured-analysis.md).

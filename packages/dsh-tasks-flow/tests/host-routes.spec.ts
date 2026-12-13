@@ -272,6 +272,34 @@ describe('tasks-flow parse route (#1540)', () => {
     expect(parseTask.mock.calls[0]![1]).toBeInstanceOf(AbortSignal)
   })
 
+  it('operator parsing from a targeted form gets the targets passed to the Host parser', async () => {
+    // Given a parse request naming the form's workspace and preset, with padding
+    await start()
+
+    // When the route takes the request
+    const response = await post({ text: 'pasted note', model: 'p/m', workspaceId: ' ws-1 ', mode: ' preset-a ' })
+
+    // Then the Host parser receives the trimmed targets so it reads the right roster
+    expect(response.status).toBe(200)
+    expect(parseTask.mock.calls[0]![0]).toEqual({ text: 'pasted note', model: 'p/m', workspaceId: 'ws-1', mode: 'preset-a' })
+  })
+
+  it('operator sending malformed targets gets them refused and blank ones dropped', async () => {
+    // Given requests with non-string targets and with blank ones
+    await start()
+
+    // When the route takes each of them
+    const badWorkspace = await post({ text: 'pasted note', workspaceId: 42 })
+    const badMode = await post({ text: 'pasted note', mode: false })
+    const blank = await post({ text: 'pasted note', workspaceId: '  ', mode: '' })
+
+    // Then the malformed ones are refused and the blank ones never reach the parser
+    expect(badWorkspace.status).toBe(400)
+    expect(badMode.status).toBe(400)
+    expect(blank.status).toBe(200)
+    expect(parseTask.mock.calls[0]![0]).toEqual({ text: 'pasted note' })
+  })
+
   it('keeps the same fence as the rest of the API', async () => {
     await start()
     expect((await post({ text: 'pasted note' }, { 'content-type': 'application/json' })).status).toBe(403)

@@ -1,4 +1,5 @@
 import { degradedRowOf, ledgerOwnerPid } from '../core/degraded-reason.ts'
+import { normalizeParseAnalysis } from '../core/parse-analysis.ts'
 import { isTaskAttachment, type TaskAttachment, type TaskAttachmentKind } from '../core/attachment.ts'
 import { TASKS_FLOW_PACKAGE } from '../core/package-name.ts'
 import type { TaskRecord } from '../core/tasks.ts'
@@ -316,7 +317,13 @@ export class HttpTasksFlowHostTransport implements TasksFlowHostTransport {
       ? parsed as { code?: unknown; error?: unknown; draft?: unknown }
       : undefined
     if (response.ok) {
-      if (record !== undefined && isTaskParseDraft(record.draft)) return record.draft
+      if (record !== undefined && isTaskParseDraft(record.draft)) {
+        // The analysis is advisory and untrusted even from our own Host: a
+        // malformed one is dropped, never rejects the three-field draft.
+        const { analysis: rawAnalysis, ...fields } = record.draft
+        const analysis = normalizeParseAnalysis(rawAnalysis)
+        return analysis === undefined ? fields : { ...fields, analysis }
+      }
       throw new HostApiError('unexpected', t('new.aiParseFailed', { error: t('board.hostError.unexpected', { status: String(response.status) }) }), response.status)
     }
     // The parse route lives beside the board's own routes, so a 404 means the

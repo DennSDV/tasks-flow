@@ -10,6 +10,9 @@ import { TASKS_FLOW_MESSAGE_MAX_LENGTH, isTasksFlowExtensionPayload, normalizeTa
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
 import { isSkillSelectionList } from './core/skill-selection.ts'
+import type { TasksFlowParseAnalysis } from './core/parse-analysis.ts'
+
+export type { TasksFlowParseAnalysis, TasksFlowParseFeatureProposal } from './core/parse-analysis.ts'
 import { isCardNumber } from './core/card-number.ts'
 import { isCardIsolationMode } from './core/branch-isolation.ts'
 import { isTestMode, normalizeTestAutoFix, type TestMode } from './core/test-gate.ts'
@@ -253,6 +256,14 @@ export interface TasksFlowParseRequest {
   text: string
   /** Qualified route from the model picker; absent when no route was chosen. */
   model?: string
+  /**
+   * The workspace the form targets, so the Host reads the skill roster of the
+   * project the card would work in. The Host resolves the id to a path itself;
+   * a path the browser names is never trusted.
+   */
+  workspaceId?: string
+  /** The agent preset the form targets; the roster is read in its scope. */
+  mode?: string
 }
 
 /** Draft fields a parse returns; the user reviews them before creating the task. */
@@ -277,16 +288,32 @@ export interface TasksFlowParseDraft {
    * lands on one of those kinds fills this field too.
    */
   expectedResult?: string
+  /**
+   * The structured review of the work, when the model returned a usable one:
+   * skills, tools, a feature-container proposal, context, constraints,
+   * dependencies, risks, unknowns and the definition of done. The form shows
+   * it for review; nothing in it reaches the ledger without the operator.
+   */
+  analysis?: TasksFlowParseAnalysis
 }
 
 /** Strict parse of a `/parse` request body; undefined rejects the request. */
 export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const record = value as { text?: unknown; model?: unknown }
+  const record = value as { text?: unknown; model?: unknown; workspaceId?: unknown; mode?: unknown }
   if (typeof record.text !== 'string' || record.text.trim() === '') return undefined
   if (record.model !== undefined && typeof record.model !== 'string') return undefined
+  if (record.workspaceId !== undefined && typeof record.workspaceId !== 'string') return undefined
+  if (record.mode !== undefined && typeof record.mode !== 'string') return undefined
   const model = typeof record.model === 'string' ? record.model.trim() : ''
-  return { text: record.text, ...(model === '' ? {} : { model }) }
+  const workspaceId = typeof record.workspaceId === 'string' ? record.workspaceId.trim() : ''
+  const mode = typeof record.mode === 'string' ? record.mode.trim() : ''
+  return {
+    text: record.text,
+    ...(model === '' ? {} : { model }),
+    ...(workspaceId === '' ? {} : { workspaceId }),
+    ...(mode === '' ? {} : { mode }),
+  }
 }
 
 /** Whether a decoded reply carries the three draft strings the form accepts. */

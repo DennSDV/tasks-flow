@@ -65,6 +65,7 @@
 - Делегирование через пресет `tasks-flow-dispatcher`: [dispatcher-delegation](docs/features/dispatcher-delegation.md)
 - Контекст запуска — `src/core/launch-context.ts`: [launch-context](docs/features/launch-context.md)
 - Создание дефекта: «+ Bug» и «ReFix»: [create-bug](docs/features/create-bug.md)
+- AI-разбор вставленного текста: три поля + структурированный анализ, предложение фичи: [ai-parse](docs/features/ai-parse.md)
 - Повторный запуск: «Run Again», «Run with new Prompt»: [run-again-modes](docs/features/run-again-modes.md)
 - Правая колонка окна, блок умолчаний: [card-detail-defaults](docs/features/card-detail-defaults.md)
 

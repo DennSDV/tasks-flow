@@ -12,6 +12,8 @@ import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
 import { collectKnownTags, TASK_PERMISSIONS, ALL_TASK_PRIORITIES, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode, type TaskPriority } from '../../core/tasks.ts'
 import { carriesRunPrompt, taskTypeOf, typeHintKeyOfType } from '../../core/task-type.ts'
+import { formatParseAnalysisBlock, type TasksFlowParseAnalysis } from '../../core/parse-analysis.ts'
+import { normalizeSkillSelection } from '../../core/skill-selection.ts'
 import type { TaskType } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
@@ -290,6 +292,19 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   const [parsePending, setParsePending] = useState(false)
   const [parseError, setParseError] = useState<string | undefined>(undefined)
   const parseAbort = useRef<AbortController | undefined>(undefined)
+  // The structured analysis the last parse returned: skills, tools, a feature
+  // container proposal, context, constraints, dependencies, risks, unknowns
+  // and the definition of done. It is shown for review inside the parse
+  // region; nothing in it reaches the ledger without the operator.
+  const [analysis, setAnalysis] = useState<TasksFlowParseAnalysis | undefined>(undefined)
+  // The feature container the operator accepted from the analysis. Nothing is
+  // created while the form is open: the feature card is created at submit,
+  // and the work card is nested under it as a task. `createdId` remembers a
+  // feature a previous submit already created, so a retry never duplicates it.
+  const [featurePlan, setFeaturePlan] = useState<{ title: string; reason: string; createdId?: string } | undefined>(undefined)
+  // Whether the analysis block was appended to the description; a re-parse
+  // replaces the description and resets the flag.
+  const [analysisInDescription, setAnalysisInDescription] = useState(false)
   const models = options.models ?? []
   // A pinned target may have disappeared from the runtime (workspace deleted,
   // preset removed) — especially when the form starts from a subtask's parent.
@@ -330,7 +345,15 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     setParsePending(true)
     setParseError(undefined)
     try {
-      const draft = await controller.parseTaskDraft({ text, ...(parseModel === '' ? {} : { model: parseModel }) }, abort.signal)
+      // The form's current targets travel with the note: the Host reads the
+      // skill roster of the project and preset the card would run with, and
+      // resolves the workspace id to a path itself.
+      const draft = await controller.parseTaskDraft({
+        text,
+        ...(parseModel === '' ? {} : { model: parseModel }),
+        ...(workspaceId === '' ? {} : { workspaceId }),
+        ...(mode === '' ? {} : { mode }),
+      }, abort.signal)
       setTitle(draft.title)
       setDescription(draft.description)
       setPrompt(draft.prompt)
@@ -348,6 +371,22 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       // such a kind fills the field the form demands.
       if (draft.expectedResult !== undefined && draft.expectedResult !== '') {
         setExpectedResult(draft.expectedResult)
+      }
+      // A fresh parse replaces the whole previous review: the analysis, the
+      // description block flag, and a feature plan accepted from the OLD
+      // analysis (the form returns to the standalone kind it proposed from).
+      setAnalysis(draft.analysis)
+      setAnalysisInDescription(false)
+      if (featurePlan !== undefined) {
+        setFeaturePlan(undefined)
+        setCardType('feature')
+      }
+      // The skills the analysis picked join the operator's own pick: the Host
+      // already filtered them against the roster, and the shared normalizer
+      // dedupes and caps the union at the card's skill limit.
+      if (draft.analysis !== undefined && draft.analysis.skills.length > 0) {
+        const suggested = draft.analysis.skills
+        setSkills(current => normalizeSkillSelection([...current, ...suggested]) ?? [])
       }
     } catch (parseFailure) {
       // A cancelled parse reports nothing: the user asked for it to stop.
@@ -462,6 +501,34 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
         return
       }
     }
+    // The feature container the parse proposed and the operator accepted is
+    // created NOW, at submit — nothing reaches the ledger while the form is
+    // open. A retry after a failed card create reuses the feature this
+    // attempt already created, so the board never gains a duplicate.
+    let plannedParentId: string | undefined
+    if (featurePlan !== undefined && fixedType === undefined && !isDuplicate) {
+      let featureId = featurePlan.createdId
+      if (featureId === undefined) {
+        const feature = await controller.createTaskConfirmed({
+          title: featurePlan.title,
+          type: 'feature',
+          // A feature carries no run prompt, exactly as the form's own
+          // feature submit sends none; the reason is its description, blank
+          // when the proposal named none.
+          prompt: '',
+          description: featurePlan.reason,
+          ...(workspaceId === '' ? {} : { workspaceId }),
+        })
+        if (feature === undefined) {
+          setPending(false)
+          setError(controller.getSnapshot().transportError ?? t('new.required'))
+          return
+        }
+        featureId = feature.id
+        setFeaturePlan(current => current === undefined ? undefined : { ...current, createdId: featureId })
+      }
+      plannedParentId = featureId
+    }
     const task = await controller.createTaskConfirmed({
       title,
       description,
@@ -489,13 +556,16 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       // OMITTED, never sent as an empty list: a card that names no skill runs
       // exactly as it did before the field existed.
       ...(skills.length === 0 ? {} : { skills }),
-      // The parent link: a card created under a feature, or a copy of a task
-      // that stays a task of the same feature.
-      ...(parentTask !== undefined
-        ? { parentId: parentTask.id }
-        : isDuplicate && sourceType === 'task' && initialTask?.parentId !== undefined
-          ? { parentId: initialTask.parentId }
-          : {}),
+      // The parent link: a card created under a feature, a copy of a task
+      // that stays a task of the same feature, or the work card nested under
+      // the feature the accepted analysis plan creates at this submit.
+      ...(plannedParentId !== undefined
+        ? { parentId: plannedParentId }
+        : parentTask !== undefined
+          ? { parentId: parentTask.id }
+          : isDuplicate && sourceType === 'task' && initialTask?.parentId !== undefined
+            ? { parentId: initialTask.parentId }
+            : {}),
       // The kind of the new card: a root card is a feature or a bug, and a
       // card under a feature is always a task.
       type: cardType,
@@ -667,6 +737,48 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           ].join(' · ')
   const parseSummary = parseText.trim() === '' ? t('new.summary.none') : t('new.summary.filled')
 
+  // The feature container the analysis proposes, offered only where accepting
+  // it means something: a fresh root card whose kind is still feature. A
+  // subtask already has its feature, a copy keeps its place, and a standalone
+  // kind (bug, research, experiment) cannot nest under one.
+  const featureProposal = analysis?.feature
+  const featureProposalOffered = featureProposal !== undefined
+    && fixedType === undefined
+    && cardType === 'feature'
+    && featurePlan === undefined
+  // The analysis facets shown as item lists, in the order the review reads.
+  const analysisSections: Array<{ key: TasksFlowKey; items: readonly string[] }> = analysis === undefined ? [] : [
+    { key: 'new.aiAnalysis.context', items: analysis.context },
+    { key: 'new.aiAnalysis.constraints', items: analysis.constraints },
+    { key: 'new.aiAnalysis.dependencies', items: analysis.dependencies },
+    { key: 'new.aiAnalysis.risks', items: analysis.risks },
+    { key: 'new.aiAnalysis.unknowns', items: analysis.unknowns },
+    { key: 'new.aiAnalysis.definitionOfDone', items: analysis.definitionOfDone },
+  ]
+
+  /**
+   * Append the analysis to the description as a structured block: the one
+   * explicit step that makes the review persist with the card and reach the
+   * running model. Skills stay in the card's own field and the feature
+   * proposal becomes a card of its own, so neither is written here.
+   */
+  const applyAnalysisToDescription = (): void => {
+    if (analysis === undefined) return
+    const block = formatParseAnalysisBlock(analysis, {
+      heading: t('new.aiAnalysis.blockHeading'),
+      tools: t('new.aiAnalysis.tools'),
+      context: t('new.aiAnalysis.context'),
+      constraints: t('new.aiAnalysis.constraints'),
+      dependencies: t('new.aiAnalysis.dependencies'),
+      risks: t('new.aiAnalysis.risks'),
+      unknowns: t('new.aiAnalysis.unknowns'),
+      definitionOfDone: t('new.aiAnalysis.definitionOfDone'),
+    })
+    if (block === '') return
+    setDescription(current => current.trim() === '' ? block : `${current.trimEnd()}\n\n${block}`)
+    setAnalysisInDescription(true)
+  }
+
   return (
     <ModalShell
       ariaLabel={modalTitle}
@@ -729,6 +841,59 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
                   )}
             </div>
             {parseError !== undefined && <p className={css.formError}>{parseError}</p>}
+            {/* The structured review of the work. It lives inside the parse
+                region: the skills already joined the picker below, and the
+                rest is the operator's to apply or ignore. */}
+            {analysis !== undefined && (
+              <div className={css.aiAnalysis}>
+                <span className={css.fieldLabel}>{t('new.aiAnalysis.title')}</span>
+                <p className={css.fieldHint}>{t('new.aiAnalysis.hint')}</p>
+                {analysis.skills.length > 0 && (
+                  <p className={css.aiAnalysisLine}>{t('new.aiAnalysis.skills')}: {analysis.skills.join(', ')}</p>
+                )}
+                {analysis.tools.length > 0 && (
+                  <p className={css.aiAnalysisLine}>{t('new.aiAnalysis.tools')}: {analysis.tools.join(', ')}</p>
+                )}
+                {analysisSections.filter(section => section.items.length > 0).map(section => (
+                  <div key={section.key} className={css.aiAnalysisSection}>
+                    <span className={css.aiAnalysisLabel}>{t(section.key)}</span>
+                    <ul className={css.aiAnalysisList}>
+                      {section.items.map(entry => <li key={entry}>{entry}</li>)}
+                    </ul>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  className={css.ghostButton}
+                  disabled={analysisInDescription}
+                  onClick={applyAnalysisToDescription}
+                >
+                  {analysisInDescription ? t('new.aiAnalysis.addedToDescription') : t('new.aiAnalysis.addToDescription')}
+                </button>
+              </div>
+            )}
+            {/* The feature container the parse proposes. Accepting it turns
+                this form into "a task under a new feature"; the feature card
+                itself is created only when the operator submits. */}
+            {featureProposalOffered && featureProposal !== undefined && (
+              <p className={css.fieldHint}>
+                {t('new.aiAnalysis.featureProposal', { title: featureProposal.title })}
+                {featureProposal.reason !== '' && (
+                  <> {t('new.aiAnalysis.featureReason', { reason: featureProposal.reason })}</>
+                )}
+                {' '}
+                <button
+                  type="button"
+                  className={css.ghostButton}
+                  onClick={() => {
+                    setFeaturePlan({ title: featureProposal.title, reason: featureProposal.reason })
+                    setCardType('task')
+                  }}
+                >
+                  {t('new.aiAnalysis.featureApply')}
+                </button>
+              </p>
+            )}
           </section>
         </CollapsibleSection>
       )}
@@ -747,7 +912,33 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           answer about the project) or an experiment card (a standalone card
           that tries a change out and throws it away); a card created under a
           feature is always a task, so the choice is not offered there. */}
-      {fixedType === undefined && (
+      {/* The accepted feature plan: the card will be created as a task under
+          the new feature, so the kind picker is replaced by this statement.
+          Once a submit already created the feature, the plan cannot be
+          cancelled — the card exists and the work card will nest under it. */}
+      {featurePlan !== undefined && (
+        <section className={css.field}>
+          <span className={css.fieldLabel}>{t('new.type')}</span>
+          <p className={css.fieldHint}>
+            {featurePlan.createdId === undefined
+              ? t('new.aiAnalysis.featurePlanned', { title: featurePlan.title })
+              : t('new.aiAnalysis.featureCreated', { title: featurePlan.title })}
+            {featurePlan.createdId === undefined && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className={css.ghostButton}
+                  onClick={() => { setFeaturePlan(undefined); setCardType('feature') }}
+                >
+                  {t('new.aiAnalysis.featureCancel')}
+                </button>
+              </>
+            )}
+          </p>
+        </section>
+      )}
+      {fixedType === undefined && featurePlan === undefined && (
         <section className={css.field} data-dsh-part="new-card-type">
           <span className={css.fieldLabel}>{t('new.type')}</span>
           <p className={css.fieldHint}>{t('new.typeHint')}</p>

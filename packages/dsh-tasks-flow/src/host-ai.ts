@@ -10,10 +10,21 @@
  * untrusted text, so extraction is defensive: code fences are stripped, the
  * first JSON object wins, and an unusable reply falls back to the user's own
  * words instead of an empty form.
+ *
+ * Beside the fields the reply may carry a structured analysis of the work
+ * (skills, tools, a feature-container proposal, context, constraints,
+ * dependencies, risks, unknowns, definition of done). The Host passes the
+ * deployment's skill and tool rosters into the call and filters the suggested
+ * skills against the roster it passed, so a suggested skill is one the run
+ * could actually load. The analysis is a creation-time enrichment: the form
+ * shows it for review and nothing in it reaches the ledger without the
+ * operator.
  */
 import { createUserMessage, type LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { openOneShotStream } from './host/llm-dispatch.ts'
 import { ROOT_TASK_TYPES } from './core/task-type.ts'
+import { normalizeParseAnalysis } from './core/parse-analysis.ts'
+import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import type { TaskType } from './core/tasks.ts'
 import type { TasksFlowParseDraft, TasksFlowParseRequest } from './protocol.ts'
 
@@ -23,6 +34,20 @@ export const TASK_PARSE_TIMEOUT_MS = 45_000
 export const TASK_PARSE_MAX_INPUT = 16 * 1024
 /** Longest title the form is willing to receive from a model. */
 const TASK_PARSE_TITLE_LIMIT = 120
+/** Most skills the parse prompt lists (the roster can be long). */
+const PARSE_SKILL_ROSTER_LIMIT = 60
+/** Longest skill description the parse prompt carries. */
+const PARSE_SKILL_DESCRIPTION_LIMIT = 200
+/** Most tools the parse prompt lists. */
+const PARSE_TOOL_ROSTER_LIMIT = 100
+
+/** The deployment rosters the Host passes into one parse. */
+export interface ParseCatalogs {
+  /** The skills the card's run could load, in the form's target scope. */
+  skills?: readonly SkillCatalogEntry[]
+  /** The tool names the deployment serves; advisory for the analysis. */
+  tools?: readonly string[]
+}
 
 export type TaskParseFailureCode = 'no-model' | 'model-error' | 'parse-failed' | 'timeout'
 
@@ -37,7 +62,7 @@ export class TaskParseError extends Error {
 const SYSTEM_PROMPT = [
   'You turn one pasted note into a task for a kanban board.',
   'Reply with a single JSON object and nothing else, with exactly these keys:',
-  '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string}',
+  '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string, "analysis": object}',
   '- title: one line, at most 80 characters, in the language of the note.',
   '- description: what the task is and the context the note carries, as plain text.',
   '- prompt: the instruction an agent should execute, keeping every fact that matters.',
@@ -49,7 +74,40 @@ const SYSTEM_PROMPT = [
   '  Use "feature" when the note says nothing about the kind.',
   '- expectedResult: what a correct outcome of the card looks like, as a verifiable outcome.',
   '  A "research" or an "experiment" card must have one, so fill it whenever the note says what the answer is.',
+  '- analysis: a structured review of the work, an object with exactly these keys:',
+  '  {"skills": string[], "tools": string[], "feature": {"title": string, "reason": string} or null, "context": string[], "constraints": string[], "dependencies": string[], "risks": string[], "unknowns": string[], "definitionOfDone": string[]}',
+  '  - skills: names from the AVAILABLE SKILLS list the run should load before it acts; only names that list states, at most 8; empty when none fits or no list is given.',
+  '  - tools: names from the AVAILABLE TOOLS list the work will need; when no list is given, name the common DSH tools the work needs (such as read, grep, glob, pwsh, web_fetch). Advice only, never an execution grant.',
+  '  - feature: a feature container for the work ONLY when the note describes an effort larger than one card (several steps or deliverables that belong together); title is the feature name in the language of the note, reason says why one card is not enough. null when one card is enough.',
+  '  - context: facts the note carries that the work needs (background, current state).',
+  '  - constraints: limits the work must respect (deadlines, compatibility, scope boundaries).',
+  '  - dependencies: what must exist or happen first (other work, services, decisions).',
+  '  - risks: what could go wrong.',
+  '  - unknowns: what the note leaves unclear and a person or a run must find out.',
+  '  - definitionOfDone: verifiable checks that say the work is complete.',
+  '  Every list holds short plain-text items in the language of the note; use an empty list when the note says nothing about that facet.',
 ].join('\n')
+
+/**
+ * The roster preamble of the user message: the stable system prompt carries
+ * the rules, the changing evidence (the rosters) travels with the note. With
+ * no roster at all the message stays the bare note, byte-identical to the
+ * pre-analysis request.
+ * @param catalogs - the rosters the Host read for this parse.
+ * @returns the preamble to put before the note, or an empty string.
+ */
+function rosterPreamble(catalogs: ParseCatalogs): string {
+  const skills = (catalogs.skills ?? []).slice(0, PARSE_SKILL_ROSTER_LIMIT)
+  const tools = (catalogs.tools ?? []).slice(0, PARSE_TOOL_ROSTER_LIMIT)
+  if (skills.length === 0 && tools.length === 0) return ''
+  const skillLines = skills.length === 0
+    ? 'AVAILABLE SKILLS: (none)'
+    : `AVAILABLE SKILLS:\n${skills.map(skill => `- ${skill.name}: ${skill.description.slice(0, PARSE_SKILL_DESCRIPTION_LIMIT)}`).join('\n')}`
+  const toolLines = tools.length === 0
+    ? 'AVAILABLE TOOLS: (none)'
+    : `AVAILABLE TOOLS:\n${tools.map(name => `- ${name}`).join('\n')}`
+  return `${skillLines}\n\n${toolLines}\n\nNOTE:\n`
+}
 
 /** Split a qualified `provider/model` route the same way the runner does. */
 export function splitModelRoute(qualified: string | undefined): { provider: string; model: string } | undefined {
@@ -93,12 +151,25 @@ function parsedType(value: unknown): TaskType | undefined {
 }
 
 /**
+ * The raw members of one reply object. The analysis stays untrusted here:
+ * `draftFromReply` normalizes it before the form ever sees it.
+ */
+export interface ExtractedTaskParseReply {
+  title: string
+  description: string
+  prompt: string
+  type?: TaskType
+  expectedResult?: string
+  analysis?: unknown
+}
+
+/**
  * Read the draft out of a model reply. Fences and surrounding prose are
  * tolerated; anything unusable returns undefined so the caller can decide
  * between a typed failure and a fallback.
  * @param reply - raw model text.
  */
-export function extractTaskParseReply(reply: string): Partial<TasksFlowParseDraft> | undefined {
+export function extractTaskParseReply(reply: string): ExtractedTaskParseReply | undefined {
   const withoutFences = reply.replace(/```[a-zA-Z]*\s*/g, '')
   const start = withoutFences.indexOf('{')
   const end = withoutFences.lastIndexOf('}')
@@ -110,8 +181,8 @@ export function extractTaskParseReply(reply: string): Partial<TasksFlowParseDraf
     return undefined
   }
   if (typeof payload !== 'object' || payload === null) return undefined
-  const record = payload as { title?: unknown; description?: unknown; prompt?: string; type?: unknown; expectedResult?: unknown }
-  const draft: Partial<TasksFlowParseDraft> = {
+  const record = payload as { title?: unknown; description?: unknown; prompt?: string; type?: unknown; expectedResult?: unknown; analysis?: unknown }
+  const draft: ExtractedTaskParseReply = {
     title: field(record.title, TASK_PARSE_TITLE_LIMIT),
     description: field(record.description),
     prompt: field(record.prompt),
@@ -123,6 +194,8 @@ export function extractTaskParseReply(reply: string): Partial<TasksFlowParseDraf
   if (type !== undefined) draft.type = type
   const expectedResult = field(record.expectedResult)
   if (expectedResult !== '') draft.expectedResult = expectedResult
+  // The analysis rides along untrusted; normalization is the next step.
+  if (record.analysis !== undefined) draft.analysis = record.analysis
   return draft.title === '' && draft.description === '' && draft.prompt === '' ? undefined : draft
 }
 
@@ -131,15 +204,19 @@ export function extractTaskParseReply(reply: string): Partial<TasksFlowParseDraf
  * reply never loses what the user actually wrote.
  * @param reply - raw model text.
  * @param source - the text the user pasted.
+ * @param catalogs - the rosters passed to the model; suggested skills are
+ *   filtered against the skill roster so a suggestion is a loadable skill.
  */
-export function draftFromReply(reply: string, source: string): TasksFlowParseDraft {
+export function draftFromReply(reply: string, source: string, catalogs: ParseCatalogs = {}): TasksFlowParseDraft {
   const parsed = extractTaskParseReply(reply)
+  const analysis = normalizeParseAnalysis(parsed?.analysis, catalogs.skills?.map(skill => skill.name))
   return {
     title: parsed?.title !== undefined && parsed.title !== '' ? parsed.title : firstLine(source),
     description: parsed?.description ?? '',
     prompt: parsed?.prompt !== undefined && parsed.prompt !== '' ? parsed.prompt : source.trim(),
     ...(parsed?.type === undefined ? {} : { type: parsed.type }),
     ...(parsed?.expectedResult === undefined ? {} : { expectedResult: parsed.expectedResult }),
+    ...(analysis === undefined ? {} : { analysis }),
   }
 }
 
@@ -148,6 +225,7 @@ export function draftFromReply(reply: string, source: string): TasksFlowParseDra
  * @param llm - the Host's llm service.
  * @param request - pasted text plus the qualified model route.
  * @param signal - caller cancellation (client disconnect); combined with the timeout.
+ * @param catalogs - the deployment rosters the analysis picks from.
  * @returns the draft fields.
  * @throws TaskParseError with a code the route maps onto a status.
  */
@@ -155,6 +233,7 @@ export async function parseTaskDraft(
   llm: LlmRuntime,
   request: TasksFlowParseRequest,
   signal?: AbortSignal,
+  catalogs: ParseCatalogs = {},
 ): Promise<TasksFlowParseDraft> {
   const text = request.text.trim()
   if (text === '') throw new TaskParseError('parse-failed', 'there is nothing to parse')
@@ -173,7 +252,7 @@ export async function parseTaskDraft(
       { provider: route.provider, model: route.model },
       {
         system: SYSTEM_PROMPT,
-        messages: [createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })],
+        messages: [createUserMessage({ content: [{ type: 'text', text: `${rosterPreamble(catalogs)}${text}` }], source: { kind: 'user' } })],
         signal: timeout.signal,
       },
     )
@@ -181,7 +260,7 @@ export async function parseTaskDraft(
     for await (const chunk of stream) {
       if (chunk.type === 'text-delta') reply += chunk.text
     }
-    return draftFromReply(reply, text)
+    return draftFromReply(reply, text, catalogs)
   } catch (error) {
     if (error instanceof TaskParseError) throw error
     if (timeout.signal.aborted) {
