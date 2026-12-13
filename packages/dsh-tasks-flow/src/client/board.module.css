@@ -2598,8 +2598,8 @@ button.priorityValue:hover:not(:disabled) {
 
 /* The head of a question row: the mark, the address of the question, its
    text and the marks that tell the reader what kind of question it is. It is
-   one line that wraps, and everything below it вЂ” the escalations, the
-   actions, the history вЂ” has the whole width of the row. */
+   one line that wraps, and everything below it вЂ” the history, the
+   escalations, the actions вЂ” has the whole width of the row. */
 .runResultQuestionHead {
   display: flex;
   align-items: center;

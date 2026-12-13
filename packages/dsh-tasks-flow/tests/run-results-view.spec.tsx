@@ -353,6 +353,47 @@ describe('the row of an open question', () => {
     expect(history?.querySelector('[data-run-question-entry-author="operator"]')?.textContent)
       .toBe(t('detail.runResults.question.author.operator'))
   })
+
+  it('operator reads the comments of the question before its actions', async () => {
+    // Given a card whose question carries one comment
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ entries: [entry()] })] })}
+    />)
+
+    // When the operator reads the question and opens the history
+    const row = questionRow(container)
+    const fold = buttonWithText(row, t('detail.runResults.question.history'))
+    if (fold === undefined) throw new Error('the question has no history')
+    await press(fold)
+    const history = row.querySelector<HTMLElement>('[data-run-question-history="question-1"]')
+    const actions = row.querySelector<HTMLElement>('[data-run-question-actions="question-1"]')
+    const head = row.firstElementChild as HTMLElement
+
+    // Then the comments sit right after the text and above the buttons
+    expect(history).not.toBeNull()
+    expect(actions).not.toBeNull()
+    expect((head.compareDocumentPosition(history!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
+    expect((history!.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
+  })
+
+  it('question without comments keeps its text and its actions in one piece', () => {
+    // Given a card whose question carries no comment at all
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail controller={controller} task={card({ openQuestions: [question()] })} />)
+
+    // When the operator reads the question
+    const row = questionRow(container)
+    const head = row.firstElementChild as HTMLElement
+    const actions = row.querySelector<HTMLElement>('[data-run-question-actions="question-1"]')
+
+    // Then there is no history block, and the buttons still follow the text
+    expect(row.querySelector('[data-run-question-history]')).toBeNull()
+    expect(actions).not.toBeNull()
+    expect(head.textContent).toContain('Does the flag need a default?')
+    expect((head.compareDocumentPosition(actions!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0).toBe(true)
+  })
 })
 
 describe('the actions of a question', () => {

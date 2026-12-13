@@ -230,7 +230,9 @@ function RunResultQuestionHistory({ question }: { question: CardOpenQuestion }) 
  *
  * The row also carries the ADDRESS of the question (`#<card>/<question>`), the
  * advisory mark of its kind, the mark of a decision the person made, the
- * escalations it went through and the history of what was said about it.
+ * history of what was said about it and the escalations it went through. The
+ * history sits right after the text of the question and before the actions, so
+ * a reader weighs what was already said before reaching for a button.
  */
 function RunResultQuestion({
   question,
@@ -325,6 +327,10 @@ function RunResultQuestion({
         )}
         <span className={css.runResultQuestionState} data-state={question.status}>{t(state)}</span>
       </div>
+
+      {/* The history of what was said about the question comes right after its
+          text: a reader weighing the actions below finds the comments first. */}
+      <RunResultQuestionHistory question={question} />
 
       {/* The escalations of the question: a list, because a question may have
           been escalated more than once — it was reopened and escalated again. */}
@@ -469,8 +475,6 @@ function RunResultQuestion({
             )}
         </span>
       )}
-
-      <RunResultQuestionHistory question={question} />
     </li>
   )
 }
