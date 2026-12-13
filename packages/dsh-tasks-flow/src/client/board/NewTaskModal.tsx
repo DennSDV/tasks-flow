@@ -419,7 +419,10 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       // the step that maps the (edited) report onto the form.
       const labels = buildReportLabels()
       setReportLabels(labels)
-      setReport(renderParseReport(draft, labels))
+      // A kind without a run prompt (a feature is a container, never run)
+      // gets no prompt section: the board drops a feature's prompt anyway,
+      // so proposing one is noise the operator would have to delete.
+      setReport(renderParseReport(hasRunPrompt ? draft : { ...draft, prompt: '' }, labels))
       setAppliedReport(undefined)
       // A fresh parse replaces the whole previous review: the analysis, and a
       // feature plan accepted from the OLD analysis (the form returns to the
@@ -453,7 +456,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     const parsed = parseParseReport(report, reportLabels)
     if (parsed.title !== '') setTitle(parsed.title)
     if (parsed.expectedResult !== '') setExpectedResult(parsed.expectedResult)
-    if (parsed.prompt !== '') setPrompt(parsed.prompt)
+    if (parsed.prompt !== '' && hasRunPrompt) setPrompt(parsed.prompt)
     const notes = formatParseReportNotes(parsed, reportLabels, t('new.aiAnalysis.blockHeading'))
     if (parsed.description !== '' || notes !== '') {
       const text = [parsed.description, notes].filter(part => part !== '').join('\n\n')

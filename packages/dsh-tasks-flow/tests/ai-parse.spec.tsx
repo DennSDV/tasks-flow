@@ -191,6 +191,25 @@ describe('new-task AI parse section (#1540)', () => {
     expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
   })
 
+  it('operator creating a feature gets no run prompt section in the report', async () => {
+    // Given the root form on its default kind: a feature is a container, it
+    // is never run, and its card carries no run prompt whatever the model
+    // answered with
+    const { container } = renderModal()
+
+    // When the operator parses a note and the draft still names a prompt
+    await runParseOf(container, 'a feature note')
+
+    // Then the report proposes the feature's own fields and no prompt section
+    expect(reportText(container)).toContain(`${t('new.aiReport.fieldTitle')}:`)
+    expect(reportText(container)).not.toContain(`${t('new.aiReport.fieldPrompt')}:`)
+
+    // And adding it to the fields leaves no prompt behind: the form has none
+    await applyReport(container)
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', draft.title)
+    expect(container.querySelector(`[placeholder="${t('new.promptPlaceholder')}"]`)).toBeNull()
+  })
+
   it('operator edits the report and the apply step writes the edited words', async () => {
     // Given a rendered report whose title the operator reworded in place
     const { container } = renderModal()

@@ -225,6 +225,19 @@ describe('task parse through the llm service', () => {
   it('refuses to parse an empty paste', async () => {
     await expect(parseTaskDraft(fakeLlm(['{}']), { text: '   ', model: 'p/m' })).rejects.toMatchObject({ code: 'parse-failed' })
   })
+
+  it('operator sees a failed parse when the model answer cannot be read instead of an echo', async () => {
+    // Given a model that answers in prose with no JSON object at all
+    const llm = fakeLlm(['Sorry, I cannot help with that.'])
+
+    // When the board parses a note
+    const failure = await parseTaskDraft(llm, { text: 'the note', model: 'p/m' }).catch((error: unknown) => error)
+
+    // Then the parse fails with a typed reason: the operator's own words are
+    // never handed back dressed up as the model's report
+    expect(failure).toBeInstanceOf(TaskParseError)
+    expect((failure as TaskParseError).code).toBe('parse-failed')
+  })
 })
 
 describe('task parse structured analysis', () => {

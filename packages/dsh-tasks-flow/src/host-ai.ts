@@ -72,9 +72,11 @@ const SYSTEM_PROMPT = [
   'for both, the prompt states the question or claim and the expected result states the answer that would settle it.',
   'Reply with a single JSON object and nothing else, with exactly these keys:',
   '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string, "analysis": object}',
-  '- title: one line, at most 80 characters, in the language of the note.',
-  '- description: what the task is and the context the note carries, as plain text.',
+  '- Never copy the note into any field: rewrite it. A title that repeats the note\'s opening sentence is a failed title.',
+  '- title: a short name for the work, one line of at most 80 characters, in the language of the note.',
+  '- description: never empty: what this card is for and the context the note carries, written as the card\'s own text, as plain text.',
   '- prompt: the instruction an agent should execute, keeping every fact that matters.',
+  '  When the card being created is a FEATURE, leave the prompt empty: a feature is a container and is never run; put the intent into description and expectedResult instead.',
   '- type: the kind of card the note asks for, one of "feature", "bug", "research", "experiment".',
   '  "feature" when the note asks for a change that stays in the project ("build it", "add it"),',
   '  "bug" when the note asks to fix what is broken,',
@@ -95,7 +97,8 @@ const SYSTEM_PROMPT = [
   '  - unknowns: what the note leaves unclear and a person or a run must find out.',
   '  - suggestions: how the work is best approached: recommended steps, their order, the method to use.',
   '  - definitionOfDone: verifiable checks that say the work is complete.',
-  '  Every list holds short plain-text items in the language of the note; use an empty list when the note says nothing about that facet.',
+  '  Every list holds short plain-text items in the language of the note.',
+  '  Reason the facets out from the note even when it does not state them outright: context, risks, unknowns and suggestions carry at least one item each for any card that is not purely mechanical; use an empty list only when the facet truly does not apply.',
 ].join('\n')
 
 /**
@@ -284,6 +287,13 @@ export async function parseTaskDraft(
     let reply = ''
     for await (const chunk of stream) {
       if (chunk.type === 'text-delta') reply += chunk.text
+    }
+    // A completely unusable reply fails the parse: an echo of the raw note
+    // would render as a report the model supposedly wrote, and the operator
+    // would read their own words back as its analysis. Partial replies (an
+    // object with fields missing) still fall back field by field.
+    if (extractTaskParseReply(reply) === undefined) {
+      throw new TaskParseError('parse-failed', 'the model answered in words the board could not read; run the parse again or pick another model')
     }
     return draftFromReply(reply, text, catalogs)
   } catch (error) {
