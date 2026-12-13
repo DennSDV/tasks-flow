@@ -24,7 +24,7 @@ import { applySetParent } from './use-cases/task-parent.ts'
 import { applySetRelated } from './use-cases/task-related.ts'
 import { applyDeleteTag, applyRenameTag } from './use-cases/task-tag.ts'
 import { applyReorderTask, type CardOrderPosition } from './use-cases/task-order.ts'
-import { applyApprovePhase, applyReturnToWork, applyTestAccept, applyTestRework } from './use-cases/task-phase.ts'
+import { applyApprovePhase, applyReturnToWork, applyStopReview, applyTestAccept, applyTestRework } from './use-cases/task-phase.ts'
 import { applyReportResult, type RunResultTextPatch } from './use-cases/task-result.ts'
 import { applyUpdateTask, type TaskUpdatePatch } from './use-cases/task-update.ts'
 import { DEFAULT_SUBTASK_DEPTH } from './subtask.ts'
@@ -937,6 +937,28 @@ export class BoardController {
       return true
     }
     return await this.commitRemote({ kind: 'test-accept', taskId: id }, id)
+  }
+
+  /**
+   * Interrupt the automatic review a card is under.
+   *
+   * The reviewer session is cancelled, the round is concluded without a verdict
+   * and the card keeps waiting in the review column for a person. Cancelling a
+   * session is the Host's work, so with an authority the move goes through it;
+   * the local path records the same verdict the Host would store.
+   *
+   * @param id - the card whose review is stopped.
+   * @returns whether the review was stopped.
+   */
+  async stopReview(id: string): Promise<boolean> {
+    if (this.deps.transport === undefined) {
+      const result = applyStopReview(this.tasks, id, this.now())
+      if (!result.applied) return false
+      this.tasks = [...result.tasks]
+      this.persistAndNotify()
+      return true
+    }
+    return await this.commitRemote({ kind: 'stop-review', taskId: id }, id)
   }
 
   /**

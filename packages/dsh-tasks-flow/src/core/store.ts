@@ -27,7 +27,7 @@ import { normalizeTaskIntegrations } from './extension.ts'
 import { normalizeAttachments } from './attachment.ts'
 import { normalizeSkillSelection } from './skill-selection.ts'
 import { normalizeCardIsolation, isCardIsolationMode } from './branch-isolation.ts'
-import { normalizeReviewVerdict } from './review-verdict.ts'
+import { normalizeReviewHistory, normalizeReviewVerdict } from './review-verdict.ts'
 import { normalizeRelatedTaskIds } from './related.ts'
 import { migrateReviewLevel } from './review-level.ts'
 import { isCardNumber } from './card-number.ts'
@@ -502,6 +502,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     task.reviewReturns = typeof row.reviewReturns === 'number' && Number.isInteger(row.reviewReturns) && row.reviewReturns >= 0
       ? row.reviewReturns
       : undefined
+    // The history of concluded reviews is repaired entry by entry: a broken
+    // entry is dropped rather than costing the card its row, a still-open
+    // verdict never belongs to a history, and the list keeps its cap.
+    task.reviewHistory = normalizeReviewHistory(row.reviewHistory)
     task.hidden = row.hidden === true ? true : undefined
     tasks.push(task)
   }

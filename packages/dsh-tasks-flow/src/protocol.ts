@@ -507,6 +507,15 @@ export type TasksFlowAction =
    * result as it is, and the red checks that person looked at.
    */
   | { kind: 'test-accept'; taskId: string }
+  /**
+   * Stop the automatic review a card is under.
+   *
+   * The move is the operator's answer to a review that reads as stalled: the
+   * reviewer session is cancelled, the round is concluded without a verdict,
+   * and the card keeps waiting in the review column for a person. Only a card
+   * whose review is LIVE (pending or recorded) can be stopped.
+   */
+  | { kind: 'stop-review'; taskId: string }
   | { kind: 'set-parent'; taskId: string; parentId: string | null }
   /**
    * Link one card to another as a logically related card, or unlink it again.
@@ -1510,6 +1519,7 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
     case 'rerun':
     case 'test-rework':
     case 'test-accept':
+    case 'stop-review':
       if (!exactKeys(action, ['kind', 'taskId'])) return undefined
       return taskId === undefined ? undefined : { requestId: envelope.requestId, action: action as TasksFlowAction }
     default:

@@ -33,10 +33,12 @@
  * - the isolation record is the incoming one, and the one the board holds when
  *   the incoming snapshot carries none: the board never forgets where a card's
  *   work happened;
+ * - the review history is merged as a set of verdicts: a snapshot taken before
+ *   a review concluded cannot make the board forget that conclusion;
  * - the number of a card is immutable: the board's own number wins.
  */
 import type { CardIsolation } from './branch-isolation.ts'
-import type { ReviewVerdict } from './review-verdict.ts'
+import { MAX_REVIEW_HISTORY, type ReviewVerdict } from './review-verdict.ts'
 import { nextQuestionNumber, type CardOpenQuestion, type ExecutionRecord, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
 
 /**
@@ -204,6 +206,32 @@ export function mergePhaseVerdict<T>(
 }
 
 /**
+ * The review history of one card.
+ *
+ * A verdict is identified by the round it closed, the state it reached and the
+ * instant it was written, and the merged history keeps each of them once, in
+ * time order. A snapshot taken before a review concluded therefore cannot make
+ * the board forget that conclusion, and the cap of the history survives the
+ * merge: the oldest entries fall off, not the newest.
+ *
+ * @param existing - the history the board holds.
+ * @param incoming - the history of the incoming snapshot.
+ * @returns the merged history, or undefined when neither side carries one.
+ */
+export function mergeReviewHistory(
+  existing: readonly ReviewVerdict[] | undefined,
+  incoming: readonly ReviewVerdict[] | undefined,
+): ReviewVerdict[] | undefined {
+  if (existing === undefined && incoming === undefined) return undefined
+  const byKey = new Map<string, ReviewVerdict>()
+  for (const entry of [...(existing ?? []), ...(incoming ?? [])]) {
+    byKey.set(`${entry.round}|${entry.status}|${entry.reviewedAt}`, entry)
+  }
+  const merged = [...byKey.values()].sort((x, y) => x.reviewedAt - y.reviewedAt)
+  return merged.length > MAX_REVIEW_HISTORY ? merged.slice(merged.length - MAX_REVIEW_HISTORY) : merged
+}
+
+/**
  * Merge a whole snapshot of a card into the card the board keeps.
  *
  * This is the ONE place a whole-card write is applied: the Host's column
@@ -227,6 +255,7 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   const questionNextNumber = nextQuestionNumber(openQuestions, [existing.questionNextNumber, incoming.questionNextNumber])
   const isolation = mergeIsolation(existing.isolation, incoming.isolation)
   const phaseReview = mergePhaseVerdict<ReviewVerdict>(existing.phaseReview, incoming.phaseReview)
+  const reviewHistory = mergeReviewHistory(existing.reviewHistory, incoming.reviewHistory)
   const merged: TaskRecord = {
     ...existing,
     ...incoming,
@@ -245,5 +274,7 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   else merged.isolation = isolation
   if (phaseReview === undefined) delete merged.phaseReview
   else merged.phaseReview = phaseReview
+  if (reviewHistory === undefined) delete merged.reviewHistory
+  else merged.reviewHistory = reviewHistory
   return merged
 }

@@ -57,14 +57,28 @@ export const MAX_REVIEW_ROUNDS = 2
  *   cancelled) and left no verdict. The board does not know what the reviewer
  *   thought, which is not the same as knowing it said nothing; neither is an
  *   approval.
+ * - `stopped` — the OPERATOR ended the review while the reviewer was looking at
+ *   the work: the round is concluded without a verdict, the reviewer session is
+ *   cancelled, and the card waits in the review column for a person. A stopped
+ *   review judged nothing, exactly like a crash — but it is named apart, because
+ *   a person chose it and the board did not lose the session on its own.
  * - `unisolated` — the review never opened at all: the board could not take
  *   the reviewer's tools away, and it refuses to open a reviewer it cannot
  *   isolate. The work was judged by nobody, so the card waits for a person.
  */
-export type ReviewVerdictStatus = 'pending' | 'recorded' | 'approved' | 'rejected' | 'reformat' | 'evidence' | 'silent' | 'crashed' | 'unisolated'
+export type ReviewVerdictStatus = 'pending' | 'recorded' | 'approved' | 'rejected' | 'reformat' | 'evidence' | 'silent' | 'crashed' | 'stopped' | 'unisolated'
 
 /** The closed set of review states a stored verdict may carry. */
-export const REVIEW_VERDICT_STATUSES: readonly ReviewVerdictStatus[] = ['pending', 'recorded', 'approved', 'rejected', 'reformat', 'evidence', 'silent', 'crashed', 'unisolated']
+export const REVIEW_VERDICT_STATUSES: readonly ReviewVerdictStatus[] = ['pending', 'recorded', 'approved', 'rejected', 'reformat', 'evidence', 'silent', 'crashed', 'stopped', 'unisolated']
+
+/**
+ * The reason a review stopped by the operator carries.
+ *
+ * Host-side verdict text is model-visible and English (see the prompt-language
+ * rule); the board renders the STATUS in the reader's own language and prints
+ * this reason verbatim, exactly like the manual approval prints its own.
+ */
+export const STOPPED_REVIEW_REASON = 'the review was stopped by the operator'
 
 /**
  * The kinds of RETURN a reviewer may order.
@@ -123,7 +137,7 @@ export const MAX_REVIEW_RETURNS = 3
  * is reading the work, the other is waiting for its reader to finish. Anything
  * else has been applied, and an applied round is not applied twice.
  */
-const CONCLUDED_REVIEW_STATUSES: ReadonlySet<ReviewVerdictStatus> = new Set<ReviewVerdictStatus>(['approved', 'rejected', 'reformat', 'evidence', 'silent', 'crashed', 'unisolated'])
+const CONCLUDED_REVIEW_STATUSES: ReadonlySet<ReviewVerdictStatus> = new Set<ReviewVerdictStatus>(['approved', 'rejected', 'reformat', 'evidence', 'silent', 'crashed', 'stopped', 'unisolated'])
 
 /**
  * Whether a review round has already been concluded.
@@ -132,6 +146,72 @@ const CONCLUDED_REVIEW_STATUSES: ReadonlySet<ReviewVerdictStatus> = new Set<Revi
  */
 export function reviewIsConcluded(status: ReviewVerdictStatus): boolean {
   return CONCLUDED_REVIEW_STATUSES.has(status)
+}
+
+/**
+ * Whether a review round is still LIVE work of the board.
+ *
+ * `pending` is a reviewer reading the work, and `recorded` is a reviewer that
+ * spoke and whose session has not ended yet: both are a session somebody could
+ * watch, and both are a round the operator may still stop. Anything else has
+ * been applied, and an applied round has no session left to show.
+ *
+ * @param status - the state stored on the card.
+ * @returns whether a live reviewer session belongs to this round.
+ */
+export function reviewIsLive(status: ReviewVerdictStatus): boolean {
+  return status === 'pending' || status === 'recorded'
+}
+
+/**
+ * How many concluded review rounds one card remembers.
+ *
+ * The history is a READING aid, not an audit log: a card that has been run and
+ * reviewed many times shows its most recent rounds, and the oldest fall off.
+ * The cap keeps the ledger entry of a card bounded.
+ */
+export const MAX_REVIEW_HISTORY = 8
+
+/**
+ * Append one concluded verdict to the review history of a card.
+ *
+ * The history is kept oldest first, so the newest entry is the last one a
+ * reader takes. A verdict the history already carries — the same round, the
+ * same outcome, written at the same instant — is not appended twice: the board
+ * can be told to store the same conclusion again (a re-applied action, a
+ * resumed Host) and the card must not show one review twice.
+ *
+ * @param history - the history the card carries, if any.
+ * @param verdict - the concluded verdict to remember.
+ * @returns the new history, capped at {@link MAX_REVIEW_HISTORY}.
+ */
+export function appendReviewHistory(history: readonly ReviewVerdict[] | undefined, verdict: ReviewVerdict): ReviewVerdict[] {
+  const entries = [...(history ?? [])]
+  const same = (item: ReviewVerdict) => item.round === verdict.round && item.status === verdict.status && item.reviewedAt === verdict.reviewedAt
+  if (!entries.some(same)) entries.push(verdict)
+  return entries.length > MAX_REVIEW_HISTORY ? entries.slice(entries.length - MAX_REVIEW_HISTORY) : entries
+}
+
+/**
+ * Repair the stored review history of a card.
+ *
+ * Every entry goes through {@link normalizeReviewVerdict}: a hand-edited ledger
+ * must not smuggle an unknown state, a broken round or a still-open verdict
+ * into the history, because the history exists to say what ENDED reviews said.
+ *
+ * @param value - the stored list.
+ * @returns the history the board keeps, or undefined when nothing survives.
+ */
+export function normalizeReviewHistory(value: unknown): ReviewVerdict[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const entries: ReviewVerdict[] = []
+  for (const item of value) {
+    const verdict = normalizeReviewVerdict(item)
+    if (verdict === undefined || !reviewIsConcluded(verdict.status)) continue
+    entries.push(verdict)
+  }
+  if (entries.length === 0) return undefined
+  return entries.length > MAX_REVIEW_HISTORY ? entries.slice(entries.length - MAX_REVIEW_HISTORY) : entries
 }
 
 /**

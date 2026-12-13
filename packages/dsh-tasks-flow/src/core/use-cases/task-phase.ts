@@ -12,8 +12,9 @@
  * the columns: where the card goes next is decided by the card's own gates,
  * not by the column the operator would have dragged it into.
  */
-import { confirmPhaseOf, testWaitsForHuman, type HumanPhase, phaseColumn } from '../card-phase.ts'
+import { confirmPhaseOf, reviewVerdictOf, testWaitsForHuman, type HumanPhase, phaseColumn } from '../card-phase.ts'
 import type { CardIsolation } from '../branch-isolation.ts'
+import { appendReviewHistory, reviewIsLive, STOPPED_REVIEW_REASON, type ReviewVerdict } from '../review-verdict.ts'
 import { MAX_COMMENT_LENGTH, type TaskComment, type TaskRecord, type TaskStatus } from '../tasks.ts'
 import { hasOpenExecution } from '../tasks.ts'
 import { failedTestChecks, testFailurePromptSection, type TestCheck } from '../test-report.ts'
@@ -33,6 +34,8 @@ const REFUSED_NO_PHASE = 'this card is not waiting for a person'
 const REFUSED_NO_COMMENT = 'a comment needs a text'
 /** Refusal: the card waits in another column, so there is nothing to decide. */
 const REFUSED_NOT_IN_TEST = 'this card is not waiting for a person in the test column'
+/** Refusal: there is no live review on this card to stop. */
+const REFUSED_NO_REVIEW = 'this card has no automatic review running'
 
 /**
  * The instruction a rework run carries when the board's own test found
@@ -143,6 +146,7 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
   let isolation = card.isolation
   let phaseReview = card.phaseReview
   let testConfirmed = card.testConfirmed
+  let reviewHistory = card.reviewHistory
   if (phase === 'review') {
     const verdict = {
       status: 'approved' as const,
@@ -155,6 +159,9 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
     // a card without isolation still has to say its review is behind it.
     if (isolation === undefined) phaseReview = verdict
     else isolation = withReviewVerdict(isolation, verdict)
+    // A confirmed review is a concluded round: the card remembers it in its
+    // own history, the same way the board remembers what its reviewer said.
+    reviewHistory = appendReviewHistory(reviewHistory, verdict)
     // The column is the phase rule's own answer, read with the verdict the
     // person just gave and the merge state the Host produced before this
     // transition: review approved, then synchronization, test and merge.
@@ -181,7 +188,7 @@ export function applyApprovePhase(tasks: readonly TaskRecord[], id: string, now:
         testConfirmed,
         // An approved review starts the cycle again: the returns of the cycle
         // that just ended do not count against the next one.
-        ...(phase === 'review' ? { reviewReturns: undefined } : {}),
+        ...(phase === 'review' ? { reviewHistory, reviewReturns: undefined } : {}),
         updatedAt: now,
       }
     : item)
@@ -326,4 +333,57 @@ export function applyTestAccept(tasks: readonly TaskRecord[], id: string, now: n
     }
     : item)
   return { tasks: next, applied: true, acceptedChecks: red }
+}
+
+/**
+ * Stop the automatic review a card is under.
+ *
+ * The move is the operator's answer to a review that reads as stalled: the
+ * reviewer is looking at the work and the operator decides that the round has
+ * seen enough. The round is concluded WITHOUT a verdict — a stop is neither an
+ * approval nor a rejection — and the card keeps waiting in the review column
+ * for a person, exactly as it does after a crashed review.
+ *
+ * Only a LIVE round may be stopped: a verdict that already concluded says what
+ * its review found, and a card nobody is reviewing has nothing to interrupt.
+ * The Host cancels the reviewer session itself; this rule writes what the card
+ * remembers: the stopped verdict, its place in the history, and the column the
+ * phase rule derives from them.
+ *
+ * @param tasks - the current cards.
+ * @param id - the card whose review is stopped.
+ * @param now - the clock instant (ms epoch).
+ * @returns the rewritten cards, or the refusal.
+ */
+export function applyStopReview(tasks: readonly TaskRecord[], id: string, now: number): PhaseActionResult {
+  const card = tasks.find(item => item.id === id)
+  if (card === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
+  if (card.archivedAt !== undefined) return { tasks, applied: false, error: REFUSED_ARCHIVED }
+  if (hasOpenExecution(card)) return { tasks, applied: false, error: REFUSED_RUNNING }
+  const review = reviewVerdictOf(card)
+  if (review === undefined || !reviewIsLive(review.status)) return { tasks, applied: false, error: REFUSED_NO_REVIEW }
+  const verdict: ReviewVerdict = {
+    status: 'stopped',
+    reason: STOPPED_REVIEW_REASON,
+    round: review.round,
+    reviewedAt: now,
+    // The stopped round keeps the session it was stopped in: the operator who
+    // reads the history later can still open what the reviewer was doing.
+    ...(review.sessionId === undefined ? {} : { sessionId: review.sessionId }),
+    ...(review.findings === undefined ? {} : { findings: review.findings }),
+  }
+  // The stopped verdict replaces the live one wherever the card keeps its
+  // phase verdict: on the isolation record for an isolated card, on the card
+  // itself otherwise.
+  const isolated = card.isolation !== undefined
+  const isolation = isolated ? { ...card.isolation!, review: verdict } : card.isolation
+  const phaseReview = isolated ? card.phaseReview : verdict
+  const reviewHistory = appendReviewHistory(card.reviewHistory, verdict)
+  // A stopped review judged nothing: the card stays where a pending review
+  // put it, in the review column, waiting for a person.
+  const status = phaseColumn({ ...card, isolation, phaseReview }, isolation?.merge.status)
+  const next = tasks.map(item => item.id === id
+    ? { ...item, status, isolation, phaseReview, reviewHistory, updatedAt: now }
+    : item)
+  return { tasks: next, applied: true, phase: 'review' }
 }

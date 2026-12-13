@@ -32,6 +32,7 @@ import {
   normalizeVerdictInput,
   reviewPromptSection,
   reviewIsConcluded,
+  reviewIsLive,
   reworkInstructionsFor,
   returnInstructionsFor,
   type ReviewBrief,
@@ -420,6 +421,16 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
    */
   'test-rework': true,
   'test-accept': true,
+  /**
+   * Stop the automatic review a card is under.
+   *
+   * The operator's answer to a review that reads as stalled: the reviewer
+   * session is cancelled and the round is concluded without a verdict, so the
+   * card waits in the review column for a person. It goes through the board's
+   * own rules like every other phase move, and the pending verdict already on
+   * the card names the session to cancel.
+   */
+  'stop-review': true,
   'rename-tag': true,
   'delete-tag': true,
   'extension-action': true,
@@ -1330,6 +1341,9 @@ export class TasksFlowHostService {
     // The confirmation of a phase carries the merge that an approved review
     // owes, so it goes through the same path as the action it is.
     if (action.kind === 'approve-phase') return await this.applyPhaseApproval(requestId, action, initiator)
+    // Stopping a review carries the cancellation of the reviewer session, so it
+    // goes through the same path as the action it is.
+    if (action.kind === 'stop-review') return await this.applyReviewStop(requestId, action, initiator)
     return projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator, true))
   }
 
@@ -1386,6 +1400,13 @@ export class TasksFlowHostService {
     // the repository has carried the merge out.
     if (action.kind === 'test-accept') {
       return this.applyTestAcceptance(requestId, action, initiator)
+    }
+    // Stopping a review is the third board action that has work to do before it
+    // commits: the reviewer session has to be cancelled, and the card must
+    // already carry the stopped verdict when that session ends, so the board's
+    // own poll cannot conclude the round as a crash over the operator's choice.
+    if (action.kind === 'stop-review') {
+      return this.applyReviewStop(requestId, action, initiator)
     }
     // Answering an open question has to know whether the card's own run is
     // waiting for that answer, and only the runner can read that off the
@@ -1557,6 +1578,49 @@ export class TasksFlowHostService {
     await this.mergeTestConfirmedCard(action.taskId, card)
     const snapshot = projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator))
     this.closeIsolationOfDoneCard(action.taskId)
+    return snapshot
+  }
+
+  /**
+   * Stop the automatic review a card is under.
+   *
+   * The order of the two moves is the whole point: the card gets its `stopped`
+   * verdict FIRST and the board forgets the review round, so when the cancelled
+   * session ends a moment later the poll finds a concluded round it no longer
+   * watches and cannot overwrite the operator's choice with a crash. The
+   * cancellation itself is best-effort: a session that is already gone cancels
+   * into silence, and the card has said "stopped" either way.
+   *
+   * A reviewer that is still mid-turn when the cancellation lands can still
+   * call the review tool, and the board refuses it: there is no review round
+   * running to deliver a verdict to.
+   *
+   * @param requestId - the id of the request.
+   * @param action - the stop.
+   * @param initiator - who stopped.
+   * @returns the snapshot after the stop.
+   */
+  private async applyReviewStop(
+    requestId: string,
+    action: Extract<TasksFlowAction, { kind: 'stop-review' }>,
+    initiator?: string,
+  ): Promise<TasksFlowSnapshot> {
+    const card = this.ledger.getTask(action.taskId)
+    if (card === undefined) throw new Error('task not found')
+    const review = reviewVerdictOf(card)
+    if (review === undefined || !reviewIsLive(review.status)) {
+      throw new Error('this card has no automatic review running')
+    }
+    const sessionId = review.sessionId
+    // The write comes first: a refusal from the ledger's own rules leaves the
+    // board's review memory EXACTLY as it was, and a round the operator did
+    // not really stop keeps running. Once the card says "stopped", the board
+    // forgets the round — and a poll that still lands in between finds a
+    // concluded round of this very number and skips it, so the operator's word
+    // cannot be overwritten by a crash.
+    const snapshot = projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator))
+    this.reviews.delete(action.taskId)
+    if (sessionId !== undefined) await this.runner.cancelSession(sessionId)
     return snapshot
   }
 
@@ -2765,24 +2829,20 @@ export class TasksFlowHostService {
   }
 
   /**
-   * Write the verdict of a review onto the card's own isolation record.
+   * Write the verdict of a review onto the card.
    *
    * The verdict is the board's history of the review: what the reviewer
    * decided, in its own words, and when. The board's own card view reads it
-   * to say why a card is still waiting.
+   * to say why a card is still waiting. A verdict that concludes its round is
+   * appended to the card's review history in the same commit (see the ledger),
+   * so the operator can later read WHEN each review of the card happened and
+   * WHAT came out of it, not just the last word of the current round.
    *
    * @param taskId - the card under review.
    * @param verdict - the verdict to write.
    */
   private writeReviewVerdict(taskId: string, verdict: ReviewVerdict): void {
-    const task = this.ledger.getTask(taskId)
-    if (task === undefined) return
-    const isolation = task.isolation
-    if (isolation === undefined) {
-      this.ledger.setPhaseReview(taskId, verdict)
-      return
-    }
-    this.ledger.setIsolation(taskId, { ...isolation, review: verdict })
+    this.ledger.setReviewVerdict(taskId, verdict)
   }
 
   /**

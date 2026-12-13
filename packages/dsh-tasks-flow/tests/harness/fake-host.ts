@@ -62,6 +62,8 @@ export class FakeHost {
   readonly renames: Array<{ sessionId: string; title: string }> = []
   /** Every model selection the board asked for. */
   readonly modelSelections: Array<{ sessionId: string; provider?: string; model: string }> = []
+  /** Every cancellation the board asked for, in the order it asked. */
+  readonly cancels: string[] = []
   /** Every tool call a session made, in the order the sessions made them. */
   readonly toolCalls: Array<{ sessionId: string; name: string; callId: string; args: unknown }> = []
   /** The gateway the board is given; it answers every call the board makes. */
@@ -222,6 +224,13 @@ export class FakeHost {
       const title = String(payload.title ?? '')
       this.renames.push({ sessionId, title })
       return { title, seq: 1 }
+    }
+    if (request.method === 'cancel') {
+      const sessionId = String(payload.sessionId ?? '')
+      this.cancels.push(sessionId)
+      const session = this.sessions.get(sessionId)
+      if (session !== undefined) session.running = false
+      return {}
     }
     if (request.method === 'prompt') {
       const sessionId = String(payload.sessionId ?? '')

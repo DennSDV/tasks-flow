@@ -1226,6 +1226,21 @@ export class HostExecutionRunner {
   }
 
   /**
+   * Cancel a session the board no longer needs, best-effort.
+   *
+   * This is the operator's interruption: a review that is stopped takes its
+   * reviewer session with it. The card has ALREADY said what happened before
+   * this call runs, so a host that knows no cancel or a session that is already
+   * gone leaves the board in exactly the state the card describes — the call is
+   * a courtesy to the tokens still being spent, not a condition of the verdict.
+   *
+   * @param sessionId - the session to cancel.
+   */
+  async cancelSession(sessionId: string): Promise<void> {
+    await this.cancelQuietly(sessionId as ExecutionSessionId)
+  }
+
+  /**
    * Queue one follow-up user message into an existing execution session.
    *
    * This is the same `session/prompt` call a launch makes, with none of the

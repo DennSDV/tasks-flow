@@ -37,7 +37,7 @@ import { applySetRelated } from './core/use-cases/task-related.ts'
 import { assignMissingNumbers, cardNumberConflicts, hasUniqueCardNumbers } from './core/card-number.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
-import { applyApprovePhase, applyReturnToWork, applyTestAccept, applyTestRework } from './core/use-cases/task-phase.ts'
+import { applyApprovePhase, applyReturnToWork, applyStopReview, applyTestAccept, applyTestRework } from './core/use-cases/task-phase.ts'
 import { prepareQuestionContinuation, REFUSED_RUNNING } from './core/use-cases/task-question-continuation.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { applyTagInheritance } from './core/tag-inheritance.ts'
@@ -47,7 +47,7 @@ import { DEFAULT_SESSION_PERMISSION, requiresPermissionConfirmation, type TaskPe
 import { collectCardLaunchContext, isCardLaunchTrigger, type CardLaunchContext } from './core/launch-context.ts'
 import type { TasksFlowLaunchDecision, TasksFlowLaunchHandler, TasksFlowLaunchTrigger } from './core/extension.ts'
 import type { CardIsolation } from './core/branch-isolation.ts'
-import type { ReviewVerdict } from './core/review-verdict.ts'
+import { appendReviewHistory, reviewIsConcluded, type ReviewVerdict } from './core/review-verdict.ts'
 
 interface PersistedScheduler extends TasksFlowSchedulerSnapshot {
   importedSources?: string[]
@@ -1504,21 +1504,29 @@ export class HostTaskLedger {
   }
 
   /**
-   * Write the verdict of a card's automatic review onto the card itself.
+   * Write a review verdict onto the card, and onto its review history.
    *
-   * A card that ran without isolation has no isolation record to carry the
-   * verdict, so it lives on the card. Only this field is written, so a
-   * settlement happening at the same moment cannot be overwritten by it.
+   * A card that ran without isolation carries the verdict on the card; a card
+   * with one carries it on the isolation record, because the review judges its
+   * branch. A verdict that CONCLUDES a round is additionally appended to the
+   * card's own history — the record of when each review of this card happened
+   * and what it said — in the same commit, so the card can never end up with
+   * a verdict applied and its history forgotten. Only these fields are
+   * written, so a settlement happening at the same moment cannot be
+   * overwritten by the write.
    * @param taskId - the card under review.
    * @param verdict - the verdict to store.
    */
-  setPhaseReview(taskId: string, verdict: ReviewVerdict): void {
+  setReviewVerdict(taskId: string, verdict: ReviewVerdict): void {
     const now = this.now()
     if (!this.document.tasks.some(item => item.id === taskId)) return
-    this.document.tasks = this.document.tasks.map(item => item.id !== taskId ? item : {
-      ...item,
-      updatedAt: now,
-      phaseReview: verdict,
+    this.document.tasks = this.document.tasks.map(item => {
+      if (item.id !== taskId) return item
+      const placed = item.isolation === undefined
+        ? { ...item, phaseReview: verdict }
+        : { ...item, isolation: { ...item.isolation, review: verdict } }
+      if (!reviewIsConcluded(verdict.status)) return { ...placed, updatedAt: now }
+      return { ...placed, reviewHistory: appendReviewHistory(item.reviewHistory, verdict), updatedAt: now }
     })
     this.commit()
   }
@@ -1880,6 +1888,18 @@ export class HostTaskLedger {
         // not carried out.
         const result = applyTestAccept(this.document.tasks, action.taskId, now)
         if (!result.applied) throw new Error(result.error ?? 'test not accepted')
+        this.document.tasks = [...result.tasks]
+        break
+      }
+      case 'stop-review': {
+        // The person interrupts a live review: the round is concluded without a
+        // verdict, and the card keeps waiting in the review column. Cancelling
+        // the reviewer session is the Host's work and happens AFTER this write
+        // (see the Host service), so the card already says "stopped" when the
+        // cancelled session ends and the board's poll cannot re-conclude the
+        // round as a crash.
+        const result = applyStopReview(this.document.tasks, action.taskId, now)
+        if (!result.applied) throw new Error(result.error ?? 'review not stopped')
         this.document.tasks = [...result.tasks]
         break
       }

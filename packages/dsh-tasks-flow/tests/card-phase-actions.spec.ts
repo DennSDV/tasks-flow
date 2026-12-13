@@ -11,7 +11,14 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { confirmPhaseOf, humanPhaseOf } from '../src/core/card-phase.ts'
-import { applyApprovePhase, applyReturnToWork } from '../src/core/use-cases/task-phase.ts'
+import {
+  appendReviewHistory,
+  MAX_REVIEW_HISTORY,
+  normalizeReviewHistory,
+  STOPPED_REVIEW_REASON,
+  type ReviewVerdict,
+} from '../src/core/review-verdict.ts'
+import { applyApprovePhase, applyReturnToWork, applyStopReview } from '../src/core/use-cases/task-phase.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import type { CardIsolation } from '../src/core/branch-isolation.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
@@ -377,6 +384,196 @@ describe('the ledger that stores the two moves', () => {
 
       // Then the ledger refuses the confirmation
       expect(attempt).toThrow('this card is not waiting for a person')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+/** A card whose work an automatic reviewer is looking at right now. */
+function underReview(review: ReviewVerdict, overrides: Partial<TaskRecord> = {}): TaskRecord {
+  const base = isolated({ status: 'pending' }, {
+    status: 'review',
+    needReview: true,
+    reviewLevel: 'full',
+    executions: [{ id: 'e1', sessionId: 's1', startedAt: NOW, endedAt: NOW + 10, result: 'succeeded', error: undefined }],
+    ...overrides,
+  })
+  return { ...base, isolation: { ...base.isolation!, review } }
+}
+
+describe('the move that stops a live review', () => {
+  it('operator stopping a pending review finds the round concluded without a verdict', () => {
+    // Given a card a reviewer is reading right now
+    const tasks = [underReview({ status: 'pending', reason: '', round: 1, reviewedAt: NOW, sessionId: 'r1' })]
+
+    // When the operator stops the review
+    const result = applyStopReview(tasks, 't1', NOW + 100)
+
+    // Then the round is concluded, and the card waits in the review column
+    expect(result.applied).toBe(true)
+    expect(result.phase).toBe('review')
+    const stored = result.tasks[0]
+    expect(stored.status).toBe('review')
+    // And the stopped verdict keeps the round and the session it was stopped in
+    expect(stored.isolation?.review).toEqual({
+      status: 'stopped',
+      reason: STOPPED_REVIEW_REASON,
+      round: 1,
+      reviewedAt: NOW + 100,
+      sessionId: 'r1',
+    })
+    // And the card remembers the stopped round in its history
+    expect(stored.reviewHistory).toHaveLength(1)
+    expect(stored.reviewHistory?.[0]?.status).toBe('stopped')
+  })
+
+  it('operator stopping a recorded review keeps the session and forgets the undecided verdict', () => {
+    // Given a card whose reviewer spoke but whose session is still alive
+    const tasks = [underReview({
+      status: 'recorded', reason: 'the work is fine', round: 1, reviewedAt: NOW,
+      sessionId: 'r1', decision: 'approved', findings: ['the naming is odd'],
+    })]
+
+    // When the operator stops the review
+    const result = applyStopReview(tasks, 't1', NOW + 100)
+
+    // Then the verdict the card was about to get is gone: a stop judges nothing
+    const verdict = result.tasks[0].isolation?.review
+    expect(verdict?.status).toBe('stopped')
+    expect(verdict?.decision).toBeUndefined()
+    expect(verdict?.reason).toBe(STOPPED_REVIEW_REASON)
+    // And the remarks the reviewer left with its verdict stay readable
+    expect(verdict?.findings).toEqual(['the naming is odd'])
+    expect(verdict?.sessionId).toBe('r1')
+  })
+
+  it('operator stopping a review that already concluded changes nothing', () => {
+    // Given a card whose review approved its work
+    const tasks = [underReview({ status: 'approved', reason: 'the work is fine', round: 1, reviewedAt: NOW })]
+
+    // When the operator tries to stop that review
+    const result = applyStopReview(tasks, 't1', NOW + 100)
+
+    // Then the board refuses: there is nothing left to interrupt
+    expect(result.applied).toBe(false)
+    expect(result.error).toBe('this card has no automatic review running')
+    expect(result.tasks).toBe(tasks)
+  })
+
+  it('operator stopping the review of a card that is at work is refused', () => {
+    // Given a card with an open run that somehow carries a live review
+    const tasks = [underReview({ status: 'pending', reason: '', round: 1, reviewedAt: NOW, sessionId: 'r1' }, {
+      status: 'running',
+      executions: [{ id: 'e2', sessionId: 's2', startedAt: NOW, endedAt: undefined, result: undefined, error: undefined }],
+    })]
+
+    // When the operator stops the review
+    const result = applyStopReview(tasks, 't1', NOW + 100)
+
+    // Then the board refuses: the card is being written, not reviewed
+    expect(result.applied).toBe(false)
+    expect(result.error).toBe('a running card cannot be confirmed')
+  })
+
+  it('operator stopping a review twice concludes the round once', () => {
+    // Given a card whose review the operator has just stopped
+    const first = applyStopReview(
+      [underReview({ status: 'pending', reason: '', round: 1, reviewedAt: NOW, sessionId: 'r1' })],
+      't1', NOW + 100,
+    )
+
+    // When the stop is attempted again on the stopped card
+    const second = applyStopReview(first.tasks, 't1', NOW + 200)
+
+    // Then the second stop changes nothing, and the history holds one entry
+    expect(second.applied).toBe(false)
+    expect(second.tasks[0].reviewHistory).toHaveLength(1)
+  })
+
+  it('operator stopping the review of a card without isolation stops its own verdict', () => {
+    // Given a non-isolated card whose phase verdict is live
+    const tasks = [card({
+      status: 'review',
+      needReview: true,
+      reviewLevel: 'full',
+      executions: [{ id: 'e1', sessionId: 's1', startedAt: NOW, endedAt: NOW + 10, result: 'succeeded', error: undefined }],
+      phaseReview: { status: 'pending', reason: '', round: 1, reviewedAt: NOW, sessionId: 'r1' },
+    })]
+
+    // When the operator stops the review
+    const result = applyStopReview(tasks, 't1', NOW + 100)
+
+    // Then the card's own verdict says stopped and the history carries it
+    expect(result.applied).toBe(true)
+    expect(result.tasks[0].phaseReview?.status).toBe('stopped')
+    expect(result.tasks[0].reviewHistory?.map(entry => entry.status)).toEqual(['stopped'])
+  })
+})
+
+describe('the review history a card keeps', () => {
+  it('operator with several concluded rounds sees every one of them, newest last', () => {
+    // Given a history that grows verdict by verdict
+    let history: ReviewVerdict[] = []
+    history = appendReviewHistory(history, { status: 'rejected', reason: 'no test', round: 1, reviewedAt: NOW })
+    history = appendReviewHistory(history, { status: 'approved', reason: 'the test is there', round: 2, reviewedAt: NOW + 100 })
+    // When the same verdict is appended again (a re-applied action)
+    history = appendReviewHistory(history, { status: 'approved', reason: 'the test is there', round: 2, reviewedAt: NOW + 100 })
+
+    // Then the verdict is remembered once, in the order it happened
+    expect(history.map(entry => entry.status)).toEqual(['rejected', 'approved'])
+  })
+
+  it('operator of a heavily reviewed card sees only the newest rounds', () => {
+    // Given more concluded verdicts than the card may remember
+    let history: ReviewVerdict[] = []
+    for (let step = 0; step < MAX_REVIEW_HISTORY + 3; step += 1) {
+      history = appendReviewHistory(history, { status: 'rejected', reason: 'r', round: (step % 2) + 1, reviewedAt: NOW + step })
+    }
+
+    // When the appending has run out of room
+    // Then the oldest fall off and the newest stay
+    expect(history).toHaveLength(MAX_REVIEW_HISTORY)
+    expect(history[history.length - 1]?.reviewedAt).toBe(NOW + MAX_REVIEW_HISTORY + 2)
+  })
+
+  it('operator reading a hand-edited history sees only concluded verdicts survive', () => {
+    // Given a stored list that mixes real verdicts with open ones and junk
+    // When the board reads that list back
+    const repaired = normalizeReviewHistory([
+      { status: 'pending', reason: '', round: 1, reviewedAt: NOW },
+      { status: 'stopped', reason: STOPPED_REVIEW_REASON, round: 1, reviewedAt: NOW },
+      { status: 'approved', reason: 'ok', round: 99, reviewedAt: NOW },
+      'not a verdict',
+      null,
+    ])
+
+    // Then only the usable concluded verdict survives
+    expect(repaired?.map(entry => entry.status)).toEqual(['stopped'])
+    // And a list with nothing usable in it is no history at all
+    expect(normalizeReviewHistory([{ status: 'recorded', reason: '', round: 1, reviewedAt: NOW }])).toBeUndefined()
+  })
+
+  it('operator confirming a review through the ledger leaves the approval in the history', () => {
+    // Given a ledger with a card that waits for a manual review
+    const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-history-'))
+    try {
+      const ledger = new HostTaskLedger(root, () => NOW)
+      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
+      ledger.applyRequest('gates', { kind: 'update', taskId: 't1', patch: { needReview: true, reviewLevel: 'manual' } })
+      ledger.applyRequest('review', { kind: 'move', taskId: 't1', status: 'review' })
+
+      // When the operator confirms the review
+      ledger.applyRequest('approve', { kind: 'approve-phase', taskId: 't1' })
+
+      // Then the card remembers the human approval as a concluded round
+      const stored = ledger.getTask('t1')
+      expect(stored?.reviewHistory?.map(entry => entry.status)).toEqual(['approved'])
+      // And it reads back from the stored document the same way
+      ledger.dispose()
+      const reread = new HostTaskLedger(root, () => NOW)
+      expect(reread.getTask('t1')?.reviewHistory?.[0]?.reason).toBe('approved by the operator')
+      reread.dispose()
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

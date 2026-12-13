@@ -18,6 +18,7 @@ import css from '../src/client/board.module.css'
 import { VISIBLE_EXECUTIONS } from '../src/client/board/ExecutionLog.tsx'
 import { OVERLAY_EXIT_MS } from '../src/client/board/overlay.tsx'
 import { MISSING_WORKSPACE_REASON } from '../src/core/workspace-target.ts'
+import type { ReviewVerdict } from '../src/core/review-verdict.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
 import { createTask, type ExecutionRecord, type TaskRecord } from '../src/core/tasks.ts'
 
@@ -107,6 +108,7 @@ function controller(task: TaskRecord, hostOverrides: Record<string, unknown> = {
     setSchedule: vi.fn(() => true),
     setParent: vi.fn(async () => true),
     openTask: vi.fn(),
+    stopReview: vi.fn(async () => true),
     dispatchExtension: vi.fn(async () => true),
   } as unknown as BoardController
 }
@@ -716,5 +718,109 @@ describe('folded execution column', () => {
     expect(header.getAttribute('aria-expanded')).toBe('true')
     expect(document.activeElement).toBe(header)
     expect(document.getElementById(bodyId)?.id).toBe(bodyId)
+  })
+})
+
+describe('the review report of the card', () => {
+  /** The isolation record of a card under review, with the given verdict. */
+  function reviewIsolation(review: ReviewVerdict | undefined) {
+    return {
+      branch: 'tasks-flow/review',
+      worktreePath: '/tmp/dsh-tasks-flow/review',
+      repositoryRoot: '/tmp/repo',
+      baseBranch: 'main',
+      baseCommit: 'abc',
+      merge: { status: 'pending' as const },
+      ...(review === undefined ? {} : { review }),
+    }
+  }
+
+  /** A card in the review column with the given verdict and history. */
+  function reviewed(review: ReviewVerdict | undefined, history?: ReviewVerdict[]): TaskRecord {
+    return card({
+      status: 'review',
+      needReview: true,
+      reviewLevel: 'full',
+      executions: [run('e1', 1_000)],
+      isolation: reviewIsolation(review),
+      ...(history === undefined ? {} : { reviewHistory: history }),
+    })
+  }
+
+  it('user of a card under review sees the live round and can stop it and watch it', async () => {
+    // Given a card whose reviewer is reading the work right now
+    const { container, controller: board } = renderDetail(reviewed(
+      { status: 'pending', reason: '', round: 1, reviewedAt: 1_700_000_000_000, sessionId: 'rev-1' },
+    ))
+
+    // When the user reads the report and reaches for its buttons
+    // Then the panel carries a review report naming the live round
+    const report = container.querySelector('[data-dsh-part="review-report"]')
+    expect(report?.textContent).toContain('Round 1 has been reviewing the work')
+    // And the operator may open the reviewer session and stop the round
+    const session = container.querySelectorAll('[data-dsh-part="review-session"]')
+    expect(session).toHaveLength(1)
+    act(() => { (session[0] as HTMLButtonElement).click() })
+    expect(board.openSession).toHaveBeenCalledWith('rev-1')
+    const stop = container.querySelectorAll('[data-dsh-part="stop-review"]')
+    expect(stop).toHaveLength(1)
+    await act(async () => { (stop[0] as HTMLButtonElement).click() })
+    expect(board.stopReview).toHaveBeenCalledWith('card-1')
+    // And with no concluded round yet there is no history list
+    expect(container.querySelector('[data-dsh-part="review-history"]')).toBeNull()
+  })
+
+  it('user sees the recorded verdict of a live round named with its decision', () => {
+    // Given a card whose reviewer already spoke while its session lives
+    const { container } = renderDetail(reviewed(
+      { status: 'recorded', reason: 'the work is fine', round: 2, reviewedAt: 1_700_000_000_000, sessionId: 'rev-1', decision: 'approved' },
+    ))
+    // When the user opens the card
+    // Then the live block names the decision the board will apply at the end
+    expect(container.querySelector('[data-dsh-part="review-report"]')?.textContent)
+      .toContain('Round 2 said "approved"')
+  })
+
+  it('user sees every concluded round the card remembers, newest first', () => {
+    // Given a card whose two review rounds concluded and whose history carries them
+    const { container } = renderDetail(reviewed(
+      { status: 'approved', reason: 'ok', round: 2, reviewedAt: 3_000 },
+      [
+        { status: 'rejected', reason: 'the widget has no test', round: 1, reviewedAt: 2_000 },
+        { status: 'approved', reason: 'the test is there', round: 2, reviewedAt: 3_000 },
+      ],
+    ))
+
+    // When the user opens the card
+    // Then the live round is over: no stop, no live block
+    expect(container.querySelector('[data-dsh-part="review-live"]')).toBeNull()
+    // And the history lists both verdicts, the newest first, with their reasons
+    const rows = [...container.querySelectorAll('[data-dsh-part="review-history"] li')]
+    expect(rows.map(row => row.getAttribute('data-review-status'))).toEqual(['approved', 'rejected'])
+    expect(rows[0]?.textContent).toContain('round 2')
+    expect(rows[0]?.textContent).toContain('the test is there')
+    expect(rows[1]?.textContent).toContain('round 1')
+    expect(rows[1]?.textContent).toContain('the widget has no test')
+  })
+
+  it('user of a card reviewed before the history existed still sees its verdict', () => {
+    // Given a card that carries one concluded verdict and no history
+    const { container } = renderDetail(reviewed(
+      { status: 'stopped', reason: 'the review was stopped by the operator', round: 1, reviewedAt: 2_000 },
+    ))
+
+    // When the user opens the card
+    // Then the report shows that single round
+    const rows = [...container.querySelectorAll('[data-dsh-part="review-history"] li')]
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.textContent).toContain('stopped by the operator')
+  })
+
+  it('user of a card nobody reviewed sees no review report at all', () => {
+    // Given a plain queue card
+    const { container } = renderDetail(card({ status: 'todo' }))
+    // When the user opens the card
+    // Then the panel says nothing about reviews
+    expect(container.querySelector('[data-dsh-part="review-report"]')).toBeNull()
   })
 })

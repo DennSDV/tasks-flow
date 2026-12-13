@@ -216,7 +216,7 @@ async function review(
 /** The card as the board holds it right now. */
 function card(live: Scenario): {
   status?: string
-  isolation?: { merge: { status: string }; review?: { status: string; round: number; decision?: string; reason?: string } }
+  isolation?: { merge: { status: string }; review?: { status: string; round: number; decision?: string; reason?: string; sessionId?: string } }
   executions: unknown[]
 } {
   const record = live.ledger.getTask('card-1')
@@ -976,6 +976,113 @@ describe('a card reviewed at a level', () => {
     expect(brief).not.toContain('Your only tool is tasks_flow_review')
     // And the reviewer of a full review is not masked
     expect(live.masks).toHaveLength(0)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+})
+
+describe('an operator who stops a live review', () => {
+  it('operator sees the round conclude without a verdict and the reviewer session cancelled', async () => {
+    // Given a card whose work a reviewer session is reading right now
+    const live = scenario()
+    await workOnTheCard(live)
+    const reviewer = live.host.creates[1]
+    if (reviewer === undefined) throw new Error('the card opened no reviewer session')
+    expect(card(live).isolation?.review?.status).toBe('pending')
+
+    // When the operator stops the review
+    live.service.apply('stop-1', { kind: 'stop-review', taskId: 'card-1' })
+    await flushLaunchChain()
+
+    // Then the round is concluded as stopped, keeping its session for reading
+    expect(card(live).isolation?.review?.status).toBe('stopped')
+    expect(card(live).isolation?.review?.sessionId).toBe(reviewer.sessionId)
+    // And the card waits in the review column, unmerged, with a label
+    expect(card(live).status).toBe('review')
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    expect(cardLabels(live.ledger.getTask('card-1')!).map(label => label.key)).toContain('card.label.reviewStopped')
+    // And the card remembers the stopped round in its history
+    expect(live.ledger.getTask('card-1')?.reviewHistory?.map(entry => entry.status)).toEqual(['stopped'])
+    // And the host was asked to cancel the reviewer session
+    expect(live.host.cancels).toContain(reviewer.sessionId)
+
+    // And when the session ends a moment later, the board cannot conclude it
+    // as a crash over the operator's word
+    live.host.respond(reviewer.sessionId, 'error')
+    await poll(live.service)
+    expect(card(live).isolation?.review?.status).toBe('stopped')
+
+    // And the still-running reviewer can no longer deliver a verdict
+    const answer = await review(live, true, 'the work is fine after all')
+    expect(answer.ok).toBe(false)
+    expect(String(answer.code)).toBe('review-refused')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a recorded verdict stopped before it is applied', async () => {
+    // Given a card whose reviewer approved but whose session is still alive
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+    const reviewer = live.host.creates[1]
+    if (reviewer === undefined) throw new Error('the card opened no reviewer session')
+    const answer = await review(live, true, 'the widget does what the card asked')
+    expect(answer.outcome).toBe('recorded')
+
+    // When the operator stops the review before the session ends
+    live.service.apply('stop-1', { kind: 'stop-review', taskId: 'card-1' })
+    await flushLaunchChain()
+    await endTheReview(live)
+
+    // Then the approval was never applied: the work stays off the base branch
+    expect(card(live).isolation?.review?.status).toBe('stopped')
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    expect(card(live).status).toBe('review')
+    // And the work session was not sent back either: a stop orders nothing
+    expect(live.host.prompts.filter(prompt => prompt.sessionId === cardSession)).toHaveLength(1)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a stop of a concluded review refused', async () => {
+    // Given a card whose review already ended as a crash
+    const live = scenario()
+    await workOnTheCard(live)
+    await endTheReview(live, 'error')
+    await flushLaunchChain()
+
+    // When the operator tries to stop that review anyway
+    let refusal: unknown
+    try {
+      await live.service.apply('stop-1', { kind: 'stop-review', taskId: 'card-1' })
+    } catch (error) {
+      refusal = error
+    }
+
+    // Then the board refuses: there is nothing left to interrupt
+    expect(String(refusal)).toContain('this card has no automatic review running')
+    expect(card(live).isolation?.review?.status).toBe('crashed')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the history of a card grow with every concluded round', async () => {
+    // Given a card whose first review rejects the work
+    const live = scenario()
+    const cardSession = await workOnTheCard(live)
+    await review(live, false, 'the widget has no test')
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then the rejected round is already in the history, and the rework is running
+    expect(live.ledger.getTask('card-1')?.reviewHistory?.map(entry => `${entry.round}:${entry.status}`)).toEqual(['1:rejected'])
+    live.host.respond(cardSession, 'completed', { text: 'the widget has a test now' })
+    await poll(live.service)
+
+    // And when the second reviewer records its approval, the history does not
+    // change yet: a recorded verdict is not a concluded round
+    await review(live, true, 'the widget does what the card asked')
+    expect(live.ledger.getTask('card-1')?.reviewHistory?.map(entry => `${entry.round}:${entry.status}`)).toEqual(['1:rejected'])
+
+    // And when that session ends, the approval joins the history
+    await endTheReview(live)
+    expect(live.ledger.getTask('card-1')?.reviewHistory?.map(entry => `${entry.round}:${entry.status}`)).toEqual(['1:rejected', '2:approved'])
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 })

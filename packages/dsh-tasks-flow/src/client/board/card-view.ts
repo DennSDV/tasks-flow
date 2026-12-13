@@ -11,6 +11,7 @@
 import { ALL_STATUSES, hasOpenExecution, type ExecutionOutcome, type ExecutionRecord, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
 import { lastRunUnfinished, reportMissing, REPORT_MISSING_ERROR_CODE, reviewReturnsExhausted, reviewVerdictOf, testIsRunning } from '../../core/card-phase.ts'
+import type { ReviewVerdictStatus } from '../../core/review-verdict.ts'
 import { cardRunOf } from '../../core/card-results.ts'
 import type { BranchMergeStatus } from '../../core/branch-isolation.ts'
 import type { TasksFlowKey } from '../locales.ts'
@@ -146,6 +147,25 @@ export const MERGE_STATUS_KEY: Record<BranchMergeStatus, TasksFlowKey> = {
 }
 
 /**
+ * The locale key that names each state of a review verdict.
+ *
+ * The review report of the card and the word for a reviewer's decision are the
+ * same vocabulary: one verdict reads as one word wherever the board says it.
+ */
+export const REVIEW_OUTCOME_KEY: Record<ReviewVerdictStatus, TasksFlowKey> = {
+  pending: 'detail.review.status.pending',
+  recorded: 'detail.review.status.recorded',
+  approved: 'detail.review.status.approved',
+  rejected: 'detail.review.status.rejected',
+  reformat: 'detail.review.status.reformat',
+  evidence: 'detail.review.status.evidence',
+  silent: 'detail.review.status.silent',
+  crashed: 'detail.review.status.crashed',
+  stopped: 'detail.review.status.stopped',
+  unisolated: 'detail.review.status.unisolated',
+}
+
+/**
  * A state mark of a card.
  *
  * A mark is computed from what the record already holds: it is not a tag and
@@ -222,6 +242,10 @@ export function cardLabels(task: TaskRecord): CardLabel[] {
       // A reviewer that died is not a reviewer that said nothing: the card
       // names what actually happened to the session.
       labels.push({ key: 'card.label.reviewCrashed', hint: 'card.label.reviewCrashedHint' })
+    } else if (review.status === 'stopped') {
+      // A review a person interrupted is not a review that crashed: the round
+      // was stopped on purpose, and the card waits for that person.
+      labels.push({ key: 'card.label.reviewStopped', hint: 'card.label.reviewStoppedHint' })
     } else if (review.status === 'unisolated') {
       // A light review that could not be isolated never opened at all: the
       // board refuses to open a reviewer it cannot hold to the review tool

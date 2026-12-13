@@ -10,7 +10,8 @@ import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
 import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
-import { confirmPhaseOf, humanPhaseOf, reviewLevelOf, testModeOf, testWaitsForHuman } from '../../core/card-phase.ts'
+import { confirmPhaseOf, humanPhaseOf, reviewLevelOf, reviewVerdictOf, testModeOf, testWaitsForHuman } from '../../core/card-phase.ts'
+import { reviewIsConcluded, reviewIsLive } from '../../core/review-verdict.ts'
 import { REVIEW_LEVELS, type ReviewLevel } from '../../core/review-level.ts'
 import { DEFAULT_TEST_AUTO_FIX, TEST_AUTO_FIX_MAX, TEST_AUTO_FIX_MIN, type TestMode } from '../../core/test-gate.ts'
 import { canEditTaskContent } from '../../core/use-cases/task-update.ts'
@@ -27,7 +28,7 @@ import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
 import { CardNumber } from './CardNumber.tsx'
-import { cardNumberTitle, MERGE_STATUS_KEY } from './card-view.ts'
+import { cardNumberTitle, MERGE_STATUS_KEY, REVIEW_OUTCOME_KEY } from './card-view.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { budgetLabel, defaultZonedInputValue, endedLabel, nextRunLabel, parseZonedInput, runCapOption, skippedLabel, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import css from '../board.module.css'
@@ -1533,6 +1534,108 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
   )
 }
 
+/**
+ * The review report of the card: the live round, and what the rounds that
+ * ended said and when.
+ *
+ * A review that only says "under review" answers nothing a person has: is the
+ * reviewer alive, where can its work be watched, and can it be interrupted?
+ * And a review that ended leaves no trace once the next round overwrites its
+ * verdict. This section is the answer to both: the live row names the round,
+ * the session and the stop, and the history lists every concluded verdict of
+ * the card — time, outcome, round and the reviewer's own reason — newest
+ * first. A card whose reviews concluded before the history existed still
+ * shows the one verdict it carries.
+ *
+ * @param controller - the board controller the moves go through.
+ * @param task - the card the panel shows.
+ * @param pending - whether a write of this card is on its way.
+ * @param archived - whether the card is archived.
+ * @param timeZone - the Host time zone the verdict times are read in.
+ */
+function ReviewSection({ controller, task, pending, archived, timeZone }: {
+  controller: BoardController
+  task: TaskRecord
+  pending: boolean
+  archived: boolean
+  timeZone: string | undefined
+}) {
+  const review = reviewVerdictOf(task)
+  const history = task.reviewHistory ?? []
+  const live = review !== undefined && reviewIsLive(review.status) ? review : undefined
+  // A card whose review concluded before the history field existed has one
+  // verdict to show, and it is the one the card carries; a card with a real
+  // history has that verdict already appended to it, so it is not named twice.
+  const entries = history.length > 0
+    ? history
+    : review !== undefined && reviewIsConcluded(review.status)
+      ? [review]
+      : []
+  if (archived || (live === undefined && entries.length === 0)) return null
+  const sessionId = live?.sessionId
+  const stop = () => { void controller.stopReview(task.id) }
+  return (
+    <section className={css.detailSection} data-dsh-part="review-report">
+      <h4>{t('detail.review.title')}</h4>
+      {live !== undefined && (
+        <div data-dsh-part="review-live">
+          <p className={css.detailText} data-dsh-part="review-state">
+            {live.status === 'pending'
+              ? t('detail.review.pending', {
+                round: String(live.round),
+                time: formatHostTimestamp(live.reviewedAt, timeZone),
+              })
+              : t('detail.review.recorded', {
+                round: String(live.round),
+                decision: t(REVIEW_OUTCOME_KEY[live.decision ?? 'recorded']),
+                time: formatHostTimestamp(live.reviewedAt, timeZone),
+              })}
+          </p>
+          <div className={css.gateRow} data-dsh-part="review-actions">
+            {sessionId !== undefined && (
+              <button
+                type="button"
+                className={css.ghostButton}
+                data-dsh-part="review-session"
+                onClick={() => { controller.openSession(sessionId) }}
+              >
+                {t('detail.review.openSession')}
+              </button>
+            )}
+            <button
+              type="button"
+              className={css.ghostButton}
+              data-dsh-part="stop-review"
+              disabled={pending}
+              title={t('detail.review.stopHint')}
+              onClick={stop}
+            >
+              {t('detail.review.stop')}
+            </button>
+          </div>
+        </div>
+      )}
+      {entries.length > 0 && (
+        <ul className={css.commentList} data-dsh-part="review-history">
+          {[...entries].reverse().map((entry, index) => (
+            <li
+              key={`${entry.reviewedAt}-${entry.round}-${entry.status}-${index}`}
+              className={css.commentRow}
+              data-review-status={entry.status}
+            >
+              <span className={css.commentMeta}>{formatHostTimestamp(entry.reviewedAt, timeZone)}</span>
+              <span className={css.commentText}>
+                {t(REVIEW_OUTCOME_KEY[entry.status])} · {t('detail.review.round', { round: String(entry.round) })}
+                {entry.reason.trim() === '' ? '' : ` — ${entry.reason}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 export function TaskDetail({ controller, task, phase = 'open' }: { controller: BoardController; task: TaskRecord; phase?: OverlayPhase }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
@@ -1921,6 +2024,17 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                   the phase is read from. */}
               <PhaseSection
                 key={current.id}
+                controller={controller}
+                task={current}
+                pending={pending}
+                archived={archived}
+                timeZone={timeZone}
+              />
+              {/* The review report follows the phase it belongs to: the phase
+                  says that the card is under review, the report says what the
+                  review is doing right now and what the ended reviews said. */}
+              <ReviewSection
+                key={`review-${current.id}`}
                 controller={controller}
                 task={current}
                 pending={pending}

@@ -614,6 +614,28 @@ export const en = {
   'detail.phase.testReworkHint': 'Sends the card back to work: the red checks and the tail of the script output go into the prompt of the run that opens, and the count of spent automatic fixes starts again at zero.',
   'detail.phase.testAccept': 'Accept',
   'detail.phase.testAcceptHint': 'Accepts the test as it is: an isolated card is merged anyway, a card without isolation is closed, and the card keeps the mark that a person took it as it is together with the red checks.',
+  // The review report of the card: the live round the reviewer is working on
+  // right now (which the operator may interrupt), and what every review that
+  // ended said and when. The section answers "is the review alive, and what
+  // did the reviews find?" — the questions the review column used to leave
+  // unanswered.
+  'detail.review.title': 'Review',
+  'detail.review.pending': 'Round {round} has been reviewing the work since {time}.',
+  'detail.review.recorded': 'Round {round} said "{decision}" at {time}; the board applies it when the review session ends.',
+  'detail.review.round': 'round {round}',
+  'detail.review.openSession': 'Open the review session',
+  'detail.review.stop': 'Stop the review',
+  'detail.review.stopHint': 'Interrupts the reviewer session and concludes the round without a verdict: the card stays in the review column and a person decides.',
+  'detail.review.status.pending': 'under review',
+  'detail.review.status.recorded': 'verdict recorded',
+  'detail.review.status.approved': 'approved',
+  'detail.review.status.rejected': 'rejected',
+  'detail.review.status.reformat': 'report returned',
+  'detail.review.status.evidence': 'proof asked',
+  'detail.review.status.silent': 'no verdict',
+  'detail.review.status.crashed': 'session crashed',
+  'detail.review.status.stopped': 'stopped by the operator',
+  'detail.review.status.unisolated': 'could not be isolated',
   // The outcome of the merge: branch, base branch, commit and status are
   // facts the board wrote down itself.
   'detail.merge.title': 'Merge outcome',
@@ -871,6 +893,8 @@ export const en = {
   'card.label.reviewSilentHint': 'The review session ended without a verdict — silence is not an approval, so the card is treated as rejected.',
   'card.label.reviewCrashed': 'review session crashed',
   'card.label.reviewCrashedHint': 'The review session ended without finishing and left no verdict: the board recorded that failure, and it is not an approval either.',
+  'card.label.reviewStopped': 'review stopped',
+  'card.label.reviewStoppedHint': 'A person interrupted the reviewer session: the round ended without a verdict, and the card waits in the review column for a decision.',
   'card.label.reviewUnisolated': 'light review could not be isolated',
   'card.label.reviewUnisolatedHint': 'This card is reviewed at the light level, and the board could not take every tool but the review tool away from the reviewer: no reviewer was opened, and the card waits for a person.',
   'card.label.reviewApproved': 'review approved',

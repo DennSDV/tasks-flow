@@ -656,6 +656,80 @@ describe('Given a card with a running session', () => {
   })
 })
 
+describe('Given a card under a live review', () => {
+  const reviewTask: TaskRecord = {
+    ...settledTask,
+    id: 'review',
+    title: 'Card under review',
+    status: 'review',
+    needReview: true,
+    reviewLevel: 'full',
+    isolation: {
+      branch: 'tasks-flow/review',
+      worktreePath: '/tmp/dsh-tasks-flow/review',
+      repositoryRoot: '/tmp/repo',
+      baseBranch: 'main',
+      baseCommit: 'abc',
+      merge: { status: 'pending' },
+      review: { status: 'pending', reason: '', round: 1, reviewedAt: 4_000, sessionId: 'reviewer-1' },
+    },
+  }
+
+  it('operator sees the session mark follow the reviewer and open the big window', async () => {
+    // Given a card whose reviewer is reading the work right now.
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={reviewTask} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    // Then the mark names the live review, not the settled run of the card.
+    expect(mark.getAttribute('data-live')).toBe('review')
+    // When the pointer rests on the mark and the reviewer writes.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    channel.push(textChunk('reading the diff'))
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // Then the big window of a card AT WORK stands open over the reviewer's
+    // session: the operator sees the review is alive and what it reads.
+    const window = openWindow()
+    expect(window?.textContent).toContain('reviewer-1')
+    expect(window?.textContent).toContain('reading the diff')
+    // And the window the reviewer's session opened is the big, pinnable one.
+    expect(window?.querySelectorAll('[data-dsh-part="session-window-pin"]')).toHaveLength(1)
+  })
+
+  it('operator sees a concluded review fall back to the plain hint of the old run', async () => {
+    // Given a card whose review ended without a verdict.
+    const settledReview: TaskRecord = {
+      ...reviewTask,
+      isolation: {
+        ...reviewTask.isolation!,
+        review: { status: 'crashed', reason: 'the session died', round: 1, reviewedAt: 4_000, sessionId: 'reviewer-1' },
+      },
+    }
+    const channel = fakeChannel()
+    const source = createSessionLiveSource(channel.follow)
+    const container = mount(
+      <SessionLiveProvider source={source}>
+        <TaskCard task={settledReview} pending={false} onClick={() => {}} onOpenSession={() => {}} />
+      </SessionLiveProvider>,
+    )
+    const mark = container.querySelector<HTMLButtonElement>('[data-dsh-part="card-session"]')!
+    // Then the mark no longer claims a live review and follows the card's own run.
+    expect(mark.getAttribute('data-live')).toBeNull()
+    // When the pointer rests on the settled mark.
+    act(() => { mark.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })) })
+    await deliver()
+    act(() => { vi.advanceTimersByTime(HINT_OPEN_DELAY_MS + 50) })
+    // And the big window is not there: the plain hint stands in its place.
+    expect(document.querySelector('[data-dsh-part="session-window-pin"]')).toBeNull()
+    expect(openWindow()?.textContent).toContain(t('card.sessionHint.connecting'))
+  })
+})
+
 describe('Given a card that waits outside the working column', () => {
   it('operator sees the plain hint of the session instead of the big window', async () => {
     // Given a card that already settled and waits in the settled column.

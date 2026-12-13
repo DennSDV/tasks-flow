@@ -21,6 +21,8 @@ import type { DragEvent } from 'react'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { executionLabel, hasOpenExecution, tagTone } from '../../core/tasks.ts'
 import { questionBreakdown } from '../../core/card-results.ts'
+import { reviewVerdictOf } from '../../core/card-phase.ts'
+import { reviewIsLive } from '../../core/review-verdict.ts'
 import { taskTypeOf, typeKeyOf } from '../../core/task-type.ts'
 import { isolationRequired } from '../../core/card-kind.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
@@ -264,7 +266,12 @@ function TaskCardInner({
   const latest = outcome.latest
   const timeline = cardTimeline(task, archived)
   const resultText = latest?.result !== undefined ? t(RESULT_KEY[latest.result]) : ''
-  const sessionId = latest?.sessionId
+  // A card under a LIVE automatic review has a session at work on it too: the
+  // reviewer. Its verdict names the session, and while that round is open the
+  // reviewer — not the old work run — is the session the card is about.
+  const review = reviewVerdictOf(task)
+  const liveReview = review !== undefined && reviewIsLive(review.status) ? review.sessionId : undefined
+  const sessionId = liveReview ?? latest?.sessionId
   // The session mark says nothing about what its session does right now, so a
   // pointer resting on it opens a hint that follows that session live. The
   // session is watched only while the pointer rests there: an unwatched card
@@ -274,10 +281,12 @@ function TaskCardInner({
   const sessionLive = useSessionLiveState(sessionSource, sessionId, sessionWatched)
   // The big window is the surface of a card that is AT WORK: it is the only
   // place where the session's text can be read while it is being written. A
-  // card that waits somewhere else — the queue, the review, the settled
-  // column — gets the plain hint instead: a glance at what its session is
-  // doing, and a click that opens the session itself.
-  const inProgress = task.status === 'running'
+  // card under a live review is at work in exactly this sense — the reviewer's
+  // session is writing, tool by tool, and the window is what proves it is
+  // alive and not going in circles. A card that waits somewhere else — the
+  // queue, a settled column — gets the plain hint instead: a glance at what
+  // its session is doing, and a click that opens the session itself.
+  const inProgress = task.status === 'running' || liveReview !== undefined
   // The window of the session: a pinned header with the session's name, a
   // status line and the session's own text. The text makes the window long,
   // so the window takes the pointer — and the session stays watched while the
@@ -458,6 +467,7 @@ function TaskCardInner({
       type="button"
       className={`${css.cardSession} ${css.cardAction}`}
       data-dsh-part="card-session"
+      {...(liveReview === undefined ? {} : { 'data-live': 'review' })}
       aria-label={t('card.openSession')}
       onClick={() => { onOpenSession(sessionId) }}
       onMouseEnter={event => { watchSession(event.currentTarget) }}
@@ -471,6 +481,7 @@ function TaskCardInner({
     <span
       className={css.cardSession}
       aria-label={t('card.openSession')}
+      {...(liveReview === undefined ? {} : { 'data-live': 'review' })}
       onMouseEnter={event => { watchSession(event.currentTarget) }}
       onMouseLeave={() => { releaseSession() }}
     >

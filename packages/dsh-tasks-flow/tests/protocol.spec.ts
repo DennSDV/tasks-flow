@@ -18,6 +18,25 @@ describe('tasks-flow action protocol', () => {
     })).toBeUndefined()
   })
 
+  it('operator stopping a live review crosses the wire with the card alone', () => {
+    // Given a stop action: the verdict, the reason and the session to cancel
+    // are the board's own reading of the card, never the caller's words
+    // When each envelope is parsed
+    // Then the bare card reference crosses and anything more does not
+    expect(parseActionEnvelope({
+      requestId: 'stop-a',
+      action: { kind: 'stop-review', taskId: 'task-a' },
+    })?.action).toEqual({ kind: 'stop-review', taskId: 'task-a' })
+    expect(parseActionEnvelope({
+      requestId: 'stop-b',
+      action: { kind: 'stop-review', taskId: 'task-a', reason: 'I decided so' },
+    })).toBeUndefined()
+    expect(parseActionEnvelope({
+      requestId: 'stop-c',
+      action: { kind: 'stop-review' },
+    })).toBeUndefined()
+  })
+
   it('operator setting a schedule zone gets it carried, and an unusable one rejected', () => {
     // Given a resolvable zone, a clearing null and unusable names
     // When each action envelope is parsed

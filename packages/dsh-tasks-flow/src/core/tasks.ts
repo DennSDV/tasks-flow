@@ -1980,6 +1980,25 @@ export interface TaskRecord {
    * card that never spent a return behaves exactly as it did.
    */
   reviewReturns?: number
+  /**
+   * What the concluded reviews of this card said, oldest first (schema v20).
+   *
+   * The review verdict a card carries is the state of the CURRENT round: a
+   * rework overwrites it, and a confirmed card keeps only its last word. The
+   * operator reading a card asks a different question: WHEN was this card
+   * reviewed and WHAT came out of each of those reviews. This list is that
+   * answer: every verdict that concluded a round (approved, rejected, a
+   * return, a silence, a crash, a stop) is appended here once, capped at
+   * {@link MAX_REVIEW_HISTORY}.
+   *
+   * The field is written by the board, never by the operator, and it belongs
+   * to the card rather than to one run: a fresh run does not clear it, because
+   * the reviews of the earlier runs are the history of the card.
+   *
+   * Additive and absent on every card written before the field existed, so a
+   * card the board never concluded a review on behaves exactly as it did.
+   */
+  reviewHistory?: ReviewVerdict[]
 }
 
 /**
