@@ -12,7 +12,8 @@
  * - прогон, остановившийся вопросом (`awaiting-user`), ответ ВБИРАЕТ: второй
  *   прогон не открывается, слова оператора доставляются в ту же сессию;
  * - маршрут `reuse` продолжает сессию, поднявшую вопрос; если её нет — новейшую
- *   рабочую, и тогда промт повторяет блок карточки;
+ *   рабочую, и тогда промт называет карточку, чтобы её прочитали, а не
+ *   пересказывает её промт;
  * - вопрос источника `review` никогда не продолжает сессию ревьюера;
  * - объяснение идёт без гейтов, возвращает карточку в прежнюю колонку, не
  *   проваливается по `report-missing` и не становится итогом карточки;
@@ -266,7 +267,7 @@ describe('the answer to an open question of a card', () => {
     expect(prompt).not.toContain('This run was started from a task card')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees the route of reuse fall back to the newest working session, and the card repeated', async () => {
+  it('operator sees the route of reuse fall back to the newest working session, and the card named rather than repeated', async () => {
     // Given: вопрос поднят первым прогоном, а карточку потом гоняли ещё раз
     const live = plainCard()
     const first = await startTheCardRun(live, { openQuestions: ['which format wins?'] })
@@ -283,7 +284,8 @@ describe('the answer to an open question of a card', () => {
     const answer = await answerQuestion(live, { questionId: question.id, intent: 'explain', route: 'reuse' })
     await settle()
 
-    // Then: ответ идёт в новейшую рабочую сессию и повторяет карточку
+    // Then: ответ идёт в новейшую рабочую сессию и называет карточку, а не
+    // пересказывает её промт
     expect(answer.refused).toBeUndefined()
     const continuation = card(live).executions.at(-1)
     expect(continuation?.sessionId).toBe(newest)
@@ -291,6 +293,11 @@ describe('the answer to an open question of a card', () => {
     expect(prompt).toContain('Open question #')
     expect(prompt).toContain('which format wins?')
     expect(prompt).toContain(live.cardId)
+    expect(prompt).toContain('tasks_flow_get')
+    // Тело карточки — её собственная работа — в промт ответа не попадает
+    expect(prompt).not.toContain('do the work')
+    expect(prompt).not.toContain('Report this run on card')
+    expect(prompt).not.toContain('Task board instructions for this run')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees a question raised by a review never continue the session of the reviewer', async () => {
@@ -489,7 +496,7 @@ describe('what an answer does to the card it answers', () => {
 })
 
 describe('what the board tells the run that answers a question', () => {
-  it('operator sees an answer in a session that does not hold the card repeat the card', async () => {
+  it('operator sees an answer in a session that does not hold the card name the card, not repeat its prompt', async () => {
     // Given: карточка без изоляции с открытым вопросом
     const live = plainCard()
     const settled = await runUntil(live, { question: 'which format wins?', column: 'done' })
@@ -499,15 +506,57 @@ describe('what the board tells the run that answers a question', () => {
     const answer = await answerQuestion(live, { questionId: question.id, intent: 'explain', route: 'new' })
     await settle()
 
-    // Then: прогон получил каталог карточки целиком и блок вопроса
+    // Then: прогон получил блок вопроса и имя карточки, а не её промт
     expect(answer.refused).toBeUndefined()
     const sessionId = lastOpenedSession(live)
     const prompt = promptsOf(live, sessionId).at(-1) ?? ''
     expect(prompt).toContain('Open question #')
     expect(prompt).toContain('which format wins?')
     expect(prompt).toContain(live.cardId)
+    expect(prompt).toContain('tasks_flow_get')
+    // Задача карточки и обрамление её прогона в ответ не переносятся
+    expect(prompt).not.toContain('do the work')
+    expect(prompt).not.toContain('Task board instructions for this run')
     // Отчёт от такого прогона доска не ждёт: блок отчёта не ставится
     expect(prompt).not.toContain('Report this run on card')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
+  it('operator sees a second answer to the same question cost its own words, not the card prompt again', async () => {
+    // Given: карточка с открытым вопросом, отвеченная один раз в новой сессии
+    const live = plainCard()
+    const settled = await runUntil(live, { question: 'which format wins?', column: 'done' })
+    const question = openQuestion(settled)
+    const first = await answerQuestion(live, { questionId: question.id, intent: 'explain', route: 'new' })
+    await settle()
+    const firstSession = lastOpenedSession(live)
+    const firstPrompt = promptsOf(live, firstSession).at(-1) ?? ''
+    // Первый ответ закончен: карточка снова свободна для нового прогона
+    await respond(live, firstSession, 'completed', { text: 'the explanation goes like this' })
+    await settle()
+    const opened = live.host.creates.length
+
+    // When: человек просит объяснить ещё раз, в новой сессии
+    const second = await answerQuestion(live, {
+      questionId: question.id,
+      intent: 'instruction',
+      words: 'say it again, shorter',
+      route: 'new',
+    })
+    await settle()
+
+    // Then: второй промт — те же блоки ответа, и ничего из промта карточки
+    expect(first.refused).toBeUndefined()
+    expect(second.refused).toBeUndefined()
+    expect(live.host.creates.length).toBe(opened + 1)
+    const prompt = promptsOf(live, lastOpenedSession(live)).at(-1) ?? ''
+    expect(prompt).toContain('say it again, shorter')
+    expect(prompt).toContain('Open question #')
+    expect(prompt).toContain(live.cardId)
+    expect(prompt).not.toContain('do the work')
+    expect(prompt).not.toContain('Report this run on card')
+    expect(prompt).not.toContain('Task board instructions for this run')
+    // Первый ответ тоже не был пересказом карточки
+    expect(firstPrompt).not.toContain('do the work')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees the run that answers a question told to close it, not to write a report', async () => {

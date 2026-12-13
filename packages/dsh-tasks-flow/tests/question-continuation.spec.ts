@@ -531,7 +531,7 @@ describe('what the run that answers a question is told', () => {
     ledger.dispose()
   })
 
-  it('operator sees an answer given in a conversation that does not hold the card repeat the card', () => {
+  it('operator sees an answer given in a conversation that does not hold the card point at the card instead of repeating its prompt', () => {
     // Given a card that asks its runs for a report
     const ledger = board()
     const card = numberedCard(ledger)
@@ -539,11 +539,50 @@ describe('what the run that answers a question is told', () => {
     // When the answer runs in a conversation the card never worked in
     const prompt = promptText(card, { continuation: promptAnswer(false), workReport: { cardId: CARD } })
 
-    // Then the question block stands beside the card body, and the run still
-    // owes the card no report of its own
+    // Then the block carries the question and the words, names the card to read,
+    // and repeats none of the card's own prompt
     expect(prompt).toContain('Open question #12/1:')
-    expect(prompt).toContain('do the work')
+    expect(prompt).toContain('"which of the two report formats is the standard one?"')
+    expect(prompt).toContain(CARD)
+    expect(prompt).toContain('tasks_flow_get')
+    expect(prompt).not.toContain('do the work')
     expect(prompt).not.toContain('Report this run on card')
+    expect(prompt).not.toContain('Task board instructions for this run')
+    expect(prompt).not.toContain('This run was started from a task card')
     ledger.dispose()
+  })
+
+  it('operator sees two answers of the same question cost the same new words, never the card prompt again', () => {
+    // Given a card with a report request, a yardstick and a tag hint
+    const ledger = board()
+    const card = {
+      ...numberedCard(ledger),
+      expectedResult: 'the report contract names one format',
+      tags: [{ name: 'reports', promptPrefix: 'keep the report short' }],
+    }
+
+    // When the same question is answered twice in a conversation that never saw
+    // the card, and once more in the conversation that did
+    const first = promptText(card, { continuation: promptAnswer(false), workReport: { cardId: CARD } })
+    const second = promptText(card, { continuation: promptAnswer(false), workReport: { cardId: CARD } })
+    const inPlace = promptText(card, { continuation: promptAnswer(true), workReport: { cardId: CARD } })
+
+    // Then the two requests are the same words, and neither drags the framing of
+    // a card launch along with it: no block header, no report duty, no tag
+    // hints, no skills, no launch context, no yardstick section
+    expect(second).toBe(first)
+    for (const prompt of [first, inPlace]) {
+      expect(prompt).not.toContain('Task board instructions for this run')
+      expect(prompt).not.toContain('Report this run on card')
+      expect(prompt).not.toContain('Tag hints')
+      expect(prompt).not.toContain('Skills for this run')
+      expect(prompt).not.toContain('Expected result (written by the person who created the card)')
+      expect(prompt).not.toContain('the report contract names one format')
+      expect(prompt).not.toContain('do the work')
+    }
+    // The conversation that holds the card is told the answer alone
+    expect(inPlace).not.toContain('tasks_flow_get')
+    // The one that does not is told the card to read, by its id
+    expect(first).toContain('read the card ' + CARD + ' with tasks_flow_get')
   })
 })
