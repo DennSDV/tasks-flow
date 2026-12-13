@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 /**
  * The tasks-flow settings card as an operator meets it: the card's own topics
  * are nested disclosure cards (the board and its runtime behavior, the
@@ -65,20 +65,21 @@ describe('tasks-flow settings card disclosure', () => {
     act(() => { header(container, en['settings.title']).click() })
 
     // Then the topics stand collapsed under it in the order board,
-    // new-card defaults, git branch isolation, board test, work-report
-    // instruction, card launch context, text length limits, privacy, provider
-    // card, and nothing is expanded yet
+    // new-card defaults, git branch isolation, board test, auto-review output,
+    // work-report instruction, card launch context, text length limits,
+    // privacy, provider card, and nothing is expanded yet
     const topics = headers(container)
-    expect(topics).toHaveLength(10)
+    expect(topics).toHaveLength(11)
     expect(topics[1]?.textContent).toContain(en['settings.enabledTopic'])
     expect(topics[2]?.textContent).toContain(en['settings.cardDefaultsTitle'])
     expect(topics[3]?.textContent).toContain(en['settings.branchIsolationTopic'])
     expect(topics[4]?.textContent).toContain(en['settings.testTopic'])
-    expect(topics[5]?.textContent).toContain(en['settings.workReportTopic'])
-    expect(topics[6]?.textContent).toContain(en['settings.cardLaunchTopic'])
-    expect(topics[7]?.textContent).toContain(en['settings.textLimitsTopic'])
-    expect(topics[8]?.textContent).toContain(en['settings.privacyTopic'])
-    expect(topics[9]?.textContent).toContain(PROVIDER_CARD_LABEL)
+    expect(topics[5]?.textContent).toContain(en['settings.reviewOutputTopic'])
+    expect(topics[6]?.textContent).toContain(en['settings.workReportTopic'])
+    expect(topics[7]?.textContent).toContain(en['settings.cardLaunchTopic'])
+    expect(topics[8]?.textContent).toContain(en['settings.textLimitsTopic'])
+    expect(topics[9]?.textContent).toContain(en['settings.privacyTopic'])
+    expect(topics[10]?.textContent).toContain(PROVIDER_CARD_LABEL)
     expect(topics[0]?.getAttribute('aria-expanded')).toBe('true')
     for (const topic of topics.slice(1)) expect(topic.getAttribute('aria-expanded')).toBe('false')
   })
@@ -155,6 +156,6 @@ describe('tasks-flow settings card disclosure', () => {
     const seats = container.querySelectorAll('[data-testid="provider-seat"]')
     expect(seats).toHaveLength(1)
     expect(seats[0]?.parentElement?.tagName).toBe('UL')
-    expect(seats[0]?.parentElement?.children).toHaveLength(9)
+    expect(seats[0]?.parentElement?.children).toHaveLength(10)
   })
 })

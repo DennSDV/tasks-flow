@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 /**
  * This product's own telemetry switch in the settings card.
  *
@@ -69,6 +69,9 @@ function cardProps(): TasksFlowSettingsCardProps {
     cardDefaultPermission: field,
     cardDefaultModel: field,
     cardDefaultReasoningEffort: field,
+    reviewOutputLanguage: field,
+    reviewDetailLevel: field,
+    reviewExpressionLevel: field,
   }
   return {
     t: (key: string) => (en as Record<string, string>)[key] ?? key,

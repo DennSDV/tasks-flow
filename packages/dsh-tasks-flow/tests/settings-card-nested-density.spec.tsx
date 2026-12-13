@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 /**
  * The tasks-flow settings card as one first-level card whose four topics are
  * nested cards: every topic root carries the shared shell's nested chrome class
@@ -37,6 +37,7 @@ function topicLabels(): string[] {
     en['settings.cardDefaultsTitle'],
     en['settings.branchIsolationTopic'],
     en['settings.testTopic'],
+    en['settings.reviewOutputTopic'],
     en['settings.workReportTopic'],
     en['settings.cardLaunchTopic'],
     en['settings.textLimitsTopic'],

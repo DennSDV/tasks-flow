@@ -16,6 +16,14 @@ import { parseModelRoute } from '../core/model-catalog.ts'
 import { DEFAULT_WORK_REPORT_INSTRUCTION } from '../core/work-report.ts'
 import { DEFAULT_CARD_LAUNCH_INSTRUCTION } from '../core/launch-context.ts'
 import { isSubtaskDepthChoice } from '../core/subtask.ts'
+import {
+  REVIEW_DETAIL_LEVELS,
+  REVIEW_EXPRESSION_LEVELS,
+  REVIEW_OUTPUT_LANGUAGES,
+  type ReviewDetailLevel,
+  type ReviewExpressionLevel,
+  type ReviewOutputLanguage,
+} from '../core/review-settings.ts'
 import { TEXT_LENGTH_MIN } from '../core/text-limits.ts'
 import { SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from '../core/poll-cadence.ts'
 import { RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from '../core/launch-width.ts'
@@ -304,6 +312,24 @@ export interface TasksFlowSettings {
    */
   cardDefaultReasoningEffort?: string
   /**
+   * Language the automatic reviewer writes its verdict reason and findings
+   * in; `en` (today's behaviour) by default. A board setting: it reaches
+   * every future review session, and no card carries one of its own.
+   */
+  reviewOutputLanguage?: ReviewOutputLanguage
+  /**
+   * Which remarks the automatic reviewer keeps: `all` (every found remark,
+   * today's behaviour), `no-minor` (skip the minor ones), or
+   * `critical-only` (serious remarks only).
+   */
+  reviewDetailLevel?: ReviewDetailLevel
+  /**
+   * How the automatic reviewer words its remarks: `as-is` (its own wording,
+   * today's behaviour), `technical` (precise technical language), or
+   * `plain` (everyday language a non-specialist can act on).
+   */
+  reviewExpressionLevel?: ReviewExpressionLevel
+  /**
    * The work-report instruction every card run ends with. Blank means the
    * board's own wording; a value of the operator's replaces it.
    */
@@ -406,6 +432,12 @@ export interface TasksFlowSettingsCardState extends CardShell {
   cardDefaultModel: CardFieldState
   /** New-card default reasoning level. */
   cardDefaultReasoningEffort: CardFieldState
+  /** Auto-review output language field. */
+  reviewOutputLanguage: CardFieldState
+  /** Auto-review detail level field. */
+  reviewDetailLevel: CardFieldState
+  /** Auto-review expression level field. */
+  reviewExpressionLevel: CardFieldState
   /** The work-report instruction every card run ends with. */
   workReportInstruction: CardFieldState
   /** The launch-context instruction every card-pressed run ends with. */
@@ -504,6 +536,12 @@ export class TasksFlowSettingsCardController {
       choiceField('cardDefaultPermission', TASK_PERMISSIONS),
       modelRouteField('cardDefaultModel'),
       textField('cardDefaultReasoningEffort', 'pick'),
+      // The auto-review output: language, detail level and expression level
+      // of every future reviewer session. These belong to the BOARD, not to
+      // a card; each is a closed choice, so a pick applies immediately.
+      choiceField('reviewOutputLanguage', REVIEW_OUTPUT_LANGUAGES),
+      choiceField('reviewDetailLevel', REVIEW_DETAIL_LEVELS),
+      choiceField('reviewExpressionLevel', REVIEW_EXPRESSION_LEVELS),
       // The work-report instruction: the operator edits the text every card run
       // ends with. The field shows the instruction in use — the operator's own
       // wording, or the board's when the document carries none.
@@ -554,6 +592,9 @@ export class TasksFlowSettingsCardController {
       cardDefaultPermission: this.form.field('cardDefaultPermission'),
       cardDefaultModel: this.form.field('cardDefaultModel'),
       cardDefaultReasoningEffort: this.form.field('cardDefaultReasoningEffort'),
+      reviewOutputLanguage: this.form.field('reviewOutputLanguage'),
+      reviewDetailLevel: this.form.field('reviewDetailLevel'),
+      reviewExpressionLevel: this.form.field('reviewExpressionLevel'),
       workReportInstruction: this.form.field('workReportInstruction'),
       cardLaunchInstruction: this.form.field('cardLaunchInstruction'),
       branchIsolationBaseBranch: this.form.field('branchIsolationBaseBranch'),

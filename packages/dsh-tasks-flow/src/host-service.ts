@@ -71,6 +71,11 @@ import {
   verdictAtSessionEnd,
 } from './core/review-verdict.ts'
 import { REVIEW_TOOL_NAME, isReviewMaskError } from './core/review-mask.ts'
+import {
+  DEFAULT_REVIEW_OUTPUT_SETTINGS,
+  normalizeReviewOutputSettings,
+  type ReviewOutputSettings,
+} from './core/review-settings.ts'
 import { PowerInhibitor } from './power-inhibitor.ts'
 import {
   MAX_REPORT_CHECK_RETURNS,
@@ -630,6 +635,15 @@ export class TasksFlowHostService {
   private readonly doctorEnabledFlags: () => Record<string, unknown>
 
   /**
+   * Live reader of the board's global review-output settings (volatile
+   * config, `core/review-settings.ts`): the language, detail level and
+   * expression level every future reviewer brief composes from. Read when a
+   * review starts, so a settings edit reaches the next review without a
+   * remount. Absent means the defaults, i.e. today's brief unchanged.
+   */
+  private readonly reviewOutputSettings: () => ReviewOutputSettings
+
+  /**
    * The test doctor itself: the host-side cron that runs the project's full
    * test of the BASE branch and opens one bug card when the base is broken
    * (design 2026-12-13 §4.5). Constructed with the Host, started and stopped
@@ -948,6 +962,14 @@ export class TasksFlowHostService {
      * it could not isolate.
      */
     reviewToolMask?: ReviewToolMaskFace
+    /**
+     * Live reader of the board's global review-output settings (volatile
+     * config: `reviewOutputLanguage`, `reviewDetailLevel`,
+     * `reviewExpressionLevel`). Read when a review starts, so an edit reaches
+     * every future review session without a remount; absent means the
+     * defaults, which is today's behaviour.
+     */
+    reviewOutputSettings?: () => ReviewOutputSettings
   } = {}) {
     this.ledger = options.ledger ?? new HostTaskLedger(undefined, undefined, {
       sessionDefaultPermission: options.sessionDefaultPermission,
@@ -998,6 +1020,12 @@ export class TasksFlowHostService {
     // next tick without rebuilding the doctor.
     this.doctorCrons = options.doctorCron ?? (() => ({}))
     this.doctorEnabledFlags = options.doctorEnabled ?? (() => ({}))
+    // The review-output reader is normalized at the read, so a hand-edited
+    // document with a stranger value in one group still answers the other
+    // two with the operator's choice, and no review brief composes from a
+    // value this build does not know.
+    const reviewOutputReader = options.reviewOutputSettings ?? (() => DEFAULT_REVIEW_OUTPUT_SETTINGS)
+    this.reviewOutputSettings = () => normalizeReviewOutputSettings(reviewOutputReader())
     this.testDoctor = new TestDoctor({
       // A workspace the deployment's registry cannot place on disk is nothing
       // the doctor could ever test, and a registry that offers no listing at
@@ -3039,6 +3067,10 @@ export class TasksFlowHostService {
       round,
       level,
       card: this.reviewCardRequest(task),
+      // The board's global output settings, read fresh at the start of this
+      // review: they shape the wording of the verdict text, never the verdict
+      // itself, so a card carries nothing of its own here.
+      output: this.reviewOutputSettings(),
       ...(parentFeature === undefined ? {} : { parentFeature }),
       ...(openQuestions.length === 0 ? {} : { openQuestions }),
       ...(returned === undefined ? {} : { returned }),

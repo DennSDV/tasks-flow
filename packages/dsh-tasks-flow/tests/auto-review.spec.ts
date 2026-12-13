@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import { DEFAULT_TEXT_LIMITS } from '../src/core/text-limits.ts'
+import type { ReviewOutputSettings } from '../src/core/review-settings.ts'
 import { buildTasksFlowTools } from '../src/host/agent-tools.ts'
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
@@ -243,7 +244,7 @@ interface LevelScenario extends Scenario {
  * @param level - the level the card is reviewed at.
  * @returns the scenario.
  */
-function levelScenario(level: ReviewLevel): LevelScenario {
+function levelScenario(level: ReviewLevel, output?: ReviewOutputSettings): LevelScenario {
   const sandbox = createRepository()
   const host = new FakeHost({ now: () => NOW })
   const commands = new FakeCommandDispatcher()
@@ -291,6 +292,7 @@ function levelScenario(level: ReviewLevel): LevelScenario {
         masks.push({ sessionId, allow: [...allow], promptsAtMask: host.prompts.length })
       },
     },
+    ...(output === undefined ? {} : { reviewOutputSettings: () => output }),
   })
   return { repo: sandbox.repo, host, commands, ledger, service, masks }
 }
@@ -976,6 +978,25 @@ describe('a card reviewed at a level', () => {
     expect(brief).not.toContain('Your only tool is tasks_flow_review')
     // And the reviewer of a full review is not masked
     expect(live.masks).toHaveLength(0)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a board with output settings carry them into the reviewer brief', async () => {
+    // Given a board whose operator set the output language, the detail level
+    // and the expression level before this review
+    const live = levelScenario('full', { language: 'ru', detail: 'no-minor', expression: 'plain' })
+
+    // When the work was done and the reviewer opened
+    await workOnTheCard(live, { openQuestions: ['is the widget shown on the main window?'] })
+    const brief = reviewerBrief(live)
+
+    // Then the reviewer reads the three output lines of the settings
+    expect(brief).toContain('Output language: write your verdict reason and every finding in Russian')
+    expect(brief).toContain('Detail level: report only the remarks that matter')
+    expect(brief).toContain('Expression level: plain everyday language')
+    // And the shared rules stay in the brief besides them
+    expect(brief).toContain('Never repeat the open questions this card already carries')
+    expect(brief).toContain('call the tool tasks_flow_review ONCE')
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 })

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Shared mounts for the settings-card specs: one writable card snapshot, the
  * props both card shells render from, a mount that tracks its roots so a spec
  * can tear them down, and an EventSource seat that records every channel a card
@@ -84,6 +84,9 @@ export function cardState(runLaunchWidth = ''): TasksFlowSettingsCardState {
     cardDefaultPermission: field,
     cardDefaultModel: field,
     cardDefaultReasoningEffort: field,
+    reviewOutputLanguage: field,
+    reviewDetailLevel: field,
+    reviewExpressionLevel: field,
     workReportInstruction: field,
     cardLaunchInstruction: field,
     branchIsolationBaseBranch: field,

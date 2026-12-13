@@ -17,6 +17,11 @@ import type { TasksFlowModelCatalog } from '../protocol.ts'
 import type { TasksFlowExtensionDispatch } from '../core/extension.ts'
 import type { ModelCatalogView } from '../core/model-catalog.ts'
 import { TASK_PERMISSIONS } from '../core/tasks.ts'
+import {
+  REVIEW_DETAIL_LEVELS,
+  REVIEW_EXPRESSION_LEVELS,
+  REVIEW_OUTPUT_LANGUAGES,
+} from '../core/review-settings.ts'
 import { SUBTASK_DEPTH_CHOICES } from '../core/subtask.ts'
 import { SESSION_POLL_MAX_SECONDS, SESSION_POLL_MIN_SECONDS } from '../core/poll-cadence.ts'
 import { RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } from '../core/launch-width.ts'
@@ -388,6 +393,69 @@ export function TasksFlowSettingsBody({
           {...state.testTimeoutMinutes}
           onEdit={(text) => { actions.edit('testTimeoutMinutes', text) }}
           onReset={() => { actions.resetField('testTimeoutMinutes') }}
+        />
+      </PluginSettingsCard>
+
+      {/* Auto-review output: how every future reviewer words its verdict and
+          remarks. These belong to the BOARD, not to a card: the three choices
+          reach every review session the board opens after the edit, and the
+          defaults are the behaviour of a board that never touched them. */}
+      <PluginSettingsCard
+        t={t}
+        density="nested"
+        titleKey="settings.reviewOutputTopic"
+        descriptionKey="settings.reviewOutputCardBrief"
+        descriptionTitleKey="settings.reviewOutputCardHint"
+        defaultOpen={false}
+        hideFooter
+        state={nestedShell}
+        onSave={actions.save}
+        onDiscard={actions.discard}
+      >
+        <ChoiceField
+          id="settings-tasks-flow-review-output-language"
+          label={t('settings.reviewOutputLanguage')}
+          hint={t('settings.reviewOutputLanguageHintBrief')}
+          hintTitle={t('settings.reviewOutputLanguageHint')}
+          inheritLabel={t('settings.reviewOutputLanguageInherit')}
+          choices={REVIEW_OUTPUT_LANGUAGES.map(value => ({
+            value,
+            label: t(`settings.reviewOutputLanguage.${value}` as TasksFlowKey),
+          }))}
+          {...fieldProps}
+          {...state.reviewOutputLanguage}
+          onEdit={(text) => { actions.edit('reviewOutputLanguage', text) }}
+          onReset={() => { actions.resetField('reviewOutputLanguage') }}
+        />
+        <ChoiceField
+          id="settings-tasks-flow-review-detail-level"
+          label={t('settings.reviewDetailLevel')}
+          hint={t('settings.reviewDetailLevelHintBrief')}
+          hintTitle={t('settings.reviewDetailLevelHint')}
+          inheritLabel={t('settings.reviewDetailLevelInherit')}
+          choices={REVIEW_DETAIL_LEVELS.map(value => ({
+            value,
+            label: t(`settings.reviewDetailLevelOption.${value}` as TasksFlowKey),
+          }))}
+          {...fieldProps}
+          {...state.reviewDetailLevel}
+          onEdit={(text) => { actions.edit('reviewDetailLevel', text) }}
+          onReset={() => { actions.resetField('reviewDetailLevel') }}
+        />
+        <ChoiceField
+          id="settings-tasks-flow-review-expression-level"
+          label={t('settings.reviewExpressionLevel')}
+          hint={t('settings.reviewExpressionLevelHintBrief')}
+          hintTitle={t('settings.reviewExpressionLevelHint')}
+          inheritLabel={t('settings.reviewExpressionLevelInherit')}
+          choices={REVIEW_EXPRESSION_LEVELS.map(value => ({
+            value,
+            label: t(`settings.reviewExpressionLevelOption.${value}` as TasksFlowKey),
+          }))}
+          {...fieldProps}
+          {...state.reviewExpressionLevel}
+          onEdit={(text) => { actions.edit('reviewExpressionLevel', text) }}
+          onReset={() => { actions.resetField('reviewExpressionLevel') }}
         />
       </PluginSettingsCard>
 

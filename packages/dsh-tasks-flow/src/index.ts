@@ -31,6 +31,18 @@ import { DEFAULT_RUN_LAUNCH_WIDTH, RUN_LAUNCH_WIDTH_MAX, RUN_LAUNCH_WIDTH_MIN } 
 import { DEFAULT_SPEND_BUDGET_TOKENS } from './core/spend-budget.ts'
 import { DEFAULT_WORK_REPORT_INSTRUCTION } from './core/work-report.ts'
 import { DEFAULT_CARD_LAUNCH_INSTRUCTION } from './core/launch-context.ts'
+import {
+  DEFAULT_REVIEW_DETAIL_LEVEL,
+  DEFAULT_REVIEW_EXPRESSION_LEVEL,
+  DEFAULT_REVIEW_OUTPUT_LANGUAGE,
+  REVIEW_DETAIL_LEVELS,
+  REVIEW_EXPRESSION_LEVELS,
+  REVIEW_OUTPUT_LANGUAGES,
+  type ReviewDetailLevel,
+  type ReviewExpressionLevel,
+  type ReviewOutputLanguage,
+  type ReviewOutputSettings,
+} from './core/review-settings.ts'
 import { DEFAULT_SESSION_PERMISSION } from './core/handover.ts'
 import { DEFAULT_TEST_TIMEOUT_MINUTES, TEST_TIMEOUT_MAX_MINUTES, TEST_TIMEOUT_MIN_MINUTES, normalizeTestTimeoutMinutes } from './core/test-gate.ts'
 import { TEST_INFRA_MODES, type TestInfraMode } from './core/test-infra.ts'
@@ -198,6 +210,29 @@ export interface Config {
    * model, and a blank `cardDefaultModel` makes it inert.
    */
   cardDefaultReasoningEffort?: Volatile<string>
+  /**
+   * Language the automatic reviewer writes its verdict reason and findings
+   * in (volatile, default `en` = today's English output). One of the
+   * supported languages in `core/review-settings.ts`; the choice reaches
+   * every future review session, not a single card. Volatile, so an edit
+   * binds the reviews that start after it without remounting the row.
+   */
+  reviewOutputLanguage?: Volatile<ReviewOutputLanguage>
+  /**
+   * How many remarks the automatic reviewer keeps (volatile, default `all` =
+   * every found remark, today's behaviour): `no-minor` drops the minor
+   * remarks, `critical-only` reports serious remarks only. The level filters
+   * the reviewer's FINDINGS text; a blocking defect stays in the verdict at
+   * every level. Volatile like the language.
+   */
+  reviewDetailLevel?: Volatile<ReviewDetailLevel>
+  /**
+   * How the automatic reviewer words its remarks (volatile, default `as-is` =
+   * the reviewer's own wording, today's behaviour): `technical` demands
+   * precise technical phrasing, `plain` demands everyday language a
+   * non-specialist can act on. Volatile like the other two.
+   */
+  reviewExpressionLevel?: Volatile<ReviewExpressionLevel>
   /**
    * The work-report instruction every card run ends with: the text that asks
    * the run to write down what it produced, on the card it is running.
@@ -389,6 +424,12 @@ export interface ConfigInput {
   cardDefaultModel?: string
   /** Reasoning level a new card starts from; blank = not set. */
   cardDefaultReasoningEffort?: string
+  /** Language the automatic reviewer writes its output in. */
+  reviewOutputLanguage?: ReviewOutputLanguage
+  /** Which remarks the automatic reviewer keeps. */
+  reviewDetailLevel?: ReviewDetailLevel
+  /** How the automatic reviewer words the remarks it keeps. */
+  reviewExpressionLevel?: ReviewExpressionLevel
   /** Work-report instruction every card run ends with; blank = the built-in wording. */
   workReportInstruction?: string
   /** Launch-context instruction every card-pressed run ends with; blank = the built-in wording. */
@@ -443,6 +484,9 @@ export const Config: z<ConfigInput, Config> = z.object({
   cardDefaultPermission: z.union([...TASK_PERMISSIONS, '']).default('').volatile(),
   cardDefaultModel: z.string().default('').volatile(),
   cardDefaultReasoningEffort: z.string().default('').volatile(),
+  reviewOutputLanguage: z.union(REVIEW_OUTPUT_LANGUAGES).default(DEFAULT_REVIEW_OUTPUT_LANGUAGE).volatile(),
+  reviewDetailLevel: z.union(REVIEW_DETAIL_LEVELS).default(DEFAULT_REVIEW_DETAIL_LEVEL).volatile(),
+  reviewExpressionLevel: z.union(REVIEW_EXPRESSION_LEVELS).default(DEFAULT_REVIEW_EXPRESSION_LEVEL).volatile(),
   workReportInstruction: z.string().default(DEFAULT_WORK_REPORT_INSTRUCTION).volatile(),
   cardLaunchInstruction: z.string().default(DEFAULT_CARD_LAUNCH_INSTRUCTION).volatile(),
   runResultSummaryMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH).volatile(),
@@ -1115,6 +1159,17 @@ function applyImpl(ctx: Context, config?: Config): void {
       reasoningEffort: readConfigField(config?.cardDefaultReasoningEffort, '').trim() || undefined,
     }
   }
+  /**
+   * The board's global review-output settings, read live when a review
+   * starts: the three volatile keys reach every future reviewer session
+   * without remounting the row, and a board nobody configured reads exactly
+   * the defaults it had before these keys existed.
+   */
+  const reviewOutputSettings = (): ReviewOutputSettings => ({
+    language: readConfigField(config?.reviewOutputLanguage, DEFAULT_REVIEW_OUTPUT_LANGUAGE),
+    detail: readConfigField(config?.reviewDetailLevel, DEFAULT_REVIEW_DETAIL_LEVEL),
+    expression: readConfigField(config?.reviewExpressionLevel, DEFAULT_REVIEW_EXPRESSION_LEVEL),
+  })
   // The 0.2.1 gateway requires every request to name the peer it speaks for:
   // the board calls as the host-local owner, so its peer is minted on this
   // fiber and aborts with it (see createOwnerPeer).
@@ -1231,6 +1286,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     testInfraModes,
     doctorCron,
     doctorEnabled,
+    reviewOutputSettings,
     timers: resolveHostTimers(ctx),
     // The mask of a light review: the live agent of the reviewer session is
     // restricted to the review tool, in the scope of that agent, before the

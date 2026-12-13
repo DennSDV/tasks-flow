@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 /**
  * The forwarded-proxy trust switch in the settings card (issue #1918).
  *
@@ -76,6 +76,9 @@ function cardState(trustForwardedProxy = ''): TasksFlowSettingsCardState {
     cardDefaultPermission: field,
     cardDefaultModel: field,
     cardDefaultReasoningEffort: field,
+    reviewOutputLanguage: field,
+    reviewDetailLevel: field,
+    reviewExpressionLevel: field,
     workReportInstruction: field,
     cardLaunchInstruction: field,
     branchIsolationBaseBranch: field,

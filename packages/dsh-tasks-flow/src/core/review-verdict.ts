@@ -25,6 +25,13 @@
 
 import type { ReviewLevel } from './review-level.ts'
 import type { ExecutionOutcome } from './tasks.ts'
+import {
+  DEFAULT_REVIEW_DETAIL_LEVEL,
+  DEFAULT_REVIEW_EXPRESSION_LEVEL,
+  DEFAULT_REVIEW_OUTPUT_LANGUAGE,
+  REVIEW_LANGUAGE_NAMES,
+  type ReviewOutputSettings,
+} from './review-settings.ts'
 
 /**
  * How many reviews a card may get.
@@ -574,6 +581,17 @@ export interface ReviewBrief {
    * what the board asked for, so it can say whether the work answered it.
    */
   returned?: ReviewReturned
+  /**
+   * The board's global review-output settings, read fresh when the review
+   * starts (see `core/review-settings.ts`).
+   *
+   * The settings decide HOW the reviewer speaks, never WHAT it judges: the
+   * language the reason and findings are written in, the detail level that
+   * filters which remarks the reviewer keeps, and the expression level that
+   * decides their wording. Absent means the defaults — today's behaviour —
+   * and the brief then carries no output line at all.
+   */
+  output?: ReviewOutputSettings
 }
 
 /**
@@ -859,8 +877,10 @@ function appendUnreadableChange(lines: string[], brief: ReviewBrief): void {
 function appendSharedRules(lines: string[], brief: ReviewBrief): void {
   lines.push('A non-critical remark is not a verdict: say it as a remark (findings), and the board keeps it as a question on the card.')
   lines.push('Never repeat the open questions this card already carries.')
+  lines.push('Watch those questions strictly: before you call the tool, check your reason and every finding against the open questions of the card - the ones the work raised and the ones earlier reviews raised - and drop any remark that duplicates a question the card already carries.')
   lines.push('The evidence rule: ask for proof only when the report and the facts disagree materially and you are at least 70% sure that the report is false. A disagreement you cannot prove is not a defect of the work.')
   lines.push('')
+  appendOutputRules(lines, brief)
   appendReturnedBrief(lines, brief)
   lines.push('The four outcomes:')
   lines.push('- approved: the work may be merged as it is;')
@@ -875,6 +895,46 @@ function appendSharedRules(lines: string[], brief: ReviewBrief): void {
     return
   }
   lines.push('The board applies your verdict when YOUR SESSION ENDS, not when you call the tool: until then the branch is not merged and this checkout stays yours to read. So call the tool, say what you found in one sentence, and finish the session — a review that keeps running after its verdict holds the card in the review phase.')
+}
+
+/**
+ * The global review-output settings, as the reviewer reads them.
+ *
+ * The settings decide only HOW the reviewer speaks, never WHAT it judges, and
+ * every line here is conditional: a board that never touched the settings
+ * sends the brief it always sent, with no output section at all. The language
+ * line bounds the verdict TEXT only - the outcome keyword and the tool call
+ * are the board's wire vocabulary and never localize. The detail line filters
+ * which remarks survive into findings, and the expression line re-phrases the
+ * ones that survive; neither touches the verdict itself, so a serious defect
+ * is reported at every detail level.
+ *
+ * @param lines - the brief, line by line.
+ * @param brief - what the reviewer is told about the work.
+ */
+function appendOutputRules(lines: string[], brief: ReviewBrief): void {
+  const output = brief.output
+  if (output === undefined) return
+  const wrote = lines.length
+  if (output.language !== DEFAULT_REVIEW_OUTPUT_LANGUAGE) {
+    lines.push(`Output language: write your verdict reason and every finding in ${REVIEW_LANGUAGE_NAMES[output.language]}. The outcome keyword and the tool call itself stay exactly as specified - only your text is in that language.`)
+  }
+  if (output.detail !== DEFAULT_REVIEW_DETAIL_LEVEL) {
+    if (output.detail === 'no-minor') {
+      lines.push('Detail level: report only the remarks that matter. Drop the minor ones - style, naming, formatting and taste-level nits - and keep what a reader has to act on. A blocking defect is never a minor remark: it belongs in the verdict at every detail level.')
+    } else if (output.detail === 'critical-only') {
+      lines.push('Detail level: serious remarks only. Leave the minor and the cosmetic findings unspoken, and put a remark in findings ONLY when it points at a real defect the reader must know about. A blocking defect still belongs in the verdict itself.')
+    }
+  }
+  if (output.expression !== DEFAULT_REVIEW_EXPRESSION_LEVEL) {
+    if (output.expression === 'technical') {
+      lines.push('Expression level: technical language. Name the exact files, symbols, contracts and mechanisms involved, and write the reason and the findings for a developer who will fix them.')
+    } else if (output.expression === 'plain') {
+      lines.push('Expression level: plain everyday language. Say what is wrong and what to do without jargon or code names, so a person who never saw the code can understand the reason and act on a finding.')
+    }
+  }
+  if (lines.length === wrote) return
+  lines.push('')
 }
 
 /**
