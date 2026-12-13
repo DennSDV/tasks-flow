@@ -8,7 +8,7 @@
 - **[мой выбор]** — решение принято мной, владелец может переиграть.
 - **[открыто]** — развилка, которую решает владелец.
 
-Пути к файлам в этом документе указаны относительно `tasks-flow-web/packages/dsh-tasks-flow/`, если не сказано иное.
+Пути к файлам в этом документе указаны относительно `packages/dsh-tasks-flow/`, если не сказано иное.
 
 ---
 
@@ -147,7 +147,7 @@
 | `src/index.ts` | настройки `testCommand` / `testReportPath` / тайм-аут в документе конфигурации |
 | `src/client/board/TaskDetail.tsx`, `card-view.ts`, `src/client/locales.ts`, `packages/dsh-i18n/src/client/ru/tasks-flow.ts` | выбор режима и числа автоисправлений, показ отчёта, метки, кнопки |
 
-Документация: `docs/features/auto-verification.md` (переписать), `test-review-gates.md`, `card-phase-interface.md`, `branch-isolation.md`, `agent-tool-surface.md`, `workflow-test-suite.md`, корневой `AGENTS.md`; заметка `tasks-flow-web/.agents/notes/implemented/feature/2026-12-10-task-board-project-verification.md`.
+Документация: `docs/features/auto-verification.md` (переписать), `test-review-gates.md`, `card-phase-interface.md`, `branch-isolation.md`, `agent-tool-surface.md`, `workflow-test-suite.md`, корневой `AGENTS.md`; заметка `tasks-flow/.agents/notes/implemented/feature/2026-12-10-task-board-project-verification.md`.
 
 ## 11. Тесты
 

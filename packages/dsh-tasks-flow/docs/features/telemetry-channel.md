@@ -1,6 +1,6 @@
 # Канал телеметрии
 
-Пути к файлам в этом документе указаны относительно каталога `tasks-flow-web/packages/dsh-tasks-flow/`, если не сказано иное.
+Пути к файлам в этом документе указаны относительно каталога `packages/dsh-tasks-flow/`, если не сказано иное.
 Подробный контракт этой возможности; краткая выжимка и ссылка на этот файл — в корневом `AGENTS.md`.
 - Этот пакет — самостоятельный продукт, не входит в семейство `dsh-web-*`, поэтому анонимный heartbeat установки идёт по своему каналу: `dsh-tasks-flow-telemetry-visitor` / `dsh-tasks-flow-telemetry-day:*` / `dsh-tasks-flow-telemetry-opt-out` (`src/client/telemetry-scope.ts`), никак не связанному с общим для семейства `dsh-web-ui-telemetry-*`, а endpoint остаётся `https://dsh-market.com/api/telemetry/event`. Общая реализация `shared/client/telemetry.ts` — источник истины (поведение scope по умолчанию у семейства не меняется).
 

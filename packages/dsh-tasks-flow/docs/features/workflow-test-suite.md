@@ -1,6 +1,6 @@
 # Набор тестов фазового воркфлоу карточки
 
-Пути к файлам в этом документе указаны относительно каталога `tasks-flow-web/packages/dsh-tasks-flow/`, если не сказано иное.
+Пути к файлам в этом документе указаны относительно каталога `packages/dsh-tasks-flow/`, если не сказано иное.
 Подробный контракт этой возможности; краткая выжимка и ссылка на этот файл — в корневом `AGENTS.md`.
 
 - Набор тестов фазового воркфлоу фиксирует **контракт пофазного воркфлоу карточки** так, чтобы каждый правильный путь был защищён от регрессии, а каждый известный дефект был пойман своим кейсом. Тесты дефекты не чинят: они утверждают, как доска обязана себя вести, и называют дефект в ожидании, если поведение пока не соответствует контракту. Источник контракта — документы возможностей [branch-isolation.md](branch-isolation.md), [auto-review.md](auto-review.md), [auto-verification.md](auto-verification.md), [test-review-gates.md](test-review-gates.md), [card-phase-interface.md](card-phase-interface.md), [run-results.md](run-results.md), [report-request.md](report-request.md), [host-registry.md](host-registry.md) и [browser-import.md](browser-import.md); матрица покрытия ниже совпадает с матрицей в описании фичи #102.
@@ -20,7 +20,7 @@
 
 ## Как запускать
 
-Один файл спецификации (из каталога пакета `tasks-flow-web/packages/dsh-tasks-flow/` или фильтром по пакету):
+Один файл спецификации (из каталога пакета `packages/dsh-tasks-flow/` или фильтром по пакету):
 
 ```sh
 pnpm --filter @local/dsh-tasks-flow exec vitest run tests/workflow-isolation.spec.ts

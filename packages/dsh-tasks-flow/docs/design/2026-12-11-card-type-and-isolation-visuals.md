@@ -3,7 +3,7 @@
 Дата: 2026-12-11. Карточка доски: #163 «Предложить варианты визуального отличия плашек задач» (родитель — #55 «Общий функционал (Feat., Tasks, Bugs)»).
 Статус: **варианты предложены и согласованы владельцем 2026-12-11; реализация не начата — под неё нужна отдельная карточка.**
 
-Пути к файлам указаны относительно `tasks-flow-web/packages/dsh-tasks-flow/`, если не сказано иное.
+Пути к файлам указаны относительно `packages/dsh-tasks-flow/`, если не сказано иное.
 
 ---
 
@@ -51,7 +51,7 @@
 
 ### 2.4 Места, которые оформление не должно ломать
 
-- **Левый рельс карточки** (`::before`) раньше был занят тоном прогона: running/succeeded/failed/cancelled. Сейчас рельса нет — карточка не рисует своей цветной полосы, результат читается из слова (см. [docs/features/card-types.md](../features/card-types.md) и запись о решении в `tasks-flow-web/.agents/notes/implemented/simplification/2026-12-11-task-board-card-paints-no-outcome-band.md`). Вариант B закрыт.
+- **Левый рельс карточки** (`::before`) раньше был занят тоном прогона: running/succeeded/failed/cancelled. Сейчас рельса нет — карточка не рисует своей цветной полосы, результат читается из слова (см. [docs/features/card-types.md](../features/card-types.md) и запись о решении в `tasks-flow/.agents/notes/implemented/simplification/2026-12-11-task-board-card-paints-no-outcome-band.md`). Вариант B закрыт.
 - **Карточка в состоянии `running`** рисует границу цветом warn ([board.module.css:335](../../src/client/board.module.css#L335)) — пунктир изоляции должен накладываться на неё, а не заменять.
 - **Значок «непрочитанный результат»** (зелёная точка) живёт в правом верхнем углу ([TaskCard.tsx:575](../../src/client/board/TaskCard.tsx#L575)) — значок изоляции туда не встаёт.
 
