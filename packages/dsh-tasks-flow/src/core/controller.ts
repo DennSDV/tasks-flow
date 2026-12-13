@@ -12,7 +12,7 @@
  * owns only the orchestration seam (state, persistence, notify, navigation).
  */
 import type { TaskStore } from './store.ts'
-import { hasOpenExecution, withStatus, type NewTaskInput, type TaskRecord, type TaskStatus } from './tasks.ts'
+import { hasOpenExecution, withStatus, type ExecutionRunGates, type NewTaskInput, type QuestionContinuationIntent, type QuestionContinuationRoute, type TaskRecord, type TaskStatus } from './tasks.ts'
 import type { TaskAttachment, TaskAttachmentKind } from './attachment.ts'
 import { applyArchiveTask, applyRestoreTask } from './use-cases/task-archive.ts'
 import { applyCreateTask } from './use-cases/task-create.ts'
@@ -643,6 +643,49 @@ export class BoardController {
     this.tasks = [...outcome.tasks]
     this.persistAndNotify()
     return true
+  }
+
+  /**
+   * Answer one open question of a card with a run of its own.
+   *
+   * The answer is work, not a note: the Host opens the run (or hands the words
+   * to the run that stopped to ask), and the browser only states what the
+   * operator asked for — the question, the intent, the words and the
+   * conversation the answer runs in. The gates are a one-run override: they
+   * belong to this answer and do not change the card.
+   *
+   * A board without a Host transport has no runner, so it cannot open the run
+   * and refuses the answer.
+   * @param taskId - the card that holds the question.
+   * @param questionId - the question to answer.
+   * @param intent - what the operator asked for: an explanation or an instruction.
+   * @param route - the conversation the answer runs in.
+   * @param words - the operator's own words; an explanation may go without them.
+   * @param gates - the gates this one run obeys instead of the card's own.
+   * @returns true when the authority accepted the answer.
+   */
+  async continueOpenQuestion(
+    taskId: string,
+    questionId: string,
+    intent: QuestionContinuationIntent,
+    route: QuestionContinuationRoute,
+    words?: string,
+    gates: ExecutionRunGates = {},
+  ): Promise<boolean> {
+    const own = words?.trim() ?? ''
+    const action = {
+      kind: 'question-continuation',
+      taskId,
+      questionId,
+      intent,
+      route,
+      ...(own === '' ? {} : { words: own }),
+      ...gates,
+    } as const
+    // Without a Host there is no runner to open the run, so the board refuses
+    // rather than pretend the answer was delivered.
+    if (this.deps.transport === undefined) return false
+    return await this.commitRemote(action, taskId)
   }
 
   /**

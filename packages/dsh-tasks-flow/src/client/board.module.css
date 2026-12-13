@@ -9,7 +9,7 @@
 /* The board is an official center-column panel: the layout mounts this element
    as the selected keyed 'main' occupant, so the shell's own column already
    owns position, sizing and the conversation underneath. Nothing here hides or
-   re-parents another plugin's surface — the previous DOM takeover (absolute
+   re-parents another plugin's surface вЂ” the previous DOM takeover (absolute
    overlay over a hidden conversation subtree) is gone with it.
 
    The container query context stays: the board's responsive rules measure the
@@ -30,8 +30,8 @@
 
 /* --- board frame -------------------------------------------------------------- */
 
-/* Board geometry and motion tokens. Every single-line control on the board —
-   the header's buttons, its pickers, its search box, the form inputs — takes
+/* Board geometry and motion tokens. Every single-line control on the board вЂ”
+   the header's buttons, its pickers, its search box, the form inputs вЂ” takes
    its height, radius and spacing from this one place, so a control never
    drifts off the header's shared track as its padding is tuned. Declared on
    the board root, which also contains every overlay the board mounts. */
@@ -46,8 +46,8 @@
   --dsh-tb-ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* Card surface geometry. Every consumer below reads these in a grid or flex
-     track — the column rail, the card's content track and each row's reserved
-     slot height — so a card's alignment is a track boundary rather than a
+     track вЂ” the column rail, the card's content track and each row's reserved
+     slot height вЂ” so a card's alignment is a track boundary rather than a
      per-element pixel nudge. Declared here because the label filter row and
      the detail panel's label list are siblings of the columns, not descendants
      of one. */
@@ -226,7 +226,7 @@
   flex: none;
 }
 
-/* Each column owns one accent. To Do is green and Done is blue — the two
+/* Each column owns one accent. To Do is green and Done is blue вЂ” the two
    colours the column titles wear as well. The two workflow stages between
    Running and Done (Test, Review) take the neutral idle tone and the plain
    label tone, so they never read as one of the four state colours the board
@@ -313,14 +313,14 @@
 }
 
 /* An isolated card wears a dashed frame: the frame says the card runs in a
-   checkout of its own. Only the style of the line changes — the colour of the
+   checkout of its own. Only the style of the line changes вЂ” the colour of the
    frame stays as it was. */
 .card[data-isolation='worktree'] {
   border-style: dashed;
 }
 
 /* Drop indicator: the edge the dragged card would land on. The card itself
-   stays where it is — the line is the promise of where the card goes. */
+   stays where it is вЂ” the line is the promise of where the card goes. */
 .card[data-drop]::after {
   content: '';
   position: absolute;
@@ -396,7 +396,7 @@
 }
 
 /* The kind of the card, stated on the card itself. The badge says the kind
-   three ways at once — a glyph, a word and a shape of its own — so the kind
+   three ways at once вЂ” a glyph, a word and a shape of its own вЂ” so the kind
    is read even where the colour cannot be told apart (a monochrome screen, a
    print, a colour-blind reader). The badge is the card's own filled slot, so
    it never changes the card's height.
@@ -429,9 +429,9 @@
 }
 
 /* The mark of an isolated card: a branch, because the card runs in its own
-   branch and its own checkout. The mark wears no colour of the kind — the
+   branch and its own checkout. The mark wears no colour of the kind вЂ” the
    kind already has a colour of its own, and two colours on one card would
-   mix — so it stays neutral and differs by its shape. */
+   mix вЂ” so it stays neutral and differs by its shape. */
 .cardIsolation {
   display: inline-flex;
   align-items: center;
@@ -453,7 +453,7 @@
 }
 
 /* The settled column is a history read at a glance: there the card keeps
-   only the two glyphs — the kind and the isolation — and drops the pill
+   only the two glyphs вЂ” the kind and the isolation вЂ” and drops the pill
    around them, so a long column still fits on one line. The glyph of the
    kind keeps the colour of the kind. */
 .card[data-compact] .cardTypeBadge,
@@ -511,7 +511,7 @@
 }
 
 /* The project number in front of a card's title. It is inline text of the
-   title itself — never a badge box — so the card row, its height and the
+   title itself вЂ” never a badge box вЂ” so the card row, its height and the
    clamped title lines keep their exact geometry in every density. */
 .cardNumber {
   color: var(--dsw-alias-label-secondary);
@@ -720,7 +720,7 @@
 }
 
 /* The strip of the tool calls: a short band above the text, where every call
-   stands on one line — the tool and what it called. The band is small on
+   stands on one line вЂ” the tool and what it called. The band is small on
    purpose: it is a glance at what the session touched, not the transcript. */
 .sessionWindowTools {
   flex: none;
@@ -813,7 +813,7 @@
   color: var(--dsw-alias-label-primary);
 }
 
-/* The call's own line: what the call was about — the file that was read, the
+/* The call's own line: what the call was about вЂ” the file that was read, the
    pattern that was searched, the command that ran. It is a path or a command,
    so it wears the board's monospace face, and it is cut when it does not fit
    the line. */
@@ -835,8 +835,8 @@
   color: var(--dsw-alias-state-business-primary);
 }
 
-/* The meta line holds values that all have to stay readable — the stamp, the
-   label/schedule/roll-up chips — so it wraps instead of squeezing the stamp
+/* The meta line holds values that all have to stay readable вЂ” the stamp, the
+   label/schedule/roll-up chips вЂ” so it wraps instead of squeezing the stamp
    down to an unreadable stub on a narrow column, and the stamp keeps its full
    width. It reserves one row slot, and every chip on it is exactly one slot
    tall, so a state that swaps content in never re-measures the row. */
@@ -862,7 +862,7 @@
 }
 
 /* The bug button of a settled card: it stands where the settlement stamp
-   stood, so it is a chip of the same height on the same rail — a label the
+   stood, so it is a chip of the same height on the same rail вЂ” a label the
    operator presses, not a headline. */
 .bugButton {
   display: inline-flex;
@@ -926,7 +926,7 @@
 }
 
 /* The outcome of the last run, on the card: the word of the result in the
-   colour of its own state. The word carries no surface of its own — the card
+   colour of its own state. The word carries no surface of its own вЂ” the card
    paints no filled band of colour any more, so the outcome is read from the
    word itself and from the run count beside it. */
 .cardResult {
@@ -1119,8 +1119,8 @@
   outline-offset: 2px;
 }
 
-/* The status rail exists on every full card — idle, running, settled, archived,
-   folded into a group — with one reserved slot height. A run that starts adds a
+/* The status rail exists on every full card вЂ” idle, running, settled, archived,
+   folded into a group вЂ” with one reserved slot height. A run that starts adds a
    label and a spinner inside that slot instead of growing the card. */
 .cardStatus {
   display: flex;
@@ -1344,7 +1344,7 @@
    of its content. Backwards holds the travel only until the animation starts;
    once the surface rests, its transform is `none` again, the window is no
    longer a containing block, and every overlay above it is measured against
-   the viewport — the sizes of the two windows are independent.
+   the viewport вЂ” the sizes of the two windows are independent.
 
    The exit leg keeps `both`: it holds the travel until the surface leaves, and
    a surface on its way out holds no overlay above it, so the filled transform
@@ -1459,7 +1459,7 @@
   min-width: 0;
   /* A header can now carry a fixed-width control cluster (the label manager's
      clear rule), so the title has to shrink honestly instead of overflowing onto
-     it — the longer localised titles are where this shows. */
+     it вЂ” the longer localised titles are where this shows. */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1571,13 +1571,13 @@
 /* --- label cleanup (bulk clear) ----------------------------------------------
  * Clearing acts on the whole ledger, not on the row above it, so the control sits
  * in the card's corner beside the title instead of trailing the list. Only the
- * cluster, the `?` and the field's width are new — the threshold field reuses the
+ * cluster, the `?` and the field's width are new вЂ” the threshold field reuses the
  * labeled field contract the schedule rows carry (.scheduleZone is already a label
  * wrapping its text and its control) and both buttons reuse .ghostButton and
  * .helpButton, so the corner never grows a second control style. The rule itself
  * is not painted in the body: the `?` carries it as a bubble anchored under the
  * button, which keeps it inside the modal box this stylesheet clips at .modal, and
- * the same element is the button's aria-describedby target — one copy, shown on
+ * the same element is the button's aria-describedby target вЂ” one copy, shown on
  * pointer hover and on keyboard focus alike. The notice
  * stays plain supporting text in the body, not the error slot: "nothing matched"
  * is an answer, not a failure.
@@ -1709,7 +1709,7 @@
 }
 
 /* A row is shorter than its 44px target, so the section stops clipping and the
-   header carries the section's inner radius itself — which is what
+   header carries the section's inner radius itself вЂ” which is what
    `overflow: hidden` used to do. */
 .formSection {
   display: flex;
@@ -1882,7 +1882,7 @@
  *
  * Scrolling contract: the body is the one scrollport and the action bar is its
  * following sibling in the same column, so the scroll ends at the bar's top
- * edge and no content can ever sit behind it — the bar is neither sticky nor
+ * edge and no content can ever sit behind it вЂ” the bar is neither sticky nor
  * absolute. The drawer itself scrolls only when its own chrome no longer fits
  * (a viewport shorter than header + bar): clipping there would take the action
  * bar out of reach, which is the one thing a short viewport must not lose.
@@ -2054,8 +2054,8 @@ button.priorityValue:hover:not(:disabled) {
   min-width: 0;
 }
 
-/* The panel's folded regions read as one list. A group container — not a
-   per-row margin — owns the tighter spacing, so the 8px between two folds
+/* The panel's folded regions read as one list. A group container вЂ” not a
+   per-row margin вЂ” owns the tighter spacing, so the 8px between two folds
    cannot leak onto the sections above and below them: those keep the panel's
    16px section rhythm because they are siblings of the group, not of a fold. */
 .detailFolds {
@@ -2277,6 +2277,25 @@ button.priorityValue:hover:not(:disabled) {
   gap: 8px;
 }
 
+.gateLabel {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The gates of one run or of one new card: the same fields the card's own
+   block carries, moved into a dialog of their own. */
+.questionGateFields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  min-width: 0;
+}
+
 .promptBlock {
   margin: 0;
   padding: 10px 12px;
@@ -2296,7 +2315,7 @@ button.priorityValue:hover:not(:disabled) {
  * A long markdown body renders behind a fixed clamp with a fade into the
  * detail surface; the expand toggle exists only when the content really
  * overflows the clamp (measured at runtime), so short texts are untouched.
- * The clamp height is read back by ClampedMarkdown through getComputedStyle —
+ * The clamp height is read back by ClampedMarkdown through getComputedStyle вЂ”
  * keep the pixel value here only.
  * --------------------------------------------------------------------------- */
 
@@ -2483,7 +2502,7 @@ button.priorityValue:hover:not(:disabled) {
 /* --- the card's run results ---------------------------------------------------
  * The section reads in blocks: the outcome of the last run, the questions that
  * wait for a decision, the expectation the card made, and the history of its
- * runs — one line per run, the details behind the click.
+ * runs вЂ” one line per run, the details behind the click.
  * --------------------------------------------------------------------------- */
 
 /* The title of a block inside the results section: the same voice as the
@@ -2571,10 +2590,130 @@ button.priorityValue:hover:not(:disabled) {
 
 .runResultQuestion {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The head of a question row: the mark, the address of the question, its
+   text and the marks that tell the reader what kind of question it is. It is
+   one line that wraps, and everything below it вЂ” the escalations, the
+   actions, the history вЂ” has the whole width of the row. */
+.runResultQuestionHead {
+  display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
+}
+
+/* The address of the question (`#<card>/<question>`): it names the question
+   for a reader who writes it down, and it brings the question into view when
+   it is followed. */
+.runResultQuestionNumber {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The kind of the question: the model's own advice. It reads as a chip, so
+   it never looks like a verdict of the board. */
+.runResultQuestionKind {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.runResultQuestionKind[data-kind='decision'] {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 45%, transparent);
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+/* The mark of a decision the person made: the position of a human, carried
+   on the card from now on. */
+.runResultQuestionDecision {
+  flex: none;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The escalations of a question: a question may be escalated more than once
+   вЂ” it was reopened and escalated again вЂ” so they read as a list and not as
+   one link. */
+.runResultQuestionEscalations {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.runResultQuestionEscalationLabel {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.runResultQuestionEscalationList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* The history of a question: what was said about it, oldest first. It is a
+   record, so it reads lighter than the question itself. */
+.runResultQuestionHistory {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.runResultQuestionHistoryEntry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.runResultQuestionEntryKind,
+.runResultQuestionEntryAuthor {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.runResultQuestionEntryText {
+  flex: 1 1 200px;
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* The text of an explanation, as the window of the explanation shows it. */
+.runResultExplanation {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* The mark of a question that waits for a decision: a plain glyph, so the
@@ -3060,7 +3199,7 @@ button.priorityValue:hover:not(:disabled) {
  * The panel floats on the document body and is placed against the window, not
  * against the surface that opened it: the detail panel and the lists inside it
  * are scrollports of their own, and a menu that hung inside them was cut off
- * by their edges — the choices of the last row of a list were only half there.
+ * by their edges вЂ” the choices of the last row of a list were only half there.
  * The panel takes the room of the roomier side of its trigger and scrolls when
  * it fits neither.
  * --------------------------------------------------------------------------- */
@@ -3378,7 +3517,7 @@ button.priorityValue:hover:not(:disabled) {
 /* A fold row is 30px tall and its pointer target is still the board's 44px
    minimum, expanded past the row exactly like `.cardAction`. A target that
    overflows the row cannot live inside a clipping section, so the section stops
-   clipping and the header carries the section's inner radius itself — which is
+   clipping and the header carries the section's inner radius itself вЂ” which is
    what `overflow: hidden` used to do. */
 .detailBody .formSection {
   min-width: 0;
@@ -3440,7 +3579,7 @@ button.priorityValue:hover:not(:disabled) {
   }
 
   /* The header stacks in source order: identity (back control + title), then the
-     host stamp on its own line, then the toolbar, which wraps inside itself —
+     host stamp on its own line, then the toolbar, which wraps inside itself вЂ”
      the search takes a full line, the picker and the actions share the next. No
      order overrides: the toolbar is one group now, and reordering its children
      from outside the group is what would break this layout. */
@@ -3648,7 +3787,7 @@ button.priorityValue:hover:not(:disabled) {
 
 /* Short viewports: at the panel's normal padding the header and the action bar
  * together take more than half of a 320px-tall surface, leaving the body a strip
- * a single row fits in — and under 240px they push the bar past the drawer's own
+ * a single row fits in вЂ” and under 240px they push the bar past the drawer's own
  * edge, where the drawer used to clip it. The chrome keeps its one 8px rhythm at
  * half the block padding, so a short viewport keeps a scrollport a block of
  * content fits in; below that the drawer's own scroll (.detail) takes over and
@@ -4029,8 +4168,8 @@ button.priorityValue:hover:not(:disabled) {
  * above: the identity of a kind is the same in every skin, and it never takes
  * the colour of a run.
  *
- * Every kind is told three ways at once — the colour, the shape of its pill
- * and the glyph inside it — so the kind of a card is read even where the
+ * Every kind is told three ways at once вЂ” the colour, the shape of its pill
+ * and the glyph inside it вЂ” so the kind of a card is read even where the
  * colour cannot be told apart: a monochrome screen, a print, a reader who
  * cannot separate the hues. The shape is the third channel: a pill for the
  * ordinary kinds, a dashed frame for the kind that asks a question, a cut
@@ -4336,7 +4475,7 @@ button.priorityValue:hover:not(:disabled) {
 }
 
 /* A computed state mark (a merge conflict a human still has to settle): the
-   same one-row pill the lineage badges use, in the error tone — the mark says
+   same one-row pill the lineage badges use, in the error tone вЂ” the mark says
    the card waits for a person. */
 .cardLabel {
   max-width: 100%;
@@ -4352,7 +4491,7 @@ button.priorityValue:hover:not(:disabled) {
 }
 
 /* The open questions of the card: a computed counter (nothing is stored), in
-   the warn tone — the card waits for a decision. */
+   the warn tone вЂ” the card waits for a decision. */
 .cardQuestions {
   max-width: 100%;
   padding: 0 8px;

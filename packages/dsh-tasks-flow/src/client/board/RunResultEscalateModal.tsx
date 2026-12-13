@@ -25,11 +25,13 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { BoardController } from '../../core/controller.ts'
+import { mergeForbidden } from '../../core/card-kind.ts'
 import { escalationFeatureId, type EscalationCardType } from '../../core/use-cases/task-escalation.ts'
 import { typeHintKeyOfType } from '../../core/task-type.ts'
 import type { CardOpenQuestion, TaskRecord } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import css from '../board.module.css'
+import { QuestionGateFields, DEFAULT_QUESTION_GATES, type QuestionGateValues } from './QuestionGateFields.tsx'
 import { ModalShell } from './TaskForm.tsx'
 import type { OverlayPhase } from './overlay.tsx'
 
@@ -68,8 +70,14 @@ export function RunResultEscalateModal({
   const featureId = escalationFeatureId(tasks, task)
   const [kind, setKind] = useState<EscalationCardType>(featureId === undefined ? 'bug' : 'task')
   const [words, setWords] = useState('')
+  const [gates, setGates] = useState<QuestionGateValues>(DEFAULT_QUESTION_GATES)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
+  // The gates of the new card are its permanent settings, and a kind whose
+  // work never reaches the base branch has nothing to judge: a research card
+  // is never reviewed and never tested, so the window offers no gate at all
+  // rather than a switch the Host would ignore.
+  const gatesAvailable = !mergeForbidden(kind)
 
   /**
    * Create the card the question becomes and close the window.
@@ -81,7 +89,14 @@ export function RunResultEscalateModal({
   const submit = async (): Promise<void> => {
     setPending(true)
     setError(undefined)
-    const written = await controller.escalateOpenQuestion(task.id, question.id, kind, words)
+    const written = await controller.escalateOpenQuestion(task.id, question.id, kind, words, gatesAvailable
+      ? {
+        needReview: gates.needReview,
+        reviewLevel: gates.reviewLevel,
+        testMode: gates.testMode,
+        testAutoFix: gates.testAutoFix,
+      }
+      : {})
     setPending(false)
     if (!written) {
       setError(controller.getSnapshot().transportError ?? t('detail.runResults.question.escalate.failed'))
@@ -143,6 +158,21 @@ export function RunResultEscalateModal({
           })}
         </div>
       </section>
+      {gatesAvailable
+        ? (
+          <QuestionGateFields
+            gates={gates}
+            title={t('detail.runResults.question.escalate.gates')}
+            hint={t('detail.runResults.question.gates.hint')}
+            disabled={pending}
+            onChange={patch => { setGates(current => ({ ...current, ...patch })) }}
+          />
+        )
+        : (
+          <p className={css.detailMeta} data-run-escalate-gates-unavailable="">
+            {t('detail.runResults.question.escalate.gatesUnavailable')}
+          </p>
+        )}
       <p className={css.fieldHint}>{t('detail.runResults.question.escalate.hint')}</p>
     </ModalShell>
   )

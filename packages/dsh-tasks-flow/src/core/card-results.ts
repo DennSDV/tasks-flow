@@ -112,6 +112,35 @@ export function hasOperatorMark(question: Pick<CardOpenQuestion, 'entries'>): bo
 }
 
 /**
+ * Whether the person at the board saved a position on a question.
+ *
+ * The decision is the strongest mark a question can carry: it says that the
+ * person took a position and that this position is carried into the card the
+ * question is escalated into. A plain comment says that the person said
+ * something, which is a weaker fact, and the model's own words are no mark at
+ * all.
+ * @param question - the question to read.
+ * @returns true when the operator saved an architectural decision on it.
+ */
+export function hasOperatorDecision(question: Pick<CardOpenQuestion, 'entries'>): boolean {
+  return question.entries.some((entry: QuestionEntry) =>
+    entry.author === 'operator' && entry.kind === 'decision')
+}
+
+/**
+ * The explanation a run wrote on one question, if it wrote one.
+ *
+ * The explanation is the model's own voice, and it is the newest one that
+ * counts: a question may be explained twice, and the reader comes for the last
+ * answer.
+ * @param question - the question to read.
+ * @returns the newest explanation entry, or undefined when there is none.
+ */
+export function latestExplanationOf(question: Pick<CardOpenQuestion, 'entries'>): QuestionEntry | undefined {
+  return [...question.entries].reverse().find((entry: QuestionEntry) => entry.kind === 'explanation')
+}
+
+/**
  * Whether a run answers an open question with a run of its own.
  *
  * A run that merely ABSORBED the answer is not one of these: it was already the

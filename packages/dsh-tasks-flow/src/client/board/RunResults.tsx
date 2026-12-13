@@ -26,8 +26,10 @@
  *
  * Everything that does not fit in one line lives in the windows that already
  * exist: the whole prompt (`PromptWindow.tsx`), the changed files and the
- * commits (`RunResultFilesWindow.tsx`), and the editor for the text a human
- * may rewrite (`RunResultEditorModal.tsx`).
+ * commits (`RunResultFilesWindow.tsx`), the editor for the text a human
+ * may rewrite (`RunResultEditorModal.tsx`) and the windows of the questions
+ * themselves — the explanation, the escalation into a session, the comment and
+ * the explanation a run wrote.
  *
  * Deliberately adds no new `data-dsh-part` value: the part enum belongs to the
  * cross-repository semantic-attribute contract, which has no value for this
@@ -36,9 +38,10 @@
 import { useId, useMemo, useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import {
-  latestRunResult, openQuestionsOf, questionBreakdown, settledQuestionsOf,
+  hasOperatorDecision, latestExplanationOf, latestRunResult, openQuestionsOf, questionBreakdown, settledQuestionsOf,
 } from '../../core/card-results.ts'
-import type { CardOpenQuestion, RunResultRecord, TaskRecord } from '../../core/tasks.ts'
+import { cardNumberLabel } from '../../core/card-number.ts'
+import type { CardOpenQuestion, QuestionEntry, RunResultRecord, TaskRecord } from '../../core/tasks.ts'
 import { runResultOutcome } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import css from '../board.module.css'
@@ -50,6 +53,10 @@ import { PromptWindow } from './PromptWindow.tsx'
 import { RunResultEditorModal } from './RunResultEditorModal.tsx'
 import { RunResultEscalateModal } from './RunResultEscalateModal.tsx'
 import { RunResultFilesWindow } from './RunResultFilesWindow.tsx'
+import { RunResultQuestionCommentModal } from './RunResultQuestionCommentModal.tsx'
+import { RunResultQuestionExplainModal } from './RunResultQuestionExplainModal.tsx'
+import { RunResultQuestionExplanationWindow } from './RunResultQuestionExplanationWindow.tsx'
+import { RunResultQuestionSessionModal } from './RunResultQuestionSessionModal.tsx'
 import { cardNumberTitle, shortCardTitle } from './card-view.ts'
 import { formatHostTimestamp } from './TaskCard.tsx'
 
@@ -68,6 +75,18 @@ const QUESTION_STATE_KEY: Record<CardOpenQuestion['status'], TasksFlowKey> = {
   open: 'detail.runResults.question.mark',
   resolved: 'detail.runResults.question.resolved',
   escalated: 'detail.runResults.question.escalated',
+}
+
+/**
+ * The mark of the kind of the question.
+ *
+ * The kind is the model's own advice: it says whether the question asks for a
+ * decision or only informs. The mark is advisory, so it reads as a chip and
+ * never as a verdict.
+ */
+const QUESTION_KIND_KEY: Record<CardOpenQuestion['kind'], TasksFlowKey> = {
+  decision: 'detail.runResults.question.kind.decision',
+  info: 'detail.runResults.question.kind.info',
 }
 
 /** Lines of the prompt kept in the collapsed preview of a record. */
@@ -96,6 +115,26 @@ function headLines(text: string, lines: number): string {
 function promptHint(prompt: string): string {
   const head = headLines(prompt, PROMPT_HINT_LINES)
   return head.length > PROMPT_HINT_MAX_CHARS ? head.slice(0, PROMPT_HINT_MAX_CHARS) : head
+}
+
+/**
+ * Scroll the board to one question of a card.
+ *
+ * The number of a question is an address: `#<card>/<question>` names the
+ * question and nothing else, so following it must open the card and bring the
+ * question into view. The scroll runs twice — once right away, and once in the
+ * next frame, because the card may still be painting when the link is
+ * followed.
+ * @param questionId - the question to bring into view.
+ */
+function scrollToQuestion(questionId: string): void {
+  const scroll = (): void => {
+    const target = document.querySelector<HTMLElement>(`[data-run-question="${questionId}"]`)
+    if (target === null) return
+    if (typeof target.scrollIntoView === 'function') target.scrollIntoView({ block: 'center' })
+  }
+  scroll()
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(scroll)
 }
 
 /**
@@ -133,51 +172,189 @@ function RunResultPrompt({ prompt, onOpen }: { prompt: string; onOpen: () => voi
 }
 
 /**
+ * The history of one question: everything that was said about it.
+ *
+ * The history is folded away: it is the record of the question, not the
+ * question itself, and a reader who came for the open questions must find
+ * them without reading through what was already said.
+ */
+function RunResultQuestionHistory({ question }: { question: CardOpenQuestion }) {
+  const entries = question.entries
+  if (entries.length === 0) return null
+  const count = t('detail.runResults.question.history.count', { count: String(entries.length) })
+  return (
+    <FoldSection title={t('detail.runResults.question.history')} summary={count} hint={count}>
+      <ol className={css.runResultQuestionHistory} data-run-question-history={question.id}>
+        {entries.map((entry: QuestionEntry) => (
+          <li
+            key={entry.id}
+            className={css.runResultQuestionHistoryEntry}
+            data-run-question-entry={entry.id}
+            data-kind={entry.kind}
+            data-author={entry.author}
+          >
+            <span className={css.runResultQuestionEntryKind} data-run-question-entry-kind={entry.kind}>
+              {t(`detail.runResults.question.entry.${entry.kind}` as TasksFlowKey)}
+            </span>
+            <span
+              className={css.runResultQuestionEntryAuthor}
+              data-run-question-entry-author={entry.author}
+            >
+              {t(`detail.runResults.question.author.${entry.author}` as TasksFlowKey)}
+            </span>
+            <span className={css.runResultQuestionEntryText}>{entry.text}</span>
+          </li>
+        ))}
+      </ol>
+    </FoldSection>
+  )
+}
+
+/**
  * One question the card's runs left for a person, in whatever state it ended.
  *
  * A question that still waits for a decision is marked as such and carries its
- * own actions: closing it (it stays on the card, marked as closed, and folds
- * away with the other answered ones) and escalating it (the question becomes a
- * card of its own — the card creation itself arrives with the escalation step,
- * so this surface only offers the action). A question that no longer waits says
- * what it became instead: closed, or escalated to the card that took it over.
+ * own actions: explaining it (the model says what it knows, in a run of its
+ * own), escalating it into the session (the model acts on the operator's
+ * instruction), escalating it into a card of its own, commenting on it and
+ * closing it. A question that no longer waits says what it became instead:
+ * closed, or escalated to the card that took it over — and it offers only the
+ * two actions that still make sense for it: reopening it and commenting.
+ *
+ * The row also carries the ADDRESS of the question (`#<card>/<question>`), the
+ * advisory mark of its kind, the mark of a decision the person made, the
+ * escalations it went through and the history of what was said about it.
  */
 function RunResultQuestion({
   question,
+  task,
   editable,
+  answering,
   onResolve,
+  onReopen,
   onEscalate,
+  onExplain,
+  onEscalateInSession,
+  onComment,
+  onViewExplanation,
   escalatedCard,
+  onFindCard,
   onOpenEscalatedCard,
 }: {
   question: CardOpenQuestion
+  /** The card the question belongs to; it names the question's address. */
+  task: TaskRecord
   /** Whether the card still accepts a write (an archived card does not). */
   editable: boolean
+  /** Whether an answer run of this question is still at work. */
+  answering: boolean
   /** Close the question. */
   onResolve: (question: CardOpenQuestion) => void
+  /** Return the question to the open list. */
+  onReopen: (question: CardOpenQuestion) => void
   /** Ask for the question to become a card of its own. */
   onEscalate: (question: CardOpenQuestion) => void
+  /** Ask the model to explain the question. */
+  onExplain: (question: CardOpenQuestion) => void
+  /** Ask the model to act on the question inside a session. */
+  onEscalateInSession: (question: CardOpenQuestion) => void
+  /** Write the operator's own words on the question. */
+  onComment: (question: CardOpenQuestion) => void
+  /** Open the window of the explanation a run wrote. */
+  onViewExplanation: (question: CardOpenQuestion) => void
   /** The card the question became, when it was escalated. */
   escalatedCard?: TaskRecord
+  /** Find a card of the board by its id. */
+  onFindCard: (cardId: string) => TaskRecord | undefined
   /** Open the card the question became. */
   onOpenEscalatedCard?: (cardId: string) => void
 }) {
   const state = QUESTION_STATE_KEY[question.status]
+  const open = question.status === 'open'
+  // The address of the question: the card it belongs to and its own number.
+  // The number of the card is minted once, so the address points at the same
+  // question for as long as the card lives.
+  const address = typeof task.number === 'number'
+    ? t('detail.runResults.question.number', {
+      card: String(task.number),
+      question: String(question.number),
+    })
+    : cardNumberLabel(question.number)
+  // The escalations the question went through: each one names the card it
+  // became, so a question that was escalated twice shows both cards.
+  const escalations = question.entries.filter((entry: QuestionEntry) => entry.kind === 'escalation')
+  const explanation = latestExplanationOf(question)
   return (
     <li className={css.runResultQuestion} data-run-question={question.id} data-state={question.status}>
-      <span className={css.runResultQuestionMark} aria-hidden="true">
-        {question.status === 'open' ? '!' : null}
-      </span>
-      <span className={css.runResultQuestionText}>{question.text}</span>
-      {question.source === 'review' && (
-        // A remark of the review is a question of the card like any other, and
-        // the mark says who raised it: the work asked, or the reviewer did.
-        <span className={css.runResultQuestionState} data-source="review">
-          {t('detail.runResults.question.source.review')}
+      <div className={css.runResultQuestionHead}>
+        <span className={css.runResultQuestionMark} aria-hidden="true">
+          {open ? '!' : null}
         </span>
+        <button
+          type="button"
+          className={`${css.linkButton} ${css.runResultQuestionNumber}`}
+          data-run-question-number={question.id}
+          title={t('detail.runResults.question.number.open', { number: address })}
+          aria-label={t('detail.runResults.question.number.open', { number: address })}
+          onClick={() => { scrollToQuestion(question.id) }}
+        >
+          {address}
+        </button>
+        <span className={css.runResultQuestionText}>{question.text}</span>
+        <span className={css.runResultQuestionKind} data-kind={question.kind}>
+          {t(QUESTION_KIND_KEY[question.kind])}
+        </span>
+        {hasOperatorDecision(question) && (
+          <span className={css.runResultQuestionDecision} data-run-question-decision={question.id}>
+            {t('detail.runResults.question.decision')}
+          </span>
+        )}
+        {question.source === 'review' && (
+          // A remark of the review is a question of the card like any other, and
+          // the mark says who raised it: the work asked, or the reviewer did.
+          <span className={css.runResultQuestionState} data-source="review">
+            {t('detail.runResults.question.source.review')}
+          </span>
+        )}
+        <span className={css.runResultQuestionState} data-state={question.status}>{t(state)}</span>
+      </div>
+
+      {/* The escalations of the question: a list, because a question may have
+          been escalated more than once — it was reopened and escalated again. */}
+      {escalations.length > 0 && (
+        <div className={css.runResultQuestionEscalations} data-run-question-escalations={question.id}>
+          <span className={css.runResultQuestionEscalationLabel}>
+            {t('detail.runResults.question.escalations')} · {t('detail.runResults.question.escalations.count', { count: String(escalations.length) })}
+          </span>
+          <ul className={css.runResultQuestionEscalationList}>
+            {escalations.map((entry: QuestionEntry) => {
+              const card = entry.cardId === undefined ? undefined : onFindCard(entry.cardId)
+              return (
+                <li key={entry.id} data-run-question-escalation={entry.id} data-card={entry.cardId ?? ''}>
+                  {card === undefined
+                    ? <span className={css.runResultQuestionNote}>{entry.text}</span>
+                    : (
+                      <button
+                        type="button"
+                        className={`${css.linkButton} ${css.runResultEscalatedLink}`}
+                        data-run-escalated-card={card.id}
+                        title={cardNumberTitle(card, card.title)}
+                        aria-label={`${t('detail.runResults.question.escalated.card')}: ${cardNumberTitle(card, card.title)}`}
+                        onClick={() => { onOpenEscalatedCard?.(card.id) }}
+                      >
+                        {t('detail.runResults.question.escalated.card')}: {shortCardTitle(card, card.title)}
+                      </button>
+                    )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
       )}
-      <span className={css.runResultQuestionState} data-state={question.status}>{t(state)}</span>
-      {question.status === 'escalated' && escalatedCard !== undefined && (
+
+      {/* The card the question became: a question that was escalated points at
+          the card that took it over. */}
+      {question.status === 'escalated' && escalations.length === 0 && escalatedCard !== undefined && (
         <button
           type="button"
           className={`${css.linkButton} ${css.runResultEscalatedLink}`}
@@ -191,26 +368,84 @@ function RunResultQuestion({
           {t('detail.runResults.question.escalated.card')}: {shortCardTitle(escalatedCard, escalatedCard.title)}
         </button>
       )}
-      {editable && question.status === 'open' && (
-        <span className={css.runResultQuestionActions}>
+
+      {/* The explanation a run wrote: it is read in a window of its own. */}
+      {explanation !== undefined && (
+        <button
+          type="button"
+          className={css.ghostButton}
+          data-run-question-explanation={question.id}
+          onClick={() => { onViewExplanation(question) }}
+        >
+          {t('detail.runResults.question.explanation.view')}
+        </button>
+      )}
+
+      {editable && (
+        <span className={css.runResultQuestionActions} data-run-question-actions={question.id}>
+          {open && !answering && (
+            <>
+              <button
+                type="button"
+                className={css.ghostButton}
+                data-run-question-explain={question.id}
+                onClick={() => { onExplain(question) }}
+              >
+                {t('detail.runResults.question.explain')}
+              </button>
+              <button
+                type="button"
+                className={css.ghostButton}
+                data-run-question-session={question.id}
+                onClick={() => { onEscalateInSession(question) }}
+              >
+                {t('detail.runResults.question.escalateInSession')}
+              </button>
+            </>
+          )}
+          {open && (
+            <button
+              type="button"
+              className={css.ghostButton}
+              data-run-question-escalate={question.id}
+              onClick={() => { onEscalate(question) }}
+            >
+              {t('detail.runResults.question.escalate')}
+            </button>
+          )}
           <button
             type="button"
             className={css.ghostButton}
-            data-run-question-escalate={question.id}
-            onClick={() => { onEscalate(question) }}
+            data-run-question-comment={question.id}
+            onClick={() => { onComment(question) }}
           >
-            {t('detail.runResults.question.escalate')}
+            {t('detail.runResults.question.comment')}
           </button>
-          <button
-            type="button"
-            className={css.ghostButton}
-            data-run-question-resolve={question.id}
-            onClick={() => { onResolve(question) }}
-          >
-            {t('detail.runResults.question.resolve')}
-          </button>
+          {open
+            ? (
+              <button
+                type="button"
+                className={css.ghostButton}
+                data-run-question-resolve={question.id}
+                onClick={() => { onResolve(question) }}
+              >
+                {t('detail.runResults.question.resolve')}
+              </button>
+            )
+            : (
+              <button
+                type="button"
+                className={css.ghostButton}
+                data-run-question-reopen={question.id}
+                onClick={() => { onReopen(question) }}
+              >
+                {t('detail.runResults.question.reopen')}
+              </button>
+            )}
         </span>
       )}
+
+      <RunResultQuestionHistory question={question} />
     </li>
   )
 }
@@ -381,6 +616,18 @@ export function RunResultsSection({
   // step), so there is no second confirmation to ask for.
   const [escalation, setEscalation] = useState<CardOpenQuestion | undefined>(undefined)
   const escalationPresence = usePresence(escalation !== undefined)
+  // The dialog of the explanation, of the escalation into a session and of the
+  // comment: each of them asks for its own words, and each of them is a
+  // separate surface above the card.
+  const [explanation, setExplanation] = useState<CardOpenQuestion | undefined>(undefined)
+  const explanationPresence = usePresence(explanation !== undefined)
+  const [session, setSession] = useState<CardOpenQuestion | undefined>(undefined)
+  const sessionPresence = usePresence(session !== undefined)
+  const [comment, setComment] = useState<CardOpenQuestion | undefined>(undefined)
+  const commentPresence = usePresence(comment !== undefined)
+  // The window of the explanation a run wrote: it is read, and it decides.
+  const [written, setWritten] = useState<CardOpenQuestion | undefined>(undefined)
+  const writtenPresence = usePresence(written !== undefined)
   const records = task.runResults
   // Newest first by default: the run that just happened is the one a reader
   // came for. The toggle is a view choice, so it lives in the browser alone.
@@ -409,6 +656,19 @@ export function RunResultsSection({
   // It is read off the card's own questions, so the summary can never disagree
   // with the rows it folds away.
   const counts = useMemo(() => questionBreakdown(task), [task])
+  // The questions whose answer run is still at work: an answer that is on its
+  // way must not be asked for twice, so those questions offer no answer
+  // actions while their run lasts.
+  const answering = useMemo(() => {
+    const running = new Set<string>()
+    for (const execution of task.executions ?? []) {
+      if (execution.endedAt !== undefined) continue
+      const continuation = execution.continuation
+      if (continuation === undefined) continue
+      running.add(continuation.questionId)
+    }
+    return running
+  }, [task.executions])
   const asking = t('detail.runResults.questions')
   const settledSummary = questionSummaryLine({
     total: settled.length,
@@ -417,25 +677,39 @@ export function RunResultsSection({
   })
   const allSummary = questionSummaryLine(counts)
   const cards = controller.getSnapshot().tasks
+  /** Find a card of the board by its id. */
+  const findCard = (cardId: string): TaskRecord | undefined => cards.find(card => card.id === cardId)
   // An archived card is immutable as a whole, so it offers no edit control.
   const editable = task.archivedAt === undefined
   const expected = task.expectedResult?.trim() ?? ''
   const resolve = (question: CardOpenQuestion): void => {
     void controller.resolveOpenQuestion(task.id, question.id)
   }
-  // One row of the folded part: a question that no longer waits. It carries no
-  // actions — closing and escalating are decisions, and these are decided —
-  // but an escalated question still links to the card that took it over.
+  const reopen = (question: CardOpenQuestion): void => {
+    void controller.reopenOpenQuestion(task.id, question.id)
+  }
+  // One row of the folded part: a question that no longer waits. It carries
+  // only the two actions that still make sense for it — reopening it and
+  // commenting — but an escalated question still links to the card that took
+  // it over.
   const settledRow = (question: CardOpenQuestion): JSX.Element => (
     <RunResultQuestion
       key={question.id}
       question={question}
+      task={task}
       editable={editable}
+      answering={answering.has(question.id)}
       onResolve={resolve}
+      onReopen={reopen}
       onEscalate={picked => { setEscalation(picked) }}
+      onExplain={picked => { setExplanation(picked) }}
+      onEscalateInSession={picked => { setSession(picked) }}
+      onComment={picked => { setComment(picked) }}
+      onViewExplanation={picked => { setWritten(picked) }}
+      onFindCard={findCard}
       {...(question.escalatedCardId === undefined
         ? {}
-        : { escalatedCard: cards.find(card => card.id === question.escalatedCardId) })}
+        : { escalatedCard: findCard(question.escalatedCardId) })}
       onOpenEscalatedCard={cardId => { controller.openTask(cardId) }}
     />
   )
@@ -490,9 +764,18 @@ export function RunResultsSection({
                   <RunResultQuestion
                     key={question.id}
                     question={question}
+                    task={task}
                     editable={editable}
+                    answering={answering.has(question.id)}
                     onResolve={resolve}
+                    onReopen={reopen}
                     onEscalate={picked => { setEscalation(picked) }}
+                    onExplain={picked => { setExplanation(picked) }}
+                    onEscalateInSession={picked => { setSession(picked) }}
+                    onComment={picked => { setComment(picked) }}
+                    onViewExplanation={picked => { setWritten(picked) }}
+                    onFindCard={findCard}
+                    onOpenEscalatedCard={cardId => { controller.openTask(cardId) }}
                   />
                 ))}
               </ul>
@@ -519,6 +802,48 @@ export function RunResultsSection({
           question={escalation}
           phase={escalationPresence.phase}
           onClose={() => { setEscalation(undefined) }}
+        />
+      )}
+
+      {explanation !== undefined && explanationPresence.mounted && (
+        <RunResultQuestionExplainModal
+          controller={controller}
+          task={task}
+          question={explanation}
+          phase={explanationPresence.phase}
+          onClose={() => { setExplanation(undefined) }}
+        />
+      )}
+
+      {session !== undefined && sessionPresence.mounted && (
+        <RunResultQuestionSessionModal
+          controller={controller}
+          task={task}
+          question={session}
+          phase={sessionPresence.phase}
+          onClose={() => { setSession(undefined) }}
+        />
+      )}
+
+      {comment !== undefined && commentPresence.mounted && (
+        <RunResultQuestionCommentModal
+          controller={controller}
+          task={task}
+          question={comment}
+          phase={commentPresence.phase}
+          onClose={() => { setComment(undefined) }}
+        />
+      )}
+
+      {written !== undefined && writtenPresence.mounted && (
+        <RunResultQuestionExplanationWindow
+          controller={controller}
+          task={task}
+          question={written}
+          explanation={latestExplanationOf(written)?.text ?? ''}
+          phase={writtenPresence.phase}
+          onClose={() => { setWritten(undefined) }}
+          onEscalate={picked => { setWritten(undefined); setEscalation(picked) }}
         />
       )}
 
