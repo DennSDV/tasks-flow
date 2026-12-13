@@ -103,6 +103,7 @@ export function ConfigurationModal({ configuration, onClose, phase = 'open' }: C
             state={state}
             actions={configuration.actions}
             modelCatalog={modelCatalog}
+            setTestInfraConfig={configuration.setTestInfraConfig}
           />
         </div>
         {!state.writable && (

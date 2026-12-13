@@ -1478,9 +1478,12 @@ function applyImpl(ctx: Context, config?: Config): void {
       preventIdleSleep: preventIdleSleep(),
       maxSubtaskDepth: maxSubtaskDepth(),
       sessionPollSeconds: sessionPollSeconds(),
-      // The doctor re-arms from the live config maps; a change of either one
-      // must reach the armed timers now, not on the next Host start.
-      doctorKey: JSON.stringify([doctorCron(), doctorEnabled()]),
+      // The doctor re-arms from the live config maps; a change of any one of
+      // them must reach the armed timers now, not on the next Host start. The
+      // mode belongs in the key: turning a workspace `off` silences its doctor,
+      // and turning it back to `auto` re-arms it (core/test-doctor.ts
+      // `isDoctorActive` reads the mode as the master switch).
+      doctorKey: JSON.stringify([testInfraModes(), doctorCron(), doctorEnabled()]),
     }
     if (applied !== undefined && applied.enabled === next.enabled && applied.announceToAgent === next.announceToAgent && applied.preventIdleSleep === next.preventIdleSleep && applied.maxSubtaskDepth === next.maxSubtaskDepth && applied.sessionPollSeconds === next.sessionPollSeconds && applied.doctorKey === next.doctorKey) {
       return

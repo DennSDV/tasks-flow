@@ -483,6 +483,38 @@ export function makeTasksFlowRoutes(
       }
     },
   }
+  const testInfra: WebRoute = {
+    kind: 'exact',
+    path: `${TASKS_FLOW_API_PREFIX}/test-infra`,
+    handler: async (req, res): Promise<void> => {
+      if (req.method !== 'GET') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
+      if (!guard(req, res)) return
+      try {
+        writeJson(res, 200, service.testInfraSnapshot(), { 'cache-control': 'no-store' })
+      } catch (error) {
+        writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }, { 'cache-control': 'no-store' })
+      }
+    },
+  }
+  const testInfraCheck: WebRoute = {
+    kind: 'exact',
+    path: `${TASKS_FLOW_API_PREFIX}/test-infra/check`,
+    handler: async (req, res): Promise<void> => {
+      if (req.method !== 'POST') return writeJson(res, 405, { ok: false, error: 'method-not-allowed' }, { 'cache-control': 'no-store' })
+      if (!guard(req, res)) return
+      const workspaceId = requestQuery(req).get('workspaceId') ?? ''
+      if (workspaceId === '') {
+        return writeJson(res, 400, { ok: false, code: 'invalid-request', error: 'a doctor check names its workspace' }, { 'cache-control': 'no-store' })
+      }
+      try {
+        const last = await service.runTestDoctor(workspaceId)
+        const doctor = service.testDoctorStatus(workspaceId)
+        writeJson(res, 200, { ok: true, ran: last !== undefined, doctor }, { 'cache-control': 'no-store' })
+      } catch (error) {
+        writeJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) }, { 'cache-control': 'no-store' })
+      }
+    },
+  }
   const attachmentUpload: WebRoute = {
     kind: 'exact',
     path: `${TASKS_FLOW_API_PREFIX}/attachments/upload`,
@@ -565,7 +597,7 @@ export function makeTasksFlowRoutes(
   // Task board routes enforce their own Host/Origin, DSH connection, and
   // paired-device trust fence and must stay reachable when webServer defaults routes to auth: 'required'.
   type AuthAwareWebRoute = WebRoute & { readonly auth?: 'anonymous' | 'required' | 'deny' }
-  return [state, action, events, parse, modelCatalog, skillCatalog, attachmentUpload, attachmentImage].map(
+  return [state, action, events, parse, modelCatalog, skillCatalog, testInfra, testInfraCheck, attachmentUpload, attachmentImage].map(
     (route): AuthAwareWebRoute => ({ ...route, auth: 'anonymous' }),
   )
 }

@@ -7,6 +7,7 @@
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
+import type { TestInfraMode } from '../core/test-infra.ts'
 import { useEffect, useState } from 'react'
 import type { TasksFlowPowerSnapshot } from '../protocol.ts'
 import type { TasksFlowExtensionDispatch } from '../core/extension.ts'
@@ -491,6 +492,12 @@ export interface TasksFlowSettingsCardFace extends CardActions {
   }
   /** Deliver one provider action over the board's same-origin channel. */
   dispatch: TasksFlowExtensionDispatch
+  /** Write one workspace's test-infrastructure settings (mode, cron, doctor flag). */
+  setTestInfraConfig(workspaceId: string, patch: {
+    mode?: TestInfraMode
+    doctorCron?: string
+    doctorEnabled?: boolean
+  }): Promise<boolean>
 }
 
 /**
@@ -509,17 +516,26 @@ export interface TasksFlowConfigurationFace {
   subscribe(listener: () => void): () => void
   /** The write actions of the configuration document. */
   actions: CardActions
+  /** Write one workspace's test-infrastructure settings (mode, cron, doctor flag). */
+  setTestInfraConfig(workspaceId: string, patch: {
+    mode?: TestInfraMode
+    doctorCron?: string
+    doctorEnabled?: boolean
+  }): Promise<boolean>
 }
 
 /** Bridges the `tasks-flow` settings form onto the card's staged form. */
 export class TasksFlowSettingsCardController {
   private readonly form: CardForm<TasksFlowSettings>
   private readonly store: SnapshotStore<TasksFlowSettingsCardState>
+  /** The bound configuration document, kept for the nested per-workspace writes. */
+  private readonly scope: ConfigForm<TasksFlowSettings>
   /** The deployment's agent-preset roster, once its runtime read has answered. */
   private presets: readonly ExecutionPresetOption[] | undefined
 
   /** @param scope - the bound configuration form for the `tasks-flow` namespace. */
   constructor(scope: ConfigForm<TasksFlowSettings>, private readonly dispatch: TasksFlowExtensionDispatch) {
+    this.scope = scope
     this.form = new CardForm(scope, [
       booleanField('enabled'),
       booleanField('announceToAgent'),
@@ -633,7 +649,12 @@ export class TasksFlowSettingsCardController {
    * @returns the card's snapshot and its form actions.
    */
   inject(): TasksFlowSettingsCardFace {
-    return { hooks: { tasksFlowSettingsCard: this.store }, ...this.form.actions(), dispatch: this.dispatch }
+    return {
+      hooks: { tasksFlowSettingsCard: this.store },
+      ...this.form.actions(),
+      dispatch: this.dispatch,
+      setTestInfraConfig: (workspaceId, patch) => this.setTestInfraConfig(workspaceId, patch),
+    }
   }
 
   /**
@@ -650,7 +671,55 @@ export class TasksFlowSettingsCardController {
       getSnapshot: () => this.store.getSnapshot(),
       subscribe: (listener: () => void) => this.store.subscribe(listener),
       actions: this.form.actions(),
+      setTestInfraConfig: (workspaceId, patch) => this.setTestInfraConfig(workspaceId, patch),
     }
+  }
+
+  /**
+   * Write one workspace's test-infrastructure settings into the configuration
+   * document. The three per-workspace settings (`testInfraMode`, `doctorCron`,
+   * `doctorEnabled`) are volatile dictionaries keyed by workspace id, so they
+   * ride a nested path mutation the flat staged fields cannot carry. A value
+   * that reads as the default clears its entry (`auto` mode, an empty cron, an
+   * enabled doctor): the document then holds only what the operator overrode,
+   * and one absent entry means the board's own default for that workspace.
+   *
+   * This is the board's configuration write path (task T4): the two settings
+   * surfaces call it, and the Host's config watcher re-arms the doctor from the
+   * new maps on the next sync. It never guesses a value the operator did not
+   * ask to change: an absent field of the patch writes nothing.
+   *
+   * @param workspaceId - the workspace whose settings change.
+   * @param patch - the fields to set; each absent field is left untouched.
+   * @returns whether the write settled on the Host.
+   */
+  async setTestInfraConfig(workspaceId: string, patch: {
+    mode?: TestInfraMode
+    doctorCron?: string
+    doctorEnabled?: boolean
+  }): Promise<boolean> {
+    const ops: Array<
+      | { op: 'set'; path: string[]; value: string | number | boolean }
+      | { op: 'unset'; path: string[] }
+    > = []
+    if (patch.mode !== undefined) {
+      ops.push(patch.mode === 'auto'
+        ? { op: 'unset', path: ['testInfraMode', workspaceId] }
+        : { op: 'set', path: ['testInfraMode', workspaceId], value: patch.mode })
+    }
+    if (patch.doctorCron !== undefined) {
+      const cron = patch.doctorCron.trim()
+      ops.push(cron === ''
+        ? { op: 'unset', path: ['doctorCron', workspaceId] }
+        : { op: 'set', path: ['doctorCron', workspaceId], value: cron })
+    }
+    if (patch.doctorEnabled !== undefined) {
+      ops.push(patch.doctorEnabled
+        ? { op: 'unset', path: ['doctorEnabled', workspaceId] }
+        : { op: 'set', path: ['doctorEnabled', workspaceId], value: false })
+    }
+    if (ops.length === 0) return true
+    return await this.scope.mutate(ops)
   }
 
   /**
@@ -733,6 +802,7 @@ export function TasksFlowSettingsCard(props: TasksFlowSettingsCardProps) {
         modelCatalog={modelCatalog}
         renderSlot={renderSlot}
         dispatch={dispatch}
+        setTestInfraConfig={props.setTestInfraConfig}
       />
       {/* Live power facts as label/value rows, then the battery caveat: quiet
           small print that closes the card instead of a run-on sentence. */}

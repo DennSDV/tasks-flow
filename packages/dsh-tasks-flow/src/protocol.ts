@@ -8,6 +8,9 @@ import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snaps
 import { sanitizeHandover, type TaskHandoverInput } from './core/handover.ts'
 import { TASKS_FLOW_MESSAGE_MAX_LENGTH, isTasksFlowExtensionPayload, normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './core/extension.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
+import type { TestInfraMode } from './core/test-infra.ts'
+import type { TestInfraStatus } from './host/test-infra.ts'
+import type { DoctorRunRecord } from './core/test-doctor.ts'
 import type { TasksFlowTextLimits } from './core/text-limits.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
 import { isSkillSelectionList } from './core/skill-selection.ts'
@@ -247,6 +250,44 @@ export interface TasksFlowSnapshot {
  */
 export interface TasksFlowModelCatalog {
   catalog: ModelCatalogView
+}
+
+/**
+ * Body of `GET {TASKS_FLOW_API_PREFIX}/test-infra` (task T4, design 2026-12-13
+ * §4.2, §4.5): the board's per-workspace test-infrastructure facts the settings
+ * surface shows, served from the Host so the two settings surfaces cannot
+ * disagree. It carries no new logic: every entry is the read of a Host method
+ * the board already runs (`testInfraStatus`, `testDoctorStatus`), just gathered
+ * for the browser. The workspace roster rides along because the plugin-page
+ * settings surface has no workspace list of its own.
+ */
+export interface TasksFlowTestInfraSnapshot {
+  /** One entry per workspace the deployment's registry knows, in registry order. */
+  workspaces: TasksFlowTestInfraWorkspace[]
+}
+
+/** The test-infrastructure facts of one workspace, as the settings surface reads them. */
+export interface TasksFlowTestInfraWorkspace {
+  workspaceId: string
+  title: string
+  /** The configured mode: `auto` probes and holds, `off` silences the board. */
+  mode: TestInfraMode
+  /**
+   * The fresh probe outcome, present only in mode `auto` when a base branch
+   * could be read: `ready` / `missing` / `broken` / `no-code`. `no-code` is the
+   * reason the settings surface shows instead of a bootstrap prompt.
+   */
+  status?: TestInfraStatus
+  /** The one-line probe reason, when the probe carried one. */
+  reason?: string
+  /** Whether the doctor runs for this workspace (mode `off` always reads false). */
+  doctorEnabled: boolean
+  /** The cron the doctor follows; the daily default when none is configured. */
+  doctorCron: string
+  /** When the armed timer next fires (board clock, ms), while one is armed. */
+  nextRunAt?: number
+  /** The last recorded doctor run, absent until the first tick records one. */
+  last?: DoctorRunRecord
 }
 
 /** SSE event frame: revision/scheduler/power (plus extension summary revision), never the task list. */

@@ -153,3 +153,107 @@
   margin-top: 2px;
   color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
 }
+
+/* The test-infrastructure topic: one card per workspace the deployment knows,
+   each a stack of a workspace name, its settings rows, and the last doctor
+   result under them. Empty roster renders a single quiet line, never the card
+   chrome with nothing in it. */
+.testInfraList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.testInfraEmpty {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* One workspace block: the name as a heading and its rows beneath. */
+.testInfraItem {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.testInfraItem + .testInfraItem {
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.testInfraName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The last doctor result line: secondary ink, with the outcome in the state
+   colour so a red tick is visible without reading the words. */
+.testInfraResult {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.testInfraOutcomePassed {
+  color: var(--dsw-alias-state-success-primary, var(--dsw-alias-brand-primary));
+}
+
+.testInfraOutcomeFailed {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.testInfraOutcomeOther {
+  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
+}
+
+/* The tail of the doctor's last run: a monospaced, clamped block, so a long
+   output stays readable and does not push the card open forever. */
+.testInfraTail {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 140px;
+  overflow: auto;
+  margin: 0;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-3);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: var(--dsw-font-mono, monospace);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The no-code hint: a quiet line naming why the board builds nothing for a
+   workspace that holds no code. */
+.testInfraNote {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The manual-verify button, in the quiet ghost style of the settings surface. */
+.testInfraCheck {
+  align-self: flex-start;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.testInfraCheck:hover:not(:disabled) {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.testInfraCheck:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}

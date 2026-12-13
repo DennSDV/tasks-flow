@@ -37,6 +37,7 @@ function topicLabels(): string[] {
     en['settings.cardDefaultsTitle'],
     en['settings.branchIsolationTopic'],
     en['settings.testTopic'],
+    en['settings.testInfraTopic'],
     en['settings.reviewOutputTopic'],
     en['settings.workReportTopic'],
     en['settings.cardLaunchTopic'],
