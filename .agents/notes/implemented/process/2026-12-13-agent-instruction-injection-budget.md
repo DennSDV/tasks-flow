@@ -163,8 +163,8 @@ the rule text is rewritten tighter.
 
 ## Consequences
 
-- The worst injection path moves from 78065 bytes to 24228 bytes through the
-  content itself (the root file 8186 bytes, `packages/AGENTS.md` 7983 bytes
+- The worst injection path moves from 78065 bytes to 24211 bytes through the
+  content itself (the root file 8169 bytes, `packages/AGENTS.md` 7983 bytes
   and `packages/dsh-tasks-flow/AGENTS.md` 8059 bytes), and the gate keeps it
   under the 32768-byte limit: a file above 8192 bytes or a path above 32768
   bytes fails the repository check rather than the session.
