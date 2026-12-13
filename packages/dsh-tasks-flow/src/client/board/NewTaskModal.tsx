@@ -23,7 +23,7 @@ import { CollapsibleSection, ModalShell, TaskContentFields, TaskTagFields, clean
 import { AttachmentField, type AttachmentSelection } from './AttachmentField.tsx'
 import { CardNumber } from './CardNumber.tsx'
 import { dedupeAttachments, type TaskAttachment } from '../../core/attachment.ts'
-import type { OverlayPhase } from './overlay.tsx'
+import { OVERLAY_EXIT_MS, type OverlayPhase } from './overlay.tsx'
 import { formatHostTimestamp } from './TaskCard.tsx'
 import { readParseModelPreference, writeParseModelPreference } from './parse-model-pref.ts'
 import { inheritPresetLabel, presetChoiceRows, presetLabel } from './preset-label.ts'
@@ -308,6 +308,14 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // The report text as it stood at the last apply: while it still matches,
   // the form says the fields are up to date with the report.
   const [appliedReport, setAppliedReport] = useState<string | undefined>(undefined)
+  // The fold of the parse region. It starts closed like the other regions;
+  // applying the report closes it again (see applyReport) so the operator
+  // moves on with the fields the report just filled.
+  const [parseOpen, setParseOpen] = useState(false)
+  // Bumped by the apply step: the viewport then rides to the triage rank once
+  // the fold's exit leg has settled the layout (see the effect below).
+  const [revealRank, setRevealRank] = useState(0)
+  const rankFieldRef = useRef<HTMLLabelElement | null>(null)
   // The feature container the operator accepted from the analysis. Nothing is
   // created while the form is open: the feature card is created at submit,
   // and the work card is nested under it as a task. `createdId` remembers a
@@ -341,6 +349,42 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     setParseModel('')
     writeParseModelPreference('')
   }, [parseModel, options.models])
+
+  /**
+   * Bring the triage rank to the top of the dialog after the apply step
+   * folded the parse region away. The fold keeps its body mounted through the
+   * exit leg (`usePresence`) and only gives its space back the moment
+   * presence unmounts it; scrolling while the body still fills the layout
+   * aims at a position the collapse is about to move, and a duration guess
+   * cannot beat React's render scheduling. So the move waits on the fold
+   * node actually leaving the dialog's scroll body and scrolls once the
+   * settled layout is what the browser measures; the timer is only a
+   * failsafe. Reopening the region first cancels the move.
+   */
+  useEffect(() => {
+    if (revealRank === 0 || parseOpen) return
+    const node = rankFieldRef.current
+    const body = node?.parentElement ?? null
+    if (node === null || body === null) return
+    const reveal = (): void => {
+      if (node.isConnected && typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'start' })
+    }
+    // The parse region's one semantic anchor: while it is mounted, the fold
+    // still occupies its height and the layout below it is pre-collapse.
+    const settled = (): boolean => body.querySelector('[data-dsh-part="ai-parse"]') === null
+    if (settled()) { reveal(); return }
+    const observer = new MutationObserver(() => {
+      if (!settled()) return
+      observer.disconnect()
+      reveal()
+    })
+    observer.observe(body, { childList: true, subtree: true })
+    const failsafe = window.setTimeout(() => {
+      observer.disconnect()
+      if (settled()) reveal()
+    }, OVERLAY_EXIT_MS * 3)
+    return () => { observer.disconnect(); window.clearTimeout(failsafe) }
+  }, [revealRank, parseOpen])
 
   /**
    * The section labels of the report, in the language the dialog shows. The
@@ -476,6 +520,13 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       setParsedKind(namedKind)
     }
     setAppliedReport(report)
+    // The report has mapped onto the form, so its region is done: fold it
+    // away and queue the move to the triage rank. Both start from this same
+    // click — the collapse commits synchronously, the scroll follows on the
+    // fold's exit leg (see the effect) so it lands on the settled layout and
+    // never fights the animation.
+    setParseOpen(false)
+    setRevealRank(tick => tick + 1)
   }
 
   /**
@@ -844,6 +895,8 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
         <CollapsibleSection
           title={t('new.section.parse')}
           summary={parseSummary}
+          open={parseOpen}
+          onOpenChange={setParseOpen}
           forceOpen={parseError !== undefined}
         >
           <section className={css.aiParse} data-dsh-part="ai-parse">
@@ -1029,7 +1082,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           collapsible regions, so it is visible for every kind of card (a
           feature, a task under a feature, a bug) and a copy: ranking a card is
           a single step, not a second trip to the board afterwards. */}
-      <label className={css.field} data-dsh-part="new-card-priority">
+      <label className={css.field} data-dsh-part="new-card-priority" ref={rankFieldRef}>
         <span className={css.fieldLabel}>{t('new.priority')}</span>
         <select
           className={css.select}

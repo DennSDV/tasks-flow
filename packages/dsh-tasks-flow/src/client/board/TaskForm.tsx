@@ -99,6 +99,8 @@ export function CollapsibleSection({
   defaultOpen = false,
   forceOpen = false,
   keepMounted = false,
+  open: controlledOpen,
+  onOpenChange,
   children,
 }: {
   title: string
@@ -110,11 +112,20 @@ export function CollapsibleSection({
   forceOpen?: boolean
   /** Keep children mounted while collapsed so provider seats keep their local state. */
   keepMounted?: boolean
+  /**
+   * The owner's expansion state. Set, the region follows it instead of its own
+   * memory, and a header press only reports the intent through onOpenChange:
+   * the create dialog folds its parse region from the apply step this way.
+   */
+  open?: boolean | undefined
+  /** Reports the next state of a header press on a controlled region. */
+  onOpenChange?: ((next: boolean) => void) | undefined
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(defaultOpen)
+  const [internalOpen, setInternalOpen] = useState(defaultOpen)
   const [openedOnce, setOpenedOnce] = useState(defaultOpen || forceOpen)
   const panelId = useId()
+  const open = controlledOpen ?? internalOpen
   const expanded = forceOpen || open
   if (expanded && !openedOnce) setOpenedOnce(true)
   const presence = usePresence(expanded)
@@ -130,7 +141,11 @@ export function CollapsibleSection({
         aria-expanded={expanded}
         aria-controls={panelId}
         title={fullLine === '' ? undefined : fullLine}
-        onClick={() => { setOpen(value => !value) }}
+        onClick={() => {
+          const next = !open
+          if (controlledOpen === undefined) setInternalOpen(next)
+          onOpenChange?.(next)
+        }}
       >
         <span className={css.formSectionChevron} aria-hidden="true" />
         <span className={css.formSectionTitle}>{title}</span>

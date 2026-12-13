@@ -12,6 +12,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
+import { OVERLAY_EXIT_MS } from '../src/client/board/overlay.tsx'
 import { openFormSection } from './form-sections.ts'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
@@ -135,9 +136,14 @@ async function runParseOf(container: HTMLElement, note: string): Promise<void> {
   await click(parseButton(container))
 }
 
-/** Apply the report shown in the form, as the operator's one step. */
+/**
+ * Apply the report shown in the form, as the operator's one step. Applying
+ * folds the parse region away, so the helper opens it back — the same gesture
+ * a user makes — for the tests below that keep driving the region's fields.
+ */
 async function applyReport(container: HTMLElement): Promise<void> {
   await click(buttonByText(container, t('new.aiReport.apply')))
+  openFormSection(container, t('new.section.parse'))
 }
 
 /** The report textarea's current text. */
@@ -195,6 +201,47 @@ describe('new-task AI parse section (#1540)', () => {
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', draft.title)
     expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', draft.description)
     expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
+  })
+
+  it('operator applying the report sees the parse region fold away and the rank brought to the top', async () => {
+    // Given a rendered report in the open parse region
+    const { container } = renderModal()
+    await runParseOf(container, 'some note')
+    const header = [...container.querySelectorAll<HTMLButtonElement>('[data-dsh-part="form-section"] > button')]
+      .find(button => (button.textContent ?? '').startsWith(t('new.section.parse')))
+    if (header === undefined) throw new Error('no parse region header')
+    expect(header.getAttribute('aria-expanded')).toBe('true')
+
+    // jsdom ships no scrolling: record what the dialog brings into view, and
+    // whether the fold had already given its space back at that moment.
+    const scrolled: string[] = []
+    const original = (Element.prototype as unknown as { scrollIntoView?: (this: Element, arg?: unknown) => void }).scrollIntoView
+    ;(Element.prototype as unknown as { scrollIntoView: (this: Element, arg?: unknown) => void }).scrollIntoView = function scrollIntoView(this: Element) {
+      const part = this.getAttribute('data-dsh-part') ?? 'unlabelled'
+      scrolled.push(`${part}@${container.querySelector('[data-dsh-part="ai-parse"]') === null ? 'settled' : 'folding'}`)
+    }
+    try {
+      // The fold's exit leg is timed: catch it under the fake clock so the
+      // test drives the unmount instead of sleeping through it.
+      vi.useFakeTimers()
+
+      // When the operator adds the report to the fields
+      await click(buttonByText(container, t('new.aiReport.apply')))
+
+      // Then the fold closes on the spot, on the same click
+      expect(header.getAttribute('aria-expanded')).toBe('false')
+
+      // And the reveal waits on the fold node actually leaving the DOM, not
+      // on a duration guess: advancing past the presence unmount is what
+      // brings the triage rank into view, and it happens on the settled
+      // layout — the fold has given its space back before the scroll aims.
+      await act(async () => { await vi.advanceTimersByTimeAsync(OVERLAY_EXIT_MS + 10) })
+      expect(scrolled).toEqual(['new-card-priority@settled'])
+      expect(container.querySelector('[data-dsh-part="ai-parse"]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+      ;(Element.prototype as unknown as { scrollIntoView?: (this: Element, arg?: unknown) => void }).scrollIntoView = original
+    }
   })
 
   it('operator creating a feature gets no run prompt section in the report', async () => {
