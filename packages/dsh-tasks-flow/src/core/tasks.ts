@@ -17,7 +17,7 @@ import type { CardIsolation, CardIsolationMode } from './branch-isolation.ts'
 import { isCardIsolationMode } from './branch-isolation.ts'
 import type { TestInfraWait } from './test-infra-queue.ts'
 import { effectiveOutcome, failureAnswered, isReturnRework, phaseColumn, reportMissing, REPORT_MISSING_ERROR_CODE } from './card-phase.ts'
-import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isCutText, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, type TasksFlowTextLimits } from './text-limits.ts'
+import { boundTextLength, DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH, DEFAULT_TEXT_LIMITS, isCutText, isDroppedTextLength, isUnlimitedTextLength, keepWholeText, splitTextByLimit, type TasksFlowTextLimits } from './text-limits.ts'
 
 /**
  * Task lifecycle status, one per kanban column.
@@ -643,6 +643,26 @@ export interface QuestionEntry {
   cardId?: string
   /** The run the entry points at (an explanation a run wrote). */
   executionId?: string
+  /**
+   * Whether this entry continues the text of the entry before it.
+   *
+   * A long answer is worth keeping whole, and a text limit says how much ONE
+   * entry may hold: the head therefore becomes the entry that was asked for and
+   * every further piece is appended as its own entry marked here. A reader who
+   * wants the answer reads the run (`entryRunText`); the pieces are the storage,
+   * never a second thing that was said.
+   */
+  continues?: boolean
+  /**
+   * What this entry carries when it is not a thing that was said.
+   *
+   * The board is the only writer of this mark: a question whose text does not fit
+   * the limit keeps its head and moves the rest of it into the history, where the
+   * pieces stand as the board's own entries. A reader therefore learns that the
+   * text continues without anyone having to guess whose words these are, and an
+   * escalated card is told the whole question (`questionFullText`).
+   */
+  carries?: 'question'
 }
 
 /**
@@ -746,6 +766,8 @@ export interface NewQuestionEntry {
   cardId?: string
   /** The run the entry points at (an explanation a run wrote). */
   executionId?: string
+  /** What the entry carries when it is not a thing a person or a run said. */
+  carries?: 'question'
 }
 
 /**
@@ -755,6 +777,13 @@ export interface NewQuestionEntry {
  * question that already holds the cap loses its oldest entry rather than the
  * one being written. A text that says nothing adds nothing, so the question is
  * returned exactly as it was.
+ *
+ * A text longer than the limit is NOT cut away. What the person or the run
+ * wrote is worth more than one entry's length, so the text is split into pieces
+ * the limit keeps (`splitTextByLimit`): the first piece becomes the entry that
+ * was asked for and every further piece is appended after it marked as a
+ * continuation. A reader who wants the answer reads the run back (`entryRunText`),
+ * so the board stores within its limit and loses nothing.
  * @param question - the question the entry belongs to.
  * @param entry - what was said and who said it.
  * @param now - the clock instant (ms epoch) the entry is stamped with.
@@ -767,26 +796,173 @@ export function appendQuestionEntry(
   now: number,
   limit: number = DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH,
 ): CardOpenQuestion {
-  const text = boundTextLength(entry.text.trim(), limit)
-  if (text === undefined || text === '') return question
+  const body = entry.text.trim()
+  if (body === '') return question
+  const pieces = splitTextByLimit(body, limit)
+  if (pieces.length === 0) return question
   const cardId = entry.cardId?.trim() ?? ''
   const executionId = entry.executionId?.trim() ?? ''
-  const written: QuestionEntry = {
-    // The id is derived from the instant and the position, so two entries of
-    // one write never share one and a reload derives the same ids.
-    id: `question-entry-${String(now)}-${String(question.entries.length + 1)}`,
-    at: now,
-    kind: entry.kind,
-    author: entry.author,
-    text,
-    ...(cardId === '' ? {} : { cardId }),
-    ...(executionId === '' ? {} : { executionId }),
-  }
-  const entries = [...question.entries, written]
+  const written: QuestionEntry[] = pieces.map((text, index) => {
+    return {
+      // The id is derived from the instant and the position, so two entries of
+      // one write never share one and a reload derives the same ids.
+      id: `question-entry-${String(now)}-${String(question.entries.length + index + 1)}`,
+      at: now,
+      kind: entry.kind,
+      author: entry.author,
+      text,
+      ...(cardId === '' ? {} : { cardId }),
+      ...(executionId === '' ? {} : { executionId }),
+      ...(index === 0 ? {} : { continues: true }),
+      // The mark of what an entry carries belongs to the head of its run: the
+      // pieces after it are read back into it, not as a thing said of their own.
+      ...(index === 0 && entry.carries !== undefined ? { carries: entry.carries } : {}),
+    }
+  })
+  const entries = [...question.entries, ...written]
   return {
     ...question,
     entries: entries.length > CARD_QUESTION_ENTRIES_LIMIT ? entries.slice(-CARD_QUESTION_ENTRIES_LIMIT) : entries,
   }
+}
+
+/**
+ * The question text and the history entries that carry the rest of it.
+ *
+ * The one place the board decides what a question whose text does not fit the
+ * limit looks like: its head stays the text of the question, and the rest goes
+ * into the history of that same question as the board's own entries (marked
+ * `carries: 'question'`, so neither a reader nor a surface that counts what was
+ * said mistakes them for a comment of a person). A text the limit keeps whole
+ * comes back with nothing to carry.
+ *
+ * Nothing of the text is rewritten here: the pieces are joined back by
+ * `questionFullText`, which is what an escalated card and every brief quote.
+ * @param text - the question text as it was written.
+ * @param limit - the configured length limit of one question.
+ * @returns the bounded text and the pieces that carry the rest, in order.
+ */
+export function carryQuestionText(text: string, limit: number): { text: string; carried: string[] } {
+  const body = text.trim()
+  if (body === '' || isDroppedTextLength(limit)) return { text: '', carried: [] }
+  if (isUnlimitedTextLength(limit) || body.length <= limit) return { text: body, carried: [] }
+  const [head = '', ...rest] = splitTextByLimit(body, limit)
+  return { text: head, carried: rest }
+}
+
+/**
+ * Whether an entry is the board's own carry of a question text.
+ *
+ * The pieces are the board's words about the question, not something a person
+ * said: they never stand as the operator's position, never count as a thing that
+ * was said, and never travel to an escalated card as a comment of theirs.
+ * @param entry - the entry to read.
+ * @returns true when the entry carries the rest of the question's own text.
+ */
+export function isCarriedQuestionText(entry: Pick<QuestionEntry, 'carries'>): boolean {
+  return entry.carries === 'question'
+}
+
+/**
+ * The whole text of a question, including what its history carries.
+ *
+ * A question that did not fit the limit keeps its head and carries the rest as
+ * board entries; this is the text the reader of the card asked for, so the
+ * escalation and every brief quote the question rather than its first piece. The
+ * carry is read as a RUN (`questionEntryRuns`): a carried piece the entry limit
+ * split again is still one passage of the question's own text.
+ * @param question - the question to read.
+ * @returns the question text with its carried pieces, oldest carry last.
+ */
+export function questionFullText(question: Pick<CardOpenQuestion, 'text' | 'entries'>): string {
+  const carried = questionEntryRuns(question.entries)
+    .filter(run => isCarriedQuestionText(run.entry))
+    .map(run => run.text)
+    .filter(entry => entry !== '')
+  return [question.text, ...carried].filter(part => part !== '').join('\n')
+}
+
+/**
+ * Whether the rest of a question's text lives in its history.
+ *
+ * The row of the card says so out loud rather than leaving the reader with a
+ * text that simply stops: this is the one question the surface asks.
+ * @param question - the question to read.
+ * @returns true when the history carries a piece of the question's own text.
+ */
+export function questionCarriesText(question: Pick<CardOpenQuestion, 'entries'>): boolean {
+  return question.entries.some(entry => isCarriedQuestionText(entry))
+}
+
+/**
+ * The entries that continue the text of the entry at `index`.
+ *
+ * A split answer is one thing that was said, stored in pieces; this is the one
+ * way to read it back. The run is the entry itself plus every following entry
+ * marked as a continuation, so an entry list that never split reads as one
+ * piece.
+ * @param entries - the history of a question, oldest first.
+ * @param index - the position of the entry whose run is wanted.
+ * @returns the indices of the run, in order; empty when there is no entry.
+ */
+export function entryRunIndices(entries: readonly QuestionEntry[], index: number): number[] {
+  if (index < 0 || index >= entries.length) return []
+  const run = [index]
+  for (let next = index + 1; next < entries.length; next += 1) {
+    if (entries[next]?.continues !== true) break
+    run.push(next)
+  }
+  return run
+}
+
+/**
+ * The whole text of one entry, continuations joined back.
+ * @param entries - the history of a question, oldest first.
+ * @param index - the position of the entry whose text is wanted.
+ * @returns the text of the entry as it was written.
+ */
+export function entryRunText(entries: readonly QuestionEntry[], index: number): string {
+  return entryRunIndices(entries, index)
+    .map(position => entries[position]?.text ?? '')
+    .filter(part => part !== '')
+    .join('\n')
+}
+
+/** One thing that was said about a question, however many entries hold it. */
+export interface QuestionEntryRun {
+  /** The head entry, the one a reader anchors the run to. */
+  entry: QuestionEntry
+  /** The whole text, the pieces joined back. */
+  text: string
+  /** The positions of the pieces in the history, head first. */
+  indices: number[]
+}
+
+/**
+ * The history of a question as the things that were said about it.
+ *
+ * A long answer is stored in pieces, and a reader counts answers, not pieces:
+ * this is the list the card renders, one item per thing said, with its text
+ * whole. An entry marked as a continuation is never its own item.
+ * @param entries - the history of a question, oldest first.
+ * @returns the runs of the history, oldest first.
+ */
+export function questionEntryRuns(entries: readonly QuestionEntry[]): QuestionEntryRun[] {
+  const runs: QuestionEntryRun[] = []
+  for (let index = 0; index < entries.length; index += 1) {
+    const entry = entries[index]
+    if (entry === undefined) continue
+    // A continuation belongs to the entry before it — unless it stands first,
+    // where the head of its run is no longer on the card at all.
+    if (entry.continues === true && index > 0) continue
+    const indices = entryRunIndices(entries, index)
+    runs.push({
+      entry,
+      text: indices.map(position => entries[position]?.text ?? '').filter(part => part !== '').join('\n'),
+      indices,
+    })
+  }
+  return runs
 }
 
 /**
@@ -855,12 +1031,19 @@ export function appendOpenQuestions(
 /**
  * Repair the history one question carries.
  *
- * Only a readable entry survives: a non-blank text bounded by the configured
- * limit, an id the entry states or a derived one that stays the same between
- * two loads of the same document. An entry of a kind this build does not know
- * reads as a comment, and an entry whose author cannot be read belongs to the
- * board — an unknown author is never taken for the person whose comment marks
- * the question as decided.
+ * Only a readable entry survives: a non-blank text, an id the entry states or a
+ * derived one that stays the same between two loads of the same document. An
+ * entry of a kind this build does not know reads as a comment, and an entry
+ * whose author cannot be read belongs to the board — an unknown author is never
+ * taken for the person whose comment marks the question as decided.
+ *
+ * The repair does NOT re-cut a stored text. The configured limit bounds what the
+ * board WRITES; what is already in the ledger is history, and lowering a limit
+ * must not destroy what a person and a run already said (the settings window
+ * promises the stored history is not cut). Only the reading of a limit that says
+ * the text is not stored at all takes a stored entry away, and the mark of an
+ * entry that continues the one before it survives so a long answer stays one
+ * answer.
  * @param value - the persisted entries.
  * @param limit - the configured length limit of one entry's text.
  * @returns the repaired history, oldest first, capped in count.
@@ -873,7 +1056,7 @@ function normalizeQuestionEntries(value: unknown, limit: number): QuestionEntry[
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) continue
     const row = raw as Record<string, unknown>
     if (typeof row.text !== 'string') continue
-    const text = boundTextLength(row.text.trim(), limit)
+    const text = keepStoredText(row.text.trim(), limit)
     if (text === undefined || text === '') continue
     const at = typeof row.at === 'number' && Number.isFinite(row.at) ? row.at : 0
     const id = typeof row.id === 'string' && row.id.trim() !== ''
@@ -891,10 +1074,25 @@ function normalizeQuestionEntries(value: unknown, limit: number): QuestionEntry[
       text,
       ...(cardId === undefined ? {} : { cardId }),
       ...(executionId === undefined ? {} : { executionId }),
+      ...(row.continues === true ? { continues: true } : {}),
+      ...(row.carries === 'question' ? { carries: 'question' as const } : {}),
     })
     if (entries.length >= CARD_QUESTION_ENTRIES_LIMIT) break
   }
   return entries
+}
+
+/**
+ * A text the ledger already holds, read under a limit that only writes.
+ *
+ * The stored word is kept whole; the one reading that takes it away is the limit
+ * that says this text is not stored at all.
+ * @param text - the stored text, trimmed.
+ * @param limit - the configured length limit.
+ * @returns the stored text, or undefined when the text is not stored at all.
+ */
+function keepStoredText(text: string, limit: number): string | undefined {
+  return isDroppedTextLength(limit) ? undefined : text
 }
 
 /**
@@ -931,9 +1129,12 @@ function numberQuestions(pending: readonly { question: NewOpenQuestion; number: 
  * Repair the open questions one card carries.
  *
  * The list follows the rules of the card's other lists: blank text is
- * dropped, repeats are dropped (the first one wins), every text is bounded by
- * the configured limit, and the list itself is capped. A question without a
- * usable text loses ITSELF: the card that carries it survives.
+ * dropped, repeats are dropped (the first one wins), and the list itself is
+ * capped. A question without a usable text loses ITSELF: the card that carries
+ * it survives. A stored text is bounded by no limit here (the settings window
+ * promises the stored history is not cut): what the board's own limit means is
+ * decided where a question is WRITTEN, by `carryQuestionText`, which moves the
+ * rest of a long text into that question's history rather than dropping it.
  *
  * A question without a usable id keeps a derived one, so it stays addressable
  * — the derivation is stable, so the id does not change between two loads of
@@ -941,8 +1142,9 @@ function numberQuestions(pending: readonly { question: NewOpenQuestion; number: 
  * questions were raised (see {@link numberQuestions}), and its kind and its
  * history are repaired entry by entry (see {@link normalizeQuestionEntries}).
  * @param value - the persisted list.
- * @param limit - the configured length limit of one question's text; the same
- * limit bounds the text of one history entry.
+ * @param limit - the configured length limit of one question, read here only for
+ * the value that says this text is not stored at all; the same limit bounds what
+ * the board writes into one history entry.
  * @returns the repaired questions, or undefined when none survive.
  */
 export function normalizeOpenQuestions(value: unknown, limit: number = DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH): CardOpenQuestion[] | undefined {
@@ -953,7 +1155,10 @@ export function normalizeOpenQuestions(value: unknown, limit: number = DEFAULT_R
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
     const row = entry as Record<string, unknown>
     if (typeof row.text !== 'string') continue
-    const text = boundTextLength(row.text.trim(), limit)
+    // The text of a stored question is kept whole (see `normalizeQuestionEntries`
+    // for the same rule on an entry): the limit bounds what the board WRITES, and
+    // a question whose text did not fit it carries its rest in its own history.
+    const text = keepStoredText(row.text.trim(), limit)
     if (text === undefined || text === '' || seen.has(text)) continue
     seen.add(text)
     const raisedAt = typeof row.raisedAt === 'number' && Number.isFinite(row.raisedAt) ? row.raisedAt : 0

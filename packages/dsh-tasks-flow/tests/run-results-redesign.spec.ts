@@ -22,6 +22,8 @@ import {
   createTask,
   normalizeOpenQuestions,
   normalizeRunResults,
+  questionCarriesText,
+  questionFullText,
   runResultOutcome,
   startExecution,
   type CardOpenQuestion,
@@ -223,6 +225,39 @@ describe('the bounds of a run result', () => {
 
     // Then the question is cut to the configured length
     expect(outcome.tasks[0]?.openQuestions?.[0]?.text).toHaveLength(10)
+  })
+
+  it('operator sees a raised question too long for its limit carry the rest of itself in its history', () => {
+    // Given a board that holds two hundred characters of one question and a run
+    // that has a long question to raise
+    const limits: TasksFlowTextLimits = { ...DEFAULT_TEXT_LIMITS, runResultQuestionMaxLength: 200 }
+    const asked = Array.from({ length: 8 }, (_, index) => `reason ${String(index)}: the run needs a decision here`).join('\n')
+
+    // When the model raises that question
+    const outcome = applyReportResult([card('card-a')], recordAction('card-a', { openQuestions: [asked] }), NOW, limits)
+    const raised = outcome.tasks[0]?.openQuestions?.[0]
+
+    // Then the row of the card fits the limit and the whole of the question is
+    // readable again from the history of the question
+    expect((raised?.text.length ?? 0) <= 200).toBe(true)
+    expect(questionCarriesText(raised ?? { entries: [] })).toBe(true)
+    expect(questionFullText(raised ?? { text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })).toBe(asked)
+  })
+
+  it('operator sees a question longer than the board default read back whole', () => {
+    // Given a board nobody configured (so the default length of a question is in
+    // force) and a question three times that length
+    const asked = Array.from({ length: 30 }, (_, index) => `reason ${String(index)}: the board used to drop this text`).join('\n')
+
+    // When a run raises that question
+    const outcome = applyReportResult([card('card-a')], recordAction('card-a', { openQuestions: [asked] }), NOW)
+    const raised = outcome.tasks[0]?.openQuestions?.[0]
+
+    // Then the whole of it is still readable, and a reload of the card reads it
+    // just as well: the board no longer throws away what does not fit
+    expect(questionFullText(raised ?? { id: '', text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })).toBe(asked)
+    const [reloaded] = normalizeOpenQuestions([raised]) ?? []
+    expect(questionFullText(reloaded ?? raised ?? { id: '', text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })).toBe(asked)
   })
 
   it('operator sees the default bound of a question at five hundred characters', () => {

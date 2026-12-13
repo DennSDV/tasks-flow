@@ -13,7 +13,7 @@
  *
  * @module @local/dsh-tasks-flow/core/card-results
  */
-import { runResultOutcome, type CardOpenQuestion, type ExecutionRecord, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
+import { questionEntryRuns, runResultOutcome, type CardOpenQuestion, type ExecutionRecord, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
 
 /** The card fields the derivations read. */
 type QuestionCarrier = Pick<TaskRecord, 'openQuestions'>
@@ -130,14 +130,19 @@ export function hasOperatorDecision(question: Pick<CardOpenQuestion, 'entries'>)
 /**
  * The explanation a run wrote on one question, if it wrote one.
  *
- * The explanation is the model's own voice, and it is the newest one that
+ * An explanation is the model's own voice, and it is the newest one that
  * counts: a question may be explained twice, and the reader comes for the last
- * answer.
+ * answer. A long answer is stored in pieces (`appendQuestionEntry`), so this
+ * returns the answer WHOLE — the head entry carrying the text of its run — and
+ * a window that shows the explanation shows everything the run said, whether the
+ * board wrote it in one entry or in four.
  * @param question - the question to read.
- * @returns the newest explanation entry, or undefined when there is none.
+ * @returns the newest explanation entry with its whole text, or undefined.
  */
 export function latestExplanationOf(question: Pick<CardOpenQuestion, 'entries'>): QuestionEntry | undefined {
-  return [...question.entries].reverse().find((entry: QuestionEntry) => entry.kind === 'explanation')
+  const runs = questionEntryRuns(question.entries).filter(run => run.entry.kind === 'explanation')
+  const newest = runs[runs.length - 1]
+  return newest === undefined ? undefined : { ...newest.entry, text: newest.text }
 }
 
 /**

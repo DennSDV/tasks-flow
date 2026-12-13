@@ -17,7 +17,7 @@
 import { mergeForbidden } from '../card-kind.ts'
 import { taskTypeOf } from '../task-type.ts'
 import { hasOpenExecution, normalizeExecutionRunGates, type ExecutionQuestionContinuation, type QuestionContinuationIntent, type QuestionContinuationRoute, type TaskRecord } from '../tasks.ts'
-import { CONTINUATION_WORDS_MAX_LENGTH } from '../tasks.ts'
+import { CONTINUATION_WORDS_MAX_LENGTH, questionFullText } from '../tasks.ts'
 import type { ReviewLevel } from '../review-level.ts'
 import type { TestMode } from '../test-gate.ts'
 
@@ -188,7 +188,7 @@ export function prepareQuestionContinuation(
   const gates = intent === 'instruction' && gatesRefusal === undefined ? stated : undefined
   return {
     applied: true,
-    questionText: question.text,
+    questionText: questionFullText(question),
     ...(gatesRefusal === undefined ? {} : { gatesRefusal }),
     continuation: {
       questionId: question.id,

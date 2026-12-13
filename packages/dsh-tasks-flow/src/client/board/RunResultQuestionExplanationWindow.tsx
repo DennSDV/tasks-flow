@@ -25,6 +25,7 @@
 import { useState } from 'react'
 import type { BoardController } from '../../core/controller.ts'
 import type { CardOpenQuestion, TaskRecord } from '../../core/tasks.ts'
+import { questionEntryRuns, questionFullText } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { QuestionModalShell } from './QuestionModalShell.tsx'
@@ -63,11 +64,13 @@ export function RunResultQuestionExplanationWindow({
   const [error, setError] = useState<string | undefined>(undefined)
   // The explanation travels to the comments ONCE. It is already added when the
   // card carries the very same words as a comment or a decision of the person,
-  // so reopening the window cannot offer the duplicate a second time either.
+  // so reopening the window cannot offer the duplicate a second time either. The
+  // words are compared as whole runs: an answer the board stored in pieces under
+  // a text limit is one thing that was said, and so is the comment of the person.
   const [added, setAdded] = useState(() => {
     const own = explanation.trim()
-    return own !== '' && question.entries.some(
-      entry => (entry.kind === 'comment' || entry.kind === 'decision') && entry.author === 'operator' && entry.text === own,
+    return own !== '' && questionEntryRuns(question.entries).some(
+      run => (run.entry.kind === 'comment' || run.entry.kind === 'decision') && run.entry.author === 'operator' && run.text.trim() === own,
     )
   })
 
@@ -165,8 +168,11 @@ export function RunResultQuestionExplanationWindow({
         </>
       )}
     >
+      {/* The window is where a person reads the matter, so it shows the question
+          whole: a text the board had to carry into the history is read back here
+          rather than as the piece that happened to fit the limit. */}
       <p className={css.detailText} data-run-question-text={question.id}>
-        {question.text}
+        {questionFullText(question)}
       </p>
       {explanation.trim() === ''
         ? <p className={css.detailMeta} data-run-explanation-empty="">{t('detail.runResults.question.explanation.empty')}</p>

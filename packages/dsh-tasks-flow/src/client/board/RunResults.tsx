@@ -42,7 +42,7 @@ import {
 } from '../../core/card-results.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
 import type { CardOpenQuestion, QuestionEntry, RunResultRecord, TaskRecord } from '../../core/tasks.ts'
-import { runResultOutcome } from '../../core/tasks.ts'
+import { questionCarriesText, questionEntryRuns, runResultOutcome } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import css from '../board.module.css'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
@@ -177,15 +177,19 @@ function RunResultPrompt({ prompt, onOpen }: { prompt: string; onOpen: () => voi
  * The history is folded away: it is the record of the question, not the
  * question itself, and a reader who came for the open questions must find
  * them without reading through what was already said.
+ *
+ * One row is one THING THAT WAS SAID. A long answer is stored in pieces under a
+ * text limit, and a reader must not be asked to collect them: the row carries
+ * the whole text of its run, so what was cut for storage is joined back here.
  */
 function RunResultQuestionHistory({ question }: { question: CardOpenQuestion }) {
-  const entries = question.entries
-  if (entries.length === 0) return null
-  const count = t('detail.runResults.question.history.count', { count: String(entries.length) })
+  const runs = questionEntryRuns(question.entries)
+  if (runs.length === 0) return null
+  const count = t('detail.runResults.question.history.count', { count: String(runs.length) })
   return (
     <FoldSection title={t('detail.runResults.question.history')} summary={count} hint={count}>
       <ol className={css.runResultQuestionHistory} data-run-question-history={question.id}>
-        {entries.map((entry: QuestionEntry) => (
+        {runs.map(({ entry, text }: { entry: QuestionEntry; text: string }) => (
           <li
             key={entry.id}
             className={css.runResultQuestionHistoryEntry}
@@ -193,8 +197,10 @@ function RunResultQuestionHistory({ question }: { question: CardOpenQuestion }) 
             data-kind={entry.kind}
             data-author={entry.author}
           >
-            <span className={css.runResultQuestionEntryKind} data-run-question-entry-kind={entry.kind}>
-              {t(`detail.runResults.question.entry.${entry.kind}` as TasksFlowKey)}
+            <span className={css.runResultQuestionEntryKind} data-run-question-entry-kind={entry.carries === 'question' ? 'carries' : entry.kind}>
+              {/* A piece of the question's own text is not something a person said
+                  about it, so the history names it for what it is. */}
+              {t(entry.carries === 'question' ? 'detail.runResults.question.entry.carries' : `detail.runResults.question.entry.${entry.kind}` as TasksFlowKey)}
             </span>
             <span
               className={css.runResultQuestionEntryAuthor}
@@ -202,7 +208,7 @@ function RunResultQuestionHistory({ question }: { question: CardOpenQuestion }) 
             >
               {t(`detail.runResults.question.author.${entry.author}` as TasksFlowKey)}
             </span>
-            <span className={css.runResultQuestionEntryText}>{entry.text}</span>
+            <span className={css.runResultQuestionEntryText}>{text}</span>
           </li>
         ))}
       </ol>
@@ -310,6 +316,13 @@ function RunResultQuestion({
           {address}
         </button>
         <span className={css.runResultQuestionText}>{question.text}</span>
+        {questionCarriesText(question) && (
+          // The text of the question continues in its history rather than being
+          // cut away: the row says where the rest of it lives.
+          <span className={css.runResultQuestionState} data-run-question-carries={question.id}>
+            {t('detail.runResults.question.text.carries')}
+          </span>
+        )}
         <span className={css.runResultQuestionKind} data-kind={question.kind}>
           {t(QUESTION_KIND_KEY[question.kind])}
         </span>

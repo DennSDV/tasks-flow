@@ -8,6 +8,7 @@ import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snaps
 import { sanitizeHandover, type TaskHandoverInput } from './core/handover.ts'
 import { TASKS_FLOW_MESSAGE_MAX_LENGTH, isTasksFlowExtensionPayload, normalizeTaskIntegrations, type TasksFlowExtensionPayload } from './core/extension.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
+import type { TasksFlowTextLimits } from './core/text-limits.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
 import { isSkillSelectionList } from './core/skill-selection.ts'
 import type { TasksFlowParseAnalysis } from './core/parse-analysis.ts'
@@ -198,6 +199,16 @@ export interface TasksFlowSnapshot {
     /** Maximum byte length of all images of one card together (the per-message budget). */
     maxMessageImageBytes: number
   }
+  /**
+   * The text-length limits this board stores what a run produced under.
+   *
+   * The Host is the writer and the browser mirrors its board, so the limits
+   * travel with the snapshot: a surface that applies the rules of a write
+   * locally must bound the text the SAME way the Host does, or the card the
+   * person sees before a refresh and the card the ledger holds are two
+   * different texts.
+   */
+  textLimits?: Partial<TasksFlowTextLimits>
   /**
    * What every feature card cost: the tokens the feature and the cards inside
    * it spent, and the models those tokens came from.

@@ -17,6 +17,8 @@ import { hasOperatorMark } from '../src/core/card-results.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { createTask, type CardOpenQuestion, type TaskRecord } from '../src/core/tasks.ts'
 import { parseActionEnvelope } from '../src/protocol.ts'
+import { DEFAULT_TEXT_LIMITS, UNLIMITED_TEXT_LENGTH } from '../src/core/text-limits.ts'
+import { questionEntryRuns, questionFullText } from '../src/core/tasks.ts'
 
 const NOW = 1_700_000_000_000
 
@@ -71,6 +73,16 @@ function sourceCard(extra: Partial<TaskRecord> = {}): TaskRecord {
 
 /** The id the escalated card takes in these cases. */
 const NEW_CARD_ID = 'card-escalated'
+
+/** The limits of the board these cases write with. */
+function limits(extra: Partial<typeof DEFAULT_TEXT_LIMITS> = {}): typeof DEFAULT_TEXT_LIMITS {
+  return { ...DEFAULT_TEXT_LIMITS, ...extra }
+}
+
+/** Several lines of a long text a person or a run wrote. */
+function lines(count: number, word: string): string {
+  return Array.from({ length: count }, (_, index) => `${word} ${String(index)}: the board keeps the head and carries the rest`).join('\n')
+}
 
 describe('the escalation of an open question', () => {
   it('operator sees the question become a card whose title is their own words', () => {
@@ -526,5 +538,77 @@ describe('the escalation of an open question', () => {
     // Then the gates pass and the unknown mode is refused
     expect(accepted?.action).toMatchObject({ kind: 'escalate-question', needReview: true, testMode: 'auto' })
     expect(refused).toBeUndefined()
+  })
+})
+
+describe('the text limit answering to the board rather than to the escalation', () => {
+  it('operator escalating with no question limit sees their own words stored whole', () => {
+    // Given a card whose question carries one open question, the board storing no
+    // limit on a question, and the operator writing at length
+    const tasks = [feature(), sourceCard()]
+    const words = lines(40, 'because')
+
+    // When the question is escalated with those words
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+      words,
+    }, NOW, { id: NEW_CARD_ID, limits: limits({ runResultQuestionMaxLength: UNLIMITED_TEXT_LENGTH }) })
+
+    // Then the history of the question holds the whole of what the person wrote,
+    // in one entry — the board's default length is no longer applied to a board
+    // that configured none
+    const escalated = outcome.tasks.find(task => task.id === 'card-a')?.openQuestions?.[0]
+    expect(escalated?.entries.some(entry => entry.kind === 'escalation' && entry.text === words)).toBe(true)
+    expect(questionEntryRuns(escalated?.entries ?? [])).toHaveLength(1)
+  })
+
+  it('operator escalating under a short limit sees their words in pieces that read back whole', () => {
+    // Given a board that stores one question entry of at most 120 characters
+    const tasks = [feature(), sourceCard()]
+    const words = lines(12, 'because')
+
+    // When the question is escalated with those words
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+      words,
+    }, NOW, { id: NEW_CARD_ID, limits: limits({ runResultQuestionMaxLength: 120 }) })
+
+    // Then every stored piece fits the limit and the run of them is the whole
+    // of what the person wrote
+    const escalated = outcome.tasks.find(task => task.id === 'card-a')?.openQuestions?.[0]
+    const entries = escalated?.entries ?? []
+    expect(entries.length).toBeGreaterThan(1)
+    expect(entries.every(entry => entry.text.length <= 120)).toBe(true)
+    expect(questionEntryRuns(entries).map(run => run.text)).toEqual([words])
+  })
+
+  it('operator escalating a question too long for its limit sees the new card told the whole question', () => {
+    // Given a board that stores a question of at most 120 characters and a card
+    // whose question had to be carried into its own history
+    const asked = lines(10, 'reason')
+    const stored = question({ text: asked })
+    const tasks = [feature(), sourceCard({ openQuestions: [stored] })]
+
+    // When the question is escalated
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+    }, NOW, { id: NEW_CARD_ID, limits: limits({ runResultQuestionMaxLength: 120 }) })
+
+    // Then the new card reads the question as it was written: the board kept the
+    // head of a stored text it already holds, and the description repeats the
+    // head plus every part the history carries
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    const kept = outcome.tasks.find(task => task.id === 'card-a')?.openQuestions?.[0]
+    expect(created?.description).toContain(questionFullText(kept ?? stored))
+    expect(created?.description).toContain('reason 9: the board keeps the head and carries the rest')
   })
 })

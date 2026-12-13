@@ -73,7 +73,7 @@ import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchContext, TasksFlowLaunchDecision, TasksFlowLaunchTrigger } from './core/extension.ts'
-import { appendOpenQuestions, hasOpenExecution, isTaskPermission, normalizeTargetId, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type NewOpenQuestion, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { appendOpenQuestions, carryQuestionText, hasOpenExecution, isTaskPermission, normalizeTargetId, questionFullText, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type NewOpenQuestion, type QuestionEntry, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
@@ -1220,6 +1220,10 @@ export class TasksFlowHostService {
       // The attachment limits travel with the snapshot so the browser can
       // refuse an oversized selection before it uploads anything.
       ...(this.attachmentStore() === undefined ? {} : { attachmentLimits: publishedAttachmentLimits(this.attachmentStore()) }),
+      // The text-length limits travel with the snapshot so that every surface
+      // applies the same bound: a board that stores what a run produced under
+      // one limit must not show the person a text cut to another.
+      textLimits: this.textLimits(),
       ...(Object.keys(published).length === 0 ? {} : { extensions: published }),
       // What every feature cost: the tokens of the feature and of the cards
       // inside it, and the models those tokens came from.
@@ -1558,7 +1562,7 @@ export class TasksFlowHostService {
       questionId: action.questionId,
       questionNumber: question?.number ?? 1,
       ...(card.number === undefined ? {} : { cardNumber: card.number }),
-      questionText: question?.text ?? 'the question this run answers',
+      questionText: question === undefined ? 'the question this run answers' : questionFullText(question),
       intent: action.intent,
       words: action.words ?? '',
       // The run that asked is the conversation that holds the card: the block
@@ -1904,8 +1908,10 @@ export class TasksFlowHostService {
             continuation: {
               questionId: continuation.questionId,
               questionNumber: continuation.questionNumber,
-              questionText: opened.task.openQuestions?.find(question => question.id === continuation.questionId)?.text
-                ?? 'the question this run answers',
+              questionText: (() => {
+                const asked = opened.task.openQuestions?.find(entry => entry.id === continuation.questionId)
+                return asked === undefined ? 'the question this run answers' : questionFullText(asked)
+              })(),
               intent: continuation.intent,
               words: continuation.words,
               continued: raisedHere,
@@ -3288,20 +3294,35 @@ export class TasksFlowHostService {
     const seen = new Set(existing.map(question => question.text))
     const added: NewOpenQuestion[] = []
     const now = this.now()
+    const limit = this.textLimits().runResultQuestionMaxLength
     for (const raw of findings) {
       const text = raw.trim()
       if (text === '' || seen.has(text)) continue
       seen.add(text)
+      // A remark longer than the board's limit is not cut away: the question
+      // keeps its head and the rest goes into its own history, so the next
+      // reviewer and the escalated card read the whole of the remark.
+      const carried = carryQuestionText(text, limit)
+      const entries: QuestionEntry[] = carried.carried.map((piece, index) => ({
+        id: `question-entry-${String(now)}-${String(index + 1)}`,
+        at: now,
+        kind: 'comment',
+        author: 'board',
+        text: piece,
+        // The remark is the board's carry of the question's own text, not a
+        // comment someone made about it.
+        carries: 'question',
+      }))
       added.push({
         id: 'review-question-' + taskId + '-' + String(existing.length + added.length + 1),
-        text,
+        text: carried.text,
         raisedAt: now,
         status: 'open',
         source: 'review',
         // A remark of the review is always something a person has to decide:
         // the reviewer does not close questions and does not rank them.
         kind: 'decision',
-        entries: [],
+        entries,
       })
     }
     if (added.length === 0) return

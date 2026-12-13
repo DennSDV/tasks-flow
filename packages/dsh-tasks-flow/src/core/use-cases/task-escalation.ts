@@ -32,8 +32,8 @@ import { type CardDefaults } from '../card-defaults.ts'
 import { canOwnChildren, carriesRunPrompt, taskTypeOf } from '../task-type.ts'
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth } from '../subtask.ts'
 import { resolveHostTimeZone } from '../schedule.ts'
-import { appendQuestionEntry, normalizeOpenQuestions, type CardOpenQuestion, type QuestionEntry, type RunResultRecord, type TaskRecord } from '../tasks.ts'
-import { DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH } from '../text-limits.ts'
+import { appendQuestionEntry, normalizeOpenQuestions, questionEntryRuns, questionFullText, type CardOpenQuestion, type QuestionEntry, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 import type { ReviewLevel } from '../review-level.ts'
 import type { TestMode } from '../test-gate.ts'
 import { applyCreateTask } from './task-create.ts'
@@ -101,6 +101,15 @@ export interface EscalationOptions {
   hostTimeZone?: string
   /** The deployment's new-card defaults. */
   cardDefaults?: CardDefaults
+  /**
+   * The text-length limits of the board, read live by the writer.
+   *
+   * The escalation is the one write that also REWRITES the question it takes
+   * away, so it must bound the history it touches with the limits the board
+   * actually has: an escalation that carried its own default would cut a card's
+   * stored questions no matter what the operator configured.
+   */
+  limits?: TasksFlowTextLimits
 }
 
 /** Refusal: the card this board does not know. */
@@ -164,13 +173,17 @@ export function raisedRecordOf(source: TaskRecord, question: CardOpenQuestion): 
  *
  * Only the OPERATOR's own entries are carried: a comment and a decision are
  * the position the new card must respect, while the model's explanation is not
- * a fact the person stated and is never presented as one. The entries keep the
- * order they were written in.
+ * a fact the person stated and is never presented as one. A long remark the
+ * board stored in pieces is carried as the one thing it was, and the pieces of a
+ * question text that the history carries are the question, not a remark, so they
+ * never appear here. The entries keep the order they were written in.
  * @param question - the question to escalate.
  * @returns the operator's entries, oldest first.
  */
 export function escalationCarriedEntries(question: CardOpenQuestion): QuestionEntry[] {
-  return question.entries.filter(entry => entry.author === 'operator' && (entry.kind === 'comment' || entry.kind === 'decision'))
+  return questionEntryRuns(question.entries)
+    .filter(run => run.entry.author === 'operator' && (run.entry.kind === 'comment' || run.entry.kind === 'decision'))
+    .map(run => ({ ...run.entry, text: run.text }))
 }
 
 /**
@@ -180,6 +193,10 @@ export function escalationCarriedEntries(question: CardOpenQuestion): QuestionEn
  * what the person already said about it (so the decision they made is not
  * lost with the old card) and names where the question came from: the card it
  * was raised on and the run that raised it.
+ *
+ * The WHOLE question is repeated, including the part a length limit pushed into
+ * its history: a card that starts from an escalated question must be able to
+ * read the matter it is about, and a cut question is a different matter.
  * @param source - the card the question belongs to.
  * @param question - the question to escalate.
  * @param record - the record that raised the question, when it is still there.
@@ -193,7 +210,7 @@ export function escalationDescription(
   const run = record?.executionId ?? record?.id ?? 'unknown'
   const carried = escalationCarriedEntries(question)
   return [
-    question.text,
+    questionFullText(question),
     ...(carried.length === 0
       ? []
       : [
@@ -272,7 +289,9 @@ export function escalationExpectedResult(type: EscalationCardType): string {
  * @param tasks - the cards of the board.
  * @param action - the question to escalate and the kind it becomes.
  * @param now - the clock instant (ms epoch).
- * @param options - what the Host mints and configures around the new card.
+ * @param options - what the Host mints and configures around the new card,
+ * including the text limits of the board: the escalation stores nothing wider
+ * than the board allows and loses nothing the limit does not fit.
  * @returns the cards after the escalation, or the refusal.
  */
 export function applyEscalateQuestion(
@@ -281,6 +300,7 @@ export function applyEscalateQuestion(
   now: number,
   options: EscalationOptions,
 ): EscalationResult {
+  const limits = options.limits ?? DEFAULT_TEXT_LIMITS
   const source = tasks.find(task => task.id === action.taskId)
   if (source === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
   // An archived card is immutable as a whole: its questions are visible, but
@@ -352,13 +372,14 @@ export function applyEscalateQuestion(
     { ...question, status: 'escalated', escalatedCardId: card.id },
     { kind: 'escalation', author: 'board', text: words ?? title, cardId: card.id },
     now,
+    limits.runResultQuestionMaxLength,
   )
   const marked = created.tasks.map(task => {
     if (task.id === card.id) return linked
     if (task.id !== source.id) return task
     const questions = normalizeOpenQuestions((task.openQuestions ?? []).map(entry => entry.id === question.id
       ? escalated
-      : entry), DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH) ?? []
+      : entry), limits.runResultQuestionMaxLength) ?? []
     return { ...task, openQuestions: questions, updatedAt: now }
   })
   return { tasks: marked, applied: true, cardId: card.id, questionId: question.id }

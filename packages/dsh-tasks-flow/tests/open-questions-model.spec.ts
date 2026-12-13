@@ -232,12 +232,32 @@ describe('the history of an open question', () => {
     // When the card repairs the question under a text limit of 20
     const [repaired] = normalizeOpenQuestions(handEdited, 20) ?? []
 
-    // Then the readable entries survive, the text is bounded by the configured
-    // limit, and the two strangers are read as what the board can trust
+    // Then the readable entries survive WHOLE - a limit bounds what the board
+    // writes, never what it keeps of what it already stores - and the two
+    // strangers are read as what the board can trust
     expect(repaired?.entries.map(item => item.id)).toEqual(['long', 'stranger-kind', 'stranger-author'])
-    expect(repaired?.entries[0]?.text).toHaveLength(20)
+    expect(repaired?.entries[0]?.text).toBe('x'.repeat(80))
     expect(repaired?.entries[1]?.kind).toBe('comment')
     expect(repaired?.entries[2]?.author).toBe('board')
+  })
+
+  it('operator sees a question the board is told to store nothing of read as no question', () => {
+    // Given a hand-written question with a long comment and a limit that says
+    // this board stores no such text at all
+    const stored = [{
+      id: 'question-1',
+      text: 'which format?',
+      raisedAt: NOW,
+      status: 'open',
+      entries: [entry({ id: 'long', text: 'x'.repeat(80) })],
+    }]
+
+    // When the card repairs it under that limit
+    const [repaired] = normalizeOpenQuestions(stored, 0) ?? []
+
+    // Then nothing of it is left to read: the text a board refuses to store is
+    // not silently shortened, it is gone by the reading of the setting
+    expect(repaired).toBeUndefined()
   })
 
   it('operator sees a question keep no more history entries than the board stores', () => {

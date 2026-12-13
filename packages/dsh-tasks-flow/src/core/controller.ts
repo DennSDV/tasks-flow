@@ -18,6 +18,7 @@ import { applyArchiveTask, applyRestoreTask } from './use-cases/task-archive.ts'
 import { applyCreateTask } from './use-cases/task-create.ts'
 import { applyDeleteTask } from './use-cases/task-delete.ts'
 import { applyEscalateQuestion, type EscalationCardType, type EscalationGates } from './use-cases/task-escalation.ts'
+import { resolveTextLimits, type TasksFlowTextLimits } from './text-limits.ts'
 import { applyScheduleNextRun as applyScheduleRollForward, applySetSchedule, type SetSchedulePatch } from './use-cases/task-schedule.ts'
 import { resolveHostTimeZone } from './schedule.ts'
 import { applySetParent } from './use-cases/task-parent.ts'
@@ -170,7 +171,7 @@ export interface ExecutionOptionsSnapshot {
  * (revision/scheduler/power); a full snapshot also carries the deployment
  * constants the UI reads (session default permission, subtask depth).
  */
-export type HostMirror = Pick<TasksFlowSnapshot, 'revision' | 'extensionsRevision' | 'scheduler' | 'power' | 'sessionDefaultPermission' | 'maxSubtaskDepth' | 'cardDefaults' | 'extensions' | 'attachmentLimits' | 'featureSpend' | 'cardSpend' | 'spendRevision'>
+export type HostMirror = Pick<TasksFlowSnapshot, 'revision' | 'extensionsRevision' | 'scheduler' | 'power' | 'sessionDefaultPermission' | 'maxSubtaskDepth' | 'cardDefaults' | 'extensions' | 'attachmentLimits' | 'textLimits' | 'featureSpend' | 'cardSpend' | 'spendRevision'>
 
 /** Immutable controller snapshot for UI subscriptions. */
 export interface ControllerSnapshot {
@@ -524,7 +525,7 @@ export class BoardController {
     if (this.deps.transport !== undefined) {
       return await this.commitRemote({ kind: 'report-result', taskId, operation: 'update', resultId, patch }, taskId)
     }
-    const outcome = applyReportResult(this.tasks, { kind: 'report-result', taskId, operation: 'update', resultId, patch }, this.now())
+    const outcome = applyReportResult(this.tasks, { kind: 'report-result', taskId, operation: 'update', resultId, patch }, this.now(), this.textLimits())
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()
@@ -551,7 +552,7 @@ export class BoardController {
     if (this.deps.transport !== undefined) {
       return await this.commitRemote({ kind: 'report-result', taskId, operation: 'resolve-question', questionId }, taskId)
     }
-    const outcome = applyReportResult(this.tasks, { kind: 'report-result', taskId, operation: 'resolve-question', questionId }, this.now())
+    const outcome = applyReportResult(this.tasks, { kind: 'report-result', taskId, operation: 'resolve-question', questionId }, this.now(), this.textLimits())
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()
@@ -586,7 +587,7 @@ export class BoardController {
       ...(decision ? { decision: true } : {}),
     } as const
     if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
-    const outcome = applyReportResult(this.tasks, action, this.now())
+    const outcome = applyReportResult(this.tasks, action, this.now(), this.textLimits())
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()
@@ -611,7 +612,7 @@ export class BoardController {
   async answerOpenQuestion(taskId: string, questionId: string, text: string): Promise<boolean> {
     const action = { kind: 'report-result', taskId, operation: 'answer-question', questionId, text: text.trim() } as const
     if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
-    const outcome = applyReportResult(this.tasks, action, this.now())
+    const outcome = applyReportResult(this.tasks, action, this.now(), this.textLimits())
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()
@@ -634,7 +635,7 @@ export class BoardController {
   async reopenOpenQuestion(taskId: string, questionId: string): Promise<boolean> {
     const action = { kind: 'report-result', taskId, operation: 'reopen-question', questionId } as const
     if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
-    const outcome = applyReportResult(this.tasks, action, this.now())
+    const outcome = applyReportResult(this.tasks, action, this.now(), this.textLimits())
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()
@@ -724,7 +725,7 @@ export class BoardController {
     if (this.deps.transport !== undefined) {
       return await this.commitRemote(action, taskId)
     }
-    const outcome = applyEscalateQuestion(this.tasks, action, this.now(), { id: crypto.randomUUID() })
+    const outcome = applyEscalateQuestion(this.tasks, action, this.now(), { id: crypto.randomUUID(), limits: this.textLimits() })
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()
@@ -749,7 +750,7 @@ export class BoardController {
   async deleteOpenQuestionExplanation(taskId: string, questionId: string): Promise<boolean> {
     const action = { kind: 'report-result', taskId, operation: 'delete-explanation', questionId } as const
     if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
-    const outcome = applyReportResult(this.tasks, action, this.now())
+    const outcome = applyReportResult(this.tasks, action, this.now(), this.textLimits())
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()
@@ -773,7 +774,7 @@ export class BoardController {
   async replaceQuestionWithExplanation(taskId: string, questionId: string): Promise<boolean> {
     const action = { kind: 'report-result', taskId, operation: 'question-from-explanation', questionId } as const
     if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
-    const outcome = applyReportResult(this.tasks, action, this.now())
+    const outcome = applyReportResult(this.tasks, action, this.now(), this.textLimits())
     if (!outcome.applied) {
       this.transportError = outcome.error
       this.notify()
@@ -1323,6 +1324,19 @@ export class BoardController {
   }
 
   /**
+   * The text-length limits the browser mirrors from the last Host snapshot.
+   *
+   * A board whose limits the browser does not know bounds what a person writes
+   * by its own defaults, and the card the person sees before a refresh then
+   * carries a different text from the one the ledger holds. Until the first
+   * snapshot arrives (and on the legacy path without a transport) the board's
+   * defaults are the closest reading of the Host's own.
+   */
+  private textLimits(): TasksFlowTextLimits {
+    return resolveTextLimits(this.hostState?.textLimits)
+  }
+
+  /**
    * Project a Host snapshot onto the browser's mirror. Every snapshot the
    * transport serves is a full document (bootstrap/state/action all answer
    * `TasksFlowHostService.snapshot()`), so the deployment constants the UI reads
@@ -1348,6 +1362,11 @@ export class BoardController {
     // The attachment limits are carried over: a deployment that lowers them
     // must keep the browser's refusal in step until the next snapshot.
     const attachmentLimits = snapshot.attachmentLimits ?? this.hostState?.attachmentLimits
+    // The text-length limits are carried over like the attachment limits: an
+    // operator who widens a bound keeps the browser's writes in step with the
+    // ledger until the next snapshot, and a mirror that never saw one still
+    // reads the board's defaults.
+    const textLimits = snapshot.textLimits ?? this.hostState?.textLimits
     // The feature spend is NOT carried over: the Host publishes what every
     // feature cost with each snapshot, and a snapshot that omits the key says
     // the board measures nothing. Carrying the last value over would keep a
@@ -1371,6 +1390,7 @@ export class BoardController {
       ...(cardDefaults === undefined ? {} : { cardDefaults }),
       ...(extensions === undefined ? {} : { extensions }),
       ...(attachmentLimits === undefined ? {} : { attachmentLimits }),
+      ...(textLimits === undefined ? {} : { textLimits }),
       ...(featureSpend === undefined ? {} : { featureSpend }),
       ...(cardSpend === undefined ? {} : { cardSpend }),
       ...(spendRevision === undefined ? {} : { spendRevision }),

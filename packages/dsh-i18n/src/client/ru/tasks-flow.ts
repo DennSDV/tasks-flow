@@ -389,6 +389,8 @@ export const ru: Record<string, string> = {
   'detail.runResults.question.entry.explanation': 'Объяснение',
   'detail.runResults.question.entry.instruction': 'Инструкция',
   'detail.runResults.question.entry.escalation': 'Эскалация',
+  'detail.runResults.question.entry.carries': 'Сам вопрос',
+  'detail.runResults.question.text.carries': 'остальное — в истории вопроса',
   'detail.runResults.question.author.operator': 'вы',
   'detail.runResults.question.author.model': 'модель',
   'detail.runResults.question.author.board': 'доска',

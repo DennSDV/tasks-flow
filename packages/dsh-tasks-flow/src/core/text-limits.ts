@@ -197,6 +197,60 @@ export function keepWholeText(text: string, limit: number): string | undefined {
 }
 
 /**
+ * The head of a text and the rest of it, as one limit cuts them.
+ *
+ * A caller that keeps the head in one place and carries the rest somewhere else
+ * needs the cut itself, not the whole list: the head is what the limit keeps and
+ * the rest is what must not be lost.
+ * @param text - the text as it was written.
+ * @param limit - the number of characters one piece may hold.
+ * @returns the kept head and the remainder (an empty remainder is nothing left).
+ */
+export function cutTextPiece(text: string, limit: number): { text: string; rest: string } {
+  if (text.length <= limit) return { text, rest: '' }
+  const window = text.slice(0, limit)
+  const half = Math.floor(limit / 2)
+  // A cut in the middle of a line is the last resort: a line break in the
+  // second half of the window keeps the piece a whole number of lines.
+  const breakAt = window.lastIndexOf('\n')
+  if (breakAt > 0 && breakAt >= half) {
+    return { text: text.slice(0, breakAt).trimEnd(), rest: text.slice(breakAt).trimStart() }
+  }
+  // Failing that, a word boundary: a reader who gets the pieces back one under
+  // the other must not be shown half a word, and a space turned into a line
+  // break is the same text read differently, not a text cut apart.
+  const wordAt = window.lastIndexOf(' ')
+  const cut = wordAt > 0 && wordAt >= half ? wordAt : limit
+  return { text: text.slice(0, cut).trimEnd(), rest: text.slice(cut).trimStart() }
+}
+
+/**
+ * The whole text cut into pieces a limit keeps.
+ *
+ * A text longer than a limit is a piece of a longer text the reader cannot see,
+ * and the board would rather carry the rest somewhere else than drop it. This
+ * is where a caller asks HOW MUCH the limit keeps and where the next piece
+ * starts: a negative limit and a text that fits come back as one piece, a limit
+ * of zero says the text is not stored at all (no piece), and a positive limit
+ * cuts at a line boundary when one is in reach so a piece stays readable.
+ * @param text - the text as it was written.
+ * @param limit - the configured limit.
+ * @returns the pieces, in order, never empty ones.
+ */
+export function splitTextByLimit(text: string, limit: number): string[] {
+  if (isDroppedTextLength(limit)) return []
+  if (isUnlimitedTextLength(limit) || text.length <= limit) return [text]
+  const pieces: string[] = []
+  let rest = text
+  while (rest !== '') {
+    const piece = cutTextPiece(rest, limit)
+    if (piece.text !== '') pieces.push(piece.text)
+    rest = piece.rest
+  }
+  return pieces
+}
+
+/**
  * Whether a configured limit CUT this text.
  *
  * The cut is the board's own: a text longer than the limit is stored cut, and

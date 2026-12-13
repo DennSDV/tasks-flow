@@ -13,7 +13,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { hasOperatorMark } from '../src/core/card-results.ts'
-import type { CardOpenQuestion } from '../src/core/tasks.ts'
+import { DEFAULT_TEXT_LIMITS, UNLIMITED_TEXT_LENGTH } from '../src/core/text-limits.ts'
+import { questionEntryRuns, questionFullText, type CardOpenQuestion } from '../src/core/tasks.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 
 const NOW = 1_700_000_000_000
@@ -31,9 +32,16 @@ function ledgerAt(): HostTaskLedger {
   return new HostTaskLedger(root, () => NOW)
 }
 
-/** A board holding one feature and one card under it. */
-function board(): HostTaskLedger {
-  const ledger = ledgerAt()
+/** A ledger whose board states its own text-length limits. */
+function ledgerWith(limits: Partial<typeof DEFAULT_TEXT_LIMITS>): HostTaskLedger {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-question-limits-'))
+  roots.push(root)
+  return new HostTaskLedger(root, () => NOW, { textLimits: () => ({ ...DEFAULT_TEXT_LIMITS, ...limits }) })
+}
+
+/** A board holding one feature and one card under it, under the limits given. */
+function board(limits?: Partial<typeof DEFAULT_TEXT_LIMITS>): HostTaskLedger {
+  const ledger = limits === undefined ? ledgerAt() : ledgerWith(limits)
   ledger.applyRequest('create-feature', {
     kind: 'create',
     id: 'feature-1',
@@ -45,6 +53,11 @@ function board(): HostTaskLedger {
     input: { title: 'the card', description: '', prompt: 'do it', type: 'task', parentId: 'feature-1' },
   })
   return ledger
+}
+
+/** The lines a person writes when they have a lot to say. */
+function lines(count: number, word: string): string {
+  return Array.from({ length: count }, (_, index) => `${word} ${String(index)}: the board keeps the head and carries the rest`).join('\n')
 }
 
 /** One open question of the card, as the ledger holds it. */
@@ -215,6 +228,182 @@ describe('the question actions of the Host', () => {
       ['decision', 'operator', undefined],
       ['escalation', 'board', created?.id],
     ])
+    ledger.dispose()
+  })
+})
+
+describe('what a text limit may and may not do to what a person wrote', () => {
+  it('operator writing a long comment on a question sees the whole comment back on the card', () => {
+    // Given a board that stores no history entry longer than 80 characters and a
+    // card whose run left one open question
+    const ledger = board({ runResultQuestionMaxLength: 80 })
+    withQuestion(ledger)
+    const words = lines(6, 'note')
+
+    // When the operator's long comment travels through the registry
+    ledger.applyRequest('comment-1', {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'comment-question',
+      questionId: 'question-1',
+      text: words,
+    })
+
+    // Then every stored entry fits the limit, and the history reads back as the
+    // one thing the person said — nothing of it is gone
+    const stored = theQuestion(ledger)
+    expect((stored?.entries ?? []).every(entry => entry.text.length <= 80)).toBe(true)
+    expect((stored?.entries ?? []).length).toBeGreaterThan(1)
+    const runs = questionEntryRuns(stored?.entries ?? [])
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.text).toBe(words)
+    ledger.dispose()
+  })
+
+  it('operator turning off the question length sees one entry holding the whole comment', () => {
+    // Given a board that states no limit for a question and a card with a question
+    const ledger = board({ runResultQuestionMaxLength: UNLIMITED_TEXT_LENGTH })
+    withQuestion(ledger)
+    const words = lines(6, 'note')
+
+    // When the same long comment is written
+    ledger.applyRequest('comment-1', {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'comment-question',
+      questionId: 'question-1',
+      text: words,
+    })
+
+    // Then the ledger holds exactly what was written, in one entry
+    const stored = theQuestion(ledger)
+    expect(stored?.entries).toHaveLength(1)
+    expect(stored?.entries?.[0]?.text).toBe(words)
+    ledger.dispose()
+  })
+
+  it('operator answering a question at length sees the whole answer in the window of the explanation', () => {
+    // Given a board with a short limit and a card whose run may answer
+    const ledger = board({ runResultQuestionMaxLength: 80 })
+    withQuestion(ledger)
+    const answer = lines(8, 'because')
+
+    // When the run writes its explanation
+    ledger.applyRequest('answer-1', {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'answer-question',
+      questionId: 'question-1',
+      text: answer,
+    })
+
+    // Then the explanation the card reads is the whole answer, and deleting it
+    // takes every piece of it away
+    const written = theQuestion(ledger)
+    expect(questionEntryRuns(written?.entries ?? [])).toHaveLength(1)
+
+    // When the operator deletes the explanation
+    ledger.applyRequest('delete-1', {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'delete-explanation',
+      questionId: 'question-1',
+    })
+
+    // Then no piece of it is left behind
+    expect(theQuestion(ledger)?.entries).toEqual([])
+    ledger.dispose()
+  })
+
+  it('operator making a long explanation the question moves the whole of it', () => {
+    // Given a board with a short limit and a question whose run answered at length
+    const ledger = board({ runResultQuestionMaxLength: 80 })
+    withQuestion(ledger)
+    const answer = lines(8, 'because')
+    ledger.applyRequest('answer-1', {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'answer-question',
+      questionId: 'question-1',
+      text: answer,
+    })
+
+    // When the operator asks that the answer become the question
+    ledger.applyRequest('promote-1', {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'question-from-explanation',
+      questionId: 'question-1',
+    })
+
+    // Then the question carries its head and the rest of it in its own history,
+    // and the whole of the answer is readable again (a piece boundary the limit
+    // forced out of a line reads as a line break, so the words are compared
+    // apart from the whitespace between them)
+    const moved = theQuestion(ledger)
+    expect((moved?.text.length ?? 0) <= 80).toBe(true)
+    const whole = questionFullText(moved ?? { id: '', text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })
+    expect(whole.replace(/\s+/g, ' ')).toBe(answer.replace(/\s+/g, ' '))
+    ledger.dispose()
+  })
+
+  it('operator escalating a question too long for its limit sees the new card told the whole question', () => {
+    // Given a board that stores a question of at most 120 characters and a card
+    // whose question was written longer than that
+    const ledger = board({ runResultQuestionMaxLength: 120 })
+    const asked = lines(6, 'reason')
+    const head = asked.slice(0, 90)
+    const rest = asked.slice(90)
+    ledger.saveTaskRecord({
+      ...ledger.getTask('card-a')!,
+      openQuestions: [{
+        id: 'question-1',
+        text: head,
+        raisedAt: NOW - 500,
+        number: 1,
+        kind: 'decision',
+        status: 'open',
+        entries: [{ id: 'entry-1', at: NOW - 400, kind: 'comment', author: 'operator', text: rest }],
+      }],
+    })
+
+    // When the question is escalated into a card of its own
+    ledger.applyRequest('escalate-1', {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+    })
+
+    // Then the new card carries the whole of the question, not the piece of it
+    // that happened to fit the limit
+    const created = ledger.allTasks().find(task => task.id !== 'feature-1' && task.id !== 'card-a')
+    expect(created?.description).toContain(head)
+    expect(created?.description).toContain(rest.trim())
+    ledger.dispose()
+  })
+
+  it('operator escalating through the registry with no question limit sees their own words stored whole', () => {
+    // Given a board that configures no limit on a question and a card with one
+    const ledger = board({ runResultQuestionMaxLength: UNLIMITED_TEXT_LENGTH })
+    withQuestion(ledger)
+    const words = lines(40, 'because')
+
+    // When the question is escalated with those words
+    ledger.applyRequest('escalate-1', {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+      words,
+    })
+
+    // Then nothing of the long text is gone: the history of the question holds it
+    // whole, and the card it became was told the whole of it in its prompt too
+    const escalated = theQuestion(ledger)
+    expect(questionEntryRuns(escalated?.entries ?? []).map(run => run.text)).toEqual([words])
+    const created = ledger.allTasks().find(task => task.id !== 'feature-1' && task.id !== 'card-a')
+    expect(created?.prompt).toContain('because 39: the board keeps the head and carries the rest')
     ledger.dispose()
   })
 })

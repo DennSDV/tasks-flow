@@ -26,7 +26,7 @@
  * The module is pure: it rewrites the list of cards it is given and answers
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
-import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, carryQuestionText, questionEntryRuns, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionEntry, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
 import { DEFAULT_TEXT_LIMITS, boundTextLength, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
@@ -221,10 +221,16 @@ function withFields(task: TaskRecord, fields: Partial<TaskRecord>): TaskRecord {
  * change between two loads of the same document. The question carries no
  * number: the card mints it (see `appendOpenQuestions`), because a number is
  * the card's to hand out once.
+ *
+ * A text longer than the board's limit is not cut away: the question keeps its
+ * head and the rest goes into the question's own history as the board's entries
+ * (`carryQuestionText`), so a reader of the card finds the whole question and
+ * the escalated card is given the whole of it.
  * @param existing - the questions the card already carries.
  * @param raised - the texts the run raised.
  * @param resultId - the id of the record that raised them.
  * @param now - the clock instant (ms epoch) the questions are stamped with.
+ * @param limit - the configured length limit of one question.
  * @returns the questions the run adds, in the order it raised them.
  */
 function appendQuestions(
@@ -232,6 +238,7 @@ function appendQuestions(
   raised: readonly { text: string; kind: QuestionKind }[],
   resultId: string,
   now: number,
+  limit: number,
 ): NewOpenQuestion[] {
   const questions: NewOpenQuestion[] = []
   const seen = new Set(existing.map(question => question.text))
@@ -239,9 +246,22 @@ function appendQuestions(
     const body = raw.text.trim()
     if (body === '' || seen.has(body)) continue
     seen.add(body)
+    const carried = carryQuestionText(body, limit)
+    const entries: QuestionEntry[] = carried.carried.map((text, index) => ({
+      // The ids follow the scheme of `appendQuestionEntry`: the instant of the
+      // write and the position in the history, so two loads derive the same ids.
+      id: `question-entry-${String(now)}-${String(index + 1)}`,
+      at: now,
+      kind: 'comment' as const,
+      author: 'board' as const,
+      text,
+      // The piece carries the rest of the question's own text; it is not
+      // something a person said about it.
+      carries: 'question' as const,
+    }))
     questions.push({
       id: `open-question-${resultId}-${String(questions.length + 1)}`,
-      text: body,
+      text: carried.text,
       raisedAt: now,
       raisedByResultId: resultId,
       status: 'open',
@@ -249,7 +269,7 @@ function appendQuestions(
       // for a decision, because the board must never hide a question a person
       // may have to answer.
       kind: raw.kind,
-      entries: [],
+      entries,
     })
   }
   return questions
@@ -391,7 +411,7 @@ function recordResult(
   // board is repaired: a question without a usable text loses itself. The
   // questions this run raised are numbered by the card, from the number it has
   // not spent yet, so a number is never handed out twice.
-  const raisedQuestions = appendQuestions(task.openQuestions ?? [], raised, record.id, now)
+  const raisedQuestions = appendQuestions(task.openQuestions ?? [], raised, record.id, now, limits.runResultQuestionMaxLength)
   const numbered = raisedQuestions.length === 0
     ? { openQuestions: task.openQuestions ?? [], questionNextNumber: task.questionNextNumber }
     : appendOpenQuestions(task, raisedQuestions)
@@ -746,15 +766,19 @@ function reopenQuestion(
 }
 
 /**
- * The position of the newest explanation entry of a question, oldest-first list.
+ * The newest explanation a run wrote on one question, whole.
+ *
+ * A long answer is stored in pieces (`appendQuestionEntry`), and the newest
+ * piece of an answer is not the answer: this reads the RUN, so a person who
+ * opens the window of the explanation, deletes it or turns it into the question
+ * works with everything the run said.
  * @param question - the question to read.
- * @returns the index of the entry, or -1 when the question carries none.
+ * @returns the positions and the whole text of the newest explanation.
  */
-function latestExplanationIndex(question: CardOpenQuestion): number {
-  for (let index = question.entries.length - 1; index >= 0; index -= 1) {
-    if (question.entries[index]?.kind === 'explanation') return index
-  }
-  return -1
+function latestExplanationRun(question: CardOpenQuestion): { indices: number[]; text: string } | undefined {
+  const runs = questionEntryRuns(question.entries).filter(run => run.entry.kind === 'explanation')
+  const newest = runs[runs.length - 1]
+  return newest === undefined ? undefined : { indices: newest.indices, text: newest.text }
 }
 
 /**
@@ -762,8 +786,9 @@ function latestExplanationIndex(question: CardOpenQuestion): number {
  *
  * The person reads the explanation and decides it is worth nothing: the entry
  * goes away, every other entry stays, and the question keeps the state it had
- * — deleting an answer is not answering. A question without an explanation is
- * refused by name, so a stale window never rewrites the card.
+ * — deleting an answer is not answering. An answer the board stored in pieces
+ * goes away whole, because it was one answer. A question without an explanation
+ * is refused by name, so a stale window never rewrites the card.
  */
 function deleteExplanation(
   tasks: readonly TaskRecord[],
@@ -773,9 +798,9 @@ function deleteExplanation(
 ): ReportResultOutcome {
   const question = questionById(task, questionId)
   if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
-  const index = latestExplanationIndex(question)
-  if (index < 0) return { tasks, applied: false, error: REFUSED_NO_EXPLANATION }
-  const entries = question.entries.filter((_, position) => position !== index)
+  const run = latestExplanationRun(question)
+  if (run === undefined) return { tasks, applied: false, error: REFUSED_NO_EXPLANATION }
+  const entries = question.entries.filter((_, position) => !run.indices.includes(position))
   return withQuestion(tasks, task, { ...question, entries }, now)
 }
 
@@ -785,9 +810,11 @@ function deleteExplanation(
  * The explanation settled what the question was really about, so it becomes the
  * question's own text: the person reads the new question in the row of the
  * card, the explanation entry goes away (the window that showed it has nothing
- * left to show), and the Explain action of the row returns. The text is bounded
- * by the limit of one question exactly like a raised question is. The state of
- * the question is not moved: replacing a text is not a decision.
+ * left to show), and the Explain action of the row returns. A text longer than
+ * the limit of one question is not cut away here: the question keeps its head,
+ * marked as continuing, and the rest of it goes into the question's own history
+ * as the board's entries, so the move loses nothing a person can read nowhere.
+ * The state of the question is not moved: replacing a text is not a decision.
  */
 function questionFromExplanation(
   tasks: readonly TaskRecord[],
@@ -798,12 +825,24 @@ function questionFromExplanation(
 ): ReportResultOutcome {
   const question = questionById(task, questionId)
   if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
-  const index = latestExplanationIndex(question)
-  if (index < 0) return { tasks, applied: false, error: REFUSED_NO_EXPLANATION }
-  const entry = question.entries[index]
-  if (entry === undefined) return { tasks, applied: false, error: REFUSED_NO_EXPLANATION }
-  const body = boundTextLength(entry.text.trim(), limits.runResultQuestionMaxLength)
-  if (body === undefined || body === '') return { tasks, applied: false, error: REFUSED_NO_TEXT }
-  const entries = question.entries.filter((_, position) => position !== index)
-  return withQuestion(tasks, task, { ...question, text: body, entries }, now)
+  const run = latestExplanationRun(question)
+  if (run === undefined) return { tasks, applied: false, error: REFUSED_NO_EXPLANATION }
+  const body = run.text.trim()
+  if (body === '') return { tasks, applied: false, error: REFUSED_NO_TEXT }
+  const carried = carryQuestionText(body, limits.runResultQuestionMaxLength)
+  if (carried.text === '') return { tasks, applied: false, error: REFUSED_NO_TEXT }
+  let moved: CardOpenQuestion = {
+    ...question,
+    text: carried.text,
+    entries: question.entries.filter((_, position) => !run.indices.includes(position)),
+  }
+  for (const piece of carried.carried) {
+    moved = appendQuestionEntry(moved, {
+      kind: 'comment',
+      author: 'board',
+      text: piece,
+      carries: 'question',
+    }, now, limits.runResultQuestionMaxLength)
+  }
+  return withQuestion(tasks, task, moved, now)
 }

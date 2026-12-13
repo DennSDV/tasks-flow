@@ -877,3 +877,83 @@ describe('the window of the escalation into a card', () => {
     expect(open?.querySelectorAll('[data-run-escalate-gates-unavailable]')).toHaveLength(1)
   })
 })
+
+describe('a text the board had to store in pieces', () => {
+  /** The answer of a run, long enough that the board stores it in several entries. */
+  const answer = Array.from({ length: 12 }, (_, index) => `because ${String(index)}: the board stores one answer whole`).join('\n')
+
+  /** The answer split the way the ledger stores it: a head and its continuations. */
+  function pieces(): QuestionEntry[] {
+    // The board cuts at a line rather than in the middle of a word, and joins the
+    // pieces back with a line break — so this is what a stored long answer looks
+    // like in the ledger.
+    const rows = answer.split('\n')
+    const parts: string[] = []
+    for (let start = 0; start < rows.length; start += 2) parts.push(rows.slice(start, start + 2).join('\n'))
+    return parts.map((text, index) => entry({
+      id: `entry-${String(index + 1)}`,
+      kind: 'explanation',
+      author: 'model',
+      text,
+      ...(index === 0 ? {} : { continues: true }),
+    }))
+  }
+
+  it('operator opening the window of a stored-in-pieces explanation reads the whole answer', async () => {
+    // Given a card whose question carries one answer the board stored in pieces
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ entries: pieces() })] })}
+    />)
+
+    // When the operator opens the window of that explanation
+    await press(buttonBy(container, '[data-run-question-explanation="question-1"]'))
+
+    // Then the window shows the whole of what the run said, not its last piece:
+    // the beginning and the end of the answer are both there
+    const dialog = dialogByLabel(t('detail.runResults.question.explanation.title'))
+    expect(dialog?.querySelector('[data-run-explanation-text]')?.textContent).toBe(answer)
+  })
+
+  it('operator opening the history of a long comment reads one entry, not its pieces', async () => {
+    // Given a card whose question carries a comment the board stored in pieces
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ entries: pieces().map(row => ({ ...row, kind: 'comment', author: 'operator' })) })] })}
+    />)
+
+    // When the operator opens the fold of what was said about the question
+    const fold = buttonWithText(container, t('detail.runResults.question.history'))
+    if (fold === undefined) throw new Error('the question carries no fold of its history')
+    await press(fold)
+    const row = questionRow(container)
+
+    // Then the history counts the comment as one thing said and shows it whole
+    const history = row.querySelector('[data-run-question-history="question-1"]')
+    expect(history?.querySelectorAll('[data-run-question-entry]')).toHaveLength(1)
+    expect(history?.querySelector('[data-run-question-entry]')?.textContent).toContain(answer)
+  })
+
+  it('operator reading a question whose text continues in its history is told so', () => {
+    // Given a question whose own text the board could only keep by half
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({
+        openQuestions: [question({
+          text: answer.slice(0, 120),
+          entries: [entry({ id: 'entry-1', kind: 'comment', author: 'board', text: answer.slice(120), carries: 'question' })],
+        })],
+      })}
+    />)
+
+    // When the operator reads the row of the question
+    const row = questionRow(container)
+
+    // Then the row says the rest of the question lives in its history
+    expect(row.querySelector('[data-run-question-carries="question-1"]')?.textContent)
+      .toBe(t('detail.runResults.question.text.carries'))
+  })
+})

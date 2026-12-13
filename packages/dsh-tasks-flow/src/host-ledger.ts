@@ -1707,6 +1707,9 @@ export class HostTaskLedger {
           maxSubtaskDepth: this.maxSubtaskDepth,
           hostTimeZone: timeZone(),
           cardDefaults: this.cardDefaults(),
+          // The escalation rewrites the question it takes away, so it bounds
+          // that history with the limits of THIS board, never with its own.
+          limits: this.textLimits(),
         })
         if (!result.applied) throw new Error(result.error ?? 'escalation refused')
         this.document.tasks = [...result.tasks]

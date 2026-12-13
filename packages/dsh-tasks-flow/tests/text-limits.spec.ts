@@ -23,10 +23,22 @@ import {
   DROPPED_TEXT_LENGTH,
   UNLIMITED_TEXT_LENGTH,
   boundTextLength,
+  cutTextPiece,
   normalizeTextLength,
   resolveTextLimits,
+  splitTextByLimit,
 } from '../src/core/text-limits.ts'
-import { normalizeRunResults } from '../src/core/tasks.ts'
+import {
+  appendQuestionEntry,
+  carryQuestionText,
+  normalizeOpenQuestions,
+  normalizeRunResults,
+  questionCarriesText,
+  questionEntryRuns,
+  questionFullText,
+  type CardOpenQuestion,
+  type QuestionEntry,
+} from '../src/core/tasks.ts'
 import { normalizeExecutionSummary, truncateExecutionSummary } from '../src/core/execution-summary.ts'
 import { applyReportResult, type ReportResultAction } from '../src/core/use-cases/task-result.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
@@ -382,5 +394,203 @@ describe('the browser mirror without a configuration', () => {
 
     // Then the summary is bounded by the default, because the browser knows no configuration
     expect(task.runResults?.[0]?.summary).toHaveLength(4000)
+  })
+})
+
+describe('the pieces a text longer than its limit is kept in', () => {
+  it('operator writing a text that fits sees one piece holding the whole of it', () => {
+    // Given a text of twenty characters and a limit that holds fifty
+    const text = 'x'.repeat(20)
+
+    // When the text is cut into the pieces the limit keeps
+    const pieces = splitTextByLimit(text, 50)
+
+    // Then there is one piece, and it is the text
+    expect(pieces).toEqual([text])
+  })
+
+  it('operator writing under no limit sees the whole text as one piece', () => {
+    // Given a text far past the board's default and the "no limit" reading
+    const text = 'y'.repeat(5000)
+
+    // When it is cut under that reading
+    // Then nothing of it is split
+    expect(splitTextByLimit(text, UNLIMITED_TEXT_LENGTH)).toEqual([text])
+  })
+
+  it('operator writing under a limit that stores nothing sees no piece at all', () => {
+    // Given the reading that says this text is not stored
+    // When a text is cut under it
+    // Then nothing is kept
+    expect(splitTextByLimit('whatever was written', DROPPED_TEXT_LENGTH)).toEqual([])
+  })
+
+  it('operator writing a long line sees pieces that each fit the limit and hold the whole text', () => {
+    // Given a single line of ninety characters and a limit of twenty
+    const text = 'z'.repeat(90)
+
+    // When the line is cut into pieces
+    const pieces = splitTextByLimit(text, 20)
+
+    // Then every piece fits, none is empty, and together they are the line
+    expect(pieces).toHaveLength(5)
+    expect(pieces.every(piece => piece.length <= 20)).toBe(true)
+    expect(pieces.join('')).toBe(text)
+  })
+
+  it('operator writing several lines sees the cut land on a line boundary', () => {
+    // Given a text of whole lines and a limit that fits three of them
+    const text = Array.from({ length: 7 }, (_, index) => `line ${String(index)} here`).join('\n')
+
+    // When it is cut by that limit
+    const pieces = splitTextByLimit(text, 36)
+
+    // Then no line is broken, and the pieces are the text read back
+    expect(pieces.every(piece => piece.length <= 36 && !piece.includes('\n\n'))).toBe(true)
+    expect(pieces.every(piece => piece.split('\n').every(part => /^line \d here$/.test(part)))).toBe(true)
+    expect(pieces.join('\n')).toBe(text)
+  })
+})
+
+describe('the question whose text is longer than its limit', () => {
+  /** A question as the board stores it, with the pieces it carries. */
+  function carriedQuestion(text: string, carried: string[], at = NOW): CardOpenQuestion {
+    return {
+      id: 'question-1',
+      text,
+      raisedAt: at,
+      status: 'open',
+      kind: 'decision',
+      entries: carried.map((piece, index): QuestionEntry => ({
+        id: `question-entry-${String(at)}-${String(index + 1)}`,
+        at,
+        kind: 'comment',
+        author: 'board',
+        text: piece,
+        carries: 'question',
+      })),
+    }
+  }
+
+  it('operator writing a question that fits sees no carry of any kind', () => {
+    // Given a short question and a generous limit
+    const carried = carryQuestionText('which format is the standard one?', 500)
+
+    // When the board asks what the question keeps and what it carries
+    // Then the question is its whole text and there is nothing to carry
+    expect(carried).toEqual({ text: 'which format is the standard one?', carried: [] })
+  })
+
+  it('operator writing a longer question sees its head bounded and the rest carried', () => {
+    // Given a question of several lines and the board's default limit
+    const text = Array.from({ length: 30 }, (_, index) => `reason ${String(index)}: the board keeps the head of this text`).join('\n')
+    const carried = carryQuestionText(text, 500)
+
+    // When the board bounds it
+    // Then the question's own text fits the limit, and the carried pieces are the
+    // remainder in order, each of them within the limit as well
+    expect(carried.text.length).toBeLessThanOrEqual(500)
+    expect(carried.carried.length).toBeGreaterThan(1)
+    expect(carried.carried.every(piece => piece.length <= 500)).toBe(true)
+
+    // And a question stored that way says its own text continues
+    expect(questionCarriesText(carriedQuestion(carried.text, carried.carried))).toBe(true)
+    expect(questionCarriesText(carriedQuestion('which format?', []))).toBe(false)
+  })
+
+  it('operator reading the card back sees the whole question, not its head', () => {
+    // Given a question stored with the pieces that carry the rest of it
+    const text = Array.from({ length: 30 }, (_, index) => `reason ${String(index)}: the board keeps the head of this text`).join('\n')
+    const carried = carryQuestionText(text, 500)
+
+    // When the board reads the question's whole text
+    const full = questionFullText(carriedQuestion(carried.text, carried.carried))
+
+    // Then it is the text the person wrote
+    expect(full).toBe(text)
+  })
+
+  it('operator widening the limit afterwards still reads the whole question', () => {
+    // Given a question stored under a limit of 500
+    const text = Array.from({ length: 12 }, (_, index) => `line ${String(index)} of the long question`).join('\n')
+    const stored = carryQuestionText(text, 500)
+    const questions = [carriedQuestion(stored.text, stored.carried)]
+
+    // When the card is repaired under no limit at all
+    const [repaired] = normalizeOpenQuestions(questions, UNLIMITED_TEXT_LENGTH)
+
+    // Then the stored text is kept whole and the carry of the history stays with
+    // it, so the question reads as the one thing that was asked
+    expect(repaired?.text).toBe(stored.text)
+    expect(questionFullText(repaired ?? questions[0] ?? { id: '', text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })).toBe(text)
+  })
+
+  it('operator reading the carried pieces as history sees the question, not a comment', () => {
+    // Given a question whose carry was stored as several entries of the history
+    const text = Array.from({ length: 12 }, (_, index) => `line ${String(index)} of the long question`).join('\n')
+    const stored = carryQuestionText(text, 200)
+    const question = carriedQuestion(stored.text, stored.carried)
+
+    // When the history is read as the things that were said
+    const runs = questionEntryRuns(question.entries)
+
+    // Then the carry is marked as the question's own text, so a surface that
+    // counts what people said about it can tell the two apart
+    expect(runs).toHaveLength(stored.carried.length)
+    expect(runs.every(run => run.entry.carries === 'question')).toBe(true)
+    expect(questionFullText(question)).toBe(text)
+  })
+})
+
+describe('the history entry longer than its limit', () => {
+  /** A question with no history yet. */
+  function empty(): CardOpenQuestion {
+    return { id: 'question-1', text: 'which format?', raisedAt: NOW, status: 'open', kind: 'decision', entries: [] }
+  }
+
+  it('operator writing a long comment sees it stored in pieces that read back as one', () => {
+    // Given a question and a comment longer than the limit of one entry
+    const words = Array.from({ length: 40 }, (_, index) => `note ${String(index)} about the report format`).join('\n')
+
+    // When the comment is written under a limit of 120
+    const written = appendQuestionEntry(empty(), { kind: 'comment', author: 'operator', text: words }, NOW, 120)
+
+    // Then no entry is longer than the limit, and the history reads back as the
+    // one comment the person wrote
+    expect(written.entries.length).toBeGreaterThan(1)
+    expect(written.entries.every(entry => entry.text.length <= 120)).toBe(true)
+    const runs = questionEntryRuns(written.entries)
+    expect(runs).toHaveLength(1)
+    expect(runs[0]?.text).toBe(words)
+  })
+
+  it('operator writing two comments sees two things said, however many pieces each took', () => {
+    // Given a question that already holds a long comment
+    const first = Array.from({ length: 20 }, (_, index) => `first note ${String(index)} on the question`).join('\n')
+    const written = appendQuestionEntry(empty(), { kind: 'comment', author: 'operator', text: first }, NOW, 120)
+
+    // When a second long comment is written after it
+    const second = Array.from({ length: 20 }, (_, index) => `second note ${String(index)} on the question`).join('\n')
+    const both = appendQuestionEntry(written, { kind: 'decision', author: 'operator', text: second }, NOW + 1, 120)
+
+    // Then the history holds two things said, each read back whole, in order
+    const runs = questionEntryRuns(both.entries)
+    expect(runs).toHaveLength(2)
+    expect(runs[0]?.entry.kind).toBe('comment')
+    expect(runs[0]?.text).toBe(first)
+    expect(runs[1]?.entry.kind).toBe('decision')
+    expect(runs[1]?.text).toBe(second)
+  })
+
+  it('operator writing under no limit sees the entry stored as it was written', () => {
+    // Given a long comment and the "no limit" reading
+    const words = 'x'.repeat(5000)
+
+    // When it is written
+    const written = appendQuestionEntry(empty(), { kind: 'comment', author: 'operator', text: words }, NOW, UNLIMITED_TEXT_LENGTH)
+
+    // Then the board stored one entry holding everything
+    expect(written.entries).toHaveLength(1)
+    expect(written.entries[0]?.text).toBe(words)
   })
 })
