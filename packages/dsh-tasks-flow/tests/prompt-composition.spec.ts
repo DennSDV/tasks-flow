@@ -1,0 +1,139 @@
+/**
+ * The composition of a card run's prompt (card #255).
+ *
+ * The board used to inject its instruction sections on both sides of the card's
+ * own text: preambles ahead of it, the expected result, the launch context and
+ * the report instruction after it. The operator's task therefore sat in the
+ * middle of the message, and every section repeated its own framing. This spec
+ * pins the single-block composition: the card's task comes first, then ONE
+ * contiguous block of board instructions with one header, and the board-owned
+ * sections drop the framing the header already says.
+ */
+import { describe, expect, it } from 'vitest'
+import { promptText, RUN_INSTRUCTION_BLOCK_HEADER } from '../src/host-runner.ts'
+import { createTask } from '../src/core/tasks.ts'
+import type { TaskRecord } from '../src/core/tasks.ts'
+
+const NOW = Date.UTC(2026, 11, 13, 12, 0, 0)
+
+function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
+  return createTask(
+    { title: 'The button', description: '', prompt: 'Fix the red button', ...overrides },
+    NOW,
+    'task-1',
+  )
+}
+
+describe('the single instruction block of a card run prompt', () => {
+  it('operator running a bare card gets its own text byte for byte', () => {
+    // Given a card whose board adds nothing to the run: no tags, no sections
+    // When the board composes the prompt of the card
+    // Then the prompt is the card's own text, byte for byte, with no header
+    expect(promptText(card())).toBe('Fix the red button')
+    expect(promptText(card(), {})).toBe('Fix the red button')
+  })
+
+  it('operator sees the task first and the whole board block after it', () => {
+    // Given a card with tags, skills and an expectation, run with a report duty
+    // When the board composes the prompt of the run
+    const composed = promptText(card({
+      expectedResult: 'The button renders in the primary color',
+      tags: [{ name: 'qa', promptPrefix: 'run the gate' }],
+      skills: ['systematic-debugging'],
+    }), {
+      cardContext: { cardId: 'task-1', linked: [] },
+      workReport: { cardId: 'task-1' },
+      artifacts: { path: 'C:\\repo\\.dsh-tasks-flow\\artifacts\\task-1' },
+    })
+
+    // Then the operator's task is the first block of the message.
+    expect(composed.startsWith('Fix the red button\n\n')).toBe(true)
+    // And the board block opens with its one header right after the task.
+    expect(composed.indexOf(RUN_INSTRUCTION_BLOCK_HEADER)).toBe(composed.indexOf('\n\n') + 2)
+    // And nothing of the task comes after the header: no sandwich.
+    expect(composed.indexOf('Fix the red button', composed.indexOf(RUN_INSTRUCTION_BLOCK_HEADER))).toBe(-1)
+  })
+
+  it('operator reading a run with every section sees the fixed order in the block', () => {
+    // Given a card that pulls in every section of the board at once
+    // When the board composes the prompt of the run
+    const composed = promptText(card({
+      expectedResult: 'The button turns green',
+      tags: [{ name: 'qa', promptPrefix: 'run the gate' }],
+      skills: ['systematic-debugging'],
+    }), {
+      descendants: [{ id: 'a', title: 'sub', status: 'todo' }],
+      schedule: { triggeredAt: NOW, timeZone: 'Europe/Minsk', mode: 'cron', cron: '0 9 * * *' },
+      rework: { origin: 'review', instructions: 'add the proof' },
+      cardContext: { cardId: 'task-1', linked: [] },
+      workReport: { cardId: 'task-1' },
+      artifacts: { path: 'C:\\artifacts\\task-1' },
+      isolation: { repositoryRoot: 'C:\\repo', worktreePath: 'C:\\wt', branch: 'tasks-flow/1', baseBranch: 'dev', baseCommit: 'abc' },
+      launchPreamble: 'The gate says what this run is.',
+      files: [{ name: 'shot.png', path: 'C:\\store\\shot.png', bytes: 10, mediaType: 'image/png' }],
+    })
+
+    // Then the sections stand in their fixed relative order, each before the next
+    const at = (needle: string) => composed.indexOf(needle)
+    expect(at('isolated checkout')).toBeLessThan(at('The gate says what this run is.'))
+    expect(at('The gate says what this run is.')).toBeLessThan(at('Tag hints'))
+    expect(at('Tag hints')).toBeLessThan(at('systematic-debugging'))
+    expect(at('systematic-debugging')).toBeLessThan(at('one directory for its artifacts'))
+    expect(at('one directory for its artifacts')).toBeLessThan(at('Attachments'))
+    expect(at('Attachments')).toBeLessThan(at('Scheduled run'))
+    expect(at('Scheduled run')).toBeLessThan(at('unfinished subtask'))
+    expect(at('unfinished subtask')).toBeLessThan(at('REWORK INSTRUCTIONS BEGIN'))
+    expect(at('REWORK INSTRUCTIONS BEGIN')).toBeLessThan(at('Expected result'))
+    expect(at('Expected result')).toBeLessThan(at('This run was started from a task card'))
+    expect(at('This run was started from a task card')).toBeLessThan(at('Report this run on card'))
+  })
+
+  it('operator sees the board framing said once, in the block header', () => {
+    // Given a card with tags, skills, artifacts, attachments and a schedule
+    // When the board writes its sections, the framing the header already
+    // says is not repeated inside any of them
+    // (Then every board-owned heading reads short and self-explanatory)
+    const composed = promptText(card({
+      tags: [{ name: 'qa', promptPrefix: 'run the gate' }],
+      skills: ['systematic-debugging'],
+    }), {
+      artifacts: { path: 'C:\\artifacts\\task-1' },
+      files: [{ name: 'shot.png', path: 'C:\\store\\shot.png', bytes: 10, mediaType: 'image/png' }],
+      schedule: { triggeredAt: NOW, timeZone: 'Europe/Minsk', mode: 'cron', cron: '0 9 * * *' },
+    })
+
+    expect(composed).toContain('Tag hints:')
+    expect(composed).not.toContain('injected before every run')
+    expect(composed).toContain('skill` tool')
+    expect(composed).not.toContain('chosen on the task board')
+    expect(composed).toContain('Attachments (read-only paths')
+    expect(composed).not.toContain('task board attachments')
+    expect(composed).toContain('Scheduled run')
+    expect(composed).not.toContain('schedule rule of the task board')
+    // "task board" is said once: in the block header alone.
+    expect((composed.match(/task board/gi) ?? []).length).toBe(1)
+  })
+
+  it('operator running a frozen card sees the provenance wrap open the prompt', () => {
+    // Given a card frozen by a continuation, run with a report duty
+    // When the board composes the prompt around the frozen instruction
+    const composed = promptText(card({
+      freeze: { goal: 'g', progress: 'p', next: 'n', frozenAt: NOW, frozenBy: 'session-a' },
+    }), { workReport: { cardId: 'task-1' } })
+
+    // Then the provenance declaration opens the whole prompt, the body stays
+    // inside the wrap, and the board block follows the wrap
+    expect(composed.startsWith('The instruction below comes from a continuation card')).toBe(true)
+    expect(composed.indexOf('Fix the red button')).toBeGreaterThan(composed.indexOf('PROVENANCE BEGIN'))
+    expect(composed.indexOf('PROVENANCE END')).toBeLessThan(composed.indexOf(RUN_INSTRUCTION_BLOCK_HEADER))
+  })
+
+  it('operator sees the report duty close the prompt after the card body', () => {
+    // Given a bare card run with the report duty
+    // When the board composes the prompt of the run
+    const composed = promptText(card(), { workReport: { cardId: 'task-1' } })
+    // Then the report instruction is in the prompt, after the card's own text
+    expect(composed).toContain('Report this run on card task-1')
+    expect(composed.indexOf('Fix the red button')).toBeLessThan(composed.indexOf('tasks_flow_report'))
+  })
+})

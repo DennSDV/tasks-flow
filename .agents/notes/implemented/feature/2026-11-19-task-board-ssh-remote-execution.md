@@ -4,6 +4,8 @@ English
 
 Status: implemented
 
+> Note: Card #255 superseded the phrase "injected ahead of the prompt" recorded below: the local-preamble still rides the same path as the tag sections, but both now stand inside the one board instruction block that FOLLOWS the card's task, the preamble leading the block — see [a run's prompt is the card's task first, then one board instruction block](2026-12-13-task-board-run-prompt-single-block.md).
+
 This decision adds one optional host member to the [Task Board external provider extension contract](../architecture/2026-09-30-task-board-extension-contract.md); that note stays the owner of the contract and carries the seam's shape.
 
 ## Problem

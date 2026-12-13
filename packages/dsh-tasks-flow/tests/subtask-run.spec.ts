@@ -566,7 +566,7 @@ describe('the execution prompt shape', () => {
     const scheduled = promptText(root, { schedule: { triggeredAt, timeZone: 'Asia/Shanghai', mode: 'cron', cron: '0 9 * * *' } })
 
     // Then the run is told when it fired and in which zone its clock is read
-    expect(scheduled).toContain('schedule rule of the task board')
+    expect(scheduled).toContain('Scheduled run (schedule rule of the card)')
     expect(scheduled).toContain('2026-09-29T01:00:00.000Z')
     expect(scheduled).toContain('Asia/Shanghai')
     expect(scheduled).toContain('0 9 * * *')

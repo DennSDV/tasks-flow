@@ -267,15 +267,17 @@ describe('the run prompt', () => {
     expect(prompt).toContain('BEFORE you act')
   })
 
-  it('operator running a card with a skill gets the instruction before the card body', () => {
+  it('operator running a card with a skill gets the instruction in the board block after the card body', () => {
     // Given a card that names one skill
     const card = task({ skills: ['dsh-doc'] })
 
     // When the board builds the run prompt
     const prompt = promptText(card)
 
-    // Then the instruction stands ahead of the card's own text
-    expect(prompt.indexOf('dsh-doc')).toBeLessThan(prompt.indexOf('do it'))
+    // Then the card's own text opens the prompt and the skill instruction
+    // stands after it, under the board block header
+    expect(prompt.indexOf('do it')).toBe(0)
+    expect(prompt.indexOf('dsh-doc')).toBeGreaterThan(prompt.indexOf('Task board instructions for this run'))
   })
 })
 

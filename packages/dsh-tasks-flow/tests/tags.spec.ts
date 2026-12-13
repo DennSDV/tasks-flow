@@ -117,7 +117,7 @@ describe('promptText tag injection', () => {
     expect(promptText(task({ tags: [{ name: 'work' }] }))).toBe('do it')
   })
 
-  it('prepends the tag prompts in tag order', () => {
+  it('carries the tag prompts in tag order inside the board block', () => {
     const text = promptText(task({
       tags: [
         { name: 'work', promptPrefix: 'archive to 02-work/' },
@@ -126,20 +126,21 @@ describe('promptText tag injection', () => {
       ],
     }))
     expect(text).toBe(
-      'Tag hints (task board tags, injected before every run):\n'
+      'do it\n\n'
+      + 'Task board instructions for this run (the card\'s own task is above; every section below is written by the board):\n\n'
+      + 'Tag hints:\n'
       + '- [work] archive to 02-work/\n'
-      + '- [obsidian] use the vault layout\n\n'
-      + 'do it',
+      + '- [obsidian] use the vault layout',
     )
   })
 
-  it('keeps the tag block outside the freeze provenance wrap', () => {
+  it('keeps the tag block outside the freeze provenance wrap, in the board block after it', () => {
     const text = promptText(task({
       tags: [{ name: 'work', promptPrefix: 'archive it' }],
       freeze: { goal: 'g', progress: 'p', next: 'n', frozenAt: NOW },
     }))
-    expect(text.indexOf('Tag hints')).toBe(0)
-    expect(text.indexOf('PROVENANCE BEGIN')).toBeGreaterThan(text.indexOf('archive it'))
+    expect(text.indexOf('Tag hints')).toBeGreaterThan(text.indexOf('PROVENANCE END'))
+    expect(text.indexOf('PROVENANCE BEGIN')).toBeGreaterThan(0)
   })
 
   it('cannot forge the provenance delimiter from a tag prompt', () => {

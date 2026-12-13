@@ -1348,7 +1348,7 @@ export interface TaskTag {
   /** Display name; trimmed, non-empty, unique within the task. */
   name: string
   /**
-   * Prompt line injected ahead of the execution prompt. Absent (or blank
+   * Prompt line injected into the instruction block of the execution prompt. Absent (or blank
    * after trimming) keeps the tag display-only: it never touches the prompt,
    * so a label with no prefix has zero execution side effects.
    */
@@ -2155,7 +2155,7 @@ export interface NewTaskInput {
   handover?: TaskHandoverInput
   /**
    * Optional task labels. A tag with a non-blank `promptPrefix` is injected
-   * ahead of the execution prompt; a bare name changes nothing at run time.
+   * into the instruction block of the execution prompt; a bare name changes nothing at run time.
    */
   tags?: TaskTag[]
   /**

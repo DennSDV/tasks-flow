@@ -613,7 +613,7 @@ export async function resolveExecutionAttachments(
 export function attachmentPromptPreamble(files: readonly ExecutionFilePart[]): string | undefined {
   if (files.length === 0) return undefined
   const lines = files.map(file => `- ${file.name} (${file.path}, ${file.bytes} bytes, ${file.mediaType})`)
-  return `Attachment files (task board attachments, read-only paths; read these files directly and do not modify or move them):
+  return `Attachments (read-only paths; read these files directly and do not modify or move them):
 ${lines.join('\n')}`
 }
 

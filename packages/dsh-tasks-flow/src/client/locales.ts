@@ -162,7 +162,7 @@ export const en = {
   'detail.handover.bundledAt': 'Bundled at {time}',
   'detail.handover.references': 'References',
   'new.tags': 'Tags (optional)',
-  'new.tagsHint': 'Tags drive the card badges and the board filter; a row with an execution hint is injected ahead of the prompt on every run, an empty one is display-only.',
+  'new.tagsHint': 'Tags drive the card badges and the board filter; a row with an execution hint is injected into the instruction block of the run prompt on every run, an empty one is display-only.',
   'new.tagName': 'Tag name',
   'new.tagNamePlaceholder': 'e.g. Work',
   'new.tagPrompt': 'Execution hint (optional)',

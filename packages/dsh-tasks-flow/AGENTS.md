@@ -16,7 +16,7 @@
 - Планировщик: IANA-зона, `cron`/`once`, бюджет: [scheduling](docs/features/scheduling.md)
 - Иерархия подзадач: `maxSubtaskDepth`, `runLaunchWidth`: [subtask-hierarchy](docs/features/subtask-hierarchy.md)
 - Умолчания карточки `cardDefault*`: [card-defaults](docs/features/card-defaults.md)
-- Умолчания фичи — умолчания задач; область задачи = область фичи: [feature-task-defaults](docs/features/feature-task-defaults.md)
+- Умолчания фичи — умолчания задач: [feature-task-defaults](docs/features/feature-task-defaults.md)
 - Модель и уровень размышления: [reasoning-effort](docs/features/reasoning-effort.md)
 - Скилы карточки: kebab-case, до 8, секция в промте: [card-skills](docs/features/card-skills.md)
 
@@ -48,18 +48,16 @@
 
 ## Структура доски
 
-- Тип (`feature`/`task`/`bug`/`research`/`experiment`): [card-types](docs/features/card-types.md)
+- Тип (`feature`/`task`/`bug`/`research`/`experiment`), плашка вида одна на все пять: [card-types](docs/features/card-types.md)
 - Номер (`number`) неизменяем: [card-numbering](docs/features/card-numbering.md)
 - Подсказка описания таска: [task-hint](docs/features/task-hint.md)
 - Окно текущей сессии на плашке: [session-hint](docs/features/session-hint.md)
 - Связи `relatedTaskIds` дают контекст: [related-cards](docs/features/related-cards.md)
 - Приоритет (`priority`), `todo` по убыванию: [card-priority](docs/features/card-priority.md)
-- Списки задач фичи: In Progress → Done, Backlog в хвосте: [subtask-hierarchy](docs/features/subtask-hierarchy.md)
-- Порядок карточек — порядок массива в реестре: [card-order](docs/features/card-order.md)
-- Подзадачи: планирующие колонки — только корневые: [subtask-hierarchy](docs/features/subtask-hierarchy.md)
+- Списки задач фичи: In Progress → Done, Backlog в хвосте; планирующие колонки — только корневые: [subtask-hierarchy](docs/features/subtask-hierarchy.md)
+- Порядок карточек — порядок массива: [card-order](docs/features/card-order.md)
 - Колонка Done — история, зелёная точка непрочитанной: [settled-column](docs/features/settled-column.md)
 - Колонок шесть, `failed` нет: [host-registry](docs/features/host-registry.md)
-- Плашка вида одна на все пять видов: [card-types](docs/features/card-types.md)
 - Изоляция: `isolationMode`, `branchIsolationBaseBranch`: [branch-isolation](docs/features/branch-isolation.md)
 - Вложения: хранилище доски, метаданные проверяет Host: [attachments](docs/features/attachments.md)
 - Делегирование через пресет `tasks-flow-dispatcher`: [dispatcher-delegation](docs/features/dispatcher-delegation.md)
@@ -71,6 +69,7 @@
 
 ## Поверхность для модели
 
+- Промпт прогона: задача, блок доски за ней: [run-prompt-composition](docs/features/run-prompt-composition.md)
 - Промпты host-половины на английском: [model-prompt-language](docs/features/model-prompt-language.md)
 - Десять инструментов `tasks_flow_*`, `tasks_flow_verify` нет: [agent-tool-surface](docs/features/agent-tool-surface.md)
 - Контракт расширений: четыре подместа, очистка учётных данных: [extension-contract](docs/features/extension-contract.md)

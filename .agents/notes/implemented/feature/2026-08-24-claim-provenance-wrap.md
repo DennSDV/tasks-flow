@@ -8,6 +8,8 @@ issue: anrenlx/dsh-web-ui#6
 
 Status: implemented
 
+> Note: Card #255 superseded the ORDER recorded here: the handover reference preamble no longer precedes the provenance wrap — the wrap now opens the prompt around the card's task, and the handover references follow inside the board instruction block after it. The wrap itself, its template and the escaping are unchanged — see [a run's prompt is the card's task first, then one board instruction block](2026-12-13-task-board-run-prompt-single-block.md).
+
 ## Problem
 
 ADR 0001 adversarial scenario c: frozen card text is stored prompt input that executes later in a fresh session, so a stored prompt injection can ride the card instruction into an unwary picking-up agent. The board also had no audit answer to "which session authored this freeze / which session claimed this card".

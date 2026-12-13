@@ -155,11 +155,14 @@ function admit(
 /** The tag every seeded card carries, so a prompt's tag section is exercised too. */
 const TAG: TaskTag = { name: 'line', promptPrefix: 'Focus on the parser.' }
 
-/** The tag section of a seeded card's prompt. */
-const TAG_SECTION = 'Tag hints (task board tags, injected before every run):\n- [line] Focus on the parser.'
+/** The tag section of a seeded card's prompt, inside the board block. */
+const TAG_SECTION = 'Tag hints:\n- [line] Focus on the parser.'
+
+/** The header that opens the board's instruction block after the card's task. */
+const BOARD_HEADER = 'Task board instructions for this run (the card\'s own task is above; every section below is written by the board):'
 
 /** The prompt a seeded card gets when nothing is injected ahead of its tag section. */
-const UNTOUCHED_PROMPT = TAG_SECTION + '\n\ndo the work'
+const UNTOUCHED_PROMPT = 'do the work\n\n' + BOARD_HEADER + '\n\n' + TAG_SECTION
 
 /**
  * The launch-context section a run pressed on a card carries at the end of its
@@ -275,7 +278,7 @@ describe('a launch nobody intercepts', () => {
 })
 
 describe('a launch a provider keeps local', () => {
-  it('operator sees the handler preamble open the prompt and the rest of it unchanged', async () => {
+  it('operator sees the handler preamble lead the board block after the card body, the rest unchanged', async () => {
     // Given a provider that keeps the run in the board's own session and states
     // its context in a preamble typed with surrounding whitespace
     const { host, prompts, creates } = boardWithHandler(() => ({
@@ -288,12 +291,13 @@ describe('a launch a provider keeps local', () => {
     host.apply('run-card', { kind: 'run', taskId: 'card' })
     await flushLaunchChain()
 
-    // Then the board's own session launched it, and the prompt is the trimmed
-    // preamble followed by exactly the text an unintercepted run produces
+    // Then the board's own session launched it, and the prompt is the card
+    // body, then the board block opening with the trimmed preamble, then
+    // exactly the sections an unintercepted run produces
     expect(creates).toHaveLength(1)
     expect(prompts).toEqual([{
       sessionId: 'session-1',
-      text: 'Run this card against the lab host.\n\n' + cardRunPrompt('card'),
+      text: 'do the work\n\n' + BOARD_HEADER + '\n\nRun this card against the lab host.\n\n' + TAG_SECTION + '\n\n' + cardContextSection('card'),
       mode: 'queue',
     }])
     expect(host.ledger.getTask('card')?.executions).toHaveLength(1)

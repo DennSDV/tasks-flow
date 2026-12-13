@@ -1140,7 +1140,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       reuseSession: { type: 'boolean', description: 'Continue later runs in the previous execution session instead of a fresh conversation.' },
       tags: {
         type: 'array',
-        description: 'Labels: the name renders as a badge and drives the board filter; promptPrefix is injected ahead of the execution prompt on every run.',
+        description: 'Labels: the name renders as a badge and drives the board filter; promptPrefix is injected as a `Tag hints` section of the task board instruction block in the execution prompt on every run.',
         items: {
           type: 'object',
           additionalProperties: false,

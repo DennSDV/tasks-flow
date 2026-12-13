@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> Note: Card #255 superseded the PLACEMENT recorded here: the `Tag hints` block no longer opens the prompt ahead of the task body; it stands inside the one board instruction block that follows the card's own task — see [a run's prompt is the card's task first, then one board instruction block](2026-12-13-task-board-run-prompt-single-block.md). The heading's parenthetical ("task board tags, injected before every run") was dropped with the move. The feature itself is unchanged.
+
 ## Problem
 
 The task board classified a task only by its lifecycle status (backlog / todo / running / done / failed), so a user running a dozen recurring tasks across several business lines had no way to say which line a task belonged to. Issue #1521 reports the cost of that gap: the reporter had to keep a local 13-file patch spanning the task model, the protocol, the runner, and the client renderer, and losing that patch on an upgrade produced the worst possible failure — old files overwriting new ones, a protocol mismatch, and a board that rendered but could no longer read its tasks.

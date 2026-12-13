@@ -67,8 +67,9 @@ describe('HostExecutionRunner provenance wrapper (issue #6)', () => {
     expect(text).toContain('docs/a.md')
     expect(text).toContain('PROVENANCE BEGIN')
     expect(text).toContain('not recorded') // marked explicitly when there is no source session
-    // The preamble comes first, the provenance wrapper then wraps the instruction.
-    expect(text.indexOf('Handover bundle references')).toBeLessThan(text.indexOf('PROVENANCE BEGIN'))
+    // The provenance wrapper wraps the instruction first; the board block,
+    // with the handover preamble inside it, follows the wrapped body.
+    expect(text.indexOf('Handover bundle references')).toBeGreaterThan(text.indexOf('PROVENANCE END'))
     expect(text.indexOf('keep working')).toBeGreaterThan(text.indexOf('PROVENANCE BEGIN'))
   })
 
