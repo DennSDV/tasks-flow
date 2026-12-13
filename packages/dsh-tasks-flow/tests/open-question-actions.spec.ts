@@ -342,7 +342,7 @@ describe('what a text limit may and may not do to what a person wrote', () => {
     // apart from the whitespace between them)
     const moved = theQuestion(ledger)
     expect((moved?.text.length ?? 0) <= 80).toBe(true)
-    const whole = questionFullText(moved ?? { id: '', text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })
+    const whole = questionFullText(moved ?? { text: '', entries: [] })
     expect(whole.replace(/\s+/g, ' ')).toBe(answer.replace(/\s+/g, ' '))
     ledger.dispose()
   })

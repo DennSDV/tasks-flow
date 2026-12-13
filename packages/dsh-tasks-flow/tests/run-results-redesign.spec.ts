@@ -241,7 +241,7 @@ describe('the bounds of a run result', () => {
     // readable again from the history of the question
     expect((raised?.text.length ?? 0) <= 200).toBe(true)
     expect(questionCarriesText(raised ?? { entries: [] })).toBe(true)
-    expect(questionFullText(raised ?? { text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })).toBe(asked)
+    expect(questionFullText(raised ?? { text: '', entries: [] })).toBe(asked)
   })
 
   it('operator sees a question longer than the board default read back whole', () => {
@@ -255,9 +255,9 @@ describe('the bounds of a run result', () => {
 
     // Then the whole of it is still readable, and a reload of the card reads it
     // just as well: the board no longer throws away what does not fit
-    expect(questionFullText(raised ?? { id: '', text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })).toBe(asked)
+    expect(questionFullText(raised ?? { text: '', entries: [] })).toBe(asked)
     const [reloaded] = normalizeOpenQuestions([raised]) ?? []
-    expect(questionFullText(reloaded ?? raised ?? { id: '', text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })).toBe(asked)
+    expect(questionFullText(reloaded ?? raised ?? { text: '', entries: [] })).toBe(asked)
   })
 
   it('operator sees the default bound of a question at five hundred characters', () => {

@@ -458,6 +458,7 @@ describe('the question whose text is longer than its limit', () => {
       id: 'question-1',
       text,
       raisedAt: at,
+      number: 1,
       status: 'open',
       kind: 'decision',
       entries: carried.map((piece, index): QuestionEntry => ({
@@ -516,12 +517,12 @@ describe('the question whose text is longer than its limit', () => {
     const questions = [carriedQuestion(stored.text, stored.carried)]
 
     // When the card is repaired under no limit at all
-    const [repaired] = normalizeOpenQuestions(questions, UNLIMITED_TEXT_LENGTH)
+    const [repaired] = normalizeOpenQuestions(questions, UNLIMITED_TEXT_LENGTH) ?? []
 
     // Then the stored text is kept whole and the carry of the history stays with
     // it, so the question reads as the one thing that was asked
     expect(repaired?.text).toBe(stored.text)
-    expect(questionFullText(repaired ?? questions[0] ?? { id: '', text: '', raisedAt: 0, status: 'open', kind: 'decision', entries: [] })).toBe(text)
+    expect(questionFullText(repaired ?? questions[0] ?? { text: '', entries: [] })).toBe(text)
   })
 
   it('operator reading the carried pieces as history sees the question, not a comment', () => {
@@ -544,7 +545,7 @@ describe('the question whose text is longer than its limit', () => {
 describe('the history entry longer than its limit', () => {
   /** A question with no history yet. */
   function empty(): CardOpenQuestion {
-    return { id: 'question-1', text: 'which format?', raisedAt: NOW, status: 'open', kind: 'decision', entries: [] }
+    return { id: 'question-1', text: 'which format?', raisedAt: NOW, number: 1, status: 'open', kind: 'decision', entries: [] }
   }
 
   it('operator writing a long comment sees it stored in pieces that read back as one', () => {
