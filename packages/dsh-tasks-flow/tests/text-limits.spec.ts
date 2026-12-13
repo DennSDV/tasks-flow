@@ -23,7 +23,6 @@ import {
   DROPPED_TEXT_LENGTH,
   UNLIMITED_TEXT_LENGTH,
   boundTextLength,
-  cutTextPiece,
   normalizeTextLength,
   resolveTextLimits,
   splitTextByLimit,
