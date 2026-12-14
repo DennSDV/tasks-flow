@@ -12,7 +12,7 @@
 import { act } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cardLabels } from '../src/client/board/card-view.ts'
-import { en, t } from '../src/client/locales.ts'
+import { en } from '../src/client/locales.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import {
   TEST_INFRA_BOOTSTRAP_TAG,
@@ -35,23 +35,39 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
 const wait: TestInfraWait = { workspaceId: 'ws1', since: 1_000, status: 'missing' }
 
 describe('the test-infrastructure card marks', () => {
-  it('a card held for the infrastructure wears the waiting mark', () => {
-    const marks = cardLabels(card({ testInfraWait: wait })).map(label => label.key)
+  it('operator sees a card held for the infrastructure wear the waiting mark', () => {
+    // Given a card the queue is holding for a project's test infrastructure
+    const held = card({ testInfraWait: wait })
+    // When the board derives the marks of its row
+    const marks = cardLabels(held).map(label => label.key)
+    // Then the row states that the card waits for the infrastructure
     expect(marks).toContain('card.label.waitingTestInfra')
   })
 
-  it('a bootstrap card wears the bootstrap mark', () => {
-    const marks = cardLabels(card({ tags: [{ name: TEST_INFRA_BOOTSTRAP_TAG }] })).map(label => label.key)
+  it('operator sees a bootstrap card wear the bootstrap mark', () => {
+    // Given a card tagged as the bootstrap job of a project
+    const bootstrap = card({ tags: [{ name: TEST_INFRA_BOOTSTRAP_TAG }] })
+    // When the board derives the marks of its row
+    const marks = cardLabels(bootstrap).map(label => label.key)
+    // Then the row states that the card builds the passport
     expect(marks).toContain('card.label.testInfraBootstrap')
   })
 
-  it('a doctor card wears the base-health mark', () => {
-    const marks = cardLabels(card({ tags: [{ name: TEST_DOCTOR_TAG }] })).map(label => label.key)
+  it('operator sees a doctor card wear the base-health mark', () => {
+    // Given a card the doctor raised about a broken base
+    const doctor = card({ tags: [{ name: TEST_DOCTOR_TAG }] })
+    // When the board derives the marks of its row
+    const marks = cardLabels(doctor).map(label => label.key)
+    // Then the row states that the card came from the doctor
     expect(marks).toContain('card.label.testDoctor')
   })
 
-  it('a plain card wears none of them', () => {
-    const marks = cardLabels(card()).map(label => label.key)
+  it('operator sees a plain card wear none of the test-infrastructure marks', () => {
+    // Given a card with no wait and no test-infrastructure tag
+    const plain = card()
+    // When the board derives the marks of its row
+    const marks = cardLabels(plain).map(label => label.key)
+    // Then none of the three marks shows on it
     expect(marks).not.toContain('card.label.waitingTestInfra')
     expect(marks).not.toContain('card.label.testInfraBootstrap')
     expect(marks).not.toContain('card.label.testDoctor')
@@ -92,14 +108,18 @@ describe('the test-infrastructure settings topic', () => {
   }
 
   it('operator opening the topic reaches each workspace mode, doctor and result', async () => {
+    // Given a deployment whose read route answers with two projects
     stubTestInfra()
     const setTestInfraConfig = vi.fn(async () => true)
     const container = render({ ...cardProps(), setTestInfraConfig } as never)
     act(() => { header(container, en['settings.title']).click() })
     // The read resolves on a microtask; flush it.
     await act(async () => { await Promise.resolve() })
+
+    // When the operator opens the test-infrastructure topic
     act(() => { header(container, en['settings.testInfraTopic']).click() })
 
+    // Then the topic shows the stored facts of every workspace, read-only.
     expect(container.textContent).toContain('Project One')
     expect(container.textContent).toContain('Project Two')
     // The mode segments carry their labels.
@@ -118,7 +138,8 @@ describe('the test-infrastructure settings topic', () => {
     expect(cron?.value).toBe('0 3 * * *')
   })
 
-  it('picking a mode writes through the configuration-document writer', async () => {
+  it('operator picking a mode writes it through the configuration-document writer', async () => {
+    // Given the same topic open on a card whose writer the spec can watch
     stubTestInfra()
     const setTestInfraConfig = vi.fn(async () => true)
     const container = render({ ...cardProps(), setTestInfraConfig } as never)
@@ -126,12 +147,15 @@ describe('the test-infrastructure settings topic', () => {
     await act(async () => { await Promise.resolve() })
     act(() => { header(container, en['settings.testInfraTopic']).click() })
 
-    // Click the "Off" segment of Project One (its accessible name is the mode label).
+    // When the operator picks the "Off" segment of Project One (its accessible
+    // name is the mode label).
     const segments = [...container.querySelectorAll('button')].filter(
       button => button.textContent === en['settings.testInfraMode.off'],
     )
     expect(segments.length).toBeGreaterThan(0)
     await act(async () => { segments[0]?.click() })
+
+    // Then the card writes exactly that mode through the configuration writer.
     expect(setTestInfraConfig).toHaveBeenCalledWith('ws1', { mode: 'off' })
   })
 })

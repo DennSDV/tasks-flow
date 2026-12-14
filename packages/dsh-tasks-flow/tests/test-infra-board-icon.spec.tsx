@@ -4,9 +4,10 @@
  *
  * The glyph must reuse the configuration surface's single read and the single
  * check call (`useTasksFlowTestInfra`, `checkWorkspaceTestInfra`), so these
- * specs pin exactly that: the click hits the doctor's check route the panel's
- * verify button hits, the colour follows the probe outcome of the shared
- * snapshot, and a finished re-check repaints the glyph without a reload.
+ * specs pin exactly that, from the seat of the operator who reads the column:
+ * the click hits the doctor's check route the panel's verify button hits, the
+ * colour follows the probe outcome of the shared snapshot, and a finished
+ * re-check repaints the glyph without a reload.
  */
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -54,9 +55,15 @@ function stubRoutes(gets: TasksFlowTestInfraSnapshot[], calls: string[]): void {
   }))
 }
 
-/** Let every queued promise and state update settle. */
+/**
+ * Let the read's promise chain and React's queued updates settle without a
+ * timer: each hop yields one microtask turn, so the fetch/`json()`/`setState`
+ * chain runs to its end inside `act`, bounded rather than slept on.
+ */
 async function flush(): Promise<void> {
-  await act(async () => { await new Promise(resolve => { setTimeout(resolve, 0) }) })
+  await act(async () => {
+    for (let hop = 0; hop < 8; hop++) await Promise.resolve()
+  })
 }
 
 function card(workspaceId: string | undefined): TaskRecord {
@@ -64,24 +71,39 @@ function card(workspaceId: string | undefined): TaskRecord {
 }
 
 describe('the Test column workspaces', () => {
-  it('names the distinct projects of the column cards', () => {
-    expect(testColumnWorkspaces([card('ws1'), card('ws2'), card('ws1')], ['fallback']))
-      .toEqual(['ws1', 'ws2'])
+  it('operator sees the Test column stand for each project its own cards live in', () => {
+    // Given three cards of the Test column, two of them in the same project
+    const cards = [card('ws1'), card('ws2'), card('ws1')]
+    // When the column names the projects the glyph stands for
+    const workspaces = testColumnWorkspaces(cards, ['fallback'])
+    // Then the glyph speaks for each distinct project once, in card order
+    expect(workspaces).toEqual(['ws1', 'ws2'])
   })
 
-  it('falls back to the shown projects while the column is empty', () => {
-    expect(testColumnWorkspaces([card(undefined)], ['wsA', 'wsB'])).toEqual(['wsA', 'wsB'])
+  it('operator sees an empty Test column speak for the projects the board shows', () => {
+    // Given a Test column whose cards name no project at all
+    const cards = [card(undefined)]
+    // When the column names the projects the glyph stands for
+    const workspaces = testColumnWorkspaces(cards, ['wsA', 'wsB'])
+    // Then the glyph falls back to the projects the board is showing
+    expect(workspaces).toEqual(['wsA', 'wsB'])
   })
 })
 
 describe('the configured verdict', () => {
-  it('is green only when every covered workspace probes ready', () => {
+  it('operator sees the glyph green only when every covered workspace probes ready', () => {
+    // Given the shared snapshot of probe outcomes
+    // When the glyph decides its colour for the workspaces it covers
+    // Then only an all-ready snapshot reads as configured
     expect(testInfraConfigured(['ws1'], [entry('ready')])).toBe(true)
     expect(testInfraConfigured(['ws1'], [entry('missing')])).toBe(false)
     expect(testInfraConfigured(['ws1', 'ws2'], [entry('ready')])).toBe(false)
   })
 
-  it('is red before the shared read has answered', () => {
+  it('operator sees the glyph red before the shared read has answered', () => {
+    // Given a board whose test-infrastructure read has not answered yet
+    // When the glyph decides its colour for a covered workspace
+    // Then an unknown state is not a configured one
     expect(testInfraConfigured(['ws1'], undefined)).toBe(false)
   })
 })
@@ -97,35 +119,43 @@ describe('the verify glyph', () => {
     return container.querySelector<HTMLButtonElement>('button')!
   }
 
-  it('paints red while the project is not configured', async () => {
+  it('operator sees the glyph red while the project is not configured', async () => {
+    // Given a snapshot whose only workspace probes missing
     stubRoutes([{ workspaces: [entry('missing')] }], [])
+    // When the glyph mounts for that workspace
     const container = mount(<TestInfraCheckIcon workspaces={['ws1']} />)
     await flush()
+    // Then the glyph is red and says why in its own words
     expect(glyph(container).getAttribute('data-state')).toBe('bad')
     expect(glyph(container).title).toBe(en['board.testInfraCheck.bad'])
   })
 
-  it('paints green once the probe says ready', async () => {
+  it('operator sees the glyph green once the probe says ready', async () => {
+    // Given a snapshot whose only workspace probes ready
     stubRoutes([{ workspaces: [entry('ready')] }], [])
+    // When the glyph mounts for that workspace
     const container = mount(<TestInfraCheckIcon workspaces={['ws1']} />)
     await flush()
+    // Then the glyph is green and names the configured state
     expect(glyph(container).getAttribute('data-state')).toBe('ok')
     expect(glyph(container).title).toBe(en['board.testInfraCheck.ok'])
   })
 
-  it('clicks run the configuration panel check and repaint from the re-read', async () => {
+  it('operator clicking the glyph gets the panel check and a repaint from the re-read', async () => {
+    // Given an unconfigured project whose re-read after the check says ready
     const calls: string[] = []
     stubRoutes([{ workspaces: [entry('missing')] }, { workspaces: [entry('ready')] }], calls)
     const container = mount(<TestInfraCheckIcon workspaces={['ws1']} />)
     await flush()
     expect(glyph(container).getAttribute('data-state')).toBe('bad')
 
+    // When the operator clicks the glyph instead of opening the configuration
     await act(async () => { glyph(container).click() })
     await flush()
 
-    // The same call the settings verify button makes: one POST to the check route.
+    // Then the same call the settings verify button makes runs: one POST to the
+    // check route, and the glyph follows the refreshed snapshot without a reload.
     expect(calls.some(call => call.startsWith('POST ') && call.includes('/test-infra/check?workspaceId=ws1'))).toBe(true)
-    // The glyph follows the refreshed snapshot without a reload.
     expect(glyph(container).getAttribute('data-state')).toBe('ok')
   })
 })
@@ -185,20 +215,26 @@ describe('the glyph on the board', () => {
       .map(column => column.getAttribute('data-status') ?? '')
   }
 
-  it('the Test column header carries the red glyph while the project is unconfigured', async () => {
+  it('operator sees the red glyph on the Test column header alone while the project is unconfigured', async () => {
+    // Given a board with one card in the Test column of an unconfigured project
     stubRoutes([{ workspaces: [entry('missing')] }], [])
+    // When the board mounts and the shared read answers
     const container = await mountBoard(fakeController([boardTask({ status: 'test', workspaceId: 'ws1' })]))
     await flush()
+    // Then only the Test column header carries the glyph, in its bad state
     expect(glyphColumns(container)).toEqual(['test'])
     const button = [...container.querySelector('section[data-status="test"]')!.querySelectorAll('header button')]
       .find(candidate => (candidate.getAttribute('title') ?? '') === en['board.testInfraCheck.bad'])!
     expect(button.getAttribute('data-state')).toBe('bad')
   })
 
-  it('the Test column header carries the green glyph once the passport probes ready', async () => {
+  it('operator sees the green glyph on the Test column header once the passport probes ready', async () => {
+    // Given a board with one card in the Test column of a configured project
     stubRoutes([{ workspaces: [entry('ready')] }], [])
+    // When the board mounts and the shared read answers
     const container = await mountBoard(fakeController([boardTask({ status: 'test', workspaceId: 'ws1' })]))
     await flush()
+    // Then the Test column header carries the glyph in its ok state
     expect(glyphColumns(container)).toEqual(['test'])
     const button = [...container.querySelector('section[data-status="test"]')!.querySelectorAll('header button')]
       .find(candidate => (candidate.getAttribute('title') ?? '') === en['board.testInfraCheck.ok'])!
