@@ -900,10 +900,23 @@ export interface ReviewToolMaskFace {
   probe?: () => void
   /**
    * Restrict the tools the live agent of the session may call.
- * @param sessionId - the session whose agent is masked.
- * @param allow - the tools the agent may keep.
- */
+   *
+   * The mask is verified: a deployment that accepts the call and serves the
+   * project tools all the same refuses the review rather than reporting an
+   * isolation it cannot see.
+   *
+   * @param sessionId - the session whose agent is masked.
+   * @param allow - the tools the agent may keep.
+   */
   apply: (sessionId: string, allow: readonly string[]) => void
+  /**
+   * Lift the mask of a session the board is abandoning.
+   *
+   * Optional: the mask belongs to the agent scope and unwinds with it, so a
+   * board that never releases one leaks nothing. The review path keeps its
+   * session to the end and does not need this call.
+   */
+  release?: (sessionId: string) => void
 }
 
 export class HostExecutionRunner {

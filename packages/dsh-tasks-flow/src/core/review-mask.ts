@@ -17,6 +17,12 @@
  * of that agent, so it belongs to exactly one review: the session of a review
  * is never reused, and nothing else in the board is masked by it.
  *
+ * What "applied" means is settled by what a model step declares: the entries of
+ * the ROOT the agent's scope selects. The board therefore installs a root that
+ * knows only the mask, and falls back to a scope restriction where a deployment
+ * refuses a second root — a restriction alone cannot hide what the agent's own
+ * scope offers, since its registrations and inclusions are exempt from it.
+ *
  * The mask FAILS CLOSED. A deployment that cannot restrict the tools of the
  * session — no agent registry, no tool service, or a service that refuses the
  * restriction — gets NO reviewer at all: the board does not fall back to an
@@ -28,7 +34,15 @@
  * review when it is anything but the mask. A restriction that was accepted and
  * not applied is the one failure this feature must never report as success —
  * it is exactly how a light review came back from a live deployment serving all
- * fifty-eight tools of the project behind a brief that named three.
+ * fifty-eight tools of the project behind a brief that named three. The read is
+ * the read the model step performs, with the agent as its viewing scope: the
+ * unscoped view lists every tool of the deployment regardless of what an agent
+ * sees, so it measures nothing.
+ *
+ * The system prompt is NOT evidence about the mask: a tool's guidance section
+ * renders from the registrations of the viewing scope, not from the root a step
+ * declares, so `tool:pwsh` survives a working mask. The `request/header` of the
+ * review session and this read-back are the evidence.
  *
  * Pure: no cordis, no filesystem, no git.
  */

@@ -32,26 +32,40 @@ interface Restriction {
 }
 
 /**
- * How the fake tool service answers what a scope serves after a restriction.
+ * How the fake tool service of a deployment answers the mask.
  *
- * `restricted` is a deployment that applies the mask; `ignored` is one that
- * accepts the call and serves the project all the same — the live failure the
- * read-back exists to catch; `absent` is one that cannot be read at all;
- * `short` is one that drops a tool the mask keeps.
+ * `rooted` is a deployment that serves the entries of the installed root — the
+ * mechanism that masks a reviewer by what its model step declares; `restricted`
+ * is one that refuses a second root and applies the scope restriction; `ignored`
+ * accepts both calls and serves the project all the same — the live failure the
+ * read-back exists to catch; `absent` cannot be read at all; `short` drops a
+ * tool the mask keeps.
  */
-type Serving = 'restricted' | 'ignored' | 'absent' | 'short'
+type Serving = 'rooted' | 'restricted' | 'ignored' | 'absent' | 'short'
 
 /** The tools a project serves an agent before any mask. */
 const PROJECT_TOOLS = ['pwsh', 'read', 'grep', 'tasks_flow_list', 'tasks_flow_get', 'tasks_flow_review']
+
+/** One root registry a tool service was asked to install. */
+interface Root {
+  getAll: () => readonly unknown[]
+  get: (name: string) => unknown
+  register: (tool: unknown) => () => void
+  include: (registry: unknown) => () => void
+}
 
 /**
  * A tool service that records every restriction it is asked for.
  * @param log - the restrictions the service records.
  * @param serving - how the service answers the read-back of the mask.
+ * @param roots - the root registries the service is asked to install.
  * @returns the cordis plugin class of that service.
  */
-function recordingTools(log: Restriction[], serving: Serving = 'restricted'): new (ctx: Context) => Service {
+function recordingTools(log: Restriction[], serving: Serving = 'restricted', roots: Root[] = []): new (ctx: Context) => Service {
   return class extends Service {
+    /** The entries this scope serves now: the installed root, or the project. */
+    private served: readonly unknown[] = PROJECT_TOOLS.map(name => ({ name }))
+
     constructor(ctx: Context) {
       super(ctx, 'tools')
     }
@@ -63,7 +77,22 @@ function recordingTools(log: Restriction[], serving: Serving = 'restricted'): ne
      */
     restrict(filter: { allow: readonly string[] }): () => void {
       log.push({ allow: filter.allow, inAgentScope: AGENT_SCOPE in this.ctx })
+      if (serving === 'restricted') this.served = filter.allow.map(name => ({ name }))
       return () => {}
+    }
+
+    /**
+     * Install a root registry for this scope, as a provider does.
+     * @param registry - the root whose entries this scope declares.
+     * @returns the disposer that lifts the selection.
+     */
+    setRoot(registry: Root): () => void {
+      roots.push(registry)
+      if (serving === 'rooted') this.served = registry.getAll()
+      if (serving === 'restricted') throw new Error('Only one root tool registry may be installed in each scope')
+      return () => {
+        if (serving === 'rooted') this.served = PROJECT_TOOLS.map(name => ({ name }))
+      }
     }
 
     /**
@@ -71,12 +100,9 @@ function recordingTools(log: Restriction[], serving: Serving = 'restricted'): ne
      * @returns the served tool entries, or nothing when the view cannot be read.
      */
     getAll(): readonly unknown[] | undefined {
-      const last = log[log.length - 1]
       if (serving === 'absent') return undefined
-      if (last === undefined) return []
-      if (serving === 'ignored') return PROJECT_TOOLS.map(name => ({ name }))
-      if (serving === 'short') return last.allow.slice(1).map(name => ({ name }))
-      return last.allow.map(name => ({ name }))
+      if (serving === 'short') return PROJECT_TOOLS.filter(name => name !== 'tasks_flow_review').map(name => ({ name }))
+      return this.served
     }
   }
 }
@@ -89,6 +115,8 @@ interface Deployment {
   agentCtx?: Context
   /** The restrictions the tool service of the deployment recorded. */
   restrictions: Restriction[]
+  /** The root registries the tool service of the deployment was asked to install. */
+  roots: Root[]
 }
 
 /**
@@ -99,8 +127,9 @@ interface Deployment {
 async function deployment(options: { tools?: boolean; agents?: boolean; serving?: Serving } = {}): Promise<Deployment> {
   const root = new Context()
   const restrictions: Restriction[] = []
+  const roots: Root[] = []
   if (options.tools !== false) {
-    await root.plugin(recordingTools(restrictions, options.serving ?? 'restricted'))
+    await root.plugin(recordingTools(restrictions, options.serving ?? 'restricted', roots))
   }
   const agentCtx = options.tools === false ? undefined : await new Promise<Context>((resolve) => {
     void root.plugin({ inject: ['tools'], apply: (ctx) => { resolve(ctx) } })
@@ -117,7 +146,7 @@ async function deployment(options: { tools?: boolean; agents?: boolean; serving?
   const boardCtx = await new Promise<Context>((resolve) => {
     void root.plugin({ apply: (ctx) => { resolve(ctx) } })
   })
-  return { boardCtx, agentCtx, restrictions }
+  return { boardCtx, agentCtx, restrictions, roots }
 }
 
 /**
@@ -254,5 +283,61 @@ describe('the mask of a light review', () => {
     // Then the mask fails closed: a reviewer that cannot deliver a verdict is no reviewer
     expect(failure).toBeInstanceOf(ReviewMaskError)
     expect(failure.message).toContain('does not serve')
+  })
+
+  it('operator masks the reviewer by the root its session declares, before any restriction', async () => {
+    // Given a deployment that serves the entries of the root an agent selects
+    const deployed = await deployment({ serving: 'rooted' })
+    const mask = createReviewToolMask(deployed.boardCtx)
+
+    // When the board masks a review session
+    mask.apply('session-review', ['tasks_flow_get', 'tasks_flow_review'])
+
+    // Then the mask is a root of exactly those tools, and the project is not reachable through it
+    expect(deployed.roots).toHaveLength(1)
+    const root = deployed.roots[0]
+    expect(root?.getAll().map(entry => (entry as { name: string }).name)).toEqual(['tasks_flow_get', 'tasks_flow_review'])
+    expect(root?.get('pwsh')).toBeUndefined()
+    // And the root is a registry the service may install: it is asked to include
+    // the scope registrations and must refuse, or the mask serves them all again
+    expect(typeof root?.include).toBe('function')
+    expect(typeof root?.register).toBe('function')
+    expect(() => root?.include({ get: () => undefined, getAll: () => [] })).not.toThrow()
+    // And the restriction was never needed, because the root is proven by the read-back
+    expect(deployed.restrictions).toHaveLength(0)
+  })
+
+  it('operator lifts the mask of a review session the board abandons', async () => {
+    // Given a masked review session in a deployment that serves root entries
+    const deployed = await deployment({ serving: 'rooted' })
+    const mask = createReviewToolMask(deployed.boardCtx)
+    mask.apply('session-review', ['tasks_flow_get', 'tasks_flow_review'])
+    const view = deployed.boardCtx.get('tools') as { getAll: () => readonly unknown[] }
+    const served = () => (view.getAll() as { name: string }[]).map(entry => entry.name)
+    expect(served()).toEqual(['tasks_flow_get', 'tasks_flow_review'])
+
+    // When the board releases that session
+    mask.release?.('session-review')
+
+    // Then the session serves the project again, and a second release says nothing
+    expect(served()).toEqual([...PROJECT_TOOLS])
+    expect(() => { mask.release?.('session-review') }).not.toThrow()
+  })
+
+  it('operator reads both refusals when a deployment honours neither mechanism', async () => {
+    // Given a deployment that accepts the root and the restriction and applies neither
+    const deployed = await deployment({ serving: 'ignored' })
+    const mask = createReviewToolMask(deployed.boardCtx)
+
+    // When the board masks a review session
+    const failure = failureOf(() => { mask.apply('session-review', ['tasks_flow_get', 'tasks_flow_review']) })
+
+    // Then the reason names both mechanisms it tried, and what leaked
+    expect(failure).toBeInstanceOf(ReviewMaskError)
+    expect(failure.message).toContain('masked root')
+    expect(failure.message).toContain('scoped restriction')
+    expect(failure.message).toContain('pwsh')
+    expect(deployed.roots).toHaveLength(1)
+    expect(deployed.restrictions).toHaveLength(1)
   })
 })

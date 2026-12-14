@@ -693,48 +693,131 @@ function resolveToolRoster(ctx: Context): string[] | undefined {
 }
 
 /**
- * The part of the tool service the review mask uses: a scoped restriction.
+ * The part of the tool service the review mask uses.
  *
  * The restriction is what makes a light reviewer light: it leaves the agent of
  * the review session with the board's read-side tools and the review tool, and
  * with nothing else at all. The prompt does not say this and must not: the tool
  * list of the session is the only thing a model cannot talk its way past.
  *
- * The mask also READS ITSELF BACK. A restriction that the deployment accepted
- * without applying is worse than one it refused: the board would report a
- * reviewer as isolated while its session serves the whole project to the model.
- * So the mask asks the same scoped view what it serves now and fails closed when
- * the answer is anything but the mask, or when the deployment cannot answer.
+ * Two mechanisms are tried, in the order the deployment can prove them: a
+ * per-agent ROOT (the entries a model step declares come from the root the agent
+ * scope selects, so installing a root that holds the mask is the mask itself)
+ * and the scope RESTRICTION. Both are called through the agent's own scoped
+ * view, and both are followed by the same read-back.
+ *
+ * The mask READS ITSELF BACK, through the read the model step performs:
+ * `getAll(agent)`, the entries of the root that agent selects. A restriction the
+ * deployment accepted without applying is worse than one it refused — the board
+ * would report a reviewer as isolated while its session serves the whole project
+ * to the model — so a mask that the read-back does not confirm is a failed mask,
+ * with what leaked in the reason. An unscoped read is NOT a substitute: it lists
+ * every registered tool of the deployment regardless of what any agent sees.
  */
 interface ReviewToolFace {
   restrict(filter: { allow: readonly string[] }): unknown
   /**
-   * The tool entries the calling scope serves, after restrictions.
+   * Install a root registry for the calling (agent) scope; the entries of that
+   * root are what the scope's model steps declare.
+   *
+   * Optional in the type because the board declares no tool service and reads
+   * this one structurally.
+   */
+  setRoot?: (registry: ReviewRootRegistry) => (() => void) | void
+  /**
+   * The tool entries the given viewing scope serves.
    *
    * Optional in the type because the board declares no tool service and reads
    * this one structurally: a deployment whose view answers nothing at all is
    * refused by the mask, which is the point of the read-back.
    */
-  getAll?: () => readonly unknown[]
+  getAll?: (scope?: unknown) => readonly unknown[]
 }
 
 /**
- * The names of the tools a scoped tool view serves.
+ * A root registry of the tool service: the entries one scope declares.
+ *
+ * The mask's root answers from what it was handed at construction and never
+ * reads the tool service back — the service rejects a root that does, and a
+ * root that included the scope's registrations would serve them all again.
+ */
+interface ReviewRootRegistry {
+  getAll: (scope?: unknown) => readonly unknown[]
+  get: (name: string, scope?: unknown) => unknown
+  register: (tool: unknown) => () => void
+  include: (registry: unknown) => () => void
+}
+
+/**
+ * The entries a viewing scope serves, as the mask reads them.
  *
  * @param tools - the scoped tool view of the review agent.
- * @returns the served tool names, or undefined when this view cannot be read.
+ * @param scope - the viewing scope: the live agent of the review session.
+ * @returns the served entries by name, or undefined when this view cannot be read.
  */
-function servedToolNames(tools: ReviewToolFace): string[] | undefined {
+function servedToolEntries(tools: ReviewToolFace, scope: unknown): Map<string, unknown> | undefined {
   if (typeof tools.getAll !== 'function') return undefined
   try {
-    const entries = tools.getAll()
+    const entries = tools.getAll(scope)
     if (!Array.isArray(entries)) return undefined
-    return entries
-      .map(entry => (entry as { name?: unknown }).name)
-      .filter((name): name is string => typeof name === 'string')
+    const served = new Map<string, unknown>()
+    for (const entry of entries) {
+      const name = (entry as { name?: unknown }).name
+      if (typeof name === 'string') served.set(name, entry)
+    }
+    return served
   } catch {
     return undefined
   }
+}
+
+/**
+ * The names a viewing scope serves.
+ *
+ * @param tools - the scoped tool view of the review agent.
+ * @param scope - the viewing scope: the live agent of the review session.
+ * @returns the served tool names, or undefined when this view cannot be read.
+ */
+function servedToolNames(tools: ReviewToolFace, scope: unknown): string[] | undefined {
+  const served = servedToolEntries(tools, scope)
+  return served === undefined ? undefined : [...served.keys()]
+}
+
+/**
+ * Whether a served list is exactly the mask.
+ *
+ * @param served - the names the session serves, or undefined when unreadable.
+ * @param allow - the names the mask keeps.
+ * @returns whether the session serves the mask and nothing else.
+ */
+function isMasked(served: string[] | undefined, allow: readonly string[]): boolean {
+  if (served === undefined) return false
+  const kept = new Set(allow)
+  return served.length === kept.size && served.every(name => kept.has(name))
+}
+
+/**
+ * The tools a session serves that the mask does not name.
+ *
+ * @param served - the names the session serves.
+ * @param allow - the names the mask keeps.
+ * @returns the leaked names, capped so the reason a card carries stays readable.
+ */
+function leakedNames(served: readonly string[], allow: readonly string[]): string {
+  const kept = new Set(allow)
+  const extra = served.filter(name => !kept.has(name))
+  return String(extra.length) + ' tool(s) outside the mask: '
+    + extra.slice(0, 8).join(', ') + (extra.length > 8 ? ', ...' : '')
+}
+
+/**
+ * The message of a failure, for a reason a person reads on the card.
+ *
+ * @param error - the failure the deployment answered with.
+ * @returns its message.
+ */
+function failureMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }
 
 /**
@@ -819,6 +902,10 @@ function scopedToolsOf(agent: { readonly ctx?: Context }): ReviewToolFace | unde
  * @returns the mask face of the board.
  */
 export function createReviewToolMask(ctx: Context): ReviewToolMaskFace {
+  // The disposers of the roots the board installed, by review session: a review
+  // session is never reused, and its agent scope unwinds the root with itself,
+  // so this map only lets the board lift a mask it decided to abandon.
+  const installed = new Map<string, () => void>()
   return {
     probe: () => {
       if (resolveToolService(ctx) === undefined) {
@@ -841,21 +928,59 @@ export function createReviewToolMask(ctx: Context): ReviewToolMaskFace {
       if (tools === undefined) {
         throw new ReviewMaskError('this deployment serves no tool service, so a reviewer cannot be isolated')
       }
-      tools.restrict({ allow: [...allow] })
-      const served = servedToolNames(tools)
+      const served = servedToolEntries(tools, agent)
       if (served === undefined) {
         throw new ReviewMaskError('this deployment gives the board no way to read back the tools a review session serves')
       }
-      const kept = new Set(allow)
-      const extra = served.filter(name => !kept.has(name))
-      if (extra.length > 0) {
-        throw new ReviewMaskError('the review session still serves ' + String(extra.length)
-          + ' tool(s) outside the mask: ' + extra.slice(0, 8).join(', ')
-          + (extra.length > 8 ? ', ...' : ''))
-      }
-      const missing = [...kept].filter(name => !served.includes(name))
+      const missing = allow.filter(name => !served.has(name))
       if (missing.length > 0) {
         throw new ReviewMaskError('the review session does not serve the tool(s) the mask keeps: ' + missing.join(', '))
+      }
+      const problems: string[] = []
+      // Mechanism one: the entries the agent's model step declares are the
+      // entries of the root that agent selects, so a root holding the mask IS
+      // the mask. The root answers from what it was handed and reads nothing.
+      if (typeof tools.setRoot === 'function') {
+        const masked = new Map(allow.map(name => [name, served.get(name)]))
+        try {
+          const disposer = tools.setRoot({
+            getAll: () => [...masked.values()],
+            get: (name: string) => masked.get(name),
+            register: () => () => {},
+            include: () => () => {},
+          })
+          if (typeof disposer === 'function') installed.set(sessionId, disposer)
+          if (isMasked(servedToolNames(tools, agent), allow)) return
+          problems.push('a masked root was installed and the session still serves '
+            + leakedNames(servedToolNames(tools, agent) ?? [], allow))
+        } catch (error) {
+          problems.push('the masked root was refused: ' + failureMessage(error))
+        }
+      } else {
+        problems.push('this deployment serves no per-agent tool root')
+      }
+      // Mechanism two: the scope restriction, which the deployment may accept
+      // for inherited tools and still not apply to what the agent scope itself
+      // offers — which is exactly what a live review showed.
+      try {
+        tools.restrict({ allow: [...allow] })
+        if (isMasked(servedToolNames(tools, agent), allow)) return
+        problems.push('a scoped restriction was accepted and the session still serves '
+          + leakedNames(servedToolNames(tools, agent) ?? [], allow))
+      } catch (error) {
+        problems.push('the scoped restriction was refused: ' + failureMessage(error))
+      }
+      throw new ReviewMaskError('the tools of the review session could not be restricted ('
+        + problems.join('; ') + ')')
+    },
+    release: (sessionId: string) => {
+      const disposer = installed.get(sessionId)
+      if (disposer === undefined) return
+      installed.delete(sessionId)
+      try {
+        disposer()
+      } catch {
+        // A root the deployment already lifted needs no second lifting.
       }
     },
   }
