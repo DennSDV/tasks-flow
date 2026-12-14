@@ -13,19 +13,67 @@ const require = createRequire(import.meta.url)
 
 /** The content sources are fetched into .market-inputs (market-inputs.lock.json). */
 const INPUTS = join(ROOT, '.market-inputs')
-const hasInputs = existsSync(join(INPUTS, 'skins'))
-  && existsSync(join(INPUTS, 'pet'))
-  && existsSync(join(INPUTS, 'community'))
-  && existsSync(join(INPUTS, 'presets'))
-const SKIP_REASON = 'market inputs not fetched; run node scripts/market-fetch-inputs.mjs'
 
-/** Resolve a package the aggregate depends on, the way market-build does. */
+/**
+ * Resolve a package the aggregate depends on, the way market-build does.
+ *
+ * @param {string} specifier - the package specifier to resolve.
+ * @returns {string} the directory holding that package's manifest.
+ */
 function resolveFamilyPackage(specifier) {
   return dirname(require.resolve(specifier + '/package.json', {
     paths: [join(ROOT, 'packages', 'dsh-web-all'), ROOT],
   }))
 }
 const SKIN_CENTER_DIR = resolveFamilyPackage('@linxin666/dsh-client-ui-skin-center')
+
+/**
+ * The `node_modules` directory whose dependencies the resolved package can
+ * actually load. The copy of the published bundle the fixture carries is
+ * imported from inside the fixture, so Node resolves its imports from the
+ * symlink the fixture plants beside that copy — and the symlink must name a
+ * directory that holds the package's own dependencies, not the directory the
+ * package itself sits in.
+ *
+ * Two layouts matter. A registry install puts the package in the pnpm virtual
+ * store (`<root>/node_modules/.pnpm/<name>@<ver>/node_modules/<name>`), where
+ * its dependencies sit in the `node_modules` one level above it. A local link —
+ * a workspace package or a satellite submodule — has no store entry: its
+ * dependencies resolve from whichever ancestor `node_modules` carries them
+ * (the package's own, or the repository root's). Guessing the layout from the
+ * path depth got the second case wrong and handed the fixture the repository
+ * root as a `node_modules`, so every import of the copied bundle failed.
+ *
+ * @returns {string|null} a directory to link, or null when nothing installed
+ *   can satisfy the package, which the cases below report as a skip.
+ */
+function depsDirOf(pkgDir) {
+  const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
+  const names = Object.keys(manifest.dependencies ?? {})
+  // A package with no declared dependency needs no link target that holds one;
+  // an empty directory of its own keeps the fixture's layout honest.
+  if (names.length === 0) return pkgDir
+  const candidates = [join(pkgDir, 'node_modules')]
+  for (let cur = dirname(pkgDir); cur !== dirname(cur); cur = dirname(cur)) {
+    candidates.push(join(cur, 'node_modules'))
+  }
+  for (const candidate of candidates) {
+    if (!existsSync(candidate)) continue
+    if (names.every(name => existsSync(join(candidate, name)))) return candidate
+  }
+  return null
+}
+const SKIN_CENTER_DEPS = depsDirOf(SKIN_CENTER_DIR)
+const DEPS_SKIP_REASON = 'skin-center dependencies not installed; run pnpm install'
+
+const hasInputs = existsSync(join(INPUTS, 'skins'))
+  && existsSync(join(INPUTS, 'pet'))
+  && existsSync(join(INPUTS, 'community'))
+  && existsSync(join(INPUTS, 'presets'))
+const SKIP_REASON = !hasInputs
+  ? 'market inputs not fetched; run node scripts/market-fetch-inputs.mjs'
+  : DEPS_SKIP_REASON
+const CAN_RUN = hasInputs && SKIN_CENTER_DEPS !== null
 
 /**
  * Assemble a true clean-checkout fixture: tracking-tree inputs only, no
@@ -81,13 +129,12 @@ function copyCommittedTree(dir) {
     mkdirSync(dirname(to), { recursive: true })
     cpSync(manifest, to)
   }
-  // Resolve the skin-center lib imports exactly as a pnpm checkout would.
-  // A workspace link keeps its dependencies inside the package; a registry
-  // install keeps its dependencies beside it in the pnpm store.
+  // Resolve the skin-center lib imports exactly as an installed checkout would:
+  // the link names the node_modules that carries the package's dependencies,
+  // wherever this install happens to keep it (inside the package, in the pnpm
+  // virtual store, or at the repository root for a linked satellite).
   symlinkSync(
-    existsSync(join(SKIN_CENTER_DIR, 'node_modules'))
-      ? join(SKIN_CENTER_DIR, 'node_modules')
-      : dirname(dirname(SKIN_CENTER_DIR)),
+    SKIN_CENTER_DEPS,
     join(dir, 'packages', 'skins', 'skin-center', 'node_modules'),
   )
 }
@@ -258,7 +305,7 @@ function runCheck(dir) {
 }
 
 before(() => {
-  if (!hasInputs) return
+  if (!CAN_RUN) return
   sharedDir = newFixtureDir()
   sharedStamp = stampTree(sharedDir)
 })
@@ -312,7 +359,7 @@ function treeDigest(root) {
 }
 
 test('clean checkout (no shell dist) passes market-build --check', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   const dir = borrowFixture(t, [])
   const result = runCheck(dir)
   assert.equal(result.status, 0, result.stderr)
@@ -327,7 +374,7 @@ test('clean checkout (no shell dist) passes market-build --check', (t) => {
  * had deleted it (2026-10-02).
  */
 test('full build without the shell dist preserves the committed tryon tree and ZIP downloads', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   borrowWritableDist(t, (dist) => {
     const dir = sharedDir
     const before = treeDigest(join(dist, 'tryon'))
@@ -353,7 +400,7 @@ test('full build without the shell dist preserves the committed tryon tree and Z
 })
 
 test('check refuses tampered tryon-assets output', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   const dir = borrowFixture(t, [join('market', 'dist', 'tryon-assets', 'skins', 'blue-fantasy', 'skin.css')])
   appendFileSync(join(dir, 'market', 'dist', 'tryon-assets', 'skins', 'blue-fantasy', 'skin.css'), '\ntampered{}')
   const result = runCheck(dir)
@@ -362,7 +409,7 @@ test('check refuses tampered tryon-assets output', (t) => {
 })
 
 test('check rejects an editor pick that names a missing catalog asset', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   const dir = borrowFixture(t, [join('market', 'editor-picks.json')])
   writeFileSync(join(dir, 'market', 'editor-picks.json'),
     JSON.stringify({ items: [{ kind: 'skin', id: 'no-such-skin' }] }))
@@ -372,7 +419,7 @@ test('check rejects an editor pick that names a missing catalog asset', (t) => {
 })
 
 test('check rejects an editor pick outside the skin / pet / plugin kinds', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   const dir = borrowFixture(t, [join('market', 'editor-picks.json')])
   writeFileSync(join(dir, 'market', 'editor-picks.json'),
     JSON.stringify({ items: [{ kind: 'preset', id: 'demo' }] }))
@@ -382,7 +429,7 @@ test('check rejects an editor pick outside the skin / pet / plugin kinds', (t) =
 })
 
 test('check refuses to compare dist against a cache that is off the pin', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   const dir = borrowFixture(t, PIN_SCRATCH)
   const pinned = 'a'.repeat(40)
   const stale = 'b'.repeat(40)
@@ -401,7 +448,7 @@ test('check refuses to compare dist against a cache that is off the pin', (t) =>
 })
 
 test('check proceeds to the dist comparison when the cache is on the pin', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   const dir = borrowFixture(t, PIN_SCRATCH)
   const pinned = 'c'.repeat(40)
   pinSkins(dir, pinned)
@@ -414,7 +461,7 @@ test('check proceeds to the dist comparison when the cache is on the pin', (t) =
 })
 
 test('check rejects undeclared files inside the committed tryon dir', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   const dir = borrowFixture(t, [join('market', 'dist', 'tryon', 'rogue.js')])
   writeFileSync(join(dir, 'market', 'dist', 'tryon', 'rogue.js'), 'rogue')
   const result = runCheck(dir)
@@ -430,7 +477,7 @@ test('check rejects undeclared files inside the committed tryon dir', (t) => {
  * fixture, or a second full copy anywhere, fails here.
  */
 test('the expensive committed tree is materialized once for the whole file', (t) => {
-  if (!hasInputs) return t.skip(SKIP_REASON)
+  if (!CAN_RUN) return t.skip(SKIP_REASON)
   assert.equal(materializations.shared, 1)
   assert.equal(materializations.distOnly, 1)
   // The fetched community directory is read through its index file alone, so a

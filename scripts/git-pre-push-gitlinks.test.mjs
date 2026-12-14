@@ -15,6 +15,17 @@ const GUARD = join(import.meta.dirname, 'git-pre-push-gitlinks.sh')
 const SUBMODULE = 'satellites/dsh-skins'
 
 /**
+ * The guard is a POSIX shell script, so a machine without `bash` cannot run it
+ * at all: `spawnSync('bash', ...)` there reports ENOENT rather than a verdict
+ * of the guard, and asserting on it measures the machine, not the hook. The
+ * cases below skip with this reason instead of turning false red; the hook
+ * itself stays under test on every lane that has a shell (the Linux CI runs
+ * `pnpm test:scripts`, where these cases execute normally).
+ */
+const HAS_BASH = spawnSync('bash', ['--version'], { encoding: 'utf8' }).status === 0
+const BASH_SKIP = 'no bash on this machine: the hook it guards cannot be executed here'
+
+/**
  * Git config treats a backslash as an escape character, so a Windows path
  * written into .gitmodules verbatim makes the file unparseable. Every path this
  * fixture hands to git as config or to bash as an argument is written with
@@ -73,7 +84,8 @@ function runGuard(cwd) {
   return spawnSync('bash', [slashy(GUARD), 'origin', 'https://github.com/DennSDV/tasks-flow.git'], { cwd: slashy(cwd), encoding: 'utf8' })
 }
 
-test('blocks a push whose gitlink pins a commit the satellite remote does not have', () => {
+test('blocks a push whose gitlink pins a commit the satellite remote does not have', (t) => {
+  if (!HAS_BASH) return t.skip(BASH_SKIP)
   const { root, sha } = fixture({ push: false })
   try {
     const result = runGuard(root)
@@ -86,7 +98,8 @@ test('blocks a push whose gitlink pins a commit the satellite remote does not ha
   }
 })
 
-test('allows a push whose gitlink pins a commit the satellite remote already has', () => {
+test('allows a push whose gitlink pins a commit the satellite remote already has', (t) => {
+  if (!HAS_BASH) return t.skip(BASH_SKIP)
   const { root } = fixture({ push: true })
   try {
     const result = runGuard(root)
@@ -97,7 +110,8 @@ test('allows a push whose gitlink pins a commit the satellite remote already has
   }
 })
 
-test('stays silent outside a checkout with submodules', () => {
+test('stays silent outside a checkout with submodules', (t) => {
+  if (!HAS_BASH) return t.skip(BASH_SKIP)
   const root = mkdtempSync(join(tmpdir(), 'gitlinks-guard-empty-'))
   try {
     git(['-c', 'init.defaultBranch=main', 'init', '-q'], root)
