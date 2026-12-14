@@ -31,9 +31,10 @@ function card(id: string, extra: Partial<TaskRecord> = {}): TaskRecord {
 }
 
 /** The feature the escalated card joins when the source card hangs under one. */
-function feature(id = 'feature-1'): TaskRecord {
+function feature(id = 'feature-1', extra: Partial<TaskRecord> = {}): TaskRecord {
   return {
     ...createTask({ title: 'the feature', description: '', prompt: '', type: 'feature' }, NOW - 2000, id),
+    ...extra,
   }
 }
 
@@ -185,6 +186,60 @@ describe('the escalation of an open question', () => {
     expect(description).toContain('which of the two report formats is the standard one?')
     expect(description).toContain('card-a')
     expect(description).toContain('exec-1')
+  })
+
+  it('operator sees the new card counted in the project the question was raised in', () => {
+    // Given a card of a project that carries one open question
+    const tasks = [feature('feature-1', { workspaceId: 'ws-project' }), sourceCard({ workspaceId: 'ws-project' })]
+
+    // When the question is escalated into a defect
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'bug',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the new card names that project, so it is tested by that project's
+    // own test passport and not by the passport of some other project
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    expect(created?.workspaceId).toBe('ws-project')
+  })
+
+  it('operator sees the new card take the project of the feature its source card hangs under', () => {
+    // Given a card that hangs under a feature of a project and names no
+    // project of its own
+    const tasks = [feature('feature-1', { workspaceId: 'ws-project' }), sourceCard()]
+
+    // When the question is escalated into a task
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'task',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the new card works where its feature works
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    expect(created?.workspaceId).toBe('ws-project')
+  })
+
+  it('operator sees the new card of a projectless source card name no project', () => {
+    // Given a card that names no project anywhere above it
+    const tasks = [feature(), sourceCard()]
+
+    // When the question is escalated into a defect
+    const outcome = applyEscalateQuestion(tasks, {
+      kind: 'escalate-question',
+      taskId: 'card-a',
+      questionId: 'question-1',
+      type: 'bug',
+    }, NOW, { id: NEW_CARD_ID })
+
+    // Then the new card names no project either: it is not put into a
+    // project the question was never raised in
+    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
+    expect(created?.workspaceId).toBeUndefined()
   })
 
   it('operator sees the question end as escalated and point at the card it became', () => {

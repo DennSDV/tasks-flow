@@ -29,6 +29,7 @@
  * orchestrates those), so it is unit-testable without any runtime face.
  */
 import { type CardDefaults } from '../card-defaults.ts'
+import { cardScopeOf } from '../card-number.ts'
 import { canOwnChildren, carriesRunPrompt, taskTypeOf } from '../task-type.ts'
 import { DEFAULT_SUBTASK_DEPTH, normalizeSubtaskDepth } from '../subtask.ts'
 import { resolveHostTimeZone } from '../schedule.ts'
@@ -320,6 +321,14 @@ export function applyEscalateQuestion(
   const words = action.words
   const prompt = escalationPrompt(action.type, words)
   const title = escalationTitle(source, words)
+  // The project of the source card travels with the escalation. The card a
+  // question becomes is counted in the project the question was raised in and
+  // is judged by THAT project's test passport: a card that names no project
+  // would be counted among the cards without one and would fall back to
+  // whatever project the deployment touched last, so its test would read a
+  // passport of a project the work never touched. A task says the same
+  // through its feature, which is where a task works anyway.
+  const scope = cardScopeOf(tasks, source)
   // A feature is a container: the board's own rule drops the run prompt of
   // such a card (`carriesRunPrompt`), so the instruction the escalation built
   // and the operator's words would vanish with it. They are appended to the
@@ -342,6 +351,7 @@ export function applyEscalateQuestion(
       // one of its own wording, so the create path never refuses it.
       expectedResult: escalationExpectedResult(action.type),
       ...(parentId === undefined ? {} : { parentId }),
+      ...(scope === '' ? {} : { workspaceId: scope }),
       // The gates of the new card are the settings of a card, so the create
       // path owns them (and the defaults of the board) exactly as it does for a
       // card the person creates by hand.

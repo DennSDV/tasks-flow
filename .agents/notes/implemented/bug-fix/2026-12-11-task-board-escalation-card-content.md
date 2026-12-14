@@ -2,6 +2,8 @@
 
 Status: implemented
 
+Смежное решение: [эскалированная карточка рождается в проекте исходной](2026-12-14-escalated-card-inherits-the-project-of-its-source.md) — эта нота владеет текстом карточки и её заголовком, та владеет её проектом.
+
 ## Problem
 
 Escalating an open question created a card that repeated the text of the question three times: the title WAS the question, the prompt WAS the question, and the expected result repeated it as well. The person who asked for this read the resulting card in the board and found it unusable: a prompt that only restates a question tells the model nothing about what to do with it, an expected result that copies the question is not a yardstick, and the same sentence standing in three fields pushes the actual instruction out of sight.
