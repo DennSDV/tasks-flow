@@ -84,6 +84,17 @@ describe('the bootstrap brief', () => {
     expect(prompt).toMatch(/at least one .{0,40}failed/i)
   })
 
+  it('operator reads the brief sees the gate coverage rule: a gate is a check or a named skip', () => {
+    // Given a project whose board test could be narrower than its own CI
+    const prompt = brief().prompt
+    // When the brief teaches the runner which checks to write
+    // Then it demands the whole gate set and a skip that names what is missing, so a red gate cannot leave the
+    // Test column green by never being run
+    expect(prompt).toMatch(/whole gate set/i)
+    expect(prompt).toMatch(/names what is missing/i)
+    expect(prompt).toMatch(/never dropped from the report/i)
+  })
+
   it('operator reads the brief sees the passport path and its full schema', () => {
     // Given the passport file the probe will read from the base branch
     const prompt = brief().prompt
@@ -134,6 +145,7 @@ describe('the bootstrap brief', () => {
     // When the board stores the card
     // Then the expected result states the passport and asks for more than a word
     expect(expectedResult).toContain('.dsh-tasks-flow/test.json')
+    expect(expectedResult).toMatch(/gate\s+set/i)
     expect(expectedResult.length).toBeGreaterThan(0)
   })
 

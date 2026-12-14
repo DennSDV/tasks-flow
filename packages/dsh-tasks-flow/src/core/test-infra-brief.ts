@@ -111,6 +111,9 @@ export function testInfraBootstrapBrief(input: TestInfraBriefInput): TestInfraBr
       + 'through the exit code.',
     '- A check must not pass on nothing: if a command failed before collecting, or no tests ran at all, say '
       + 'so as a `"failed"` or `"skipped"` check with a message.',
+    '- The checks cover the whole gate set of the project, whatever its CI runs on every push, so the board '
+      + 'cannot call a branch green while a gate of that project is red. A gate this checkout cannot run is a '
+      + '`"skipped"` check that names what is missing; a gate is never dropped from the report.',
     '',
     '## 2. The test passport',
     '',
@@ -158,8 +161,9 @@ export function testInfraBootstrapBrief(input: TestInfraBriefInput): TestInfraBr
   ].join('\n')
 
   const expectedResult = `The base branch carries a working test passport at ${PASSPORT_PATH}; the runner it `
-    + `names writes a JSON checks report to the path of ${REPORT_ENV_VAR}; the project's AGENTS.md carries a test `
-    + 'section the next run can follow; the project gates pass and the result is committed.'
+    + `names writes a JSON checks report to the path of ${REPORT_ENV_VAR} whose checks cover the project's gate `
+    + `set; the project's AGENTS.md carries a test section the next run can follow; the project gates pass and `
+    + 'the result is committed.'
 
   return { title: testInfraBootstrapTitle(input.projectName), description, prompt, expectedResult }
 }
