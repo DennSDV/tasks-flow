@@ -627,6 +627,34 @@ describe('the dialog of the comment', () => {
   })
 })
 
+describe('the exit of a question dialog', () => {
+  it('operator cancelling a comment while the write is on its way closes the window', async () => {
+    // Given a card with one open question whose comment write is still on its way
+    const { controller } = controllerFake()
+    let answer: (written: boolean) => void = () => undefined
+    controller.commentOpenQuestion = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve }))
+    const container = render(<TaskDetail controller={controller} task={card({ openQuestions: [question()] })} />)
+
+    // When the operator sends the comment and cancels the window before the board answered
+    await press(buttonBy(container, '[data-run-question-comment="question-1"]'))
+    const dialog = dialogByLabel(t('detail.runResults.question.comment.title'))
+    if (dialog === undefined) throw new Error('the dialog of the comment is not open')
+    const text = dialog.querySelector<HTMLTextAreaElement>('[data-run-question-comment-text]')
+    if (text === undefined || text === null) throw new Error('the dialog has no comment field')
+    setFieldValue(text, 'the flag needs no default')
+    await press(buttonBy(dialog, '[data-run-question-comment-submit]'))
+    const cancel = buttonWithText(dialog, t('new.cancel'))
+    if (cancel === undefined) throw new Error('the dialog has no cancel button')
+
+    // Then the dialog gates its own action, the cancel button stays open and the window closes
+    expect(buttonBy(dialog, '[data-run-question-comment-submit]').disabled).toBe(true)
+    expect(cancel.disabled).toBe(false)
+    await press(cancel)
+    expect(dialogByLabel(t('detail.runResults.question.comment.title'))).toBeUndefined()
+    await act(async () => { answer(true) })
+  })
+})
+
 describe('the explanation a run wrote', () => {
   it('operator reading a question with an explanation is offered the window of that explanation', () => {
     // Given a card whose question carries an explanation of the model
