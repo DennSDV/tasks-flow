@@ -1,11 +1,17 @@
 /**
  * The tool mask of a light review.
  *
- * A light review judges the ACCOUNT of a card's work, not the code: the
- * reviewer reads the card, the report and the facts the board computed, and it
+ * A light review judges the ACCOUNT of a card's work, not the code. The
+ * reviewer is told which card it judges and nothing else: it reads the card,
+ * its expected result, its report and its open questions from the board, and it
  * must not be able to read the project, run a command or look something up.
- * The board therefore masks the reviewer's session down to the ONE tool that
- * carries the verdict — the review tool — before the first prompt is queued.
+ *
+ * The mask is therefore the ONLY thing that limits the light reviewer. The
+ * prompt says nothing about tools — a sentence in a prompt is not a restriction
+ * a model has to honour, while the tool list of the session is — so the mask
+ * names the board tools the reviewer needs and everything else is not there to
+ * call. The allowlist holds the read-side board tools and the tool that carries
+ * the verdict: a reviewer never writes, never runs and never merges.
  *
  * The mask is applied to the LIVE agent of the reviewer session, in the scope
  * of that agent, so it belongs to exactly one review: the session of a review
@@ -20,14 +26,27 @@
  * Pure: no cordis, no filesystem, no git.
  */
 
-/**
- * The one tool a light reviewer may call.
- *
- * The tool carries the verdict of the review, so it is the one tool the light
- * reviewer must keep: everything else — the file tools, the shell, the web —
- * is what the mask takes away.
- */
+/** The board tool that carries the verdict of a review. */
 export const REVIEW_TOOL_NAME = 'tasks_flow_review'
+
+/**
+ * The board tools the card is read through.
+ *
+ * The reviewer asks the board for the cards it may see and for the one card it
+ * judges: that is where the prompt, the expected result, the report, the open
+ * questions and the runs of the card come from. The pair stays read-only — the
+ * board answers a masked session the same way it answers any other reader.
+ */
+export const REVIEW_READ_TOOL_NAMES: readonly string[] = ['tasks_flow_list', 'tasks_flow_get']
+
+/**
+ * The tools a light reviewer may call, and the whole of what its session serves.
+ *
+ * The list is the mask, so it has to be enough for the review to happen: the
+ * read-side board tools to fetch the card, and the review tool to deliver the
+ * verdict. Nothing of the project is in it: no reading, no shell, no web.
+ */
+export const REVIEW_TOOL_ALLOWLIST: readonly string[] = [...REVIEW_READ_TOOL_NAMES, REVIEW_TOOL_NAME]
 
 /**
  * The failure of a mask that could not be applied.

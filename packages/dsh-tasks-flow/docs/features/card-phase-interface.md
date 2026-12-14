@@ -16,7 +16,7 @@
   | «ревью отклонило» / 评审未通过 / review rejected | колонка `review`, и `reviewVerdictOf(task).status === 'rejected'` |
   | «ревью без вердикта» / 评审未表态 / review silent | `reviewVerdictOf(task).status === 'silent'`: ревьюер не оставил вердикта — молчание не успех |
   | «сессия ревью упала» / 评审会话中断 / review session crashed | `reviewVerdictOf(task).status === 'crashed'`: сессия ревьюера завершилась, не закончив, и не оставила вердикта |
-  | «лайт-ревью не удалось изолировать» / — / light review could not be isolated | `reviewVerdictOf(task).status === 'unisolated'`: доска не смогла оставить лайт-ревьюеру только инструмент вердикта, поэтому ревьюер не был открыт вовсе и карточка ждёт человека |
+  | «лайт-ревью не удалось изолировать» / — / light review could not be isolated | `reviewVerdictOf(task).status === 'unisolated'`: доска не смогла ограничить сессию лайт-ревьюера инструментами доски, поэтому ревьюер не был открыт вовсе и карточка ждёт человека |
    | «ревью остановлено» / — / review stopped | `reviewVerdictOf(task).status === 'stopped'`: человек прервал сессию ревьюера; раунд закрыт без вердикта, и карточка ждёт решения в колонке «Ревью» |
   | «ревью пройдено» / 评审通过 / review approved | `reviewVerdictOf(task).status === 'approved'` |
   | «отчёт отправлен на переформат» / — / report sent back for reformatting | `reviewVerdictOf(task).status === 'reformat'`: ревью вернул не работу, а счёт — отчёт переписывается в той же сессии, раунд ревью не потрачен |

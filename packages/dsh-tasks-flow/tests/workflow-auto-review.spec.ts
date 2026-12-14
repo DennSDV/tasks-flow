@@ -189,7 +189,7 @@ describe('the automatic review of a card', () => {
     expect(live.commands.commands.find(command => command.sessionId === reviewer)?.line).toBe('/permission read-only')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees the review brief name the branch the work will be merged into', async () => {
+  it('operator sees the review brief name the card it judges, and nothing of the change', async () => {
     // Given: карточка с авторевью, работа которой уже закончилась
     const live = reviewedCard()
     await workOnTheCard(live)
@@ -197,56 +197,23 @@ describe('the automatic review of a card', () => {
     // When: ревьюер прочитал свой бриф
     const brief = reviewerBrief(live)
 
-    // Then: в брифе названа базовая ветка, в которую работа уедет
-    expect(brief).toContain('base branch (where the work will be merged): main')
-  }, REPOSITORY_TEST_TIMEOUT_MS)
-
-  it('operator sees the review brief name the branch the work lives on', async () => {
-    // Given: карточка с авторевью, работа которой уже закончилась
-    const live = reviewedCard()
-    await workOnTheCard(live)
-
-    // When: ревьюер прочитал свой бриф
-    const brief = reviewerBrief(live)
-
-    // Then: в брифе названа ветка карточки, в которой работа лежит
-    expect(brief).toContain('card branch (where the work lives): ' + card(live).isolation?.branch)
-  }, REPOSITORY_TEST_TIMEOUT_MS)
-
-  it('operator sees the review brief carry the diff of the work', async () => {
-    // Given: карточка с авторевью, работа которой уже закончилась
-    const live = reviewedCard()
-    await workOnTheCard(live)
-
-    // When: ревьюер прочитал свой бриф
-    const brief = reviewerBrief(live)
-
-    // Then: в брифе лежит сам диф работы — ревьюеру не нужен доступ на запись
-    expect(brief).toContain('+the work of the card')
-  }, REPOSITORY_TEST_TIMEOUT_MS)
-
-  it('operator sees the review brief carry the results of the run', async () => {
-    // Given: карточка с авторевью, работа которой уже закончилась
-    const live = reviewedCard()
-    await workOnTheCard(live)
-
-    // When: ревьюер прочитал свой бриф
-    const brief = reviewerBrief(live)
-
-    // Then: в брифе лежит отчёт прогона о том, что он произвёл
-    expect(brief).toContain('the widget is added')
-  }, REPOSITORY_TEST_TIMEOUT_MS)
-
-  it('operator sees the review brief name the files the work changed', async () => {
-    // Given: карточка с авторевью, работа которой уже закончилась
-    const live = reviewedCard()
-    await workOnTheCard(live)
-
-    // When: ревьюер прочитал свой бриф
-    const brief = reviewerBrief(live)
-
-    // Then: в брифе назван изменённый файл работы
-    expect(brief).toContain('- widget.txt')
+    // Then: в брифе назван id карточки, раунд ревью и инструкция ревьюверу
+    expect(brief).toContain('Card: card-1.')
+    expect(brief).toContain('review round 1')
+    // And: ни базовой ветки, ни ветки карточки, ни дифа, ни имён файлов, ни
+    // отчёта прогона в брифе нет — всё это ревьюер читает сам через инструменты
+    // доски по id карточки
+    expect(brief).not.toContain('base branch (where the work will be merged)')
+    expect(brief).not.toContain('card branch (where the work lives)')
+    expect(brief).not.toContain('widget.txt')
+    expect(brief).not.toContain('the work of the card')
+    expect(brief).not.toContain('the widget is added')
+    // And: про инструменты в брифе не сказано ничего — ограничение делает
+    // список инструментов сессии, а не предложение, которое можно игнорировать
+    expect(brief).not.toContain('Your only tool')
+    expect(brief).not.toContain('You may not read files')
+    // And: бриф остаётся в порядке единиц тысяч символов
+    expect(brief.length).toBeLessThan(4000)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees a review that only speaks its verdict in prose counted as no verdict at all', async () => {
@@ -814,7 +781,7 @@ describe('the returns of a review', () => {
 })
 
 describe('the light review of a card', () => {
-  it('operator sees the light reviewer hold nothing but the review tool', async () => {
+  it('operator sees the light reviewer hold the board tools and the review tool, and nothing of the project', async () => {
     // Given: карточка, которую доска ревьюит на лайт-уровне
     const live = scenario({ isolationMode: 'worktree', needReview: true, reviewLevel: 'light' })
     open.push(live)
@@ -823,17 +790,24 @@ describe('the light review of a card', () => {
     await workOnTheCard(live)
     const reviewer = live.host.creates[1]
 
-    // Then: сессия ревьюера замаскирована — остался только инструмент вердикта,
-    // и маска легла ДО первого промта этой сессии
+    // Then: сессия ревьюера замаскирована — остались инструменты доски, которыми
+    // читают карточку, и инструмент вердикта; маска легла ДО первого промта
     expect(live.host.creates).toHaveLength(2)
     expect(live.masks).toHaveLength(1)
     expect(live.masks[0].sessionId).toBe(reviewer?.sessionId)
-    expect(live.masks[0].allow).toEqual(['tasks_flow_review'])
+    expect(live.masks[0].allow).toEqual(['tasks_flow_list', 'tasks_flow_get', 'tasks_flow_review'])
     const promptIndex = live.host.prompts.findIndex(prompt => prompt.sessionId === reviewer?.sessionId)
     expect(promptIndex).toBeGreaterThanOrEqual(live.masks[0].promptsAtMask)
-    // And the reviewer is told so, and it judges the account, not the code
-    expect(reviewerBrief(live)).toContain('Your only tool is tasks_flow_review')
-    expect(reviewerBrief(live)).not.toContain('diff --git')
+    // And the prompt points the reviewer at the card by its id, judges the
+    // account of the work, and carries nothing of the project
+    const brief = reviewerBrief(live)
+    expect(brief).toContain('Card: card-1.')
+    expect(brief).toContain('it judges the ACCOUNT of the work, not the code')
+    expect(brief).not.toContain('diff --git')
+    expect(brief).not.toContain('widget.txt')
+    // And it says nothing about tools at all: the tool list is the restriction
+    expect(brief).not.toContain('Your only tool')
+    expect(brief).not.toContain('You may not read files')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees no reviewer opened when the deployment cannot isolate one', async () => {

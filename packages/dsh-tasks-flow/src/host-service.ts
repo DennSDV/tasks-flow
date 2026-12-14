@@ -48,7 +48,6 @@ import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSess
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
 import {
   CRASHED_REVIEW_REASON,
-  MAX_REVIEW_DIFF_CHARS,
   MAX_REVIEW_RETURNS,
   MAX_REVIEW_ROUNDS,
   nextReviewRound,
@@ -59,18 +58,14 @@ import {
   reworkInstructionsFor,
   returnInstructionsFor,
   type ReviewBrief,
-  type ReviewCardRequest,
-  type ReviewFacts,
-  type ReviewOpenQuestion,
   type ReviewOutcome,
-  type ReviewParentFeature,
   type ReviewReturnKind,
   type ReviewVerdict,
   type ReviewVerdictAnswer,
   type ReviewVerdictInput,
   verdictAtSessionEnd,
 } from './core/review-verdict.ts'
-import { REVIEW_TOOL_NAME, isReviewMaskError } from './core/review-mask.ts'
+import { REVIEW_TOOL_ALLOWLIST, isReviewMaskError } from './core/review-mask.ts'
 import {
   DEFAULT_REVIEW_OUTPUT_SETTINGS,
   normalizeReviewOutputSettings,
@@ -95,7 +90,7 @@ import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
 import { testReworkInstructions } from './core/use-cases/task-phase.ts'
 import { isolationRequired, mergeForbidden } from './core/card-kind.ts'
-import { taskTypeOf } from './core/task-type.ts'
+import { taskTypeOf, featureCardOf } from './core/task-type.ts'
 import type { ModelCatalogView } from './core/model-catalog.ts'
 import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import type { TaskPermission } from './core/handover.ts'
@@ -2999,7 +2994,7 @@ export class TasksFlowHostService {
     const returned = previous !== undefined && (previous.status === 'reformat' || previous.status === 'evidence')
       ? { kind: previous.status, reason: previous.reason }
       : undefined
-    const brief = this.reviewBrief(task, isolation, round, returned)
+    const brief = this.reviewBrief(task, round, returned)
     // The reviewer reads the card's work; it does not continue it. The card's
     // own prompt, its expected result and its report request belong to the
     // work, not to the review, and the handover bundle belongs to the run that
@@ -3027,12 +3022,13 @@ export class TasksFlowHostService {
       const sessionId = await this.runner.launch(reviewer, {
         sessionTitle: 'Review of ' + title,
         ...(cwd === undefined ? {} : { cwd }),
-        // A light reviewer judges the account of the work and must not be able
-        // to read the project, run a command or look something up: the board
-        // masks the session down to the review tool before the first prompt.
-        // The mask belongs to this one review — the session of a review is
-        // never reused.
-        ...(level === 'light' ? { toolMask: { allow: [REVIEW_TOOL_NAME] } } : {}),
+        // A light reviewer judges the account of the work, not the code, and
+        // the prompt says nothing about tools: what a model may call is the
+        // tool list its session serves, not a sentence it may ignore. The board
+        // therefore masks the session down to the board's read-side tools and
+        // the review tool before the first prompt. The mask belongs to this one
+        // review — the session of a review is never reused.
+        ...(level === 'light' ? { toolMask: { allow: [...REVIEW_TOOL_ALLOWLIST] } } : {}),
       })
       this.reviews.set(taskId, { round, sessionId, startedAt: this.now() })
       this.writeReviewVerdict(taskId, {
@@ -3045,8 +3041,9 @@ export class TasksFlowHostService {
     } catch (error) {
       if (isReviewMaskError(error)) {
         // The mask could not be applied, so the reviewer is NOT opened: a
-        // reviewer that can read the project would judge the code it was told
-        // it may not see. The card waits for a person, and it says why.
+        // reviewer whose session serves the project tools is a full reviewer
+        // that believes it is a light one. The card waits for a person, and it
+        // says why.
         const reason = 'the light review could not be isolated: '
           + (error instanceof Error ? error.message : String(error))
         safeConsoleError('[dsh-tasks-flow] ' + reason)
@@ -3072,199 +3069,34 @@ export class TasksFlowHostService {
   /**
    * What a reviewer is told about the work it has to judge.
    *
-   * The diff and the changed files are read by the Host, out of the card's own
-   * checkout: the reviewer therefore needs no write access at all to see the
-   * change, and a diff too long for a prompt is cut short with a note that
-   * says so.
-   *
-   * What the brief carries depends on the LEVEL of the review:
-   *
-   * - A `light` reviewer judges the ACCOUNT of the work: it gets the card,
-   *   the parent feature, the report, the open questions and the facts the
-   *   board computed, and NO diff at all.
-   * - A `standard` reviewer reads the change under limits, and a `full`
-   *   reviewer reads everything: both get today's brief, plus the card's
-   *   request, the open questions and the facts.
+   * The brief is deliberately small: the card id, the feature id when the card
+   * hangs under a feature, the round and the level's own instruction. It
+   * carries NO card text, NO diff and NO computed facts, because the reviewer
+   * is a session of the same board and reads all of that itself by the id it
+   * is given (see `docs/features/auto-review.md`). Pasting the materials into
+   * the prompt was the old way, and on a card with a big report it grew the
+   * auditor prompt by hundreds of thousands of characters to hand over what the
+   * reviewer could fetch in one call.
    *
    * @param task - the card under review.
-   * @param isolation - the isolation the work lives in, when the card has one.
    * @param round - which round of the review this is.
    * @param returned - what the previous round returned, when it returned
    * something.
    * @returns the brief.
    */
-  private reviewBrief(task: TaskRecord, isolation: CardIsolation | undefined, round: number, returned?: { kind: ReviewReturnKind; reason: string }): ReviewBrief {
-    const level = reviewLevelOf(task)
-    const parentFeature = this.reviewParentFeature(task)
-    const openQuestions = this.reviewOpenQuestions(task)
-    const brief: ReviewBrief = {
+  private reviewBrief(task: TaskRecord, round: number, returned?: { kind: ReviewReturnKind; reason: string }): ReviewBrief {
+    const feature = featureCardOf(this.ledger.allTasks(), task)
+    return {
       taskId: task.id,
-      title: task.title,
       round,
-      level,
-      card: this.reviewCardRequest(task),
+      level: reviewLevelOf(task),
+      ...(feature === undefined ? {} : { featureId: feature.id }),
       // The board's global output settings, read fresh at the start of this
       // review: they shape the wording of the verdict text, never the verdict
       // itself, so a card carries nothing of its own here.
       output: this.reviewOutputSettings(),
-      ...(parentFeature === undefined ? {} : { parentFeature }),
-      ...(openQuestions.length === 0 ? {} : { openQuestions }),
       ...(returned === undefined ? {} : { returned }),
     }
-    if (level !== 'light' && isolation !== undefined) {
-      brief.baseBranch = isolation.baseBranch
-      brief.cardBranch = isolation.branch
-      brief.baseCommit = isolation.baseCommit
-    }
-    // The diff is read out of the checkout the work happened in. A card
-    // without isolation worked in its own workspace on whatever branch that
-    // checkout holds, so the brief names no branch pair: the run results
-    // below and the working tree are the materials it has.
-    const checkout = isolation?.worktreePath
-      ?? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
-    if (checkout !== undefined) {
-      const head = headCommitOf(this.git, checkout)
-      if (head !== undefined) {
-        // The base the work started from: the isolation's base commit, or —
-        // without isolation — the commit before the latest run's commits.
-        const baseCommit = isolation?.baseCommit ?? this.runBaseCommit(task, checkout)
-        if (baseCommit !== undefined) {
-          if (level !== 'full') {
-            // The light reviewer never sees the change itself: it sees what the
-            // board could check about it. The standard reviewer reads the
-            // change AND compares it with the same facts.
-            const facts = this.reviewFacts(checkout, baseCommit, head)
-            if (facts !== undefined) brief.facts = facts
-          }
-          if (level !== 'light') {
-            const files = this.git(checkout, ['diff', '--name-only', baseCommit, head])
-            if (files.code === 0) {
-              const changed = files.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
-              if (changed.length > 0) brief.changedFiles = changed
-            }
-            const diff = this.git(checkout, ['diff', baseCommit, head])
-            if (diff.code === 0 && diff.stdout.trim() !== '') {
-              const truncated = diff.stdout.length > MAX_REVIEW_DIFF_CHARS
-              brief.diff = truncated ? diff.stdout.slice(0, MAX_REVIEW_DIFF_CHARS) : diff.stdout
-              if (truncated) brief.diffTruncated = true
-            }
-          }
-        } else {
-          // The base the change is compared with could not be read. The
-          // status of the working copy is NOT the change: it holds whatever
-          // the operator had in it, and offering it as the change would
-          // judge the wrong thing. The brief says plainly that the change
-          // could not be read.
-          brief.changeUnreadable = 'the commit this card\'s work started from could not be read, so the change could not be compared with anything'
-        }
-      }
-    }
-    const results = task.runResults ?? []
-    if (results.length > 0) {
-      brief.runResults = results.map(result => ({
-        ...(result.result === undefined ? {} : { result: result.result }),
-        ...(result.summary === undefined ? {} : { summary: result.summary }),
-        ...(result.steps === undefined ? {} : { steps: result.steps }),
-        ...(result.files === undefined ? {} : { files: result.files }),
-        ...(result.commits === undefined ? {} : { commits: result.commits }),
-      }))
-    }
-    return brief
-  }
-
-  /**
-   * The card's own request, as a reviewer reads it.
-   *
-   * @param task - the card under review.
-   * @returns the request of the card.
-   */
-  private reviewCardRequest(task: TaskRecord): ReviewCardRequest {
-    return {
-      title: task.title,
-      ...(task.description === undefined || task.description.trim() === '' ? {} : { description: task.description }),
-      ...(task.prompt === undefined || task.prompt.trim() === '' ? {} : { prompt: task.prompt }),
-      ...(task.expectedResult === undefined || task.expectedResult.trim() === '' ? {} : { expectedResult: task.expectedResult }),
-    }
-  }
-
-  /**
-   * The parent feature of the card, as a reviewer reads it.
-   *
-   * A card under a feature is a piece of that feature, and a reviewer that
-   * knows only the piece cannot say whether the piece serves the whole. A
-   * card without a parent feature simply has none.
-   *
-   * @param task - the card under review.
-   * @returns the parent feature of the card, or undefined when it has none.
-   */
-  private reviewParentFeature(task: TaskRecord): ReviewParentFeature | undefined {
-    const parentId = task.parentId
-    if (parentId === undefined) return undefined
-    const parent = this.ledger.getTask(parentId)
-    if (parent === undefined) return undefined
-    return {
-      title: parent.title,
-      ...(parent.description === undefined || parent.description.trim() === '' ? {} : { description: parent.description }),
-      ...(parent.expectedResult === undefined || parent.expectedResult.trim() === '' ? {} : { expectedResult: parent.expectedResult }),
-    }
-  }
-
-  /**
-   * The open questions the card already carries, as a reviewer reads them.
-   *
-   * The reviewer is told them so that it does not raise the same question
-   * twice.
-   *
-   * @param task - the card under review.
-   * @returns the open questions of the card.
-   */
-  private reviewOpenQuestions(task: TaskRecord): ReviewOpenQuestion[] {
-    return (task.openQuestions ?? []).map(question => ({
-      text: question.text,
-      status: question.status,
-      ...(question.source === undefined ? {} : { source: question.source }),
-    }))
-  }
-
-  /**
-   * The facts the board computed about the change, as a reviewer reads them.
-   *
-   * The facts are what the report of the run is compared against: the names
-   * of the changed files, how many lines each of them gained and lost, and
-   * the subjects of the commits the card carries beyond its base. Facts the
-   * board cannot read are facts it does not judge: an unreadable checkout
-   * leaves the reviewer with nothing to compare the report against.
-   *
-   * @param checkout - the checkout the work happened in.
-   * @param baseCommit - the commit the work started from.
-   * @param head - the commit the work stands on.
-   * @returns the facts, or undefined when the board could read none.
-   */
-  private reviewFacts(checkout: string, baseCommit: string, head: string): ReviewFacts | undefined {
-    const files = this.git(checkout, ['diff', '--name-only', baseCommit, head])
-    const changedFiles = files.code === 0
-      ? files.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
-      : []
-    const numstat = this.git(checkout, ['diff', '--numstat', baseCommit, head])
-    const lineCounts = numstat.code === 0
-      ? numstat.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '').map(line => {
-        const parts = line.split('\t')
-        const file = parts.slice(2).join('\t')
-        const added = Number(parts[0])
-        const deleted = Number(parts[1])
-        return {
-          file,
-          added: Number.isFinite(added) ? added : 0,
-          deleted: Number.isFinite(deleted) ? deleted : 0,
-        }
-      }).filter(count => count.file !== '')
-      : []
-    const log = this.git(checkout, ['log', '--format=%s', baseCommit + '..' + head])
-    const commitSubjects = log.code === 0
-      ? log.stdout.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '')
-      : []
-    if (changedFiles.length === 0 && lineCounts.length === 0 && commitSubjects.length === 0) return undefined
-    return { changedFiles, lineCounts, commitSubjects }
   }
 
   /**

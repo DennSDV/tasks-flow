@@ -695,8 +695,10 @@ function resolveToolRoster(ctx: Context): string[] | undefined {
 /**
  * The part of the tool service the review mask uses: a scoped restriction.
  *
- * The restriction is what makes a light reviewer light: it leaves the agent
- * of the review session with the review tool alone.
+ * The restriction is what makes a light reviewer light: it leaves the agent of
+ * the review session with the board's read-side tools and the review tool, and
+ * with nothing else at all. The prompt does not say this and must not: the tool
+ * list of the session is the only thing a model cannot talk its way past.
  */
 interface ReviewToolFace {
   restrict(filter: { allow: readonly string[] }): unknown

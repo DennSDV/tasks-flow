@@ -17,7 +17,6 @@ import { DEFAULT_REVIEW_OUTPUT_SETTINGS, type ReviewOutputSettings } from '../sr
 function brief(overrides: Partial<ReviewBrief> = {}): ReviewBrief {
   return {
     taskId: 'card-1',
-    title: 'Add the widget',
     round: 1,
     level: 'full',
     ...overrides,

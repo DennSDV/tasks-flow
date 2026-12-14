@@ -956,7 +956,7 @@ export const en = {
   'card.label.reviewStopped': 'review stopped',
   'card.label.reviewStoppedHint': 'A person interrupted the reviewer session: the round ended without a verdict, and the card waits in the review column for a decision.',
   'card.label.reviewUnisolated': 'light review could not be isolated',
-  'card.label.reviewUnisolatedHint': 'This card is reviewed at the light level, and the board could not take every tool but the review tool away from the reviewer: no reviewer was opened, and the card waits for a person.',
+  'card.label.reviewUnisolatedHint': 'This card is reviewed at the light level, and the board could not restrict the reviewer session to the board tools alone, so the reviewer kept the project tools: no reviewer was opened, and the card waits for a person.',
   'card.label.reviewApproved': 'review approved',
   'card.label.reviewApprovedHint': 'The review session judged this change fit to merge, and the card branch was merged back into the base branch.',
   // The project test that follows the merge: the card says whether the

@@ -68,10 +68,13 @@ describe('the run results of a card', () => {
     expect(summariesOf(card(live))).toEqual(['the widget is added'])
     // And it is in the ledger file on disk
     expect(summariesOf(cardOnDisk(live))).toEqual(['the widget is added'])
-    // And the reviewer is told what the run said it produced
+    // And the reviewer is told to read the card itself, where that result lives:
+    // the brief carries the id of the card, never the text of what it produced
     const reviewer = live.host.creates.at(-1)
     const brief = live.host.prompts.find(prompt => prompt.sessionId === reviewer?.sessionId)
-    expect(brief?.text ?? '').toContain('the widget is added')
+    expect(brief?.text ?? '').toContain('Card: ' + live.cardId + '.')
+    expect(brief?.text ?? '').toContain('what the run reported')
+    expect(brief?.text ?? '').not.toContain('the widget is added')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees the result survive the review phase and the merge it approved', async () => {

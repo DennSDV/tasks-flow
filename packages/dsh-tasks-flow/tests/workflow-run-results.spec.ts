@@ -401,7 +401,7 @@ describe('the results of a card that outlive their run', () => {
     })
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
-  it('operator sees the reviewer told what the run reported', async () => {
+  it('operator sees the reviewer sent to the card that holds what the run reported', async () => {
     // Given: изолированная карточка с авторевью, прогон которой записал результат
     const live = cardWith({ isolationMode: 'worktree', needReview: true, reviewLevel: 'full' })
     const sessionId = await startTheRun(live)
@@ -416,10 +416,14 @@ describe('the results of a card that outlive their run', () => {
     // When: прогон закрылся и доска открыла ревьюера
     await finishTheRun(live, sessionId)
 
-    // Then: бриф ревьюера несёт сводку, которую прогон записал
+    // Then: бриф ревьюера велит ему прочитать карточку по id, а сводку прогона
+    // в бриф НЕ вставляет — ревьюер достаёт её сам из карточки
     const reviewer = live.host.creates.at(-1)
     const brief = live.host.prompts.find(prompt => prompt.sessionId === reviewer?.sessionId)
-    expect(brief?.text ?? '').toContain('the widget is added')
+    expect(brief?.text ?? '').toContain('Start by reading the card itself')
+    expect(brief?.text ?? '').toContain('what the run reported')
+    expect(brief?.text ?? '').not.toContain('the widget is added')
+    expect(card(live).runResults?.map(result => result.summary)).toEqual(['the widget is added'])
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees the result survive a browser import of the card', async () => {

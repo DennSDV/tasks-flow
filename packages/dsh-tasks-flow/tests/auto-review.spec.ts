@@ -395,7 +395,7 @@ describe('a card whose work the board reviews', () => {
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator sees the reviewer told what to judge and what to call', async () => {
+  it('operator sees the reviewer told the card id and nothing of the card itself', async () => {
     // Given a card that owes an automatic review and a run that did the work
     const live = scenario()
     await workOnTheCard(live)
@@ -403,12 +403,21 @@ describe('a card whose work the board reviews', () => {
     // When the reviewer session was opened
     const brief = live.host.prompts.find(prompt => prompt.sessionId === live.host.creates[1].sessionId)
 
-    // Then it is told the branches, the diff, the run result, and the tool that carries the verdict
-    expect(brief?.text).toContain('base branch')
-    expect(brief?.text).toContain('card branch')
-    expect(brief?.text).toContain('widget.txt')
-    expect(brief?.text).toContain('the widget is added')
+    // Then it is told which card it judges and how the verdict is delivered
+    expect(brief?.text).toContain('Card: card-1.')
+    expect(brief?.text).toContain('review round 1')
     expect(brief?.text).toContain('tasks_flow_review')
+    // And the card, the report and the change are NOT pasted into the prompt:
+    // the reviewer reads them from the board by that id
+    expect(brief?.text).not.toContain('the widget is added')
+    expect(brief?.text).not.toContain('do the work')
+    expect(brief?.text).not.toContain('widget.txt')
+    expect(brief?.text).not.toContain('base branch (where the work will be merged)')
+    expect(brief?.text).not.toContain('```diff')
+    // And nothing is said about which tools the session serves: the tool list
+    // of the session is the restriction, not a sentence a model may ignore
+    expect(brief?.text).not.toContain('Your only tool')
+    expect(brief?.text).not.toContain('You may not read files')
     // And the reviewer may not change anything
     expect(live.commands.commands).toEqual([
       { sessionId: live.host.creates[1].sessionId, line: '/permission read-only' },
@@ -669,19 +678,22 @@ describe('the verdict form, the remarks and the returns of a review', () => {
     await endTheReview(live)
     await flushLaunchChain()
 
-    // Then the remark is on the card, and the reviewer that follows is told both
-    // the return and the remark it carries
+    // Then the remark is on the card, and the reviewer that follows is told what
+    // the previous round returned
     const questions = live.ledger.getTask('card-1')?.openQuestions ?? []
     expect(questions.map(question => [question.text, question.source])).toEqual([
       ['the changed files are not named in the account', 'review'],
     ])
     const cardSession = live.host.creates[0]?.sessionId as string
     await answerTheReturn(live, cardSession, 'result-1')
-    // The reviewer that follows the return is a new session, and it reads both
-    // the remark the previous round left and what that round returned
+    // The reviewer that follows the return is a new session: the return itself
+    // is in its brief, and the remark the previous round left is on the card,
+    // where the reviewer reads it by the id it was given
     const brief = lastReviewerBrief(live)
-    expect(brief).toContain('the changed files are not named in the account')
     expect(brief).toContain('the report is a wall of text')
+    expect(brief).toContain('The previous round of this review returned the card')
+    expect(brief).not.toContain('the changed files are not named in the account')
+    expect(questions.map(question => question.text)).toContain('the changed files are not named in the account')
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
@@ -884,7 +896,7 @@ describe('the verdict form, the remarks and the returns of a review', () => {
 })
 
 describe('a card reviewed at a level', () => {
-  it('operator sees the light reviewer told the account of the work and shown no code', async () => {
+  it('operator sees the light reviewer told to judge the account and nothing of the work pasted in', async () => {
     // Given a card reviewed at the light level
     const live = levelScenario('light')
 
@@ -892,31 +904,37 @@ describe('a card reviewed at a level', () => {
     await workOnTheCard(live, { openQuestions: ['is the widget shown on the main window?'] })
     const brief = reviewerBrief(live)
 
-    // Then the reviewer is told what the card asked for, what the feature wants,
-    // what the run reported and which questions the card already carries
-    expect(brief).toContain('the card asks for the widget file')
-    expect(brief).toContain('do the work')
-    expect(brief).toContain('the widget file exists and says what it says')
-    expect(brief).toContain('The widget feature')
-    expect(brief).toContain('the feature wants the widget on the main window')
-    expect(brief).toContain('the widget is added')
-    expect(brief).toContain('is the widget shown on the main window?')
-    // And the facts the board computed about the change are there
-    expect(brief).toContain('widget.txt')
-    expect(brief).toContain('the work of the card')
-    // And the change itself is NOT there: the light reviewer judges the account
-    expect(brief).not.toContain('diff --git')
-    expect(brief).not.toContain('+++ b/widget.txt')
-    expect(brief).not.toContain('base branch (where the work will be merged)')
-    // And the reviewer is told the tool it has and the rules every level shares
-    expect(brief).toContain('Your only tool is tasks_flow_review')
+    // Then the reviewer is told which card and which feature it judges, and
+    // that a light review judges the account of the work
+    expect(brief).toContain('Card: card-1.')
+    expect(brief).toContain('Feature: feature-1.')
+    expect(brief).toContain('review round 1')
+    expect(brief).toContain('it judges the ACCOUNT of the work, not the code')
+    expect(brief).toContain('Judge exactly three things')
+    // And the rules every level shares are there
     expect(brief).toContain('A non-critical remark is not a verdict')
     expect(brief).toContain('The evidence rule')
     expect(brief).toContain('Never repeat the open questions this card already carries')
+    // And NOTHING of the work is pasted in: not the card, not the feature, not
+    // the report, not the questions, not the facts, not the diff
+    expect(brief).not.toContain('the card asks for the widget file')
+    expect(brief).not.toContain('do the work')
+    expect(brief).not.toContain('the widget file exists and says what it says')
+    expect(brief).not.toContain('The widget feature')
+    expect(brief).not.toContain('the widget is added')
+    expect(brief).not.toContain('is the widget shown on the main window?')
+    expect(brief).not.toContain('widget.txt')
+    expect(brief).not.toContain('diff --git')
+    expect(brief).not.toContain('+++ b/widget.txt')
+    // And nothing is said about tools: the session's own tool list is the limit
+    expect(brief).not.toContain('Your only tool')
+    expect(brief).not.toContain('You may not read files')
+    // And the prompt stays in the order of a few thousand characters
+    expect(brief.length).toBeLessThan(4000)
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator sees the light reviewer hold nothing but the review tool', async () => {
+  it('operator sees the light reviewer hold the board tools and the review tool, and no project tool', async () => {
     // Given a card reviewed at the light level
     const live = levelScenario('light')
 
@@ -925,17 +943,19 @@ describe('a card reviewed at a level', () => {
     const reviewer = live.host.creates[1]
     if (reviewer === undefined) throw new Error('the card opened no reviewer session')
 
-    // Then the reviewer session was masked down to the review tool alone, and
+    // Then the reviewer session was masked down to the board's own tools, and
     // the mask came before the first prompt of that session
     expect(live.masks).toHaveLength(1)
     expect(live.masks[0].sessionId).toBe(reviewer.sessionId)
-    expect(live.masks[0].allow).toEqual(['tasks_flow_review'])
+    expect(live.masks[0].allow).toEqual(['tasks_flow_list', 'tasks_flow_get', 'tasks_flow_review'])
+    // And the session serves nothing of the project: no reading, no shell, no web
+    for (const name of live.masks[0].allow) expect(name.startsWith('tasks_flow_')).toBe(true)
     const promptIndex = live.host.prompts.findIndex(prompt => prompt.sessionId === reviewer.sessionId)
     expect(promptIndex).toBeGreaterThanOrEqual(live.masks[0].promptsAtMask)
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator sees the standard reviewer told the change, the card and the limits', async () => {
+  it('operator sees the standard reviewer told to read the change itself, with no materials pasted in', async () => {
     // Given a card reviewed at the standard level
     const live = levelScenario('standard')
 
@@ -943,23 +963,25 @@ describe('a card reviewed at a level', () => {
     await workOnTheCard(live, { openQuestions: ['is the widget shown on the main window?'] })
     const brief = reviewerBrief(live)
 
-    // Then the reviewer reads today's brief: the branches, the changed files and the diff
-    expect(brief).toContain('base branch')
-    expect(brief).toContain('card branch')
-    expect(brief).toContain('widget.txt')
-    expect(brief).toContain('diff --git')
-    // And it is told the card, the questions and the rules of the level
-    expect(brief).toContain('the card asks for the widget file')
-    expect(brief).toContain('is the widget shown on the main window?')
+    // Then the reviewer is told the card, the feature and the limits of its level
+    expect(brief).toContain('Card: card-1.')
+    expect(brief).toContain('Feature: feature-1.')
+    expect(brief).toContain('This review judges the change itself')
     expect(brief).toContain('You may NOT run tests')
     expect(brief).toContain('A non-critical remark is not a verdict')
     expect(brief).toContain('The evidence rule')
-    // And it is NOT the light reviewer: it may read the project
-    expect(brief).not.toContain('Your only tool is tasks_flow_review')
+    // And nothing of the work is pasted in: no diff, no files, no report
+    expect(brief).not.toContain('diff --git')
+    expect(brief).not.toContain('widget.txt')
+    expect(brief).not.toContain('the card asks for the widget file')
+    expect(brief).not.toContain('is the widget shown on the main window?')
+    // And nothing is said about tools at any level
+    expect(brief).not.toContain('Your only tool')
+    expect(brief.length).toBeLessThan(4000)
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
-  it('operator sees the full reviewer told the change and the card without limits', async () => {
+  it('operator sees the full reviewer told to judge the change without limits and with no materials pasted in', async () => {
     // Given a card reviewed at the full level
     const live = levelScenario('full')
 
@@ -967,15 +989,17 @@ describe('a card reviewed at a level', () => {
     await workOnTheCard(live, { openQuestions: ['is the widget shown on the main window?'] })
     const brief = reviewerBrief(live)
 
-    // Then the reviewer reads today's brief and the card's own request
-    expect(brief).toContain('base branch')
-    expect(brief).toContain('card branch')
-    expect(brief).toContain('diff --git')
-    expect(brief).toContain('the card asks for the widget file')
-    expect(brief).toContain('is the widget shown on the main window?')
-    // And it works without the limits of the standard level
+    // Then the reviewer is told the card and the feature, and it works without
+    // the limits of the standard level
+    expect(brief).toContain('Card: card-1.')
+    expect(brief).toContain('Feature: feature-1.')
+    expect(brief).toContain('Judge the work against what the card asked for')
     expect(brief).not.toContain('You may NOT run tests')
-    expect(brief).not.toContain('Your only tool is tasks_flow_review')
+    // And nothing of the work is pasted in, at any level
+    expect(brief).not.toContain('diff --git')
+    expect(brief).not.toContain('widget.txt')
+    expect(brief).not.toContain('is the widget shown on the main window?')
+    expect(brief).not.toContain('Your only tool')
     // And the reviewer of a full review is not masked
     expect(live.masks).toHaveLength(0)
     live.service.dispose()

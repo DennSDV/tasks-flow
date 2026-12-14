@@ -430,149 +430,38 @@ function readFindings(value: unknown): string[] {
   return findings
 }
 
-/** One recorded run result, as a reviewer reads it. */
-export interface ReviewRunResult {
-  /** The short outcome of the run. */
-  result?: string
-  /** The full report text of the run. */
-  summary?: string
-  /** The main steps the run took. */
-  steps?: readonly string[]
-  /** The files the run changed. */
-  files?: readonly string[]
-  /** The commits the run produced. */
-  commits?: readonly string[]
-}
-
-/**
- * The card's own request, as a reviewer reads it.
- *
- * The card is what the work was asked to do: without it a reviewer can only
- * judge the change against nothing, which is why every level of the review
- * carries it.
- */
-export interface ReviewCardRequest {
-  /** The card's title. */
-  title: string
-  /** What the card says about the work. */
-  description?: string
-  /** The prompt the card gave to the work. */
-  prompt?: string
-  /** What a correct outcome of the card looks like. */
-  expectedResult?: string
-}
-
-/**
- * The parent feature of a card, as a reviewer reads it.
- *
- * A card under a feature is a piece of that feature, and a reviewer that
- * knows only the piece cannot say whether the piece serves the whole.
- */
-export interface ReviewParentFeature {
-  /** The feature's title. */
-  title: string
-  /** What the feature says about the work. */
-  description?: string
-  /** What a correct outcome of the feature looks like. */
-  expectedResult?: string
-}
-
-/** One open question of the card, as a reviewer reads it. */
-export interface ReviewOpenQuestion {
-  /** What the question asks. */
-  text: string
-  /** Where the question stands: `open`, `escalated` or `resolved`. */
-  status: string
-  /**
-   * Who raised the question: the work itself, or a reviewer of an earlier
-   * round. The reviewer has to see which it is: a remark of an earlier review
-   * is its own remark, and not a question the work asked again.
-   */
-  source?: 'run' | 'review'
-}
-
-/** How many lines one changed file gained and lost. */
-export interface ReviewFileLineCount {
-  /** The file the change touched. */
-  file: string
-  /** How many lines the change added. */
-  added: number
-  /** How many lines the change removed. */
-  deleted: number
-}
-
-/**
- * The facts the board computed about the change, as a reviewer reads them.
- *
- * The facts are what the report is compared against: a report that names a
- * file the change never touched, or a commit the card never made, disagrees
- * with the facts and the reviewer may say so.
- */
-export interface ReviewFacts {
-  /** The names of the files the change touched. */
-  changedFiles?: readonly string[]
-  /** How many lines each changed file gained and lost. */
-  lineCounts?: readonly ReviewFileLineCount[]
-  /** The subjects of the commits the card carries beyond its base. */
-  commitSubjects?: readonly string[]
-}
-
 /**
  * Everything a reviewer session is told about the work it has to judge.
  *
- * The brief is built by the Host half out of the card's own isolation record
- * and its run results, and it is the ONLY thing the reviewer knows: a separate
- * session that has not seen the work being written.
+ * The brief is deliberately SMALL: it names the review, points it at the card
+ * and states what to judge at the review's level. It carries no card text, no
+ * diff, no project structure and no tool inventory at all — the reviewer is a
+ * session of the same board, so it reads the card, its report, its expected
+ * result and its open questions from the board by the id it is given (see
+ * `docs/features/auto-review.md`).
  */
 export interface ReviewBrief {
   /** The card under review. */
   taskId: string
-  /** The card's title. */
-  title: string
   /** Which round of the review this is. */
   round: number
   /**
    * The level of the review this brief belongs to.
    *
-   * The level decides what the reviewer is told and what it may do: a light
-   * reviewer judges the account of the work and sees no code at all, a
-   * standard reviewer reads the change under limits, and a full reviewer reads
-   * everything. The level is read fresh when the review starts.
+   * The level decides what the reviewer judges: a light reviewer judges the
+   * ACCOUNT of the work, a standard reviewer reads the change under limits, and
+   * a full reviewer reads everything. The level is read fresh when the review
+   * starts, and it also decides which tools the reviewer session serves (see
+   * `core/review-mask.ts`).
    */
   level: ReviewLevel
-  /** The card's own request: what the work was asked to do. */
-  card?: ReviewCardRequest
-  /** The parent feature of the card, when the card has one. */
-  parentFeature?: ReviewParentFeature
-  /** The open questions the card already carries. */
-  openQuestions?: readonly ReviewOpenQuestion[]
-  /** The facts the board computed about the change. */
-  facts?: ReviewFacts
-  /** The branch the work is merged back into. */
-  baseBranch?: string
-  /** The branch the work lives on. */
-  cardBranch?: string
-  /** The commit the card's branch started from. */
-  baseCommit?: string
-  /** The files the work changed. */
-  changedFiles?: readonly string[]
   /**
-   * Why the change itself could not be read, when it could not.
+   * The feature the card belongs to, when it hangs under one.
    *
-   * The board compares the work with the commit it started from. When that
-   * commit cannot be read there is no comparison to make, and the brief says
-   * so in words: the status of the working copy is NOT the change (it holds
-   * whatever the operator had in it), and showing it as one would judge the
-   * wrong thing. A reviewer that is told the change could not be read judges
-   * the account of the work instead of pretending it can see the change.
+   * Only the id: the feature's own request is card content, and the reviewer
+   * reads it from the board like the rest of the card.
    */
-  changeUnreadable?: string
-  /** The diff of the work against the base branch. */
-  diff?: string
-  /** Whether the diff was cut short. */
-  diffTruncated?: boolean
-  /** What the run reported it produced. */
-  runResults?: readonly ReviewRunResult[]
+  featureId?: string
   /**
    * What the PREVIOUS round returned, when this review follows one.
    *
@@ -605,34 +494,26 @@ export interface ReviewReturned {
 }
 
 /**
- * The longest diff a brief carries.
- *
- * A diff is a prompt, and a prompt has to fit: the brief keeps the beginning
- * of a huge diff and says so, so a reviewer never reads a change it believes
- * to be the whole one.
- */
-export const MAX_REVIEW_DIFF_CHARS = 40_000
-
-/**
  * The brief a reviewer session reads.
  *
  * The brief states what the reviewer IS (an outside reader of a change it did
- * not write), what it must judge, what it may not do, and — above all — HOW it
- * delivers its verdict: one call of the board's own review tool. A reviewer
- * that only writes its verdict as text has not delivered one, and the board
- * treats that as a rejection, not as an approval.
+ * not write), WHICH card it judges, what its level asks of it, and — above all
+ * — HOW it delivers its verdict: one call of the board's own review tool. A
+ * reviewer that only writes its verdict as text has not delivered one, and the
+ * board treats that as a rejection, not as an approval.
  *
- * What the brief carries depends on the LEVEL of the review (see
- * `core/review-level.ts`):
+ * What the brief carries is the same at every level, and it is only this
+ * instruction: the card id, the feature id when the card hangs under a feature,
+ * the round, the level's own statement of what to judge, the shared rules and
+ * the output settings. The work itself — what the card asks for, what it
+ * expects, what the run reported, which questions the card carries, which files
+ * the change touched — the reviewer reads from the board by that id.
  *
- * - `light` carries the card, the parent feature, the report, the open
- *   questions and the facts the board computed — and NO diff. The reviewer
- *   judges the account of the work, and it cannot read the code at all.
- * - `standard` carries today's brief (the branches, the changed files, the
- *   diff and the report) plus the card's request, the open questions and the
- *   facts, and it states the limits it works under.
- * - `full` carries today's brief plus the card's request and the open
- *   questions, without limits.
+ * The brief says NOTHING about tools. What a session may call is the tool list
+ * the deployment serves it, and a sentence in a prompt is not a restriction a
+ * model has to honour: the light level is restricted by the mask
+ * (`core/review-mask.ts`), and every level delivers its verdict through the
+ * same tool call.
  *
  * Every level states where a non-critical remark goes and what the evidence
  * rule is, and every level is told not to repeat the open questions the card
@@ -644,77 +525,52 @@ export const MAX_REVIEW_DIFF_CHARS = 40_000
 export function reviewPromptSection(brief: ReviewBrief): string {
   const lines: string[] = []
   lines.push('You are the reviewer of a task card\'s work. You did not write this code, and you must judge it as an outside reader would.')
-  lines.push(`Card: ${brief.title} (task ${brief.taskId}). This is review round ${brief.round} of at most ${MAX_REVIEW_ROUNDS}.`)
+  lines.push(`Card: ${brief.taskId}. This is review round ${brief.round} of at most ${MAX_REVIEW_ROUNDS}.`)
+  if (brief.featureId !== undefined) lines.push(`Feature: ${brief.featureId}.`)
   lines.push('')
-  if (brief.level === 'light') appendLightBrief(lines, brief)
+  if (brief.level === 'light') appendLightBrief(lines)
   else appendReadingBrief(lines, brief)
   appendSharedRules(lines, brief)
   return lines.join('\n')
 }
 
 /**
- * The brief of a LIGHT review: the account of the work, and no code.
+ * The instruction of a LIGHT review: the account of the work, and no code.
  *
- * The light reviewer sees what the card asked for, what the work reported and
- * what the board could check itself, and nothing else. It judges three things:
- * whether the result answers the card, whether the report agrees with the
- * facts, and whether the description is fit for a person who did not see the
- * work.
+ * The light reviewer reads the card from the board — what it asked for, what it
+ * expected, what the run reported, which questions it carries — and it never
+ * reads the change itself. It judges three things: whether the result answers
+ * the card, whether the report agrees with the card and the questions it
+ * already carries, and whether the description is fit for a person who did not
+ * see the work.
  *
  * @param lines - the brief, line by line.
- * @param brief - what the reviewer is told about the work.
  */
-function appendLightBrief(lines: string[], brief: ReviewBrief): void {
-  appendCardRequest(lines, brief)
-  appendParentFeature(lines, brief)
-  appendReport(lines, brief, true)
-  appendOpenQuestions(lines, brief)
-  appendFacts(lines, brief)
-  appendUnreadableChange(lines, brief)
-  lines.push('You do not see the change itself: this review judges the ACCOUNT of the work, not the code.')
-  lines.push('Your only tool is tasks_flow_review. You may not read files, run commands, run tests or look anything up.')
+function appendLightBrief(lines: string[]): void {
+  lines.push('Start by reading the card itself: it holds what the work was asked to do, what a correct outcome looks like, what the run reported and which questions the card already carries.')
+  lines.push('This is a light review: it judges the ACCOUNT of the work, not the code, and the change itself is no part of what you judge.')
   lines.push('')
   lines.push('Judge exactly three things:')
-  lines.push('- whether the result answers what the card asked for and what the expected result says;')
-  lines.push('- whether the report is consistent with the facts above and with the open questions;')
+  lines.push('- whether the result answers what the card asked for and what its expected result says;')
+  lines.push('- whether the report is consistent with the card and with the open questions it already carries;')
   lines.push('- whether the description is fit for a person who did not see the work.')
   lines.push('')
 }
 
 /**
- * The brief of a STANDARD or FULL review.
+ * The instruction of a STANDARD or FULL review.
  *
- * Both levels read the change itself: the standard reviewer under limits, the
- * full reviewer without any.
+ * Both levels read the change itself, so both are told where it lives: the
+ * card's branch in its own checkout, compared with the base branch. The
+ * standard reviewer reads under limits, the full reviewer without any.
  *
  * @param lines - the brief, line by line.
  * @param brief - what the reviewer is told about the work.
  */
 function appendReadingBrief(lines: string[], brief: ReviewBrief): void {
-  appendCardRequest(lines, brief)
-  if (brief.baseBranch !== undefined && brief.cardBranch !== undefined) {
-    lines.push('The work under review:')
-    lines.push(`- base branch (where the work will be merged): ${brief.baseBranch}`)
-    lines.push(`- card branch (where the work lives): ${brief.cardBranch}`)
-    if (brief.baseCommit !== undefined) lines.push(`- the card branch started from commit ${brief.baseCommit}`)
-    lines.push('')
-  }
-  if (brief.changedFiles !== undefined && brief.changedFiles.length > 0) {
-    lines.push('Changed files:')
-    for (const file of brief.changedFiles) lines.push(`- ${file}`)
-    lines.push('')
-  }
-  if (brief.diff !== undefined && brief.diff.trim() !== '') {
-    lines.push(`Diff against the base branch:${brief.diffTruncated === true ? ' (cut short: the diff below is only its beginning)' : ''}`)
-    lines.push('```diff')
-    lines.push(brief.diff.replace(/\r\n/g, '\n').replace(/\n+$/, ''))
-    lines.push('```')
-    lines.push('')
-  }
-  appendReport(lines, brief, false)
-  appendOpenQuestions(lines, brief)
-  appendFacts(lines, brief)
-  appendUnreadableChange(lines, brief)
+  lines.push('Start by reading the card itself: it holds what the work was asked to do, what a correct outcome looks like, what the run reported and which questions the card already carries.')
+  lines.push('This review judges the change itself. Your session runs in the checkout of the card: the branch it has checked out is where the work lives, and the repository shows you the change against the base it will be merged into.')
+  lines.push('')
   if (brief.level === 'standard') {
     lines.push('You may read the change and the code around it, and you may inspect the branches.')
     lines.push('You may NOT run tests, builds or linters, and you may not execute the code of the project: the project test is the next phase of this card.')
@@ -733,143 +589,18 @@ function appendReadingBrief(lines: string[], brief: ReviewBrief): void {
 }
 
 /**
- * The card's own request, as the reviewer reads it.
- *
- * @param lines - the brief, line by line.
- * @param brief - what the reviewer is told about the work.
- */
-function appendCardRequest(lines: string[], brief: ReviewBrief): void {
-  const card = brief.card
-  if (card === undefined) return
-  lines.push('The card under review:')
-  lines.push(`- title: ${card.title}`)
-  if (card.description !== undefined && card.description.trim() !== '') lines.push(`- what the card says about the work: ${card.description.trim()}`)
-  if (card.prompt !== undefined && card.prompt.trim() !== '') lines.push(`- the request the card gave to the work: ${card.prompt.trim()}`)
-  if (card.expectedResult !== undefined && card.expectedResult.trim() !== '') lines.push(`- the expected result: ${card.expectedResult.trim()}`)
-  lines.push('')
-}
-
-/**
- * The parent feature of the card, as the reviewer reads it.
- *
- * @param lines - the brief, line by line.
- * @param brief - what the reviewer is told about the work.
- */
-function appendParentFeature(lines: string[], brief: ReviewBrief): void {
-  const feature = brief.parentFeature
-  if (feature === undefined) return
-  lines.push('The parent feature of this card:')
-  lines.push(`- title: ${feature.title}`)
-  if (feature.description !== undefined && feature.description.trim() !== '') lines.push(`- what the feature says about the work: ${feature.description.trim()}`)
-  if (feature.expectedResult !== undefined && feature.expectedResult.trim() !== '') lines.push(`- the expected result of the feature: ${feature.expectedResult.trim()}`)
-  lines.push('')
-}
-
-/**
- * The report of the run, as the reviewer reads it.
- *
- * A light reviewer judges the report itself, so it reads the report IN FULL:
- * a summary cut to its first line would leave the reviewer judging a headline.
- * A reviewer that reads the code judges the change, and the report is only
- * what the change is compared against, so its outcome and its lists are
- * enough.
- *
- * @param lines - the brief, line by line.
- * @param brief - what the reviewer is told about the work.
- * @param full - whether the report is carried in full.
- */
-function appendReport(lines: string[], brief: ReviewBrief, full: boolean): void {
-  if (brief.runResults !== undefined && brief.runResults.length > 0) {
-    lines.push('What the run reported it produced:')
-    for (const result of brief.runResults) {
-      const outcome = result.result?.trim() !== undefined && result.result.trim() !== ''
-        ? result.result.trim()
-        : result.summary?.split('\n').find(line => line.trim() !== '')?.trim() ?? ''
-      if (full) {
-        if (result.result !== undefined && result.result.trim() !== '') lines.push(`- result: ${result.result.trim()}`)
-        if (result.summary !== undefined && result.summary.trim() !== '') {
-          lines.push('- summary:')
-          lines.push(result.summary.replace(/\r\n/g, '\n'))
-        }
-      } else if (outcome !== '') {
-        lines.push(`- ${outcome}`)
-      }
-      for (const step of result.steps ?? []) lines.push(`  - step: ${step}`)
-      for (const file of result.files ?? []) lines.push(`  - file: ${file}`)
-      for (const commit of result.commits ?? []) lines.push(`  - commit: ${commit}`)
-    }
-    lines.push('')
-  }
-}
-
-/**
- * The open questions the card already carries, as the reviewer reads them.
- *
- * The reviewer is told them so that it does not raise the same question twice
- * — a question the card already carries is a question the board has already
- * asked.
- *
- * @param lines - the brief, line by line.
- * @param brief - what the reviewer is told about the work.
- */
-function appendOpenQuestions(lines: string[], brief: ReviewBrief): void {
-  const questions = brief.openQuestions ?? []
-  if (questions.length === 0) return
-  lines.push('The open questions this card already carries (do not repeat them):')
-  for (const question of questions) {
-    const from = question.source === 'review' ? ', raised by an earlier review' : ''
-    lines.push(`- ${question.text} (status: ${question.status}${from})`)
-  }
-  lines.push('')
-}
-
-/**
- * The facts the board computed about the change, as the reviewer reads them.
- *
- * @param lines - the brief, line by line.
- * @param brief - what the reviewer is told about the work.
- */
-function appendFacts(lines: string[], brief: ReviewBrief): void {
-  const facts = brief.facts
-  if (facts === undefined) return
-  const files = facts.changedFiles ?? []
-  const counts = facts.lineCounts ?? []
-  const commits = facts.commitSubjects ?? []
-  if (files.length === 0 && counts.length === 0 && commits.length === 0) return
-  lines.push('The facts the board computed about the change:')
-  if (files.length > 0) lines.push(`- changed files: ${files.join(', ')}`)
-  for (const count of counts) lines.push(`- ${count.file}: +${count.added}/-${count.deleted} lines`)
-  if (commits.length > 0) lines.push(`- commits of the card: ${commits.join('; ')}`)
-  lines.push('')
-}
-
-/**
- * The plain statement that the change could not be read, as the reviewer
- * reads it.
- *
- * The board does not guess: when the commit the work started from cannot be
- * read, the brief says that the change could not be read, and the reviewer
- * judges the account of the work instead of a substitute it cannot trust.
- *
- * @param lines - the brief, line by line.
- * @param brief - what the reviewer is told about the work.
- */
-function appendUnreadableChange(lines: string[], brief: ReviewBrief): void {
-  const reason = brief.changeUnreadable
-  if (reason === undefined || reason.trim() === '') return
-  lines.push('The change itself could NOT be read: ' + reason.trim())
-  lines.push('There are no facts about the change to compare the report with. Judge the account of the work, and do not treat anything else as the change.')
-  lines.push('')
-}
-
-/**
  * The rules every level of the review shares.
  *
  * A non-critical remark is not a verdict: it belongs with the verdict as a
  * remark, and the board keeps it as a question on the card. The evidence rule
- * says when a reviewer may ask the work for proof: only when the report and
- * the facts disagree materially and the reviewer is sure enough of it, because
- * a disagreement the board cannot prove is not a defect of the work.
+ * says when a reviewer may ask the work for proof: only when what the work
+ * claims and what the reviewer can see for itself disagree materially, and the
+ * reviewer is sure enough of it, because a disagreement it cannot show is not a
+ * defect of the work.
+ *
+ * The rules speak of the open questions the card carries, never of a list in
+ * the brief: the reviewer reads those questions from the card, together with
+ * everything else about the work.
  *
  * @param lines - the brief, line by line.
  * @param brief - what the reviewer is told about the work.
@@ -878,7 +609,7 @@ function appendSharedRules(lines: string[], brief: ReviewBrief): void {
   lines.push('A non-critical remark is not a verdict: say it as a remark (findings), and the board keeps it as a question on the card.')
   lines.push('Never repeat the open questions this card already carries.')
   lines.push('Watch those questions strictly: before you call the tool, check your reason and every finding against the open questions of the card - the ones the work raised and the ones earlier reviews raised - and drop any remark that duplicates a question the card already carries.')
-  lines.push('The evidence rule: ask for proof only when the report and the facts disagree materially and you are at least 70% sure that the report is false. A disagreement you cannot prove is not a defect of the work.')
+  lines.push('The evidence rule: ask for proof only when what the work claims and what you can see for yourself disagree materially, and you are at least 70% sure that the claim is false. A disagreement you cannot show is not a defect of the work.')
   lines.push('')
   appendOutputRules(lines, brief)
   appendReturnedBrief(lines, brief)
@@ -888,7 +619,7 @@ function appendSharedRules(lines: string[], brief: ReviewBrief): void {
   lines.push('- reformat: the report is not fit to read - the work goes back to the work session to rewrite the report, no review round is spent and no automatic fix is started;')
   lines.push('- evidence: the report claims what the facts do not show - the work goes back to the work session to prove or correct the claim, no review round is spent and no automatic fix is started.')
   lines.push(`When you are done, call the tool tasks_flow_review ONCE with taskId "${brief.taskId}", outcome (one of: approved, rejected, reformat, evidence), reason (what you found, in one or two sentences), and findings (optional non-critical remarks, one sentence each).`)
-  lines.push('The older form still works: approved (true when the work may be merged into ' + (brief.baseBranch ?? 'the base branch') + ', false when it must not) and reason, without an outcome, means approved or rejected.')
+  lines.push('The older form still works: approved (true when the work may be merged into the base branch, false when it must not) and reason, without an outcome, means approved or rejected.')
   lines.push('The tool call IS the verdict: a review that ends without it is not an approval, and the card will be sent back for rework. Do not write the verdict as text, and do not change any file — you are reading the work, not writing it.')
   if (brief.level === 'light') {
     lines.push('The board applies your verdict when YOUR SESSION ENDS, not when you call the tool: until then the card waits in the review phase. So call the tool, say what you found in one sentence, and finish the session — a review that keeps running after its verdict holds the card in the review phase.')
