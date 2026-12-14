@@ -75,7 +75,6 @@ export function RunResultQuestionCommentModal({
       ariaLabel={t('detail.runResults.question.comment.title')}
       title={t('detail.runResults.question.comment.title')}
       {...(error === undefined ? {} : { error })}
-      pending={pending}
       phase={phase}
       onClose={onClose}
       actions={(

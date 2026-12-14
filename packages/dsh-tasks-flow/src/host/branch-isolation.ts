@@ -31,7 +31,7 @@
  * result the board writes on the card, never an exception that takes the run
  * down with it.
  */
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   attachWorktree,

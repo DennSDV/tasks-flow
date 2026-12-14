@@ -48,7 +48,9 @@ export const DOCTOR_TAIL_LIMIT = 4_000
 export type DoctorOutcome =
   | 'passed' | 'failed' | 'no-report' | 'timeout' | 'missing' | 'broken' | 'no-code' | 'error'
 
-const DOCTOR_OUTCOMES: readonly DoctorOutcome[] = ['passed', 'failed', 'no-report', 'timeout', 'missing', 'broken', 'no-code', 'error']
+const DOCTOR_OUTCOMES: ReadonlySet<string> = new Set<string>([
+  'passed', 'failed', 'no-report', 'timeout', 'missing', 'broken', 'no-code', 'error',
+])
 
 /** What the board remembers about the last doctor run of a workspace. */
 export interface DoctorRunRecord {
@@ -164,7 +166,7 @@ export function normalizeDoctorRunRecord(value: unknown): DoctorRunRecord | unde
   if (typeof value !== 'object' || value === null) return undefined
   const row = value as Record<string, unknown>
   if (typeof row.ranAt !== 'number' || !Number.isFinite(row.ranAt)) return undefined
-  if (typeof row.outcome !== 'string' || !DOCTOR_OUTCOMES.includes(row.outcome as DoctorOutcome)) return undefined
+  if (typeof row.outcome !== 'string' || !DOCTOR_OUTCOMES.has(row.outcome)) return undefined
   const record: DoctorRunRecord = { ranAt: row.ranAt, outcome: row.outcome as DoctorOutcome }
   if (row.command !== undefined) {
     if (typeof row.command !== 'string') return undefined

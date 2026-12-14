@@ -130,7 +130,6 @@ export function RunResultQuestionExplanationWindow({
       ariaLabel={t('detail.runResults.question.explanation.title')}
       title={t('detail.runResults.question.explanation.title')}
       {...(error === undefined ? {} : { error })}
-      pending={pending}
       phase={phase}
       onClose={onClose}
       cancelLabel={t('detail.runResults.question.explanation.closeWindow')}

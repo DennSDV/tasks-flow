@@ -74,7 +74,6 @@ export function RunResultQuestionExplainModal({
       ariaLabel={t('detail.runResults.question.explain.title')}
       title={t('detail.runResults.question.explain.title')}
       {...(error === undefined ? {} : { error })}
-      pending={pending}
       phase={phase}
       onClose={onClose}
       actions={(

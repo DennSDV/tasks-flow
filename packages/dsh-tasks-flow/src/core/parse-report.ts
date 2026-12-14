@@ -105,7 +105,6 @@ export interface ParsedParseReport {
 
 /** The facet sections, in the order the report reads. */
 const FACET_KEYS = ['context', 'constraints', 'dependencies', 'risks', 'unknowns', 'suggestions', 'definitionOfDone'] as const
-type FacetKey = typeof FACET_KEYS[number]
 /** Known section labels, by field key, in the report's reading order. */
 const FIELD_KEYS = ['title', 'type', 'expectedResult', 'skills', 'description', 'prompt', 'tools'] as const
 
@@ -260,7 +259,6 @@ function splitList(value: string, limit: number): string[] {
  */
 export function parseParseReport(text: string, labels: ParseReportLabels): ParsedParseReport {
   const known = knownLabels(labels)
-  const singleLine = new Set([labels.title, labels.type, labels.skills, labels.tools])
   const byLabel = new Map<string, string[]>()
   const order: string[] = []
   const extras: string[] = []

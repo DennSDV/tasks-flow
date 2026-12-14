@@ -91,7 +91,6 @@ export function RunResultQuestionSessionModal({
       ariaLabel={t('detail.runResults.question.session.title')}
       title={t('detail.runResults.question.session.title')}
       {...(error === undefined ? {} : { error })}
-      pending={pending}
       phase={phase}
       onClose={onClose}
       actions={(

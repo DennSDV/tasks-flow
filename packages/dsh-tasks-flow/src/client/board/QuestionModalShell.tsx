@@ -26,8 +26,6 @@ export interface QuestionModalShellProps {
   title: string
   /** The message of the refusal, when the board refused the write. */
   error?: string
-  /** Whether the write is in flight. */
-  pending?: boolean
   /** Which leg of the enter/exit motion pair the surface is on. */
   phase?: OverlayPhase
   /** Close the dialog; the write is already confirmed when it is called. */
@@ -52,7 +50,6 @@ export function QuestionModalShell({
   ariaLabel,
   title,
   error,
-  pending = false,
   phase = 'open',
   onClose,
   children,

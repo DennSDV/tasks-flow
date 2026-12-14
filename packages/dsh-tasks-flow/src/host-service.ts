@@ -2343,8 +2343,8 @@ export class TasksFlowHostService {
     const workspace = (this.workspaceRegistry?.list() ?? []).find(entry => entry.id === workspaceId)
     const workspacePath = this.workspacePathFor(workspaceId) ?? ''
     const pathName = workspacePath.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? ''
-    const projectName = (workspace?.title ?? '').trim() !== '' ? (workspace?.title as string).trim()
-      : pathName !== '' ? pathName : workspaceId
+    const title = (workspace?.title ?? '').trim()
+    const projectName = title !== '' ? title : pathName !== '' ? pathName : workspaceId
     const brief = doctorBugBrief({
       projectName,
       baseBranch: this.branchIsolationBaseBranch?.()?.trim(),
@@ -2440,8 +2440,8 @@ export class TasksFlowHostService {
   private createTestInfraBootstrapCard(waiting: TaskRecord, wait: TestInfraWait): void {
     const workspace = (this.workspaceRegistry?.list() ?? []).find(entry => entry.id === wait.workspaceId)
     const pathName = workspace === undefined ? '' : (workspace.path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() ?? '')
-    const projectName = (workspace?.title ?? '').trim() !== '' ? (workspace?.title as string).trim()
-      : pathName !== '' ? pathName : wait.workspaceId
+    const title = (workspace?.title ?? '').trim()
+    const projectName = title !== '' ? title : pathName !== '' ? pathName : wait.workspaceId
     const brief = testInfraBootstrapBrief({
       projectName,
       baseBranch: this.branchIsolationBaseBranch?.()?.trim(),
