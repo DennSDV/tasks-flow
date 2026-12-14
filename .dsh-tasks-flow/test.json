@@ -1,0 +1,6 @@
+{
+  "command": "node scripts/board-test.mjs",
+  "reportPath": ".dsh-tasks-flow/test-report.json",
+  "timeoutMinutes": 90,
+  "runner": "scripts/board-test.mjs"
+}
