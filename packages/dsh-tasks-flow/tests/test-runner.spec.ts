@@ -365,6 +365,59 @@ describe('the board test runner in a real checkout', () => {
     }
   }, RUNNER_TEST_TIMEOUT_MS)
 
+  it('operator sees a project with a passport tested by that passport on a board that configured nothing', async () => {
+    // Given a board with no command of its own and a project whose passport
+    // names one: the verification of the project says it is set, so its card
+    // must be tested, not left in the test column reading "no test".
+    const { createScenarioRepository } = await import('./harness/repository.ts')
+    const { runCardTest } = await import('../src/host/test-runner.ts')
+    const repository = createScenarioRepository({ name: 'runner-repo-passport' })
+    try {
+      // When the board tests a card with the passport of the base branch
+      const result = await runCardTest({
+        git: repository.git,
+        cardId: 'card-runner-passport',
+        workspacePath: repository.repo,
+        settings: { command: '', reportPath: '', timeoutMinutes: 1 },
+        passport: {
+          command: 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT,JSON.stringify({checks:[{name:\'passport\',status:\'passed\'}]}))"',
+          reportPath: 'passport-report.json',
+        },
+      })
+
+      // Then the project's own script ran, and the record names it
+      expect(result.outcome).toBe('passed')
+      expect(result.command).toContain('TASKS_FLOW_TEST_REPORT')
+      expect(result.checks).toEqual([{ name: 'passport', status: 'passed' }])
+    } finally {
+      repository.cleanup()
+    }
+  }, RUNNER_TEST_TIMEOUT_MS)
+
+  it('operator sees a project whose passport cannot be trusted fall back to the board it configured', async () => {
+    // Given a passport the probe could read but cannot run (a broken one is
+    // handed over as null, and a hand-built blank one stays defensive): the
+    // board's own command still stands behind it.
+    const { createScenarioRepository } = await import('./harness/repository.ts')
+    const { runCardTest } = await import('../src/host/test-runner.ts')
+    const repository = createScenarioRepository({ name: 'runner-repo-passport-blank' })
+    try {
+      // When the board tests a card with a passport that names no command
+      const result = await runCardTest({
+        git: repository.git,
+        cardId: 'card-runner-passport-blank',
+        workspacePath: repository.repo,
+        settings: { command: '', reportPath: '', timeoutMinutes: 1 },
+        passport: { command: '  ', reportPath: 'x.json' },
+      })
+
+      // Then the card reads as it did before passports existed
+      expect(result.outcome).toBe('not-configured')
+    } finally {
+      repository.cleanup()
+    }
+  }, RUNNER_TEST_TIMEOUT_MS)
+
   it('operator sees an isolated card tested at the tip of its own branch, and the checkout gone afterwards', async () => {
     const { createScenarioRepository } = await import('./harness/repository.ts')
     const { runCardTest } = await import('../src/host/test-runner.ts')

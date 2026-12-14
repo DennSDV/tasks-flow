@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService, installStreamErrorGuards, safeConsoleError } from '../src/host-service.ts'
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
+import type { TestInfraProbeResult } from '../src/host/test-infra.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { createTask, EXECUTION_HISTORY_LIMIT, startExecution, withSchedule, type TaskRecord } from '../src/core/tasks.ts'
 import { humanPhaseOf, lastRunUnfinished } from '../src/core/card-phase.ts'
@@ -1598,14 +1599,22 @@ describe('the operator confirms the phase of a card', () => {
 
 describe('the board runs its own test on a card', () => {
   /** A service whose gateway refuses every call: the board test opens no session. */
-  function serviceFor(ledger: HostTaskLedger, settings: { command: string, reportPath: string, timeoutMinutes: number }): TasksFlowHostService {
+  function serviceFor(
+    ledger: HostTaskLedger,
+    settings: { command: string, reportPath: string, timeoutMinutes: number },
+    extra: {
+      workspaceRegistry?: TasksFlowWorkspaceRegistry
+      testInfraProbe?: (probeOptions: { workspacePath: string; baseBranch?: string }) => TestInfraProbeResult
+    } = {},
+  ): TasksFlowHostService {
     const { gateway } = makeGateway(() => { throw new Error('the board test must not call the gateway') })
     return new TasksFlowHostService(gateway, {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),
       now: () => NOW,
-      workspaceRegistry: { list: () => [] } as unknown as TasksFlowWorkspaceRegistry,
+      workspaceRegistry: extra.workspaceRegistry ?? ({ list: () => [] } as unknown as TasksFlowWorkspaceRegistry),
       boardTestSettings: () => settings,
+      ...(extra.testInfraProbe === undefined ? {} : { testInfraProbe: extra.testInfraProbe }),
     })
   }
 
@@ -1623,6 +1632,93 @@ describe('the board runs its own test on a card', () => {
     expect(ledger.getTask('card')?.testResult?.outcome).toBe('not-configured')
     service.dispose()
   })
+
+  it('operator sees a card of a project that carries a passport tested by that passport', async () => {
+    // Given a board that configured no test of its own, a project whose base
+    // branch carries a passport, and a card that works in that project: the
+    // verification of the project says ready, and the card must not read as
+    // "test not configured" behind the back of that answer.
+    const { createScenarioRepository } = await import('./harness/repository.ts')
+    const repository = createScenarioRepository({ name: 'service-passport' })
+    let service: TasksFlowHostService | undefined
+    try {
+      const probes: Array<{ workspacePath: string; baseBranch?: string }> = []
+      const ledger = new HostTaskLedger(root(), () => NOW)
+      service = serviceFor(
+        ledger,
+        { command: '', reportPath: '', timeoutMinutes: 1 },
+        {
+          workspaceRegistry: {
+            list: () => [{ id: 'card-workspace', path: repository.repo, updatedAt: new Date(NOW).toISOString(), sessionIds: [] }],
+          } as unknown as TasksFlowWorkspaceRegistry,
+          testInfraProbe: (probeOptions) => {
+            probes.push(probeOptions)
+            return {
+              status: 'ready',
+              passport: {
+                command: 'node -e "require(\'fs\').writeFileSync(process.env.TASKS_FLOW_TEST_REPORT,JSON.stringify({checks:[{name:\'project\',status:\'passed\'}]}))"',
+                reportPath: 'project-report.json',
+              },
+            }
+          },
+        },
+      )
+      ledger.applyRequest('create', {
+        kind: 'create',
+        id: 'card',
+        input: { title: 'Card', description: '', prompt: 'work', workspaceId: 'card-workspace' },
+      })
+
+      // When the board runs the test of that card
+      const result = await service.runBoardTest('card')
+
+      // Then the project's own script judged the card, and the record names it
+      expect(result?.outcome).toBe('passed')
+      expect(result?.checks).toEqual([{ name: 'project', status: 'passed' }])
+      // And the passport was read from the project's checkout, the base the
+      // board itself resolves
+      expect(probes[0]?.workspacePath).toBe(repository.repo)
+    } finally {
+      service?.dispose()
+      repository.cleanup()
+    }
+  }, 60_000)
+
+  it('operator sees a card of a project whose passport cannot be run keep the board it configured', async () => {
+    // Given the same board and a probe that answers `broken`: a passport the
+    // project cannot run is the bootstrap queue's business, not a command for
+    // the card, so the board falls back to its own settings.
+    const { createScenarioRepository } = await import('./harness/repository.ts')
+    const repository = createScenarioRepository({ name: 'service-passport-broken' })
+    let service: TasksFlowHostService | undefined
+    try {
+      const ledger = new HostTaskLedger(root(), () => NOW)
+      service = serviceFor(
+        ledger,
+        { command: '', reportPath: '', timeoutMinutes: 1 },
+        {
+          workspaceRegistry: {
+            list: () => [{ id: 'card-workspace', path: repository.repo, updatedAt: new Date(NOW).toISOString(), sessionIds: [] }],
+          } as unknown as TasksFlowWorkspaceRegistry,
+          testInfraProbe: () => ({ status: 'broken', passport: { command: 'node scripts/gone.mjs', reportPath: 'r.json' }, reason: 'the runner is not in the base tree' }),
+        },
+      )
+      ledger.applyRequest('create', {
+        kind: 'create',
+        id: 'card',
+        input: { title: 'Card', description: '', prompt: 'work', workspaceId: 'card-workspace' },
+      })
+
+      // When the board runs the test of that card
+      const result = await service.runBoardTest('card')
+
+      // Then the card reads as an unconfigured board, and no script ran
+      expect(result?.outcome).toBe('not-configured')
+    } finally {
+      service?.dispose()
+      repository.cleanup()
+    }
+  }, 60_000)
 
   it('operator sees an unknown card gets no record at all', async () => {
     // Given a board that does not know the card
