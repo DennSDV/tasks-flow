@@ -79,4 +79,4 @@
 - Защита питания `preventIdleSleep`: [power-protection](docs/features/power-protection.md)
 - Свой канал телеметрии `dsh-tasks-flow`: [telemetry-channel](docs/features/telemetry-channel.md)
 - Размещение файлов и тестов: [file-layout-and-tests](docs/features/file-layout-and-tests.md)
-- Проверки перед коммитом: [checks](docs/features/checks.md)
+- Проверки перед коммитом: [checks](docs/features/checks.md); `build` обязателен — доска работает на собранном `lib/`, без пересборки правка не развёрнута, и отчёт прогона помечает требование перезапуска сервиса
