@@ -6,7 +6,8 @@
 
 - Файл `.dsh-tasks-flow/test.json` в корне проекта: `command`, `reportPath`, необязательные `timeoutMinutes`, `runner`. Разбирает строго `parseTestPassport` (`src/core/test-passport.ts`).
 - Читается **из базовой ветки** (`git show <base>:…`, `probeTestInfra` в `src/host/test-infra.ts`), не из рабочей копии: карточка не подменит свой тест незакоммиченным файлом (anti-tamper).
-- Приоритет: паспорт > глобальные `testCommand` / `testReportPath` доски (`resolveTestSettings` в `src/host/test-runner.ts`); без паспорта действуют настройки доски.
+- Приоритет: паспорт > глобальные `testCommand` / `testReportPath` доски (`resolveTestSettings` в `src/host/test-runner.ts`); без паспорта действуют настройки доски. Приоритет действует и там, где доска судит карту, и там, где она судит базу: тест карты получает паспорт через `cardTestPassport` → `runCardTest` (`passport` в `CardTestRequest`), доктор — через `runDoctorBaseTest`. Проверка колонки Test, доктор и тест карты отвечают одному паспорту — карта не может висеть в «Тесте» с `not-configured`, когда проверка отвечает `ready` (дефект #286).
+- Паспорт берётся только при `ready`: `missing` / `broken` / `no-code` карту не тестируют — сломанный паспорт чинит bootstrap, а не прогон карты, и тест карты остаётся на настройках доски.
 - Каталог `/.dsh-tasks-flow/` спрятан ЛОКАЛЬНЫМ exclude (`.git/info/exclude`), поэтому в прогоне карты паспорт добавляется `git add -f`. Контракт отчёта прежний ([auto-verification](auto-verification.md)).
 
 ## Host-проверка (probe, T1)
@@ -15,7 +16,7 @@
 
 ## Режим `testInfraMode` (T1, UI T4)
 
-`auto` (умолчание) / `off`; per-workspace в volatile-конфиге Host (`resolveTestInfraMode` в `src/core/test-infra.ts`), не в репозитории. `off` гасит проверку и bootstrap. `no-code` → bootstrap не создаётся, в настройке подсказка; владелец может явно поставить `off`.
+`auto` (умолчание) / `off`; per-workspace в volatile-конфиге Host (`resolveTestInfraMode` в `src/core/test-infra.ts`), не в репозитории. `off` гасит проверку и bootstrap. `no-code` → bootstrap не создаётся, в настройке подсказка; владелец может явно поставить `off`. Режим гасит проверку, держание запуска и доктора — но не приоритет паспорта: проект, объявивший свой тест в базовой ветке, тестируется им и при `off`.
 
 ## Bootstrap-карточка и очередь (T2)
 

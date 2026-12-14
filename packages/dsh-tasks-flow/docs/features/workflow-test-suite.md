@@ -149,6 +149,16 @@ pnpm --filter @local/dsh-tasks-flow test
 | Режим `off` пропускает запуск без проб-держания | `operator sees the workspace in the off mode start its run without a probe hold` |
 | Проект без кода стартует обычно и не поднимает инфраструктуру | `operator sees the workspace with no code start its run and ask for no infrastructure` |
 
+### `tests/workflow-test-passport.spec.ts` (паспорт проекта как тест карточки, баг #286)
+
+| Кейс воркфлоу | Имя кейса |
+|---|---|
+| Тест карты идёт скриптом паспорта, а не пустой настройкой доски | `operator sees a card of a project that declares its test tested by that test` |
+| Зелёный паспорт выпускает карту в `done` | `operator sees a card of a project that declares its test released by that test into done` |
+| Режим `off` не отменяет объявленный проектом тест | `operator sees the workspace with the infrastructure check off tested by its passport too` |
+| Подмена паспорта в ветке карты не меняет её судью (anti-tamper) | `operator sees the card that rewrites its own passport judged by the base branch script` |
+| Ни паспорта, ни команды доски — прежний `not-configured` | `operator sees a project without a passport on a board without a command still read not configured` |
+
 ## Известные дефекты и какие кейсы их ловят
 
 Каждый дефект назван в ожидании своего кейса; кейс при возврате дефекта падает с названием дефекта, а не пропускается. Карточки дефектов #111, #112, #113 и #115 закрыты (`done`), #114 открыта (`running`): на момент написания документа все пять дефектов уже исправлены в дереве, поэтому ловящие их кейсы зелёные и остаются в наборе как защита от регрессии.
@@ -158,3 +168,4 @@ pnpm --filter @local/dsh-tasks-flow test
 - #113 — вердикт ревью применяется раньше времени → `operator sees the card claim no approval while the reviewer session is still running` и `operator sees the checkout of the card stay alive while its reviewer runs` (`tests/workflow-auto-review.spec.ts`). Исправление: [docs/features/auto-review.md](auto-review.md) (вердикт записывается в момент вызова и применяется в конце сессии ревьюера).
 - #114 — автофазы не работают без изоляции → `operator sees an automatic review run on a card without isolation` и смежные кейсы без изоляции (`tests/workflow-auto-review.spec.ts`); `operator sees the card tested on the current branch with the working copy untouched` (`tests/workflow-phase-order.spec.ts`). Карточка дефекта ещё открыта; атрибут дефекта в ожидании сохранён, и кейсы уведомят о возврате дефекта именем.
 - #115 — карточка застревает в «Тест» → `operator sees a phase session lost across a Host restart not leave the card pending for ever`, `operator sees a card whose test came out red wait in the test column across a Host restart` и `operator sees a phase session that survived the Host restart keep waiting` (`tests/workflow-persistence.spec.ts`); `operator sees the interrupted test leave no phase without a process` (`tests/workflow-phase-recovery.spec.ts`). Исправление: [docs/features/auto-verification.md](auto-verification.md) (потерянная сессия фазы и прерванный тест примиряются на старте Host).
+- #286 — проверка говорит `ready`, а карточка висит в «Тесте» с «тесты не настроены» → `operator sees a card of a project that declares its test tested by that test` и `operator sees the card that rewrites its own passport judged by the base branch script` (`tests/workflow-test-passport.spec.ts`). Причина: тест карты разрешал настройки доски без паспорта (`boardTestSettingsOf` вместо `resolveTestSettings`), тогда как проб и доктор паспорт уже учили. Исправление: [docs/features/test-infrastructure.md](test-infrastructure.md), [docs/features/auto-verification.md](auto-verification.md).
