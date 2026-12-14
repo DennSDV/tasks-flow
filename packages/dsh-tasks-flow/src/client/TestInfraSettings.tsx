@@ -55,7 +55,8 @@ function WorkspaceRow(props: {
   t: TestInfraSettingsProps['t']
   disabled: boolean
   workspace: TasksFlowTestInfraWorkspace
-  setConfig: TasksFlowConfigurationFace['setTestInfraConfig']
+  /** The configuration writer; absent (a read-only deployment) disables the controls. */
+  setConfig: TasksFlowConfigurationFace['setTestInfraConfig'] | undefined
   onChecked: () => void
 }) {
   const { t, disabled, workspace, setConfig, onChecked } = props
