@@ -2717,9 +2717,13 @@ export class TasksFlowHostService {
    */
   private async openResolutionSession(taskId: string, task: TaskRecord, isolation: CardIsolation, stage: 'sync' | 'merge' | 'close'): Promise<boolean> {
     try {
+      // Like the reviewer, the resolution card carries the work card's pinned
+      // model and effort, so the same frozen catalog read decides the level.
+      const { catalog } = await this.readRunCatalog()
       const sessionId = await this.runner.launch(this.conflictResolutionTask(task, isolation), {
         isolation,
         promptContext: { isolationPhase: 'conflict' },
+        catalog,
       })
       this.conflictResolutions.set(taskId, { sessionId, startedAt: this.now(), isolation, stage })
       return true
@@ -3019,9 +3023,16 @@ export class TasksFlowHostService {
     // directory its run already worked in.
     const cwd = isolation?.worktreePath ?? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
     try {
+      // The reviewer card carries the work card's pinned model and effort, so its
+      // launch must resolve the effort against the SAME host catalog a work run
+      // freezes. Without this read the runner has no capability evidence at all:
+      // it drops a level the route really declares, warns as if the model had
+      // refused it, and the reviewer silently runs at the model default.
+      const { catalog } = await this.readRunCatalog()
       const sessionId = await this.runner.launch(reviewer, {
         sessionTitle: 'Review of ' + title,
         ...(cwd === undefined ? {} : { cwd }),
+        catalog,
         // A light reviewer judges the account of the work, not the code, and
         // the prompt says nothing about tools: what a model may call is the
         // tool list its session serves, not a sentence it may ignore. The board

@@ -1376,13 +1376,20 @@ export class HostExecutionRunner {
     if (route !== undefined) {
       const routeLabel = `${route.provider === undefined ? '' : route.provider + '/'}${route.model}`
       const decision = resolveReasoningEffort(requestedEffort, catalog, route)
-      if (decision.dropped !== undefined) {
-        console.warn(`[dsh-tasks-flow] model route ${routeLabel} does not declare reasoning effort "${decision.dropped}"; session ${sessionId} runs at the model default`)
-      }
       // The catalog completes a bare model pin into the provider the session
       // request must name; an undeclared pin keeps its own spelling exactly as
       // before, minus an effort that could not be verified.
       const declared = declaredRoute(catalog, route)
+      if (decision.dropped !== undefined) {
+        // Two different losses, said apart: a route the catalog DOES declare and
+        // that menu lacks the level is a real mismatch between the card's pin and
+        // the model's contract; a route the catalog does not know (or no catalog
+        // at all) is only missing evidence, and the board must not claim the
+        // model refused what it never saw.
+        console.warn(declared === undefined
+          ? `[dsh-tasks-flow] model route ${routeLabel} is not in the model catalog, so reasoning effort "${decision.dropped}" cannot be verified; session ${sessionId} runs at the model default`
+          : `[dsh-tasks-flow] model route ${routeLabel} does not declare reasoning effort "${decision.dropped}"; session ${sessionId} runs at the model default`)
+      }
       const provider = declared?.provider ?? route.provider
       const modelId = declared?.model ?? route.model
       // The image preflight runs BEFORE the prompt: a route that declares its

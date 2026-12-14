@@ -61,7 +61,7 @@ export class FakeHost {
   /** Every rename the board asked for. */
   readonly renames: Array<{ sessionId: string; title: string }> = []
   /** Every model selection the board asked for. */
-  readonly modelSelections: Array<{ sessionId: string; provider?: string; model: string }> = []
+  readonly modelSelections: Array<{ sessionId: string; provider?: string; model: string; reasoningEffort?: string }> = []
   /** Every cancellation the board asked for, in the order it asked. */
   readonly cancels: string[] = []
   /** Every tool call a session made, in the order the sessions made them. */
@@ -255,6 +255,7 @@ export class FakeHost {
         sessionId: String(payload.sessionId ?? ''),
         ...(typeof payload.provider === 'string' ? { provider: payload.provider } : {}),
         model: String(payload.model ?? ''),
+        ...(typeof payload.reasoningEffort === 'string' ? { reasoningEffort: payload.reasoningEffort } : {}),
       })
       return {}
     }

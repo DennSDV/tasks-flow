@@ -22,6 +22,7 @@ import type { ReviewOutputSettings } from '../src/core/review-settings.ts'
 import { buildTasksFlowTools } from '../src/host/agent-tools.ts'
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
+import type { ModelCatalogView } from '../src/core/model-catalog.ts'
 import { createGitRunner } from '../src/host/git-branch.ts'
 import { cardLabels } from '../src/client/board/card-view.ts'
 import { FakeCommandDispatcher, FakeHost, type FakeTurnOutcome } from './harness/fake-host.ts'
@@ -106,9 +107,17 @@ interface Scenario {
  * A board with one card that owes an automatic review of its own work.
  * @param options.outcomeLength - the length the operator configured for the
  * short outcome of a run result; absent means the board's own default.
+ * @param options.model - a model route the card pins for its executions.
+ * @param options.reasoningEffort - a reasoning level the card pins alongside it.
+ * @param options.catalog - the host model catalog the board resolves levels against.
  * @returns the scenario.
  */
-function scenario(options: { outcomeLength?: number } = {}): Scenario {
+function scenario(options: {
+  outcomeLength?: number
+  model?: string
+  reasoningEffort?: string
+  catalog?: ModelCatalogView
+} = {}): Scenario {
   const sandbox = createRepository()
   const host = new FakeHost({ now: () => NOW })
   const commands = new FakeCommandDispatcher()
@@ -126,6 +135,8 @@ function scenario(options: { outcomeLength?: number } = {}): Scenario {
       prompt: 'do the work',
       workspaceId: 'workspace-1',
       isolationMode: 'worktree',
+      ...(options.model === undefined ? {} : { model: options.model }),
+      ...(options.reasoningEffort === undefined ? {} : { reasoningEffort: options.reasoningEffort }),
     },
   })
   // The review gate is a card field, and it says both that a review is owed
@@ -142,6 +153,7 @@ function scenario(options: { outcomeLength?: number } = {}): Scenario {
     commandDispatcher: commands,
     workspaceRegistry: workspaceOn(sandbox.repo),
     ...(limits === undefined ? {} : { textLimits: () => limits }),
+    ...(options.catalog === undefined ? {} : { modelCatalog: async () => options.catalog }),
   })
   return { repo: sandbox.repo, host, commands, ledger, service }
 }
@@ -328,6 +340,39 @@ async function endTheReview(live: Scenario, outcome: FakeTurnOutcome = 'complete
 }
 
 describe('a card whose work the board reviews', () => {
+  it('operator whose card pins a declared model and level sees the reviewer run at the same pair', async () => {
+    // Given a card pinned to a model whose catalog declares the level, and a run that did the work
+    const live = scenario({
+      model: 'deepseek/deepseek-reasoner',
+      reasoningEffort: 'high',
+      catalog: {
+        groups: [{
+          id: 'deepseek',
+          models: [{
+            id: 'deepseek-reasoner',
+            reasoning: { efforts: [{ id: 'high' }, { id: 'low' }], defaultEffort: 'low' },
+          }],
+        }],
+      },
+    })
+    await workOnTheCard(live)
+
+    // When the reviewer session of that card was composed
+    const cardSession = live.host.creates[0]?.sessionId
+    const reviewerSession = live.host.creates[1]?.sessionId
+
+    // Then both sessions are selected at the card's route AND at its level: the
+    // review launch resolves the effort against the same catalog the run froze,
+    // instead of withholding a level the route really declares for want of the read.
+    expect(live.host.modelSelections.filter(s => s.sessionId === cardSession)).toEqual([
+      { sessionId: cardSession, provider: 'deepseek', model: 'deepseek-reasoner', reasoningEffort: 'high' },
+    ])
+    expect(live.host.modelSelections.filter(s => s.sessionId === reviewerSession)).toEqual([
+      { sessionId: reviewerSession, provider: 'deepseek', model: 'deepseek-reasoner', reasoningEffort: 'high' },
+    ])
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
   it('operator who configured a long short outcome sees a long report reach the reviewer', async () => {
     // Given a board whose operator configured a long short outcome for a run result
     const live = scenario({ outcomeLength: 1200 })
