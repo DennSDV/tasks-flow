@@ -37,6 +37,17 @@ overrides:
   '@deepseek-ai/dsh-util-code-language': '0.2.3-alpha.3'
   '@deepseek-ai/dsh-util-file-drag': '0.2.3-alpha.3'
   '@deepseek-ai/dsh-util-workspace-path': '0.2.3-alpha.3'
+  # schemastery is ONE library for the whole tree. The workspace manifests ask
+  # for ~3.20.0-alpha.1 while the SDK cohort of this repository resolves
+  # 3.20.0-alpha.4 through its own peer graph, so a fresh install carried two
+  # copies of it: the schema type of a plugin was then built from one copy and
+  # the type the host reads from the other, and `tsc -b` refused to name the
+  # inferred type (TS2883, dsh-remote-web-ui). The host itself runs 3.20.0, so
+  # the override pins the resolution to the version the running host has, and a
+  # fresh install then agrees with the pinned tree this machine develops
+  # against. The manifests still declare their own range; the override only
+  # makes the resolution result uniform.
+  '@deepseek-ai/schemastery': '3.20.0'
 
 allowBuilds:
   # The cloudflared postinstall downloads the platform binary (the auto-tunnel
@@ -185,6 +196,7 @@ minimumReleaseAgeExclude:
   - '@deepseek-ai/dsh-workspace@0.2.3-alpha.2'
   - '@deepseek-ai/schemastery@3.19.0'
   - '@deepseek-ai/schemastery@3.20.0-alpha.1'
+  - '@deepseek-ai/schemastery@3.20.0'
   # The aggregate bundle mounts @mlgbnb/dsh-archive-manager at exactly 1.0.7;
   # pnpm 11's minimum-release-age guard must not reject the fresh version.
   # Scoped to that exact version so later upstream publishes get no cooldown bypass.
