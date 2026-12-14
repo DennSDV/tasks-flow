@@ -331,6 +331,14 @@ export interface CardTestRequest {
   cardId: string
   /** The settings of the board's test. */
   settings: BoardTestSettings
+  /**
+   * The test passport of the project, as the board read it from the BASE
+   * branch. The passport wins over the settings above (resolveTestSettings);
+   * absent, null or blank, the board's settings stand. The caller reads it —
+   * the runner never does, because the card's own checkout is not a source of
+   * truth about its test.
+   */
+  passport?: TestPassport | null
   /** The isolation of the card, when it has one. */
   isolation?: CardIsolation
   /** The workspace of the card, for a card without isolation. */
@@ -352,6 +360,11 @@ export interface CardTestRequest {
  * - a card without isolation is tested at the HEAD of the working copy the
  *   card worked in, so the test judges the project with the card's work in it.
  *
+ * The command that runs is the project's own when the project declares one:
+ * the passport the caller read from the base branch wins over the board's
+ * global settings, so a project that configured its test does not read as
+ * "test not configured" merely because the board has no global command.
+ *
  * The operator's own checkout is never written to, and the checkout of the
  * test is gone when the run ends.
  *
@@ -360,7 +373,7 @@ export interface CardTestRequest {
  */
 export async function runCardTest(request: CardTestRequest): Promise<CardTestResult> {
   const now = request.now ?? Date.now
-  const settings = boardTestSettingsOf(request.settings)
+  const settings = resolveTestSettings(request.settings, request.passport)
   if (settings.command.trim() === '') {
     return testResultOf({ outcome: 'not-configured', durationMs: 0 }, { command: '', ranAt: now() })
   }

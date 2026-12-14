@@ -19,7 +19,7 @@ import {
 import { createGitRunner, headCommitOf, type GitRunner } from './host/git-branch.ts'
 import { repositoryRootOf } from './host/git-branch.ts'
 import { prepareRunArtifacts as prepareArtifactsDirectory } from './host/run-artifacts.ts'
-import { boardTestSettingsOf, runCardTest, type BoardTestSettings } from './host/test-runner.ts'
+import { boardTestSettingsOf, resolveTestSettings, runCardTest, type BoardTestSettings } from './host/test-runner.ts'
 import { probeTestInfra, type TestInfraProbeResult, type TestInfraStatus } from './host/test-infra.ts'
 import { resolveTestInfraMode, type TestInfraMode } from './core/test-infra.ts'
 import { testInfraBootstrapBrief, testInfraBootstrapTags } from './core/test-infra-brief.ts'
@@ -1202,7 +1202,17 @@ export class TasksFlowHostService {
    */
   private reconcileTestPhase(task: TaskRecord): void {
     if (task.testRunning !== true) return
-    const settings = this.boardTestSettings()
+    // The command the card was tested with is the project's own when the
+    // project declares one: the record of the lost run names the same command
+    // the board would have run, not merely the global setting behind it.
+    const isolation = task.isolation
+    const settings = resolveTestSettings(
+      this.boardTestSettings(),
+      this.cardTestPassport(
+        isolation?.repositoryRoot ?? this.workspacePathFor(this.executionWorkspaceId(task) ?? ''),
+        isolation?.baseBranch,
+      ),
+    )
     this.ledger.saveTaskRecord({
       ...task,
       testRunning: false,
@@ -2181,8 +2191,8 @@ export class TasksFlowHostService {
    * an injected face might; a face that cannot speak must not stop a run that
    * would otherwise go.
    */
-  private probeWorkspaceTestInfra(workspacePath: string): TestInfraProbeResult | undefined {
-    const baseBranch = this.branchIsolationBaseBranch?.()?.trim()
+  private probeWorkspaceTestInfra(workspacePath: string, baseBranchOverride?: string): TestInfraProbeResult | undefined {
+    const baseBranch = baseBranchOverride?.trim() || this.branchIsolationBaseBranch?.()?.trim()
     try {
       return this.testInfraProbe({
         workspacePath,
@@ -2193,6 +2203,27 @@ export class TasksFlowHostService {
         + (error instanceof Error ? error.message : String(error)))
       return undefined
     }
+  }
+
+  /**
+   * The passport a card's own board test runs under, when the project has one
+   * the board can trust.
+   *
+   * The passport is read from the BASE branch — the probe's business, never the
+   * checkout the test runs in — so a card cannot substitute its own test by
+   * committing a passport of its own (design 2026-12-13 §4.1). A project whose
+   * infrastructure is not ready — `missing`, `broken`, `no-code`, or a
+   * repository the board cannot resolve — hands the card test nothing, and the
+   * board's global settings stand exactly as they did before passports existed.
+   *
+   * @param workspacePath - a repository the card works in, when one is known.
+   * @param baseBranch - the branch the card merges back into, when it is known.
+   * @returns the passport to resolve the test settings with, or undefined.
+   */
+  private cardTestPassport(workspacePath: string | undefined, baseBranch?: string): TestPassport | undefined {
+    if (workspacePath === undefined) return undefined
+    const probe = this.probeWorkspaceTestInfra(workspacePath, baseBranch)
+    return probe?.status === 'ready' ? probe.passport : undefined
   }
 
   /**
@@ -4050,10 +4081,15 @@ export class TasksFlowHostService {
     this.setTestRunning(taskId, true)
     let result: CardTestResult
     try {
+      // The project's own test wins: the passport the probe read from the base
+      // branch is what the card is judged with, and the board's global command
+      // stands behind it for the projects that have no passport.
+      const passport = this.cardTestPassport(isolation?.repositoryRoot ?? workspacePath, isolation?.baseBranch)
       result = await runCardTest({
         git: this.git,
         cardId: taskId,
         settings: this.boardTestSettings(),
+        passport,
         ...(isolation === undefined ? {} : { isolation }),
         ...(workspacePath === undefined ? {} : { workspacePath }),
         attempt,
