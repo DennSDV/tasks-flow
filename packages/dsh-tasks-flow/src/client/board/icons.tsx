@@ -142,6 +142,21 @@ export function IconSliders(props: BoardIconProps): ReactElement {
 }
 
 /**
+ * Verify: the check-circle the Test column wears as its status light.
+ *
+ * The ring says "a check ran", the tick says what it found: the glyph of the
+ * Test column's verify button, painted in the state colour of its result.
+ */
+export function IconVerify(props: BoardIconProps): ReactElement {
+  return (
+    <Glyph {...props}>
+      <circle cx="8" cy="8" r="5.4" />
+      <path d="M5.5 8.2l1.8 1.7 3.2-3.8" />
+    </Glyph>
+  )
+}
+
+/**
  * The glyphs of the card kinds.
  *
  * One metaphor per kind: a feature is the container of a list of tasks

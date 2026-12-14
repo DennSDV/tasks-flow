@@ -1014,6 +1014,9 @@ export const en = {
   'bug.refix.prompt': 'Fix the defect described below: keep the useful details of the account and apply the necessary changes.',
   'board.density.compact': 'Switch to compact cards',
   'board.density.comfortable': 'Switch to full cards',
+  // The Test column verify glyph: the configuration panel's check, on the column.
+  'board.testInfraCheck.ok': 'Test configuration is set: the probe says ready. Click to run the check again.',
+  'board.testInfraCheck.bad': 'Test configuration is missing or broken: the project is not set for testing. Click to run the check.',
   // Which columns the board shows: a view choice; a hidden column keeps its cards.
   'board.columns': 'Columns',
   'board.columnsTitle': 'Visible columns',

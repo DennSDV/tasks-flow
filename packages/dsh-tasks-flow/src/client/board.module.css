@@ -1119,6 +1119,57 @@
   outline-offset: 2px;
 }
 
+/* The Test column verify glyph: the same row slot as the density toggle,
+   painted in the state colour it reports. The colour is the status — green
+   for a project whose test passport probes ready, red for a missing or
+   broken one — so the words ride the title only. */
+.testInfraVerify {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--dsh-tb-card-row);
+  height: var(--dsh-tb-card-row);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.testInfraVerify::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--dsh-tb-hit-size);
+  height: var(--dsh-tb-hit-size);
+  transform: translate(-50%, -50%);
+}
+
+.testInfraVerify[data-state='ok'] {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.testInfraVerify[data-state='bad'] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.testInfraVerify:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.testInfraVerify:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.testInfraVerify:focus-visible {
+  outline: 2px solid var(--dsw-alias-state-business-primary);
+  outline-offset: 2px;
+}
+
 /* The status rail exists on every full card вЂ” idle, running, settled, archived,
    folded into a group вЂ” with one reserved slot height. A run that starts adds a
    label and a spinner inside that slot instead of growing the card. */

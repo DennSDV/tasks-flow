@@ -25,6 +25,7 @@ import { GROUPED_COLUMNS, reorderableTogether, type DropEdge } from './column-or
 import { settledAt } from './settled-cards.ts'
 import { isUnreadCard, firstLookBaseline, markCardSeen, readSeenCards, writeSeenCards, type SeenCards } from './seen-cards.ts'
 import { TaskCard } from './TaskCard.tsx'
+import { TestInfraCheckIcon, testColumnWorkspaces } from './TestInfraCheckIcon.tsx'
 import { TaskDetail } from './TaskDetail.tsx'
 import { groupTasksBySource, isSourceGroupFolded, readSourceGroupFolds, sourceGroupFoldKey, writeSourceGroupFolds, type SourceGroupView } from './source-group.ts'
 import { splitColumnBands } from './bug-band.ts'
@@ -887,6 +888,12 @@ export function TasksFlow({ controller, configuration }: {
                   >
                     {compact ? <IconExpandRows size={13} /> : <IconCompactRows size={13} />}
                   </button>
+                  {column.status === 'test' && (
+                    // The Test column verifies its project without a trip to the
+                    // configuration: the same doctor check the panel's verify
+                    // button runs, its colour the outcome on screen.
+                    <TestInfraCheckIcon workspaces={testColumnWorkspaces(tasks, shownProjectIds)} />
+                  )}
                 </header>
                 <div className={css.cards}>
                   {renderColumnBands(column.status, tasks, compact, false)}
