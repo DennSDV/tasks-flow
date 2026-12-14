@@ -699,9 +699,42 @@ function resolveToolRoster(ctx: Context): string[] | undefined {
  * the review session with the board's read-side tools and the review tool, and
  * with nothing else at all. The prompt does not say this and must not: the tool
  * list of the session is the only thing a model cannot talk its way past.
+ *
+ * The mask also READS ITSELF BACK. A restriction that the deployment accepted
+ * without applying is worse than one it refused: the board would report a
+ * reviewer as isolated while its session serves the whole project to the model.
+ * So the mask asks the same scoped view what it serves now and fails closed when
+ * the answer is anything but the mask, or when the deployment cannot answer.
  */
 interface ReviewToolFace {
   restrict(filter: { allow: readonly string[] }): unknown
+  /**
+   * The tool entries the calling scope serves, after restrictions.
+   *
+   * Optional in the type because the board declares no tool service and reads
+   * this one structurally: a deployment whose view answers nothing at all is
+   * refused by the mask, which is the point of the read-back.
+   */
+  getAll?: () => readonly unknown[]
+}
+
+/**
+ * The names of the tools a scoped tool view serves.
+ *
+ * @param tools - the scoped tool view of the review agent.
+ * @returns the served tool names, or undefined when this view cannot be read.
+ */
+function servedToolNames(tools: ReviewToolFace): string[] | undefined {
+  if (typeof tools.getAll !== 'function') return undefined
+  try {
+    const entries = tools.getAll()
+    if (!Array.isArray(entries)) return undefined
+    return entries
+      .map(entry => (entry as { name?: unknown }).name)
+      .filter((name): name is string => typeof name === 'string')
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -809,6 +842,21 @@ export function createReviewToolMask(ctx: Context): ReviewToolMaskFace {
         throw new ReviewMaskError('this deployment serves no tool service, so a reviewer cannot be isolated')
       }
       tools.restrict({ allow: [...allow] })
+      const served = servedToolNames(tools)
+      if (served === undefined) {
+        throw new ReviewMaskError('this deployment gives the board no way to read back the tools a review session serves')
+      }
+      const kept = new Set(allow)
+      const extra = served.filter(name => !kept.has(name))
+      if (extra.length > 0) {
+        throw new ReviewMaskError('the review session still serves ' + String(extra.length)
+          + ' tool(s) outside the mask: ' + extra.slice(0, 8).join(', ')
+          + (extra.length > 8 ? ', ...' : ''))
+      }
+      const missing = [...kept].filter(name => !served.includes(name))
+      if (missing.length > 0) {
+        throw new ReviewMaskError('the review session does not serve the tool(s) the mask keeps: ' + missing.join(', '))
+      }
     },
   }
 }

@@ -23,6 +23,13 @@
  * unmasked reviewer, because an unmasked light reviewer is a full reviewer
  * that believes it is a light one. The card waits for a person instead.
  *
+ * The mask is also VERIFIED, by the same rule: after the restriction, the board
+ * reads the tool list of that session back from the deployment and refuses the
+ * review when it is anything but the mask. A restriction that was accepted and
+ * not applied is the one failure this feature must never report as success —
+ * it is exactly how a light review came back from a live deployment serving all
+ * fifty-eight tools of the project behind a brief that named three.
+ *
  * Pure: no cordis, no filesystem, no git.
  */
 

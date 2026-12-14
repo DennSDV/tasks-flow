@@ -32,11 +32,25 @@ interface Restriction {
 }
 
 /**
+ * How the fake tool service answers what a scope serves after a restriction.
+ *
+ * `restricted` is a deployment that applies the mask; `ignored` is one that
+ * accepts the call and serves the project all the same — the live failure the
+ * read-back exists to catch; `absent` is one that cannot be read at all;
+ * `short` is one that drops a tool the mask keeps.
+ */
+type Serving = 'restricted' | 'ignored' | 'absent' | 'short'
+
+/** The tools a project serves an agent before any mask. */
+const PROJECT_TOOLS = ['pwsh', 'read', 'grep', 'tasks_flow_list', 'tasks_flow_get', 'tasks_flow_review']
+
+/**
  * A tool service that records every restriction it is asked for.
  * @param log - the restrictions the service records.
+ * @param serving - how the service answers the read-back of the mask.
  * @returns the cordis plugin class of that service.
  */
-function recordingTools(log: Restriction[]): new (ctx: Context) => Service {
+function recordingTools(log: Restriction[], serving: Serving = 'restricted'): new (ctx: Context) => Service {
   return class extends Service {
     constructor(ctx: Context) {
       super(ctx, 'tools')
@@ -50,6 +64,19 @@ function recordingTools(log: Restriction[]): new (ctx: Context) => Service {
     restrict(filter: { allow: readonly string[] }): () => void {
       log.push({ allow: filter.allow, inAgentScope: AGENT_SCOPE in this.ctx })
       return () => {}
+    }
+
+    /**
+     * The entries this scope serves, which is what the mask reads back.
+     * @returns the served tool entries, or nothing when the view cannot be read.
+     */
+    getAll(): readonly unknown[] | undefined {
+      const last = log[log.length - 1]
+      if (serving === 'absent') return undefined
+      if (last === undefined) return []
+      if (serving === 'ignored') return PROJECT_TOOLS.map(name => ({ name }))
+      if (serving === 'short') return last.allow.slice(1).map(name => ({ name }))
+      return last.allow.map(name => ({ name }))
     }
   }
 }
@@ -69,11 +96,11 @@ interface Deployment {
  * @param options - which of the two services the deployment serves.
  * @returns the contexts of the deployment.
  */
-async function deployment(options: { tools?: boolean; agents?: boolean } = {}): Promise<Deployment> {
+async function deployment(options: { tools?: boolean; agents?: boolean; serving?: Serving } = {}): Promise<Deployment> {
   const root = new Context()
   const restrictions: Restriction[] = []
   if (options.tools !== false) {
-    await root.plugin(recordingTools(restrictions))
+    await root.plugin(recordingTools(restrictions, options.serving ?? 'restricted'))
   }
   const agentCtx = options.tools === false ? undefined : await new Promise<Context>((resolve) => {
     void root.plugin({ inject: ['tools'], apply: (ctx) => { resolve(ctx) } })
@@ -183,5 +210,49 @@ describe('the mask of a light review', () => {
     // Then the mask fails closed, with the reason a person reads on the card
     expect(failureOf(() => { mask.apply('session-gone', ['tasks_flow_review']) })).toBeInstanceOf(ReviewMaskError)
     expect(failureOf(() => { mask.apply('session-gone', ['tasks_flow_review']) }).message).toContain('no live agent')
+  })
+
+  it('operator finds no light reviewer when the deployment accepts the mask and serves the project anyway', async () => {
+    // Given a deployment whose tool service takes the restriction and ignores it
+    const deployed = await deployment({ serving: 'ignored' })
+    const mask = createReviewToolMask(deployed.boardCtx)
+
+    // When the board masks a review session
+    const failure = failureOf(() => { mask.apply('session-review', ['tasks_flow_review']) })
+
+    // Then the mask fails closed and names what the session still serves
+    expect(failure).toBeInstanceOf(ReviewMaskError)
+    expect(failure.message).toContain('still serves')
+    expect(failure.message).toContain('pwsh')
+    // And the restriction really was asked before the read-back
+    expect(deployed.restrictions).toHaveLength(1)
+  })
+
+  it('operator finds no light reviewer in a deployment whose tool list cannot be read back', async () => {
+    // Given a deployment that offers no way to read the tools of a session
+    const deployed = await deployment({ serving: 'absent' })
+    const mask = createReviewToolMask(deployed.boardCtx)
+
+    // When the board masks a review session
+    const failure = failureOf(() => { mask.apply('session-review', ['tasks_flow_review']) })
+
+    // Then the mask fails closed rather than claiming an isolation it cannot see
+    expect(failure).toBeInstanceOf(ReviewMaskError)
+    expect(failure.message).toContain('read back')
+  })
+
+  it('operator finds no light reviewer when the masked session loses a tool the mask keeps', async () => {
+    // Given a deployment whose session does not serve one of the board tools
+    const deployed = await deployment({ serving: 'short' })
+    const mask = createReviewToolMask(deployed.boardCtx)
+
+    // When the board masks a review session to the read tools and the verdict
+    const failure = failureOf(() => {
+      mask.apply('session-review', ['tasks_flow_list', 'tasks_flow_get', 'tasks_flow_review'])
+    })
+
+    // Then the mask fails closed: a reviewer that cannot deliver a verdict is no reviewer
+    expect(failure).toBeInstanceOf(ReviewMaskError)
+    expect(failure.message).toContain('does not serve')
   })
 })
