@@ -312,7 +312,11 @@ describe('the mask of a light review', () => {
     const deployed = await deployment({ serving: 'rooted' })
     const mask = createReviewToolMask(deployed.boardCtx)
     mask.apply('session-review', ['tasks_flow_get', 'tasks_flow_review'])
-    const view = deployed.boardCtx.get('tools') as { getAll: () => readonly unknown[] }
+    // The read-back goes through `unknown`, exactly as the board's own lookup
+    // does (`resolveToolService` in `src/index.ts`): the tool service is found
+    // by name, so the shape this deployment serves is what the case asserts
+    // on, not what the SDK cohort of the checkout happens to declare.
+    const view = deployed.boardCtx.get('tools') as unknown as { getAll: () => readonly unknown[] }
     const served = () => (view.getAll() as { name: string }[]).map(entry => entry.name)
     expect(served()).toEqual(['tasks_flow_get', 'tasks_flow_review'])
 
