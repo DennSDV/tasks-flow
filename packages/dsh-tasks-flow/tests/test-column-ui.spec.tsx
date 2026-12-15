@@ -160,9 +160,15 @@ function openReport(container: HTMLElement): void {
   act(() => { reportHeader(container).click() })
 }
 
-/** Wait out the exit leg so a closing body is really unmounted. */
-async function settleClose(): Promise<void> {
-  await act(async () => { await new Promise(resolve => setTimeout(resolve, OVERLAY_EXIT_MS + 50)) })
+/** Close the fold and run its exit leg to the end on deterministic timers. */
+function closeReport(header: HTMLButtonElement): void {
+  vi.useFakeTimers()
+  try {
+    act(() => { header.click() })
+    act(() => { vi.advanceTimersByTime(OVERLAY_EXIT_MS + 1) })
+  } finally {
+    vi.useRealTimers()
+  }
 }
 
 describe('the marks of a card in the test column', () => {
@@ -376,7 +382,7 @@ describe('the folded test report row', () => {
     expect(reportSection(timedOut).hasAttribute('data-tone')).toBe(false)
   })
 
-  it('user clicking the row finds the detail open, and clicking it again folds it back', async () => {
+  it('user clicking the row finds the detail open, and clicking it again folds it back', () => {
     // Given a card whose report is folded
     const container = render(<TaskDetail controller={controllerFake()} task={redCard()} />)
     const header = reportHeader(container)
@@ -388,9 +394,8 @@ describe('the folded test report row', () => {
     expect(header.getAttribute('aria-expanded')).toBe('true')
     expect(container.querySelector('[data-dsh-part="test-outcome"]')?.textContent).toBe(t('detail.test.outcome.failed'))
 
-    // When the user clicks the row again
-    act(() => { header.click() })
-    await settleClose()
+    // When the user clicks the row again and the exit leg plays out
+    closeReport(header)
 
     // Then the card is back to the one folded row
     expect(header.getAttribute('aria-expanded')).toBe('false')

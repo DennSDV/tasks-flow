@@ -86,7 +86,8 @@ function configuredTask(): TaskRecord {
 }
 
 describe('HostExecutionRunner', () => {
-  it('validates and applies workspace, preset, and permission before the task prompt', async () => {
+  it('operator sees the launch validate and apply workspace, preset, and permission before the task prompt', async () => {
+    // Given a configured card and a gateway that records the call order
     const order: string[] = []
     const promptPayloads: unknown[] = []
     const commands = {
@@ -121,8 +122,9 @@ describe('HostExecutionRunner', () => {
         throw new Error('unexpected gateway call')
       }),
     }
+    // When the runner launches the card
     await expect(new HostExecutionRunner(gateway, commands, workspaceRegistry()).launch(configuredTask())).resolves.toBe('session-a')
-    // The permission pin precedes the prompt, so the session's first turn
+    // Then the permission pin precedes the prompt, so the session's first turn
     // carries the instruction verbatim.
     expect(order).toEqual(['preset', 'create', 'rename', 'permission', 'prompt'])
     expect(commands.execute).toHaveBeenCalledTimes(1)
@@ -130,7 +132,8 @@ describe('HostExecutionRunner', () => {
     expect(promptPayloads).toEqual([{ sessionId: 'session-a', requestId: expect.any(String), mode: 'queue', content: [{ type: 'text', text: 'do work' }] }])
   })
 
-  it('continues in the reused session without creating or renaming one (#1419)', async () => {
+  it('operator sees a reused session continued without creating or renaming one (#1419)', async () => {
+    // Given a card whose session is being reused and a gateway that records the call order
     const order: string[] = []
     const promptPayloads: unknown[] = []
     const commands = {
@@ -162,16 +165,18 @@ describe('HostExecutionRunner', () => {
         throw new Error('reuse must not call session/' + request.method)
       }),
     }
+    // When the runner launches the card on the existing session
     await expect(
       new HostExecutionRunner(gateway, commands, workspaceRegistry()).launch(configuredTask(), { reuseSessionId: 'session-existing' }),
     ).resolves.toBe('session-existing')
-    // The pinned permission is re-asserted on the existing session; no
+    // Then the pinned permission is re-asserted on the existing session; no
     // create/rename reaches the gateway at all.
     expect(order).toEqual(['preset', 'projections', 'permission', 'prompt'])
     expect(promptPayloads).toEqual([{ sessionId: 'session-existing', requestId: expect.any(String), mode: 'queue', content: [{ type: 'text', text: 'do work' }] }])
   })
 
-  it('reports the reused session when the reuse prompt fails (#1419)', async () => {
+  it('operator sees the reused session reported when the reuse prompt fails (#1419)', async () => {
+    // Given a gateway that rejects the prompt on the reused session
     const gateway = {
       stream: fakeStream(async () => ({ async *[Symbol.asyncIterator]() { yield snapshot([], 0, false) } })),
       invoke: fakeInvoke(async (request: GatewayRequest) => {
@@ -180,9 +185,11 @@ describe('HostExecutionRunner', () => {
         throw new Error('reuse must not call session/' + request.method)
       }),
     }
+    // When the runner launches the card on that session and the launch fails
     const failure = await new HostExecutionRunner(gateway, undefined, workspaceRegistry())
       .launch(configuredTask(), { reuseSessionId: 'session-existing' })
       .catch((error: unknown) => error)
+    // Then the failure still names the session the card must reuse
     expect(failure).toBeInstanceOf(SessionLaunchError)
     expect((failure as SessionLaunchError).sessionId).toBe('session-existing')
   })
