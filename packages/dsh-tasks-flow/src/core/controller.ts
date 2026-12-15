@@ -25,7 +25,7 @@ import { applySetParent } from './use-cases/task-parent.ts'
 import { applySetRelated } from './use-cases/task-related.ts'
 import { applyDeleteTag, applyRenameTag } from './use-cases/task-tag.ts'
 import { applyReorderTask, type CardOrderPosition } from './use-cases/task-order.ts'
-import { applyApprovePhase, applyReturnToWork, applyStopReview, applyTestAccept, applyTestRework } from './use-cases/task-phase.ts'
+import { applyApprovePhase, applyReturnToWork, applyReviewApproval, applyReviewRetry, applyStopReview, applyTestAccept, applyTestRework } from './use-cases/task-phase.ts'
 import { applyReportResult, type RunResultTextPatch } from './use-cases/task-result.ts'
 import { applyUpdateTask, type TaskUpdatePatch } from './use-cases/task-update.ts'
 import { DEFAULT_SUBTASK_DEPTH } from './subtask.ts'
@@ -964,6 +964,51 @@ export class BoardController {
       return true
     }
     return await this.commitRemote({ kind: 'stop-review', taskId: id }, id)
+  }
+
+  /**
+   * Repeat the automatic review of a card whose review failed.
+   *
+   * A round that ended without a verdict judged nothing, and the card waits in
+   * the review column for a person. The repeat puts the card back into the
+   * review queue: opening a reviewer is the Host's work, so with an authority
+   * the move goes through it; the local path records the same live verdict the
+   * Host would store.
+   *
+   * @param id - the card whose review is repeated.
+   * @returns whether the review was repeated.
+   */
+  async retryReview(id: string): Promise<boolean> {
+    if (this.deps.transport === undefined) {
+      const result = applyReviewRetry(this.tasks, id, this.now())
+      if (!result.applied) return false
+      this.tasks = [...result.tasks]
+      this.persistAndNotify()
+      return true
+    }
+    return await this.commitRemote({ kind: 'retry-review', taskId: id }, id)
+  }
+
+  /**
+   * Approve the work of a card whose review failed, by hand.
+   *
+   * The move is the person's own verdict on work that nobody judged: the card
+   * carries the approval and leaves the review column for the stages that
+   * follow a review. The merge that follows is the Host's work, so with an
+   * authority the move goes through it.
+   *
+   * @param id - the card whose work is approved.
+   * @returns whether the work was approved.
+   */
+  async approveReview(id: string): Promise<boolean> {
+    if (this.deps.transport === undefined) {
+      const result = applyReviewApproval(this.tasks, id, this.now())
+      if (!result.applied) return false
+      this.tasks = [...result.tasks]
+      this.persistAndNotify()
+      return true
+    }
+    return await this.commitRemote({ kind: 'approve-review', taskId: id }, id)
   }
 
   /**

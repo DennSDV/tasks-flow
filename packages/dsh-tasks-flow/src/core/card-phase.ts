@@ -17,7 +17,7 @@
  */
 import type { BranchMergeStatus } from './branch-isolation.ts'
 import { mergeForbidden } from './card-kind.ts'
-import { reviewIsConcluded, MAX_REVIEW_RETURNS, type ReviewVerdict } from './review-verdict.ts'
+import { reviewIsConcluded, reviewIsLive, MAX_REVIEW_RETURNS, type ReviewVerdict } from './review-verdict.ts'
 import { DEFAULT_REVIEW_LEVEL, reviewLevelOf, type ReviewLevel } from './review-level.ts'
 import { testModeFromLegacy, autoFixBudget, normalizeAutoFixSpent, type TestMode } from './test-gate.ts'
 import type { ExecutionOutcome, ExecutionRecord, GateMode, ReworkOrigin, TaskRecord, TaskStatus } from './tasks.ts'
@@ -100,6 +100,76 @@ export function reviewReturnsExhausted(task: TaskRecord): boolean {
  */
 export function reviewVerdictOf(task: TaskRecord): ReviewVerdict | undefined {
   return task.isolation?.review ?? task.phaseReview
+}
+
+/**
+ * The state of the review a card in the review column is in.
+ *
+ * The states are told apart by what actually happened to the round:
+ *
+ * - `queued` — the review has not opened yet: the board is going to open it.
+ *   A review that did not START did not fail.
+ * - `running` — a reviewer session is reading the work right now, or it spoke
+ *   and its session has not ended yet.
+ * - `failed` — the round ended WITHOUT a verdict: the session crashed, it
+ *   finished without saying anything, it could not be isolated, or the
+ *   operator stopped it. The work was judged by nobody, and a person decides
+ *   what happens to the card.
+ * - `decided` — the reviewer spoke and the board applied its verdict: the
+ *   work was approved, rejected, or sent back.
+ *
+ * @param task - the card whose review is read.
+ * @returns the state of the review, or undefined when the card owes no review.
+ */
+export type ReviewPhaseState = 'queued' | 'running' | 'failed' | 'decided'
+
+/**
+ * The state of the review a card waits in the review column for.
+ *
+ * @param task - the card whose review is read.
+ * @returns the state of the review, or undefined when the card owes no review.
+ */
+export function reviewPhaseStateOf(task: TaskRecord): ReviewPhaseState | undefined {
+  if (task.status !== 'review') return undefined
+  if (mergeForbidden(task.type)) return undefined
+  const review = reviewVerdictOf(task)
+  // A card that owes no review has no review to speak of: it waits in the
+  // review column for something else, and a review that never started is not
+  // a review that failed.
+  if (review === undefined) return needReviewOf(task) ? 'queued' : undefined
+  if (reviewIsLive(review.status)) return 'running'
+  if (reviewFailedVerdict(review.status)) return 'failed'
+  return 'decided'
+}
+
+/**
+ * Whether a concluded review round judged nothing.
+ *
+ * A round that ended without a verdict is a FAULT of the round, not a verdict
+ * about the work: the session crashed, it said nothing, it could not be
+ * isolated, or a person stopped it. A round that spoke (an approval, a
+ * rejection, a return) decided something, however unwelcome.
+ *
+ * @param status - the state stored on the card.
+ * @returns whether the round ended without a verdict.
+ */
+export function reviewFailedVerdict(status: ReviewVerdict['status']): boolean {
+  return status === 'crashed' || status === 'silent' || status === 'unisolated' || status === 'stopped'
+}
+
+/**
+ * Whether the review of a card failed and the card waits for a person because
+ * of it.
+ *
+ * The card is in the review column, its review ended without a verdict, and
+ * the work was never judged: this is the state a person has to move the card
+ * out of.
+ *
+ * @param task - the card whose review is read.
+ * @returns whether the card waits because its review failed.
+ */
+export function reviewFailed(task: TaskRecord): boolean {
+  return reviewPhaseStateOf(task) === 'failed'
 }
 
 /**

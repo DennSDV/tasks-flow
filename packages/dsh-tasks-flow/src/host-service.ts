@@ -86,7 +86,7 @@ import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchContext, TasksFlowLaunchDecision, TasksFlowLaunchTrigger } from './core/extension.ts'
 import { appendOpenQuestions, carryQuestionText, hasOpenExecution, isTaskPermission, normalizeTargetId, questionFullText, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type NewOpenQuestion, type QuestionEntry, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
-import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
+import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewFailedVerdict, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
 import { testReworkInstructions } from './core/use-cases/task-phase.ts'
@@ -455,6 +455,17 @@ const ACTION_KINDS: Readonly<Record<TasksFlowAction['kind'], true>> = {
    * the card names the session to cancel.
    */
   'stop-review': true,
+  /**
+   * Repeat a review that failed, and approve such a card by hand.
+   *
+   * A round that ended without a verdict judged nothing, and the card waits in
+   * the review column for a person. These are the two answers that move it:
+   * the first puts the card back into the review queue and opens a new
+   * reviewer, the second writes the operator's own approval and hands the card
+   * to the stages that follow a review.
+   */
+  'retry-review': true,
+  'approve-review': true,
   'rename-tag': true,
   'delete-tag': true,
   'extension-action': true,
@@ -1505,6 +1516,11 @@ export class TasksFlowHostService {
     // Stopping a review carries the cancellation of the reviewer session, so it
     // goes through the same path as the action it is.
     if (action.kind === 'stop-review') return await this.applyReviewStop(requestId, action, initiator)
+    // Repeating a review that failed opens a new reviewer, and approving such a
+    // card by hand hands it to the stages that follow a review: both go
+    // through the same path as the action they are.
+    if (action.kind === 'retry-review') return await this.applyReviewRetry(requestId, action, initiator)
+    if (action.kind === 'approve-review') return await this.applyReviewApproval(requestId, action, initiator)
     return projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator, true))
   }
 
@@ -1527,6 +1543,8 @@ export class TasksFlowHostService {
 
   apply(requestId: string, action: Extract<TasksFlowAction, { kind: 'extension-action' }>, initiator?: string, trigger?: TasksFlowLaunchTrigger): Promise<TasksFlowSnapshot>
   apply(requestId: string, action: Extract<TasksFlowAction, { kind: 'approve-phase' }>, initiator?: string, trigger?: TasksFlowLaunchTrigger): Promise<TasksFlowSnapshot>
+  apply(requestId: string, action: Extract<TasksFlowAction, { kind: 'retry-review' }>, initiator?: string, trigger?: TasksFlowLaunchTrigger): Promise<TasksFlowSnapshot>
+  apply(requestId: string, action: Extract<TasksFlowAction, { kind: 'approve-review' }>, initiator?: string, trigger?: TasksFlowLaunchTrigger): Promise<TasksFlowSnapshot>
   apply(requestId: string, action: Exclude<TasksFlowAction, { kind: 'extension-action' }>, initiator?: string, trigger?: TasksFlowLaunchTrigger): TasksFlowSnapshot
   apply(requestId: string, action: TasksFlowAction, initiator?: string, trigger?: TasksFlowLaunchTrigger): TasksFlowSnapshot | Promise<TasksFlowSnapshot>
   apply(requestId: string, action: TasksFlowAction, initiator?: string, trigger?: TasksFlowLaunchTrigger): TasksFlowSnapshot | Promise<TasksFlowSnapshot> {
@@ -1568,6 +1586,18 @@ export class TasksFlowHostService {
     // own poll cannot conclude the round as a crash over the operator's choice.
     if (action.kind === 'stop-review') {
       return this.applyReviewStop(requestId, action, initiator)
+    }
+    // Repeating a review that failed opens a new reviewer, so the board has
+    // work to do around the write: the round that failed is forgotten and a
+    // fresh one is opened for the same work.
+    if (action.kind === 'retry-review') {
+      return this.applyReviewRetry(requestId, action, initiator)
+    }
+    // Approving a card whose review failed by hand is a review that passed, so
+    // the stages that follow a review — the synchronization with the base
+    // branch, the test of the branch, the merge — are the board's own work.
+    if (action.kind === 'approve-review') {
+      return this.applyReviewApproval(requestId, action, initiator)
     }
     // Answering an open question has to know whether the card's own run is
     // waiting for that answer, and only the runner can read that off the
@@ -1782,6 +1812,74 @@ export class TasksFlowHostService {
     const snapshot = projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator))
     this.reviews.delete(action.taskId)
     if (sessionId !== undefined) await this.runner.cancelSession(sessionId)
+    return snapshot
+  }
+
+  /**
+   * Repeat the automatic review of a card whose review FAILED.
+   *
+   * The write comes first: the card carries the live verdict of the round that
+   * is about to open, so a card that is read between the write and the launch
+   * says "under review" and not "failed". The round that failed is forgotten by
+   * the board — the poll must not conclude the round that follows as a crash of
+   * the old one — and a NEW reviewer is opened for the same work, in the round
+   * the board's own rule gives it.
+   *
+   * A reviewer that cannot be opened says so on the card (see
+   * {@link startReview}), and the card waits for a person again.
+   *
+   * @param requestId - the id of the request.
+   * @param action - the repeat.
+   * @param initiator - who repeated the review.
+   * @returns the snapshot after the repeat.
+   */
+  private async applyReviewRetry(
+    requestId: string,
+    action: Extract<TasksFlowAction, { kind: 'retry-review' }>,
+    initiator?: string,
+  ): Promise<TasksFlowSnapshot> {
+    const card = this.ledger.getTask(action.taskId)
+    if (card === undefined) throw new Error('task not found')
+    const review = reviewVerdictOf(card)
+    if (review === undefined || !reviewFailedVerdict(review.status)) {
+      throw new Error('this card has no failed review to repeat')
+    }
+    const snapshot = projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator))
+    this.reviews.delete(action.taskId)
+    const fresh = this.ledger.getTask(action.taskId)
+    if (fresh === undefined) return snapshot
+    const pending = reviewVerdictOf(fresh)
+    await this.startReview(action.taskId, fresh, fresh.isolation, pending?.round)
+    return snapshot
+  }
+
+  /**
+   * Approve the work of a card whose review FAILED, by hand.
+   *
+   * The approval is a review that passed, and the stages that follow a review
+   * are the board's own work: the synchronization with the base branch, the
+   * test of the branch and the merge. They run AFTER the write, because they
+   * read the approval off the card — the card may not claim an approval the
+   * board has not acted on.
+   *
+   * @param requestId - the id of the request.
+   * @param action - the approval.
+   * @param initiator - who approved.
+   * @returns the snapshot after the approval.
+   */
+  private async applyReviewApproval(
+    requestId: string,
+    action: Extract<TasksFlowAction, { kind: 'approve-review' }>,
+    initiator?: string,
+  ): Promise<TasksFlowSnapshot> {
+    const card = this.ledger.getTask(action.taskId)
+    if (card === undefined) throw new Error('task not found')
+    const review = reviewVerdictOf(card)
+    if (review === undefined || !reviewFailedVerdict(review.status)) {
+      throw new Error('this card has no failed review to approve')
+    }
+    const snapshot = projectSnapshotForWire(this.applyBoardAction(requestId, action, initiator))
+    this.afterOperatorApproval(action.taskId, 'review')
     return snapshot
   }
 
@@ -2981,8 +3079,10 @@ export class TasksFlowHostService {
    * @param taskId - the card under review.
    * @param task - the card.
    * @param isolation - the isolation the work lives in, when the card has one.
+   * @param roundOverride - the round this review belongs to, when the caller
+   *   knows it: a repeated review keeps the round the card already carries.
    */
-  private async startReview(taskId: string, task: TaskRecord, isolation: CardIsolation | undefined): Promise<void> {
+  private async startReview(taskId: string, task: TaskRecord, isolation: CardIsolation | undefined, roundOverride?: number): Promise<void> {
     // Step 0: the board checks the report of the run against the facts of the
     // change BEFORE it opens a reviewer. A report that does not match goes back
     // into the very session the work happened in, and no reviewer is opened and
@@ -3012,7 +3112,7 @@ export class TasksFlowHostService {
     // that follows is read off the card — and survives a restart of the Host
     // with it.
     const previous = reviewVerdictOf(task)
-    const round = nextReviewRound(previous)
+    const round = roundOverride ?? nextReviewRound(previous)
     const level = reviewLevelOf(task)
     // What the PREVIOUS round returned, when it returned something: the review
     // that follows a return has to look at the return first, and the verdict

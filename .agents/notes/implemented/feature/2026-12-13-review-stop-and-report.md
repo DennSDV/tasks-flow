@@ -33,7 +33,7 @@ Three pieces, one per complaint:
 ## Consequences
 
 - `ReviewVerdictStatus` gains `stopped`; every surface that enumerates concluded statuses (verdict merge, labels, `REVIEW_OUTCOME_KEY`, both locales) was updated in the same change, and the schema version moved to 20 for the action union (the field itself needs no migration: unknown fields are dropped on read).
-- A stopped round burns nothing (no auto-rework, no merge) and is not resumed after restart; reopening a review is the operator's choice via a new run or a return-to-work.
+- A stopped round burns nothing (no auto-rework, no merge) and is not resumed after restart; reopening a review is the operator's choice — a failed round may be repeated or approved by hand ([a review that ended without a verdict](../bug-fix/2026-12-15-failed-review-waits-for-a-person.md)), and any round may be reopened by a new run or a return-to-work.
 - The history is presentation and audit only: `reviewVerdictOf`, the gates and the pipeline keep reading the single live/latest verdict; nothing may branch on `reviewHistory` for control flow.
 - The folded rows reuse the existing semantic anchors (`review-report`, `review-history`, `data-review-status` and the shared `form-section` anchor of `FoldSection`), so the skins contract table needed no new value and the change stayed inside this repository.
 - The reviewer session becoming the card's live window means opening the window on a review card shows the reviewer's transcript, not the worker's; the pinned window keeps both reachable through the history.

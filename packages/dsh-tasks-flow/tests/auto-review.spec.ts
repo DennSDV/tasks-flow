@@ -632,6 +632,67 @@ describe('a card whose work the board reviews', () => {
   }, GIT_TEST_TIMEOUT_MS)
 })
 
+describe('a card whose review failed', () => {
+  it('operator repeating a failed review puts the card back into the review queue', async () => {
+    // Given a card whose reviewer session died
+    const live = scenario()
+    await workOnTheCard(live)
+    await endTheReview(live, 'error')
+    await flushLaunchChain()
+    expect(card(live).isolation?.review?.status).toBe('crashed')
+
+    // When the operator repeats the review
+    await live.service.apply('retry-review-1', { kind: 'retry-review', taskId: 'card-1' })
+    await flushLaunchChain()
+
+    // Then the card waits for a review again, and a NEW reviewer reads the work
+    expect(card(live).status).toBe('review')
+    expect(card(live).isolation?.review?.status).toBe('pending')
+    expect(live.host.creates).toHaveLength(3)
+    // And the work is still off the base branch: nobody approved it yet
+    expect(card(live).isolation?.merge.status).toBe('pending')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator approving a failed review by hand carries the work into the base branch', async () => {
+    // Given a card whose reviewer session died
+    const live = scenario()
+    await workOnTheCard(live)
+    await endTheReview(live, 'error')
+    await flushLaunchChain()
+    expect(card(live).isolation?.review?.status).toBe('crashed')
+
+    // When the operator approves the work by hand
+    await live.service.apply('approve-review-1', { kind: 'approve-review', taskId: 'card-1' })
+    await flushLaunchChain()
+
+    // Then the card carries that approval and goes on towards the merge
+    expect(card(live).isolation?.review?.status).toBe('approved')
+    expect(card(live).isolation?.review?.reason).toBe('approved by the operator')
+    expect(card(live).status).toBe('done')
+    expect(card(live).isolation?.merge.status).toBe('merged')
+    // And the work of the card stands in the base branch
+    expect(git(live.repo, ['show', 'refs/heads/main:widget.txt']).stdout).toBe('the work of the card\n')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator repeating a review that did not fail is refused', async () => {
+    // Given a card whose reviewer is reading the work right now
+    const live = scenario()
+    await workOnTheCard(live)
+    expect(card(live).isolation?.review?.status).toBe('pending')
+
+    // When the operator tries to repeat that review
+    await expect(live.service.apply('retry-review-2', { kind: 'retry-review', taskId: 'card-1' }))
+      .rejects.toThrow('this card has no failed review to repeat')
+
+    // Then the card keeps its live review, and no second reviewer opened
+    expect(card(live).isolation?.review?.status).toBe('pending')
+    expect(live.host.creates).toHaveLength(2)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+})
+
 /**
  * Deliver a verdict of the NEW form through the board's own review tool.
  * @param live - the scenario.

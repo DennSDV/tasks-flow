@@ -610,6 +610,15 @@ export const en = {
   'detail.phase.waiting.read': 'The automatic part of the work is over: the result of this card is the answer it says. Read it and confirm — the card closes only after that.',
   'detail.phase.waiting.test': 'This card waits for the board test: the test runs on the card branch that was synchronized with the base branch, and only a green test merges the card and closes it.',
   'detail.phase.waiting.failed-run': 'The last run did not succeed, so the card stays in the Running column and you decide whether to run it again, send it back to work, or confirm it closed.',
+  // A review that ENDED WITHOUT A VERDICT: the session crashed, it finished
+  // without saying anything, it could not be isolated, or a person stopped it.
+  // The work was judged by nobody, so the card does not wait for a review — it
+  // waits for one of the two answers below.
+  'detail.phase.reviewFailed': 'The review was not performed: the round ended with an error, so nobody judged the work. Repeat the review, or approve the work by hand.',
+  'detail.phase.retryReview': 'Repeat the review',
+  'detail.phase.retryReviewHint': 'Opens a new review of the same work: the card goes back into the review queue and the board reads it again.',
+  'detail.phase.approveReview': 'Approve by hand',
+  'detail.phase.approveReviewHint': 'Approves the work without a reviewer: the card goes on to the synchronization with the base branch, the test and the merge.',
   'detail.phase.approve': 'Approve',
   'detail.phase.approveHint': 'Confirms the phase the card is in right now; where the card goes next is decided by the card\'s own settings.',
   'detail.phase.autoHint': 'The board takes this stage by itself (an automatic stage), so there is nothing for a person to confirm.',

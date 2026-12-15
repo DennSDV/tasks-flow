@@ -38,7 +38,7 @@ import { assignMissingNumbers, cardNumberConflicts, hasUniqueCardNumbers } from 
 import { assignMissingProjects } from './core/card-project.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
-import { applyApprovePhase, applyReturnToWork, applyStopReview, applyTestAccept, applyTestRework } from './core/use-cases/task-phase.ts'
+import { applyApprovePhase, applyReturnToWork, applyReviewApproval, applyReviewRetry, applyStopReview, applyTestAccept, applyTestRework } from './core/use-cases/task-phase.ts'
 import { prepareQuestionContinuation, REFUSED_RUNNING } from './core/use-cases/task-question-continuation.ts'
 import { applyUpdateTask, canEditTaskAttachments, canEditTaskContent, hasContentPatch } from './core/use-cases/task-update.ts'
 import { applyTagInheritance } from './core/tag-inheritance.ts'
@@ -1923,6 +1923,24 @@ export class HostTaskLedger {
         // round as a crash.
         const result = applyStopReview(this.document.tasks, action.taskId, now)
         if (!result.applied) throw new Error(result.error ?? 'review not stopped')
+        this.document.tasks = [...result.tasks]
+        break
+      }
+      case 'retry-review': {
+        // The person repeats a review that FAILED: the card goes back into the
+        // review queue, and the round that failed stays in its history.
+        const result = applyReviewRetry(this.document.tasks, action.taskId, now)
+        if (!result.applied) throw new Error(result.error ?? 'review not repeated')
+        this.document.tasks = [...result.tasks]
+        break
+      }
+      case 'approve-review': {
+        // The person approves the work of a card whose review FAILED: the card
+        // carries the approval and leaves the review column for the stages
+        // that follow it. The pipeline that follows the approval is the Host's
+        // work and happens AFTER this write (see the Host service).
+        const result = applyReviewApproval(this.document.tasks, action.taskId, now)
+        if (!result.applied) throw new Error(result.error ?? 'review not approved')
         this.document.tasks = [...result.tasks]
         break
       }

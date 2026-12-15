@@ -50,7 +50,12 @@ function mergedIsolation(): CardIsolation {
 }
 
 /** A controller that records the phase moves the card sends. */
-function controllerFake(approvePhase = vi.fn(async () => true), returnToWork = vi.fn(async () => true)): BoardController {
+function controllerFake(
+  approvePhase = vi.fn(async () => true),
+  returnToWork = vi.fn(async () => true),
+  retryReview = vi.fn(async () => true),
+  approveReview = vi.fn(async () => true),
+): BoardController {
   const snapshot: ControllerSnapshot = {
     tasks: [],
     boardOpen: true,
@@ -85,6 +90,8 @@ function controllerFake(approvePhase = vi.fn(async () => true), returnToWork = v
     updateTask: vi.fn(async () => true),
     approvePhase,
     returnToWork,
+    retryReview,
+    approveReview,
     isHostBacked: () => false,
   } as unknown as BoardController
 }
@@ -402,5 +409,135 @@ describe('the outcome of the merge', () => {
     // When the user opens the card
     // Then the panel says the merge collided
     expect(container.querySelector('[data-dsh-part="merge-status"]')?.textContent).toBe(t('detail.merge.status.conflict'))
+  })
+})
+
+describe('the review that failed', () => {
+  /** A card whose automatic review ended without a verdict. */
+  function failedReview(status: 'crashed' | 'silent' | 'unisolated' | 'stopped'): TaskRecord {
+    return card({
+      status: 'review',
+      needReview: true,
+      reviewLevel: 'full',
+      isolation: {
+        ...mergedIsolation(),
+        merge: { status: 'pending' },
+        review: { status, reason: 'the reviewer session ended without finishing', round: 1, reviewedAt: 5_000 },
+      },
+    })
+  }
+
+  it('user opening a card whose review failed is told the review was not performed', () => {
+    // Given a card whose reviewer session died
+    const container = render(<TaskDetail controller={controllerFake()} task={failedReview('crashed')} />)
+
+    // When the user opens the card
+    // Then the panel says the review was not performed, and not that it waits for one
+    const message = container.querySelector('[data-dsh-part="phase-waiting"]')?.textContent
+    expect(message).toBe(t('detail.phase.reviewFailed'))
+    expect(container.textContent).not.toContain(t('detail.phase.waiting.review'))
+  })
+
+  it('user opening a card whose review failed finds both of its moves', () => {
+    // Given a card whose reviewer session died
+    const container = render(<TaskDetail controller={controllerFake()} task={failedReview('crashed')} />)
+
+    // When the user opens the card
+    // Then the panel offers to repeat the review and to approve the work by hand
+    expect(container.querySelector('[data-dsh-part="retry-review"]')?.textContent).toBe(t('detail.phase.retryReview'))
+    expect(container.querySelector('[data-dsh-part="approve-review"]')?.textContent).toBe(t('detail.phase.approveReview'))
+    // And neither of them is a control the board takes away
+    expect(container.querySelector<HTMLButtonElement>('[data-dsh-part="retry-review"]')?.disabled).toBe(false)
+    expect(container.querySelector<HTMLButtonElement>('[data-dsh-part="approve-review"]')?.disabled).toBe(false)
+    // And the generic confirm button is not there as well: it would approve the same phase twice
+    expect(container.querySelector('[data-dsh-part="approve-phase"]')).toBeNull()
+  })
+
+  it('user repeating the review of a failed card sends that card', async () => {
+    // Given a card whose reviewer session died
+    const retryReview = vi.fn(async () => true)
+    const container = render(
+      <TaskDetail controller={controllerFake(vi.fn(async () => true), vi.fn(async () => true), retryReview)} task={failedReview('crashed')} />,
+    )
+
+    // When the user presses the repeat button
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-dsh-part="retry-review"]')?.click() })
+
+    // Then the card is sent to the review again
+    expect(retryReview).toHaveBeenCalledWith('t1')
+  })
+
+  it('user approving a failed card by hand sends that card', async () => {
+    // Given a card whose reviewer session died
+    const approveReview = vi.fn(async () => true)
+    const container = render(
+      <TaskDetail controller={controllerFake(vi.fn(async () => true), vi.fn(async () => true), vi.fn(async () => true), approveReview)} task={failedReview('crashed')} />,
+    )
+
+    // When the user presses the approve button
+    await act(async () => { container.querySelector<HTMLButtonElement>('[data-dsh-part="approve-review"]')?.click() })
+
+    // Then the card is approved by hand
+    expect(approveReview).toHaveBeenCalledWith('t1')
+  })
+
+  it('user opening a card that waits for its review finds neither of the two moves', () => {
+    // Given a card whose review has not opened yet
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        reviewLevel: 'full',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then the panel says the card waits for a review, and offers nothing else
+    expect(container.querySelector('[data-dsh-part="phase-waiting"]')?.textContent).toBe(t('detail.phase.waiting.review'))
+    expect(container.querySelector('[data-dsh-part="retry-review"]')).toBeNull()
+    expect(container.querySelector('[data-dsh-part="approve-review"]')).toBeNull()
+  })
+
+  it('user opening a card whose review is running finds neither of the two moves', () => {
+    // Given a card whose reviewer is reading the work right now
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        reviewLevel: 'full',
+        isolation: {
+          ...mergedIsolation(),
+          merge: { status: 'pending' },
+          review: { status: 'pending', reason: '', round: 1, reviewedAt: 5_000, sessionId: 'r1' },
+        },
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then the panel offers nothing: the board is on that review
+    expect(container.querySelector('[data-dsh-part="retry-review"]')).toBeNull()
+    expect(container.querySelector('[data-dsh-part="approve-review"]')).toBeNull()
+  })
+
+  it('user opening a card whose review was rejected finds neither of the two moves', () => {
+    // Given a card whose reviewer rejected the work
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        reviewLevel: 'full',
+        isolation: {
+          ...mergedIsolation(),
+          merge: { status: 'pending' },
+          review: { status: 'rejected', reason: 'the widget has no test', round: 2, reviewedAt: 5_000 },
+        },
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then the panel offers nothing: a review that spoke did not fail
+    expect(container.querySelector('[data-dsh-part="retry-review"]')).toBeNull()
+    expect(container.querySelector('[data-dsh-part="approve-review"]')).toBeNull()
   })
 })

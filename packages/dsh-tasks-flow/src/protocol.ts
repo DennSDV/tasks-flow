@@ -568,6 +568,27 @@ export type TasksFlowAction =
    * whose review is LIVE (pending or recorded) can be stopped.
    */
   | { kind: 'stop-review'; taskId: string }
+  /**
+   * Repeat the automatic review of a card whose review FAILED.
+   *
+   * A round that ended without a verdict — a crashed session, a silence, a
+   * review that could not be isolated, a review a person stopped — judged
+   * nothing, and the card waits in the review column for a person. This
+   * action puts the card back into the review queue: the board opens a new
+   * reviewer for the same work. The action carries no column and no verdict:
+   * the card's own gates and the board's own rules decide what happens next.
+   */
+  | { kind: 'retry-review'; taskId: string }
+  /**
+   * Approve the work of a card whose review FAILED, by hand.
+   *
+   * The move is the person's own verdict on work that nobody judged: the card
+   * carries the approval, and it leaves the review column for the stages that
+   * follow a review. The action carries no column and no verdict of its own:
+   * the board writes its own approval, exactly like the one a confirmed phase
+   * writes.
+   */
+  | { kind: 'approve-review'; taskId: string }
   | { kind: 'set-parent'; taskId: string; parentId: string | null }
   /**
    * Link one card to another as a logically related card, or unlink it again.
@@ -1580,6 +1601,8 @@ function parseEnvelopeAction(value: unknown): TasksFlowActionEnvelope | undefine
     case 'test-rework':
     case 'test-accept':
     case 'stop-review':
+    case 'retry-review':
+    case 'approve-review':
       if (!exactKeys(action, ['kind', 'taskId'])) return undefined
       return taskId === undefined ? undefined : { requestId: envelope.requestId, action: action as TasksFlowAction }
     default:

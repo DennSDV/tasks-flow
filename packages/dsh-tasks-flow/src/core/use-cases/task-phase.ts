@@ -12,10 +12,10 @@
  * the columns: where the card goes next is decided by the card's own gates,
  * not by the column the operator would have dragged it into.
  */
-import { confirmPhaseOf, reviewVerdictOf, testWaitsForHuman, type HumanPhase, phaseColumn } from '../card-phase.ts'
+import { confirmPhaseOf, reviewFailedVerdict, reviewVerdictOf, testWaitsForHuman, type HumanPhase, phaseColumn } from '../card-phase.ts'
 import { mergeForbidden } from '../card-kind.ts'
 import type { CardIsolation } from '../branch-isolation.ts'
-import { appendReviewHistory, reviewIsLive, STOPPED_REVIEW_REASON, type ReviewVerdict } from '../review-verdict.ts'
+import { appendReviewHistory, nextReviewRound, reviewIsLive, STOPPED_REVIEW_REASON, type ReviewVerdict } from '../review-verdict.ts'
 import { MAX_COMMENT_LENGTH, type TaskComment, type TaskRecord, type TaskStatus } from '../tasks.ts'
 import { hasOpenExecution, settledStatus } from '../tasks.ts'
 import { failedTestChecks, testFailurePromptSection, type TestCheck } from '../test-report.ts'
@@ -37,6 +37,10 @@ const REFUSED_NO_COMMENT = 'a comment needs a text'
 const REFUSED_NOT_IN_TEST = 'this card is not waiting for a person in the test column'
 /** Refusal: there is no live review on this card to stop. */
 const REFUSED_NO_REVIEW = 'this card has no automatic review running'
+/** Refusal: the review of this card did not fail, so there is nothing to repeat. */
+const REFUSED_NO_FAILED_REVIEW = 'this card has no failed review to repeat'
+/** Refusal: the review of this card did not fail, so there is nothing to approve by hand. */
+const REFUSED_NO_FAILED_APPROVAL = 'this card has no failed review to approve'
 
 /**
  * The instruction a rework run carries when the board's own test found
@@ -403,6 +407,131 @@ export function applyStopReview(tasks: readonly TaskRecord[], id: string, now: n
   const status = phaseColumn({ ...card, isolation, phaseReview }, isolation?.merge.status)
   const next = tasks.map(item => item.id === id
     ? { ...item, status, isolation, phaseReview, reviewHistory, updatedAt: now }
+    : item)
+  return { tasks: next, applied: true, phase: 'review' }
+}
+
+/**
+ * The verdict of a card whose review failed, or undefined when its review did
+ * not fail.
+ *
+ * @param card - the card to read.
+ * @returns the failed verdict, or undefined.
+ */
+function failedVerdictOf(card: TaskRecord): ReviewVerdict | undefined {
+  const review = reviewVerdictOf(card)
+  if (review === undefined || !reviewFailedVerdict(review.status)) return undefined
+  return review
+}
+
+/**
+ * Repeat the automatic review of a card whose review FAILED.
+ *
+ * A round that ended without a verdict judged nothing: the session crashed, it
+ * finished without saying anything, it could not be isolated, or a person
+ * stopped it. The work itself was never sent back and never merged, so the
+ * card waits in the review column for a person — and the only two answers that
+ * move it are the ones this rule and its sibling offer: repeat the review, or
+ * approve the work by hand.
+ *
+ * The repeat puts the card back into the review QUEUE: the verdict becomes
+ * `pending` again, in the round the board's own rule gives the review that
+ * follows, and the card stays in the review column. The round that failed stays
+ * in the card's history — it happened, and a later reader must see it.
+ *
+ * Only a FAILED review may be repeated: a live round is the board's own work,
+ * and a decided one said what it had to say.
+ *
+ * @param tasks - the current cards.
+ * @param id - the card whose review is repeated.
+ * @param now - the clock instant (ms epoch).
+ * @returns the rewritten cards, or the refusal.
+ */
+export function applyReviewRetry(tasks: readonly TaskRecord[], id: string, now: number): PhaseActionResult {
+  const card = tasks.find(item => item.id === id)
+  if (card === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
+  if (card.archivedAt !== undefined) return { tasks, applied: false, error: REFUSED_ARCHIVED }
+  if (hasOpenExecution(card)) return { tasks, applied: false, error: REFUSED_RUNNING }
+  const review = failedVerdictOf(card)
+  if (review === undefined) return { tasks, applied: false, error: REFUSED_NO_FAILED_REVIEW }
+  // The review that follows is a live one again: the card waits for a reviewer
+  // that has not said anything yet.
+  const verdict: ReviewVerdict = {
+    status: 'pending',
+    reason: '',
+    round: nextReviewRound(review),
+    reviewedAt: now,
+  }
+  // The verdict lives where the card's phase verdicts live: on the isolation
+  // record for an isolated card, on the card itself otherwise.
+  const isolated = card.isolation !== undefined
+  const isolation = isolated ? { ...card.isolation!, review: verdict } : card.isolation
+  const phaseReview = isolated ? card.phaseReview : verdict
+  // The round that failed stays in the card's history as it is: it happened,
+  // and the card must not hide it behind the round that follows.
+  // The card waits for a review again: the column is the review column.
+  const status: TaskStatus = 'review'
+  const next = tasks.map(item => item.id === id
+    ? { ...item, status, isolation, phaseReview, updatedAt: now }
+    : item)
+  return { tasks: next, applied: true, phase: 'review' }
+}
+
+/**
+ * Approve the work of a card whose review FAILED, by hand.
+ *
+ * The move is the person's own verdict on the work: the board's reviewer never
+ * got to judge it, so a person may judge it instead. The approval is written
+ * exactly like the board's own approval — the same reason, the same place on
+ * the card — and the card leaves the review column for the stages that follow
+ * a review: the synchronization with the base branch, the test of the branch
+ * and the merge.
+ *
+ * Only a FAILED review may be approved by hand: a live round is the board's
+ * own work and would be contradicted, and a decided one said what it had to
+ * say — a rejection is a verdict, not a failure.
+ *
+ * @param tasks - the current cards.
+ * @param id - the card whose work is approved.
+ * @param now - the clock instant (ms epoch).
+ * @returns the rewritten cards, or the refusal.
+ */
+export function applyReviewApproval(tasks: readonly TaskRecord[], id: string, now: number): PhaseActionResult {
+  const card = tasks.find(item => item.id === id)
+  if (card === undefined) return { tasks, applied: false, error: REFUSED_NO_CARD }
+  if (card.archivedAt !== undefined) return { tasks, applied: false, error: REFUSED_ARCHIVED }
+  if (hasOpenExecution(card)) return { tasks, applied: false, error: REFUSED_RUNNING }
+  const review = failedVerdictOf(card)
+  if (review === undefined) return { tasks, applied: false, error: REFUSED_NO_FAILED_APPROVAL }
+  const verdict: ReviewVerdict = {
+    status: 'approved',
+    reason: 'approved by the operator',
+    // The approval concludes the very round that failed: the operator judged
+    // the work of that round, in that round.
+    round: review.round,
+    reviewedAt: now,
+  }
+  const isolated = card.isolation !== undefined
+  const isolation = isolated ? { ...card.isolation!, review: verdict } : card.isolation
+  const phaseReview = isolated ? card.phaseReview : verdict
+  // The round that failed stays in the history, with the approval beside it.
+  const reviewHistory = appendReviewHistory(card.reviewHistory, verdict)
+  // The column is the phase rule's own answer, read with the approval the
+  // person just gave and the merge state the Host produced before this
+  // transition.
+  const status = phaseColumn({ ...card, isolation, phaseReview }, isolation?.merge.status)
+  const next = tasks.map(item => item.id === id
+    ? {
+      ...item,
+      status,
+      isolation,
+      phaseReview,
+      reviewHistory,
+      // An approval starts the cycle again: the returns of the cycle that just
+      // ended do not count against the next one.
+      reviewReturns: undefined,
+      updatedAt: now,
+    }
     : item)
   return { tasks: next, applied: true, phase: 'review' }
 }

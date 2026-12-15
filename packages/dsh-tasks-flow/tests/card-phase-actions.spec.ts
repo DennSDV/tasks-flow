@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { confirmPhaseOf, humanPhaseOf } from '../src/core/card-phase.ts'
+import { confirmPhaseOf, humanPhaseOf, reviewFailed, reviewPhaseStateOf } from '../src/core/card-phase.ts'
 import {
   appendReviewHistory,
   MAX_REVIEW_HISTORY,
@@ -18,7 +18,7 @@ import {
   STOPPED_REVIEW_REASON,
   type ReviewVerdict,
 } from '../src/core/review-verdict.ts'
-import { applyApprovePhase, applyReturnToWork, applyStopReview } from '../src/core/use-cases/task-phase.ts'
+import { applyApprovePhase, applyReturnToWork, applyReviewApproval, applyReviewRetry, applyStopReview } from '../src/core/use-cases/task-phase.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import type { CardIsolation } from '../src/core/branch-isolation.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
@@ -670,5 +670,111 @@ describe('the review history a card keeps', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('the review that failed', () => {
+  it('operator with a card whose reviewer crashed finds the review failed', () => {
+    // Given a card whose reviewer session died without a verdict
+    const task = underReview({
+      status: 'crashed',
+      reason: 'the reviewer session ended without finishing and left no verdict',
+      round: 1,
+      reviewedAt: NOW,
+      sessionId: 'r1',
+    })
+
+    // When the state of the review is read
+    // Then the card says the review FAILED: it is not waiting for a review
+    expect(reviewPhaseStateOf(task)).toBe('failed')
+    expect(reviewFailed(task)).toBe(true)
+  })
+
+  it('operator with a card whose reviewer is reading right now finds the review running', () => {
+    // Given a card whose reviewer session is alive
+    const task = underReview({ status: 'pending', reason: '', round: 1, reviewedAt: NOW, sessionId: 'r1' })
+
+    // When the state of the review is read
+    // Then the review is running: it did not fail
+    expect(reviewPhaseStateOf(task)).toBe('running')
+    expect(reviewFailed(task)).toBe(false)
+  })
+
+  it('operator with a card that waits for its review finds the review queued', () => {
+    // Given a card in the review column whose review has not opened yet
+    const task = isolated({ status: 'pending' }, { status: 'review', needReview: true, reviewLevel: 'full' })
+
+    // When the state of the review is read
+    // Then the review is queued: a review that did not start did not fail
+    expect(reviewPhaseStateOf(task)).toBe('queued')
+    expect(reviewFailed(task)).toBe(false)
+  })
+
+  it('operator with a card whose review approved finds the review decided', () => {
+    // Given a card whose reviewer approved the work
+    const task = underReview({ status: 'approved', reason: 'the work is fine', round: 1, reviewedAt: NOW })
+
+    // When the state of the review is read
+    // Then the review is decided: it did not fail
+    expect(reviewPhaseStateOf(task)).toBe('decided')
+    expect(reviewFailed(task)).toBe(false)
+  })
+
+  it('operator repeating a failed review puts the card back into the review queue', () => {
+    // Given a card whose reviewer crashed
+    const failed = { status: 'crashed' as const, reason: 'the reviewer session died', round: 1, reviewedAt: NOW, sessionId: 'r1' }
+    const tasks = [{ ...underReview(failed), reviewHistory: [failed] }]
+
+    // When the operator repeats the review
+    const result = applyReviewRetry(tasks, 't1', NOW + 100)
+
+    // Then the card waits for a review again, in the review column
+    expect(result.applied).toBe(true)
+    expect(result.tasks[0].status).toBe('review')
+    expect(result.tasks[0].isolation?.review?.status).toBe('pending')
+    // And the round that failed stays readable in the history
+    expect(result.tasks[0].reviewHistory?.map(entry => entry.status)).toEqual(['crashed'])
+  })
+
+  it('operator repeating a review that did not fail is refused', () => {
+    // Given a card whose review approved the work
+    const tasks = [underReview({ status: 'approved', reason: 'the work is fine', round: 1, reviewedAt: NOW })]
+
+    // When the operator tries to repeat that review
+    const result = applyReviewRetry(tasks, 't1', NOW + 100)
+
+    // Then the board refuses: there is nothing to repeat
+    expect(result.applied).toBe(false)
+    expect(result.error).toBe('this card has no failed review to repeat')
+  })
+
+  it('operator approving a failed review by hand moves the card toward the merge', () => {
+    // Given a card whose reviewer crashed
+    const failed = { status: 'crashed' as const, reason: 'the reviewer session died', round: 1, reviewedAt: NOW, sessionId: 'r1' }
+    const tasks = [{ ...underReview(failed), reviewHistory: [failed] }]
+
+    // When the operator approves the work by hand
+    const result = applyReviewApproval(tasks, 't1', NOW + 100)
+
+    // Then the card carries an approval of its own
+    expect(result.applied).toBe(true)
+    expect(result.tasks[0].isolation?.review?.status).toBe('approved')
+    expect(result.tasks[0].isolation?.review?.reason).toBe('approved by the operator')
+    // And the card leaves the review column for the stages that follow it
+    expect(result.tasks[0].status).toBe('test')
+    // And the history keeps the round that failed beside the approval
+    expect(result.tasks[0].reviewHistory?.map(entry => entry.status)).toEqual(['crashed', 'approved'])
+  })
+
+  it('operator approving a review that did not fail by hand is refused', () => {
+    // Given a card whose reviewer is reading right now
+    const tasks = [underReview({ status: 'pending', reason: '', round: 1, reviewedAt: NOW, sessionId: 'r1' })]
+
+    // When the operator tries to approve that work by hand
+    const result = applyReviewApproval(tasks, 't1', NOW + 100)
+
+    // Then the board refuses: a live review is not the operator's to end
+    expect(result.applied).toBe(false)
+    expect(result.error).toBe('this card has no failed review to approve')
   })
 })

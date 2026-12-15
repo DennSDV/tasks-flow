@@ -10,7 +10,7 @@ import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
 import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
-import { confirmPhaseOf, humanPhaseOf, reviewLevelOf, reviewVerdictOf, testModeOf, testWaitsForHuman } from '../../core/card-phase.ts'
+import { confirmPhaseOf, humanPhaseOf, reviewLevelOf, reviewPhaseStateOf, reviewVerdictOf, testModeOf, testWaitsForHuman } from '../../core/card-phase.ts'
 import { reviewIsConcluded, reviewIsLive } from '../../core/review-verdict.ts'
 import { REVIEW_LEVELS, type ReviewLevel } from '../../core/review-level.ts'
 import { DEFAULT_TEST_AUTO_FIX, TEST_AUTO_FIX_MAX, TEST_AUTO_FIX_MIN, type TestMode } from '../../core/test-gate.ts'
@@ -1384,6 +1384,11 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
   // a person once it FAILED, but it is not that person's to confirm.
   const waiting = humanPhaseOf(task)
   const confirmable = confirmPhaseOf(task)
+  // A review that ENDED WITHOUT A VERDICT is not a review the card waits for:
+  // nobody is going to read the work, and the board is not on the card either.
+  // The card says that it was not performed and offers the two answers that
+  // move it — repeat the review, or approve the work by hand.
+  const reviewFailed = reviewPhaseStateOf(task) === 'failed'
   const comments = task.comments ?? []
   const [comment, setComment] = useState('')
   const [error, setError] = useState<string | undefined>(undefined)
@@ -1458,12 +1463,16 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
           {/* A card whose kind forbids the merge waits in review for a READER,
               not for a verdict on a diff: the board merged nothing and will
               nothing, and what is owed now is a person having read the answer. */}
-          <p className={css.detailText} data-dsh-part="phase-waiting">{t(waiting === 'review' && mergeForbidden(task.type) ? 'detail.phase.waiting.read' : `detail.phase.waiting.${waiting}` as TasksFlowKey)}</p>
+          <p className={css.detailText} data-dsh-part="phase-waiting">{reviewFailed
+            ? t('detail.phase.reviewFailed')
+            : t(waiting === 'review' && mergeForbidden(task.type) ? 'detail.phase.waiting.read' : `detail.phase.waiting.${waiting}` as TasksFlowKey)}</p>
           {/* The confirm button is there exactly when a person may confirm.
               A stage the board takes by itself has no button at all: a
               disabled control teaches the operator that the board has
-              controls it does not honour. */}
-          {confirmable !== undefined && (
+              controls it does not honour. A review that failed has no button
+              either: the generic confirmation would approve the same phase
+              the two buttons below answer. */}
+          {confirmable !== undefined && !reviewFailed && (
             <button
               type="button"
               className={css.primaryButton}
@@ -1475,7 +1484,34 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
               {t('detail.phase.approve')}
             </button>
           )}
-          {confirmable === undefined && <p className={css.detailMeta}>{t('detail.phase.autoHint')}</p>}
+          {confirmable === undefined && !reviewFailed && <p className={css.detailMeta}>{t('detail.phase.autoHint')}</p>}
+          {/* The two answers a card whose review failed has: repeat the review,
+              which puts the card back into the review queue, or approve the
+              work by hand, which carries the card on towards the merge. */}
+          {reviewFailed && (
+            <div className={css.gateRow} data-dsh-part="review-failed-actions">
+              <button
+                type="button"
+                className={css.ghostButton}
+                data-dsh-part="retry-review"
+                disabled={pending}
+                title={t('detail.phase.retryReviewHint')}
+                onClick={() => { void controller.retryReview(task.id) }}
+              >
+                {t('detail.phase.retryReview')}
+              </button>
+              <button
+                type="button"
+                className={css.primaryButton}
+                data-dsh-part="approve-review"
+                disabled={pending}
+                title={t('detail.phase.approveReviewHint')}
+                onClick={() => { void controller.approveReview(task.id) }}
+              >
+                {t('detail.phase.approveReview')}
+              </button>
+            </div>
+          )}
         </>
       )}
       {/* The two moves of the test column: send the card back to work with

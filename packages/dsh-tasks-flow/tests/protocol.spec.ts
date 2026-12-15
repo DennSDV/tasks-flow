@@ -37,6 +37,28 @@ describe('tasks-flow action protocol', () => {
     })).toBeUndefined()
   })
 
+  it('operator moving a failed review crosses the wire with the card alone', () => {
+    // Given a repeat and a manual approval of a failed review
+    // When each envelope is parsed
+    // Then the bare card reference crosses and anything more does not
+    expect(parseActionEnvelope({
+      requestId: 'retry-a',
+      action: { kind: 'retry-review', taskId: 'task-a' },
+    })?.action).toEqual({ kind: 'retry-review', taskId: 'task-a' })
+    expect(parseActionEnvelope({
+      requestId: 'retry-b',
+      action: { kind: 'approve-review', taskId: 'task-a' },
+    })?.action).toEqual({ kind: 'approve-review', taskId: 'task-a' })
+    expect(parseActionEnvelope({
+      requestId: 'retry-c',
+      action: { kind: 'retry-review', taskId: 'task-a', reason: 'I decided so' },
+    })).toBeUndefined()
+    expect(parseActionEnvelope({
+      requestId: 'retry-d',
+      action: { kind: 'approve-review' },
+    })).toBeUndefined()
+  })
+
   it('operator setting a schedule zone gets it carried, and an unusable one rejected', () => {
     // Given a resolvable zone, a clearing null and unusable names
     // When each action envelope is parsed
@@ -337,4 +359,3 @@ describe('external outcome actions', () => {
     expect(outcomes).toEqual(rejected.map(() => undefined))
   })
 })
-
