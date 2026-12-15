@@ -20,6 +20,7 @@ import { TasksFlowHostService } from '../src/host-service.ts'
 import { DEFAULT_TEXT_LIMITS } from '../src/core/text-limits.ts'
 import type { ReviewOutputSettings } from '../src/core/review-settings.ts'
 import { buildTasksFlowTools } from '../src/host/agent-tools.ts'
+import { TASKS_FLOW_LIGHT_REVIEW_PRESET_ID } from '../src/light-reviewer-preset.ts'
 import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import type { ModelCatalogView } from '../src/core/model-catalog.ts'
@@ -256,11 +257,12 @@ interface LevelScenario extends Scenario {
  * @param level - the level the card is reviewed at.
  * @param output - the board's review-output settings, when the operator set them.
  * @param skills - the skills the card names for its runs, when it names any.
+ * @param presets - the agent presets the fake host serves, when it serves any.
  * @returns the scenario.
  */
-function levelScenario(level: ReviewLevel, output?: ReviewOutputSettings, skills?: string[]): LevelScenario {
+function levelScenario(level: ReviewLevel, output?: ReviewOutputSettings, skills?: string[], presets?: string[]): LevelScenario {
   const sandbox = createRepository()
-  const host = new FakeHost({ now: () => NOW })
+  const host = new FakeHost({ now: () => NOW, ...(presets === undefined ? {} : { presets }) })
   const commands = new FakeCommandDispatcher()
   const ledger = new HostTaskLedger(join(sandbox.root, 'ledger'), () => NOW)
   ledger.applyRequest('seed-feature', {
@@ -1040,6 +1042,59 @@ describe('a card reviewed at a level', () => {
     for (const name of live.masks[0].allow) expect(name.startsWith('tasks_flow_')).toBe(true)
     const promptIndex = live.host.prompts.findIndex(prompt => prompt.sessionId === reviewer.sessionId)
     expect(promptIndex).toBeGreaterThanOrEqual(live.masks[0].promptsAtMask)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the light reviewer run under the board\'s own minimal preset', async () => {
+    // Given a card reviewed at the light level on a deployment that serves
+    // this board's light-reviewer preset
+    const live = levelScenario('light', undefined, undefined, [TASKS_FLOW_LIGHT_REVIEW_PRESET_ID])
+
+    // When the work was done and the reviewer opened
+    await workOnTheCard(live)
+
+    // Then the reviewer session was created under the board's preset — the
+    // one persona line, no tools, no instructions, no skills, no time — and
+    // the work session was left to its own composition
+    expect(live.host.creates[1]?.agentPreset).toBe(TASKS_FLOW_LIGHT_REVIEW_PRESET_ID)
+    expect(live.host.creates[0]?.agentPreset).toBeUndefined()
+    // And the mask is still applied: the preset shrinks the prompt, the mask
+    // is what decides the tools
+    expect(live.masks).toHaveLength(1)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the light review run without the preset when the deployment does not serve it', async () => {
+    // Given a card reviewed at the light level on a deployment that serves no
+    // such preset: the preset only ever buys the smaller prompt, so the
+    // review runs anyway — masked, briefed, and NOT failed closed
+    const live = levelScenario('light')
+
+    // When the work was done and the reviewer opened
+    await workOnTheCard(live)
+    const reviewer = live.host.creates[1]
+    if (reviewer === undefined) throw new Error('the card opened no reviewer session')
+
+    // Then the review happened under the default composition, with the mask
+    expect(reviewer.agentPreset).toBeUndefined()
+    expect(live.masks).toHaveLength(1)
+    expect(reviewerBrief(live)).toContain('You are the light reviewer of this card')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees a standard reviewer never pinned to the light preset', async () => {
+    // Given a card reviewed at the standard level on a deployment that serves
+    // the light-reviewer preset: the reading levels are not masked and not
+    // stripped, so the preset belongs to the light review alone
+    const live = levelScenario('standard', undefined, undefined, [TASKS_FLOW_LIGHT_REVIEW_PRESET_ID])
+
+    // When the work was done and the reviewer opened
+    await workOnTheCard(live)
+
+    // Then the reviewer runs under the card's own composition, and no mask
+    // was applied to it
+    expect(live.host.creates[1]?.agentPreset).toBeUndefined()
+    expect(live.masks).toHaveLength(0)
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 

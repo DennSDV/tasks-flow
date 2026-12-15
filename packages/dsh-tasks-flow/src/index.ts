@@ -50,6 +50,7 @@ import type { BoardTestSettings } from './host/test-runner.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { buildTasksFlowTools, TASKS_FLOW_TOOL_NAMES } from './host/agent-tools.ts'
 import { declareDispatcherPreset } from './dispatcher-preset.ts'
+import { declareLightReviewerPreset } from './light-reviewer-preset.ts'
 import { PLUGIN_TOOL_SECTION_ORDERS, visibleToolText } from './tool-surface.ts'
 import { makeTasksFlowRoutes, type TasksFlowConnectionTrust } from './host-routes.ts'
 import type { ModelInfoResolver, TasksFlowAttachmentStore } from './host/attachments.ts'
@@ -1696,4 +1697,8 @@ function applyImpl(ctx: Context, config?: Config): void {
   // serves one lists this board's preset under its own id — never another
   // board's preset with the same name.
   declareDispatcherPreset(ctx)
+  // The board's own light-reviewer preset, declared by the same rule: the
+  // shape of a light review belongs to this package, not to some foreign
+  // preset that happens to share the name.
+  declareLightReviewerPreset(ctx)
 }

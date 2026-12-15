@@ -284,6 +284,96 @@ describe('HostExecutionRunner', () => {
     expect(prompt).not.toHaveBeenCalled()
   })
 
+  it('runs a soft preset when the deployment serves it, outranking the card pin', async () => {
+    // The light review's shape is the board's decision: the soft pin wins
+    // over the card's own mode, and the session is created under it.
+    const create = vi.fn()
+    const gateway = {
+      stream: fakeStream(async () => ({ async *[Symbol.asyncIterator]() { yield snapshot([], 0, false) } })),
+      invoke: fakeInvoke(async (request: GatewayRequest) => {
+        if (request.namespace === 'agentPresets') return { presets: [{ id: 'preset-a' }, { id: 'preset-soft' }] }
+        const payload = request.args.request as Record<string, unknown>
+        if (request.method === 'create') {
+          create(payload)
+          return { sessionId: 'session-a' }
+        }
+        if (request.method === 'rename') return { title: payload.title, seq: 1 }
+        if (request.method === 'prompt') return { accepted: true }
+        throw new Error('unexpected gateway call')
+      }),
+    }
+    await new HostExecutionRunner(gateway, { execute: async () => ({ kind: 'success' as const }) }, workspaceRegistry())
+      .launch(configuredTask(), { softAgentPreset: 'preset-soft' })
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ agentPreset: 'preset-soft' })
+  })
+
+  it('drops an unserved soft preset to the card pin and still launches', async () => {
+    // The soft pin only buys the smaller prompt: a deployment that does not
+    // serve it must NOT fail the review, it runs under the card's own pin.
+    const create = vi.fn()
+    const gateway = {
+      stream: fakeStream(async () => ({ async *[Symbol.asyncIterator]() { yield snapshot([], 0, false) } })),
+      invoke: fakeInvoke(async (request: GatewayRequest) => {
+        if (request.namespace === 'agentPresets') return { presets: [{ id: 'preset-a' }] }
+        const payload = request.args.request as Record<string, unknown>
+        if (request.method === 'create') {
+          create(payload)
+          return { sessionId: 'session-a' }
+        }
+        if (request.method === 'rename') return { title: payload.title, seq: 1 }
+        if (request.method === 'prompt') return { accepted: true }
+        throw new Error('unexpected gateway call')
+      }),
+    }
+    await new HostExecutionRunner(gateway, { execute: async () => ({ kind: 'success' as const }) }, workspaceRegistry())
+      .launch(configuredTask(), { softAgentPreset: 'preset-soft' })
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ agentPreset: 'preset-a' })
+  })
+
+  it('drops a broken or legacy-blocked soft preset without failing the launch', async () => {
+    const create = vi.fn()
+    const gateway = {
+      stream: fakeStream(async () => ({ async *[Symbol.asyncIterator]() { yield snapshot([], 0, false) } })),
+      invoke: fakeInvoke(async (request: GatewayRequest) => {
+        if (request.namespace === 'agentPresets') {
+          return { presets: [{ id: 'preset-a' }, { id: 'preset-soft', broken: 'mount failed' }] }
+        }
+        const payload = request.args.request as Record<string, unknown>
+        if (request.method === 'create') {
+          create(payload)
+          return { sessionId: 'session-a' }
+        }
+        if (request.method === 'rename') return { title: payload.title, seq: 1 }
+        if (request.method === 'prompt') return { accepted: true }
+        throw new Error('unexpected gateway call')
+      }),
+    }
+    await new HostExecutionRunner(gateway, { execute: async () => ({ kind: 'success' as const }) }, workspaceRegistry())
+      .launch(configuredTask(), { softAgentPreset: 'preset-soft' })
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ agentPreset: 'preset-a' })
+    create.mockClear()
+    // The legacy Agent Teams runtime blocks the board's own pins, soft
+    // included: the launch falls back, it never deadlocks a session.
+    const legacyGateway = {
+      stream: fakeStream(async () => ({ async *[Symbol.asyncIterator]() { yield snapshot([], 0, false) } })),
+      invoke: fakeInvoke(async (request: GatewayRequest) => {
+        if (request.namespace === 'agentPresets') return { presets: [{ id: 'preset-a' }, { id: 'preset-soft' }] }
+        const payload = request.args.request as Record<string, unknown>
+        if (request.method === 'create') {
+          create(payload)
+          return { sessionId: 'session-a' }
+        }
+        if (request.method === 'rename') return { title: payload.title, seq: 1 }
+        if (request.method === 'prompt') return { accepted: true }
+        throw new Error('unexpected gateway call')
+      }),
+    }
+    await new HostExecutionRunner(legacyGateway, { execute: async () => ({ kind: 'success' as const }) }, workspaceRegistry(),
+      undefined, undefined, { legacyAgentTeams: () => true })
+      .launch(configuredTask(), { softAgentPreset: 'preset-soft' })
+    expect(create.mock.calls[0]?.[0]).toMatchObject({ agentPreset: 'preset-a' })
+  })
+
   it('bounds permission dispatch and fails closed when the command throws', async () => {
     const timeoutSignal = new AbortController().signal
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeoutSignal)

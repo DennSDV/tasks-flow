@@ -1000,12 +1000,21 @@ export class HostExecutionRunner {
     promptContext?: PromptContext
     /**
      * Agent preset this execution is FORCED under, overriding the card's own
-     * `mode` pin (and a handover bundle's): the caller decides it from the run's
-     * shape (a card with unfinished subtasks runs as the autonomous dispatcher),
-     * and the override is never written into the card. A preset the deployment
-     * does not register fails the launch before any session exists.
-     */
+    * `mode` pin (and a handover bundle's): the caller decides it from the run's
+    * shape (a card with unfinished subtasks runs as the autonomous dispatcher),
+    * and the override is never written into the card. A preset the deployment
+    * does not register fails the launch before any session exists.
+    */
     agentPreset?: string
+    /**
+     * Agent preset the board's own run shape asks for, outranking the card's
+     * `mode` pin the way a forced preset does — the session's shape is the
+     * board's decision, not a stored preference. Unlike the forced
+     * `agentPreset`, an unserved one does not fail the launch: the caller's
+     * own guarantee (a light review's tool mask) holds under the deployment's
+     * default preset too, so the soft pin only buys the smaller prompt.
+     */
+    softAgentPreset?: string
     /**
      * The isolated checkout this run works in. Present exactly when the board
      * prepared one: the session is then created in that checkout (the SDK's
@@ -1062,7 +1071,13 @@ export class HostExecutionRunner {
     // never the project the user was in when the card was written. A deployment
     // with no workspace to offer gets a refusal below, not that fallback.
     const workspaceId = resolveExecutionWorkspaceId(task, this.recentWorkspaceId())
-    const mode = options.agentPreset ?? task.handover?.mode ?? task.mode
+    // The preset chain, strongest claim first: a shape the board FORCES, the
+    // handover triplet the previous run actually carried, the board's SOFT
+    // shape for this run, the card's own pin. Only the soft claim may be
+    // dropped by a deployment that does not serve it; the others fail the
+    // launch before any session exists.
+    const hard = options.agentPreset ?? task.handover?.mode
+    let mode = hard ?? options.softAgentPreset ?? task.mode
     const permission = task.handover?.permission ?? task.permission
 
     if (workspaceId !== undefined && this.workspaceRegistry !== undefined) {
@@ -1072,31 +1087,51 @@ export class HostExecutionRunner {
     }
     if (mode !== undefined) {
       const presets = await this.invoke('agentPresets', 'list', {}) as { presets?: readonly { id: string; broken?: string }[] }
-      const preset = presets.presets?.find(item => item.id === mode)
-      // A forced preset is the run's shape, not a stored preference: a
-      // deployment that does not serve it (this board's own dispatcher preset,
-      // declared by `src/dispatcher-preset.ts`) cannot run this card the way
-      // its tree requires, so the run fails closed with the reason readable on
-      // the card. It never falls back to another board's preset.
-      if (preset === undefined && options.agentPreset !== undefined) {
-        throw new Error('agent preset not found: ' + mode + ' (a card with unfinished subtasks runs under the '
-          + TASKS_FLOW_PRESET_ID + ' preset, which this deployment does not serve)')
+      const refusalOf = (id: string): string | undefined => {
+        const preset = presets.presets?.find(item => item.id === id)
+        // A forced preset is the run's shape, not a stored preference: a
+        // deployment that does not serve it (this board's own dispatcher
+        // preset, declared by `src/dispatcher-preset.ts`) cannot run this
+        // card the way its tree requires, so the run fails closed with the
+        // reason readable on the card. It never falls back to another
+        // board's preset.
+        if (preset === undefined) {
+          return id === options.agentPreset
+            ? 'agent preset not found: ' + id + ' (a card with unfinished subtasks runs under the '
+              + TASKS_FLOW_PRESET_ID + ' preset, which this deployment does not serve)'
+            : 'agent preset not found: ' + id
+        }
+        // A declared but unusable preset is a refusal too: the roster keeps
+        // the broken declaration visible, and running the card under it
+        // would fail inside the session instead of on the card.
+        if (preset.broken !== undefined) return 'agent preset is unavailable: ' + id + ': ' + preset.broken
+        // A preset the board pins — forced or soft — is the run's shape, so
+        // the deployment must also be able to orchestrate under it: the
+        // dispatcher preset's own compatibility gate judges the tool surface
+        // at session start and, when the legacy Agent Teams runtime shadows
+        // the coordination tools, stops and waits for a human reply. A card
+        // with unfinished subtasks may be launched by a schedule, so that
+        // reply never comes and the card would sit in running forever
+        // (issue #2031). Refuse here instead, with the reason readable on the
+        // card, rather than minting a session that can only deadlock. The
+        // card's own pin never met this gate, and it keeps not meeting it.
+        if ((id === options.agentPreset || id === options.softAgentPreset)
+          && this.faces.legacyAgentTeams?.() === true) return LEGACY_AGENT_TEAMS_REASON
+        return undefined
       }
-      if (preset === undefined) throw new Error('agent preset not found: ' + mode)
-      // A declared but unusable preset is a refusal too: the roster keeps the
-      // broken declaration visible, and running the card under it would fail
-      // inside the session instead of on the card.
-      if (preset.broken !== undefined) throw new Error('agent preset is unavailable: ' + mode + ': ' + preset.broken)
-      // A forced preset is the run's shape, so the deployment must also be
-      // able to orchestrate under it: the dispatcher preset's own compatibility
-      // gate judges the tool surface at session start and, when the legacy
-      // Agent Teams runtime shadows the coordination tools, stops and waits for
-      // a human reply. A card with unfinished subtasks may be launched by a
-      // schedule, so that reply never comes and the card would sit in running
-      // forever (issue #2031). Refuse here instead, with the reason readable on
-      // the card, rather than minting a session that can only deadlock.
-      if (options.agentPreset !== undefined && this.faces.legacyAgentTeams?.() === true) {
-        throw new Error(LEGACY_AGENT_TEAMS_REASON)
+      const refusal = refusalOf(mode)
+      if (refusal !== undefined) {
+        if (hard !== undefined || mode !== options.softAgentPreset) throw new Error(refusal)
+        // The soft pin only ever buys the smaller prompt: a deployment that
+        // does not serve it runs under the card's own pin, or under the
+        // deployment's default when the card pins nothing — and that pin is
+        // still one the deployment has to serve.
+        console.warn('[dsh-tasks-flow] running without the soft agent preset ' + mode + ': ' + refusal)
+        mode = task.mode
+        if (mode !== undefined) {
+          const fallback = refusalOf(mode)
+          if (fallback !== undefined) throw new Error(fallback)
+        }
       }
     }
     // The ledger only ever stores ids minted by this runner (or the roster),

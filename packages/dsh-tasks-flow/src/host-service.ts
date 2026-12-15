@@ -44,6 +44,7 @@ import {
 import { resolveHostTimeZone } from './core/schedule.ts'
 import type { TestPassport } from './core/test-passport.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
+import { TASKS_FLOW_LIGHT_REVIEW_PRESET_ID } from './light-reviewer-preset.ts'
 import { mostRecentWorkspaceId, resolveExecutionWorkspaceId } from './core/workspace-target.ts'
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
 import {
@@ -3066,7 +3067,12 @@ export class TasksFlowHostService {
         // therefore masks the session down to the board's read-side tools and
         // the review tool before the first prompt. The mask belongs to this one
         // review — the session of a review is never reused.
-        ...(level === 'light' ? { toolMask: { allow: [...REVIEW_TOOL_ALLOWLIST] } } : {}),
+        // The soft preset is the same review's other half: the mask decides
+        // what the session may call, the preset decides what it is told — one
+        // persona line instead of the deployment's full agent composition.
+        ...(level === 'light'
+          ? { toolMask: { allow: [...REVIEW_TOOL_ALLOWLIST] }, softAgentPreset: TASKS_FLOW_LIGHT_REVIEW_PRESET_ID }
+          : {}),
       })
       this.reviews.set(taskId, { round, sessionId, startedAt: this.now() })
       this.writeReviewVerdict(taskId, {
