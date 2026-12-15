@@ -42,6 +42,14 @@ const MODELS: ExecutionModelOption[] = [
   { id: 'beta/plain', name: 'Plain', provider: 'beta', reasoning: { supported: false } },
 ]
 
+/**
+ * The deployment's one project. A card must name a project to be created
+ * (core/card-project.ts), and the dialog of a board that shows exactly one
+ * project prefills it; naming it here only lets the submits of this file reach
+ * the Host - the prefilled execution targets stay the subject, not the project.
+ */
+const PROJECT = { workspaceId: 'w1', title: 'Alpha' }
+
 interface DialogHarness {
   container: HTMLElement
   createTaskConfirmed: ReturnType<typeof vi.fn>
@@ -61,7 +69,7 @@ function renderDialog(options: {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: PRESETS, models: MODELS },
+    executionOptions: { workspaces: [PROJECT], presets: PRESETS, models: MODELS },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -88,6 +96,7 @@ function renderDialog(options: {
       <NewTaskModal
         controller={controller}
         onClose={() => {}}
+        defaultWorkspaceId={PROJECT.workspaceId}
         {...(options.initialTask === undefined ? {} : { initialTask: options.initialTask })}
         {...(options.parentTask === undefined ? {} : { parentTask: options.parentTask })}
       />,
@@ -162,9 +171,12 @@ describe('create-task dialog prefills from the new-card defaults', () => {
   it('user creating a subtask sees the parent pins kept and the parent permission never carried', async () => {
     // Given a parent card pinned to one preset/model pair and an elevated
     // permission, beside a board that configures different defaults
+    // The parent names the project its subtask will work in: a card under a
+    // feature takes its project from the chain, never from a picker.
     const parent = {
       id: 'parent',
       title: 'Parent',
+      workspaceId: PROJECT.workspaceId,
       mode: 'minimal',
       permission: 'danger-full-access',
       model: 'alpha/fast',

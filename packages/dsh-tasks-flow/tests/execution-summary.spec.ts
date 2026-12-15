@@ -181,7 +181,7 @@ describe('settling with what a run left behind', () => {
   it('operator sees a settled execution carry the text its run left behind', () => {
     // Given a card the Host opened and ran
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create-1', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: 'p' } })
+    ledger.applyRequest('create-1', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
     const executionId = ledger.applyRequest('run-1', { kind: 'run', taskId: 'task-a' }).state.tasks[0].executions[0].id
 
     // When it settles with the closing text the reader recovered
@@ -194,7 +194,7 @@ describe('settling with what a run left behind', () => {
   it('operator settles a run that left no text and gets no summary field', () => {
     // Given a card the Host opened and ran with nothing to read back
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create-1', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: 'p' } })
+    ledger.applyRequest('create-1', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
     const executionId = ledger.applyRequest('run-1', { kind: 'run', taskId: 'task-a' }).state.tasks[0].executions[0].id
 
     // When it settles without a summary
@@ -236,7 +236,7 @@ describe('settling with what a run left behind', () => {
   it('operator sees the settled run and its summary in the board snapshot', () => {
     // Given a card whose foreground run settled with what it left behind
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create-1', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: 'p' } })
+    ledger.applyRequest('create-1', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
     const executionId = ledger.applyRequest('run-1', { kind: 'run', taskId: 'task-a' }).state.tasks[0].executions[0].id
     ledger.settle('task-a', executionId, 'succeeded', undefined, { text: 'shipped it', seq: 42 })
     const service = new TasksFlowHostService(silentGateway(), {

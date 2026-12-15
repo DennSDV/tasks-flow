@@ -144,6 +144,7 @@ function seedCard(host: TasksFlowHostService, input: { permission?: TaskPermissi
     kind: 'create',
     id: 'card',
     input: {
+      workspaceId: 'workspace-fixture',
       title: 'Card',
       description: 'desc',
       prompt: 'do the work',
@@ -302,7 +303,7 @@ describe('follow-up delivery into an execution session', () => {
     host.apply('seed-create-two', {
       kind: 'create',
       id: 'live',
-      input: { title: 'Live', description: '', prompt: 'p' },
+      input: { workspaceId: 'workspace-fixture', title: 'Live', description: '', prompt: 'p' },
     })
     host.ledger.saveTaskRecord(startExecution(host.ledger.getTask('live') as TaskRecord, NOW, 'exec-live').task)
 
@@ -349,7 +350,7 @@ describe('follow-up delivery into an execution session', () => {
       apiVersion: TASKS_FLOW_API_VERSION,
       start: (capabilities) => { captured = capabilities },
     })
-    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'p' } })
+    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Card', description: '', prompt: 'p' } })
     const task = ledger.getTask('card') as TaskRecord
     ledger.saveTaskRecord(startExecution(task, NOW, 'exec-1').task)
     ledger.attachSession('card', 'exec-1', 'session-1')

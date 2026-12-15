@@ -2,6 +2,12 @@
 
 Status: implemented
 
+Partially superseded by [a card names its project when it is created](2026-12-15-a-card-names-its-project-when-it-is-created.md):
+the first decision paragraph below — a root card inheriting the workspace of the session that
+created it — is removed, because that substitution is what let a card land in a project nobody
+chose. What this note still owns is the run-time half: an unpinned card's run resolves the most
+recently used workspace and refuses when the deployment has none.
+
 ## Problem
 
 A card whose workspace pin is empty ran outside the project it belonged to. Two
@@ -40,6 +46,11 @@ submits `callingSessionId(exec)`, and the browser submits the main view's sessio
 so one rule covers both writers. The initiator is client-asserted and only
 selects among workspaces the deployment already lists.
 
+*(Superseded on 2026-12-15 by [the creation rule](2026-12-15-a-card-names-its-project-when-it-is-created.md):
+`withInheritedWorkspace()` and `workspaceOwningSession()` are deleted, the session that sent the
+create decides nothing, and a create that names no project — with the lineage of its parent empty
+too — is refused. Everything else in this note stands.)*
+
 **A run whose pin is still empty resolves the most recently used workspace, and
 refuses when the deployment has none.** `HostExecutionRunner.launch()` resolves
 `task.handover?.workspaceId ?? task.workspaceId ?? mostRecentWorkspaceId(registry.list())`
@@ -55,11 +66,11 @@ the agent tools serve the same text, and the browser renders it from the
 `exec.error.noWorkspace` dictionary entry in the reader's language. The reuse
 branch is unaffected: continuing an existing session needs no workspace.
 
-All three rules live in the framework-free `src/core/workspace-target.ts` and
-read a structural subset of the SDK `Workspace` entity, so the browser program
-compiles them without an SDK value import: `workspaceOwningSession()`,
-`mostRecentWorkspaceId()`, and `MISSING_WORKSPACE_REASON` with its
-`isMissingWorkspaceReason()` predicate.
+The rules live in the framework-free `src/core/workspace-target.ts` and read a
+structural subset of the SDK `Workspace` entity, so the browser program compiles
+them without an SDK value import: `mostRecentWorkspaceId()` and
+`MISSING_WORKSPACE_REASON` with its `isMissingWorkspaceReason()` predicate.
+`workspaceOwningSession()` left the module with the inheritance above.
 
 The most-recently-used fallback is a LAST resort, not an answer: it is correct
 only when the card has no better fact. A card materialized by the GitHub
@@ -79,9 +90,11 @@ may set it.
   recently used workspace and keeps the historical create/rename/prompt sequence;
   a deployment with an empty registry, or no registry at all, refuses with the
   missing-workspace reason and creates no session.
-- `tests/host-service.spec.ts` — a root creation from a session pins that session's
-  workspace even when another workspace is more recent; an explicit pin wins; a
-  subtask keeps inheriting its lineage.
+- `tests/host-service.spec.ts` — an explicit pin wins over the recency of the deployment, and a
+  subtask inherits the project of its parent. Its case about a root creation pinning the session's
+  workspace was rewritten on 2026-12-15 by
+  [the creation rule](2026-12-15-a-card-names-its-project-when-it-is-created.md): the same creation
+  is now refused, and `tests/workspace-target.spec.ts` no longer covers session ownership.
 - `tests/task-detail-panel.spec.tsx` — the execution history renders the refusal in
   the reader's language instead of the Host text the ledger recorded.
 
@@ -115,8 +128,10 @@ may set it.
 
 ## Consequences
 
-- A card created by an agent inside a project now shows that project as its
-  pinned workspace, so the project filter and the execution target agree.
+- A card created by an agent inside a project showed that project as its pinned
+  workspace. Superseded on 2026-12-15: an agent now names the project itself, and a
+  create that names none is refused
+  ([the creation rule](2026-12-15-a-card-names-its-project-when-it-is-created.md)).
 - The `task_board_create` tool description, the `NewTaskInput.workspaceId`
   doc comment, and the README bullet on the project partition state the
   inheritance instead of promising a "most recent workspace" the Host never

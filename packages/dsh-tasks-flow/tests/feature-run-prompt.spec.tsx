@@ -60,7 +60,9 @@ function controllerFor(tasks: readonly TaskRecord[]): { controller: BoardControl
     boardOpen: true,
     archiveView: false,
     selectedTaskId: tasks[0]?.id,
-    executionOptions: { workspaces: [], presets: [], models: [] },
+    // The deployment shows exactly one project, so the board prefills it into
+    // the create dialog: a card has to name its project (core/card-project.ts).
+    executionOptions: { workspaces: [{ workspaceId: 'ws-1', title: 'Project one' }], presets: [], models: [] },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -120,7 +122,7 @@ describe('the run prompt of a feature', () => {
   it('operator opening the create form sees no run-prompt field for a feature and one for a bug', () => {
     // Given an open new-task dialog
     const { controller } = controllerFor([])
-    const container = render(<NewTaskModal controller={controller} onClose={() => undefined} />)
+    const container = render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => undefined} />)
 
     // Then the default kind (a feature) has no run-prompt field
     expect(promptField(container)).toBeNull()
@@ -131,10 +133,13 @@ describe('the run prompt of a feature', () => {
   })
 
   it('operator opening the create form of a subtask sees the run-prompt field', () => {
-    // Given an open new-task dialog for a card under a feature
-    const { controller } = controllerFor([])
+    // Given an open new-task dialog for a card under a feature. The feature
+    // names the project its tasks work in, and it sits on the board the dialog
+    // reads (core/card-project.ts).
+    const parent = cardOf('feature', { workspaceId: 'ws-1' })
+    const { controller } = controllerFor([parent])
     const container = render(
-      <NewTaskModal controller={controller} onClose={() => undefined} parentTask={cardOf('feature')} />,
+      <NewTaskModal controller={controller} onClose={() => undefined} parentTask={parent} />,
     )
 
     // When the dialog is rendered
@@ -147,7 +152,7 @@ describe('the run prompt of a feature', () => {
     const { controller } = controllerFor([])
     const createTaskConfirmed = vi.fn(async (_input: Record<string, unknown>) => cardOf('feature'))
     const withCreate = { ...(controller as unknown as Record<string, unknown>), createTaskConfirmed } as unknown as BoardController
-    const container = render(<NewTaskModal controller={withCreate} onClose={() => undefined} />)
+    const container = render(<NewTaskModal controller={withCreate} defaultWorkspaceId="ws-1" onClose={() => undefined} />)
 
     // When the operator submits the form
     const form = container.querySelector('form')!
@@ -220,7 +225,7 @@ describe('the run prompt of a feature', () => {
   it('operator opening the create form sees the run-prompt field for a research card', () => {
     // Given an open new-task dialog
     const { controller } = controllerFor([])
-    const container = render(<NewTaskModal controller={controller} onClose={() => undefined} />)
+    const container = render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => undefined} />)
 
     // When the operator picks a research card
     chooseCardType(container, 'research')
@@ -248,8 +253,8 @@ describe('the Host paths of the run prompt', () => {
   it('operator creating a feature and a bug sees only the bug keep its prompt', () => {
     // Given a caller that creates a feature and a bug with the same prompt
     // When the two cards are created
-    const feature = applyCreateTask([], { title: 'f', description: '', prompt: 'do it', type: 'feature' }, NOW, 'id-f')
-    const bug = applyCreateTask([], { title: 'b', description: '', prompt: 'do it', type: 'bug' }, NOW, 'id-b')
+    const feature = applyCreateTask([], { workspaceId: 'ws-1', title: 'f', description: '', prompt: 'do it', type: 'feature' }, NOW, 'id-f')
+    const bug = applyCreateTask([], { workspaceId: 'ws-1', title: 'b', description: '', prompt: 'do it', type: 'bug' }, NOW, 'id-b')
 
     // Then only the bug keeps it
     expect(feature.task?.prompt).toBe('')
@@ -261,7 +266,7 @@ describe('the Host paths of the run prompt', () => {
     // When the card is created
     const research = applyCreateTask(
       [],
-      { title: 'r', description: '', prompt: 'do it', type: 'research', expectedResult: 'the answer names the file' },
+      { workspaceId: 'ws-1', title: 'r', description: '', prompt: 'do it', type: 'research', expectedResult: 'the answer names the file' },
       NOW,
       'id-r',
     )

@@ -1,12 +1,12 @@
 /**
  * Workspace targeting for cards that pin none.
  *
- * The Host answers three questions here instead of leaving them to
- * `session.create`, whose own fallback is the Host process working directory
- * (the desktop app's profile directory): which workspace a root card inherits
- * from the session that created it, which workspace an unpinned run lands in
- * when nothing could be inherited, and — when neither names one — the refusal
- * that stops the run instead of landing it there.
+ * A card names the project it works in from the moment it is created
+ * (`core/card-project.ts`), so what is left to answer here is a card an operator
+ * deliberately unpinned afterwards: which workspace its run lands in, and —
+ * when the deployment names none — the refusal that stops the run instead of
+ * letting `session.create` fall back to the Host process working directory (the
+ * desktop app's profile directory).
  *
  * Structural types only — the Host's `Workspace` entity satisfies them — so the
  * browser program compiles this module without importing an SDK value.
@@ -22,19 +22,6 @@ export interface WorkspaceCandidate {
   readonly updatedAt: string
   /** Header-validated session ids the workspace owns, most recent first. */
   readonly sessionIds: readonly string[]
-}
-
-/**
- * The workspace that owns one session.
- * @param items - the deployment's workspaces.
- * @param sessionId - the session whose workspace is requested.
- * @returns the owning workspace id, or undefined when none claims the session.
- */
-export function workspaceOwningSession(
-  items: readonly WorkspaceCandidate[],
-  sessionId: string,
-): string | undefined {
-  return items.find(item => item.sessionIds.includes(sessionId))?.id
 }
 
 /**

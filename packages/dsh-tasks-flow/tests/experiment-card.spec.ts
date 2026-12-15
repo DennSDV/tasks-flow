@@ -34,7 +34,7 @@ afterEach(() => {
 function createCard(input: Partial<NewTaskInput>, id = 'experiment-card'): TaskRecord | undefined {
   const result = applyCreateTask(
     [],
-    { title: 'Try the idea out', description: 'What happens if the cache is dropped', prompt: 'try it', ...input },
+    { workspaceId: 'ws-1', title: 'Try the idea out', description: 'What happens if the cache is dropped', prompt: 'try it', ...input },
     NOW,
     id,
   )
@@ -45,7 +45,7 @@ function createCard(input: Partial<NewTaskInput>, id = 'experiment-card'): TaskR
 function refusalOf(input: Partial<NewTaskInput>): string | undefined {
   const result = applyCreateTask(
     [],
-    { title: 'Try the idea out', description: 'What happens if the cache is dropped', prompt: 'try it', ...input },
+    { workspaceId: 'ws-1', title: 'Try the idea out', description: 'What happens if the cache is dropped', prompt: 'try it', ...input },
     NOW,
     'experiment-card',
   )
@@ -196,8 +196,11 @@ describe('the experiment card in the tool surface of the model', () => {
     const create = buildTasksFlowTools(instance.service).find(candidate => candidate.name === 'tasks_flow_create')
     if (create === undefined) throw new Error('the board does not register tasks_flow_create')
 
-    // When the model creates an experiment card with an expected result
+    // When the model creates an experiment card with an expected result,
+    // naming the project the card works in (a root create that names none is
+    // refused, see core/card-project.ts)
     const answer = await create.execute({
+      workspaceId: instance.project,
       title: 'Try the idea out',
       description: 'What happens if the cache is dropped',
       prompt: 'Try it in a checkout of your own',
@@ -221,8 +224,11 @@ describe('the experiment card in the tool surface of the model', () => {
     const create = buildTasksFlowTools(instance.service).find(candidate => candidate.name === 'tasks_flow_create')
     if (create === undefined) throw new Error('the board does not register tasks_flow_create')
 
-    // When the model creates an experiment card that states no expected result
+    // When the model creates an experiment card that states no expected
+    // result, in a named project: the refusal must be the missing claim, not
+    // the missing project
     const answer = await create.execute({
+      workspaceId: instance.project,
       title: 'Try the idea out',
       description: 'What happens if the cache is dropped',
       prompt: 'Try it in a checkout of your own',

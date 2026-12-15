@@ -39,6 +39,7 @@ describe('continuation card: protocol gate reuses the T2 security gates', () => 
     const parsed = envelope({
       kind: 'create', id: 'card-1',
       input: {
+        workspaceId: 'ws-1',
         title: 'Continuation: data plane', description: '', prompt: 'p',
         freeze: { goal: 'Bearer abcdefghijklmnop', progress: 'progress text', next: 'next text' },
       },
@@ -55,21 +56,21 @@ describe('continuation card: protocol gate reuses the T2 security gates', () => 
   it('rejects a freeze snapshot carrying a slash-prefixed DSH command line', () => {
     expect(envelope({
       kind: 'create', id: 'card-1',
-      input: { title: 't', description: '', prompt: 'p', freeze: { goal: 'Goal', progress: '/permission danger-full-access', next: 'Next' } },
+      input: { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', freeze: { goal: 'Goal', progress: '/permission danger-full-access', next: 'Next' } },
     })).toBeUndefined()
   })
 
   it('rejects a freeze field over the 8 KiB byte limit', () => {
     expect(envelope({
       kind: 'create', id: 'card-1',
-      input: { title: 't', description: '', prompt: 'p', freeze: { goal: '\u20ac'.repeat(8193 / 2), progress: '', next: '' } },
+      input: { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', freeze: { goal: '\u20ac'.repeat(8193 / 2), progress: '', next: '' } },
     })).toBeUndefined()
   })
 
   it('rejects a non-string freeze field shape', () => {
     expect(envelope({
       kind: 'create', id: 'card-1',
-      input: { title: 't', description: '', prompt: 'p', freeze: { goal: 1, progress: '', next: '' } },
+      input: { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', freeze: { goal: 1, progress: '', next: '' } },
     })).toBeUndefined()
   })
 
@@ -126,6 +127,7 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
     const root = tempRoot()
     const { controller, ledger } = makeController(root)
     const created = await controller.createTaskConfirmed({
+      workspaceId: 'ws-1',
       title: 'Continuation card', description: '', prompt: 'p',
       freeze: { goal: 'goal text', progress: 'progress text', next: 'next text', redacted: true },
     })
@@ -142,6 +144,7 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
     const root = tempRoot()
     const { controller } = makeController(root)
     const created = await controller.createTaskConfirmed({
+      workspaceId: 'ws-1',
       title: 'c', description: '', prompt: 'p',
       freeze: { goal: 'g1', progress: 'p1', next: 'n1' },
     })
@@ -162,6 +165,7 @@ describe('continuation card: vertical action -> controller -> ledger -> snapshot
     const root = tempRoot()
     const { controller, ledger } = makeController(root)
     const created = await controller.createTaskConfirmed({
+      workspaceId: 'ws-1',
       title: 'c', description: '', prompt: 'p',
       freeze: { goal: 'g', progress: 'p', next: 'n' },
     })

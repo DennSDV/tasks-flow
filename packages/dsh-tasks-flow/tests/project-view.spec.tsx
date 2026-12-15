@@ -257,9 +257,12 @@ describe('the board project picker', () => {
     act(() => { buttonWith(container, t('board.new')).click() })
     openFormSection(container, t('new.section.execution'))
 
-    // Then the workspace field holds that project
+    // Then the project field is prefilled with the one shown project: a card
+    // must name a project for the create to go through (core/card-project.ts),
+    // and a board showing exactly one project offers it as that naming. The
+    // picker is read by its keys, not by any literal copy.
     const workspaceSelect = [...container.querySelectorAll('select')]
-      .find(select => [...select.options].some(option => option.textContent === t('exec.workspace.recent')))
+      .find(select => [...select.options].some(option => option.textContent === t('new.workspacePick')))
     expect(workspaceSelect?.value).toBe('w2')
   })
 

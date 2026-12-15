@@ -622,8 +622,8 @@ export class TasksFlowExtensionRegistry {
       throw new TasksFlowExtensionError('invalid-payload', 'create payload must be a pure JSON object within the size limit')
     }
     const recordId = this.uuid()
-    const snapshot = this.applyAction({
-      kind: 'create',
+    const action = {
+      kind: 'create' as const,
       id: recordId,
       input: {
         title: draft.title,
@@ -653,7 +653,17 @@ export class TasksFlowExtensionRegistry {
         ...(payload === undefined ? {} : { integrations: { [entry.extension.id]: payload } }),
         ...(options?.hidden === true ? { hidden: true } : {}),
       },
-    })
+    }
+    let snapshot: ReturnType<typeof this.applyAction>
+    try {
+      snapshot = this.applyAction(action)
+    } catch (error) {
+      // The board refused the create for a rule of its own, and the rule is what
+      // the provider has to act on: a draft that names no workspace is one of
+      // them (core/card-project.ts), and a generic failure would send the caller
+      // hunting for a bug in their own code.
+      throw new TasksFlowExtensionError('create-refused', failureText(error))
+    }
     const task = snapshot.tasks.find(item => item.id === recordId)
     if (task === undefined) throw new TasksFlowExtensionError('create-refused', 'the board refused the task')
     return task

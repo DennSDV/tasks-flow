@@ -198,7 +198,7 @@ function seedCard(host: TasksFlowHostService, id = 'card'): TaskRecord {
     id,
     // A bug is a root card that runs on its own, so it is the kind that
     // carries a run prompt (a feature never does).
-    input: { title: 'Card', description: 'desc', prompt: 'do the work', tags: [TAG], type: 'bug' },
+    input: { workspaceId: 'workspace-fixture', title: 'Card', description: 'desc', prompt: 'do the work', tags: [TAG], type: 'bug' },
   })
   return host.ledger.getTask(id) as TaskRecord
 }
@@ -416,6 +416,7 @@ describe('the trigger a launch handler receives', () => {
       kind: 'create',
       id: 'card',
       input: {
+        workspaceId: 'workspace-fixture',
         title: 'Card',
         description: 'desc',
         prompt: 'do the work',

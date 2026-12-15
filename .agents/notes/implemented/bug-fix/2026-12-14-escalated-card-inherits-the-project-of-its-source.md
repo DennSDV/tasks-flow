@@ -2,6 +2,11 @@
 
 Status: implemented
 
+Partially superseded by [a card names its project when it is created](2026-12-15-a-card-names-its-project-when-it-is-created.md):
+the inheritance rule this note owns still holds, but the case of a source that names no project is
+now a refusal rather than a projectless card, and the board backfills projectless cards when it
+loads a document. The problem, the passport rationale and the rejected alternatives stay owned here.
+
 ## Problem
 
 A card born by escalating an open question had no project at all. `applyEscalateQuestion` (`src/core/use-cases/task-escalation.ts`) passed `relatedTaskIds` and the new card's text to `applyCreateTask`, and never a workspace; the create path takes the project of a root card from `input.workspaceId` (`src/core/use-cases/task-create.ts`), so the field simply stayed absent on the record.
@@ -30,6 +35,6 @@ The rule is stated in `packages/dsh-tasks-flow/docs/features/run-results.md`, in
 
 - A card born by an escalation is counted in the project section of the board and is judged by that project's test passport, so its test answers about the project the work actually touches.
 - The escalation chain keeps its project: a defect escalated out of a task of a feature, escalated again out of the defect, stays in the same project at every step.
-- A card whose source names no project still gets none: the escalation does not put a card into a project the question was never raised in.
-- The cards that the defect already produced keep their wrong state until somebody sets their project; the fix does not rewrite the ledger.
-- Required verification: `packages/dsh-tasks-flow/tests/run-results-escalation.spec.ts` pins that the new card takes the project of its source, the project of the feature of its source, and no project when the source names none.
+- A card whose source names no project is not created at all: [the creation rule](2026-12-15-a-card-names-its-project-when-it-is-created.md) refuses the escalation, so the question stays where it was raised instead of becoming a card no project owns.
+- The cards that the defect already produced are moved into the current project when the Host loads the document ([the same rule](2026-12-15-a-card-names-its-project-when-it-is-created.md) replaced "the fix does not rewrite the ledger").
+- Required verification: `packages/dsh-tasks-flow/tests/run-results-escalation.spec.ts` pins that the new card takes the project of its source and the project of the feature of its source, and that a source naming no project anywhere above it ends in a refusal.

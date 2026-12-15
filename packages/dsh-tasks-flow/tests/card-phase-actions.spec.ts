@@ -430,7 +430,7 @@ describe('the ledger that stores the two moves', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-phase-'))
     try {
       const ledger = new HostTaskLedger(root, () => NOW)
-      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
+      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
       ledger.applyRequest('gates', { kind: 'update', taskId: 't1', patch: { needReview: true, reviewLevel: 'manual' } })
       ledger.applyRequest('review', { kind: 'move', taskId: 't1', status: 'review' })
 
@@ -449,7 +449,7 @@ describe('the ledger that stores the two moves', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-phase-'))
     try {
       const ledger = new HostTaskLedger(root, () => NOW)
-      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
+      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
       ledger.applyRequest('gates', { kind: 'update', taskId: 't1', patch: { needReview: true, reviewLevel: 'manual' } })
       ledger.applyRequest('review', { kind: 'move', taskId: 't1', status: 'review' })
 
@@ -470,7 +470,7 @@ describe('the ledger that stores the two moves', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-phase-'))
     try {
       const ledger = new HostTaskLedger(root, () => NOW)
-      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
+      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
 
       // When the operator tries to confirm a phase the card does not wait in
       const attempt = () => ledger.applyRequest('approve', { kind: 'approve-phase', taskId: 't1' })
@@ -652,7 +652,7 @@ describe('the review history a card keeps', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-history-'))
     try {
       const ledger = new HostTaskLedger(root, () => NOW)
-      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
+      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
       ledger.applyRequest('gates', { kind: 'update', taskId: 't1', patch: { needReview: true, reviewLevel: 'manual' } })
       ledger.applyRequest('review', { kind: 'move', taskId: 't1', status: 'review' })
 

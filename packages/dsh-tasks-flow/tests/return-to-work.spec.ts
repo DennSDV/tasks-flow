@@ -94,7 +94,7 @@ async function flushLaunchChain(): Promise<void> {
 
 /** A card of the board that already ran and settled in a session. */
 function seedRanCard(ledger: HostTaskLedger, sessionId: string): TaskRecord {
-  ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { title: 'Widget rework', description: '', prompt: 'do the work', type: 'bug' } })
+  ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Widget rework', description: '', prompt: 'do the work', type: 'bug' } })
   const task = ledger.getTask('card') as TaskRecord
   ledger.saveTaskRecord(startExecution(task, NOW - 10_000, 'exec-1').task)
   ledger.attachSession('card', 'exec-1', sessionId)
@@ -167,7 +167,7 @@ describe('the card that goes back to work with a comment', () => {
     // Given a card that never ran
     const { gateway, prompts } = scriptedGateway()
     const { ledger, service } = makeBoard(gateway)
-    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'do the work' } })
+    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Card', description: '', prompt: 'do the work' } })
 
     // When the operator sends it back to work with a comment
     service.apply('return-1', { kind: 'return-to-work', taskId: 'card', comment: 'start with the schema' })
@@ -186,7 +186,7 @@ describe('the card that goes back to work with a comment', () => {
     // Given a card whose run is still going
     const { gateway } = scriptedGateway()
     const { ledger, service } = makeBoard(gateway)
-    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'do the work' } })
+    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Card', description: '', prompt: 'do the work' } })
     const task = ledger.getTask('card') as TaskRecord
     ledger.saveTaskRecord(startExecution(task, NOW - 10_000, 'exec-1').task)
 
@@ -252,7 +252,7 @@ describe('the card that goes back to work with a comment', () => {
     let clock = NOW
     const { gateway } = scriptedGateway({ roster: [{ sessionId: 'session-1', running: false }] })
     const { ledger, service } = makeBoard(gateway, () => clock)
-    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { title: 'Widget rework', description: '', prompt: 'do the work', type: 'bug', reportResults: true } })
+    ledger.applyRequest('seed-create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Widget rework', description: '', prompt: 'do the work', type: 'bug', reportResults: true } })
     const task = ledger.getTask('card') as TaskRecord
     ledger.saveTaskRecord(startExecution(task, clock - 10_000, 'exec-1').task)
     ledger.attachSession('card', 'exec-1', 'session-1')

@@ -100,9 +100,9 @@ describe('HostTaskLedger', () => {
     // Given a ledger with a feature and two cards under and beside it
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('request-a', { kind: 'create', id: 'feature', input: { title: 'Feature', description: '', prompt: '', type: 'feature' } })
-    ledger.applyRequest('request-b', { kind: 'create', id: 'subject', input: { title: 'Subject', description: '', prompt: 'do it', type: 'task', parentId: 'feature' } })
-    ledger.applyRequest('request-c', { kind: 'create', id: 'other', input: { title: 'Other', description: '', prompt: 'do it', type: 'bug' } })
+    ledger.applyRequest('request-a', { kind: 'create', id: 'feature', input: { workspaceId: 'ws-1', title: 'Feature', description: '', prompt: '', type: 'feature' } })
+    ledger.applyRequest('request-b', { kind: 'create', id: 'subject', input: { workspaceId: 'ws-1', title: 'Subject', description: '', prompt: 'do it', type: 'task', parentId: 'feature' } })
+    ledger.applyRequest('request-c', { kind: 'create', id: 'other', input: { workspaceId: 'ws-1', title: 'Other', description: '', prompt: 'do it', type: 'bug' } })
     const before = ledger.state().tasks.find(entry => entry.id === 'other')
 
     // When the two cards are linked
@@ -122,7 +122,7 @@ describe('HostTaskLedger', () => {
     // Given a ledger with one card
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('request-a', { kind: 'create', id: 'subject', input: { title: 'Subject', description: '', prompt: 'do it', type: 'bug' } })
+    ledger.applyRequest('request-a', { kind: 'create', id: 'subject', input: { workspaceId: 'ws-1', title: 'Subject', description: '', prompt: 'do it', type: 'bug' } })
 
     // When the card is linked to a card that is not there
     expect(() => ledger.applyRequest('request-b', { kind: 'set-related', taskId: 'subject', relatedTaskId: 'gone', linked: true })).toThrow()
@@ -181,7 +181,7 @@ describe('HostTaskLedger', () => {
   it('user gets a private tasks array from a board read, so rewriting it cannot change the ledger', () => {
     // Given a ledger holding one card
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('seed-read-isolation', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('seed-read-isolation', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
 
     // When a consumer rewrites the array it was handed
     const handedOut = ledger.state().tasks
@@ -195,7 +195,7 @@ describe('HostTaskLedger', () => {
   it('user gets a fresh array on every board read while the cards stay the ledger records', () => {
     // Given a ledger holding one card
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('seed-read-identity', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('seed-read-identity', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
 
     // When the board is read twice
     const first = ledger.state().tasks
@@ -212,15 +212,15 @@ describe('HostTaskLedger', () => {
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
     const first = ledger.applyRequest('same-request', {
-      kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' },
+      kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' },
     })
     const duplicate = ledger.applyRequest('same-request', {
-      kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' },
+      kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' },
     })
     expect(duplicate.state).toEqual(first.state)
     expect(ledger.state().tasks.map(value => value.id)).toEqual(['task-a'])
     expect(() => ledger.applyRequest('same-request', {
-      kind: 'create', id: 'task-b', input: { title: 'B', description: '', prompt: '' },
+      kind: 'create', id: 'task-b', input: { workspaceId: 'ws-1', title: 'B', description: '', prompt: '' },
     })).toThrow('different action')
     expect(readdirSync(root).filter(name => name.includes('.tmp-'))).toEqual([])
     ledger.dispose()
@@ -306,13 +306,13 @@ describe('HostTaskLedger', () => {
     ledger.applyRequest('create-awaiting', {
       kind: 'create',
       id: 'awaiting-session',
-      input: { title: 'Awaiting', description: '', prompt: '' },
+      input: { workspaceId: 'ws-1', title: 'Awaiting', description: '', prompt: '' },
     })
     ledger.applyRequest('run-awaiting', { kind: 'run', taskId: 'awaiting-session' })
     ledger.applyRequest('create-scheduled', {
       kind: 'create',
       id: 'scheduled',
-      input: { title: 'Scheduled', description: '', prompt: '', schedule: { enabled: true, cron: '* * * * *' } },
+      input: { workspaceId: 'ws-1', title: 'Scheduled', description: '', prompt: '', schedule: { enabled: true, cron: '* * * * *' } },
     })
 
     const runtime = ledger.runtimeView()
@@ -354,7 +354,7 @@ describe('HostTaskLedger', () => {
   it('operator with an idle board sees the runtime view report no session state to reconcile', () => {
     // Given a board whose cards all settled and whose only schedule is archived
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('idle-create', { kind: 'create', id: 'idle', input: { title: 'Idle', description: '', prompt: '' } })
+    ledger.applyRequest('idle-create', { kind: 'create', id: 'idle', input: { workspaceId: 'ws-1', title: 'Idle', description: '', prompt: '' } })
     ledger.applyRequest('idle-run', { kind: 'run', taskId: 'idle' })
     const execution = ledger.getTask('idle')?.executions.at(-1)
     if (execution === undefined) throw new Error('no execution')
@@ -379,7 +379,7 @@ describe('HostTaskLedger', () => {
   it('cancels a running record without a session id after restart instead of resending it', () => {
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('run', { kind: 'run', taskId: 'task-a' })
     ledger.dispose()
     const restarted = new HostTaskLedger(root, () => NOW + 1000)
@@ -391,7 +391,7 @@ describe('HostTaskLedger', () => {
   it('persists request fingerprints and scheduler metadata across Host restarts', () => {
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('run', { kind: 'run', taskId: 'task-a' })
     ledger.setScheduler({ lastTickAt: NOW })
     ledger.dispose()
@@ -712,7 +712,7 @@ describe('HostTaskLedger', () => {
 
   it('rejects moving or deleting a task while any execution remains open', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('run', { kind: 'run', taskId: 'task-a' })
     expect(() => ledger.applyRequest('move', { kind: 'move', taskId: 'task-a', status: 'todo' })).toThrow('cannot be moved')
     expect(() => ledger.applyRequest('delete', { kind: 'delete', taskId: 'task-a' })).toThrow('cannot be deleted')
@@ -722,7 +722,7 @@ describe('HostTaskLedger', () => {
   it('operator parks a card in the running column by hand and moves it back', () => {
     // Given a card the operator parked in the running column without a run
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('park', { kind: 'move', taskId: 'task-a', status: 'running' })
     expect(ledger.state().tasks[0].status).toBe('running')
 
@@ -737,7 +737,7 @@ describe('HostTaskLedger', () => {
   it('operator declaring a card done records the column without inventing an execution', () => {
     // Given a card that has never been run
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
 
     // When the operator declares the work finished on the board
     ledger.applyRequest('move', { kind: 'move', taskId: 'task-a', status: 'done' })
@@ -752,7 +752,7 @@ describe('HostTaskLedger', () => {
   it('operator recording an external outcome writes one execution the column and the history both derive from', () => {
     // Given a card an agent outside this Host finished
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
 
     // When that agent records the outcome
     ledger.applyRequest('ext', {
@@ -780,7 +780,7 @@ describe('HostTaskLedger', () => {
   it('operator reading a handle handed out at launch finds the same id on the settled record', () => {
     // Given a card and an outside run that was given an execution id up front
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
 
     // When its failed verdict arrives with that id, its start instant, a code and a hint
     ledger.applyRequest('ext', {
@@ -808,7 +808,7 @@ describe('HostTaskLedger', () => {
   it('operator running a card whose provider refuses the launch hears the provider code', () => {
     // Given a ledger whose launch gate refuses every run
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.setLaunchGate(() => ({ kind: 'refuse', code: 'run-active', reason: 'a run is already in flight' }))
 
     // When the card is run
@@ -820,7 +820,7 @@ describe('HostTaskLedger', () => {
   it('operator recording a failed external outcome leaves the card where it was', () => {
     // Given a card an outside agent could not finish
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
 
     // When that agent records the failure
     ledger.applyRequest('ext', { kind: 'record-external-outcome', taskId: 'task-a', result: 'failed', initiatedBy: 'claude-code' })
@@ -837,7 +837,7 @@ describe('HostTaskLedger', () => {
   it('operator recording an external outcome over a run the Host is executing is refused', () => {
     // Given a card the Host is running right now
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('run', { kind: 'run', taskId: 'task-a' })
 
     // When an outside agent tries to write the terminal verdict over it
@@ -861,7 +861,7 @@ describe('HostTaskLedger', () => {
   it('operator recording an external outcome on an archived card is refused by the ledger', () => {
     // Given an archived card
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('archive', { kind: 'archive', taskId: 'task-a' })
 
     // When an outside agent reports an outcome for it
@@ -958,7 +958,7 @@ describe('HostTaskLedger', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
     // A bug is a root card that runs on its own, so it is the kind that
     // carries a run prompt (a feature never does).
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
     const edited = ledger.applyRequest('update', { kind: 'update', taskId: 'task-a', patch: { title: 'B', description: 'd2', prompt: 'p2' } })
     expect(edited.state.tasks[0]).toMatchObject({ title: 'B', description: 'd2', prompt: 'p2' })
 
@@ -987,6 +987,7 @@ describe('HostTaskLedger', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
     expect(() => ledger.applyRequest('create', {
       kind: 'create', id: 'impossible', input: {
+        workspaceId: 'ws-1',
         title: 'Impossible', description: '', prompt: '', schedule: { enabled: true, cron: '0 0 30 2 *' },
       },
     })).toThrow('invalid schedule')
@@ -996,7 +997,7 @@ describe('HostTaskLedger', () => {
   it('persists scheduler heartbeats to a sidecar without rewriting the ledger document', () => {
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     const before = readFileSync(join(root, 'ledger-v2.json'), 'utf8')
     ledger.setScheduler({ lastTickAt: NOW + 30_000 })
     ledger.setScheduler({ lastTickAt: NOW + 60_000 })
@@ -1012,7 +1013,7 @@ describe('HostTaskLedger', () => {
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
     ledger.setScheduler({ lastTickAt: NOW + 30_000 })
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     // Full commit persists lastTickAt; a sidecar left over from an earlier
     // crash must not roll it back, and a newer sidecar must win.
     writeFileSync(join(root, 'scheduler-v2.json'), JSON.stringify({ lastTickAt: NOW - 5_000 }), 'utf8')
@@ -1422,8 +1423,8 @@ describe('HostTaskLedger label management', () => {
     // Given a ledger with two cards sharing one label
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('label-create-a', { kind: 'create', id: 'label-a', input: { title: 'A', description: '', prompt: 'a', tags: [{ name: 'ship' }] } })
-    ledger.applyRequest('label-create-b', { kind: 'create', id: 'label-b', input: { title: 'B', description: '', prompt: 'b', tags: [{ name: 'ship' }] } })
+    ledger.applyRequest('label-create-a', { kind: 'create', id: 'label-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'a', tags: [{ name: 'ship' }] } })
+    ledger.applyRequest('label-create-b', { kind: 'create', id: 'label-b', input: { workspaceId: 'ws-1', title: 'B', description: '', prompt: 'b', tags: [{ name: 'ship' }] } })
     const before = ledger.state().revision
 
     // When the operator renames the label

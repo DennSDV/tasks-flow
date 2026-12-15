@@ -59,7 +59,7 @@ describe('the review level of a new card', () => {
   it('operator creating a card with a review gate gets the light level by default', () => {
     // Given a card created with a review gate and no level
     // When the board creates it
-    const created = applyCreateTask([], { title: 'A', description: '', prompt: 'p', needReview: true }, NOW, 'new-1')
+    const created = applyCreateTask([], { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p', needReview: true }, NOW, 'new-1')
 
     // Then the card carries the default level
     expect(created.task?.needReview).toBe(true)
@@ -69,7 +69,7 @@ describe('the review level of a new card', () => {
   it('operator creating a card without a review gate still gets the default level', () => {
     // Given a card created without saying anything about a review
     // When the board creates it
-    const created = applyCreateTask([], { title: 'A', description: '', prompt: 'p' }, NOW, 'new-2')
+    const created = applyCreateTask([], { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' }, NOW, 'new-2')
 
     // Then the unset level is stored as the default, so the level a later
     // review reads is the light one
@@ -79,7 +79,7 @@ describe('the review level of a new card', () => {
   it('operator creating a card that names a level keeps the level it named', () => {
     // Given a card created with an explicit level
     // When the board creates it
-    const created = applyCreateTask([], { title: 'A', description: '', prompt: 'p', needReview: true, reviewLevel: 'full' }, NOW, 'new-3')
+    const created = applyCreateTask([], { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p', needReview: true, reviewLevel: 'full' }, NOW, 'new-3')
 
     // Then the named level is the stored one
     expect(created.task?.reviewLevel).toBe('full')
@@ -87,11 +87,11 @@ describe('the review level of a new card', () => {
 
   it('operator creating a task under a feature that states a level gets that level', () => {
     // Given a feature that states a review level for its tasks
-    const feature = applyCreateTask([], { title: 'Feature', description: '', prompt: '', needReview: true, reviewLevel: 'standard' }, NOW, 'feature-1')
+    const feature = applyCreateTask([], { workspaceId: 'ws-1', title: 'Feature', description: '', prompt: '', needReview: true, reviewLevel: 'standard' }, NOW, 'feature-1')
     if (feature.task === undefined) throw new Error('the feature was refused')
 
     // When a task is created under that feature
-    const created = applyCreateTask([feature.task], { title: 'Task', description: '', prompt: 'do', parentId: 'feature-1' }, NOW, 'task-1')
+    const created = applyCreateTask([feature.task], { workspaceId: 'ws-1', title: 'Task', description: '', prompt: 'do', parentId: 'feature-1' }, NOW, 'task-1')
 
     // Then the task starts from the feature's level
     expect(created.task?.reviewLevel).toBe('standard')

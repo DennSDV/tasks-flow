@@ -43,6 +43,9 @@ function card(overrides: Partial<TaskRecord> = {}): TaskRecord {
   }
 }
 
+/** The deployment's one project; the owning feature of these lists names it. */
+const PROJECT = { workspaceId: 'w1', title: 'Alpha' }
+
 /** A settled run: the card carries the moment its work ended. */
 function settledRun(id: string, endedAt: number): TaskRecord['executions'][number] {
   return { id, sessionId: `session-${id}`, startedAt: endedAt - 1000, endedAt, result: 'succeeded', error: undefined }
@@ -55,7 +58,7 @@ function fakeController(tasks: TaskRecord[], extra: Partial<BoardController> = {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [] },
+    executionOptions: { workspaces: [PROJECT], presets: [] },
     pendingTaskIds: [],
   }
   return {
@@ -296,7 +299,9 @@ describe('the bug dialog', () => {
     const created = card({ id: 'bug-1', type: 'bug', title: 'the stamp does not move' })
     const createTaskConfirmed = vi.fn<BoardController['createTaskConfirmed']>(async () => created)
     const setRelated = vi.fn(async () => true)
-    const feature = card({ id: 'feature-1', type: 'feature' })
+    // The owning feature names the project: the defect of one of its tasks
+    // belongs to that same project (core/card-project.ts).
+    const feature = card({ id: 'feature-1', type: 'feature', workspaceId: PROJECT.workspaceId })
     const done = card({ id: 'task-1', parentId: 'feature-1', status: 'done', executions: [settledRun('e1', 1_000)] })
     const container = mountTaskList(fakeController([feature, done], { createTaskConfirmed, setRelated }), feature)
 
@@ -308,13 +313,36 @@ describe('the bug dialog', () => {
 
     // Then a card of the Bug kind is created with that description
     expect(createTaskConfirmed).toHaveBeenCalledTimes(1)
-    const input = createTaskConfirmed.mock.calls[0]?.[0] as { type?: string; description?: string; title?: string }
+    const input = createTaskConfirmed.mock.calls[0]?.[0] as { type?: string; description?: string; title?: string; workspaceId?: string }
     expect(input.type).toBe('bug')
     expect(input.description).toBe('the stamp does not move')
     expect(input.title).toBe('the stamp does not move')
+    // And the create names the project of the source card's chain: a card is
+    // only born when it says which project it works in.
+    expect(input.workspaceId).toBe(PROJECT.workspaceId)
     // And the new card is linked to the card it was reported from, both ways
     expect(setRelated).toHaveBeenCalledWith('bug-1', 'task-1', true)
     expect(setRelated).toHaveBeenCalledWith('task-1', 'bug-1', true)
+  })
+
+  it('operator reporting a defect on a card whose chain names no project is refused locally', async () => {
+    // Given a finished task whose chain names no project: the board refuses a
+    // card born without one (core/card-project.ts), so the dialog says it there
+    // instead of sending a create the Host turns down.
+    const createTaskConfirmed = vi.fn<BoardController['createTaskConfirmed']>(async () => undefined)
+    const feature = card({ id: 'feature-1', type: 'feature' })
+    const done = card({ id: 'task-1', parentId: 'feature-1', status: 'done', executions: [settledRun('e1', 1_000)] })
+    const container = mountTaskList(fakeController([feature, done], { createTaskConfirmed }), feature)
+
+    // When the operator describes the defect and confirms
+    openGroup(container, 'done')
+    click(bugButtonOf(container)!)
+    typeInto(bugField(), 'the stamp does not move')
+    await act(async () => { bugSubmit().click() })
+
+    // Then no create is sent and the dialog states the reason
+    expect(createTaskConfirmed).not.toHaveBeenCalled()
+    expect(bugDialog().textContent ?? '').toContain(t('bug.create.noProject'))
   })
 
   it('operator sees no card created from an empty description', async () => {

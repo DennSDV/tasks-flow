@@ -40,7 +40,7 @@ describe('Host-backed BoardController', () => {
     })
     controller.start()
     await controller.retryHostSync()
-    const creating = controller.createTaskConfirmed({ title: 'A', description: 'draft', prompt: 'work' })
+    const creating = controller.createTaskConfirmed({ workspaceId: 'ws-1', title: 'A', description: 'draft', prompt: 'work' })
     expect(controller.getSnapshot().pendingTaskIds).toEqual(['task-a'])
     expect(controller.getSnapshot().tasks).toEqual([])
     const confirmed = createTask({ title: 'A', description: 'draft', prompt: 'work' }, 1, 'task-a')
@@ -123,7 +123,7 @@ describe('Host-backed BoardController', () => {
     await vi.waitFor(() => { expect(controller.getSnapshot().host?.maxSubtaskDepth).toBe(3) })
 
     // When the user creates a subtask under the task
-    const created = await controller.createTaskConfirmed({ title: 'grand', description: '', prompt: '', parentId: 'child' })
+    const created = await controller.createTaskConfirmed({ workspaceId: 'ws-1', title: 'grand', description: '', prompt: '', parentId: 'child' })
 
     // Then the local preview refuses it (a task is a leaf) and the Host is
     // never asked to create it

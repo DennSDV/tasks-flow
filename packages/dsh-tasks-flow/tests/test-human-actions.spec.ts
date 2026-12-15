@@ -233,7 +233,7 @@ describe('the ledger that stores the two moves', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-test-actions-'))
     try {
       const ledger = new HostTaskLedger(root, () => NOW)
-      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
+      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
       ledger.saveTaskRecord({
         ...ledger.getTask('t1')!,
         status: 'test',
@@ -269,7 +269,7 @@ describe('the ledger that stores the two moves', () => {
     const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-test-actions-'))
     try {
       const ledger = new HostTaskLedger(root, () => NOW)
-      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { title: 'A', description: '', prompt: 'p' } })
+      ledger.applyRequest('create', { kind: 'create', id: 't1', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
       ledger.saveTaskRecord({
         ...ledger.getTask('t1')!,
         status: 'test',

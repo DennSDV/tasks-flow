@@ -49,6 +49,9 @@ const created = { id: 'task-new' } as TaskRecord
 /** One row of the compose seat, taking the props the seat hands every provider. */
 type ComposeRow = (props: TasksFlowComposeSectionProps) => ReactNode
 
+/** The deployment's one project: every card this dialog creates works in it. */
+const PROJECT = { workspaceId: 'w1', title: 'Alpha' }
+
 /** A board state the create dialog can open on. */
 function snapshot(): ControllerSnapshot {
   return {
@@ -56,7 +59,7 @@ function snapshot(): ControllerSnapshot {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: [] },
+    executionOptions: { workspaces: [PROJECT], presets: [], models: [] },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -92,7 +95,11 @@ function renderModal(seats?: TasksFlowSeats): RenderedModal {
   document.body.appendChild(container)
   const root = createRoot(container)
   roots.push(root)
-  const modal = <NewTaskModal controller={controller} onClose={onClose} />
+  // The dialog of a board that shows exactly one project opens prefilled with
+  // it: a root card must name a project for the create to go through, and the
+  // prefill is that naming (core/card-project.ts). The provider seat is this
+  // file's subject, so the project rule stays out of its way.
+  const modal = <NewTaskModal controller={controller} onClose={onClose} defaultWorkspaceId={PROJECT.workspaceId} />
   act(() => {
     root.render(seats === undefined ? modal : <TasksFlowSeatsProvider value={seats}>{modal}</TasksFlowSeatsProvider>)
   })

@@ -137,7 +137,7 @@ describe('BoardController lifecycle', () => {
 
   it('reloadFromStore replaces the in-memory ledger from the persisted store, silently', () => {
     const { controller, store } = makeController()
-    controller.createTask({ title: 'a', description: '', prompt: '' })
+    controller.createTask({ workspaceId: 'ws-1', title: 'a', description: '', prompt: '' })
     // A sibling tab deletes the task behind this controller's back (the
     // persisted store is rewritten); the scheduler-facing reload must pick
     // the freshest truth up without re-rendering UI subscribers.
@@ -162,11 +162,12 @@ describe('BoardController lifecycle', () => {
 describe('task mutations', () => {
   it('creates, persists, and rejects blank titles', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: ' New task ', description: '', prompt: '' })
+    const task = controller.createTask({ workspaceId: 'ws-1', title: ' New task ', description: '', prompt: '' })
     expect(task).toBeDefined()
     expect(controller.getSnapshot().tasks).toHaveLength(1)
     expect(store.load()[0].title).toBe('New task')
-    expect(controller.createTask({ title: '   ', description: '', prompt: '' })).toBeUndefined()
+    // The blank title is refused even though the create names a project.
+    expect(controller.createTask({ workspaceId: 'ws-1', title: '   ', description: '', prompt: '' })).toBeUndefined()
   })
 
   it('uses the default uuid path to mint UUIDv4 task ids', () => {
@@ -176,7 +177,7 @@ describe('task mutations', () => {
       now: () => NOW,
     })
     controller.start()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     expect(task.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
     // crypto.randomUUID is available under node, so the result is provider-agnostic.
     expect(task.id).not.toMatch(/^t-/)
@@ -184,7 +185,7 @@ describe('task mutations', () => {
 
   it('deletes and clears the selection when the selected task is removed', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     controller.openTask(task.id)
     controller.deleteTask(task.id)
     expect(controller.getSnapshot().tasks).toHaveLength(0)
@@ -194,7 +195,7 @@ describe('task mutations', () => {
 
   it('updates and moves tasks with persistence', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     controller.updateTask(task.id, { title: 'y' })
     controller.moveTask(task.id, 'backlog')
     const persisted = store.load()[0]
@@ -323,7 +324,7 @@ describe('view state', () => {
 
   it('openTask/closeTask manage the selection', () => {
     const { controller } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     controller.openTask(task.id)
     expect(controller.getSnapshot().selectedTaskId).toBe(task.id)
     controller.closeTask()
@@ -474,7 +475,7 @@ describe('run loop', () => {
 
   it('refuses to run without a Host transport (legacy client execution removed)', async () => {
     const { controller } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     expect(await controller.runTask(task.id)).toBe(false)
     await controller.rerunTask(task.id)
     expect(controller.getSnapshot().tasks[0].status).toBe('todo')
@@ -484,7 +485,7 @@ describe('run loop', () => {
 describe('scheduling', () => {
   it('setSchedule enables a rule and computes the next run instant', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     expect(controller.setSchedule(task.id, { enabled: true, cron: '* * * * *' })).toBe(true)
     const persisted = store.load()[0]
     expect(persisted.schedule?.enabled).toBe(true)
@@ -494,7 +495,7 @@ describe('scheduling', () => {
 
   it('does not let archived tasks re-enable their schedules', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     expect(controller.setSchedule(task.id, { enabled: true, cron: '* * * * *' })).toBe(true)
     controller.moveTask(task.id, 'done')
     expect(controller.archiveTask(task.id)).toBe(true)
@@ -504,7 +505,7 @@ describe('scheduling', () => {
 
   it('rejects blank or invalid cron expressions without touching state', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     expect(controller.setSchedule(task.id, { enabled: true, cron: 'not a cron' })).toBe(false)
     expect(controller.setSchedule(task.id, { enabled: true, cron: '   ' })).toBe(false)
     expect(controller.setSchedule(task.id, { enabled: true })).toBe(false) // no existing cron → blank → rejected
@@ -513,7 +514,7 @@ describe('scheduling', () => {
 
   it('disabling a rule clears the next run instant but keeps the cron', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     controller.setSchedule(task.id, { enabled: true, cron: '* * * * *' })
     expect(controller.setSchedule(task.id, { enabled: false })).toBe(true)
     const persisted = store.load()[0]
@@ -524,7 +525,7 @@ describe('scheduling', () => {
 
   it('recomputes the next run when the cron changes while enabled', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     controller.setSchedule(task.id, { enabled: true, cron: '* * * * *' })
     const first = store.load()[0].schedule?.nextRunAt
     controller.setSchedule(task.id, { cron: '*/5 * * * *' })
@@ -535,7 +536,7 @@ describe('scheduling', () => {
 
   it('applyScheduleNextRun rolls the schedule forward for the scheduler', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     controller.setSchedule(task.id, { enabled: true, cron: '* * * * *' })
     controller.applyScheduleNextRun(task.id, 1_234_567_890, 1_234_500_000)
     const persisted = store.load()[0]
@@ -545,7 +546,7 @@ describe('scheduling', () => {
 
   it('applyScheduleNextRun is a no-op for tasks without a schedule rule', () => {
     const { controller } = makeController()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     expect(() => controller.applyScheduleNextRun(task.id, 1, 2)).not.toThrow()
     expect(controller.getSnapshot().tasks[0].schedule).toBeUndefined()
   })
@@ -624,7 +625,7 @@ describe('external (cross-tab) ledger changes', () => {
 
   it('reloads the ledger when a sibling tab deletes a task', () => {
     const { controller, store } = makeWithExternalStore()
-    const task = controller.createTask({ title: 'x', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: 'x', description: '', prompt: '' })!
     expect(controller.getSnapshot().tasks.map(t => t.id)).toEqual([task.id])
     // Another tab deletes the task and persists; this tab must drop it too,
     // so its scheduler can never fire (or write back) the deleted task.

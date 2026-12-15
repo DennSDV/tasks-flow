@@ -46,7 +46,7 @@ function nextRequestId(kind: string): string {
 function createCard(ledger: HostTaskLedger, id: string, input: Record<string, unknown> = {}): LedgerState {
   const parsed = parseActionEnvelope({
     requestId: nextRequestId('create'),
-    action: { kind: 'create', id, input: { title: id, description: '', prompt: 'do work', ...input } },
+    action: { kind: 'create', id, input: { workspaceId: 'ws-1', title: id, description: '', prompt: 'do work', ...input } },
   })
   if (parsed === undefined) throw new Error('the create action was refused by the gate')
   return ledger.applyRequest(parsed.requestId, parsed.action).state
@@ -118,7 +118,7 @@ describe('task card reasoning effort', () => {
     // When the strict same-origin gate parses those actions
     const badCreate = parseActionEnvelope({
       requestId: 'bad-create',
-      action: { kind: 'create', id: 'task-bad', input: { title: 'bad', description: '', prompt: 'x', reasoningEffort: 3 } },
+      action: { kind: 'create', id: 'task-bad', input: { workspaceId: 'ws-1', title: 'bad', description: '', prompt: 'x', reasoningEffort: 3 } },
     })
     const badUpdate = parseActionEnvelope({
       requestId: 'bad-update',

@@ -11,6 +11,7 @@ import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { createTask, EXECUTION_HISTORY_LIMIT, startExecution, withSchedule, type TaskRecord } from '../src/core/tasks.ts'
 import { humanPhaseOf, lastRunUnfinished } from '../src/core/card-phase.ts'
 import { cardOutcome } from '../src/client/board/card-view.ts'
+import { CARD_PROJECT_REQUIRED } from '../src/core/card-project.ts'
 import { LEGACY_AGENT_TEAMS_REASON, TASKS_FLOW_PRESET_ID } from '../src/core/subtask.ts'
 import { fixtureWorkspaces } from './workspace-fixture.ts'
 
@@ -149,10 +150,10 @@ describe('single-session runs', () => {
     ledger.applyRequest('seed-root', {
       kind: 'create',
       id: 'root',
-      input: { title: 'root', description: '', prompt: 'do it', ...(rootMode === undefined ? {} : { mode: rootMode }) },
+      input: { workspaceId: 'workspace-fixture', title: 'root', description: '', prompt: 'do it', ...(rootMode === undefined ? {} : { mode: rootMode }) },
     })
     ledger.applyRequest('seed-a', {
-      kind: 'create', id: 'a', input: { title: 'collect carbon', description: '', prompt: 'collect', parentId: 'root' },
+      kind: 'create', id: 'a', input: { workspaceId: 'workspace-fixture', title: 'collect carbon', description: '', prompt: 'collect', parentId: 'root' },
     })
   }
 
@@ -353,7 +354,7 @@ describe('single-session runs', () => {
     const ledger = new HostTaskLedger(root(), () => NOW)
     seedTree(ledger)
     ledger.applyRequest('seed-b', {
-      kind: 'create', id: 'b', input: { title: 'model', description: '', prompt: 'model', parentId: 'root' },
+      kind: 'create', id: 'b', input: { workspaceId: 'workspace-fixture', title: 'model', description: '', prompt: 'model', parentId: 'root' },
     })
     const { gateway } = launchGateway()
     const service = serviceFor(ledger, gateway)
@@ -411,6 +412,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('create', {
       kind: 'create', id: 'scheduled', input: {
+        workspaceId: 'workspace-fixture',
         title: 'Scheduled', description: '', prompt: 'work', schedule: { enabled: true, cron: '* * * * *' },
       },
     })
@@ -456,6 +458,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     const at = new Date(2026, 7, 16, 10, 2, 0).getTime()
     ledger.applyRequest('create', {
       kind: 'create', id: 'once', input: {
+        workspaceId: 'workspace-fixture',
         title: 'Once', description: '', prompt: 'work', schedule: { enabled: true, mode: 'once', at },
       },
     })
@@ -502,6 +505,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('create', {
       kind: 'create', id: 'capped', input: {
+        workspaceId: 'workspace-fixture',
         title: 'Capped', description: '', prompt: 'work', schedule: { enabled: true, cron: '* * * * *', maxRuns: 2 },
       },
     })
@@ -551,6 +555,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     const at = new Date(2026, 7, 16, 10, 1, 0).getTime()
     ledger.applyRequest('create', {
       kind: 'create', id: 'once', input: {
+        workspaceId: 'workspace-fixture',
         title: 'Once', description: '', prompt: '', schedule: { enabled: true, mode: 'once', at },
       },
     })
@@ -583,6 +588,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('create', {
       kind: 'create', id: 'capped', input: {
+        workspaceId: 'workspace-fixture',
         title: 'Capped', description: '', prompt: 'work', schedule: { enabled: true, cron: '* * * * *', maxRuns: 2 },
       },
     })
@@ -676,6 +682,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('create', {
       kind: 'create', id: 'scheduled', input: {
+        workspaceId: 'workspace-fixture',
         title: 'Scheduled', description: '', prompt: '', schedule: { enabled: true, cron: '* * * * *' },
       },
     })
@@ -732,6 +739,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     // When the new-task dialog is saved with the schedule option enabled
     service.apply('create-1', {
       kind: 'create', id: 'scheduled', input: {
+        workspaceId: 'workspace-fixture',
         title: 'Scheduled', description: '', prompt: 'work', schedule: { enabled: true, cron: '* * * * *' },
       },
     })
@@ -758,6 +766,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('create', {
       kind: 'create', id: 'capped', input: {
+        workspaceId: 'workspace-fixture',
         title: 'Capped', description: '', prompt: 'work', schedule: { enabled: true, cron: '* * * * *', maxRuns: 1 },
       },
     })
@@ -831,22 +840,22 @@ describe('TasksFlowHostService scheduling without a browser', () => {
       power: new PowerInhibitor({ platform: 'linux' }),
     })
     const first = service.apply('request-a', {
-      kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' },
+      kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' },
     })
     service.apply('request-b', {
-      kind: 'create', id: 'task-b', input: { title: 'B', description: '', prompt: '' },
+      kind: 'create', id: 'task-b', input: { workspaceId: 'workspace-fixture', title: 'B', description: '', prompt: '' },
     })
 
     // When the same request id is applied again
     const duplicate = service.apply('request-a', {
-      kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' },
+      kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' },
     })
 
     // Then the first ledger result stands and a different action under that id is refused
     expect(duplicate.revision).toBeGreaterThan(first.revision)
     expect(duplicate.tasks.map(task => task.id)).toEqual(['task-a', 'task-b'])
     expect(() => service.apply('request-a', {
-      kind: 'create', id: 'ignored', input: { title: 'ignored', description: '', prompt: '' },
+      kind: 'create', id: 'ignored', input: { workspaceId: 'workspace-fixture', title: 'ignored', description: '', prompt: '' },
     })).toThrow('different action')
     service.dispose()
   })
@@ -1025,7 +1034,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
   it('operator whose running card is parked without an execution gets no roster read', async () => {
     // Given a board with a card in the running column and no tracked execution
     const ledger = new HostTaskLedger(root())
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('move', { kind: 'move', taskId: 'task-a', status: 'running' })
     const list = vi.fn(async () => ({ items: [{ sessionId: 'session-a', running: true }] }))
     const { gateway } = makeGateway(request => {
@@ -1051,7 +1060,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
   it('operator watching an idle board sees the roster read resume once a card runs', async () => {
     // Given an idle board whose session tree is live
     const ledger = new HostTaskLedger(root())
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' } })
     const list = vi.fn(async () => ({ items: [{ sessionId: 'session-a', running: true }] }))
     const { gateway } = makeGateway(request => {
       if (request.namespace !== 'session') throw new Error('unexpected namespace')
@@ -1084,7 +1093,7 @@ describe('TasksFlowHostService scheduling without a browser', () => {
   it('operator whose session tree stays down sees the retry back off instead of keeping the cadence', async () => {
     // Given a board watching a card and a session tree that rejects every read
     const ledger = new HostTaskLedger(root())
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('run', { kind: 'run', taskId: 'task-a' })
     const list = vi.fn(async (): Promise<{ items: Array<{ sessionId: string; running: boolean }> }> => {
       throw new Error('session tree offline')
@@ -1191,7 +1200,7 @@ describe('TasksFlowHostService poll heartbeat', () => {
   it('operator sees no SSE frame pushed while the session and power snapshots stay unchanged', async () => {
     // Given a board that is actually watching a card, so it does poll
     const ledger = new HostTaskLedger(root())
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('run', { kind: 'run', taskId: 'task-a' })
     const service = new TasksFlowHostService(sessionsList([]), {
       ledger,
@@ -1221,7 +1230,7 @@ describe('TasksFlowHostService poll heartbeat', () => {
     // Given a board that is watching a card, so it does poll, and a card run
     // that owns a session of its own
     const ledger = new HostTaskLedger(root())
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' } })
     ledger.saveTaskRecord(startExecution(ledger.getTask('task-a') as TaskRecord, NOW, 'exec-1').task)
     ledger.attachSession('task-a', 'exec-1', 'session-a')
     const service = new TasksFlowHostService(gateway, {
@@ -1252,7 +1261,7 @@ describe('TasksFlowHostService poll heartbeat', () => {
       return { items }
     })
     const ledger = new HostTaskLedger(root())
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('move', { kind: 'move', taskId: 'task-a', status: 'running' })
     const service = new TasksFlowHostService(gateway, {
       ledger,
@@ -1276,10 +1285,10 @@ describe('TasksFlowHostService poll heartbeat', () => {
     const now = new Date(2026, 7, 16, 10, 0, 30).getTime()
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('create-parent', {
-      kind: 'create', id: 'parent', input: { title: 'Parent', description: '', prompt: 'work', permission: 'read-only' },
+      kind: 'create', id: 'parent', input: { workspaceId: 'workspace-fixture', title: 'Parent', description: '', prompt: 'work', permission: 'read-only' },
     })
     ledger.applyRequest('create-child', {
-      kind: 'create', id: 'child', input: { title: 'Child', description: '', prompt: 'child work', parentId: 'parent' },
+      kind: 'create', id: 'child', input: { workspaceId: 'workspace-fixture', title: 'Child', description: '', prompt: 'child work', parentId: 'parent' },
     })
     const sessions: string[] = []
     const permissions: string[] = []
@@ -1327,7 +1336,7 @@ describe('TasksFlowHostService poll heartbeat', () => {
   it('operator sees the event payload carry revision, scheduler and power but never the task list', () => {
     // Given a board that holds one card
     const ledger = new HostTaskLedger(root())
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'workspace-fixture', title: 'A', description: '', prompt: '' } })
     const service = new TasksFlowHostService(sessionsList([]), {
       ledger,
       power: new PowerInhibitor({ platform: 'linux' }),
@@ -1475,7 +1484,7 @@ describe('TasksFlowHostService poll heartbeat', () => {
   })
 })
 
-describe('workspace inheritance on creation', () => {
+describe('the project of a card is named when it is created', () => {
   function registryFace(items: readonly { id: string; updatedAt: string; sessionIds: readonly string[] }[]): TasksFlowWorkspaceRegistry {
     return { list: () => items } as unknown as TasksFlowWorkspaceRegistry
   }
@@ -1497,30 +1506,31 @@ describe('workspace inheritance on creation', () => {
     })
   }
 
-  it('operator sees a root card created from a session inherit that session workspace', () => {
-    // Given a deployment where session-mine lives in the older workspace
+  it('operator sees a root card that names no project refused, whatever session created it', () => {
+    // Given a deployment where session-mine lives in a known workspace: the
+    // board used to pin that workspace on a root card that named none, which is
+    // the substitution this rule removes (core/card-project.ts)
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger)
 
-    // When a root card is created from that session
-    service.apply('create-1', {
+    // When a root card is created from that session without naming a project
+    // Then the board refuses the create instead of guessing one, and no card lands
+    expect(() => service.apply('create-1', {
       kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' },
-    }, 'session-mine')
-
-    // Then it carries the creating session's workspace, not the recent one
-    expect(ledger.state().tasks.find(task => task.id === 'card')?.workspaceId).toBe('ws-mine')
+    }, 'session-mine')).toThrow(CARD_PROJECT_REQUIRED)
+    expect(ledger.state().tasks.some(task => task.id === 'card')).toBe(false)
     service.dispose()
   })
 
-  it('operator sees an explicit pin win and a subtask inherit its lineage', () => {
-    // Given the same deployment and a parent card created without a workspace
+  it('operator sees an explicit project win and a subtask take the project of its parent', () => {
+    // Given the same deployment and a parent card of a project of its own
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger)
     service.apply('create-parent', {
-      kind: 'create', id: 'parent', input: { title: 'Parent', description: '', prompt: 'work' },
+      kind: 'create', id: 'parent', input: { workspaceId: 'ws-mine', type: 'feature', title: 'Parent', description: '', prompt: '' },
     }, 'session-of-nobody')
 
-    // When a pinned root card and a subtask are created from session-mine
+    // When a rooted card names a project and a card under the parent names none
     service.apply('create-pinned', {
       kind: 'create', id: 'pinned', input: { title: 'Pinned', description: '', prompt: 'work', workspaceId: 'ws-explicit' },
     }, 'session-mine')
@@ -1528,10 +1538,12 @@ describe('workspace inheritance on creation', () => {
       kind: 'create', id: 'child', input: { title: 'Child', description: '', prompt: 'work', parentId: 'parent' },
     }, 'session-mine')
 
-    // Then the explicit pin is kept, and the subtask keeps inheriting its parent instead
+    // Then the root card keeps what it named - not the workspace of the session
+    // that created it, not the more recent one - and the card under the parent
+    // works where its parent works
     const tasks = ledger.state().tasks
     expect(tasks.find(task => task.id === 'pinned')?.workspaceId).toBe('ws-explicit')
-    expect(tasks.find(task => task.id === 'child')?.workspaceId).toBeUndefined()
+    expect(tasks.find(task => task.id === 'child')?.workspaceId).toBe('ws-mine')
     service.dispose()
   })
 })
@@ -1552,7 +1564,7 @@ describe('the operator confirms the phase of a card', () => {
     // Given a card that owes a manual review and a manual test
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger)
-    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Card', description: '', prompt: 'work' } })
     ledger.applyRequest('gates', { kind: 'update', taskId: 'card', patch: { needReview: true, reviewLevel: 'manual', testMode: 'manual' } })
     ledger.applyRequest('move', { kind: 'move', taskId: 'card', status: 'review' })
 
@@ -1568,7 +1580,7 @@ describe('the operator confirms the phase of a card', () => {
     // Given a card in the queue
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger)
-    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Card', description: '', prompt: 'work' } })
 
     // When the operator tries to confirm a phase the card does not wait in
     const attempt = service.apply('approve-1', { kind: 'approve-phase', taskId: 'card' })
@@ -1582,7 +1594,7 @@ describe('the operator confirms the phase of a card', () => {
     // Given a card that owes a manual review
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger)
-    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Card', description: '', prompt: 'work' } })
     ledger.applyRequest('gates', { kind: 'update', taskId: 'card', patch: { needReview: true, reviewLevel: 'manual' } })
     ledger.applyRequest('move', { kind: 'move', taskId: 'card', status: 'review' })
 
@@ -1622,7 +1634,7 @@ describe('the board runs its own test on a card', () => {
     // Given a card on a board that has no test configured
     const ledger = new HostTaskLedger(root(), () => NOW)
     const service = serviceFor(ledger, { command: '', reportPath: 'report.json', timeoutMinutes: 1 })
-    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { title: 'Card', description: '', prompt: 'work' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card', input: { workspaceId: 'workspace-fixture', title: 'Card', description: '', prompt: 'work' } })
 
     // When the board runs its test
     const result = await service.runBoardTest('card')

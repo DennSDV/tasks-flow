@@ -162,11 +162,11 @@ describe('the priority at creation', () => {
     // Given a create request naming a known rank and one naming an unknown one
     const ranked = parseActionEnvelope({
       requestId: 'create-priority',
-      action: { kind: 'create', id: 'new-card', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'critical' } },
+      action: { kind: 'create', id: 'new-card', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'critical' } },
     })
     const stranger = parseActionEnvelope({
       requestId: 'create-priority-bad',
-      action: { kind: 'create', id: 'new-card', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'urgent' } },
+      action: { kind: 'create', id: 'new-card', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'urgent' } },
     })
 
     // When the wire gate reads them
@@ -177,14 +177,14 @@ describe('the priority at creation', () => {
     // And a value of the wrong shape is refused too
     expect(parseActionEnvelope({
       requestId: 'create-priority-typed',
-      action: { kind: 'create', id: 'new-card', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 3 } },
+      action: { kind: 'create', id: 'new-card', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 3 } },
     })).toBeUndefined()
   })
 
   it('operator creating a card gets the rank stored with it', () => {
     // Given a create input naming a rank
     // When the card is created
-    const result = applyCreateTask([], { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'high' }, NOW, 'task-created')
+    const result = applyCreateTask([], { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'high' }, NOW, 'task-created')
 
     // Then the new card carries that rank from the start
     expect(result.task?.priority).toBe('high')
@@ -193,7 +193,7 @@ describe('the priority at creation', () => {
   it('operator creating a card without a rank gets the card it always got', () => {
     // Given a create input that states no rank
     // When the card is created
-    const result = applyCreateTask([], { title: 'A', description: 'd', prompt: 'p', type: 'bug' }, NOW, 'task-created')
+    const result = applyCreateTask([], { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug' }, NOW, 'task-created')
 
     // Then the card has no rank at all
     expect(result.task?.priority).toBeUndefined()
@@ -202,7 +202,7 @@ describe('the priority at creation', () => {
   it('operator naming a rank this build does not know gets an unranked card, not a broken one', () => {
     // Given a create input naming an unknown rank
     // When the card is created
-    const result = applyCreateTask([], { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'whenever' as TaskRecord['priority'] }, NOW, 'task-created')
+    const result = applyCreateTask([], { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'whenever' as TaskRecord['priority'] }, NOW, 'task-created')
 
     // Then the card is created and simply carries no rank
     expect(result.task?.title).toBe('A')
@@ -214,7 +214,7 @@ describe('the priority at creation', () => {
     // When the create request is applied
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'ranked', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'medium' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'ranked', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug', priority: 'medium' } })
 
     // Then the rank is in the ledger and in the document on disk
     expect(ledger.state().tasks[0]?.priority).toBe('medium')
@@ -274,7 +274,7 @@ describe('the priority at the Host boundary', () => {
   it('operator ranking a running card succeeds where content is locked', () => {
     // Given a card whose run is open
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'live', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'live', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
     const opened = ledger.applyRequest('run', { kind: 'run', taskId: 'live' })
     const running = opened.state.tasks[0]
     expect(running?.executions[0]?.result).toBeUndefined()
@@ -292,7 +292,7 @@ describe('the priority at the Host boundary', () => {
   it('operator ranking an archived card is refused', () => {
     // Given a settled card sent to the archive
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'gone', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'gone', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
     ledger.applyRequest('finish', { kind: 'move', taskId: 'gone', status: 'done' })
     ledger.applyRequest('archive', { kind: 'archive', taskId: 'gone' })
 
@@ -337,7 +337,7 @@ describe('the priority at the Host boundary', () => {
     // Given a card ranked through the Host
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'kept', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'kept', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
     ledger.applyRequest('rank', { kind: 'update', taskId: 'kept', patch: { priority: 'background' } })
     ledger.dispose()
 

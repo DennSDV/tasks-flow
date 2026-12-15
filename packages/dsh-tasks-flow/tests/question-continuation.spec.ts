@@ -63,12 +63,13 @@ function board(): HostTaskLedger {
   ledger.applyRequest('create-feature', {
     kind: 'create',
     id: 'feature-1',
-    input: { title: 'the feature', description: '', prompt: '', type: 'feature' },
+    input: { workspaceId: 'ws-1', title: 'the feature', description: '', prompt: '', type: 'feature' },
   })
   ledger.applyRequest('create-card', {
     kind: 'create',
     id: CARD,
     input: {
+      workspaceId: 'ws-1',
       title: 'the card',
       description: '',
       prompt: 'do the work',

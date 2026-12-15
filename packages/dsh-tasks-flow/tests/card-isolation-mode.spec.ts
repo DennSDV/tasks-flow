@@ -158,7 +158,7 @@ describe('the isolation request at the Host boundary', () => {
   it('operator asking for an isolated run succeeds where content is locked', () => {
     // Given a card whose run is open
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'live', input: { title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'live', input: { workspaceId: 'ws-1', title: 'A', description: 'd', prompt: 'p', type: 'bug' } })
     ledger.applyRequest('run', { kind: 'run', taskId: 'live' })
     const running = ledger.state().tasks[0]
     expect(running?.executions[0]?.result).toBeUndefined()

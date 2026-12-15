@@ -161,7 +161,7 @@ async function mountBoard(
 function createAction(requestId: string): ActionEnvelope {
   return {
     requestId,
-    action: { kind: 'create', id: requestId, input: { title: 'Board task', description: '', prompt: 'work' } },
+    action: { kind: 'create', id: requestId, input: { workspaceId: 'ws-1', title: 'Board task', description: '', prompt: 'work' } },
   }
 }
 
@@ -272,7 +272,7 @@ describe('host activation settings', () => {
 function highPermissionAction(requestId: string, permission: string): ActionEnvelope {
   return {
     requestId,
-    action: { kind: 'create', id: requestId, input: { title: 'High card', description: '', prompt: 'work', permission } },
+    action: { kind: 'create', id: requestId, input: { workspaceId: 'ws-1', title: 'High card', description: '', prompt: 'work', permission } },
   }
 }
 

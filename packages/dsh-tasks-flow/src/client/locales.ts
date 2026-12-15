@@ -517,10 +517,13 @@ export const en = {
   'card.scheduled': 'scheduled',
   'card.scheduledOnce': 'once',
   'new.workspace': 'Workspace',
+  'new.workspacePick': 'Choose a project',
+  'new.workspaceParentMissing': 'The card it hangs under names no project; give that card a project first',
+  'new.workspaceRequired': 'Choose a project for this card: it works in that project',
   'new.agentPreset': 'Agent preset',
   'new.permission': 'Permission',
   'new.model': 'Model',
-  'exec.workspace.recent': 'Most recent (default)',
+  'exec.workspace.recent': 'Most recent project',
   'exec.mode.inherit': 'Inherit (deployment default)',
   'exec.mode.inheritWith': 'Inherit (deployment default: {preset})',
   'exec.mode.builtinGroup': 'Built-in presets',
@@ -1000,6 +1003,7 @@ export const en = {
   'bug.create.submit': 'Create bug',
   'bug.create.empty': 'Describe the defect first',
   'bug.create.failed': 'The bug card could not be created',
+  'bug.create.noProject': 'The card it was reported from names no project; give that card a project first',
   'bug.create.fallbackTitle': 'Untitled bug',
   // The ReFix of a bug card: it writes back into the card itself instead of
   // creating a second one, and sends the card back to To Do for the next run.

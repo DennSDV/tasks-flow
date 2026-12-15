@@ -2392,7 +2392,13 @@ export interface NewTaskInput {
    * inherits the parent's unset execution targets.
    */
   parentId?: string
-  /** Workspace the execution must run in; empty/absent = the creating session's workspace for a root task, else the recent workspace at execution time. */
+  /**
+   * The project the card works in. Obligatory for a root card: a create that
+   * names none is refused, because no new-card default, no creating session and
+   * no most recently used project stands in for the operator's choice
+   * (`core/card-project.ts`). A card created under a feature ignores this field -
+   * it works in the project of its feature.
+   */
   workspaceId?: string
   /** Agent preset the execution session must be composed from; empty/absent = deployment default. */
   mode?: string

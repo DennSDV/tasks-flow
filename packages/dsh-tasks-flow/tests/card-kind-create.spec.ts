@@ -52,7 +52,7 @@ function createCard(id: string, input: Partial<NewTaskInput> = {}): LedgerState 
   const ledger = new HostTaskLedger(tempRoot(), () => NOW)
   const parsed = parseActionEnvelope({
     requestId: nextRequestId('create'),
-    action: { kind: 'create', id, input: { title: id, description: '', prompt: 'do work', ...input } },
+    action: { kind: 'create', id, input: { workspaceId: 'ws-1', title: id, description: '', prompt: 'do work', ...input } },
   })
   if (parsed === undefined) throw new Error('the create action was refused by the gate')
   return ledger.applyRequest(parsed.requestId, parsed.action).state

@@ -69,7 +69,10 @@ function renderModal(models: ExecutionModelOption[]): HTMLElement {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models },
+    // The deployment shows exactly one project, so the board opens the dialog
+    // with it preselected: a card has to name its project (core/card-project.ts)
+    // and the region that holds it can be collapsed again.
+    executionOptions: { workspaces: [{ workspaceId: 'ws-1', title: 'Project one' }], presets: [], models },
     pendingTaskIds: [],
     canParseTask: true,
   }
@@ -83,7 +86,7 @@ function renderModal(models: ExecutionModelOption[]): HTMLElement {
   document.body.appendChild(container)
   const root = createRoot(container)
   roots.push(root)
-  act(() => { root.render(<NewTaskModal controller={controller} onClose={() => undefined} />) })
+  act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => undefined} />) })
   openFormSection(container, t('new.section.execution'))
   openFormSection(container, t('new.section.parse'))
   return container

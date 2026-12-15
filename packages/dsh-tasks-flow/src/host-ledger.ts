@@ -35,6 +35,7 @@ import { applySetSchedule, applyScheduleProgress, applyScheduleRefund, type Sche
 import { applySetParent } from './core/use-cases/task-parent.ts'
 import { applySetRelated } from './core/use-cases/task-related.ts'
 import { assignMissingNumbers, cardNumberConflicts, hasUniqueCardNumbers } from './core/card-number.ts'
+import { assignMissingProjects } from './core/card-project.ts'
 import { applyDeleteTag, applyRenameTag } from './core/use-cases/task-tag.ts'
 import { applyReorderTask } from './core/use-cases/task-order.ts'
 import { applyApprovePhase, applyReturnToWork, applyStopReview, applyTestAccept, applyTestRework } from './core/use-cases/task-phase.ts'
@@ -658,6 +659,13 @@ export class HostTaskLedger {
   private readonly cardDefaults: () => CardDefaults
 
   /**
+   * The project the cards that name none join at load (`core/card-project.ts`).
+   * A deployment that cannot name a current project leaves such a card alone
+   * rather than inventing one, so an embedded board and a test stay as they are.
+   */
+  private readonly currentProject: () => string | undefined
+
+  /**
    * Live reader of the daily token cap (0 = no gate). The scheduled path asks it
    * per due occurrence, so a cap raised after a skipped occurrence admits the
    * next one without a restart.
@@ -696,12 +704,16 @@ export class HostTaskLedger {
    * that only one Host process may hold, so this package keeps a directory of
    * its own. Two boards in one profile therefore hold two independent ledgers.
    */
-  constructor(dir: string = join(dshHome(), 'tasks-flow'), private readonly now: () => number = Date.now, options: { sessionDefaultPermission?: TaskPermission | (() => TaskPermission); maxSubtaskDepth?: number; cardDefaults?: () => CardDefaults; spendBudgetTokens?: () => number; spendUsedToday?: (now: number) => number | undefined; textLimits?: () => TasksFlowTextLimits; processProbe?: LockProcessProbe; warn?: (message: string) => void; launchGate?: TasksFlowLaunchHandler } = {}) {
+  constructor(dir: string = join(dshHome(), 'tasks-flow'), private readonly now: () => number = Date.now, options: { sessionDefaultPermission?: TaskPermission | (() => TaskPermission); maxSubtaskDepth?: number; cardDefaults?: () => CardDefaults; spendBudgetTokens?: () => number; spendUsedToday?: (now: number) => number | undefined; textLimits?: () => TasksFlowTextLimits; processProbe?: LockProcessProbe; warn?: (message: string) => void; launchGate?: TasksFlowLaunchHandler; currentProjectId?: () => string | undefined } = {}) {
     // Resolved before the load/repair passes below: they can evaluate the gate.
     const baseline = options.sessionDefaultPermission
     this.sessionDefault = typeof baseline === 'function' ? baseline : () => baseline ?? DEFAULT_SESSION_PERMISSION
     this.depthLimit = normalizeSubtaskDepth(options.maxSubtaskDepth ?? DEFAULT_SUBTASK_DEPTH)
     this.cardDefaults = options.cardDefaults ?? (() => ({}))
+    // The project the cards without one join at load. Read through a face, so a
+    // deployment that has no workspace registry (an embedded board, a test)
+    // simply leaves such a card alone rather than inventing a project for it.
+    this.currentProject = options.currentProjectId ?? (() => undefined)
     this.spendBudget = options.spendBudgetTokens ?? (() => DEFAULT_SPEND_BUDGET_TOKENS)
     this.spendUsed = options.spendUsedToday ?? (() => undefined)
     this.textLimits = options.textLimits ?? (() => DEFAULT_TEXT_LIMITS)
@@ -1611,17 +1623,25 @@ export class HostTaskLedger {
         const mergedTasks = [...withoutFeatureRunPrompts(
           applyTagInheritance(repairParentLinks([...merged.values()]), now),
         )]
+        // An imported card that names no project joins the project of its lineage
+        // or the deployment's current one - the same backfill a load applies, so
+        // an import cannot put a projectless card back on the board.
+        const projected = assignMissingProjects(mergedTasks, this.currentProject())
+        if (projected.moved.length > 0) {
+          const listed = projected.moved.slice(0, 15).join(', ')
+          this.warn(`[tasks-flow] assigned a project to ${String(projected.moved.length)} imported card(s) that named none: ${listed}${projected.moved.length > 15 ? `, ... ${String(projected.moved.length - 15)} more` : ''}`)
+        }
         // An imported card may claim a number another card of the same project
         // already shows. The card the ledger numbered keeps its number; the
         // imported one is numbered again inside its project.
-        const conflicts = cardNumberConflicts(mergedTasks)
+        const conflicts = cardNumberConflicts(projected.tasks)
         if (conflicts.length > 0) {
           const described = conflicts
             .map(conflict => `${conflict.scope === '' ? 'the cards without a project' : `project ${conflict.scope}`} number ${conflict.number}`)
             .join(', ')
           this.warn(`[tasks-flow] repaired ${String(conflicts.length)} duplicated card number(s) while importing a document: ${described}`)
         }
-        this.document.tasks = assignMissingNumbers(mergedTasks)
+        this.document.tasks = assignMissingNumbers(projected.tasks)
         this.document.scheduler.importedSources = [...sources, action.sourceId]
         this.document.scheduler.error = invalidScheduleIds.length === 0
           ? undefined
@@ -2623,18 +2643,30 @@ export class HostTaskLedger {
       })),
       this.now(),
     ))]
+    // A card is counted, run and judged in a project, so a document written
+    // before the create refused a card without one is repaired here (the same
+    // idempotent back-fill the card number had at v16): a card that hangs under
+    // a card of a project joins that project, and a root card that names none
+    // anywhere joins the deployment's current project. A card that already names
+    // a project is never moved, so loading the repaired document changes nothing
+    // and the pass runs on every later load for free.
+    const projected = assignMissingProjects(numbered, this.currentProject())
+    if (projected.moved.length > 0) {
+      const listed = projected.moved.slice(0, 15).join(', ')
+      this.warn(`[tasks-flow] assigned a project to ${String(projected.moved.length)} card(s) that named none while loading the ledger: ${listed}${projected.moved.length > 15 ? `, ... ${String(projected.moved.length - 15)} more` : ''}`)
+    }
     // A document that carries the same number twice inside one project is
     // repaired here, and the operator is told which numbers were touched: the
     // repair is silent in the data (only the `number` field moves) but not in
     // the log, because a card that changes its number is something to look at.
-    const conflicts = cardNumberConflicts(numbered)
+    const conflicts = cardNumberConflicts(projected.tasks)
     if (conflicts.length > 0) {
       const described = conflicts
         .map(conflict => `${conflict.scope === '' ? 'the cards without a project' : `project ${conflict.scope}`} number ${conflict.number} (${conflict.ids.join(', ')})`)
         .join(', ')
       this.warn(`[tasks-flow] repaired ${String(conflicts.length)} duplicated card number(s) while loading the ledger: ${described}`)
     }
-    const tasks = assignMissingNumbers(numbered)
+    const tasks = assignMissingNumbers(projected.tasks)
     const invalidScheduleIds = (parsed.tasks as unknown[]).flatMap(value => {
       if (typeof value !== 'object' || value === null) return []
       const row = value as { id?: unknown; schedule?: unknown }

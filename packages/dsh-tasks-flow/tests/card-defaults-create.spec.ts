@@ -55,11 +55,18 @@ function targetsOf(task: TaskRecord): Record<string, unknown> {
   }
 }
 
-/** Create one card through the strict gate, exactly as a caller does. */
+/**
+ * Create one card through the strict gate, exactly as a caller does.
+ *
+ * Every create names a project: the board refuses a card that names none
+ * (core/card-project.ts). The subject of these cases is the four execution
+ * targets, so all cards share one project and a card under a parent simply
+ * takes the project of its chain.
+ */
 function createCard(ledger: HostTaskLedger, id: string, input: Partial<NewTaskInput> = {}): LedgerState {
   const parsed = parseActionEnvelope({
     requestId: nextRequestId('create'),
-    action: { kind: 'create', id, input: { title: id, description: '', prompt: 'do work', ...input } },
+    action: { kind: 'create', id, input: { title: id, description: '', prompt: 'do work', workspaceId: 'ws-1', ...input } },
   })
   if (parsed === undefined) throw new Error('the create action was refused by the gate')
   return ledger.applyRequest(parsed.requestId, parsed.action).state

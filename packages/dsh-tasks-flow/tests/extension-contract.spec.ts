@@ -81,8 +81,17 @@ function admit(host: TasksFlowHostService, extension: TasksFlowExtension): { fac
   }
 }
 
-function makeTaskInput(title: string): { title: string, description: string, prompt: string } {
-  return { title, description: '', prompt: 'p' }
+/**
+ * The content half of a create draft.
+ *
+ * It states a project as well: the board refuses a card that names none
+ * (core/card-project.ts), and the cases below are about the card's targets and
+ * gates, not about which project it belongs to.
+ * @param title - the card title.
+ * @returns a draft the board accepts.
+ */
+function makeTaskInput(title: string): { title: string, description: string, prompt: string, workspaceId: string } {
+  return { title, description: '', prompt: 'p', workspaceId: 'workspace-fixture' }
 }
 
 /**
@@ -368,7 +377,8 @@ describe('extension registry contract', () => {
   })
 
   it('operator creating a card with no execution targets gets the card the board always minted', () => {
-    // Given a provider that names nothing but the content
+    // Given a provider whose draft names its content and its project, and no
+    // execution target at all
     const host = makeBoard()
     const { face } = admit(host, { id: 'mirror', apiVersion: TASKS_FLOW_API_VERSION })
 

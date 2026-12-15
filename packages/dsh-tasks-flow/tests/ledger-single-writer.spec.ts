@@ -46,8 +46,8 @@ function tempRoot(): string {
  * @param id - the id of the card.
  * @returns the action that creates it.
  */
-function createCard(id: string): { kind: 'create'; id: string; input: { title: string; description: string; prompt: string } } {
-  return { kind: 'create', id, input: { title: id, description: '', prompt: '' } }
+function createCard(id: string): { kind: 'create'; id: string; input: { workspaceId: 'ws-1', title: string; description: string; prompt: string } } {
+  return { kind: 'create', id, input: { workspaceId: 'ws-1', title: id, description: '', prompt: '' } }
 }
 
 describe('the ledger that lost the ledger', () => {

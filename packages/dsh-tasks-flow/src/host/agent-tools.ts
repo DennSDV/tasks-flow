@@ -44,6 +44,7 @@ import {
 } from '../core/tasks.ts'
 import { carriesRunPrompt, taskTypeOf, unknownTypeOf } from '../core/task-type.ts'
 import { featureWorkspaceSource } from '../core/feature-workspace.ts'
+import { cardScopeOf } from '../core/card-number.ts'
 import type { SetSchedulePatch } from '../core/use-cases/task-schedule.ts'
 import type { TaskUpdatePatch } from '../core/use-cases/task-update.ts'
 import type { TasksFlowAction, TasksFlowSnapshot } from '../protocol.ts'
@@ -1114,6 +1115,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       'Create a task on the DSH task board, or a subtask by passing parentId.',
       TASKS_FLOW_FOREIGN_CARD_RULE,
       'A subtask inherits every execution target it does not override (workspace, agent preset, permission, model, reasoning effort) from its parent, and inherits the parent human permission confirmation together with an inherited binding.',
+      'A card always names the workspace it works in: a root card must state `workspaceId`, and a card under a feature takes the workspace of that feature. The board never substitutes the workspace of the calling session or the most recently used one, so a create that would leave a card without a workspace is refused.',
       'The workspace of a task is the workspace of its feature, always: a workspace named for a card created with a parentId is ignored, and the card works where its feature works.',
       'A subtask also inherits the labels its parent hands down: the parent tagInheritance mode decides whether all of them, only the ones carrying a promptPrefix, or none are copied onto the new card.',
       'A parentId this board does not know is refused by name: the parent card may live on another board, and a subtask is created on the board that owns that card.',
@@ -1132,7 +1134,7 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       reportResults: { type: 'boolean', description: 'Ask the run of this card to write down what it produced: the prompt then requires one report with the board report tool (summary, steps, changed files, commits). Omit it for a card that asks for no report.' },
       parentId: { type: 'string', description: 'Parent task id, making this a subtask. Omit for a root task.' },
       type: { type: 'string', enum: ['feature', 'bug', 'research', 'experiment'], description: 'The kind of the card, and the kind decides what the card is FOR. Pick it by the shape of the work, not by habit: "feature" for work whose result is a change that stays in the project ("build it", "add it", "make it"), "bug" for work that fixes what is broken, "research" for work whose result is an ANSWER about the project and no change to it ("figure out how it works", "find out why it fails") - it works read-only, its work is never merged into the project, and it must state an expectedResult, "experiment" for work that tries a change out to see what happens ("test the hypothesis", "try it this way and see") - it works in a checkout of its own, its work is never merged into the project, and it must state an expectedResult. Use "research" when the note asks a question and "experiment" when it asks to try something out; use "feature" when the project is to CHANGE. Omit for a feature. A card created with a parentId is always a task, so this parameter does not apply to it.' },
-      workspaceId: { type: 'string', description: 'Workspace id the execution must run in; omit to inherit the workspace this session is in (root task) or the parent value (subtask). A task of a feature always runs in the workspace of its feature: a workspace named here for such a card is ignored, and the card is created in the workspace of its feature.' },
+      workspaceId: { type: 'string', description: 'Workspace id the card works in. REQUIRED for a root card: a create that names no workspace is refused, because the board never substitutes the workspace of this session or the most recently used one. Omit it for a card created with a parentId: such a card always runs in the workspace of its feature, and a workspace named here for it is ignored.' },
       mode: { type: 'string', description: 'Agent preset id the execution session is composed from; omit to adopt the board new-card default, and the deployment default when none is configured.' },
       permission: { type: 'string', enum: [...TASK_PERMISSIONS], description: 'Permission preset for the execution session; omit to adopt the board new-card default. An omitted permission is never taken from a parent: the launch resolves the parent binding instead. A value above the session default needs a human confirmation in the board UI before the card can run.' },
       model: { type: 'string', description: 'Pinned model as provider/model (or a model id); omit to adopt the board new-card default, and the host default when none is configured.' },
@@ -1177,6 +1179,19 @@ function buildCreateTool(host: TasksFlowToolHost): ToolDefinition {
       if (args.parentId !== undefined && args.parentId !== ''
         && !host.snapshot().tasks.some(task => task.id === args.parentId)) {
         return unknownParent(args.parentId)
+      }
+      // The project of a card is never left to chance (core/card-project.ts), and
+      // the board refuses such a create; naming it here gives a model the reason
+      // and the fix instead of a rejected action from the ledger.
+      if (args.parentId === undefined || args.parentId === '') {
+        if ((args.workspaceId ?? '').trim() === '') {
+          return refused('workspace-required', 'a root card must name its workspace: pass the workspaceId the card works in')
+        }
+      } else {
+        const parent = host.snapshot().tasks.find(task => task.id === args.parentId)
+        if (parent !== undefined && cardScopeOf(host.snapshot().tasks, parent) === '') {
+          return refused('workspace-required', 'the parent card names no workspace: give it a workspace before creating a card under it')
+        }
       }
       const id = crypto.randomUUID()
       const tags = (args.tags ?? []).map(tag => ({

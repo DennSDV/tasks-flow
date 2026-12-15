@@ -7,6 +7,7 @@ import type { BoardController } from '../../core/controller.ts'
 import { isTasksFlowExtensionPayload, type TasksFlowComposeDraftOptions, type TasksFlowExtensionPayload } from '../../core/extension.ts'
 import { resolveCardTargets, type CardTargetSource } from '../../core/card-defaults.ts'
 import { expectedResultRequired } from '../../core/card-kind.ts'
+import { cardScopeOf } from '../../core/card-number.ts'
 import { isValidCron, nextRunAtMs } from '../../core/schedule.ts'
 import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
@@ -182,6 +183,22 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // keeps its place under its feature and is therefore in the same case.
   const workspaceInherited = parentTask !== undefined
     || (isDuplicate && sourceType === 'task' && initialTask?.parentId !== undefined)
+  // The card whose lineage decides the project of the card being created: the
+  // feature the operator opened, or the feature a copied task hung under. The
+  // Host resolves the project from that chain (core/use-cases/task-create.ts);
+  // the dialog mirrors the same rule so an operator learns it before the create
+  // is sent, not as a refusal from the Host after the fact.
+  const lineageCard = parentTask
+    ?? (isDuplicate && sourceType === 'task' && initialTask?.parentId !== undefined
+      ? controller.getSnapshot().tasks.find(task => task.id === initialTask.parentId)
+      : undefined)
+  // Whether the card being created will name a project: a card under a feature
+  // takes it from the feature's chain, and a root card takes it from this
+  // picker. A card whose lineage names no project has none to inherit, and such
+  // a card is refused by the board, so the dialog asks for it here.
+  const projectChosen = workspaceInherited
+    ? (lineageCard === undefined ? '' : cardScopeOf(controller.getSnapshot().tasks, lineageCard)) !== ''
+    : workspaceId.trim() !== ''
   const [mode, setMode] = useState(seed.mode)
   const [permission, setPermission] = useState(seed.permission)
   const [model, setModel] = useState(seed.model)
@@ -544,6 +561,17 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       setError(t('new.expectedResultRequired'))
       return
     }
+    // A card works in a project, so the dialog names one before anything is
+    // sent: the board no longer substitutes a default or the last used project
+    // for a card that names none (core/card-project.ts). A card under a feature
+    // is covered by the same rule through its feature, so it is never asked.
+    if (!projectChosen) {
+      // Two shapes, two sentences: a root card has a picker to use, while a card
+      // under a card has none — the project it is missing belongs to the card it
+      // hangs under, and that is where the operator has to set it.
+      setError(t(workspaceInherited ? 'new.workspaceParentMissing' : 'new.workspaceRequired'))
+      return
+    }
     if (scheduleEnabled) {
       if (scheduleMode === 'once') {
         const at = parseZonedInput(scheduleAt, scheduleZone === '' ? hostTimeZone : scheduleZone)
@@ -800,7 +828,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   const selectedPreset = options.presets.find(preset => preset.id === mode)
   const modeLabel = mode === '' ? inheritLabel : selectedPreset === undefined ? mode : presetLabel(selectedPreset)
   const workspaceLabel = workspaceId === ''
-    ? t('exec.workspace.recent')
+    ? t('new.workspacePick')
     : options.workspaces.find(item => item.workspaceId === workspaceId)?.title ?? workspaceId
   const permissionLabel = permission === ''
     ? inheritedPermission === undefined
@@ -1164,7 +1192,14 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
         {attachmentError !== undefined && <p className={css.formError}>{attachmentError}</p>}
       </CollapsibleSection>
 
-      <CollapsibleSection title={t('new.section.execution')} summary={executionSummary}>
+      <CollapsibleSection
+        title={t('new.section.execution')}
+        summary={executionSummary}
+        // The project is the one field of this region a card cannot do without,
+        // so the region stays open while the card has none: a folded picker must
+        // not hide the reason the create is blocked.
+        forceOpen={!projectChosen}
+      >
         {/* A card under a feature has no project of its own: it works in the
             project of its feature, so the picker is not offered for it. */}
         {!workspaceInherited && (
@@ -1175,13 +1210,20 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
               value={workspaceId}
               onChange={event => { setWorkspaceId(event.target.value) }}
             >
-              <option value="">{t('exec.workspace.recent')}</option>
+              <option value="">{t('new.workspacePick')}</option>
               {!workspaceKnown && <option value={workspaceId}>{workspaceId}{t('exec.mode.removed')}</option>}
               {options.workspaces.map(workspace => (
                 <option key={workspace.workspaceId} value={workspace.workspaceId}>{workspace.title}</option>
               ))}
             </select>
+            {!projectChosen && <p className={css.fieldHint}>{t('new.workspaceRequired')}</p>}
           </label>
+        )}
+        {/* A card under a card is given no picker — its project is the one its
+            lineage names — so when that lineage names none the reason has to be
+            said here, where the region is open to show it. */}
+        {workspaceInherited && !projectChosen && (
+          <p className={css.fieldHint}>{t('new.workspaceParentMissing')}</p>
         )}
 
         <label className={css.field}>

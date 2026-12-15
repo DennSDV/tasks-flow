@@ -6,6 +6,12 @@
  *
  * The cases drive the real ledger through the real tool definition, so what
  * they observe is the shipped tool surface rather than a re-implementation.
+ *
+ * Every create below names a project (`workspaceId`): a card that names none is
+ * refused at creation (core/card-project.ts), which would stop the create before
+ * any target is resolved. The subject of these cases stays the four execution
+ * targets, so the named project is the same one everywhere and nothing here
+ * asserts on it.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -70,8 +76,9 @@ describe('the agent create tool and the new-card defaults', () => {
     // Given a board whose settings configure one preset, permission, model and level
     const live = harness({ mode: 'preset-team', permission: 'workspace-write', model: 'acme/reasoner', reasoningEffort: 'high' })
 
-    // When the model creates a card without naming any execution target
-    const result = await call(live.tools, 'tasks_flow_create', { title: 'From a conversation' })
+    // When the model creates a card of its own project without naming any
+    // execution target
+    const result = await call(live.tools, 'tasks_flow_create', { title: 'From a conversation', workspaceId: 'ws-1' })
 
     // Then the card starts from all four configured defaults
     expect(createdCard(result)).toMatchObject({
@@ -86,9 +93,10 @@ describe('the agent create tool and the new-card defaults', () => {
     // Given the same configured board
     const live = harness({ mode: 'preset-team', permission: 'workspace-write', model: 'acme/reasoner', reasoningEffort: 'high' })
 
-    // When the model names its own preset, binding and model
+    // When the model names its own project, preset, binding and model
     const result = await call(live.tools, 'tasks_flow_create', {
       title: 'Pinned by the model',
+      workspaceId: 'ws-1',
       mode: 'preset-mine',
       permission: 'read-only',
       model: 'acme/mine',
@@ -103,7 +111,11 @@ describe('the agent create tool and the new-card defaults', () => {
   it('user asking a model to create a subtask sees the parent binding left out of it', async () => {
     // Given a parent pinned above the session baseline and a board with a default binding
     const live = harness({ permission: 'workspace-write' })
-    const parent = await call(live.tools, 'tasks_flow_create', { title: 'Parent', permission: 'danger-full-access' })
+    const parent = await call(live.tools, 'tasks_flow_create', {
+      title: 'Parent',
+      workspaceId: 'ws-1',
+      permission: 'danger-full-access',
+    })
 
     // When the model creates a subtask of it without naming a binding
     const result = await call(live.tools, 'tasks_flow_create', { title: 'Child', parentId: createdCard(parent).id })
@@ -119,7 +131,7 @@ describe('the agent create tool and the new-card defaults', () => {
     const live = harness({})
 
     // When the model creates a card without naming any execution target
-    const task = createdCard(await call(live.tools, 'tasks_flow_create', { title: 'Plain' }))
+    const task = createdCard(await call(live.tools, 'tasks_flow_create', { title: 'Plain', workspaceId: 'ws-1' }))
 
     // Then the card pins nothing, exactly as it did before the settings existed
     expect(['mode', 'permission', 'model', 'reasoningEffort'].filter(key => key in task)).toEqual([])

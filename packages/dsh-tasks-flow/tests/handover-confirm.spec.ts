@@ -39,7 +39,7 @@ const HANDOVER = { workspaceId: 'ws-1', mode: 'preset-a', permission: 'danger-fu
 
 describe('handover bundle: protocol gate', () => {
   it('accepts a create action carrying a handover bundle', () => {
-    const parsed = envelope({ kind: 'create', id: 'card-1', input: { title: 'Handover', description: '', prompt: 'p', handover: HANDOVER } })
+    const parsed = envelope({ kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Handover', description: '', prompt: 'p', handover: HANDOVER } })
     expect(parsed).toBeDefined()
     if (parsed?.action.kind !== 'create') return
     expect(parsed.action.input.handover?.permission).toBe('danger-full-access')
@@ -47,9 +47,9 @@ describe('handover bundle: protocol gate', () => {
   })
 
   it('rejects a malformed handover bundle (extra key / non-string reference / too many references)', () => {
-    expect(envelope({ kind: 'create', id: 'c', input: { title: 't', description: '', prompt: 'p', handover: { ...HANDOVER, sneaky: 1 } } })).toBeUndefined()
-    expect(envelope({ kind: 'create', id: 'c', input: { title: 't', description: '', prompt: 'p', handover: { ...HANDOVER, references: [7] } } })).toBeUndefined()
-    expect(envelope({ kind: 'create', id: 'c', input: { title: 't', description: '', prompt: 'p', handover: { ...HANDOVER, references: Array.from({ length: 33 }, (_, i) => `ref-${i}`) } } })).toBeUndefined()
+    expect(envelope({ kind: 'create', id: 'c', input: { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', handover: { ...HANDOVER, sneaky: 1 } } })).toBeUndefined()
+    expect(envelope({ kind: 'create', id: 'c', input: { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', handover: { ...HANDOVER, references: [7] } } })).toBeUndefined()
+    expect(envelope({ kind: 'create', id: 'c', input: { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', handover: { ...HANDOVER, references: Array.from({ length: 33 }, (_, i) => `ref-${i}`) } } })).toBeUndefined()
   })
 
   it('accepts an update patch attaching or clearing a handover (null clears)', () => {
@@ -162,7 +162,7 @@ function makeService(ledger: HostTaskLedger, now: () => number) {
 describe('confirmation gate: unconfirmed high-permission binding refuses execution', () => {
   it('manual run on an unconfirmed card is rejected and opens no execution', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('req-create', { kind: 'create', id: 'card', input: { title: 'High-privilege card', description: '', prompt: 'p', handover: HANDOVER } })
+    ledger.applyRequest('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'High-privilege card', description: '', prompt: 'p', handover: HANDOVER } })
     const { service } = makeService(ledger, () => NOW)
     expect(() => service.apply('req-run', { kind: 'run', taskId: 'card' })).toThrow(/confirmation-required/)
     expect(ledger.state().tasks[0].executions).toEqual([])
@@ -172,7 +172,7 @@ describe('confirmation gate: unconfirmed high-permission binding refuses executi
 
   it('after confirm-permission the same run executes', async () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('req-create', { kind: 'create', id: 'card', input: { title: 'High-privilege card', description: '', prompt: 'p', handover: HANDOVER } })
+    ledger.applyRequest('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'High-privilege card', description: '', prompt: 'p', handover: HANDOVER } })
     const { service, create } = makeService(ledger, () => NOW)
     service.apply('req-confirm', { kind: 'confirm-permission', taskId: 'card' })
     expect(ledger.state().tasks[0].permissionConfirmedAt).toBe(NOW)
@@ -185,7 +185,7 @@ describe('confirmation gate: unconfirmed high-permission binding refuses executi
 
   it('a card at or below the session default runs without confirmation', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW, { sessionDefaultPermission: 'workspace-write' })
-    ledger.applyRequest('req-create', { kind: 'create', id: 'card', input: { title: 'Equal-privilege card', description: '', prompt: 'p', handover: { ...HANDOVER, permission: 'workspace-write' } } })
+    ledger.applyRequest('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'Equal-privilege card', description: '', prompt: 'p', handover: { ...HANDOVER, permission: 'workspace-write' } } })
     const { service } = makeService(ledger, () => NOW)
     expect(() => service.apply('req-run', { kind: 'run', taskId: 'card' })).not.toThrow()
     expect(ledger.state().tasks[0].executions).toHaveLength(1)
@@ -237,7 +237,7 @@ describe('confirmation gate: cron refuses unconfirmed cards', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => now)
     ledger.applyRequest('req-create', {
       kind: 'create', id: 'card',
-      input: { title: 'Scheduled high-privilege card', description: '', prompt: 'p', handover: HANDOVER, schedule: { enabled: true, cron: '* * * * *' } },
+      input: { workspaceId: 'ws-1', title: 'Scheduled high-privilege card', description: '', prompt: 'p', handover: HANDOVER, schedule: { enabled: true, cron: '* * * * *' } },
     })
     const { service, create, trigger } = makeService(ledger, () => now)
     service.start()
@@ -256,7 +256,7 @@ describe('confirmation gate: cron refuses unconfirmed cards', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => now)
     ledger.applyRequest('req-create', {
       kind: 'create', id: 'card',
-      input: { title: 'Scheduled high-privilege card', description: '', prompt: 'p', handover: HANDOVER, schedule: { enabled: true, cron: '* * * * *' } },
+      input: { workspaceId: 'ws-1', title: 'Scheduled high-privilege card', description: '', prompt: 'p', handover: HANDOVER, schedule: { enabled: true, cron: '* * * * *' } },
     })
     ledger.applyRequest('req-confirm', { kind: 'confirm-permission', taskId: 'card' })
     const { service, create, trigger } = makeService(ledger, () => now)

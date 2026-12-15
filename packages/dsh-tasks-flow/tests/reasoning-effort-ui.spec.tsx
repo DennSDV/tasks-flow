@@ -104,7 +104,10 @@ function renderCreateModal(): { container: HTMLElement; createTaskConfirmed: Ret
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: MODELS },
+    // The deployment shows exactly one project, so the board opens the dialog
+    // with it preselected: a card has to name its project (core/card-project.ts)
+    // before the create is accepted, and the region that holds it collapses.
+    executionOptions: { workspaces: [{ workspaceId: 'ws-1', title: 'Project one' }], presets: [], models: MODELS },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -122,7 +125,7 @@ function renderCreateModal(): { container: HTMLElement; createTaskConfirmed: Ret
   document.body.appendChild(container)
   const root = createRoot(container)
   roots.push(root)
-  act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+  act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
   openFormSection(container, t('new.section.execution'))
   return { container, createTaskConfirmed }
 }

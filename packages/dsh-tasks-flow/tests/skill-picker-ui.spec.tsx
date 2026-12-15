@@ -73,7 +73,7 @@ function controllerFake(updateTask = vi.fn(async () => true)): BoardController {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: [] },
+    executionOptions: { workspaces: [{ workspaceId: 'w1', title: 'Alpha' }], presets: [], models: [] },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -235,10 +235,12 @@ describe('the skill picker of a card', () => {
 
 describe('the skill picker of the new-card form', () => {
   it('user creating a card names the skills its runs must load', async () => {
-    // Given an open new-task modal whose controller records the create payload
+    // Given an open new-task modal whose controller records the create payload.
+    // The board shows one project, so the dialog opens with it preselected: a
+    // root card must name its project before the create goes through.
     const createTaskConfirmed = vi.fn(async (_input: NewTaskInput) => ({ id: 'created' } as TaskRecord))
     const controller = { ...controllerFake(), createTaskConfirmed } as unknown as BoardController
-    const container = render(<NewTaskModal controller={controller} onClose={vi.fn()} />)
+    const container = render(<NewTaskModal controller={controller} defaultWorkspaceId="w1" onClose={vi.fn()} />)
     await settleRoster()
 
     // A feature is a container and is not run on its own, so the operator

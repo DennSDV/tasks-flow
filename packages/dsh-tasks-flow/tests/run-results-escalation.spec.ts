@@ -13,6 +13,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { applyEscalateQuestion } from '../src/core/use-cases/task-escalation.ts'
+import { CARD_PROJECT_REQUIRED } from '../src/core/card-project.ts'
 import { hasOperatorMark } from '../src/core/card-results.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { createTask, type CardOpenQuestion, type TaskRecord } from '../src/core/tasks.ts'
@@ -25,7 +26,7 @@ const NOW = 1_700_000_000_000
 /** One card, stamped before NOW. */
 function card(id: string, extra: Partial<TaskRecord> = {}): TaskRecord {
   return {
-    ...createTask({ title: id, description: '', prompt: id }, NOW - 1000, id),
+    ...createTask({ title: id, description: '', prompt: id, workspaceId: 'ws-project' }, NOW - 1000, id),
     ...extra,
   }
 }
@@ -33,7 +34,7 @@ function card(id: string, extra: Partial<TaskRecord> = {}): TaskRecord {
 /** The feature the escalated card joins when the source card hangs under one. */
 function feature(id = 'feature-1', extra: Partial<TaskRecord> = {}): TaskRecord {
   return {
-    ...createTask({ title: 'the feature', description: '', prompt: '', type: 'feature' }, NOW - 2000, id),
+    ...createTask({ title: 'the feature', description: '', prompt: '', type: 'feature', workspaceId: 'ws-project' }, NOW - 2000, id),
     ...extra,
   }
 }
@@ -58,6 +59,9 @@ function sourceCard(extra: Partial<TaskRecord> = {}): TaskRecord {
   return card('card-a', {
     type: 'task',
     parentId: 'feature-1',
+    // The task of a feature names no project of its own: its project comes from
+    // the feature, which is the shape the escalation reads with `cardScopeOf`.
+    workspaceId: undefined,
     openQuestions: [question()],
     runResults: [{
       id: 'result-1',
@@ -224,9 +228,11 @@ describe('the escalation of an open question', () => {
     expect(created?.workspaceId).toBe('ws-project')
   })
 
-  it('operator sees the new card of a projectless source card name no project', () => {
-    // Given a card that names no project anywhere above it
-    const tasks = [feature(), sourceCard()]
+  it('operator sees the escalation of a projectless source card refused', () => {
+    // Given a card that names no project anywhere above it: a board created by
+    // this build cannot hold one, so this is the legacy shape the migration of
+    // the ledger closes (core/card-project.ts)
+    const tasks = [feature('feature-1', { workspaceId: undefined }), sourceCard({ workspaceId: undefined })]
 
     // When the question is escalated into a defect
     const outcome = applyEscalateQuestion(tasks, {
@@ -236,10 +242,13 @@ describe('the escalation of an open question', () => {
       type: 'bug',
     }, NOW, { id: NEW_CARD_ID })
 
-    // Then the new card names no project either: it is not put into a
-    // project the question was never raised in
-    const created = outcome.tasks.find(task => task.id === NEW_CARD_ID)
-    expect(created?.workspaceId).toBeUndefined()
+    // Then the create is refused by the rule every entry meets (a card works in
+    // a project), and the escalation puts no card on the board: the question
+    // stays open and unserved rather than becoming a card no project owns
+    expect(outcome.applied).toBe(false)
+    expect(outcome.error).toBe(CARD_PROJECT_REQUIRED)
+    expect(outcome.tasks.find(task => task.id === NEW_CARD_ID)).toBeUndefined()
+    expect(outcome.tasks.find(task => task.id === 'card-a')?.openQuestions?.[0]?.status).toBe('open')
   })
 
   it('operator sees the question end as escalated and point at the card it became', () => {
@@ -471,7 +480,9 @@ describe('the escalation of an open question', () => {
     ledger.applyRequest('create-feature', {
       kind: 'create',
       id: 'feature-1',
-      input: { title: 'the feature', description: '', prompt: '', type: 'feature' },
+      // The feature names the project its cards work in: a card that names none
+      // cannot be created any more (core/card-project.ts).
+      input: { title: 'the feature', description: '', prompt: '', type: 'feature', workspaceId: 'ws-project' },
     })
     ledger.applyRequest('create-card', {
       kind: 'create',

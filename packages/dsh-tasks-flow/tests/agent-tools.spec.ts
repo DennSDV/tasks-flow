@@ -102,6 +102,16 @@ afterEach(() => {
   for (const activation of activations.splice(0)) activation.dispose()
 })
 
+/**
+ * The project a card of this spec works in: the deployment's own
+ * (`fixtureWorkspaces()` above). A create must name one (core/card-project.ts),
+ * and the subject here is the tool surface, not that rule - so the transport
+ * helper names it for a create that states none. The rule itself is pinned by
+ * `tests/card-project-assignment.spec.ts`, and a call that needs a create without
+ * a project passes `workspaceId: ''` explicitly.
+ */
+const CARD_PROJECT = 'workspace-fixture'
+
 /** Run one tool by name (defineTool validates the arguments first). */
 async function call(
   live: Harness,
@@ -111,7 +121,10 @@ async function call(
 ): Promise<Record<string, unknown>> {
   const tool = live.tools.find(candidate => candidate.name === name)
   if (tool === undefined) throw new Error('unknown tool ' + name)
-  return await tool.execute(args, exec as never) as Record<string, unknown>
+  const sent = name === 'tasks_flow_create' && args.workspaceId === undefined
+    ? { ...args, workspaceId: CARD_PROJECT }
+    : args
+  return await tool.execute(sent, exec as never) as Record<string, unknown>
 }
 
 /** The single task id a fresh board holds. */

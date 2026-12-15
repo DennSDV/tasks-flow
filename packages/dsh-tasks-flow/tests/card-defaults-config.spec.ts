@@ -125,7 +125,13 @@ async function mountBoard(config: ReturnType<typeof Config>): Promise<MountedBoa
   }
 }
 
-/** One create action, opting into the new-card defaults when asked. */
+/**
+ * One create action, opting into the new-card defaults when asked.
+ *
+ * The draft names a project, because the board refuses a card that names none
+ * (core/card-project.ts); the subject of these cases is the four execution
+ * targets, so every card of the file is created in the same project.
+ */
 function createAction(requestId: string, applyCardDefaults?: boolean): { requestId: string; action: Record<string, unknown> } {
   return {
     requestId,
@@ -136,6 +142,7 @@ function createAction(requestId: string, applyCardDefaults?: boolean): { request
         title: 'Board task',
         description: '',
         prompt: 'work',
+        workspaceId: 'ws-1',
         ...(applyCardDefaults === undefined ? {} : { applyCardDefaults }),
       },
     },

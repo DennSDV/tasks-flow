@@ -74,6 +74,7 @@ describe('the board as the model sees it', () => {
 
     // When the model creates a card
     const answer = await call(instance, 'tasks_flow_create', {
+      workspaceId: 'ws-1',
       title: 'Write the release notes',
       description: 'What changed in this version',
       prompt: 'Write the release notes of the current version',
@@ -118,6 +119,7 @@ describe('the board as the model sees it', () => {
 
     // When the model creates a research card with an expected result
     const answer = await call(instance, 'tasks_flow_create', {
+      workspaceId: 'ws-1',
       title: 'How does the cache work',
       description: 'Where is it filled',
       prompt: 'Read the code and answer',
@@ -139,6 +141,7 @@ describe('the board as the model sees it', () => {
 
     // When the model creates a research card that states no expected result
     const answer = await call(instance, 'tasks_flow_create', {
+      workspaceId: 'ws-1',
       title: 'How does the cache work',
       description: 'Where is it filled',
       prompt: 'Read the code and answer',
@@ -157,6 +160,7 @@ describe('the board as the model sees it', () => {
 
     // When the model creates an experiment card with an expected result
     const answer = await call(instance, 'tasks_flow_create', {
+      workspaceId: 'ws-1',
       title: 'What if the cache were keyed by route',
       description: 'Try it out in a checkout of its own',
       prompt: 'Change the cache key and measure',

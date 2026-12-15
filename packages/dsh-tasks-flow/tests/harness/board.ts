@@ -57,6 +57,16 @@ export interface BoardHarnessOptions {
 export class BoardHarness {
   /** The isolated environment the board's data lives in. */
   readonly sandbox: TestSandbox
+  /**
+   * The project of this deployment: the workspace a scenario's cards work in.
+   *
+   * A card names its project (core/card-project.ts), so the harness, which
+   * models a board whose cards do work somewhere, names the deployment's own
+   * workspace for the cards it creates. A scenario that tests that rule either
+   * passes its own `workspaceId` or applies a `create` action directly; the
+   * rules themselves are covered by `tests/card-project-assignment.spec.ts`.
+   */
+  readonly project: string
   /** The scripted host the board talks to. */
   readonly host: FakeHost
   /** The commands the board dispatched into its sessions. */
@@ -78,12 +88,17 @@ export class BoardHarness {
     this.timers = new ControllableTimers()
     this.host = new FakeHost({ presets: options.presets ?? [], now: () => this.clock.now() })
     this.commands = new FakeCommandDispatcher()
+    const workspaces = options.workspaces ?? ['workspace-under-test']
+    this.project = workspaces[0] ?? 'workspace-under-test'
+    // The ledger of a harness-created board is built here, so the load-time
+    // project backfill stays inert for it: a scenario whose ledger holds a
+    // cardless-project document sees exactly that document, and the backfill is
+    // asserted on its own against a constructed ledger.
     this.ledger = new HostTaskLedger(this.sandbox.ledgerDir, () => this.clock.now(), {
       sessionDefaultPermission: options.sessionDefaultPermission ?? 'read-only',
       ...(options.maxSubtaskDepth === undefined ? {} : { maxSubtaskDepth: options.maxSubtaskDepth }),
       ...(options.cardDefaults === undefined ? {} : { cardDefaults: options.cardDefaults }),
     })
-    const workspaces = options.workspaces ?? ['workspace-under-test']
     this.service = new TasksFlowHostService(this.host.gateway, {
       ledger: this.ledger,
       timers: this.timers,
@@ -125,6 +140,7 @@ export class BoardHarness {
       input: {
         description: '',
         prompt: '',
+        workspaceId: this.project,
         ...input,
       } as NewTaskInput,
     })

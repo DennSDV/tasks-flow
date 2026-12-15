@@ -84,8 +84,8 @@ describe('creating a card of a chosen kind', () => {
     const board: TaskRecord[] = []
 
     // When the operator creates a root card of each root kind
-    const feature = applyCreateTask(board, { title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
-    const bug = applyCreateTask(board, { title: 'b', description: '', prompt: 'p', type: 'bug' }, NOW, 'b')
+    const feature = applyCreateTask(board, { workspaceId: 'ws-1', title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
+    const bug = applyCreateTask(board, { workspaceId: 'ws-1', title: 'b', description: '', prompt: 'p', type: 'bug' }, NOW, 'b')
 
     // Then the card carries the kind it was created as
     expect(feature.task?.type).toBe('feature')
@@ -97,7 +97,7 @@ describe('creating a card of a chosen kind', () => {
     const board: TaskRecord[] = []
 
     // When the operator creates a root card without naming a kind
-    const created = applyCreateTask(board, { title: 'f', description: '', prompt: 'p' }, NOW, 'f')
+    const created = applyCreateTask(board, { workspaceId: 'ws-1', title: 'f', description: '', prompt: 'p' }, NOW, 'f')
 
     // Then it is a feature: the kind the old root card became
     expect(created.task?.type).toBe('feature')
@@ -108,7 +108,7 @@ describe('creating a card of a chosen kind', () => {
     const board: TaskRecord[] = []
 
     // When the operator tries to create a root card as a task
-    const created = applyCreateTask(board, { title: 't', description: '', prompt: 'p', type: 'task' }, NOW, 't')
+    const created = applyCreateTask(board, { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', type: 'task' }, NOW, 't')
 
     // Then the ledger is untouched and the refusal names the rule
     expect(created.task).toBeUndefined()
@@ -121,6 +121,7 @@ describe('creating a card of a chosen kind', () => {
 
     // When the host creates the bootstrap card of the test-infrastructure queue
     const created = applyCreateTask(board, {
+      workspaceId: 'ws-1',
       title: 't', description: '', prompt: 'p', type: 'task', boardOwned: true,
     }, NOW, 't')
 
@@ -131,10 +132,10 @@ describe('creating a card of a chosen kind', () => {
 
   it('user creating a card under a feature gets a task', () => {
     // Given a feature on the board
-    const feature = applyCreateTask([], { title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
+    const feature = applyCreateTask([], { workspaceId: 'ws-1', title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
 
     // When the operator creates a card under it
-    const child = applyCreateTask(feature.tasks, { title: 't', description: '', prompt: 'p', parentId: 'f' }, NOW, 't')
+    const child = applyCreateTask(feature.tasks, { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', parentId: 'f' }, NOW, 't')
 
     // Then it is a task of that feature
     expect(child.task?.type).toBe('task')
@@ -143,10 +144,10 @@ describe('creating a card of a chosen kind', () => {
 
   it('user naming a kind a position does not allow is refused', () => {
     // Given a feature on the board
-    const feature = applyCreateTask([], { title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
+    const feature = applyCreateTask([], { workspaceId: 'ws-1', title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
 
     // When the operator tries to create a feature under that feature
-    const created = applyCreateTask(feature.tasks, { title: 'x', description: '', prompt: 'p', parentId: 'f', type: 'feature' }, NOW, 'x')
+    const created = applyCreateTask(feature.tasks, { workspaceId: 'ws-1', title: 'x', description: '', prompt: 'p', parentId: 'f', type: 'feature' }, NOW, 'x')
 
     // Then the ledger is untouched and the refusal names the rule
     expect(created.task).toBeUndefined()
@@ -155,11 +156,11 @@ describe('creating a card of a chosen kind', () => {
 
   it('user creating a card under a task is refused because a task is a leaf', () => {
     // Given a feature with one task
-    const feature = applyCreateTask([], { title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
-    const child = applyCreateTask(feature.tasks, { title: 't', description: '', prompt: 'p', parentId: 'f' }, NOW, 't')
+    const feature = applyCreateTask([], { workspaceId: 'ws-1', title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
+    const child = applyCreateTask(feature.tasks, { workspaceId: 'ws-1', title: 't', description: '', prompt: 'p', parentId: 'f' }, NOW, 't')
 
     // When the operator tries to create a card under that task
-    const created = applyCreateTask(child.tasks, { title: 'x', description: '', prompt: 'p', parentId: 't' }, NOW, 'x')
+    const created = applyCreateTask(child.tasks, { workspaceId: 'ws-1', title: 'x', description: '', prompt: 'p', parentId: 't' }, NOW, 'x')
 
     // Then the ledger is untouched and the refusal names the rule
     expect(created.task).toBeUndefined()
@@ -168,10 +169,10 @@ describe('creating a card of a chosen kind', () => {
 
   it('user creating a card under a bug is refused because a bug stands alone', () => {
     // Given a bug on the board
-    const bug = applyCreateTask([], { title: 'b', description: '', prompt: 'p', type: 'bug' }, NOW, 'b')
+    const bug = applyCreateTask([], { workspaceId: 'ws-1', title: 'b', description: '', prompt: 'p', type: 'bug' }, NOW, 'b')
 
     // When the operator tries to create a card under that bug
-    const created = applyCreateTask(bug.tasks, { title: 'x', description: '', prompt: 'p', parentId: 'b' }, NOW, 'x')
+    const created = applyCreateTask(bug.tasks, { workspaceId: 'ws-1', title: 'x', description: '', prompt: 'p', parentId: 'b' }, NOW, 'x')
 
     // Then the ledger is untouched and the refusal names the rule
     expect(created.task).toBeUndefined()
@@ -237,7 +238,7 @@ describe('the kind on the wire and in the ledger', () => {
     // Given the create action on the wire
     const action = (type: string) => ({
       requestId: `create-${type}`,
-      action: { kind: 'create', id: `card-${type}`, input: { title: 'a', description: '', prompt: 'p', type } },
+      action: { kind: 'create', id: `card-${type}`, input: { workspaceId: 'ws-1', title: 'a', description: '', prompt: 'p', type } },
     })
 
     // When the operator creates a card of each kind through the wire
@@ -249,7 +250,7 @@ describe('the kind on the wire and in the ledger', () => {
     // And a made-up kind does not
     expect(parseActionEnvelope({
       requestId: 'create-epic',
-      action: { kind: 'create', id: 'card-epic', input: { title: 'a', description: '', prompt: 'p', type: 'epic' } },
+      action: { kind: 'create', id: 'card-epic', input: { workspaceId: 'ws-1', title: 'a', description: '', prompt: 'p', type: 'epic' } },
     })).toBeUndefined()
   })
 
@@ -257,14 +258,14 @@ describe('the kind on the wire and in the ledger', () => {
     // Given the create action on the wire
     const action = {
       requestId: 'create-bug',
-      action: { kind: 'create', id: 'card-1', input: { title: 'b', description: '', prompt: 'p', type: 'bug' } },
+      action: { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'b', description: '', prompt: 'p', type: 'bug' } },
     }
 
     // When the operator creates a bug through the wire
     const envelope = parseActionEnvelope(action)
 
     // Then the action carries the kind
-    expect(envelope?.action).toMatchObject({ kind: 'create', input: { type: 'bug' } })
+    expect(envelope?.action).toMatchObject({ kind: 'create', input: { workspaceId: 'ws-1', type: 'bug' } })
   })
 
   it('user importing a card sees the kind it states kept', () => {
@@ -446,7 +447,7 @@ describe('a card of a kind this build does not know', () => {
     const board: TaskRecord[] = []
 
     // When the operator asks for a card of a kind this build does not know
-    const created = applyCreateTask(board, { title: 'x', description: '', prompt: 'p', type: 'epic' as unknown as TaskType }, NOW, 'x')
+    const created = applyCreateTask(board, { workspaceId: 'ws-1', title: 'x', description: '', prompt: 'p', type: 'epic' as unknown as TaskType }, NOW, 'x')
 
     // Then the ledger is untouched and the refusal names the rule
     expect(created.task).toBeUndefined()

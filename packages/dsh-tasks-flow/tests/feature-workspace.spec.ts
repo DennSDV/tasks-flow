@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HostTaskLedger, type LedgerState } from '../src/host-ledger.ts'
+import { CARD_PROJECT_REQUIRED } from '../src/core/card-project.ts'
 import { parseActionEnvelope } from '../src/protocol.ts'
 import type { TaskUpdatePatch } from '../src/core/use-cases/task-update.ts'
 import type { NewTaskInput, TaskRecord } from '../src/core/tasks.ts'
@@ -117,16 +118,36 @@ describe('the workspace of a task is the workspace of its feature', () => {
   })
 
   it('user editing a task of a feature that states no project leaves the task without one', () => {
-    // Given a feature that states no project and a task under it
+    // Given a task under a feature whose project an operator cleared: a feature
+    // is created naming a project (core/card-project.ts), so the only board that
+    // holds a projectless feature is one where somebody removed it afterwards.
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    createCard(ledger, 'feature')
+    createCard(ledger, 'feature', { workspaceId: 'ws-1' })
     createCard(ledger, 'task', { parentId: 'feature' })
+    updateCard(ledger, 'feature', { workspaceId: '' })
 
     // When the task is edited with a project of its own
     const state = updateCard(ledger, 'task', { workspaceId: 'ws-2' })
 
     // Then the task names no project: it works where its feature works
     expect(cardOf(state, 'task').workspaceId).toBeUndefined()
+  })
+
+  it('user creating a task under a feature whose project was cleared is refused', () => {
+    // Given a feature whose project an operator cleared with an update patch, and a task
+    // that was created while the feature still had one: a create under a feature takes the
+    // project of that feature (core/card-project.ts), so a card that arrives after the
+    // project is gone has no project to be born with.
+    const ledger = new HostTaskLedger(tempRoot(), () => NOW)
+    createCard(ledger, 'feature', { workspaceId: 'ws-1' })
+    createCard(ledger, 'task', { parentId: 'feature' })
+    updateCard(ledger, 'feature', { workspaceId: '' })
+
+    // When a second task is created under that feature
+    // Then the ledger refuses the card instead of minting one without a project, and the
+    // board keeps the task that was created before the project was cleared
+    expect(() => createCard(ledger, 'second', { parentId: 'feature' })).toThrow(CARD_PROJECT_REQUIRED)
+    expect(ledger.state().tasks.map(task => task.id)).toEqual(['feature', 'task'])
   })
 
   it('user editing a feature keeps the project of the feature itself', () => {

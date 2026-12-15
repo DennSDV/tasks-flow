@@ -159,7 +159,7 @@ describe('the registry of the board', () => {
     live.ledger.applyRequest('another-card', {
       kind: 'create',
       id: 'card-2',
-      input: { title: 'Write the release notes', description: '', prompt: 'Write the release notes of the current version' },
+      input: { workspaceId: 'ws-1', title: 'Write the release notes', description: '', prompt: 'Write the release notes of the current version' },
     })
 
     // Then: ревизия файла выросла — запись не прошла мимо счётчика
@@ -350,7 +350,7 @@ describe('what a browser import does to a card', () => {
     live.ledger.applyRequest('another-card', {
       kind: 'create',
       id: 'card-2',
-      input: { title: 'Write the release notes', description: '', prompt: 'Write the release notes of the current version' },
+      input: { workspaceId: 'ws-1', title: 'Write the release notes', description: '', prompt: 'Write the release notes of the current version' },
     })
 
     // When: приходит браузерный документ, который знает только первую карточку

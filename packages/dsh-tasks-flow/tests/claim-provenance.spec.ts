@@ -52,11 +52,11 @@ describe('protocol envelope initiator (issue #6)', () => {
     const freeze = { goal: 'g', progress: 'p', next: 'n' }
     const create = (input: unknown) => parseActionEnvelope({
       requestId: 'req-2',
-      action: { kind: 'create', id: 't-9', input: { title: 'x', description: '', prompt: 'y', freeze: input } },
+      action: { kind: 'create', id: 't-9', input: { workspaceId: 'ws-1', title: 'x', description: '', prompt: 'y', freeze: input } },
     })
     expect(create({ ...freeze, frozenBy: 'session-a' })?.action).toMatchObject({
       kind: 'create',
-      input: { freeze: { goal: 'g', frozenBy: 'session-a' } },
+      input: { workspaceId: 'ws-1', freeze: { goal: 'g', frozenBy: 'session-a' } },
     })
     expect(create({ ...freeze, frozenBy: 7 })).toBeUndefined()
   })
@@ -65,7 +65,7 @@ describe('protocol envelope initiator (issue #6)', () => {
 describe('ledger claim audit (issue #6)', () => {
   it('records the run initiator and captures the freeze origin on the execution record', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('req-run', { kind: 'create', id: 'card-1', input: { title: 'Continuation card', description: '', prompt: 'keep working', freeze: { goal: 'Goal', progress: 'Progress', next: 'Next' } } }, 'session-author')
+    ledger.applyRequest('req-run', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Continuation card', description: '', prompt: 'keep working', freeze: { goal: 'Goal', progress: 'Progress', next: 'Next' } } }, 'session-author')
     ledger.applyRequest('req-run-2', { kind: 'run', taskId: 'card-1' }, 'session-claimer')
     const task = ledger.state().tasks[0]
     expect(task.freeze?.frozenBy).toBe('session-author')
@@ -77,7 +77,7 @@ describe('ledger claim audit (issue #6)', () => {
 
   it('leaves initiatedBy absent for cron-triggered runs and plain tasks', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('req-c', { kind: 'create', id: 'card-1', input: { title: 'x', description: '', prompt: 'y', schedule: { enabled: true, cron: '* * * * *' } } })
+    ledger.applyRequest('req-c', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'x', description: '', prompt: 'y', schedule: { enabled: true, cron: '* * * * *' } } })
     ledger.openScheduled('card-1', NOW)
     const execution = ledger.state().tasks[0].executions[0]
     expect(execution.initiatedBy).toBeUndefined()
@@ -86,7 +86,7 @@ describe('ledger claim audit (issue #6)', () => {
 
   it('restamps frozenBy when the freeze snapshot is replaced via update', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('req-c', { kind: 'create', id: 'card-1', input: { title: 'x', description: '', prompt: 'y', freeze: { goal: 'g', progress: 'p', next: 'n' } } }, 'session-old')
+    ledger.applyRequest('req-c', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'x', description: '', prompt: 'y', freeze: { goal: 'g', progress: 'p', next: 'n' } } }, 'session-old')
     ledger.applyRequest('req-u', { kind: 'update', taskId: 'card-1', patch: { freeze: { goal: 'g2', progress: 'p', next: 'n' } } }, 'session-new')
     const task = ledger.state().tasks[0]
     expect(task.freeze?.goal).toBe('g2')

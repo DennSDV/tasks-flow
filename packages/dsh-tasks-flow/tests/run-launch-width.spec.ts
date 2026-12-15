@@ -109,7 +109,7 @@ function seedCards(ledger: HostTaskLedger, count: number): string[] {
   for (let index = 0; index < count; index += 1) {
     const id = `card-${index}`
     ledger.applyRequest('seed-' + id, {
-      kind: 'create', id, input: { title: `card ${index}`, description: '', prompt: `work ${index}` },
+      kind: 'create', id, input: { workspaceId: 'workspace-fixture', title: `card ${index}`, description: '', prompt: `work ${index}` },
     })
     ids.push(id)
   }
@@ -303,10 +303,11 @@ describe('run launch admission width', () => {
     let now = new Date(2026, 7, 16, 10, 0, 30).getTime()
     const ledger = new HostTaskLedger(root(), () => now)
     ledger.applyRequest('seed-busy', {
-      kind: 'create', id: 'busy', input: { title: 'busy', description: '', prompt: 'busy' },
+      kind: 'create', id: 'busy', input: { workspaceId: 'workspace-fixture', title: 'busy', description: '', prompt: 'busy' },
     })
     ledger.applyRequest('seed-sched', {
       kind: 'create', id: 'sched', input: {
+        workspaceId: 'workspace-fixture',
         title: 'sched', description: '', prompt: 'scheduled work',
         schedule: { enabled: true, cron: '* * * * *', maxRuns: 2 },
       },

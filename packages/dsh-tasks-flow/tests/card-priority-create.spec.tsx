@@ -39,7 +39,7 @@ function renderModal(initialTask?: TaskRecord): {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: [] },
+    executionOptions: { workspaces: [{ workspaceId: 'w1', title: 'Alpha' }], presets: [], models: [] },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -60,11 +60,13 @@ function renderModal(initialTask?: TaskRecord): {
   document.body.appendChild(container)
   const root = createRoot(container)
   roots.push(root)
+  // A card must name its project, so the dialog opens with the one project the
+  // deployment shows preselected; the rank under test rides alongside it.
   act(() => {
     root.render(
       initialTask === undefined
-        ? <NewTaskModal controller={controller} onClose={() => {}} />
-        : <NewTaskModal controller={controller} initialTask={initialTask} onClose={() => {}} />,
+        ? <NewTaskModal controller={controller} defaultWorkspaceId="w1" onClose={() => {}} />
+        : <NewTaskModal controller={controller} initialTask={initialTask} defaultWorkspaceId="w1" onClose={() => {}} />,
     )
   })
   return { container, createTaskConfirmed }

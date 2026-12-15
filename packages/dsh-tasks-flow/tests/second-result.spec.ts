@@ -74,7 +74,7 @@ async function boardWithCard(): Promise<Board & { taskId: string }> {
     workspaceRegistry: fixtureWorkspaces(),
   })
   const board: Board = { ledger, tools: buildTasksFlowTools(host), root }
-  await call(board, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+  await call(board, 'tasks_flow_create', { workspaceId: 'workspace-fixture', title: 'root', prompt: 'do root' })
   const list = await call(board, 'tasks_flow_list')
   const taskId = (list.tasks as Array<{ id: string }>)[0]!.id
   return { ...board, taskId }

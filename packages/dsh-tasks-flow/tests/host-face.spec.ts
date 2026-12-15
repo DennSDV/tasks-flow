@@ -119,7 +119,7 @@ describe('the published tasksFlow service', () => {
   it('admin reads the board through the face and receives the Host ledger document', () => {
     // Given a mounted board holding one card
     const board = mount(Config({ enabled: true }))
-    board.face.apply('req-create', { kind: 'create', id: 'card', input: { title: 'Ship it', description: '', prompt: 'work' } })
+    board.face.apply('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'Ship it', description: '', prompt: 'work' } })
     // When a consumer reads the board
     const snapshot = board.face.snapshot()
     // Then it sees the ledger's own shape, revision included
@@ -131,7 +131,7 @@ describe('the published tasksFlow service', () => {
   it('admin applying a move through the face gets the new revision back', async () => {
     // Given a mounted board with one card
     const board = mount(Config({ enabled: true }))
-    const created = board.face.apply('req-create', { kind: 'create', id: 'card', input: { title: 'Ship it', description: '', prompt: 'work' } })
+    const created = board.face.apply('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'Ship it', description: '', prompt: 'work' } })
     const before = (await created).revision
     // When the consumer moves it through the same face
     const moved = await board.face.apply('req-move', { kind: 'move', taskId: 'card', status: 'done' })
@@ -147,6 +147,7 @@ describe('the published tasksFlow service', () => {
       kind: 'create',
       id: 'elevated',
       input: {
+        workspaceId: 'ws-1',
         title: 'Elevated',
         description: '',
         prompt: 'work',
@@ -167,7 +168,7 @@ describe('the published tasksFlow service', () => {
     let heard = 0
     const unsubscribe = board.face.subscribe(() => { heard += 1 })
     // When one action lands and the subscription is then released before another
-    await board.face.apply('req-create', { kind: 'create', id: 'card', input: { title: 'Ship it', description: '', prompt: 'work' } })
+    await board.face.apply('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'Ship it', description: '', prompt: 'work' } })
     const afterFirst = heard
     unsubscribe()
     await board.face.apply('req-move', { kind: 'move', taskId: 'card', status: 'done' })
@@ -188,7 +189,7 @@ describe('the published tasksFlow service', () => {
   it('admin applying an action kind this build does not implement is refused and changes nothing', () => {
     // Given a mounted board with one card and a listener subscribed afterwards
     const board = mount(Config({ enabled: true }))
-    board.face.apply('req-create', { kind: 'create', id: 'card', input: { title: 'Ship it', description: '', prompt: 'work' } })
+    board.face.apply('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'Ship it', description: '', prompt: 'work' } })
     let heard = 0
     board.face.subscribe(() => { heard += 1 })
     const before = board.face.snapshot()
@@ -206,7 +207,7 @@ describe('the published tasksFlow service', () => {
   it('admin reaching the ledger without the service guard is refused instead of committing', () => {
     // Given a ledger held directly, the way a future call path would hold it
     const ledger = new HostTaskLedger(join(scratchHome as string, 'ledger-direct'), () => Date.now())
-    ledger.applyRequest('req-create', { kind: 'create', id: 'card', input: { title: 'Ship it', description: '', prompt: 'work' } })
+    ledger.applyRequest('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'Ship it', description: '', prompt: 'work' } })
     const before = ledger.state()
     // When an unknown kind reaches that ledger directly
     const apply = (): unknown => ledger.applyRequest('req-unknown', { kind: 'no-such-action-kind', taskId: 'card' } as unknown as TasksFlowAction)
@@ -220,7 +221,7 @@ describe('the published tasksFlow service', () => {
     // Given a mounted board
     const board = mount(Config({ enabled: true }))
     // When the consumer walks several kinds the protocol defines, in order
-    const revisions = [(await board.face.apply('req-create', { kind: 'create', id: 'card', input: { title: 'Ship it', description: '', prompt: 'work' } })).revision]
+    const revisions = [(await board.face.apply('req-create', { kind: 'create', id: 'card', input: { workspaceId: 'ws-1', title: 'Ship it', description: '', prompt: 'work' } })).revision]
     revisions.push((await board.face.apply('req-update', { kind: 'update', taskId: 'card', patch: { title: 'Renamed' } })).revision)
     revisions.push((await board.face.apply('req-move', { kind: 'move', taskId: 'card', status: 'done' })).revision)
     revisions.push((await board.face.apply('req-archive', { kind: 'archive', taskId: 'card' })).revision)
@@ -237,7 +238,7 @@ describe('the published tasksFlow service', () => {
     const board = mount(Config({ enabled: true }))
     const actions: Record<string, Record<string, unknown>> = {
       import: { kind: 'import', sourceId: 'src', tasks: [] },
-      create: { kind: 'create', id: 'walked', input: { title: 'Walked', description: '', prompt: 'work' } },
+      create: { kind: 'create', id: 'walked', input: { workspaceId: 'ws-1', title: 'Walked', description: '', prompt: 'work' } },
       update: { kind: 'update', taskId: 'missing', patch: { title: 'Renamed' } },
       delete: { kind: 'delete', taskId: 'missing' },
       move: { kind: 'move', taskId: 'missing', status: 'done' },

@@ -62,7 +62,7 @@ function controllerFake(createTaskConfirmed = vi.fn(async (_input: NewTaskInput)
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: [] },
+    executionOptions: { workspaces: [{ workspaceId: 'w1', title: 'Alpha' }], presets: [], models: [] },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -85,9 +85,11 @@ function controllerFake(createTaskConfirmed = vi.fn(async (_input: NewTaskInput)
 
 describe('the expected result in the create dialog', () => {
   it('user filling in the expectation has the new card carry it', async () => {
-    // Given the new-task dialog and the create payload it will send
+    // Given the new-task dialog and the create payload it will send. The board
+    // shows exactly one project, so the dialog opens with it preselected: a
+    // root card must name its project or the create is blocked.
     const createTaskConfirmed = vi.fn(async (_input: NewTaskInput) => ({ id: 'created' } as TaskRecord))
-    const container = render(<NewTaskModal controller={controllerFake(createTaskConfirmed)} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controllerFake(createTaskConfirmed)} defaultWorkspaceId="w1" onClose={() => {}} />)
     const field = expectedResultField(container)
 
     // When the user writes the outcome and submits
@@ -104,9 +106,10 @@ describe('the expected result in the create dialog', () => {
   })
 
   it('user leaving the expectation empty creates a card that states none', async () => {
-    // Given the new-task dialog with an empty expectation field
+    // Given the new-task dialog with an empty expectation field (the single
+    // shown project prefilled, so the create is not blocked for a missing one)
     const createTaskConfirmed = vi.fn(async (_input: NewTaskInput) => ({ id: 'created' } as TaskRecord))
-    const container = render(<NewTaskModal controller={controllerFake(createTaskConfirmed)} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controllerFake(createTaskConfirmed)} defaultWorkspaceId="w1" onClose={() => {}} />)
 
     // When the user submits a title and nothing else
     const title = container.querySelector('input') as HTMLInputElement

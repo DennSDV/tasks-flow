@@ -28,6 +28,9 @@ afterEach(() => {
 /** The Host-confirmed task; the modal only reads its id back. */
 const created = { id: 'task-new' } as TaskRecord
 
+/** The deployment's one project: every card this dialog creates works in it. */
+const PROJECT = { workspaceId: 'w1', title: 'Alpha' }
+
 function renderModal(options: { started?: boolean } = {}): {
   container: HTMLElement
   createTaskConfirmed: ReturnType<typeof vi.fn>
@@ -40,7 +43,7 @@ function renderModal(options: { started?: boolean } = {}): {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: [] },
+    executionOptions: { workspaces: [PROJECT], presets: [], models: [] },
     pendingTaskIds: [],
     // The host zone matches the runtime's own,
     // so the schedule plan is read in the same zone the production client
@@ -66,7 +69,10 @@ function renderModal(options: { started?: boolean } = {}): {
   document.body.appendChild(container)
   const root = createRoot(container)
   roots.push(root)
-  act(() => { root.render(<NewTaskModal controller={controller} onClose={onClose} />) })
+  // A root card must name a project (core/card-project.ts): the dialog of a
+  // board that shows exactly one project opens prefilled with it, which is how
+  // these create gestures pass. This file's subject is the run, not the project.
+  act(() => { root.render(<NewTaskModal controller={controller} onClose={onClose} defaultWorkspaceId={PROJECT.workspaceId} />) })
   return { container, createTaskConfirmed, runTask, openTask, onClose }
 }
 

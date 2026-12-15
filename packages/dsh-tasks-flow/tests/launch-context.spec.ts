@@ -150,12 +150,12 @@ function boardWithCard(options: { timers?: HostTimerFace; cardLaunchInstruction?
   ledger.applyRequest('seed-root', {
     kind: 'create',
     id: 'root',
-    input: { title: 'Root card', description: 'the description', prompt: 'do it' },
+    input: { workspaceId: 'workspace-fixture', title: 'Root card', description: 'the description', prompt: 'do it' },
   })
   ledger.applyRequest('seed-child', {
     kind: 'create',
     id: 'child',
-    input: { title: 'Child card', description: '', prompt: 'child work', parentId: 'root' },
+    input: { workspaceId: 'workspace-fixture', title: 'Child card', description: '', prompt: 'child work', parentId: 'root' },
   })
   const service = new TasksFlowHostService(gateway, {
     ledger,
@@ -534,6 +534,7 @@ describe('the run the board launches from a card', () => {
       kind: 'create',
       id: 'root',
       input: {
+        workspaceId: 'workspace-fixture',
         title: 'Root card',
         description: 'the description',
         prompt: 'do it',

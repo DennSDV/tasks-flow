@@ -44,7 +44,7 @@ import {
 import { resolveHostTimeZone } from './core/schedule.ts'
 import type { TestPassport } from './core/test-passport.ts'
 import { TASKS_FLOW_PRESET_ID } from './core/subtask.ts'
-import { mostRecentWorkspaceId, resolveExecutionWorkspaceId, workspaceOwningSession } from './core/workspace-target.ts'
+import { mostRecentWorkspaceId, resolveExecutionWorkspaceId } from './core/workspace-target.ts'
 import { DEFAULT_CARD_ISOLATION_MODE, conflictResolutionPromptSection, type CardIsolation } from './core/branch-isolation.ts'
 import {
   CRASHED_REVIEW_REASON,
@@ -966,6 +966,10 @@ export class TasksFlowHostService {
      */
     reviewOutputSettings?: () => ReviewOutputSettings
   } = {}) {
+    // Read before the ledger is built: its load pass migrates the cards that
+    // were stored without a project, and the target of that move is the
+    // deployment's current project, which only the registry can name.
+    this.workspaceRegistry = options.workspaceRegistry
     this.ledger = options.ledger ?? new HostTaskLedger(undefined, undefined, {
       sessionDefaultPermission: options.sessionDefaultPermission,
       maxSubtaskDepth: options.maxSubtaskDepth,
@@ -973,6 +977,7 @@ export class TasksFlowHostService {
       spendBudgetTokens: options.spendBudgetTokens,
       spendUsedToday: options.spendUsedToday,
       textLimits: options.textLimits,
+      currentProjectId: () => this.currentProjectId(),
     })
     this.attachmentStore = options.attachments ?? (() => undefined)
     this.runner = new HostExecutionRunner(gateway, options.commandDispatcher, options.workspaceRegistry, undefined, options.ownerPeer, {
@@ -989,7 +994,6 @@ export class TasksFlowHostService {
       // failure becomes the run's verdict.
       now: () => this.now(),
     })
-    this.workspaceRegistry = options.workspaceRegistry
     this.timers = options.timers ?? PROCESS_TIMERS
     this.power = options.power ?? new PowerInhibitor()
     this.now = options.now ?? Date.now
@@ -1478,34 +1482,6 @@ export class TasksFlowHostService {
   }
 
   /**
-   * Give a root card created without a workspace pin the workspace its creator
-   * is in.
-   *
-   * An agent's `tasks_flow_create` arrives with the calling session, and the
-   * GUI submits the session the main view shows, so the card lands where the
-   * work was asked for instead of where the Host process happens to run. A card
-   * that names a workspace keeps it, and a subtask keeps inheriting its lineage
-   * (the runner walks the ancestor chain for that).
-   *
-   * The initiator is client-asserted, so it only chooses among workspaces the
-   * deployment already knows: it can neither register one nor reach outside the
-   * list the user sees.
-   * @param action - the action about to be applied.
-   * @param initiator - the session that issued the action, when one was asserted.
-   * @returns the action, with an inherited workspace on a root creation.
-   */
-  private withInheritedWorkspace(action: TasksFlowAction, initiator?: string): TasksFlowAction {
-    if (action.kind !== 'create' || initiator === undefined || initiator === '') return action
-    const input = action.input
-    // A subtask inherits its lineage instead, and an explicit pin is the user's.
-    if ((input.parentId ?? '').trim() !== '') return action
-    if ((input.workspaceId ?? '').trim() !== '') return action
-    const workspaceId = workspaceOwningSession(this.workspaceRegistry?.list() ?? [], initiator)
-    if (workspaceId === undefined) return action
-    return { ...action, input: { ...input, workspaceId } }
-  }
-
-  /**
    * Apply an action whose attachments the Host proved against the board's own
    * storage first.
    *
@@ -1833,7 +1809,7 @@ export class TasksFlowHostService {
     // gate runs inside it) and is carried out the moment the write lands — a
     // refusal of the run is exactly the case that queues the card.
     const result = this.withTestInfraDrain(() =>
-      this.ledger.applyRequest(requestId, this.withInheritedWorkspace(action, initiator), initiator, trigger))
+      this.ledger.applyRequest(requestId, action, initiator, trigger))
     if (result.runs !== undefined) this.dispatchRuns(result.runs)
     // A committed write that can move a rule moves the nearest trigger;
     // re-arm from the ledger so a created or edited schedule fires at its own
@@ -2100,14 +2076,29 @@ export class TasksFlowHostService {
   }
 
   /**
+   * The deployment's current project: the workspace its registry reports as the
+   * most recently used one.
+   *
+   * The board needs a single answer for the cards that were stored before a card
+   * had to name a project (`core/card-project.ts`), and this is the same reading
+   * the run of a card that names nothing already uses, so the migration and a run
+   * can never disagree about which project a deployment is in. A board with no
+   * registry — an embedded Host, a test — names no project at all and leaves such
+   * a card exactly as it was.
+   * @returns the workspace id of the current project, when one is known.
+   */
+  private currentProjectId(): string | undefined {
+    return this.workspaceRegistry === undefined ? undefined : mostRecentWorkspaceId(this.workspaceRegistry.list())
+  }
+
+  /**
    * The workspace a card's run lands in: the handover bundle's pin, the card's
    * own pin, or the deployment's most recently used workspace.
    * @param task - the card being launched.
    * @returns the workspace id, when one is known.
    */
   private executionWorkspaceId(task: TaskRecord): string | undefined {
-    const recent = this.workspaceRegistry === undefined ? undefined : mostRecentWorkspaceId(this.workspaceRegistry.list())
-    return resolveExecutionWorkspaceId(task, recent)
+    return resolveExecutionWorkspaceId(task, this.currentProjectId())
   }
 
   /**

@@ -155,7 +155,7 @@ describe('the Host ledger', () => {
   it('operator moves a card into the Test column without inventing an execution', () => {
     // Given a card that has never been run
     const ledger = new HostTaskLedger(tempRoot(), () => 1)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
 
     // When the operator moves it to Test
     ledger.applyRequest('test', { kind: 'move', taskId: 'task-a', status: 'test' })
@@ -169,7 +169,7 @@ describe('the Host ledger', () => {
   it('operator keeps a card that waits for a review out of the settled columns', () => {
     // Given a card the operator moved to Review
     const ledger = new HostTaskLedger(tempRoot(), () => 1)
-    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('review', { kind: 'move', taskId: 'task-a', status: 'review' })
 
     // When the ledger is read back

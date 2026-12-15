@@ -19,6 +19,10 @@ import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 
 const roots: Root[] = []
 const NOW = 1_700_000_000_000
+// The deployment's one project. A card must name a project to be created
+// (core/card-project.ts), and the dialog of a board that shows exactly one
+// project prefills it; the kind, not the project, is this file's subject.
+const PROJECT = { workspaceId: 'w1', title: 'Alpha' }
 
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => { root.unmount() })
@@ -42,7 +46,7 @@ function fakeController(tasks: TaskRecord[]): FakeController {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: [{ id: 'p/m', name: 'p/m' }] },
+    executionOptions: { workspaces: [PROJECT], presets: [], models: [{ id: 'p/m', name: 'p/m' }] },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -131,7 +135,7 @@ describe('the kind picker in the new-card dialog', () => {
 
     // When the user picks the experiment kind and submits without an expected
     // result
-    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} defaultWorkspaceId={PROJECT.workspaceId} />)
     const experiment = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="experiment"]') as HTMLButtonElement
     act(() => { experiment.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     submit(container)
@@ -148,7 +152,7 @@ describe('the kind picker in the new-card dialog', () => {
 
     // When the user picks the experiment kind, states an expected result and
     // submits
-    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} defaultWorkspaceId={PROJECT.workspaceId} />)
     const experiment = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="experiment"]') as HTMLButtonElement
     act(() => { experiment.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     const expectation = container.querySelector(`textarea[placeholder="${t('new.expectedResultPlaceholder')}"]`) as HTMLTextAreaElement
@@ -170,7 +174,7 @@ describe('the kind picker in the new-card dialog', () => {
 
     // When the user picks the research kind and submits without an expected
     // result
-    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} defaultWorkspaceId={PROJECT.workspaceId} />)
     const research = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]') as HTMLButtonElement
     act(() => { research.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     submit(container)
@@ -187,7 +191,7 @@ describe('the kind picker in the new-card dialog', () => {
 
     // When the user picks the research kind, states an expected result and
     // submits
-    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} defaultWorkspaceId={PROJECT.workspaceId} />)
     const research = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]') as HTMLButtonElement
     act(() => { research.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     const expectation = container.querySelector(`textarea[placeholder="${t('new.expectedResultPlaceholder')}"]`) as HTMLTextAreaElement
@@ -208,7 +212,7 @@ describe('the kind picker in the new-card dialog', () => {
     const { controller, created } = fakeController([])
 
     // When the user picks the bug kind and submits
-    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} defaultWorkspaceId={PROJECT.workspaceId} />)
     const bug = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="bug"]') as HTMLButtonElement
     act(() => { bug.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
     submit(container)
@@ -222,7 +226,7 @@ describe('the kind picker in the new-card dialog', () => {
     const { controller, created } = fakeController([])
 
     // When the user submits without touching the picker
-    const container = render(<NewTaskModal controller={controller} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controller} onClose={() => {}} defaultWorkspaceId={PROJECT.workspaceId} />)
     submit(container)
 
     // Then the card is created as a feature
@@ -230,8 +234,9 @@ describe('the kind picker in the new-card dialog', () => {
   })
 
   it('user creating a card under a feature is not asked for a kind', () => {
-    // Given a feature on the board
-    const parent = task('parent', { type: 'feature' })
+    // Given a feature that names a project on the board: its task works in that
+    // project, which is what lets the create pass without a project picker
+    const parent = task('parent', { type: 'feature', workspaceId: PROJECT.workspaceId })
     const { controller, created } = fakeController([parent])
 
     // When the user opens the dialog from that feature

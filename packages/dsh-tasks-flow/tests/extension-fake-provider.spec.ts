@@ -79,16 +79,16 @@ describe('fake external provider against the task board contract', () => {
     // Given an admitted provider and a board that also holds a card it does not own
     const host = new TasksFlowHostService(fakeGateway())
     const provider = admitFakeProvider(host)
-    host.apply('c0', { kind: 'create', id: 'plain', input: { title: 'Plain', description: '', prompt: '' } })
+    host.apply('c0', { kind: 'create', id: 'plain', input: { workspaceId: 'ws-1', title: 'Plain', description: '', prompt: '' } })
 
     // When it creates one hidden card and one visible backlog card, each with
     // its own payload
     const hidden = provider.face.tasks.create(
-      { title: 'Hidden', description: 'd', prompt: 'p' },
+      { workspaceId: 'ws-1', title: 'Hidden', description: 'd', prompt: 'p' },
       { payload: { marker: 'alpha', nested: { depth: 2 } }, hidden: true },
     )
     const visible = provider.face.tasks.create(
-      { title: 'Visible', description: 'd', prompt: 'p', status: 'backlog' },
+      { workspaceId: 'ws-1', title: 'Visible', description: 'd', prompt: 'p', status: 'backlog' },
       { payload: { marker: 'beta' } },
     )
 
@@ -109,7 +109,7 @@ describe('fake external provider against the task board contract', () => {
     // Given a card carrying an initial provider payload
     const host = new TasksFlowHostService(fakeGateway())
     const provider = admitFakeProvider(host)
-    const task = provider.face.tasks.create({ title: 'T', description: '', prompt: '' }, { payload: { a: 1, keep: 'yes' } })
+    const task = provider.face.tasks.create({ workspaceId: 'ws-1', title: 'T', description: '', prompt: '' }, { payload: { a: 1, keep: 'yes' } })
 
     // When the provider merges a new key and clears another with undefined
     provider.face.integration.write(task.id, { b: 2, keep: undefined })
@@ -117,7 +117,7 @@ describe('fake external provider against the task board contract', () => {
     // Then the merge keeps the untouched key, drops the cleared one, and a card
     // the provider does not own reads as absent
     expect(provider.face.integration.read(task.id)).toEqual({ a: 1, b: 2 })
-    host.apply('c0', { kind: 'create', id: 'plain', input: { title: 'P', description: '', prompt: '' } })
+    host.apply('c0', { kind: 'create', id: 'plain', input: { workspaceId: 'ws-1', title: 'P', description: '', prompt: '' } })
     expect(provider.face.integration.read('plain')).toBeUndefined()
     host.dispose()
   })
@@ -128,7 +128,7 @@ describe('fake external provider against the task board contract', () => {
     const provider = admitFakeProvider(host)
     // A bug is a root card that runs on its own, so it is the kind that
     // carries a run prompt (a feature never does).
-    const task = provider.face.tasks.create({ title: 'Before', description: 'd', prompt: 'old', type: 'bug' })
+    const task = provider.face.tasks.create({ workspaceId: 'ws-1', title: 'Before', description: 'd', prompt: 'old', type: 'bug' })
 
     // When the provider patches its content and then moves it to done
     provider.face.tasks.patchContent(task.id, { title: 'After', prompt: 'new' })
@@ -166,7 +166,7 @@ describe('fake external provider against the task board contract', () => {
     // Given an admitted provider and one of its cards
     const host = new TasksFlowHostService(fakeGateway())
     const provider = admitFakeProvider(host)
-    const task = provider.face.tasks.create({ title: 'E', description: '', prompt: '' })
+    const task = provider.face.tasks.create({ workspaceId: 'ws-1', title: 'E', description: '', prompt: '' })
 
     // When the card changes column, an execution settles, and the card is deleted
     provider.face.tasks.setStatus(task.id, 'done')

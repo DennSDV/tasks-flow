@@ -1,31 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { MISSING_WORKSPACE_REASON, isMissingWorkspaceReason, mostRecentWorkspaceId, workspaceOwningSession, type WorkspaceCandidate } from '../src/core/workspace-target.ts'
+import { MISSING_WORKSPACE_REASON, isMissingWorkspaceReason, mostRecentWorkspaceId, type WorkspaceCandidate } from '../src/core/workspace-target.ts'
 
 function workspace(id: string, updatedAt: string, sessionIds: readonly string[] = []): WorkspaceCandidate {
   return { id, updatedAt, sessionIds }
 }
-
-describe('workspaceOwningSession', () => {
-  it('operator sees the workspace that owns a session', () => {
-    // Given two workspaces, each owning one session
-    const items = [workspace('ws-a', '2026-09-30T10:00:00.000Z', ['session-a']), workspace('ws-b', '2026-09-30T09:00:00.000Z', ['session-b'])]
-
-    // When one session's workspace is asked for
-    const found = workspaceOwningSession(items, 'session-b')
-
-    // Then its owning workspace answers, regardless of recency
-    expect(found).toBe('ws-b')
-  })
-
-  it('operator sees no owner for a session no workspace claims', () => {
-    // Given a registry that does not know the session
-    const items = [workspace('ws-a', '2026-09-30T10:00:00.000Z', ['session-a'])]
-
-    // When an unknown session is asked for
-    // Then nothing is claimed
-    expect(workspaceOwningSession(items, 'session-elsewhere')).toBeUndefined()
-  })
-})
 
 describe('mostRecentWorkspaceId', () => {
   it('operator sees the most recently changed workspace win', () => {

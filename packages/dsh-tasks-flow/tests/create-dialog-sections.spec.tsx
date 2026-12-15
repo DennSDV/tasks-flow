@@ -65,11 +65,14 @@ function renderModal(initialTask?: TaskRecord): HTMLElement {  const snapshot: C
   document.body.appendChild(container)
   const root = createRoot(container)
   roots.push(root)
+  // The deployment shows exactly one project, so the board preselects it: the
+  // dialog opens with a named project and starts with all configuration
+  // regions collapsed (a card without one holds the execution region open).
   act(() => {
     root.render(
       initialTask === undefined
-        ? <NewTaskModal controller={controller} onClose={() => {}} />
-        : <NewTaskModal controller={controller} initialTask={initialTask} onClose={() => {}} />,
+        ? <NewTaskModal controller={controller} defaultWorkspaceId="w1" onClose={() => {}} />
+        : <NewTaskModal controller={controller} initialTask={initialTask} defaultWorkspaceId="w1" onClose={() => {}} />,
     )
   })
   return container

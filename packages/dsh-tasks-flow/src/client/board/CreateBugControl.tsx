@@ -201,6 +201,13 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
     // that lands outside the project would take a number of its own and the
     // project would show two cards under one number.
     const scope = cardScopeOf(controller.getSnapshot().tasks, source)
+    // A defect of a card that names no project would be born without one, and
+    // the board refuses such a card (core/card-project.ts), so the dialog says
+    // it here instead of sending a create the Host turns down.
+    if (scope === '') {
+      setError(t('bug.create.noProject'))
+      return
+    }
     const bug = await controller.createTaskConfirmed({
       title: bugTitleFrom(essence, t('bug.create.fallbackTitle')),
       description: essence,

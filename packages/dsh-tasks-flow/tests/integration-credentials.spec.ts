@@ -74,8 +74,18 @@ const LEASE_TOKEN = 'lease-token-1'
 /** Every integration key the outbound projection removes, spelled as written. */
 const CREDENTIAL_FIELDS = ['leaseToken', 'lease_token', 'token', 'Secret', 'APIKEY', 'credential', 'password']
 
+/**
+ * A create draft for these cases.
+ *
+ * It names a project, because the board refuses a card that names none
+ * (core/card-project.ts); what these cases observe is the credential projection,
+ * so every card of the file shares one project.
+ * @param title - the card title.
+ * @param extra - the fields a case adds to its draft.
+ * @returns the create input.
+ */
 function cardInput(title: string, extra: Partial<NewTaskInput> = {}): NewTaskInput {
-  return { title, description: '', prompt: 'p', ...extra }
+  return { title, description: '', prompt: 'p', workspaceId: 'ws-1', ...extra }
 }
 
 describe('outbound integration projection', () => {

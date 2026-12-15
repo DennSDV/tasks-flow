@@ -31,9 +31,9 @@ function tempRoot(): string {
 
 /** Seed one root with two idle subtasks through the real create action. */
 function seedTree(ledger: HostTaskLedger): void {
-  ledger.applyRequest('seed-root', { kind: 'create', id: 'root', input: { title: 'root', description: '', prompt: 'root' } })
-  ledger.applyRequest('seed-a', { kind: 'create', id: 'a', input: { title: 'a', description: '', prompt: 'a', parentId: 'root' } })
-  ledger.applyRequest('seed-b', { kind: 'create', id: 'b', input: { title: 'b', description: '', prompt: 'b', parentId: 'root' } })
+  ledger.applyRequest('seed-root', { kind: 'create', id: 'root', input: { workspaceId: 'ws-1', title: 'root', description: '', prompt: 'root' } })
+  ledger.applyRequest('seed-a', { kind: 'create', id: 'a', input: { workspaceId: 'ws-1', title: 'a', description: '', prompt: 'a', parentId: 'root' } })
+  ledger.applyRequest('seed-b', { kind: 'create', id: 'b', input: { workspaceId: 'ws-1', title: 'b', description: '', prompt: 'b', parentId: 'root' } })
 }
 
 function latest(task: TaskRecord | undefined): ExecutionRecord | undefined {
@@ -168,9 +168,9 @@ describe('due schedules open one run', () => {
     // Given a scheduled root with an idle subtask
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
     ledger.applyRequest('create-root', {
-      kind: 'create', id: 'root', input: { title: 'root', description: '', prompt: 'root', schedule: { enabled: true, cron: '* * * * *' } },
+      kind: 'create', id: 'root', input: { workspaceId: 'ws-1', title: 'root', description: '', prompt: 'root', schedule: { enabled: true, cron: '* * * * *' } },
     })
-    ledger.applyRequest('create-child', { kind: 'create', id: 'child', input: { title: 'child', description: '', prompt: 'child', parentId: 'root' } })
+    ledger.applyRequest('create-child', { kind: 'create', id: 'child', input: { workspaceId: 'ws-1', title: 'child', description: '', prompt: 'child', parentId: 'root' } })
 
     // When the schedule comes due
     const opened = ledger.openScheduled('root', NOW)
@@ -190,7 +190,7 @@ describe('lineage gates at the Host boundary', () => {
     // When the user tries to create a subtask under a subtask
     // Then the Host refuses it and the ledger keeps three tasks
     expect(() => ledger.applyRequest('create-c', {
-      kind: 'create', id: 'c', input: { title: 'c', description: '', prompt: 'c', parentId: 'a' },
+      kind: 'create', id: 'c', input: { workspaceId: 'ws-1', title: 'c', description: '', prompt: 'c', parentId: 'a' },
     })).toThrow('cannot own subtasks')
     expect(ledger.state().tasks).toHaveLength(3)
   })
@@ -198,8 +198,8 @@ describe('lineage gates at the Host boundary', () => {
   it('user linking and detaching a task through the Host moves the parent link', () => {
     // Given a root and a free task
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create-root', { kind: 'create', id: 'root', input: { title: 'root', description: '', prompt: 'root' } })
-    ledger.applyRequest('create-free', { kind: 'create', id: 'free', input: { title: 'free', description: '', prompt: 'free' } })
+    ledger.applyRequest('create-root', { kind: 'create', id: 'root', input: { workspaceId: 'ws-1', title: 'root', description: '', prompt: 'root' } })
+    ledger.applyRequest('create-free', { kind: 'create', id: 'free', input: { workspaceId: 'ws-1', title: 'free', description: '', prompt: 'free' } })
 
     // When the user links the free task and then detaches it
     const linked = ledger.applyRequest('link-1', { kind: 'set-parent', taskId: 'free', parentId: 'root' })
@@ -263,9 +263,9 @@ describe('the permission gate judges the card being run', () => {
   it('operator running a parent whose subtask pins an unconfirmed permission still runs the parent', () => {
     // Given a subtask pinned above the session default without a confirmation
     const ledger = new HostTaskLedger(tempRoot(), () => NOW, { sessionDefaultPermission: 'read-only' })
-    ledger.applyRequest('create-root', { kind: 'create', id: 'root', input: { title: 'root', description: '', prompt: 'root' } })
+    ledger.applyRequest('create-root', { kind: 'create', id: 'root', input: { workspaceId: 'ws-1', title: 'root', description: '', prompt: 'root' } })
     ledger.applyRequest('create-child', {
-      kind: 'create', id: 'child', input: { title: 'child', description: '', prompt: 'child', parentId: 'root', permission: 'danger-full-access' },
+      kind: 'create', id: 'child', input: { workspaceId: 'ws-1', title: 'child', description: '', prompt: 'child', parentId: 'root', permission: 'danger-full-access' },
     })
 
     // When the user runs the parent
@@ -284,9 +284,9 @@ describe('the permission gate judges the card being run', () => {
     // subtask that inherits its binding
     const ledger = new HostTaskLedger(tempRoot(), () => NOW, { sessionDefaultPermission: 'read-only' })
     ledger.applyRequest('create-root', {
-      kind: 'create', id: 'root', input: { title: 'root', description: '', prompt: 'root', permission: 'danger-full-access' },
+      kind: 'create', id: 'root', input: { workspaceId: 'ws-1', title: 'root', description: '', prompt: 'root', permission: 'danger-full-access' },
     })
-    ledger.applyRequest('create-child', { kind: 'create', id: 'child', input: { title: 'child', description: '', prompt: 'child', parentId: 'root' } })
+    ledger.applyRequest('create-child', { kind: 'create', id: 'child', input: { workspaceId: 'ws-1', title: 'child', description: '', prompt: 'child', parentId: 'root' } })
 
     // When the user runs the subtask directly
     // Then its inherited binding is refused through the subtask's own gate

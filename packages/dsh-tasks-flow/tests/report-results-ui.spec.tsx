@@ -67,7 +67,7 @@ function controllerFake(
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: [] },
+    executionOptions: { workspaces: [{ workspaceId: 'w1', title: 'Alpha' }], presets: [], models: [] },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -100,9 +100,11 @@ function controllerFake(
 
 describe('the report request in the create dialog', () => {
   it('user creating a card gets the report request by default', async () => {
-    // Given the new-task dialog and the create payload it will send
+    // Given the new-task dialog and the create payload it will send. The board
+    // shows one project, so the dialog opens with it preselected: a root card
+    // without a project would be blocked before the create is sent.
     const createTaskConfirmed = vi.fn(async (_input: NewTaskInput) => ({ id: 'created' } as TaskRecord))
-    const container = render(<NewTaskModal controller={controllerFake(createTaskConfirmed)} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controllerFake(createTaskConfirmed)} defaultWorkspaceId="w1" onClose={() => {}} />)
 
     // When the user submits a title and nothing else
     const title = container.querySelector('input') as HTMLInputElement
@@ -117,9 +119,10 @@ describe('the report request in the create dialog', () => {
   })
 
   it('user turning the report request off creates a card that asks for none', async () => {
-    // Given the new-task dialog with the switch on
+    // Given the new-task dialog with the switch on (the one shown project
+    // prefilled, so the create reaches the Host)
     const createTaskConfirmed = vi.fn(async (_input: NewTaskInput) => ({ id: 'created' } as TaskRecord))
-    const container = render(<NewTaskModal controller={controllerFake(createTaskConfirmed)} onClose={() => {}} />)
+    const container = render(<NewTaskModal controller={controllerFake(createTaskConfirmed)} defaultWorkspaceId="w1" onClose={() => {}} />)
 
     // When the user switches the request off and submits
     await act(async () => { reportRequestSwitch(container).click() })

@@ -148,7 +148,7 @@ describe('card attachment metadata', () => {
       action: {
         kind: 'create',
         id: 'task-a',
-        input: { title: 'A', description: '', prompt: '', attachments: [{ ...imageAttachment(), unexpected: true }] },
+        input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '', attachments: [{ ...imageAttachment(), unexpected: true }] },
       },
     })
     // When the wire gate reads the action
@@ -160,7 +160,7 @@ describe('card attachment metadata', () => {
       action: {
         kind: 'create',
         id: 'task-a',
-        input: { title: 'A', description: '', prompt: '', attachments: [imageAttachment()] },
+        input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '', attachments: [imageAttachment()] },
       },
     })
     expect(accepted?.action.kind).toBe('create')
@@ -249,7 +249,7 @@ describe('card attachment metadata', () => {
     // Given a card that already ran once
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('request-a', { kind: 'create', id: 'task-a', input: { title: 'A', description: '', prompt: '' } })
+    ledger.applyRequest('request-a', { kind: 'create', id: 'task-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '' } })
     ledger.applyRequest('request-b', { kind: 'run', taskId: 'task-a' })
     // When the operator tries to attach something to it
     // Then the ledger refuses the change
@@ -317,7 +317,7 @@ describe('the attachment name', () => {
       action: {
         kind: 'create',
         id: 'task-a',
-        input: { title: 'A', description: '', prompt: '', attachments: [{ ...imageAttachment(), name: 'notes\nsecond line' }] },
+        input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '', attachments: [{ ...imageAttachment(), name: 'notes\nsecond line' }] },
       },
     })
     // When the wire gate reads the action
@@ -332,7 +332,7 @@ describe('the attachment name', () => {
       action: {
         kind: 'create',
         id: 'task-a',
-        input: { title: 'A', description: '', prompt: '', attachments: [{ ...fileAttachment(), name: '../../etc/passwd' }] },
+        input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '', attachments: [{ ...fileAttachment(), name: '../../etc/passwd' }] },
       },
     })
     // When the wire gate reads the action
@@ -369,7 +369,7 @@ describe('the attachment identity', () => {
       action: {
         kind: 'create',
         id: 'task-a',
-        input: { title: 'A', description: '', prompt: '', attachments: [imageAttachment(), imageAttachment()] },
+        input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '', attachments: [imageAttachment(), imageAttachment()] },
       },
     })
     // When the wire gate reads the action
@@ -406,7 +406,7 @@ describe('the image dimensions', () => {
       action: {
         kind: 'create',
         id: 'task-a',
-        input: { title: 'A', description: '', prompt: '', attachments: [withoutSize] },
+        input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: '', attachments: [withoutSize] },
       },
     })
     // When the wire gate reads the action
@@ -422,6 +422,7 @@ describe('the image dimensions', () => {
         kind: 'create',
         id: 'task-a',
         input: {
+          workspaceId: 'ws-1',
           title: 'A', description: '', prompt: '',
           attachments: [imageAttachment({ width: 0, height: 0 })],
         },
@@ -462,6 +463,7 @@ describe('the attachment namespace', () => {
         kind: 'create',
         id: 'task-a',
         input: {
+          workspaceId: 'ws-1',
           title: 'A', description: '', prompt: '',
           attachments: [imageAttachment({ attachmentId: FOREIGN_ID })],
         },

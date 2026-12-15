@@ -24,7 +24,7 @@ const NOW = 1_700_000_000_000
 function createCard(input: Partial<NewTaskInput>, id = 'research-card'): TaskRecord | undefined {
   const result = applyCreateTask(
     [],
-    { title: 'How does the cache work?', description: 'Where is it filled', prompt: 'find out', ...input },
+    { workspaceId: 'ws-1', title: 'How does the cache work?', description: 'Where is it filled', prompt: 'find out', ...input },
     NOW,
     id,
   )
@@ -35,7 +35,7 @@ function createCard(input: Partial<NewTaskInput>, id = 'research-card'): TaskRec
 function refusalOf(input: Partial<NewTaskInput>): string | undefined {
   const result = applyCreateTask(
     [],
-    { title: 'How does the cache work?', description: 'Where is it filled', prompt: 'find out', ...input },
+    { workspaceId: 'ws-1', title: 'How does the cache work?', description: 'Where is it filled', prompt: 'find out', ...input },
     NOW,
     'research-card',
   )

@@ -11,7 +11,7 @@ import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { EditTaskModal } from '../src/client/board/EditTaskModal.tsx'
 import { t } from '../src/client/locales.ts'
 import { openFormSection } from './form-sections.ts'
-import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
+import type { BoardController, ControllerSnapshot, ExecutionWorkspaceOption } from '../src/core/controller.ts'
 import type { TaskAttachment } from '../src/core/attachment.ts'
 import { ownedAttachmentId } from '../src/core/attachment.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
@@ -45,6 +45,14 @@ const stored: TaskAttachment = {
   sha256: 'a1'.repeat(32),
 }
 
+/**
+ * The one project the fake deployment serves. A card must name its project when
+ * it is created (core/card-project.ts), so the create dialog of these cases
+ * opens with that single project preselected; the attachments under test ride
+ * alongside it.
+ */
+const WORKSPACES: ExecutionWorkspaceOption[] = [{ workspaceId: 'ws-1', title: 'Project one' }]
+
 /** The controller the forms read; the upload is the only attachment call. */
 /** The attachment limits a deployment publishes for the board. */
 interface PublishedLimits {
@@ -62,7 +70,7 @@ function fakeController(options: { upload?: (file: File) => Promise<TaskAttachme
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: [], models: [] },
+    executionOptions: { workspaces: WORKSPACES, presets: [], models: [] },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -146,7 +154,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     // When the user picks a file
     pickThroughPicker(container, pickedFile('notes.txt', 'text/plain'))
@@ -169,7 +177,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     // When the user drops a file on the area
     dropFile(container, pickedFile('dropped.txt', 'text/plain'))
@@ -184,7 +192,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     // When the user pastes a file into the area
     pasteFile(container, pickedFile('pasted.png', 'image/png'))
@@ -200,7 +208,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     pickThroughPicker(container, pickedFile('notes.txt', 'text/plain'))
     // When the user removes the staged row
@@ -224,7 +232,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     pickThroughPicker(container, pickedFile('notes.txt', 'text/plain'))
     // When the user saves the card
@@ -241,7 +249,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     // When the user picks the same file twice
     const file = pickedFile('notes.txt', 'text/plain')
@@ -273,7 +281,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     // When the user stages two DIFFERENT files that share every metadata
     // field the browser offers (name, size, type, modification time)
@@ -312,7 +320,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     // When the user stages two files the storage turns into one object
     pickThroughPicker(container, pickedFile('notes.txt', 'text/plain', 'first content', 1_700_000_000_000))
@@ -333,7 +341,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     pasteFile(container, pickedFile('pasted.png', 'image/png'))
     // When the user removes the staged row
@@ -356,7 +364,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     const area = attachmentsArea(container)
     // Then the area is focusable
@@ -396,7 +404,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     // When the user stages a second image
     pasteFile(container, pickedFile('first.png', 'image/png'))
@@ -420,7 +428,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     pickThroughPicker(container, pickedFile('notes.txt', 'text/plain'))
     // When the user saves the card
@@ -466,7 +474,7 @@ describe('the attachment field of the new-task dialog', () => {
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
-    act(() => { root.render(<NewTaskModal controller={controller} onClose={() => {}} />) })
+    act(() => { root.render(<NewTaskModal controller={controller} defaultWorkspaceId="ws-1" onClose={() => {}} />) })
     openFormSection(container, t('new.section.attachments'))
     pickThroughPicker(container, pickedFile('notes.txt', 'text/plain'))
     // When the user saves the card

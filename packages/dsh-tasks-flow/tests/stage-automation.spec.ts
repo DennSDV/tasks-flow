@@ -177,7 +177,7 @@ describe('the report a card asked for and never got', () => {
   it('operator whose outside run forgot its report sees the card keep its column', () => {
     // Given a card in the Running column that asked for its result
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it', reportResults: true } })
     ledger.saveTaskRecord(card({ id: 'card-1', status: 'running', reportResults: true }))
 
     // When an outside run reports that it succeeded without writing a result
@@ -199,7 +199,7 @@ describe('the report a card asked for and never got', () => {
   it('operator whose outside run wrote its report sees the card move on', () => {
     // Given a card in the Running column that asked for its result
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it', reportResults: true } })
     ledger.saveTaskRecord(card({
       id: 'card-1',
       status: 'running',
@@ -274,7 +274,7 @@ describe('the report that arrived after the run was closed', () => {
   it('operator whose late report arrives sees the run succeed and the card move on', () => {
     // Given a card in the Running column whose run was closed for want of its report
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it', reportResults: true } })
     ledger.saveTaskRecord(card({ id: 'card-1', status: 'running', reportResults: true, executions: [runWithoutItsReport()] }))
 
     // When the report of that run arrives
@@ -298,7 +298,7 @@ describe('the report that arrived after the run was closed', () => {
     // Given a card in the Running column whose run was closed for want of its
     // report and whose failure the operator answered with a comment
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it', reportResults: true } })
     ledger.saveTaskRecord(card({
       id: 'card-1',
       status: 'running',
@@ -327,7 +327,7 @@ describe('the report that arrived after the run was closed', () => {
     // Given a board that holds a card whose report arrived after its run was closed
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it', reportResults: true } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it', reportResults: true } })
     ledger.saveTaskRecord(card({
       id: 'card-1',
       status: 'running',
@@ -353,7 +353,7 @@ describe('a comment that sends the card back to work', () => {
   it('operator whose card is done sees the card back in the Running column', () => {
     // Given a card that ran and was finished by its last run
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it' } })
     ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
 
     // When the operator writes a comment and sends the card back to work
@@ -369,7 +369,7 @@ describe('a comment that sends the card back to work', () => {
   it('operator whose card is done sees the board open the run that carries the comment', () => {
     // Given a card that ran and was finished by its last run
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it' } })
     ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
 
     // When the operator writes a comment and sends the card back to work
@@ -389,7 +389,7 @@ describe('a comment that sends the card back to work', () => {
   it('operator whose card nobody sent back sees the board watch nothing', () => {
     // Given a card that ran and was finished by its last run
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it' } })
     ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()] }))
 
     // When the board reads its runtime view
@@ -410,7 +410,7 @@ describe('the conversation the operator went on with', () => {
    */
   function boardWithWaitingCard(): { ledger: HostTaskLedger; service: TasksFlowHostService } {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it' } })
     ledger.saveTaskRecord(card({
       id: 'card-1',
       status: 'running',
@@ -488,7 +488,7 @@ describe('the run the operator interrupted and went on with', () => {
   /** A board whose card keeps the failure of an interrupted run. */
   function boardWithInterruptedRun(error: string): HostTaskLedger {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it' } })
     ledger.saveTaskRecord(card({
       id: 'card-1',
       status: 'running',
@@ -560,7 +560,7 @@ describe('the operator going on with the conversation of a card', () => {
   /** A board whose card waits in the Done column with its work behind it. */
   function boardWithFinishedCard(overrides: Partial<TaskRecord> = {}): { ledger: HostTaskLedger; service: TasksFlowHostService } {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { title: 'Card', description: '', prompt: 'do it' } })
+    ledger.applyRequest('create', { kind: 'create', id: 'card-1', input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it' } })
     ledger.saveTaskRecord(card({ id: 'card-1', status: 'done', executions: [settledRun()], ...overrides }))
     const service = new TasksFlowHostService(
       {

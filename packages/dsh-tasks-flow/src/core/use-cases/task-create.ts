@@ -4,7 +4,8 @@
  * (no persistence or notify - the controller orchestrates those), so it is
  * unit-testable without any runtime face.
  */
-import { cardScopeOf, freeCardNumber, LOOSE_SCOPE } from '../card-number.ts'
+import { cardScopeOf, freeCardNumber } from '../card-number.ts'
+import { CARD_PROJECT_REQUIRED } from '../card-project.ts'
 import { expectedResultRequired } from '../card-kind.ts'
 import { isValidCron, isValidTimeZone, nextRunAtMs, resolveHostTimeZone } from '../schedule.ts'
 import { DEFAULT_SUBTASK_DEPTH, effectiveTaskPermission, normalizeSubtaskDepth, taskDepth } from '../subtask.ts'
@@ -37,11 +38,13 @@ export interface CreateTaskResult {
  * defaults. Without the flag the resolution sees no defaults at all, which is
  * exactly the inline parent inheritance this path has always applied.
  *
- * The workspace is not part of that resolution, because a card under a
- * feature does not choose its project at all: it works where its feature
- * works, and the value it stores is the feature's own workspace whatever the
- * caller sent (see `core/feature-workspace.ts`). A root card keeps the
- * workspace it was given.
+ * The workspace is not part of that resolution, because a card is never given a
+ * project of nobody's choosing (see `core/card-project.ts`): a card under a
+ * feature does not choose its project at all - it works where its feature works,
+ * and the value it stores is the project of its lineage whatever the caller sent
+ * (see `core/feature-workspace.ts`); a root card stores the project its caller
+ * named, and a create that names none is refused rather than sent to the
+ * deployment's default or most recently used project.
  * @param tasks - current ledger.
  * @param input - raw user input (title/description/prompt + optional schedule/parent).
  * @param now - clock instant (ms epoch).
@@ -173,18 +176,23 @@ export function applyCreateTask(
   // feature works, and that is the case whether the caller named a workspace
   // (another one included) or named none at all. A model that rarely passes a
   // workspace and a model that passes the wrong one therefore get the same
-  // card - the one that runs inside its feature.
+  // card - the one that runs inside its feature. The project is read up the
+  // whole chain, so a card hung under a card that names none still lands in
+  // the project of the nearest card above it that does.
+  //
+  // A root card names the project its CALLER stated, and nothing else stands
+  // in for it: no board default, no workspace of the session that asked, no
+  // most recently used project (core/card-project.ts). A card whose work has
+  // no project would run wherever the deployment last touched, so a create
+  // that names none is refused here - the one point every writer passes.
   const workspaceId = parent === undefined
     ? normalizeTargetId(input.workspaceId)
-    : normalizeTargetId(parent.workspaceId)
-  // The scope the card is COUNTED in is not always the workspace it stores: a
-  // card that names no project of its own is counted in the project of the
-  // card it hangs under, all the way up the parents. That is the rule that
-  // keeps a project whole: the subtask of a feature takes a number of that
-  // project even when it was born before the feature was put into one.
-  const scope = parent === undefined
-    ? (normalizeTargetId(input.workspaceId) ?? LOOSE_SCOPE)
-    : cardScopeOf(tasks, parent)
+    : (cardScopeOf(tasks, parent) || undefined)
+  if (workspaceId === undefined) return { task: undefined, tasks, error: CARD_PROJECT_REQUIRED }
+  // The scope the card is counted in is the project it names: every card now
+  // names one, and a card under a feature is counted in the feature's project
+  // through the value it stores.
+  const scope = workspaceId
   const effective: NewTaskInput = {
     ...input,
     type,

@@ -45,12 +45,12 @@ function board(limits?: Partial<typeof DEFAULT_TEXT_LIMITS>): HostTaskLedger {
   ledger.applyRequest('create-feature', {
     kind: 'create',
     id: 'feature-1',
-    input: { title: 'the feature', description: '', prompt: '', type: 'feature' },
+    input: { workspaceId: 'ws-1', title: 'the feature', description: '', prompt: '', type: 'feature' },
   })
   ledger.applyRequest('create-card', {
     kind: 'create',
     id: 'card-a',
-    input: { title: 'the card', description: '', prompt: 'do it', type: 'task', parentId: 'feature-1' },
+    input: { workspaceId: 'ws-1', title: 'the card', description: '', prompt: 'do it', type: 'task', parentId: 'feature-1' },
   })
   return ledger
 }

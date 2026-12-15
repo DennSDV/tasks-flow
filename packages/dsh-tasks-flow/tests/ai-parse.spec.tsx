@@ -45,12 +45,16 @@ function renderModal(options: {
   const parseTaskDraft = (options.parseTaskDraft ?? vi.fn(async () => draft)) as ReturnType<typeof vi.fn>
   const createTaskConfirmed = vi.fn(options.createTaskConfirmed ?? (async () => undefined)) as ReturnType<typeof vi.fn>
   const snapshot: ControllerSnapshot = {
-    tasks: [],
+    // A card under a feature takes its project from that feature, so the parent
+    // the dialog opens on has to be on the board it reads (core/card-project.ts).
+    tasks: options.parentTask === undefined ? [] : [options.parentTask],
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
     executionOptions: {
-      workspaces: [],
+      // The deployment shows exactly one project, which is the one case the
+      // board prefills into the dialog: a card must name its project.
+      workspaces: [{ workspaceId: 'ws-1', title: 'Project one' }],
       presets: [],
       models: [{ id: 'deepseek/deepseek-chat', name: 'deepseek-chat' }],
     },
@@ -518,6 +522,8 @@ describe('new-task AI parse report', () => {
   it('operator creating a card after applying the report gets the suggested skills on it', async () => {
     // Given a parse that suggests a skill, and a bug kind that carries a run prompt
     const { container, createTaskConfirmed } = renderModal({
+      // The card this form submits is a root card, so it names its project.
+      defaultWorkspaceId: 'ws-1',
       parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
     })
     chooseCardType(container, 'bug')
@@ -535,6 +541,8 @@ describe('new-task AI parse report', () => {
   it('a parse without an apply leaves the skills the report named out of the card', async () => {
     // Given a parse that suggests a skill and a form the operator fills by hand
     const { container, createTaskConfirmed } = renderModal({
+      // The card this form submits is a root card, so it names its project.
+      defaultWorkspaceId: 'ws-1',
       parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
     })
     chooseCardType(container, 'bug')
@@ -562,7 +570,7 @@ describe('new-task AI parse report', () => {
 
   it('operator parsing from a subtask form says which feature the task nests under', async () => {
     // Given the subtask form under an existing feature
-    const parentTask = { id: 'parent-1', number: 7, title: 'Parent feature', type: 'feature' } as unknown as TaskRecord
+    const parentTask = { id: 'parent-1', number: 7, title: 'Parent feature', type: 'feature', workspaceId: 'ws-1' } as unknown as TaskRecord
     const { container, parseTaskDraft } = renderModal({ parentTask })
 
     // When the operator parses a note
@@ -585,6 +593,9 @@ describe('new-task AI parse feature proposal', () => {
   it('operator accepting the feature proposal gets the feature created at submit and the card nested as a task', async () => {
     // Given a parse that proposes a feature container
     const { container, createTaskConfirmed } = renderModal({
+      // Both cards the submit creates name this project: the feature picks it,
+      // the task under it inherits it.
+      defaultWorkspaceId: 'ws-1',
       parseTaskDraft: withFeature,
       createTaskConfirmed: async (input: { type?: string }) => ({
         id: input.type === 'feature' ? 'feature-1' : 'task-1',
@@ -614,6 +625,8 @@ describe('new-task AI parse feature proposal', () => {
   it('operator cancelling the plan gets the standalone feature form back', async () => {
     // Given an accepted feature plan
     const { container, createTaskConfirmed } = renderModal({
+      // The cancelled plan leaves a root feature, which names its project.
+      defaultWorkspaceId: 'ws-1',
       parseTaskDraft: vi.fn(async () => ({
         ...draft,
         analysis: { ...analysis, feature: { title: 'Export rework', reason: '' } },
@@ -660,7 +673,7 @@ describe('new-task AI parse feature proposal', () => {
 
   it('operator creating a subtask is offered no feature container', async () => {
     // Given the subtask form under an existing feature
-    const parentTask = { id: 'parent-1', number: 7, title: 'Parent feature', type: 'feature' } as unknown as TaskRecord
+    const parentTask = { id: 'parent-1', number: 7, title: 'Parent feature', type: 'feature', workspaceId: 'ws-1' } as unknown as TaskRecord
     const { container } = renderModal({ parentTask, parseTaskDraft: withFeature })
 
     // When the operator parses a note that proposes a feature
@@ -686,6 +699,9 @@ describe('new-task AI parse feature proposal', () => {
     // Given an accepted plan whose first card create fails and whose retry succeeds
     let taskCreates = 0
     const { container, createTaskConfirmed } = renderModal({
+      // Both cards the submit creates name this project: the feature picks it,
+      // the task under it inherits it.
+      defaultWorkspaceId: 'ws-1',
       parseTaskDraft: withFeature,
       createTaskConfirmed: async (input: { type?: string }) => {
         if (input.type === 'feature') return { id: 'feature-1' }

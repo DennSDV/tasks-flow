@@ -33,7 +33,7 @@ afterEach(() => {
 function createOnce(ledger: HostTaskLedger, id: string, at: number): void {
   ledger.applyRequest('create-' + id, {
     kind: 'create', id,
-    input: { title: id, description: '', prompt: 'work', schedule: { enabled: true, mode: 'once', at } },
+    input: { workspaceId: 'ws-1', title: id, description: '', prompt: 'work', schedule: { enabled: true, mode: 'once', at } },
   })
 }
 
@@ -41,7 +41,7 @@ function createOnce(ledger: HostTaskLedger, id: string, at: number): void {
 function createCapped(ledger: HostTaskLedger, id: string, maxRuns: number): void {
   ledger.applyRequest('create-' + id, {
     kind: 'create', id,
-    input: { title: id, description: '', prompt: 'work', schedule: { enabled: true, cron: '* * * * *', maxRuns } },
+    input: { workspaceId: 'ws-1', title: id, description: '', prompt: 'work', schedule: { enabled: true, cron: '* * * * *', maxRuns } },
   })
 }
 
@@ -282,7 +282,7 @@ describe('refunded launch failures', () => {
   it('operator refunding a task with no rule changes nothing', () => {
     // Given a plain card with no schedule
     const ledger = new HostTaskLedger(tempRoot(), () => NOW)
-    ledger.applyRequest('plain', { kind: 'create', id: 'plain', input: { title: 'plain', description: '', prompt: '' } })
+    ledger.applyRequest('plain', { kind: 'create', id: 'plain', input: { workspaceId: 'ws-1', title: 'plain', description: '', prompt: '' } })
     const before = ledger.state().revision
 
     // When a launch failure is reported for it

@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { CARD_PROJECT_REQUIRED } from '../src/core/card-project.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TASKS_FLOW_SCHEMA_VERSION } from '../src/protocol.ts'
@@ -118,10 +119,12 @@ describe('the number of a stored card', () => {
   })
 
   it('operator editing a card through the ledger sees its number unchanged', () => {
-    // Given a ledger holding one numbered card
+    // Given a ledger holding one numbered card. The create names a project: a card must
+    // name one to be born at all (core/card-project.ts), and the subject here is the
+    // number surviving an edit, not the project of the card.
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature' } })
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
 
     // When the card's content is edited
     ledger.applyRequest('edit-a', { kind: 'update', taskId: 'a', patch: { title: 'Renamed' } })
@@ -169,13 +172,16 @@ describe('the number of an imported card', () => {
   })
 
   it('operator importing a card whose number repeats another one gets a free number', () => {
-    // Given a ledger that already numbers a card one
+    // Given a ledger that already numbers a card one. Both cards name the same project:
+    // a number is only a clash inside a project, and an imported card that names none
+    // stays where it was written - this ledger is built without a current project, so
+    // the import back-fill of core/card-project.ts moves nothing.
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
-    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature' } })
+    ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
 
-    // When a different card is imported with the same number
-    ledger.applyRequest('import-b', { kind: 'import', sourceId: 'browser-b', tasks: [{ ...row({ id: 'b' }), number: 1 } as unknown as TaskRecord] })
+    // When a different card of that project is imported with the same number
+    ledger.applyRequest('import-b', { kind: 'import', sourceId: 'browser-b', tasks: [{ ...row({ id: 'b', workspaceId: 'ws-1' }), number: 1 } as unknown as TaskRecord] })
 
     // Then the two cards of the project never share a number
     const numbers = ledger.state().tasks.map(task => task.number)
@@ -297,18 +303,72 @@ describe('the uniqueness constraint of the stored document', () => {
     ledger.dispose()
   })
 
-  it('operator creating a card without a project gets a number no card of the board shows', () => {
+  it('operator creating a card without a project through the ledger is refused', () => {
     // Given a ledger holding a numbered card of a project
     const root = tempRoot()
     const ledger = new HostTaskLedger(root, () => NOW)
     ledger.applyRequest('create-a', { kind: 'create', id: 'a', input: { title: 'A', description: '', prompt: '', type: 'feature', workspaceId: 'ws-1' } })
 
-    // When a card without a project is created
-    ledger.applyRequest('create-b', { kind: 'create', id: 'b', input: { title: 'B', description: '', prompt: '', type: 'feature' } })
+    // When a root card is created that names no project
+    const loose = () => ledger.applyRequest('create-b', { kind: 'create', id: 'b', input: { title: 'B', description: '', prompt: '', type: 'feature' } })
 
-    // Then it is numbered above the number the project shows
-    expect(ledger.state().tasks.find(task => task.id === 'a')?.number).toBe(1)
-    expect(ledger.state().tasks.find(task => task.id === 'b')?.number).toBe(2)
+    // Then the ledger throws the project rule instead of minting a card: the board cannot
+    // create a card that floats above every project any more (core/card-project.ts), and
+    // the number that would have gone to it is never spent
+    expect(loose).toThrow(CARD_PROJECT_REQUIRED)
+    expect(ledger.state().tasks.map(task => [task.id, task.number])).toEqual([['a', 1]])
+    ledger.dispose()
+  })
+
+  it('operator loading a stored document whose card names no project sees it numbered above the board', () => {
+    // Given a document whose card of a project carries number four and whose card without
+    // a project carries none. A board cannot create the second card - the case above
+    // pins the refusal - and a ledger wired to a current project would move it into that
+    // project at load, so the shape of a card naming nothing survives only in a stored
+    // document of a deployment that names no current project (the ledger of this case is
+    // built without one, so core/card-project.ts back-fills nothing). That is the only
+    // way the loose numbering bucket still has tenants, which is why the case writes the
+    // file instead of creating the card.
+    const root = tempRoot()
+    writeLedger(root, TASKS_FLOW_SCHEMA_VERSION, [
+      row({ id: 'a', title: 'Feature', workspaceId: 'ws-1', number: 4 }),
+      row({ id: 'b', title: 'Card that never named a project' }),
+    ])
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the card without a project is numbered above every number the board carries,
+    // because it stands next to every project, while the project keeps the number it
+    // shows, and the card still names no project
+    const cards = ledger.state().tasks
+    expect(cards.find(task => task.id === 'a')?.number).toBe(4)
+    expect(cards.find(task => task.id === 'b')?.number).toBe(5)
+    expect(cards.find(task => task.id === 'b')?.workspaceId).toBeUndefined()
+    ledger.dispose()
+  })
+
+  it('operator loading a document whose card the project back-fill moves gets it numbered in the project it lands in', () => {
+    // Given a document whose card without a project carries the number a card of the
+    // current project already shows. The load first moves the card into the current
+    // project (core/card-project.ts) and only then repairs the numbers, so the card
+    // arrives in a project where its shown number is taken.
+    const root = tempRoot()
+    writeLedger(root, TASKS_FLOW_SCHEMA_VERSION, [
+      row({ id: 'a', title: 'Feature', workspaceId: 'ws-current', number: 3 }),
+      row({ id: 'b', title: 'Card that never named a project', number: 3 }),
+    ])
+
+    // When the Host loads it with a current project of its own
+    const ledger = new HostTaskLedger(root, () => NOW, { currentProjectId: () => 'ws-current' })
+
+    // Then the card that lived in the project keeps the number it shows, and the moved
+    // card is numbered again inside it: uniqueness in the project wins over the number
+    // the loose card carried (docs/features/card-numbering.md)
+    const cards = ledger.state().tasks
+    expect(cards.find(task => task.id === 'a')?.number).toBe(3)
+    expect(cards.find(task => task.id === 'b')?.number).toBe(4)
+    expect(cards.find(task => task.id === 'b')?.workspaceId).toBe('ws-current')
     ledger.dispose()
   })
 

@@ -49,6 +49,7 @@
 ## Структура доски
 
 - Тип (`feature`/`task`/`bug`/`research`/`experiment`), плашка вида одна на все пять: [card-types](docs/features/card-types.md)
+- Проект у карточки появляется только при создании: один выбранный подставляется, от контейнера наследуется, без проекта создание блокировано: [project-multi-select](docs/features/project-multi-select.md), миграция безпроектных — [host-registry](docs/features/host-registry.md)
 - Номер (`number`) неизменяем: [card-numbering](docs/features/card-numbering.md)
 - Подсказка описания таска: [task-hint](docs/features/task-hint.md)
 - Окно текущей сессии на плашке: [session-hint](docs/features/session-hint.md)

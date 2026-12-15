@@ -13,7 +13,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NewTaskModal } from '../src/client/board/NewTaskModal.tsx'
 import { t } from '../src/client/locales.ts'
-import type { BoardController, ControllerSnapshot, ExecutionModelOption, ExecutionPresetOption } from '../src/core/controller.ts'
+import type { BoardController, ControllerSnapshot, ExecutionModelOption, ExecutionPresetOption, ExecutionWorkspaceOption } from '../src/core/controller.ts'
 import type { TaskRecord } from '../src/core/tasks.ts'
 import { openFormSection } from './form-sections.ts'
 
@@ -40,6 +40,9 @@ const MODELS: ExecutionModelOption[] = [
   { id: 'beta/plain', name: 'Plain', provider: 'beta', reasoning: { supported: false } },
 ]
 
+/** The one project the fake deployment serves; every card works in a project. */
+const WORKSPACES: ExecutionWorkspaceOption[] = [{ workspaceId: 'ws-1', title: 'Project one' }]
+
 interface DialogHarness {
   container: HTMLElement
   createTaskConfirmed: ReturnType<typeof vi.fn>
@@ -55,7 +58,7 @@ function renderDialog(options: { parentTask: TaskRecord }): DialogHarness {
     boardOpen: true,
     archiveView: false,
     selectedTaskId: undefined,
-    executionOptions: { workspaces: [], presets: PRESETS, models: MODELS },
+    executionOptions: { workspaces: WORKSPACES, presets: PRESETS, models: MODELS },
     pendingTaskIds: [],
     host: {
       revision: 1,
@@ -116,12 +119,15 @@ async function submit(container: HTMLElement, createTaskConfirmed: ReturnType<ty
 
 describe('the new-task dialog of a feature', () => {
   it('user opening the dialog under a feature sees the settings that feature states', () => {
-    // Given a feature that asks for a report, continues in its own session and
-    // states an elevated binding
+    // Given a feature of one project that asks for a report, continues in its
+    // own session and states an elevated binding
     const parent = {
       id: 'feature',
       title: 'Feature',
       type: 'feature',
+      // A card under a feature works in the project of that feature, so the
+      // feature names one (core/card-project.ts).
+      workspaceId: 'ws-1',
       reportResults: true,
       reuseSession: true,
       permission: 'danger-full-access',
@@ -138,11 +144,13 @@ describe('the new-task dialog of a feature', () => {
   })
 
   it('user clearing the report request of a feature sees the create state it, not the feature setting', async () => {
-    // Given a feature that asks for a report
+    // Given a feature of one project that asks for a report
     const parent = {
       id: 'feature',
       title: 'Feature',
       type: 'feature',
+      // The task this dialog creates takes its project from this feature.
+      workspaceId: 'ws-1',
       reportResults: true,
     } as unknown as TaskRecord
     const { container, createTaskConfirmed } = renderDialog({ parentTask: parent })

@@ -61,7 +61,7 @@ async function settle(): Promise<void> {
 /** Seed one todo card through the real create action. */
 function seedCard(ledger: HostTaskLedger, id: string): void {
   ledger.applyRequest('seed-' + id, {
-    kind: 'create', id, input: { title: id, description: '', prompt: id },
+    kind: 'create', id, input: { workspaceId: 'ws-1', title: id, description: '', prompt: id },
   })
 }
 

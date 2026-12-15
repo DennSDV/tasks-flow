@@ -64,7 +64,7 @@ function boardWithOpenRun(): { ledger: HostTaskLedger; root: string } {
   ledger.applyRequest('create', {
     kind: 'create',
     id: 'card-1',
-    input: { title: 'Card', description: '', prompt: 'do it', reportResults: true },
+    input: { workspaceId: 'ws-1', title: 'Card', description: '', prompt: 'do it', reportResults: true },
   })
   const opened = startExecution(ledger.getTask('card-1') as TaskRecord, NOW - 1000, 'exec-1').task
   ledger.saveTaskRecord({

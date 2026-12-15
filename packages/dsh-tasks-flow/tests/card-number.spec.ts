@@ -8,7 +8,8 @@
  * paints, and the back-fill a document written before numbers existed gets.
  */
 import { describe, expect, it } from 'vitest'
-import { assignMissingNumbers, cardNumberConflicts, cardNumberLabel, cardNumberQuery, cardScopeOf, freeCardNumber, hasUniqueCardNumbers, nextCardNumber, numberScopeOf } from '../src/core/card-number.ts'
+import { LOOSE_SCOPE, assignMissingNumbers, cardNumberConflicts, cardNumberLabel, cardNumberQuery, cardScopeOf, freeCardNumber, hasUniqueCardNumbers, nextCardNumber, numberScopeOf } from '../src/core/card-number.ts'
+import { CARD_PROJECT_REQUIRED } from '../src/core/card-project.ts'
 import { createTask, type TaskRecord } from '../src/core/tasks.ts'
 import { applyCreateTask } from '../src/core/use-cases/task-create.ts'
 import { applyUpdateTask } from '../src/core/use-cases/task-update.ts'
@@ -218,15 +219,42 @@ describe('the number of a card that names no project', () => {
     expect(filled.map(task => [task.id, task.number])).toEqual([['a', 7], ['b', 8]])
   })
 
-  it('operator sees a new card without a project take a number no card of the board shows', () => {
+  it('operator creating a card that names no project is refused and no card is numbered', () => {
     // Given a board whose highest number belongs to a project
     const tasks = [card('a', 'ws-1', 4)]
 
-    // When the operator creates a card without a project
+    // When the operator creates a root card that names no project
     const created = applyCreateTask(tasks, { title: 'f', description: '', prompt: 'p', type: 'feature' }, NOW, 'f')
 
-    // Then the card is numbered above every number the board shows
-    expect(created.task?.number).toBe(5)
+    // Then the create is refused with the project rule: no card is minted and the board
+    // is handed back untouched, so the number above the board is never spent on a card
+    // nobody chose a project for (core/card-project.ts)
+    expect(created.error).toBe(CARD_PROJECT_REQUIRED)
+    expect(created.task).toBeUndefined()
+    expect(created.tasks).toBe(tasks)
+  })
+
+  it('user loading a stored document of a projectless card sees it numbered above the board', () => {
+    // Given a board whose highest number belongs to a project, and a card that names no
+    // project. This shape cannot be built through a create any more - the case above
+    // pins that refusal - and a document holding one is projected when the ledger loads
+    // it, so a card still naming nothing reaches the board only from a stored document
+    // of a deployment that names no current project to move it into, or from an update
+    // patch that cleared the project of a card that had one. The numbering rule has to
+    // keep holding for those cards, so the state is written as the records such a
+    // document carries rather than created.
+    const board = [card('a', 'ws-1', 4), card('b')]
+
+    // When the board reads the number such a card may take, and back-fills the card that
+    // carries none
+    const next = nextCardNumber(board, LOOSE_SCOPE)
+    const filled = assignMissingNumbers(board)
+
+    // Then it is the one past the highest number of the whole board, because such a card
+    // floats next to every project and may not repeat a number any card shows, while the
+    // project keeps the number it already shows
+    expect(next).toBe(5)
+    expect(filled.map(task => [task.id, task.number])).toEqual([['a', 4], ['b', 5]])
   })
 })
 

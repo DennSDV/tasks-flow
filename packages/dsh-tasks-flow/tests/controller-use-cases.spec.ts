@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { BoardController, selectedTaskOf } from '../src/core/controller.ts'
+import { CARD_PROJECT_REQUIRED } from '../src/core/card-project.ts'
 import { nextRunAtMs } from '../src/core/schedule.ts'
 import { InMemoryTaskStore } from '../src/core/store.ts'
 import { createTask, settleExecution, startExecution, type TaskRecord } from '../src/core/tasks.ts'
@@ -25,7 +26,7 @@ function seed(n = 0): TaskRecord[] {
 describe('use-case: create', () => {
   it('mints a task and appends it to the ledger', () => {
     const before = seed()
-    const result = applyCreateTask(before, { title: ' New task ', description: ' d ', prompt: ' p ' }, NOW, 'id-x')
+    const result = applyCreateTask(before, { workspaceId: 'ws-1', title: ' New task ', description: ' d ', prompt: ' p ' }, NOW, 'id-x')
     expect(result.task?.title).toBe('New task')
     expect(result.tasks).toHaveLength(before.length + 1)
     expect(result.tasks[result.tasks.length - 1].id).toBe('id-x')
@@ -33,7 +34,7 @@ describe('use-case: create', () => {
 
   it('rejects a blank title and leaves the ledger untouched', () => {
     const before = seed()
-    const result = applyCreateTask(before, { title: '   ', description: '', prompt: '' }, NOW, 'id-x')
+    const result = applyCreateTask(before, { workspaceId: 'ws-1', title: '   ', description: '', prompt: '' }, NOW, 'id-x')
     expect(result.task).toBeUndefined()
     expect(result.tasks).toHaveLength(before.length)
     expect(result.tasks).toBe(before) // identical reference: no transition
@@ -44,7 +45,7 @@ describe('use-case: create', () => {
     const before = seed()
 
     // When the operator creates a feature and sends a run prompt
-    const result = applyCreateTask(before, { title: 'f', description: '', prompt: '  p ', type: 'feature' }, NOW, 'id-f')
+    const result = applyCreateTask(before, { workspaceId: 'ws-1', title: 'f', description: '', prompt: '  p ', type: 'feature' }, NOW, 'id-f')
 
     // Then the card is created without a run prompt
     expect(result.task?.prompt).toBe('')
@@ -55,14 +56,14 @@ describe('use-case: create', () => {
     const before = seed()
 
     // When the operator creates a bug and sends a run prompt
-    const result = applyCreateTask(before, { title: 'b', description: '', prompt: '  p ', type: 'bug' }, NOW, 'id-b')
+    const result = applyCreateTask(before, { workspaceId: 'ws-1', title: 'b', description: '', prompt: '  p ', type: 'bug' }, NOW, 'id-b')
 
     // Then the card keeps the prompt, trimmed
     expect(result.task?.prompt).toBe('p')
   })
 
   it('arms the requested schedule when enabled with a valid cron', () => {
-    const result = applyCreateTask(seed(), { title: 's', description: '', prompt: '', schedule: { enabled: true, cron: ' 0 23 * * * ' } }, NOW, 'id-s')
+    const result = applyCreateTask(seed(), { workspaceId: 'ws-1', title: 's', description: '', prompt: '', schedule: { enabled: true, cron: ' 0 23 * * * ' } }, NOW, 'id-s')
     expect(result.task?.schedule?.enabled).toBe(true)
     expect(result.task?.schedule?.cron).toBe('0 23 * * *')
     expect(result.task?.schedule?.nextRunAt).toBe(nextRunAtMs('0 23 * * *', NOW))
@@ -75,9 +76,23 @@ describe('use-case: create', () => {
       { enabled: false, cron: '0 9 * * *' },
     ]
     for (const schedule of requests) {
-      const result = applyCreateTask(seed(), { title: 's', description: '', prompt: '', schedule }, NOW, 'id-s')
+      const result = applyCreateTask(seed(), { workspaceId: 'ws-1', title: 's', description: '', prompt: '', schedule }, NOW, 'id-s')
       expect(result.task?.schedule).toBeUndefined()
     }
+  })
+
+  it('operator creating a root card that names no project gets a refusal', () => {
+    // Given a board with no cards and a create that names no project
+    const before = seed()
+
+    // When the create is applied: nothing stands in for the missing project,
+    // neither the new-card defaults nor the workspace of the calling session
+    const result = applyCreateTask(before, { title: 'p', description: '', prompt: '' }, NOW, 'id-p')
+
+    // Then no card is minted and the refusal names the project rule
+    expect(result.task).toBeUndefined()
+    expect(result.error).toBe(CARD_PROJECT_REQUIRED)
+    expect(result.tasks).toBe(before)
   })
 })
 
@@ -253,7 +268,7 @@ function makeController() {
 describe('BoardController routes use-cases (external contract)', () => {
   it('createTask/updateTask/deleteTask/setSchedule keep the public behavior', () => {
     const { controller, store } = makeController()
-    const task = controller.createTask({ title: ' New task ', description: '', prompt: '' })!
+    const task = controller.createTask({ workspaceId: 'ws-1', title: ' New task ', description: '', prompt: '' })!
     expect(selectedTaskOf(controller.getSnapshot())).toBeUndefined()
     controller.openTask(task.id)
     expect(selectedTaskOf(controller.getSnapshot())!.id).toBe(task.id)

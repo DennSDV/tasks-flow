@@ -12,7 +12,9 @@ The board header renders a project row (semantic part `project-filter`) built fr
 
 ## Alternatives considered
 
-Forcing a workspace selection whenever "all projects" is open, which is how the issue described it, was rejected: leaving the pin empty is the "most recent workspace" behaviour, and making it mandatory would add a step to every task for users who never open a project. That fallback was not implemented at the time — the runner passed no workspace at all and the run landed in the Host process working directory; [the workspace-inheritance note](../bug-fix/2026-09-30-task-board-workspace-inheritance.md) records what an empty pin means now.
+Forcing a workspace selection whenever "all projects" is open, which is how the issue described it, was rejected: leaving the pin empty is the "most recent workspace" behaviour, and making it mandatory would add a step to every task for users who never open a project. That fallback was not implemented at the time — the runner passed no workspace at all and the run landed in the Host process working directory; [the workspace-inheritance note](../bug-fix/2026-09-30-task-board-workspace-inheritance.md) records what an empty pin meant after that fix.
+
+This rejection is itself reversed for NEW cards by [a card names its project when it is created](../bug-fix/2026-12-15-a-card-names-its-project-when-it-is-created.md): a create that names no project — directly or through its parent — is refused, and a single selected project prefills the field so the step costs nothing. What this note still owns is the partition itself, and an existing card can still have its pin cleared by hand, which is why the run-time reading of an empty pin stays.
 
 Filtering by workspace path instead of id was rejected: the ledger stores the id, and a renamed or moved project directory must not detach its tasks.
 

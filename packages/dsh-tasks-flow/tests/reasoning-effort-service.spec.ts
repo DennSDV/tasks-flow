@@ -97,7 +97,7 @@ function harness(options: { catalog?: ModelCatalogView; rejectSelectModel?: bool
 
 /** One card created through the strict action gate the browser posts to. */
 function seedCard(live: Harness, id: string, input: Record<string, unknown>): void {
-  live.service.apply('seed-' + id, { kind: 'create', id, input: { title: id, description: '', prompt: 'do work', ...input } })
+  live.service.apply('seed-' + id, { kind: 'create', id, input: { workspaceId: 'workspace-fixture', title: id, description: '', prompt: 'do work', ...input } })
 }
 
 describe('reasoning effort on a board-launched execution', () => {

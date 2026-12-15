@@ -34,8 +34,11 @@ import { applySetParent } from '../src/core/use-cases/task-parent.ts'
 
 const NOW = 1_700_000_000_000
 
+// A card names its project (core/card-project.ts), and a subtask takes the
+// project of the chain it hangs under, so the stored seed cards name one: the
+// creates below are about the lineage rules, not about the project refusal.
 function task(id: string, overrides: Partial<TaskRecord> = {}): TaskRecord {
-  return { ...createTask({ title: id, description: '', prompt: id }, NOW, id), ...overrides }
+  return { ...createTask({ workspaceId: 'ws-1', title: id, description: '', prompt: id }, NOW, id), ...overrides }
 }
 
 describe('subtask depth gate', () => {
@@ -44,7 +47,7 @@ describe('subtask depth gate', () => {
     const tasks = [task('root')]
 
     // When the user creates a subtask under it
-    const result = applyCreateTask(tasks, { title: 'child', description: '', prompt: 'p', parentId: 'root' }, NOW, 'child')
+    const result = applyCreateTask(tasks, { workspaceId: 'ws-1', title: 'child', description: '', prompt: 'p', parentId: 'root' }, NOW, 'child')
 
     // Then the new task carries the parent link at depth one
     expect(result.task?.parentId).toBe('root')
@@ -58,7 +61,7 @@ describe('subtask depth gate', () => {
     expect(DEFAULT_SUBTASK_DEPTH).toBe(1)
 
     // When the user tries to create a subtask of that subtask
-    const second = applyCreateTask([...first.tasks], { title: 'grand', description: '', prompt: 'p', parentId: 'child' }, NOW, 'grand')
+    const second = applyCreateTask([...first.tasks], { workspaceId: 'ws-1', title: 'grand', description: '', prompt: 'p', parentId: 'child' }, NOW, 'grand')
 
     // Then the ledger is untouched and the refusal names the kind rule
     expect(second.task).toBeUndefined()
@@ -71,12 +74,12 @@ describe('subtask depth gate', () => {
     const tasks: readonly TaskRecord[] = [task('l0')]
 
     // When the operator creates the first task under the feature
-    const first = applyCreateTask(tasks, { title: 'l1', description: '', prompt: 'p', parentId: 'l0' }, NOW, 'l1', SUBTASK_DEPTH_MAX)
+    const first = applyCreateTask(tasks, { workspaceId: 'ws-1', title: 'l1', description: '', prompt: 'p', parentId: 'l0' }, NOW, 'l1', SUBTASK_DEPTH_MAX)
 
     // Then it is a task of the feature, and a task is a leaf: a card under it
     // is refused whatever the deployment's depth limit says
     expect(first.task?.type).toBe('task')
-    const overflow = applyCreateTask(first.tasks, { title: 'l2', description: '', prompt: 'p', parentId: 'l1' }, NOW, 'l2', SUBTASK_DEPTH_MAX)
+    const overflow = applyCreateTask(first.tasks, { workspaceId: 'ws-1', title: 'l2', description: '', prompt: 'p', parentId: 'l1' }, NOW, 'l2', SUBTASK_DEPTH_MAX)
     expect(overflow.task).toBeUndefined()
     expect(overflow.error).toContain('cannot own subtasks')
   })
@@ -138,8 +141,8 @@ describe('subtask target inheritance', () => {
     const parent = task('root', { workspaceId: 'ws-1', mode: 'preset-1', permission: 'workspace-write', model: 'p/m' })
 
     // When the user creates one subtask without targets and one with overrides
-    const inherited = applyCreateTask([parent], { title: 'a', description: '', prompt: 'p', parentId: 'root' }, NOW, 'a')
-    const overridden = applyCreateTask([parent], { title: 'b', description: '', prompt: 'p', parentId: 'root', model: 'other/model' }, NOW, 'b')
+    const inherited = applyCreateTask([parent], { workspaceId: 'ws-1', title: 'a', description: '', prompt: 'p', parentId: 'root' }, NOW, 'a')
+    const overridden = applyCreateTask([parent], { workspaceId: 'ws-1', title: 'b', description: '', prompt: 'p', parentId: 'root', model: 'other/model' }, NOW, 'b')
 
     // Then both copy the parent contract and the second keeps its own model,
     // while the PERMISSION stays unresolvable-on-card: it is inherited live at
@@ -156,7 +159,7 @@ describe('subtask target inheritance', () => {
     const parent = task('root', { permission: 'danger-full-access', permissionConfirmedAt: NOW })
 
     // When the user creates a subtask without its own permission
-    const inherited = applyCreateTask([parent], { title: 'a', description: '', prompt: 'p', parentId: 'root' }, NOW, 'a')
+    const inherited = applyCreateTask([parent], { workspaceId: 'ws-1', title: 'a', description: '', prompt: 'p', parentId: 'root' }, NOW, 'a')
     const child = inherited.task as TaskRecord
 
     // Then the card carries no binding of its own...
@@ -198,7 +201,7 @@ describe('subtask target inheritance', () => {
     })
 
     // When the user creates a subtask without its own permission
-    const inherited = applyCreateTask([parent], { title: 'a', description: '', prompt: 'p', parentId: 'root' }, NOW, 'a')
+    const inherited = applyCreateTask([parent], { workspaceId: 'ws-1', title: 'a', description: '', prompt: 'p', parentId: 'root' }, NOW, 'a')
 
     // Then nothing is copied onto the card, the bundle references stay with the
     // parent, and the launch still resolves the bundle's binding live
@@ -474,21 +477,21 @@ describe('subtask wire gate', () => {
     // Given a create envelope carrying a parent link
     const envelope = {
       requestId: 'r1',
-      action: { kind: 'create', id: 'child', input: { title: 'c', description: '', prompt: 'p', parentId: 'root' } },
+      action: { kind: 'create', id: 'child', input: { workspaceId: 'ws-1', title: 'c', description: '', prompt: 'p', parentId: 'root' } },
     }
 
     // When the Host parses it
     const parsed = parseActionEnvelope(envelope)
 
     // Then the parent link survives the gate
-    expect(parsed?.action).toMatchObject({ kind: 'create', input: { parentId: 'root' } })
+    expect(parsed?.action).toMatchObject({ kind: 'create', input: { workspaceId: 'ws-1', parentId: 'root' } })
   })
 
   it('user creating a subtask with a blank parent id is refused by the wire gate', () => {
     // Given a create envelope whose parent id is blank
     const envelope = {
       requestId: 'r2',
-      action: { kind: 'create', id: 'child', input: { title: 'c', description: '', prompt: 'p', parentId: '   ' } },
+      action: { kind: 'create', id: 'child', input: { workspaceId: 'ws-1', title: 'c', description: '', prompt: 'p', parentId: '   ' } },
     }
 
     // When the Host parses it

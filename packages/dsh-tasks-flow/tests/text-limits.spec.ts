@@ -260,7 +260,7 @@ describe('the Host applying the configured limits', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW, {
       textLimits: () => ({ ...DEFAULT_TEXT_LIMITS, runResultSummaryMaxLength: 5 }),
     })
-    ledger.applyRequest('create-1', { kind: 'create', id: 'card-a', input: { title: 'A', description: '', prompt: 'p' } })
+    ledger.applyRequest('create-1', { kind: 'create', id: 'card-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
 
     // When the operator records a result
     ledger.applyRequest('report-1', {
@@ -280,7 +280,7 @@ describe('the Host applying the configured limits', () => {
     const ledger = new HostTaskLedger(tempRoot(), () => NOW, {
       textLimits: () => ({ ...DEFAULT_TEXT_LIMITS, executionSummaryMaxLength: DROPPED_TEXT_LENGTH }),
     })
-    ledger.applyRequest('create-1', { kind: 'create', id: 'card-a', input: { title: 'A', description: '', prompt: 'p' } })
+    ledger.applyRequest('create-1', { kind: 'create', id: 'card-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
     const executionId = ledger.applyRequest('run-1', { kind: 'run', taskId: 'card-a' }).state.tasks[0].executions[0].id
 
     // When the run settles with the text it left behind
@@ -297,7 +297,7 @@ describe('the Host applying the configured limits', () => {
     // Given a ledger that already holds a run result
     const root = tempRoot()
     const writer = new HostTaskLedger(root, () => NOW)
-    writer.applyRequest('create-1', { kind: 'create', id: 'card-a', input: { title: 'A', description: '', prompt: 'p' } })
+    writer.applyRequest('create-1', { kind: 'create', id: 'card-a', input: { workspaceId: 'ws-1', title: 'A', description: '', prompt: 'p' } })
     writer.applyRequest('report-1', {
       kind: 'report-result',
       taskId: 'card-a',

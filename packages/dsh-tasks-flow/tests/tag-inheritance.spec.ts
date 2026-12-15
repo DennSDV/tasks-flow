@@ -20,10 +20,16 @@ import { createTask, type TaskRecord, type TaskTag } from '../src/core/tasks.ts'
 
 const NOW = 1_700_000_000_000
 
-/** One card carrying the given labels and (optionally) an inheritance mode. */
+/**
+ * One card carrying the given labels and (optionally) an inheritance mode.
+ *
+ * A card names its project (core/card-project.ts) and a subtask takes the
+ * project of its chain, so the seeded parent names one: a create under it is
+ * about the labels here, not about the missing-project refusal.
+ */
 function card(id: string, tags?: TaskTag[], extra: Partial<TaskRecord> = {}): TaskRecord {
   return {
-    ...createTask({ title: id, description: '', prompt: id }, NOW - 1000, id),
+    ...createTask({ workspaceId: 'ws-1', title: id, description: '', prompt: id }, NOW - 1000, id),
     ...(tags === undefined ? {} : { tags }),
     ...extra,
   }
@@ -157,7 +163,7 @@ describe('label inheritance: creation', () => {
     const parent = card('p', [{ name: 'ship' }], { tagInheritance: 'all' })
 
     // When a subtask is created under it
-    const result = applyCreateTask([parent], { title: 'c', description: '', prompt: 'c', parentId: 'p' }, NOW, 'c')
+    const result = applyCreateTask([parent], { workspaceId: 'ws-1', title: 'c', description: '', prompt: 'c', parentId: 'p' }, NOW, 'c')
 
     // Then the new card already carries the parent's labels
     expect(names(result.task)).toEqual(['ship'])
@@ -169,7 +175,7 @@ describe('label inheritance: creation', () => {
     const parent = card('p', [{ name: 'ship' }], { tagInheritance: 'none' })
 
     // When a subtask is created under it with its own label
-    const result = applyCreateTask([parent], { title: 'c', description: '', prompt: 'c', parentId: 'p', tags: [{ name: 'own' }] }, NOW, 'c')
+    const result = applyCreateTask([parent], { workspaceId: 'ws-1', title: 'c', description: '', prompt: 'c', parentId: 'p', tags: [{ name: 'own' }] }, NOW, 'c')
 
     // Then only its own label is there
     expect(names(result.task)).toEqual(['own'])
@@ -178,7 +184,7 @@ describe('label inheritance: creation', () => {
   it('user creating a card with a mode sees that mode kept', () => {
     // Given no parent at all
     // When a card is created with an inheritance mode
-    const result = applyCreateTask([], { title: 'c', description: '', prompt: 'c', tagInheritance: 'all' }, NOW, 'c')
+    const result = applyCreateTask([], { workspaceId: 'ws-1', title: 'c', description: '', prompt: 'c', tagInheritance: 'all' }, NOW, 'c')
 
     // Then the mode is stored
     expect(result.task?.tagInheritance).toBe('all')
