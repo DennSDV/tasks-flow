@@ -2221,6 +2221,20 @@ button.priorityValue:hover:not(:disabled) {
   overflow-wrap: anywhere;
 }
 
+/* The concluded review rounds read as one list of folds: the 8px between two
+   rows is the group's gap, not a margin a row carries, so the list spaces
+   itself exactly like `.detailFolds` and the rows stay flush with the section
+   above and below it. */
+.reviewRounds {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 /* The view's controls are shared with the board's form dialogs, where this
    scale does not apply; inside the panel they read as body copy or as meta so
    the three-step budget holds. */

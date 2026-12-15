@@ -747,6 +747,43 @@ describe('the review report of the card', () => {
     })
   }
 
+  /** The rows the concluded rounds fold into, newest first. */
+  function reviewRows(container: HTMLElement): HTMLElement[] {
+    return [...container.querySelectorAll<HTMLElement>('[data-dsh-part="review-history"] > [data-review-status]')]
+  }
+
+  /** One concluded round of the review. */
+  function reviewRow(container: HTMLElement, index = 0): HTMLElement {
+    const row = reviewRows(container)[index]
+    if (row === undefined) throw new Error(`no review row at ${index}`)
+    return row
+  }
+
+  /** The fold of one concluded round. */
+  function reviewRowSection(container: HTMLElement, index = 0): Element {
+    const section = reviewRow(container, index).querySelector('section')
+    if (section === null) throw new Error(`no fold on review row ${index}`)
+    return section
+  }
+
+  /** The clickable line of one concluded round. */
+  function reviewRowHeader(container: HTMLElement, index = 0): HTMLButtonElement {
+    const header = reviewRowSection(container, index).querySelector<HTMLButtonElement>('button[aria-expanded]')
+    if (header === null) throw new Error(`no header on review row ${index}`)
+    return header
+  }
+
+  /** Close one folded round and play its exit leg to the end on deterministic timers. */
+  function closeReviewRow(header: HTMLButtonElement): void {
+    vi.useFakeTimers()
+    try {
+      act(() => { header.click() })
+      act(() => { vi.advanceTimersByTime(OVERLAY_EXIT_MS + 1) })
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
   it('user of a card under review sees the live round and can stop it and watch it', async () => {
     // Given a card whose reviewer is reading the work right now
     const { container, controller: board } = renderDetail(reviewed(
@@ -794,13 +831,110 @@ describe('the review report of the card', () => {
     // When the user opens the card
     // Then the live round is over: no stop, no live block
     expect(container.querySelector('[data-dsh-part="review-live"]')).toBeNull()
-    // And the history lists both verdicts, the newest first, with their reasons
+    // And the history lists both verdicts, the newest first, with their rounds
     const rows = [...container.querySelectorAll('[data-dsh-part="review-history"] li')]
     expect(rows.map(row => row.getAttribute('data-review-status'))).toEqual(['approved', 'rejected'])
     expect(rows[0]?.textContent).toContain('round 2')
-    expect(rows[0]?.textContent).toContain('the test is there')
     expect(rows[1]?.textContent).toContain('round 1')
-    expect(rows[1]?.textContent).toContain('the widget has no test')
+
+    // When the user opens the newest round
+    act(() => { reviewRowHeader(container, 0).click() })
+
+    // Then the reviewer's own reason is inside it
+    expect(container.textContent).toContain('the test is there')
+  })
+
+  it('user of a passed review finds its round folded to one green row', () => {
+    // Given a card whose review approved the work
+    const { container } = renderDetail(reviewed(
+      { status: 'approved', reason: 'the test is there', round: 1, reviewedAt: 2_000 },
+    ))
+
+    // When the user looks at the review report
+    // Then the round is one folded row wearing the passed verdict
+    const header = reviewRowHeader(container)
+    expect(reviewRowSection(container).getAttribute('data-tone')).toBe('success')
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+    // And the row names the verdict while the reviewer's reason stays folded
+    expect(header.textContent).toContain(t('detail.review.status.approved'))
+    expect(header.textContent).toContain(t('detail.review.round', { round: '1' }))
+    expect(container.textContent).not.toContain('the test is there')
+  })
+
+  it('user of a review returned to work finds its round folded to one red row', () => {
+    // Given a card whose review sent the work back
+    const { container } = renderDetail(reviewed(
+      { status: 'rejected', reason: 'the widget has no test', round: 1, reviewedAt: 2_000 },
+    ))
+
+    // When the user looks at the review report
+    // Then the round is one folded row wearing the returned verdict
+    const header = reviewRowHeader(container)
+    expect(reviewRowSection(container).getAttribute('data-tone')).toBe('error')
+    expect(header.textContent).toContain(t('detail.review.status.rejected'))
+    expect(container.textContent).not.toContain('the widget has no test')
+  })
+
+  it('user of a card reviewed twice finds one folded row per round, each with its own colour', () => {
+    // Given a card the reviewer sent back once and then approved
+    const { container } = renderDetail(reviewed(
+      { status: 'approved', reason: 'the test is there', round: 2, reviewedAt: 3_000 },
+      [
+        { status: 'rejected', reason: 'the widget has no test', round: 1, reviewedAt: 2_000 },
+        { status: 'approved', reason: 'the test is there', round: 2, reviewedAt: 3_000 },
+      ],
+    ))
+
+    // When the user looks at the review report
+    // Then each round is its own folded row, the newest first
+    const rows = reviewRows(container)
+    expect(rows).toHaveLength(2)
+    expect(rows.map(row => row.getAttribute('data-review-status'))).toEqual(['approved', 'rejected'])
+    // And each row wears the verdict of its own round
+    expect(reviewRowSection(container, 0).getAttribute('data-tone')).toBe('success')
+    expect(reviewRowSection(container, 1).getAttribute('data-tone')).toBe('error')
+    // And both rows are folded, each naming its own verdict
+    expect(reviewRowHeader(container, 0).getAttribute('aria-expanded')).toBe('false')
+    expect(reviewRowHeader(container, 1).getAttribute('aria-expanded')).toBe('false')
+    expect(reviewRowHeader(container, 0).textContent).toContain(t('detail.review.status.approved'))
+    expect(reviewRowHeader(container, 1).textContent).toContain(t('detail.review.status.rejected'))
+  })
+
+  it('user clicking a review row finds its reason, and clicking it again folds it back', () => {
+    // Given a card whose review left a reason on the round
+    const { container } = renderDetail(reviewed(
+      { status: 'rejected', reason: 'the widget has no test', round: 1, reviewedAt: 2_000 },
+    ))
+    const header = reviewRowHeader(container)
+
+    // When the user clicks the row
+    act(() => { header.click() })
+
+    // Then the round opens and the reviewer's reason is readable
+    expect(header.getAttribute('aria-expanded')).toBe('true')
+    expect(container.textContent).toContain('the widget has no test')
+
+    // When the user clicks the row again and the exit leg plays out
+    closeReviewRow(header)
+
+    // Then the card is back to one folded row
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+    expect(container.textContent).not.toContain('the widget has no test')
+  })
+
+  it('user of a review that ended without a verdict finds its row without a colour', () => {
+    // Given a card whose review a person stopped, and one whose session crashed
+    const stopped = renderDetail(reviewed(
+      { status: 'stopped', reason: 'the review was stopped by the operator', round: 1, reviewedAt: 2_000 },
+    ))
+    const crashed = renderDetail(reviewed(
+      { status: 'crashed', reason: '', round: 2, reviewedAt: 3_000 },
+    ))
+
+    // When the user looks at the folded rows
+    // Then neither row wears a verdict colour: a review that judged nothing is not red
+    expect(reviewRowSection(stopped.container).hasAttribute('data-tone')).toBe(false)
+    expect(reviewRowSection(crashed.container).hasAttribute('data-tone')).toBe(false)
   })
 
   it('user of a card reviewed before the history existed still sees its verdict', () => {
@@ -810,10 +944,10 @@ describe('the review report of the card', () => {
     ))
 
     // When the user opens the card
-    // Then the report shows that single round
-    const rows = [...container.querySelectorAll('[data-dsh-part="review-history"] li')]
+    // Then the report shows that single round as one folded row
+    const rows = reviewRows(container)
     expect(rows).toHaveLength(1)
-    expect(rows[0]?.textContent).toContain('stopped by the operator')
+    expect(reviewRowHeader(container).textContent).toContain('stopped by the operator')
   })
 
   it('user of a card nobody reviewed sees no review report at all', () => {

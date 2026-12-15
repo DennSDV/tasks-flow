@@ -168,6 +168,21 @@ export const REVIEW_OUTCOME_KEY: Record<ReviewVerdictStatus, TasksFlowKey> = {
 }
 
 /**
+ * The colour a concluded review round wears on its folded row.
+ *
+ * `approved` passed the work and `rejected` sent it back, so those two are the
+ * green and the red of the review column. Every other concluded state is
+ * neutral: `reformat` and `evidence` return the REPORT, not the work, and
+ * `silent`, `crashed`, `stopped` and `unisolated` judged nothing at all — a
+ * round that decided nothing is not a red review, exactly like the waiting
+ * outcomes of the test column.
+ */
+export const REVIEW_TONE: Partial<Record<ReviewVerdictStatus, 'success' | 'error'>> = {
+  approved: 'success',
+  rejected: 'error',
+}
+
+/**
  * A state mark of a card.
  *
  * A mark is computed from what the record already holds: it is not a tag and

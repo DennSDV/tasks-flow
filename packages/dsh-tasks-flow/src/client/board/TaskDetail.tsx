@@ -28,7 +28,7 @@ import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
 import { CardNumber } from './CardNumber.tsx'
-import { cardNumberTitle, MERGE_STATUS_KEY, REVIEW_OUTCOME_KEY } from './card-view.ts'
+import { cardNumberTitle, MERGE_STATUS_KEY, REVIEW_OUTCOME_KEY, REVIEW_TONE } from './card-view.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { budgetLabel, defaultZonedInputValue, endedLabel, nextRunLabel, parseZonedInput, runCapOption, skippedLabel, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import css from '../board.module.css'
@@ -1558,9 +1558,17 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
  * And a review that ended leaves no trace once the next round overwrites its
  * verdict. This section is the answer to both: the live row names the round,
  * the session and the stop, and the history lists every concluded verdict of
- * the card — time, outcome, round and the reviewer's own reason — newest
+ * the card — round, outcome, time and the reviewer's own reason — newest
  * first. A card whose reviews concluded before the history existed still
  * shows the one verdict it carries.
+ *
+ * Every concluded round folds into one row (`FoldSection`), exactly like the
+ * test report beside it: the card is not a column the review history occupies
+ * by force, and two rounds are two rows, closed by default. The row wears the
+ * verdict it folds — green for `approved`, red for `rejected` — and stays
+ * neutral for every other state, because a review that judged nothing (a crash,
+ * a stop, a return of the report) is not a red review. The reviewer's reason
+ * and its remarks wait inside the open row.
  *
  * @param controller - the board controller the moves go through.
  * @param task - the card the panel shows.
@@ -1631,20 +1639,38 @@ function ReviewSection({ controller, task, pending, archived, timeZone }: {
         </div>
       )}
       {entries.length > 0 && (
-        <ul className={css.commentList} data-dsh-part="review-history">
-          {[...entries].reverse().map((entry, index) => (
-            <li
-              key={`${entry.reviewedAt}-${entry.round}-${entry.status}-${index}`}
-              className={css.commentRow}
-              data-review-status={entry.status}
-            >
-              <span className={css.commentMeta}>{formatHostTimestamp(entry.reviewedAt, timeZone)}</span>
-              <span className={css.commentText}>
-                {t(REVIEW_OUTCOME_KEY[entry.status])} · {t('detail.review.round', { round: String(entry.round) })}
-                {entry.reason.trim() === '' ? '' : ` — ${entry.reason}`}
-              </span>
-            </li>
-          ))}
+        <ul className={css.reviewRounds} data-dsh-part="review-history">
+          {[...entries].reverse().map((entry, index) => {
+            const outcome = t(REVIEW_OUTCOME_KEY[entry.status])
+            const round = t('detail.review.round', { round: String(entry.round) })
+            const time = formatHostTimestamp(entry.reviewedAt, timeZone)
+            const findings = entry.findings ?? []
+            return (
+              <li
+                key={`${entry.reviewedAt}-${entry.round}-${entry.status}-${index}`}
+                data-review-status={entry.status}
+              >
+                <FoldSection
+                  title={`${outcome} · ${round}`}
+                  summary={time}
+                  hint={`${outcome} · ${round} · ${time}`}
+                  tone={REVIEW_TONE[entry.status]}
+                >
+                  <p className={css.detailMeta}>{time}</p>
+                  {entry.reason.trim() !== '' && <p className={css.detailText}>{entry.reason}</p>}
+                  {findings.length > 0 && (
+                    <ul className={css.commentList}>
+                      {findings.map((finding, findingIndex) => (
+                        <li key={findingIndex} className={css.commentRow}>
+                          <span className={css.commentText}>{finding}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </FoldSection>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>
