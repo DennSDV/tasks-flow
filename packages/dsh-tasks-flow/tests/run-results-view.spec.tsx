@@ -96,6 +96,7 @@ interface Comment {
   questionId: string
   text: string
   decision: boolean
+  linksExplanation?: string
 }
 
 /**
@@ -156,8 +157,8 @@ function controllerFake(tasks: TaskRecord[] = []): {
       promoted.push([taskId, questionId])
       return true
     }),
-    commentOpenQuestion: vi.fn(async (taskId: string, questionId: string, text: string, decision = false) => {
-      commented.push({ taskId, questionId, text, decision })
+    commentOpenQuestion: vi.fn(async (taskId: string, questionId: string, text: string, decision = false, linksExplanation?: string) => {
+      commented.push({ taskId, questionId, text, decision, ...(linksExplanation === undefined ? {} : { linksExplanation }) })
       return true
     }),
     escalateOpenQuestion: vi.fn(async (taskId: string, questionId: string, type: string, words?: string, gates: Record<string, unknown> = {}) => {
@@ -724,7 +725,7 @@ describe('the explanation a run wrote', () => {
     expect(footerButtons[0]?.textContent).toBe(t('detail.runResults.question.explanation.closeWindow'))
   })
 
-  it('operator keeping the explanation on the card asks the board once and the button is gone after', async () => {
+  it('operator keeping the explanation on the card asks for one link line and the button is gone after', async () => {
     // Given a card whose question carries an explanation of the model
     const { controller, commented } = controllerFake()
     const container = render(<TaskDetail
@@ -738,9 +739,12 @@ describe('the explanation a run wrote', () => {
     if (dialog === undefined) throw new Error('the window of the explanation is not open')
     await press(buttonBy(dialog, '[data-run-explanation-save]'))
 
-    // Then the board is asked for that comment once, and it is not a decision
+    // Then the board is asked for ONE comment once, its text is the link label
+    // and its anchor names THIS explanation entry, and it is not a decision:
+    // the wall of the explanation itself never travels to the comments
     expect(commented).toHaveLength(1)
-    expect(commented[0]?.text).toBe('the flag is read once')
+    expect(commented[0]?.text).toBe(t('detail.runResults.question.explanation.link'))
+    expect(commented[0]?.linksExplanation).toBe('entry-1')
     expect(commented[0]?.decision).toBe(false)
     // And the window stays open for its other actions with the add button gone
     expect(dialog.querySelector('[data-run-explanation-save]')).toBeNull()
@@ -769,6 +773,118 @@ describe('the explanation a run wrote', () => {
     const dialog = dialogByLabel(t('detail.runResults.question.explanation.title'))
     expect(dialog?.querySelector('[data-run-explanation-save]')).toBeNull()
     expect(dialog?.querySelectorAll('[data-run-explanation-delete]')).toHaveLength(1)
+  })
+
+  it('operator receiving an explanation finds the comments of the question clean', () => {
+    // Given a question whose only entry is the explanation the run wrote
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({ openQuestions: [question({ entries: [entry({ kind: 'explanation', author: 'model', text: 'the flag is read once' })] })] })}
+    />)
+
+    // When the operator reads the question
+    const row = questionRow(container)
+
+    // Then the comments area carries nothing: the explanation is in its window
+    // alone, and no wall of its text has been copied under the question
+    expect(row.querySelector('[data-run-question-history]')).toBeNull()
+    expect(row.textContent).not.toContain('the flag is read once')
+  })
+
+  it('operator opening the history of a question with an explanation reads the comments without it', async () => {
+    // Given a question whose run answered and on which the operator commented
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({
+        openQuestions: [question({
+          entries: [
+            entry({ id: 'entry-1', kind: 'explanation', author: 'model', text: 'the flag is read once' }),
+            entry({ id: 'entry-2', kind: 'comment', author: 'operator', text: 'then we keep it' }),
+          ],
+        })],
+      })}
+    />)
+
+    // When the operator opens the history of the question
+    const row = questionRow(container)
+    const fold = buttonWithText(row, t('detail.runResults.question.history'))
+    if (fold === undefined) throw new Error('the question has no history')
+    await press(fold)
+    const history = row.querySelector('[data-run-question-history="question-1"]')
+
+    // Then the person's words are there and the explanation text is not, and the
+    // fold counts what was said rather than what the model wrote
+    expect(history?.textContent).toContain('then we keep it')
+    expect(history?.textContent).not.toContain('the flag is read once')
+    expect(history?.querySelectorAll('[data-run-question-entry]')).toHaveLength(1)
+  })
+
+  it('operator who added the explanation reads it in the comments as one link line opening its window', async () => {
+    // Given a question whose explanation the operator added as a link line
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({
+        openQuestions: [question({
+          entries: [
+            entry({ id: 'entry-1', kind: 'explanation', author: 'model', text: 'the flag is read once' }),
+            entry({ id: 'entry-2', kind: 'comment', author: 'operator', text: t('detail.runResults.question.explanation.link'), linksExplanation: 'entry-1' }),
+          ],
+        })],
+      })}
+    />)
+
+    // When the operator opens the history and reads the line
+    const row = questionRow(container)
+    const fold = buttonWithText(row, t('detail.runResults.question.history'))
+    if (fold === undefined) throw new Error('the question has no history')
+    await press(fold)
+    const history = row.querySelector('[data-run-question-history="question-1"]')
+    const link = history?.querySelector<HTMLElement>('[data-run-question-explanation-link="entry-2"]')
+
+    // Then the line is one link, not a wall: the explanation text stays out of it
+    expect(link?.textContent).toBe(t('detail.runResults.question.explanation.link'))
+    expect(history?.textContent).not.toContain('the flag is read once')
+
+    // When the operator clicks the link
+    if (link === undefined || link === null) throw new Error('the line is not a link')
+    await press(link)
+
+    // Then the window of the explanation opens with the LINKED explanation, and
+    // it offers the same explanation to the comments no more
+    const dialog = dialogByLabel(t('detail.runResults.question.explanation.title'))
+    expect(dialog?.querySelector('[data-run-explanation-text]')?.textContent).toContain('the flag is read once')
+    expect(dialog?.querySelector('[data-run-explanation-save]')).toBeNull()
+  })
+
+  it('operator reading a link line whose explanation was deleted sees the plain line it stored', async () => {
+    // Given a question whose operator line links an explanation that is gone
+    const { controller } = controllerFake()
+    const container = render(<TaskDetail
+      controller={controller}
+      task={card({
+        openQuestions: [question({
+          entries: [
+            entry({ id: 'entry-2', kind: 'comment', author: 'operator', text: t('detail.runResults.question.explanation.link'), linksExplanation: 'entry-1' }),
+          ],
+        })],
+      })}
+    />)
+
+    // When the operator opens the history of the question
+    const row = questionRow(container)
+    const fold = buttonWithText(row, t('detail.runResults.question.history'))
+    if (fold === undefined) throw new Error('the question has no history')
+    await press(fold)
+    const history = row.querySelector('[data-run-question-history="question-1"]')
+
+    // Then the line stands as the comment it was: short, readable, not a link
+    // that opens nothing
+    expect(history?.querySelectorAll('[data-run-question-explanation-link]')).toHaveLength(0)
+    expect(history?.querySelector('[data-run-question-entry="entry-2"]')?.textContent)
+      .toContain(t('detail.runResults.question.explanation.link'))
   })
 
   it('operator deleting the explanation from the window asks the board to take it away', async () => {

@@ -492,6 +492,49 @@ describe('the question actions of a card', () => {
     expect(updated?.entries[0]).toMatchObject({ kind: 'comment', author: 'operator', text: 'use the short format', at: NOW })
   })
 
+  it('operator adding the explanation leaves ONE line in the history, anchored to it', () => {
+    // Given a card whose question carries an explanation the run wrote
+    const tasks = [card('card-a', {
+      openQuestions: [question({
+        entries: [{ id: 'question-entry-1-1', at: NOW - 400, kind: 'explanation', author: 'model', text: 'the short format is the standard' }],
+      })],
+    })]
+
+    // When the operator adds the explanation to the comments as the link line
+    const outcome = applyReportResult(tasks, questionAction('comment-question', { text: 'Open explanation', linksExplanation: 'question-entry-1-1' }), NOW)
+
+    // Then the history carries one short comment of the person, pointing at the
+    // explanation entry by its id — and not a copy of its text
+    expect(outcome.applied).toBe(true)
+    const updated = outcome.tasks[0]?.openQuestions?.[0]
+    expect(updated?.entries).toHaveLength(2)
+    expect(updated?.entries[1]).toMatchObject({ kind: 'comment', author: 'operator', text: 'Open explanation', linksExplanation: 'question-entry-1-1' })
+  })
+
+  it('operator linking an explanation the question does not carry is refused, entry and all', () => {
+    // Given a card whose question carries an explanation and a plain comment
+    const tasks = [card('card-a', {
+      openQuestions: [question({
+        entries: [
+          { id: 'question-entry-1-1', at: NOW - 400, kind: 'explanation', author: 'model', text: 'the short format is the standard' },
+          { id: 'question-entry-2-1', at: NOW - 300, kind: 'comment', author: 'operator', text: 'noted' },
+        ],
+      })],
+    })]
+
+    // When a comment names an anchor that is gone, and when it names a comment
+    const stale = applyReportResult(tasks, questionAction('comment-question', { text: 'Open explanation', linksExplanation: 'question-entry-gone' }), NOW)
+    const notExplanation = applyReportResult(tasks, questionAction('comment-question', { text: 'Open explanation', linksExplanation: 'question-entry-2-1' }), NOW)
+
+    // Then both are refused by name: a link never points at nothing, and never
+    // at a thing that was not an explanation
+    expect(stale.applied).toBe(false)
+    expect(stale.error).toBe('this question carries no explanation entry with that id')
+    expect(stale.tasks).toBe(tasks)
+    expect(notExplanation.applied).toBe(false)
+    expect(notExplanation.error).toBe('this question carries no explanation entry with that id')
+  })
+
   it('operator saving a comment as an architectural decision gives a decision entry', () => {
     // Given a card whose run left one open question
     const tasks = [card('card-a', { openQuestions: [question()] })]
@@ -801,6 +844,43 @@ describe('the run-result wire gate', () => {
       text: 'the short format is the standard',
       decision: true,
     })
+  })
+
+  it('operator sending a comment that links to an explanation gets the link through the gate', () => {
+    // Given a comment line the explanation window writes: its anchor names the
+    // head entry of the explanation, and the gate lets the bounded id through
+    const action = {
+      kind: 'report-result',
+      taskId: 'card-a',
+      operation: 'comment-question',
+      questionId: 'question-1',
+      text: 'Open explanation',
+      linksExplanation: 'question-entry-9-2',
+    }
+
+    // When the action envelope is parsed
+    const parsed = parseActionEnvelope({ requestId: 'comment-link-ok', action })
+    const blank = parseActionEnvelope({ requestId: 'comment-link-blank', action: { ...action, linksExplanation: '   ' } })
+
+    // Then the link travels as it was, and a link that says nothing is dropped
+    // rather than stored as a pointer at nowhere
+    expect(parsed?.action).toEqual(action)
+    expect(blank?.action).toEqual({ ...action, linksExplanation: undefined })
+    expect(blank?.action).not.toHaveProperty('linksExplanation')
+  })
+
+  it('operator sending a comment link of the wrong type or past the id bound gets it refused', () => {
+    // Given comment actions whose link is not readable text or too long to be an id
+    const rejected = [
+      { kind: 'report-result', taskId: 'card-a', operation: 'comment-question', questionId: 'question-1', text: 'Open explanation', linksExplanation: 42 },
+      { kind: 'report-result', taskId: 'card-a', operation: 'comment-question', questionId: 'question-1', text: 'Open explanation', linksExplanation: 'x'.repeat(129) },
+    ]
+
+    // When each action envelope is parsed
+    const parsed = rejected.map((action, index) => parseActionEnvelope({ requestId: `comment-link-bad-${String(index)}`, action }))
+
+    // Then every one of them is refused
+    expect(parsed).toEqual(rejected.map(() => undefined))
   })
 
   it('operator sending a reopen gets it accepted', () => {

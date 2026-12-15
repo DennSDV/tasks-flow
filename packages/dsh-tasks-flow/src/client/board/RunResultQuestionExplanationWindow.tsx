@@ -6,10 +6,12 @@
  * window is where a person reads it and says what happens to IT, and it carries
  * three actions and nothing else:
  *
- * - add the explanation to the comments, so the card keeps it as its own
- *   record — once, because the same words added twice say nothing new: after
- *   the first accepted write the button is gone, and it does not come back
- *   while the card already carries the explanation as a comment;
+ * - add the explanation to the comments, so the card keeps a line pointing at
+ *   it — the line is ONE link, never a copy of the text: the explanation stays
+ *   in this window and the comment opens it on click. Once, because the same
+ *   explanation linked twice says nothing new: after the first accepted write
+ *   the button is gone, and it does not come back while the card already
+ *   carries the link (or, on the older cards, the whole text as a comment);
  * - delete the explanation, when it says nothing worth keeping: the entry
  *   leaves the question and the row offers the Explain run again;
  * - change the main question, when the explanation settled what the question
@@ -41,6 +43,8 @@ export interface RunResultQuestionExplanationWindowProps {
   question: CardOpenQuestion
   /** The text the run wrote. */
   explanation: string
+  /** The id of the explanation entry; the added line links to it. */
+  explanationEntryId?: string
   /** Which leg of the enter/exit motion pair the surface is on. */
   phase?: OverlayPhase
   /** Close the window. */
@@ -57,34 +61,47 @@ export function RunResultQuestionExplanationWindow({
   task,
   question,
   explanation,
+  explanationEntryId,
   phase = 'open',
   onClose,
 }: RunResultQuestionExplanationWindowProps) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
-  // The explanation travels to the comments ONCE. It is already added when the
-  // card carries the very same words as a comment or a decision of the person,
-  // so reopening the window cannot offer the duplicate a second time either. The
-  // words are compared as whole runs: an answer the board stored in pieces under
-  // a text limit is one thing that was said, and so is the comment of the person.
+  // The explanation travels to the comments as a LINK, once. It is already
+  // added when the card carries an operator line pointing at this very
+  // explanation entry, so reopening the window cannot offer the duplicate a
+  // second time either. The older cards carry the whole text as a plain
+  // comment instead of a link: those still count as added, and the window
+  // never re-offers them.
   const [added, setAdded] = useState(() => {
     const own = explanation.trim()
-    return own !== '' && questionEntryRuns(question.entries).some(
-      run => (run.entry.kind === 'comment' || run.entry.kind === 'decision') && run.entry.author === 'operator' && run.text.trim() === own,
-    )
+    return questionEntryRuns(question.entries).some(run =>
+      (run.entry.kind === 'comment' || run.entry.kind === 'decision') && run.entry.author === 'operator' && (
+        (explanationEntryId !== undefined && run.entry.linksExplanation === explanationEntryId)
+        || (own !== '' && run.text.trim() === own)
+      ))
   })
 
   /**
    * Keep the explanation on the card as a comment of the operator.
    *
    * The person decides to keep it, so it is their comment — but it is not a
-   * decision, and it never carries the decision flag. After the accepted write
-   * the button is gone; the window stays open for the other two actions.
+   * decision, and it is not the wall of text either: the comment is the single
+   * line that links to THIS explanation entry, and the click opens this window
+   * again. After the accepted write the button is gone; the window stays open
+   * for the other two actions.
    */
   const save = async (): Promise<void> => {
+    if (explanationEntryId === undefined || explanation.trim() === '') return
     setPending(true)
     setError(undefined)
-    const written = await controller.commentOpenQuestion(task.id, question.id, explanation)
+    const written = await controller.commentOpenQuestion(
+      task.id,
+      question.id,
+      t('detail.runResults.question.explanation.link'),
+      false,
+      explanationEntryId,
+    )
     setPending(false)
     if (!written) {
       setError(controller.getSnapshot().transportError ?? t('detail.runResults.question.comment.failed'))
@@ -135,7 +152,7 @@ export function RunResultQuestionExplanationWindow({
       cancelLabel={t('detail.runResults.question.explanation.closeWindow')}
       actions={(
         <>
-          {!added && (
+          {!added && explanationEntryId !== undefined && explanation.trim() !== '' && (
             <button
               type="button"
               className={css.ghostButton}

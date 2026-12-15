@@ -445,6 +445,7 @@ export const ru: Record<string, string> = {
   'detail.runResults.question.explanation.title': 'Объяснение вопроса',
   'detail.runResults.question.explanation.empty': 'Прогон не написал объяснения.',
   'detail.runResults.question.explanation.save': 'Добавить в комментарий',
+  'detail.runResults.question.explanation.link': 'Открыть объяснение',
   'detail.runResults.question.explanation.closeWindow': 'Закрыть окно',
   'detail.runResults.question.explanation.delete': 'Удалить объяснение',
   'detail.runResults.question.explanation.promote': 'Заменить вопрос объяснением',

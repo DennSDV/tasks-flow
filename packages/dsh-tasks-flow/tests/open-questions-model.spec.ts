@@ -241,6 +241,30 @@ describe('the history of an open question', () => {
     expect(repaired?.entries[2]?.author).toBe('board')
   })
 
+  it('operator sees a stored link to an explanation survive the repair of the history', () => {
+    // Given a hand-edited question whose comment links an explanation entry,
+    // with a link of the wrong shape that no line can open
+    const handEdited = [{
+      id: 'question-1',
+      text: 'which format?',
+      raisedAt: NOW,
+      status: 'open',
+      entries: [
+        entry({ id: 'head', kind: 'explanation', author: 'model', text: 'the short one' }),
+        entry({ id: 'link', text: 'Open explanation', linksExplanation: 'head' }),
+        entry({ id: 'broken', text: 'Open explanation', linksExplanation: 42 as unknown as string }),
+      ],
+    }]
+
+    // When the card repairs the question
+    const [repaired] = normalizeOpenQuestions(handEdited, 80) ?? []
+
+    // Then the anchor is kept as it was stored, and an anchor that cannot be
+    // read is dropped: the line stays a comment, never a link to nothing
+    expect(repaired?.entries.find(item => item.id === 'link')?.linksExplanation).toBe('head')
+    expect(repaired?.entries.find(item => item.id === 'broken')).not.toHaveProperty('linksExplanation')
+  })
+
   it('operator sees a question the board is told to store nothing of read as no question', () => {
     // Given a hand-written question with a long comment and a limit that says
     // this board stores no such text at all

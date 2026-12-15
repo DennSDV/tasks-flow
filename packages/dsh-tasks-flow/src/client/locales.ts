@@ -354,6 +354,7 @@ export const en = {
   'detail.runResults.question.explanation.title': 'The explanation of the question',
   'detail.runResults.question.explanation.empty': 'The run wrote no explanation.',
   'detail.runResults.question.explanation.save': 'Add to comment',
+  'detail.runResults.question.explanation.link': 'Open explanation',
   'detail.runResults.question.explanation.closeWindow': 'Close window',
   'detail.runResults.question.explanation.delete': 'Delete explanation',
   'detail.runResults.question.explanation.promote': 'Change main question',

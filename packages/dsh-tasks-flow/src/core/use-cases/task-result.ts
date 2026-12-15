@@ -26,7 +26,7 @@
  * The module is pure: it rewrites the list of cards it is given and answers
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
-import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, carryQuestionText, questionEntryRuns, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionEntry, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, carryQuestionText, explanationRunById, questionEntryRuns, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionEntry, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
@@ -90,8 +90,13 @@ export type ReportResultAction =
    * `decision` flag is the person's own mark — a comment saved as an
    * architectural decision — and it is what the tile of the card reads as a
    * human position (see `hasOperatorMark` in `core/card-results.ts`).
+   *
+   * `linksExplanation` names the head entry of an explanation the question
+   * carries: the comment is then the one line that links to it rather than a
+   * copy of its text. An id that names no explanation on this question is
+   * refused, so a link never points at nothing.
    */
-  | { kind: 'report-result'; taskId: string; operation: 'comment-question'; questionId: string; text: string; decision?: boolean }
+  | { kind: 'report-result'; taskId: string; operation: 'comment-question'; questionId: string; text: string; decision?: boolean; linksExplanation?: string }
   /**
    * Answer one open question with what the run already knows.
    *
@@ -166,6 +171,8 @@ const REFUSED_DECISION = 'only the operator marks an architectural decision'
 const REFUSED_AUTHOR = 'the author of a question entry is the action that writes it'
 /** Refusal: the question carries no explanation to take away. */
 const REFUSED_NO_EXPLANATION = 'this question carries no explanation'
+/** The comment names an explanation this question does not hold; the link is refused. */
+const REFUSED_NO_LINKED_EXPLANATION = 'this question carries no explanation entry with that id'
 
 /**
  * The keys that hold a fact of the run. A record may CARRY the prompt, the
@@ -705,10 +712,21 @@ function commentQuestion(
   if (body === '') return { tasks, applied: false, error: REFUSED_NO_TEXT }
   const question = questionById(task, action.questionId)
   if (question === undefined) return { tasks, applied: false, error: REFUSED_NO_QUESTION }
+  // A comment that links to an explanation names the head entry of a run this
+  // question really carries: a stale or invented anchor is refused rather than
+  // stored as a link that opens nothing.
+  const link = typeof row.linksExplanation === 'string' ? row.linksExplanation.trim() : ''
+  if (row.linksExplanation !== undefined && link === '') {
+    return { tasks, applied: false, error: REFUSED_NO_LINKED_EXPLANATION }
+  }
+  if (link !== '' && explanationRunById(question.entries, link) === undefined) {
+    return { tasks, applied: false, error: REFUSED_NO_LINKED_EXPLANATION }
+  }
   const written = appendQuestionEntry(question, {
     kind: row.decision === true ? 'decision' : 'comment',
     author: 'operator',
     text: body,
+    ...(link === '' ? {} : { linksExplanation: link }),
   }, now, limits.runResultQuestionMaxLength)
   return withQuestion(tasks, task, written, now)
 }

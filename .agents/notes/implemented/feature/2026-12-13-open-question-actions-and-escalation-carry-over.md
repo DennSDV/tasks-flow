@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Extends [the shape of an open question](2026-12-13-open-question-numbers-and-entries.md): that note fixed `number`, `kind` and `entries` as data and left the writers of each entry kind to the steps that own them; this note is those writers, and it keeps that note's shape, repair, numbering, merge and operator mark. It partially supersedes [the run results of a card](2026-12-08-task-board-run-results.md) on one point: the actions a run may take on a card's questions are no longer only `record` and `resolve-question`, and the tool surface is no longer the whole set of question actions. It touches [the automatic review of a card](2026-12-11-card-review-levels.md) only by stating in the data what that note already did — a reviewer's remark is `kind: 'decision'`.
+Extends [the shape of an open question](2026-12-13-open-question-numbers-and-entries.md): that note fixed `number`, `kind` and `entries` as data and left the writers of each entry kind to the steps that own them; this note is those writers, and it keeps that note's shape, repair, numbering, merge and operator mark. It partially supersedes [the run results of a card](2026-12-08-task-board-run-results.md) on one point: the actions a run may take on a card's questions are no longer only `record` and `resolve-question`, and the tool surface is no longer the whole set of question actions. It touches [the automatic review of a card](2026-12-11-card-review-levels.md) only by stating in the data what that note already did — a reviewer's remark is `kind: 'decision'`. It is partly carried on by [a question's explanation reaches the comments as one link line](../bug-fix/2026-12-15-question-explanation-enters-comments-as-one-link.md): the actions and their authors stand, and that step bounds what the explanation window writes through `comment-question` and gives a comment its optional `linksExplanation` anchor.
 
 ## Problem
 
@@ -27,7 +27,7 @@ Four decisions, expanded below:
 
 `applyReportResult` (`src/core/use-cases/task-result.ts`) owns three question actions beside `resolve-question`:
 
-- `comment-question` — `{ questionId, text, decision? }`. Writes an entry `author: 'operator'`, `kind: 'decision'` when the flag is true and `kind: 'comment'` otherwise. It does not touch the question's status.
+- `comment-question` — `{ questionId, text, decision?, linksExplanation? }`. Writes an entry `author: 'operator'`, `kind: 'decision'` when the flag is true and `kind: 'comment'` otherwise. A stated `linksExplanation` must name an explanation entry of the same question and is stored on the entry as the anchor of the line; [a question's explanation reaches the comments as one link line](../bug-fix/2026-12-15-question-explanation-enters-comments-as-one-link.md) owns that field and is what the explanation window writes. The action does not touch the question's status.
 - `answer-question` — `{ questionId, text, executionId? }`. Writes an entry `author: 'model'`, `kind: 'explanation'`, bound to the run that wrote it when it names one. It does not touch the status either.
 - `reopen-question` — `{ questionId }`. Returns a closed or escalated question to `status: 'open'`, drops `resolvedAt` and `escalatedCardId`, and keeps every entry.
 

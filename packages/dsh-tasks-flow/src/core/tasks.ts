@@ -663,6 +663,17 @@ export interface QuestionEntry {
    * escalated card is told the whole question (`questionFullText`).
    */
   carries?: 'question'
+  /**
+   * The explanation this entry links to, by the id of its head entry.
+   *
+   * The text of an explanation lives in its own entry and is read in the window
+   * of the explanation; what a person ADDS to the comments is one line pointing
+   * at it. This mark is what the line points to: the id of the head entry of
+   * the explanation run, minted by the board and stable across reloads. A reader
+   * resolves the id back to the run (`explanationRunById`); when the explanation
+   * has since been taken away, the line stays as the comment it is.
+   */
+  linksExplanation?: string
 }
 
 /**
@@ -768,6 +779,8 @@ export interface NewQuestionEntry {
   executionId?: string
   /** What the entry carries when it is not a thing a person or a run said. */
   carries?: 'question'
+  /** The explanation this entry links to, by the id of its head entry. */
+  linksExplanation?: string
 }
 
 /**
@@ -817,6 +830,8 @@ export function appendQuestionEntry(
       // The mark of what an entry carries belongs to the head of its run: the
       // pieces after it are read back into it, not as a thing said of their own.
       ...(index === 0 && entry.carries !== undefined ? { carries: entry.carries } : {}),
+      // The same for the explanation a link points at: one line links once.
+      ...(index === 0 && entry.linksExplanation !== undefined ? { linksExplanation: entry.linksExplanation } : {}),
     }
   })
   const entries = [...question.entries, ...written]
@@ -966,6 +981,24 @@ export function questionEntryRuns(entries: readonly QuestionEntry[]): QuestionEn
 }
 
 /**
+ * The explanation a comment line points at, read back by its anchor.
+ *
+ * A link entry names the head entry of the explanation run it was added for;
+ * this resolves the id to that run, whole and joined. An id that names no
+ * explanation the question still carries (a run that never wrote one, or an
+ * explanation since taken away) states nothing: the link then reads as the
+ * plain comment line it stored.
+ * @param entries - the history of a question, oldest first.
+ * @param entryId - the id the link entry carries in `linksExplanation`.
+ * @returns the explanation run the id names, or undefined when it names none.
+ */
+export function explanationRunById(entries: readonly QuestionEntry[], entryId: string | undefined): QuestionEntryRun | undefined {
+  const anchor = entryId?.trim() ?? ''
+  if (anchor === '') return undefined
+  return questionEntryRuns(entries).find(run => run.entry.kind === 'explanation' && run.entry.id === anchor)
+}
+
+/**
  * One question a run states as it raises it.
  *
  * The text is what a reader sees; the kind is the run's own advisory mark. A
@@ -1076,6 +1109,9 @@ function normalizeQuestionEntries(value: unknown, limit: number): QuestionEntry[
       ...(executionId === undefined ? {} : { executionId }),
       ...(row.continues === true ? { continues: true } : {}),
       ...(row.carries === 'question' ? { carries: 'question' as const } : {}),
+      ...(typeof row.linksExplanation === 'string' && row.linksExplanation.trim() !== ''
+        ? { linksExplanation: row.linksExplanation.trim() }
+        : {}),
     })
     if (entries.length >= CARD_QUESTION_ENTRIES_LIMIT) break
   }

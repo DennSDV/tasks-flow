@@ -605,9 +605,12 @@ export type TasksFlowAction =
    * This is an OPERATOR action: the board offers it to the person, and the
    * agent tool does not carry it, so a model cannot speak in the person's
    * voice. The `decision` flag is the person's own mark of an architectural
-   * decision; the rules live in `core/use-cases/task-result.ts`.
+   * decision; the rules live in `core/use-cases/task-result.ts`. A comment may
+   * link to an explanation the question carries by the id of its head entry, so
+   * that the person's line opens the window of that explanation instead of
+   * repeating its text.
    */
-  | { kind: 'report-result'; taskId: string; operation: 'comment-question'; questionId: string; text: string; decision?: boolean }
+  | { kind: 'report-result'; taskId: string; operation: 'comment-question'; questionId: string; text: string; decision?: boolean; linksExplanation?: string }
   /**
    * Answer one open question with what a run already knows.
    *
@@ -1250,11 +1253,15 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     // The comment is the person's, and the flag of a decision is theirs alone.
     // The action is a closed set of keys: a caller that tries to state the
     // author of the entry, or a decision that is not a boolean, is refused
-    // rather than repaired into someone else's voice.
-    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId', 'text', 'decision'])) return undefined
+    // rather than repaired into someone else's voice. The link of an explanation
+    // is an id bounded like every other id this gate reads.
+    if (!exactKeys(action, ['kind', 'taskId', 'operation', 'questionId', 'text', 'decision', 'linksExplanation'])) return undefined
     if (typeof action.questionId !== 'string' || action.questionId.trim() === '' || action.questionId.length > 128) return undefined
     if (isBlankText(action.text)) return undefined
     if (action.decision !== undefined && typeof action.decision !== 'boolean') return undefined
+    if (!optionalString(action.linksExplanation)) return undefined
+    if (typeof action.linksExplanation === 'string' && action.linksExplanation.length > 128) return undefined
+    const linksExplanation = typeof action.linksExplanation === 'string' ? action.linksExplanation.trim() : ''
     return {
       kind: 'report-result',
       taskId,
@@ -1262,6 +1269,7 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
       questionId: action.questionId,
       text: (action.text as string).trim(),
       ...(action.decision === true ? { decision: true } : {}),
+      ...(linksExplanation === '' ? {} : { linksExplanation }),
     }
   }
   if (action.operation === 'answer-question') {

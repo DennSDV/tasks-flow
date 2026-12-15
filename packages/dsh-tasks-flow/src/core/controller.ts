@@ -574,10 +574,13 @@ export class BoardController {
    * @param questionId - the question to comment on.
    * @param text - the operator's words.
    * @param decision - whether the comment is saved as an architectural decision.
+   * @param linksExplanation - the id of the explanation entry the line points
+   * at; the comment then reads as the link that opens its window.
    * @returns true when the authority accepted the write.
    */
-  async commentOpenQuestion(taskId: string, questionId: string, text: string, decision = false): Promise<boolean> {
+  async commentOpenQuestion(taskId: string, questionId: string, text: string, decision = false, linksExplanation?: string): Promise<boolean> {
     const own = text.trim()
+    const link = linksExplanation?.trim() ?? ''
     const action = {
       kind: 'report-result',
       taskId,
@@ -585,6 +588,7 @@ export class BoardController {
       questionId,
       text: own,
       ...(decision ? { decision: true } : {}),
+      ...(link === '' ? {} : { linksExplanation: link }),
     } as const
     if (this.deps.transport !== undefined) return await this.commitRemote(action, taskId)
     const outcome = applyReportResult(this.tasks, action, this.now(), this.textLimits())

@@ -42,7 +42,7 @@ import {
 } from '../../core/card-results.ts'
 import { cardNumberLabel } from '../../core/card-number.ts'
 import type { CardOpenQuestion, QuestionEntry, RunResultRecord, TaskRecord } from '../../core/tasks.ts'
-import { questionCarriesText, questionEntryRuns, runResultOutcome } from '../../core/tasks.ts'
+import { explanationRunById, questionCarriesText, questionEntryRuns, runResultOutcome } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import css from '../board.module.css'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
@@ -182,35 +182,61 @@ function RunResultPrompt({ prompt, onOpen }: { prompt: string; onOpen: () => voi
  * text limit, and a reader must not be asked to collect them: the row carries
  * the whole text of its run, so what was cut for storage is joined back here.
  */
-function RunResultQuestionHistory({ question }: { question: CardOpenQuestion }) {
-  const runs = questionEntryRuns(question.entries)
+function RunResultQuestionHistory({ question, onViewExplanation }: {
+  question: CardOpenQuestion
+  /** Open the window of one explanation the question carries, by its anchor. */
+  onViewExplanation: (question: CardOpenQuestion, entryId?: string) => void
+}) {
+  // The history is where the person's words are read. The explanation of a run
+  // is not one of them: it lives in its own window, and until a person adds it
+  // to the comments its text shows here nowhere. What the person adds is a
+  // single line that links to the window, not a copy of the wall of text.
+  const runs = questionEntryRuns(question.entries).filter(({ entry }) => entry.kind !== 'explanation')
   if (runs.length === 0) return null
   const count = t('detail.runResults.question.history.count', { count: String(runs.length) })
   return (
     <FoldSection title={t('detail.runResults.question.history')} summary={count} hint={count}>
       <ol className={css.runResultQuestionHistory} data-run-question-history={question.id}>
-        {runs.map(({ entry, text }: { entry: QuestionEntry; text: string }) => (
-          <li
-            key={entry.id}
-            className={css.runResultQuestionHistoryEntry}
-            data-run-question-entry={entry.id}
-            data-kind={entry.kind}
-            data-author={entry.author}
-          >
-            <span className={css.runResultQuestionEntryKind} data-run-question-entry-kind={entry.carries === 'question' ? 'carries' : entry.kind}>
-              {/* A piece of the question's own text is not something a person said
-                  about it, so the history names it for what it is. */}
-              {t(entry.carries === 'question' ? 'detail.runResults.question.entry.carries' : `detail.runResults.question.entry.${entry.kind}` as TasksFlowKey)}
-            </span>
-            <span
-              className={css.runResultQuestionEntryAuthor}
-              data-run-question-entry-author={entry.author}
+        {runs.map(({ entry, text }: { entry: QuestionEntry; text: string }) => {
+          // A line that links to an explanation opens the window of THAT
+          // explanation: the anchor names the head entry of its run. When the
+          // explanation has since been taken away, the line stands as the plain
+          // comment it was written as.
+          const linked = explanationRunById(question.entries, entry.linksExplanation)
+          return (
+            <li
+              key={entry.id}
+              className={css.runResultQuestionHistoryEntry}
+              data-run-question-entry={entry.id}
+              data-kind={entry.kind}
+              data-author={entry.author}
             >
-              {t(`detail.runResults.question.author.${entry.author}` as TasksFlowKey)}
-            </span>
-            <span className={css.runResultQuestionEntryText}>{text}</span>
-          </li>
-        ))}
+              <span className={css.runResultQuestionEntryKind} data-run-question-entry-kind={entry.carries === 'question' ? 'carries' : entry.kind}>
+                {/* A piece of the question's own text is not something a person said
+                    about it, so the history names it for what it is. */}
+                {t(entry.carries === 'question' ? 'detail.runResults.question.entry.carries' : `detail.runResults.question.entry.${entry.kind}` as TasksFlowKey)}
+              </span>
+              <span
+                className={css.runResultQuestionEntryAuthor}
+                data-run-question-entry-author={entry.author}
+              >
+                {t(`detail.runResults.question.author.${entry.author}` as TasksFlowKey)}
+              </span>
+              {linked === undefined
+                ? <span className={css.runResultQuestionEntryText}>{text}</span>
+                : (
+                  <button
+                    type="button"
+                    className={`${css.linkButton} ${css.runResultQuestionEntryText}`}
+                    data-run-question-explanation-link={entry.id}
+                    onClick={() => { onViewExplanation(question, entry.linksExplanation) }}
+                  >
+                    {t('detail.runResults.question.explanation.link')}
+                  </button>
+                )}
+            </li>
+          )
+        })}
       </ol>
     </FoldSection>
   )
@@ -275,8 +301,8 @@ function RunResultQuestion({
   onEscalateInSession: (question: CardOpenQuestion) => void
   /** Write the operator's own words on the question. */
   onComment: (question: CardOpenQuestion) => void
-  /** Open the window of the explanation a run wrote. */
-  onViewExplanation: (question: CardOpenQuestion) => void
+  /** Open the window of the explanation a run wrote (`entryId` links one). */
+  onViewExplanation: (question: CardOpenQuestion, entryId?: string) => void
   /** The card the question became, when it was escalated. */
   escalatedCard?: TaskRecord
   /** Find a card of the board by its id. */
@@ -343,7 +369,7 @@ function RunResultQuestion({
 
       {/* The history of what was said about the question comes right after its
           text: a reader weighing the actions below finds the comments first. */}
-      <RunResultQuestionHistory question={question} />
+      <RunResultQuestionHistory question={question} onViewExplanation={onViewExplanation} />
 
       {/* The escalations of the question: a list, because a question may have
           been escalated more than once — it was reopened and escalated again. */}
@@ -423,7 +449,7 @@ function RunResultQuestion({
                     type="button"
                     className={css.ghostButton}
                     data-run-question-explanation={question.id}
-                    onClick={() => { onViewExplanation(question) }}
+                    onClick={() => { onViewExplanation(question, explanation?.id) }}
                   >
                     {t('detail.runResults.question.explain.show')}
                   </button>
@@ -444,7 +470,7 @@ function RunResultQuestion({
               type="button"
               className={css.ghostButton}
               data-run-question-explanation={question.id}
-              onClick={() => { onViewExplanation(question) }}
+              onClick={() => { onViewExplanation(question, explanation?.id) }}
             >
               {t('detail.runResults.question.explain.show')}
             </button>
@@ -674,7 +700,9 @@ export function RunResultsSection({
   const [comment, setComment] = useState<CardOpenQuestion | undefined>(undefined)
   const commentPresence = usePresence(comment !== undefined)
   // The window of the explanation a run wrote: it is read, and it decides.
-  const [written, setWritten] = useState<CardOpenQuestion | undefined>(undefined)
+  // The entry id names WHICH explanation the window shows — the one the person
+  // reached it from, not merely the newest one the card happens to carry.
+  const [written, setWritten] = useState<{ question: CardOpenQuestion; entryId?: string } | undefined>(undefined)
   const writtenPresence = usePresence(written !== undefined)
   const records = task.runResults
   // Newest first by default: the run that just happened is the one a reader
@@ -753,7 +781,7 @@ export function RunResultsSection({
       onExplain={picked => { setExplanation(picked) }}
       onEscalateInSession={picked => { setSession(picked) }}
       onComment={picked => { setComment(picked) }}
-      onViewExplanation={picked => { setWritten(picked) }}
+      onViewExplanation={(picked, entryId) => { setWritten({ question: picked, ...(entryId === undefined ? {} : { entryId }) }) }}
       onFindCard={findCard}
       {...(question.escalatedCardId === undefined
         ? {}
@@ -821,7 +849,7 @@ export function RunResultsSection({
                     onExplain={picked => { setExplanation(picked) }}
                     onEscalateInSession={picked => { setSession(picked) }}
                     onComment={picked => { setComment(picked) }}
-                    onViewExplanation={picked => { setWritten(picked) }}
+                    onViewExplanation={(picked, entryId) => { setWritten({ question: picked, ...(entryId === undefined ? {} : { entryId }) }) }}
                     onFindCard={findCard}
                     onOpenEscalatedCard={cardId => { controller.openTask(cardId) }}
                   />
@@ -887,8 +915,13 @@ export function RunResultsSection({
         <RunResultQuestionExplanationWindow
           controller={controller}
           task={task}
-          question={written}
-          explanation={latestExplanationOf(written)?.text ?? ''}
+          question={written.question}
+          explanation={
+            written.entryId === undefined
+              ? latestExplanationOf(written.question)?.text ?? ''
+              : explanationRunById(written.question.entries, written.entryId)?.text ?? ''
+          }
+          explanationEntryId={written.entryId ?? latestExplanationOf(written.question)?.id}
           phase={writtenPresence.phase}
           onClose={() => { setWritten(undefined) }}
         />
