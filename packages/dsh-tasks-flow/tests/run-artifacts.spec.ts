@@ -235,7 +235,7 @@ describe('the artifacts directory on disk', () => {
     const marker = join(repositoryRoot, '.dsh-tasks-flow', 'artifacts', ARTIFACTS_MARKER_FILE)
     expect(existsSync(marker)).toBe(true)
     expect(readFileSync(marker, 'utf8')).toContain('one-time')
-  })
+  }, GIT_TEST_TIMEOUT_MS)
 
   it('operator running a card again finds the marker it may have edited', () => {
     // Given a repository whose marker was edited by the operator
@@ -249,7 +249,7 @@ describe('the artifacts directory on disk', () => {
 
     // Then the marker keeps the operator's text
     expect(readFileSync(marker, 'utf8')).toBe('edited by the operator\n')
-  })
+  }, GIT_TEST_TIMEOUT_MS)
 
   it('operator running a card in its own checkout finds the fallback directory there', () => {
     // Given a repository and the checkout of an isolated card
@@ -263,7 +263,7 @@ describe('the artifacts directory on disk', () => {
     // Then the fallback directory exists inside the checkout of the card
     expect(prepared?.fallbackPath).toBe(artifactsFallbackPathFor(cardDirectory))
     expect(existsSync(join(cardDirectory, '.dsh-tasks-flow', 'artifacts'))).toBe(true)
-  })
+  }, GIT_TEST_TIMEOUT_MS)
 })
 
 describe('the artifacts directory and git', () => {
@@ -278,7 +278,7 @@ describe('the artifacts directory and git', () => {
 
     // Then the board's directory is invisible to the operator
     expect(status.stdout).toBe('')
-  })
+  }, GIT_TEST_TIMEOUT_MS)
 
   it('operator reading the local exclude finds the board directory hidden by it', () => {
     // Given a repository whose artifacts directory was prepared
@@ -290,7 +290,7 @@ describe('the artifacts directory and git', () => {
 
     // Then it hides the whole board directory
     expect(exclude).toContain('/.dsh-tasks-flow/')
-  })
+  }, GIT_TEST_TIMEOUT_MS)
 
   it('operator settling a card does not find an artifact in the leftover commit of the card', () => {
     // Given a repository with a worktree the card worked in
