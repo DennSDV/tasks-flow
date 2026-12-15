@@ -18,6 +18,7 @@ import type { BoardController } from '../../core/controller.ts'
 import type { CardOpenQuestion, QuestionContinuationRoute, TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { QuestionModalShell } from './QuestionModalShell.tsx'
 import type { OverlayPhase } from './overlay.tsx'
 
@@ -104,7 +105,7 @@ export function RunResultQuestionExplainModal({
       </p>
       <label className={css.field}>
         <span className={css.fieldLabel}>{t('detail.runResults.question.explain.words')}</span>
-        <textarea
+        <ExpandableTextarea
           className={css.input}
           rows={3}
           value={words}

@@ -2,16 +2,18 @@
 
 Status: implemented
 
+Partially superseded by [Card Text Field Expansion on Interaction](2026-12-15-card-text-field-expand-on-interaction.md): the clamp now collapses to three rendered lines and opens on a one-second pointer dwell; the toggle contract itself is unchanged.
+
 ## Problem
 
 The task detail overlay rendered the description and the run prompt as full-height markdown with no bound. Cards synced from GitHub issues carry tens of thousands of characters in both fields (the largest observed card holds a 34k-character description and a 35k-character prompt), so opening such a card pushed the execution settings, the schedule editor, and the execution history thousands of pixels down a single scrolling body, and the primary Run action sat effectively out of reach. The frozen-snapshot triplets in the same overlay already capped their height (`promptBlock`, 240px with its own scroll), so two kinds of long text in one view behaved inconsistently.
 
 ## Decision
 
-The description and prompt sections render through `ClampedMarkdown` (`packages/dsh-task-board/src/client/board/ClampedMarkdown.tsx`), a clamp wrapper around the existing `TaskMarkdown` renderer:
+The description and prompt sections render through `ClampedMarkdown` (`packages/dsh-tasks-flow/src/client/board/ClampedMarkdown.tsx`), a clamp wrapper around the existing `TaskMarkdown` renderer:
 
-- The body is capped at 160px (about eight rendered lines) through `.clampBody[data-clamped='true']` in `board.module.css`, with a `::after` gradient fading into the detail surface token `--dsw-alias-bg-base`, so the clamp reads as a preview instead of a hard cut.
-- A link-style toggle (`detail.expand` / `detail.collapse`, with `aria-expanded`) lifts and restores the clamp. It is rendered only when the content measurably overflows: the component compares `scrollHeight` against the computed `max-height` (read back from the stylesheet so CSS owns the geometry; a 160px constant covers runtimes without stylesheets, i.e. tests) and re-measures on `source` change, on expand/collapse, and through a `ResizeObserver` for overlay width changes. Measurement works in both states because `overflow: hidden` never truncates `scrollHeight`, and the expanded state reads the fallback constant since its computed `max-height` is `none`.
+- The body is capped at 64px (three rendered lines) through `.clampBody[data-clamped='true']` in `board.module.css`, with a `::after` gradient fading into the detail surface token `--dsw-alias-bg-base`, so the clamp reads as a preview instead of a hard cut. A pointer resting on the body for a second opens it to at most 15 rendered lines (or its real content height when shorter), and the fade marks text that runs past the opened height too.
+- A link-style toggle (`detail.expand` / `detail.collapse`, with `aria-expanded`) lifts and restores the clamp. It is rendered only when the content measurably overflows: the component compares `scrollHeight` against the computed `max-height` (read back from the stylesheet so CSS owns the geometry; a fallback constant covers runtimes without stylesheets, i.e. tests) and re-measures on `source` change, on expand/collapse, and through a `ResizeObserver` for overlay width changes. Measurement works in both states because `overflow: hidden` never truncates `scrollHeight`, and the expanded state reads the fallback constant since its computed `max-height` is `none`.
 - A new source starts clamped again, mirroring how the detail overlay resets its edit sessions on a task switch.
 - Short content is untouched: no toggle, no fade, no clamp attribute change beyond `data-clamped="false"`.
 
@@ -29,12 +31,12 @@ No ledger field, protocol message, seat contract, or provider surface changes; t
 
 ## Consequences
 
-- The clamp engages at a rendered 160px regardless of content kind; a card whose description is a 200px-tall image-free table or code block also clamps. The toggle restores it, and the fade signals truncation.
+- The clamp engages at a rendered 64px regardless of content kind; a card whose description is a 200px-tall image-free table or code block also clamps. The dwell open and the toggle restore it, and the fade signals truncation.
 - `ResizeObserver` is guarded: runtimes without it (jsdom) simply never re-measure on resize.
 - The fade gradient assumes the section sits on the `--dsw-alias-bg-base` surface, which the `.detail` overlay paints; a future restyle that moves markdown onto a different fill must move the fade target token with it.
 - No new `data-dsh-part` values were introduced, so the semantic-attrs contract in dsh-skins is untouched; skins keep matching the existing detail parts.
-- New locale keys `detail.expand` / `detail.collapse` exist in zh/en (`packages/dsh-task-board/src/client/locales.ts`) and ru (`packages/dsh-i18n/src/client/ru/task-board.ts`), gated by `pnpm i18n:check`.
+- New locale keys `detail.expand` / `detail.collapse` exist in en (`packages/dsh-tasks-flow/src/client/locales.ts`) and ru (dsh-i18n), gated by `pnpm i18n:check`.
 
 ## Testing
 
-`packages/dsh-task-board/tests/task-detail-clamp.spec.tsx` covers the four states: short content renders without a toggle, overflowing content starts clamped and expands and re-collapses through the toggle, a source change re-clamps an expanded body, and a source shrinking below the clamp retires the toggle. jsdom has no layout engine, so the tests stub `HTMLElement.prototype.scrollHeight` — the single geometry signal the component consumes — with a documented `test-standards-allow` exception. Live verification ran against the real Web GUI (Playwright, Edge) on a synced-issue card with a 34k-character description: both sections clamped to 160px with working toggles, expand revealed the full text, re-collapse restored the compact view, and the schedule, execution history, and status actions all sat within one viewport on desktop and at a 390px mobile viewport, with no console errors.
+`packages/dsh-tasks-flow/tests/task-detail-clamp.spec.tsx` covers the four states: short content renders without a toggle, overflowing content starts clamped and expands and re-collapses through the toggle, a source change re-clamps an expanded body, and a source shrinking below the clamp retires the toggle; the dwell open is covered in `packages/dsh-tasks-flow/tests/expandable-field.spec.tsx`. jsdom has no layout engine, so the tests stub `HTMLElement.prototype.scrollHeight` — the single geometry signal the component consumes — with a documented `test-standards-allow` exception. Live verification ran against the real Web GUI (Playwright, Edge) on a synced-issue card with a 34k-character description: both sections clamped with working toggles, expand revealed the full text, re-collapse restored the compact view, and the schedule, execution history, and status actions all sat within one viewport on desktop and at a 390px mobile viewport, with no console errors.

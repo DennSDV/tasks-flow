@@ -56,6 +56,7 @@ import { PRIORITY_KEY } from './priority-key.ts'
 import { groupSubtasks, isSubtaskGroupFolded, readSubtaskGroupFolds, subtaskCompletionTime, subtaskGroupFoldKey, writeSubtaskGroupFolds, type SubtaskGroupFolds } from './subtask-groups.ts'
 import { TaskHint, descriptionHintText, plainHintContent, useTaskHint } from './task-hint.tsx'
 import { ClampedMarkdown } from './ClampedMarkdown.tsx'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { EXECUTION_RESULT_KEY, ExecutionLog } from './ExecutionLog.tsx'
 
 /**
@@ -1502,7 +1503,7 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
         <>
           <label className={css.field}>
             <span className={css.fieldLabel}>{t('detail.phase.comment')}</span>
-            <textarea
+            <ExpandableTextarea
               className={css.input}
               data-dsh-part="return-comment"
               value={comment}

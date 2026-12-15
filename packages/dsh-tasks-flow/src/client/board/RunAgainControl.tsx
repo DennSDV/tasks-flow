@@ -18,6 +18,7 @@ import type { TaskRecord } from '../../core/tasks.ts'
 import { carriesRunPrompt, taskTypeOf } from '../../core/task-type.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { ActionMenu } from './ActionMenu.tsx'
 import type { MenuAlign } from './menu-placement.ts'
 import { ModalShell } from './TaskForm.tsx'
@@ -128,9 +129,9 @@ export function RunAgainControl({ controller, task, disabled, className, title, 
         >
           <label className={css.field}>
             <span className={css.fieldLabel}>{t('detail.newPrompt.label')}</span>
-            <textarea
+            <ExpandableTextarea
               className={css.input}
-              rows={6}
+              rows={3}
               value={prompt}
               placeholder={t('detail.newPrompt.placeholder')}
               onChange={event => { setPrompt(event.target.value); setError(undefined) }}

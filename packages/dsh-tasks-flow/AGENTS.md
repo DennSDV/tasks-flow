@@ -67,6 +67,7 @@
 - AI-разбор вставленного текста: редактируемый отчёт «Добавить в поля», контекст вида: [ai-parse](docs/features/ai-parse.md)
 - Повторный запуск: «Run Again», «Run with new Prompt»: [run-again-modes](docs/features/run-again-modes.md)
 - Правая колонка окна, блок умолчаний: [card-detail-defaults](docs/features/card-detail-defaults.md)
+- Раскрытие текстовых полей карточки: фокус и выдержка курсора, до 15 строк: [field-expansion](docs/features/field-expansion.md)
 
 ## Поверхность для модели
 

@@ -19,6 +19,7 @@ import type { CardOpenQuestion, QuestionContinuationRoute, TaskRecord } from '..
 import { gatesRefusalOf } from '../../core/use-cases/task-question-continuation.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { QuestionGateFields, DEFAULT_QUESTION_GATES, type QuestionGateValues } from './QuestionGateFields.tsx'
 import { QuestionModalShell } from './QuestionModalShell.tsx'
 import type { OverlayPhase } from './overlay.tsx'
@@ -121,9 +122,9 @@ export function RunResultQuestionSessionModal({
       </p>
       <label className={css.field}>
         <span className={css.fieldLabel}>{t('detail.runResults.question.session.instruction')}</span>
-        <textarea
+        <ExpandableTextarea
           className={css.input}
-          rows={4}
+          rows={3}
           value={words}
           data-run-question-session-words=""
           placeholder={t('detail.runResults.question.session.instructionPlaceholder')}

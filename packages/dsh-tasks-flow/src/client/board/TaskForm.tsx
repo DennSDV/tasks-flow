@@ -8,6 +8,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { TAG_NAME_MAX_LENGTH, TAG_PROMPT_MAX_LENGTH, TASK_TAG_LIMIT, normalizeTags, type TaskTag, type TagInheritanceMode } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { IconClose, IconPlus } from './icons.tsx'
 import { useDialog, usePresence, type OverlayPhase } from './overlay.tsx'
 
@@ -228,7 +229,7 @@ export function TaskContentFields({
 
       <label className={css.field}>
         <span className={css.fieldLabel}>{t('new.description')}</span>
-        <textarea
+        <ExpandableTextarea
           className={css.input}
           rows={2}
           value={description}
@@ -240,9 +241,9 @@ export function TaskContentFields({
       {showPrompt && (
         <label className={css.field}>
           <span className={css.fieldLabel}>{t('new.prompt')}</span>
-          <textarea
+          <ExpandableTextarea
             className={css.input}
-            rows={4}
+            rows={3}
             value={prompt}
             placeholder={t('new.promptPlaceholder')}
             onChange={event => onPromptChange(event.target.value)}
@@ -252,7 +253,7 @@ export function TaskContentFields({
 
       <label className={css.field}>
         <span className={css.fieldLabel}>{t('new.expectedResult')}</span>
-        <textarea
+        <ExpandableTextarea
           className={css.input}
           rows={3}
           value={expectedResult}

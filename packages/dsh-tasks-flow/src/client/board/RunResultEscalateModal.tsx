@@ -31,6 +31,7 @@ import { typeHintKeyOfType } from '../../core/task-type.ts'
 import type { CardOpenQuestion, TaskRecord } from '../../core/tasks.ts'
 import { t, type TasksFlowKey } from '../locales.ts'
 import css from '../board.module.css'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { QuestionGateFields, DEFAULT_QUESTION_GATES, type QuestionGateValues } from './QuestionGateFields.tsx'
 import { ModalShell } from './TaskForm.tsx'
 import type { OverlayPhase } from './overlay.tsx'
@@ -121,7 +122,7 @@ export function RunResultEscalateModal({
       </p>
       <label className={css.field}>
         <span className={css.fieldLabel}>{t('detail.runResults.question.escalate.words')}</span>
-        <textarea
+        <ExpandableTextarea
           className={css.input}
           rows={3}
           value={words}

@@ -2363,23 +2363,32 @@ button.priorityValue:hover:not(:disabled) {
 }
 
 /* --- clamped long content (detail description / prompt) ---------------------
- * A long markdown body renders behind a fixed clamp with a fade into the
+ * A long markdown body renders behind a three-line clamp with a fade into the
  * detail surface; the expand toggle exists only when the content really
  * overflows the clamp (measured at runtime), so short texts are untouched.
- * The clamp height is read back by ClampedMarkdown through getComputedStyle вЂ”
- * keep the pixel value here only.
+ * The clamp height is read back by ClampedMarkdown through getComputedStyle.
  * --------------------------------------------------------------------------- */
 
 .clampBody {
   position: relative;
+  transition: max-height 260ms ease;
 }
 
 .clampBody[data-clamped='true'] {
-  max-height: 160px;
+  max-height: 64px;
   overflow: hidden;
 }
 
-.clampBody[data-clamped='true']::after {
+/* Card 292: the hover open is a preview up to the 15-line height; the exact
+   inline cap comes from Expandable field geometry, the fade stays while the
+   text still runs past the opened height. */
+.clampBody[data-hover='full'],
+.clampBody[data-hover='truncated'] {
+  overflow: hidden;
+}
+
+.clampBody[data-clamped='true']::after,
+.clampBody[data-hover='truncated']::after {
   content: '';
   position: absolute;
   right: 0;
@@ -2392,6 +2401,23 @@ button.priorityValue:hover:not(:disabled) {
 
 .clampToggle {
   align-self: flex-start;
+}
+
+/* --- expandable card fields (card 292) --------------------------------------
+ * The editable half of the same behaviour: a multi-line field keeps its
+ * collapsed rows, opens to the 15-line height on focus and closes on blur.
+ * ExpandableTextarea owns the height inline only during the focus cycle, the
+ * rows attribute governs the resting layout. One transition moves both legs;
+ * the milliseconds match EXPAND_TRANSITION_MS in board/field-expand.ts. The
+ * field scrolls its own content past the cap (the native textarea behaviour),
+ * so the page scroll never loses its owner and the card layout does not jump.
+ * --------------------------------------------------------------------------- */
+
+.expandableField {
+  /* The open height is computed per cycle; a manual corner drag would be a
+     second, unmeasured height source, so the field owns its size alone. */
+  resize: none;
+  transition: height 260ms ease;
 }
 
 /* --- execution history -------------------------------------------------------
@@ -3556,6 +3582,11 @@ button.priorityValue:hover:not(:disabled) {
 
   .formSectionBody[data-state='closing'] {
     animation: dshTbFadeOut var(--dsh-tb-motion-close) linear both;
+  }
+
+  .clampBody,
+  .expandableField {
+    transition: none;
   }
 }
 

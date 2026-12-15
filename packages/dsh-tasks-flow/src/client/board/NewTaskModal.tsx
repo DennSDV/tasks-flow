@@ -21,6 +21,7 @@ import { t, type TasksFlowKey } from '../locales.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { defaultZonedInputValue, nextRunLabel, parseZonedInput, runCapOption, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import { CollapsibleSection, ModalShell, TaskContentFields, TaskTagFields, cleanTags } from './TaskForm.tsx'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { AttachmentField, type AttachmentSelection } from './AttachmentField.tsx'
 import { CardNumber } from './CardNumber.tsx'
 import { dedupeAttachments, type TaskAttachment } from '../../core/attachment.ts'
@@ -930,7 +931,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           <section className={css.aiParse} data-dsh-part="ai-parse">
             <span className={css.fieldLabel}>{t('new.aiParse')}</span>
             <p className={css.fieldHint}>{t('new.aiParseHint')}</p>
-            <textarea
+            <ExpandableTextarea
               className={css.input}
               rows={3}
               value={parseText}
@@ -1332,9 +1333,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       >
         <label className={css.field}>
           <span className={css.fieldLabel}>{t('new.freeze')}</span>
-          <textarea
+          <ExpandableTextarea
             className={css.input}
-            rows={4}
+            rows={3}
             value={freezeText}
             placeholder={t('new.freezePlaceholder')}
             spellCheck={false}
@@ -1345,7 +1346,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
 
         <label className={css.field}>
           <span className={css.fieldLabel}>{t('new.handover')}</span>
-          <textarea
+          <ExpandableTextarea
             className={css.input}
             rows={3}
             value={handoverText}

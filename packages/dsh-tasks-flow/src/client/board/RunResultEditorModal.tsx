@@ -18,6 +18,7 @@ import type { BoardController } from '../../core/controller.ts'
 import type { RunResultRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { ModalShell } from './TaskForm.tsx'
 import { IconArrowDown, IconArrowUp, IconClose } from './icons.tsx'
 import type { OverlayPhase } from './overlay.tsx'
@@ -89,9 +90,9 @@ export function RunResultEditorModal({ controller, taskId, record, phase = 'open
     >
       <label className={css.field}>
         <span className={css.fieldLabel}>{t('detail.runResults.edit.summary')}</span>
-        <textarea
+        <ExpandableTextarea
           className={css.input}
-          rows={4}
+          rows={3}
           value={summary}
           onChange={event => { setSummary(event.target.value); setError(undefined) }}
         />

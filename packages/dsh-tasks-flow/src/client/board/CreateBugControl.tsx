@@ -32,6 +32,7 @@ import { taskTypeOf } from '../../core/task-type.ts'
 import type { TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
+import { ExpandableTextarea } from './ExpandableTextarea.tsx'
 import { ModalShell } from './TaskForm.tsx'
 import { usePresence } from './overlay.tsx'
 
@@ -285,9 +286,9 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
           <p className={css.detailText}>{t('bug.create.source')}: {source.title}</p>
           <label className={css.field}>
             <span className={css.fieldLabel}>{isBug ? t('bug.refix.label') : t('bug.create.label')}</span>
-            <textarea
+            <ExpandableTextarea
               className={css.input}
-              rows={5}
+              rows={3}
               value={text}
               data-dsh-autofocus
               data-bug-create="field"
@@ -299,7 +300,7 @@ export function CreateBugButton({ controller, source, timeLabel }: CreateBugButt
           {isBug && (
             <label className={css.field}>
               <span className={css.fieldLabel}>{t('bug.refix.noteLabel')}</span>
-              <textarea
+              <ExpandableTextarea
                 className={css.input}
                 rows={3}
                 value={note}
