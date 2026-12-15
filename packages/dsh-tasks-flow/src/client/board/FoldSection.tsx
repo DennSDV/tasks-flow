@@ -13,12 +13,19 @@
  * The fold lives in its own module because the panel's regions and the run
  * results section are two independent callers: a shared component keeps one
  * disclosure style on the board instead of one per surface.
+ *
+ * The open state lives inside this component, so folding a region re-renders
+ * the region row only: the card around it and the folded body keep their
+ * element identity, and React bails out of both subtrees.
  */
 import { useId, useRef, useState, type ReactNode } from 'react'
 import css from '../board.module.css'
 import { usePresence } from './overlay.tsx'
 
-export function FoldSection({ title, summary, hint, children }: {
+/** The status a fold row may wear: the verdict of what it folds. */
+export type FoldTone = 'success' | 'error'
+
+export function FoldSection({ title, summary, hint, tone, part = 'form-section', children }: {
   title: string
   /** One-line echo of what the folded region holds, shown while it is closed. */
   summary: string
@@ -28,6 +35,18 @@ export function FoldSection({ title, summary, hint, children }: {
    * — stays one hover away instead of being lost with the ellipsis.
    */
   hint?: string
+  /**
+   * Paints the row with the verdict it folds: green for a pass, red for a
+   * failure. A fold with no verdict of its own keeps the neutral row, so a
+   * waiting state never borrows a color it did not earn.
+   */
+  tone?: FoldTone
+  /**
+   * The `data-dsh-part` anchor of the region. It defaults to `form-section`,
+   * and a caller whose section already has an anchor in the skins contract
+   * passes that one, so folding never moves or drops the anchor.
+   */
+  part?: string
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -45,7 +64,7 @@ export function FoldSection({ title, summary, hint, children }: {
     setOpen(!open)
   }
   return (
-    <section className={css.formSection} data-dsh-part="form-section" data-open={open ? 'true' : undefined}>
+    <section className={css.formSection} data-dsh-part={part} data-open={open ? 'true' : undefined} data-tone={tone}>
       <button
         ref={headerRef}
         type="button"

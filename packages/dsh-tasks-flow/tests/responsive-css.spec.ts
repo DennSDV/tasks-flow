@@ -228,7 +228,12 @@ describe('task board columns and cards share the panel visual contract', () => {
     expect(card).toContain('grid-template-columns: minmax(0, 1fr)')
     expect(card).toContain('align-content: start')
     expect(block('.card::before')).toBe('')
-    expect(css).not.toContain("[data-tone=")
+    // A verdict colour lives on the detail panel's test fold (`data-tone` on a
+    // `.formSection`), never on the board card: no rule that paints the card
+    // tile may read a tone attribute, so the card keeps no colour stripe.
+    for (const selector of [...css.matchAll(/([^{}]*)\{[^}]*\}/g)].map(m => m[1]).filter(s => s.includes('[data-tone='))) {
+      expect(selector).not.toMatch(/\.card\b/)
+    }
     expect(css).not.toContain('--dsh-tb-card-stripe')
     // Compact density changes the rhythm only; the track geometry stays.
     expect(block('.card[data-compact]')).not.toMatch(/(?:^|\s)gap:/)

@@ -36,7 +36,7 @@ import { ActionMenu, type ActionMenuItem } from './ActionMenu.tsx'
 import { ConfirmDialog } from './ConfirmDialog.tsx'
 import { CreateBugButton } from './CreateBugControl.tsx'
 import { EditTaskModal, EditTagsModal } from './EditTaskModal.tsx'
-import { FoldSection } from './FoldSection.tsx'
+import { FoldSection, type FoldTone } from './FoldSection.tsx'
 import { IconClose, IconDots, IconPlus } from './icons.tsx'
 import { LinkRelatedModal } from './LinkRelatedModal.tsx'
 import { LinkSubtaskModal } from './LinkSubtaskModal.tsx'
@@ -1263,10 +1263,16 @@ function MergeOutcomeSection({ task }: { task: TaskRecord }) {
  * with, how long it took, every check with its status and what it said, the
  * tail of the output and the commit the script judged.
  *
- * A red check is shown the moment it is known: the card does not hide the
- * reason behind a summary line. A skipped check and a non-zero exit code are
- * shown too — neither of them makes the test red, and both of them are facts
- * the person decides with.
+ * A red check is named on the folded row itself: the card keeps the reason one
+ * glance away even while the report is collapsed. A skipped check and a
+ * non-zero exit code are shown inside too — neither of them makes the test red,
+ * and both of them are facts the person decides with.
+ *
+ * The report folds into one row and opens on a click, like every other region
+ * of the panel (`FoldSection`): the card is not a column the test occupies by
+ * force. The row wears the verdict — red when a check failed, green when the
+ * test passed — and stays neutral for the three waiting outcomes, because by
+ * the report contract they are not a red test (`auto-verification.md`).
  *
  * @param task - the card whose test report is shown.
  */
@@ -1274,9 +1280,14 @@ function TestReportSection({ task }: { task: TaskRecord }) {
   const result = task.testResult
   if (result === undefined) return null
   const checks = result.checks ?? []
+  const outcomeText = t(`detail.test.outcome.${result.outcome}` as TasksFlowKey)
+  const failedNames = checks.filter(check => check.status === 'failed').map(check => check.name)
+  const summary = failedNames.length > 0 ? `${outcomeText} — ${failedNames.join(', ')}` : outcomeText
+  const tone: FoldTone | undefined = result.outcome === 'passed'
+    ? 'success'
+    : result.outcome === 'failed' ? 'error' : undefined
   return (
-    <section className={css.detailSection} data-dsh-part="test-report">
-      <h4>{t('detail.test.title')}</h4>
+    <FoldSection title={t('detail.test.title')} summary={summary} tone={tone} part="test-report">
       <dl className={css.mergeGrid}>
         <dt>{t('detail.test.outcome')}</dt>
         <dd data-dsh-part="test-outcome">{t(`detail.test.outcome.${result.outcome}` as TasksFlowKey)}</dd>
@@ -1334,7 +1345,7 @@ function TestReportSection({ task }: { task: TaskRecord }) {
         </>
       )}
       {result.error !== undefined && <p className={css.formError}>{result.error}</p>}
-    </section>
+    </FoldSection>
   )
 }
 

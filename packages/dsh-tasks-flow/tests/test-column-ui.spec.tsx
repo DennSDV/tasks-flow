@@ -13,6 +13,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
+import { FoldSection } from '../src/client/board/FoldSection.tsx'
+import { OVERLAY_EXIT_MS } from '../src/client/board/overlay.tsx'
 import { cardLabels } from '../src/client/board/card-view.ts'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
@@ -139,6 +141,30 @@ function redCard(overrides: Partial<TaskRecord> = {}): TaskRecord {
   })
 }
 
+/** The fold row of the test report, wherever the panel put it. */
+function reportHeader(container: HTMLElement): HTMLButtonElement {
+  const header = container.querySelector<HTMLButtonElement>('[data-dsh-part="test-report"] > button')
+  if (header === null) throw new Error('no test report fold')
+  return header
+}
+
+/** The folded test report section itself. */
+function reportSection(container: HTMLElement): Element {
+  const section = container.querySelector('[data-dsh-part="test-report"]')
+  if (section === null) throw new Error('no test report fold')
+  return section
+}
+
+/** Open the folded test report so its detail is in the DOM. */
+function openReport(container: HTMLElement): void {
+  act(() => { reportHeader(container).click() })
+}
+
+/** Wait out the exit leg so a closing body is really unmounted. */
+async function settleClose(): Promise<void> {
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, OVERLAY_EXIT_MS + 50)) })
+}
+
 describe('the marks of a card in the test column', () => {
   it('user sees a card the board is testing marked as running', () => {
     // Given a card the board's own script is at work on
@@ -234,7 +260,9 @@ describe('the report the card shows', () => {
     // Given a card whose test came out red
     const container = render(<TaskDetail controller={controllerFake()} task={redCard()} />)
 
-    // When the user opens the card
+    // When the user opens the folded report
+    openReport(container)
+
     // Then the report says what the test found
     expect(container.querySelector('[data-dsh-part="test-outcome"]')?.textContent).toBe(t('detail.test.outcome.failed'))
     expect(container.querySelector('[data-dsh-part="test-command"]')?.textContent).toBe('npm test')
@@ -249,6 +277,12 @@ describe('the report the card shows', () => {
     const container = render(<TaskDetail controller={controllerFake()} task={redCard()} />)
 
     // When the user opens the card
+    // Then the folded row already names the check that fell
+    expect(reportHeader(container).textContent).toContain('unit')
+
+    // When the user opens the folded report
+    openReport(container)
+
     // Then the failed check is on the card, with what it said
     const failed = container.querySelector('[data-dsh-part="test-check-failed"]')
     expect(failed?.textContent).toContain('unit')
@@ -259,7 +293,9 @@ describe('the report the card shows', () => {
     // Given a card whose test came out red with a skipped check
     const container = render(<TaskDetail controller={controllerFake()} task={redCard()} />)
 
-    // When the user opens the card
+    // When the user opens the folded report
+    openReport(container)
+
     // Then the skipped check is on the card too
     expect(container.querySelector('[data-dsh-part="test-check-skipped"]')?.textContent).toContain('lint')
   })
@@ -268,7 +304,9 @@ describe('the report the card shows', () => {
     // Given a card whose test came out red
     const container = render(<TaskDetail controller={controllerFake()} task={redCard()} />)
 
-    // When the user opens the card
+    // When the user opens the folded report
+    openReport(container)
+
     // Then the tail of the script's output is on the card
     expect(container.querySelector('[data-dsh-part="test-output"]')?.textContent).toContain('the widget does not work')
   })
@@ -284,11 +322,106 @@ describe('the report the card shows', () => {
       },
     })
 
-    // When the user opens the card
+    // When the user opens the folded report
     const container = render(<TaskDetail controller={controllerFake()} task={task} />)
+    openReport(container)
 
     // Then the card says that a person took it as it is
     expect(container.querySelector('[data-dsh-part="test-accepted"]')?.textContent).toBe(t('detail.test.acceptedByHuman'))
+  })
+})
+
+describe('the folded test report row', () => {
+  it('user opening a card finds the report folded to one row and the detail not there', () => {
+    // Given a card whose test came out red
+    const container = render(<TaskDetail controller={controllerFake()} task={redCard()} />)
+
+    // When the user opens the card
+    // Then the report is one closed row: the detail is not mounted yet
+    expect(reportHeader(container).getAttribute('aria-expanded')).toBe('false')
+    expect(container.querySelector('[data-dsh-part="test-outcome"]')).toBeNull()
+  })
+
+  it('user of a red test finds the folded row painted red, naming the failed checks', () => {
+    // Given a card whose test came out red on the unit check
+    const container = render(<TaskDetail controller={controllerFake()} task={redCard()} />)
+
+    // When the user looks at the folded row
+    // Then the row wears the failed verdict, and the summary names the outcome and the check
+    expect(reportSection(container).getAttribute('data-tone')).toBe('error')
+    expect(reportHeader(container).textContent).toContain(t('detail.test.outcome.failed'))
+    expect(reportHeader(container).textContent).toContain('unit')
+  })
+
+  it('user of a passed test finds the folded row painted green', () => {
+    // Given a card whose test came out green
+    const container = render(<TaskDetail controller={controllerFake()} task={redCard({
+      testResult: { outcome: 'passed', checks: [{ name: 'unit', status: 'passed' }] },
+    })} />)
+
+    // When the user looks at the folded row
+    // Then the row wears the passed verdict
+    expect(reportSection(container).getAttribute('data-tone')).toBe('success')
+    expect(reportHeader(container).textContent).toContain(t('detail.test.outcome.passed'))
+  })
+
+  it('user of a waiting outcome finds the folded row without a verdict color', () => {
+    // Given a card whose report never arrived, and one whose script ran out of time
+    const noReport = render(<TaskDetail controller={controllerFake()} task={redCard({ testResult: { outcome: 'no-report' } })} />)
+    const timedOut = render(<TaskDetail controller={controllerFake()} task={redCard({ testResult: { outcome: 'timeout' } })} />)
+
+    // When the user looks at the folded row
+    // Then the row stays neutral: a waiting card is not a red test
+    expect(reportSection(noReport).hasAttribute('data-tone')).toBe(false)
+    expect(reportSection(timedOut).hasAttribute('data-tone')).toBe(false)
+  })
+
+  it('user clicking the row finds the detail open, and clicking it again folds it back', async () => {
+    // Given a card whose report is folded
+    const container = render(<TaskDetail controller={controllerFake()} task={redCard()} />)
+    const header = reportHeader(container)
+
+    // When the user clicks the row
+    act(() => { header.click() })
+
+    // Then the detail of the report is there
+    expect(header.getAttribute('aria-expanded')).toBe('true')
+    expect(container.querySelector('[data-dsh-part="test-outcome"]')?.textContent).toBe(t('detail.test.outcome.failed'))
+
+    // When the user clicks the row again
+    act(() => { header.click() })
+    await settleClose()
+
+    // Then the card is back to the one folded row
+    expect(header.getAttribute('aria-expanded')).toBe('false')
+    expect(container.querySelector('[data-dsh-part="test-outcome"]')).toBeNull()
+  })
+
+  it('user toggling the fold finds the card around it never re-rendered', () => {
+    // Given a fold inside a card that counts its own renders
+    let cardRenders = 0
+    function FakeCard() {
+      cardRenders += 1
+      return (
+        <div>
+          <span data-dsh-part="card-marker">untouched</span>
+          <FoldSection title="Test result" summary="Failed" tone="error" part="test-report">
+            <p data-dsh-part="fold-body">the detail</p>
+          </FoldSection>
+        </div>
+      )
+    }
+    const container = render(<FakeCard />)
+    expect(cardRenders).toBe(1)
+
+    // When the user opens and closes the fold
+    const header = reportHeader(container)
+    act(() => { header.click() })
+    act(() => { header.click() })
+
+    // Then the card itself re-rendered not once: the open state lives in the fold
+    expect(cardRenders).toBe(1)
+    expect(container.querySelector('[data-dsh-part="card-marker"]')?.textContent).toBe('untouched')
   })
 })
 
