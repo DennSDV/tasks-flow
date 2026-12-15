@@ -254,9 +254,11 @@ interface LevelScenario extends Scenario {
  * deployment does: the mask keeps the review tool and nothing else.
  *
  * @param level - the level the card is reviewed at.
+ * @param output - the board's review-output settings, when the operator set them.
+ * @param skills - the skills the card names for its runs, when it names any.
  * @returns the scenario.
  */
-function levelScenario(level: ReviewLevel, output?: ReviewOutputSettings): LevelScenario {
+function levelScenario(level: ReviewLevel, output?: ReviewOutputSettings, skills?: string[]): LevelScenario {
   const sandbox = createRepository()
   const host = new FakeHost({ now: () => NOW })
   const commands = new FakeCommandDispatcher()
@@ -284,6 +286,7 @@ function levelScenario(level: ReviewLevel, output?: ReviewOutputSettings): Level
       workspaceId: 'workspace-1',
       isolationMode: 'worktree',
       parentId: 'feature-1',
+      ...(skills === undefined ? {} : { skills }),
     },
   })
   ledger.applyRequest('seed-gates', {
@@ -941,25 +944,43 @@ describe('the verdict form, the remarks and the returns of a review', () => {
 })
 
 describe('a card reviewed at a level', () => {
-  it('operator sees the light reviewer told to judge the account and nothing of the work pasted in', async () => {
-    // Given a card reviewed at the light level
-    const live = levelScenario('light')
+  it('operator sees the light reviewer told only the card, the account and the verdict format', async () => {
+    // Given a card reviewed at the light level that names skills for its runs:
+    // the masked reviewer cannot load any of them, so they must not reach it
+    const live = levelScenario('light', undefined, ['systematic-debugging', 'dsh-doc'])
 
     // When the work was done and reported, and the reviewer opened
     await workOnTheCard(live, { openQuestions: ['is the widget shown on the main window?'] })
     const brief = reviewerBrief(live)
 
-    // Then the reviewer is told which card and which feature it judges, and
-    // that a light review judges the account of the work
+    // Then the reviewer is told which card it judges and what a light review judges
     expect(brief).toContain('Card: card-1.')
-    expect(brief).toContain('Feature: feature-1.')
     expect(brief).toContain('review round 1')
     expect(brief).toContain('it judges the ACCOUNT of the work, not the code')
-    expect(brief).toContain('Judge exactly three things')
-    // And the rules every level shares are there
-    expect(brief).toContain('A non-critical remark is not a verdict')
-    expect(brief).toContain('The evidence rule')
-    expect(brief).toContain('Never repeat the open questions this card already carries')
+    // And it is told the format of the verdict: the tool, the outcomes, the
+    // reason and the findings, and when the board applies it
+    expect(brief).toContain('tasks_flow_review ONCE')
+    expect(brief).toContain('outcome approved')
+    expect(brief).toContain('rejected')
+    expect(brief).toContain('reformat')
+    expect(brief).toContain('evidence')
+    expect(brief).toContain('reason (what you found, in one or two sentences)')
+    expect(brief).toContain('findings')
+    expect(brief).toContain('YOUR SESSION ENDS')
+    // And the brief carries nothing beyond that minimum: no feature pointer, no
+    // reading instruction, no essay about mechanisms the reviewer only meets in
+    // the tool result, and no guardrail a masked session cannot breach
+    expect(brief).not.toContain('Feature: feature-1.')
+    expect(brief).not.toContain('Judge exactly three things')
+    expect(brief).not.toContain('The evidence rule')
+    expect(brief).not.toContain('Never repeat the open questions this card already carries')
+    expect(brief).not.toContain('The older form still works')
+    expect(brief).not.toContain('checkout')
+    expect(brief).not.toContain('do not change any file')
+    // And the skills the card names for its runs do not reach the light reviewer:
+    // the mask takes the skill tool away, and the section would describe a
+    // mechanism this session cannot use
+    expect(brief).not.toContain('Skills for this run')
     // And NOTHING of the work is pasted in: not the card, not the feature, not
     // the report, not the questions, not the facts, not the diff
     expect(brief).not.toContain('the card asks for the widget file')
@@ -974,8 +995,30 @@ describe('a card reviewed at a level', () => {
     // And nothing is said about tools: the session's own tool list is the limit
     expect(brief).not.toContain('Your only tool')
     expect(brief).not.toContain('You may not read files')
-    // And the prompt stays in the order of a few thousand characters
-    expect(brief.length).toBeLessThan(4000)
+    // And the whole instruction is the minimal one: the card, the account and
+    // the format, a fraction of the old several-thousand-character block
+    expect(brief.length).toBeLessThan(1400)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the card skills reach the reviewer of a level that can load them', async () => {
+    // Given the same card with skills reviewed at the standard level: that
+    // reviewer is not masked, so the skill tool is its own and the section of
+    // the card stays with it, exactly as it stays with a work run
+    const live = levelScenario('standard', undefined, ['systematic-debugging'])
+
+    // When the work was done and the reviewer opened
+    await workOnTheCard(live)
+    const brief = reviewerBrief(live)
+
+    // Then the standard brief is the full instruction it always was, and the
+    // skills of the card reach this reviewer unharmed
+    expect(brief).toContain('Skills for this run')
+    expect(brief).toContain('- systematic-debugging')
+    expect(brief).toContain('Feature: feature-1.')
+    expect(brief).toContain('This review judges the change itself')
+    expect(brief).toContain('The evidence rule')
+    expect(brief).toContain('The older form still works')
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 

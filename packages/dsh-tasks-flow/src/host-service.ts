@@ -3038,6 +3038,11 @@ export class TasksFlowHostService {
       // prompts are the run's standing context: the reviewer gets neither.
       attachments: undefined,
       tags: [],
+      // The skills the card names are for its WORK runs: the masked light
+      // reviewer is served no skill tool, and the run-prompt section that
+      // names these skills would describe a mechanism this session cannot use.
+      // The reading levels keep the card's skills: they are not masked.
+      skills: level === 'light' ? undefined : task.skills,
     }
     const title = task.number === undefined ? task.title : '#' + task.number + ' ' + task.title
     // The reviewer opens where the work is: the card's isolated checkout, or

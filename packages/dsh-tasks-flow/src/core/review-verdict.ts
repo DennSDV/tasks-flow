@@ -502,12 +502,21 @@ export interface ReviewReturned {
  * reviewer that only writes its verdict as text has not delivered one, and the
  * board treats that as a rejection, not as an approval.
  *
- * What the brief carries is the same at every level, and it is only this
- * instruction: the card id, the feature id when the card hangs under a feature,
- * the round, the level's own statement of what to judge, the shared rules and
- * the output settings. The work itself — what the card asks for, what it
- * expects, what the run reported, which questions the card carries, which files
- * the change touched — the reviewer reads from the board by that id.
+ * A LIGHT brief is the bare minimum: the card id and round, one statement of
+ * what a light review judges, and the output format of the verdict. A light
+ * reviewer holds the board's read tools and the review tool and nothing else,
+ * and the deployment serves the masked session only summary tool descriptions,
+ * so the format has to be spelled out here — but every sentence beyond it
+ * about a tool, a mechanism or a skill the reviewer cannot reach is tokens the
+ * review pays for noise. The STANDARD and FULL briefs carry the full
+ * instruction: the card id, the feature id when the card hangs under a
+ * feature, the round, the level's statement of what to judge, the shared rules
+ * and the output settings.
+ *
+ * At every level the work itself — what the card asks for, what it expects,
+ * what the run reported, which questions the card carries, which files the
+ * change touched — is not pasted in: the reviewer reads it from the board by
+ * the id it is given.
  *
  * The brief says NOTHING about tools. What a session may call is the tool list
  * the deployment serves it, and a sentence in a prompt is not a restriction a
@@ -523,38 +532,49 @@ export interface ReviewReturned {
  * @returns the brief text.
  */
 export function reviewPromptSection(brief: ReviewBrief): string {
+  if (brief.level === 'light') return lightReviewerBrief(brief)
   const lines: string[] = []
   lines.push('You are the reviewer of a task card\'s work. You did not write this code, and you must judge it as an outside reader would.')
   lines.push(`Card: ${brief.taskId}. This is review round ${brief.round} of at most ${MAX_REVIEW_ROUNDS}.`)
   if (brief.featureId !== undefined) lines.push(`Feature: ${brief.featureId}.`)
   lines.push('')
-  if (brief.level === 'light') appendLightBrief(lines)
-  else appendReadingBrief(lines, brief)
+  appendReadingBrief(lines, brief)
   appendSharedRules(lines, brief)
   return lines.join('\n')
 }
 
 /**
- * The instruction of a LIGHT review: the account of the work, and no code.
+ * The whole instruction of a LIGHT review: the card, the account, the format.
  *
  * The light reviewer reads the card from the board — what it asked for, what it
- * expected, what the run reported, which questions it carries — and it never
- * reads the change itself. It judges three things: whether the result answers
- * the card, whether the report agrees with the card and the questions it
- * already carries, and whether the description is fit for a person who did not
- * see the work.
+ * expected, what the run reported, which questions it carries — and it judges
+ * that account, never the code. Everything else this brief states is the shape
+ * of the verdict, because the masked session is served summary tool
+ * descriptions: the tool to call, its arguments, the four outcomes with the
+ * meaning each carries, and the fact that the call — not text — is the verdict
+ * and the board applies it at the end of the session.
  *
- * @param lines - the brief, line by line.
+ * Nothing beyond that minimum belongs here. The feature id is not named: the
+ * card record carries it. No reading limits, no checkout, no file guardrail
+ * and no skill are described: the mask and the read-only permission already
+ * decide what this session can reach, and a sentence about what it cannot
+ * reach is noise. The output settings and the record of a returned previous
+ * round still apply: the first is the operator's word about how the reviewer
+ * speaks, the second is content the next review has to check.
+ *
+ * @param brief - what the reviewer is told about the work.
+ * @returns the light brief text.
  */
-function appendLightBrief(lines: string[]): void {
-  lines.push('Start by reading the card itself: it holds what the work was asked to do, what a correct outcome looks like, what the run reported and which questions the card already carries.')
-  lines.push('This is a light review: it judges the ACCOUNT of the work, not the code, and the change itself is no part of what you judge.')
+function lightReviewerBrief(brief: ReviewBrief): string {
+  const lines: string[] = []
+  lines.push(`Card: ${brief.taskId}. This is review round ${brief.round} of at most ${MAX_REVIEW_ROUNDS}.`)
+  lines.push('You are the light reviewer of this card. This is a light review: it judges the ACCOUNT of the work, not the code. Read the card from the board: it holds what the work was asked to do, what a correct outcome looks like, what the run reported and which questions the card already carries.')
+  lines.push('Ask for proof only when what the work claims and what the card shows disagree materially; a non-critical remark is a finding, not a verdict, and never repeat a question the card already carries.')
   lines.push('')
-  lines.push('Judge exactly three things:')
-  lines.push('- whether the result answers what the card asked for and what its expected result says;')
-  lines.push('- whether the report is consistent with the card and with the open questions it already carries;')
-  lines.push('- whether the description is fit for a person who did not see the work.')
-  lines.push('')
+  appendOutputRules(lines, brief)
+  appendReturnedBrief(lines, brief)
+  lines.push(`Deliver the verdict by calling the tool tasks_flow_review ONCE with taskId "${brief.taskId}", outcome approved (the work may be merged as it is), rejected (it must not be merged as it is; this spends a review round and buys one automatic fix), reformat (the report is not fit to read; no round is spent) or evidence (the report claims what the facts do not show; no round is spent), reason (what you found, in one or two sentences) and findings (optional non-critical remarks, one sentence each; the board keeps them as open questions of the card). The call IS the verdict: text is not, and the board applies it when YOUR SESSION ENDS - call the tool and finish the session.`)
+  return lines.join('\n')
 }
 
 /**
@@ -591,6 +611,10 @@ function appendReadingBrief(lines: string[], brief: ReviewBrief): void {
 /**
  * The rules every level of the review shares.
  *
+ * These are the rules of the levels that read the change — STANDARD and FULL;
+ * the light review carries its own compressed instruction (see
+ * `lightReviewerBrief`), so nothing of this block reaches it.
+ *
  * A non-critical remark is not a verdict: it belongs with the verdict as a
  * remark, and the board keeps it as a question on the card. The evidence rule
  * says when a reviewer may ask the work for proof: only when what the work
@@ -621,10 +645,6 @@ function appendSharedRules(lines: string[], brief: ReviewBrief): void {
   lines.push(`When you are done, call the tool tasks_flow_review ONCE with taskId "${brief.taskId}", outcome (one of: approved, rejected, reformat, evidence), reason (what you found, in one or two sentences), and findings (optional non-critical remarks, one sentence each).`)
   lines.push('The older form still works: approved (true when the work may be merged into the base branch, false when it must not) and reason, without an outcome, means approved or rejected.')
   lines.push('The tool call IS the verdict: a review that ends without it is not an approval, and the card will be sent back for rework. Do not write the verdict as text, and do not change any file — you are reading the work, not writing it.')
-  if (brief.level === 'light') {
-    lines.push('The board applies your verdict when YOUR SESSION ENDS, not when you call the tool: until then the card waits in the review phase. So call the tool, say what you found in one sentence, and finish the session — a review that keeps running after its verdict holds the card in the review phase.')
-    return
-  }
   lines.push('The board applies your verdict when YOUR SESSION ENDS, not when you call the tool: until then the branch is not merged and this checkout stays yours to read. So call the tool, say what you found in one sentence, and finish the session — a review that keeps running after its verdict holds the card in the review phase.')
 }
 
