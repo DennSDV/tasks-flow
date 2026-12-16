@@ -84,6 +84,7 @@ pnpm --filter @local/dsh-tasks-flow test
 | Тест выключен — слияние сразу после ревью | `operator sees the card with the test off merge right after the review and land in done` |
 | Зелёный тест кладёт в базу ровно проверенное дерево | `operator sees the green test put exactly the tested tree into the base branch` |
 | Красный тест не трогает базу, карточка ждёт в «Тесте» | `operator sees a red test leave the base branch untouched with the card waiting in the test column` |
+| Колонка меняется ДО запуска теста (баг #308) | `operator sees the card leave the review column before the board test starts` |
 | Отчёта нет — не зелёный и не красный | `operator sees a test that wrote no report leave the card waiting, not green` |
 | Ручной гейт теста держит карточку на синхронизированной ветке | `operator sees the manual test gate wait on the synchronized branch and the confirmation carry it home` |
 | База уехала вперёд за время теста — слияние всё равно происходит | `operator sees the merge happen anyway when the base moved during the test` |

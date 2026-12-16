@@ -3421,6 +3421,13 @@ export class TasksFlowHostService {
       // An approval starts the review cycle again: the returns of the cycle
       // that just ended do not count against the next one.
       this.resetReviewReturns(taskId)
+      // The card LEAVES the review column before the pipeline starts: the
+      // stage that follows the review is the test of the branch, and the test
+      // runs in the column of that stage. The column is not written by hand —
+      // it is derived from the card's own state by the ONE settlement
+      // derivation, exactly as the operator's own approval derives it before
+      // it drives the same stages.
+      this.savePhaseStatus(taskId)
       this.driveStages(taskId)
       return 'approved'
     }

@@ -229,6 +229,40 @@ describe('the order of the phases', () => {
     expect(live.host.creates).toHaveLength(1)
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
+  it('operator sees the card leave the review column before the board test starts', async () => {
+    // Given: изолированная карточка с авто-ревью и авто-тестом, скрипт
+    // которого ждёт отпускания кейса
+    const live = cardWith({
+      isolationMode: 'worktree',
+      needReview: true,
+      reviewLevel: 'full',
+      testMode: 'auto',
+      boardTest: HELD_TEST,
+    })
+
+    // When: работа сделана, ревью одобрено и сессия ревьюера закончилась
+    await workOnTheCard(live)
+    expect(card(live).status).toBe('review')
+    await review(live, true, 'the widget does what the card asked')
+    await endTheReview(live)
+
+    // Then: тест доски пошёл, и карточка уже стоит в «Тесте» — колонка
+    // сменилась ДО запуска теста, а не после него
+    const checkout = testCheckout(live)
+    await waitForFile(join(checkout, 'started.txt'))
+    try {
+      expect(card(live).status).toBe('test')
+    } finally {
+      // Удержанный скрипт сам не кончится: кейс отпускает его в любом
+      // исходе, чтобы чек-аут не остался занятым.
+      live.repository.writeFile(checkout, 'release.txt', 'go\n')
+    }
+
+    // And: отпущенный зелёный тест доводит карточку до done
+    const settled = await waitForCard(live, task => task.status === 'done')
+    expect(settled.testResult?.outcome).toBe('passed')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
   it('operator sees a test that wrote no report leave the card waiting, not green', async () => {
     // Given: изолированная карточка, чей тест-скрипт молчит
     const live = cardWith({

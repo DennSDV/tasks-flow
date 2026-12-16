@@ -4,6 +4,8 @@ Status: implemented
 
 Partially supersedes [The board develops every card in its own branch and its own checkout](2026-12-08-task-board-branch-isolation.md): the isolation itself is unchanged — one card asks for it, the checkout lives inside the repository, the card's branch is merged back — but the merge no longer happens at the end of every run, and the merge now waits for the review verdict and for a green test. This note owns the sequence as a whole. The notes that own the individual phases stay, are cross-linked, and keep their own detail: [the column is derived from the card's phase](2026-12-09-card-column-from-phase.md), [the board reviews a card's work in a separate session](2026-12-10-task-board-automatic-review.md), [the board runs the project's own test script before the merge](2026-12-10-task-board-project-verification.md), [the card tells the operator which phase it waits in](2026-12-10-task-board-card-phase-interface.md), [the merge lifecycle of an isolated card](../bug-fix/2026-12-09-task-board-isolation-merge-lifecycle.md).
 
+The moment a stage starts inside that sequence — the card's column changes BEFORE the stage begins — belongs to [the card leaves a column before the stage that follows it starts](../bug-fix/2026-12-16-task-board-column-changes-before-the-next-stage-starts.md).
+
 ## Problem
 
 A card ran from `running` straight to `done`, and nothing in between ever happened. The two gates a card could declare (`needReview`, `needTest`) picked a column and stopped there: with the mode `auto` a card sat in the Review column waiting for a person to open the diff by hand, and the same was true of the Test column. A gate was a column, not a stage.

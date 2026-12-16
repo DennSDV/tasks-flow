@@ -6,6 +6,8 @@ Part of the sequence described by [A card walks fixed phases — isolation, revi
 
 Partly superseded by [a card's review runs at a level](2026-12-11-card-review-levels.md): that note took over the reviewer's brief per level, the shape of the verdict (`outcome` and `findings`), the returns a review may spend and their cap, the light reviewer's tool mask and its `unisolated` state, and the board's check of the run report before a reviewer opens. The separate reviewer session, the verdict as a structural tool call instead of prose, the silence rule, the two rounds and the single automatic rework stay owned here.
 
+The order of the approval — the column changes BEFORE the stage that follows the review starts — belongs to [the card leaves a column before the stage that follows it starts](../bug-fix/2026-12-16-task-board-column-changes-before-the-next-stage-starts.md).
+
 ## Problem
 
 A card could say that its work needs a review (`needReview`), and the board could say who takes that stage (`auto` or `manual`) — but with the mode `auto` nothing actually happened: the card sat in the Review column and waited for a person who had to open the diff and judge it by hand. The gate was a column, not a stage.

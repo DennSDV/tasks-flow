@@ -14,7 +14,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import { DEFAULT_TEXT_LIMITS } from '../src/core/text-limits.ts'
@@ -26,6 +26,7 @@ import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import type { ModelCatalogView } from '../src/core/model-catalog.ts'
 import { createGitRunner } from '../src/host/git-branch.ts'
 import { cardLabels } from '../src/client/board/card-view.ts'
+import type { TestMode } from '../src/core/test-gate.ts'
 import { FakeCommandDispatcher, FakeHost, type FakeTurnOutcome } from './harness/fake-host.ts'
 
 const git = createGitRunner()
@@ -111,6 +112,8 @@ interface Scenario {
  * @param options.model - a model route the card pins for its executions.
  * @param options.reasoningEffort - a reasoning level the card pins alongside it.
  * @param options.catalog - the host model catalog the board resolves levels against.
+ * @param options.testMode - the test gate of the card, when it owes a test.
+ * @param options.boardTest - the script the board runs its own test with.
  * @returns the scenario.
  */
 function scenario(options: {
@@ -118,6 +121,8 @@ function scenario(options: {
   model?: string
   reasoningEffort?: string
   catalog?: ModelCatalogView
+  testMode?: TestMode
+  boardTest?: { command: string; reportPath?: string; timeoutMinutes?: number }
 } = {}): Scenario {
   const sandbox = createRepository()
   const host = new FakeHost({ now: () => NOW })
@@ -145,7 +150,11 @@ function scenario(options: {
   ledger.applyRequest('seed-gates', {
     kind: 'update',
     taskId: 'card-1',
-    patch: { needReview: true, reviewLevel: 'full' },
+    patch: {
+      needReview: true,
+      reviewLevel: 'full',
+      ...(options.testMode === undefined ? {} : { testMode: options.testMode }),
+    },
   })
   const service = new TasksFlowHostService(host.gateway, {
     ledger,
@@ -155,6 +164,15 @@ function scenario(options: {
     workspaceRegistry: workspaceOn(sandbox.repo),
     ...(limits === undefined ? {} : { textLimits: () => limits }),
     ...(options.catalog === undefined ? {} : { modelCatalog: async () => options.catalog }),
+    ...(options.boardTest === undefined
+      ? {}
+      : {
+        boardTestSettings: () => ({
+          command: options.boardTest?.command ?? '',
+          reportPath: options.boardTest?.reportPath ?? 'board-test-report.json',
+          timeoutMinutes: options.boardTest?.timeoutMinutes ?? 5,
+        }),
+      }),
   })
   return { repo: sandbox.repo, host, commands, ledger, service }
 }
@@ -344,6 +362,43 @@ async function endTheReview(live: Scenario, outcome: FakeTurnOutcome = 'complete
   await poll(live.service)
 }
 
+/**
+ * The board's own test script, which holds the test until the case releases
+ * it: the script leaves a mark and waits for the file that lets it go on.
+ */
+const HELD_TEST_COMMAND = 'node -e "const fs=require(\'fs\');fs.writeFileSync(\'started.txt\',\'started\');'
+  + 'while(!fs.existsSync(\'release.txt\')){Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,20)};'
+  + 'fs.writeFileSync(process.env.TASKS_FLOW_TEST_REPORT,JSON.stringify({checks:[{name:\'board\',status:\'passed\'}]}))"'
+
+/**
+ * Wait until a path shows up on the disk.
+ *
+ * @param path - the path to wait for.
+ * @param timeoutMs - how long the case waits.
+ */
+async function waitForPath(path: string, timeoutMs = 30_000): Promise<void> {
+  await vi.waitFor(() => { expect(existsSync(path)).toBe(true) }, { timeout: timeoutMs })
+}
+
+/**
+ * Wait until the card stands in the column the case waits for.
+ *
+ * @param live - the scenario.
+ * @param status - the column the card has to reach.
+ */
+async function waitForStatus(live: Scenario, status: string): Promise<void> {
+  await vi.waitFor(() => { expect(live.ledger.getTask('card-1')?.status).toBe(status) }, { timeout: 30_000 })
+}
+
+/**
+ * Wait until the board's own script is not at work on the card any more.
+ *
+ * @param live - the scenario.
+ */
+async function waitForTestIdle(live: Scenario): Promise<void> {
+  await vi.waitFor(() => { expect(live.ledger.getTask('card-1')?.testRunning).not.toBe(true) }, { timeout: 30_000 })
+}
+
 describe('a card whose work the board reviews', () => {
   it('operator whose card pins a declared model and level sees the reviewer run at the same pair', async () => {
     // Given a card pinned to a model whose catalog declares the level, and a run that did the work
@@ -442,6 +497,41 @@ describe('a card whose work the board reviews', () => {
     // And the work of the card is in the base branch, not in the checkout of the operator
     expect(git(live.repo, ['show', 'refs/heads/main:widget.txt']).stdout).toBe('the work of the card\n')
     expect(existsSync(join(live.repo, 'widget.txt'))).toBe(false)
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
+  it('operator sees the card leave the review column before the board test starts', async () => {
+    // Given a card that owes an automatic review AND an automatic test, whose
+    // test script holds on until the case releases it
+    const live = scenario({
+      testMode: 'auto',
+      boardTest: { command: HELD_TEST_COMMAND, reportPath: 'board-test-report.json', timeoutMinutes: 5 },
+    })
+    await workOnTheCard(live)
+
+    // When the reviewer approves the work and its session ends
+    await review(live, true, 'the widget does what the card asked')
+    await endTheReview(live)
+
+    // Then the board's own test runs
+    const checkout = join(live.repo, '.dsh-tasks-flow', 'worktrees', 'test-card-1')
+    await waitForPath(join(checkout, 'started.txt'))
+
+    try {
+      // And the card already stands in the column of the stage that runs now:
+      // the review is behind it, so the card waits in the test column and not
+      // in the review column it was judged in
+      expect(live.ledger.getTask('card-1')?.status).toBe('test')
+    } finally {
+      // The held script never ends on its own: the case releases it, whatever
+      // the case above concluded.
+      writeFileSync(join(checkout, 'release.txt'), 'go\n')
+      await waitForTestIdle(live)
+    }
+
+    // And when the test is released and comes out green, the card is done
+    await waitForStatus(live, 'done')
+    expect(card(live).status).toBe('done')
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
