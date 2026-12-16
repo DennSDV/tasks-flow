@@ -8,7 +8,7 @@ import { isTaskRecord, parseLedger } from './core/store.ts'
 import { isStandaloneAnswer } from './core/card-results.ts'
 import { continuationSince, effectiveOutcome } from './core/card-phase.ts'
 import { DEFAULT_SPEND_BUDGET_TOKENS, spendCapMessage, spendCapReached } from './core/spend-budget.ts'
-import { absorbQuestionContinuation, canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, openExecutionOf, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionQuestionContinuation, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ReworkOrigin, type ScheduleMode, type ScheduleStopReason, type TaskRecord, type CardTestResult } from './core/tasks.ts'
+import { absorbQuestionContinuation, appendTestHistory, canMoveManually, hasOpenExecution, lastRunFailed, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, openExecutionOf, retainRecentExecutions, scheduleExhausted, scheduleRunBudget, settleExecution, settleSatisfiedReport, settledStatus, startExecution, withSchedule, withStatus, type ExecutionOutcome, type ExecutionQuestionContinuation, type ExecutionRecord, type ExecutionRework, type ExecutionSummary, type ReworkOrigin, type ScheduleMode, type ScheduleStopReason, type TaskRecord, type CardTestResult } from './core/tasks.ts'
 import {
   DEFAULT_SUBTASK_DEPTH,
   ancestorChain,
@@ -1550,6 +1550,10 @@ export class HostTaskLedger {
    * person to read the card reads it there. Only this field is written, so a
    * settlement happening at the same moment cannot be overwritten by it.
    *
+   * Every result is ALSO archived on the card: the current verdict is cleared
+   * when the next run opens, and a repeated test replaces it, but the history
+   * of what the board's script found never leaves the card.
+   *
    * @param taskId - the card under test.
    * @param result - what the test run found.
    */
@@ -1560,6 +1564,7 @@ export class HostTaskLedger {
       ...item,
       updatedAt: now,
       testResult: result,
+      testHistory: appendTestHistory(item.testHistory, result),
       // The number of the attempt lives on the card: a run wipes the test
       // result, and the counter of attempts must survive that.
       testAttempt: result.attempt,
@@ -2564,6 +2569,10 @@ export class HostTaskLedger {
    * subtasks were the leaves, so the migration stamps the kind the position
    * implies: a root card becomes a feature and a card under one becomes a
    * task. Every other field of the row travels unchanged.
+   *
+   * v21 adds the card's archive of board test results. Nothing is back-filled:
+   * a card tested before the archive existed keeps its current result, and the
+   * next merge or the next test writes the archive around it.
    */
   private migrateLegacyDocument(parsed: ParsedLedgerDocument): LedgerDocument {
     // A card written before the `failed` column was retired carries a status

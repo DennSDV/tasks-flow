@@ -9,7 +9,7 @@
 
 ## Реестр Host, выполнение и планирование
 
-- Реестр `ledger-v2.json`, schema v20: [host-registry](docs/features/host-registry.md)
+- Реестр `ledger-v2.json`, schema v21: [host-registry](docs/features/host-registry.md)
 - `expectedResult` — критерий оценки: [expected-result](docs/features/expected-result.md)
 - Импорт `dsh.tasksFlow.v1` однократный: [browser-import](docs/features/browser-import.md)
 - Запуск и cron через `HostExecutionRunner` (fail closed): [execution-runner](docs/features/execution-runner.md)

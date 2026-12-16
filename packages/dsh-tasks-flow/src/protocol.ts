@@ -25,7 +25,9 @@ import type { FeatureSpendReport } from './core/feature-spend.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 20 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 21 as const
+/** Ledger documents written before v21 (the card's archive of board test results). */
+export const TASKS_FLOW_PRE_TEST_HISTORY_SCHEMA_VERSION = 20 as const
 /** Ledger documents written before v20 (the number, the kind and the history of a question). */
 export const TASKS_FLOW_PRE_OPEN_QUESTIONS_SCHEMA_VERSION = 19 as const
 /** Ledger documents written before v19 (the card's review level). */
@@ -80,7 +82,9 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * only added the card's informational related-card links, v16 only added
  * the card's immutable number, v17 only added the card's triage priority,
  * v18 only added the card's own isolation request, and v19 only added the
- * card's review level, so the migration is the normalization pass
+ * card's review level, v20 only added the number, the kind and the history of
+ * a card question, and v21 only added the card's archive of board test
+ * results, so the migration is the normalization pass
  * that re-validates each row, stamps the kind its position implies, numbers
  * the cards written before numbers existed and numbers the questions of a
  * card written before the questions had numbers (a card written before the
@@ -90,6 +94,7 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_TEST_HISTORY_SCHEMA_VERSION,
   TASKS_FLOW_PRE_OPEN_QUESTIONS_SCHEMA_VERSION,
   TASKS_FLOW_PRE_REVIEW_LEVEL_SCHEMA_VERSION,
   TASKS_FLOW_PRE_ISOLATION_MODE_SCHEMA_VERSION,

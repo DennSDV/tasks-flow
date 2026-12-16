@@ -1755,6 +1755,78 @@ export interface CardTestResult {
   ranAt?: number
 }
 
+/**
+ * How many results of the board's own test a card keeps in its archive.
+ *
+ * The archive is history, not a queue: the newest verdicts are the ones a
+ * person reads, so when the bound is reached the OLDEST entries fall off.
+ * The number follows the review history cap: one card explains a handful of
+ * rounds, not an unbounded scroll.
+ */
+export const MAX_TEST_HISTORY = 8
+
+/**
+ * The identity of one test result on a card.
+ *
+ * The attempt number is what tells two board tests of one card apart — it is
+ * minted by `runBoardTest` and never reused. A record without an attempt (a
+ * conclusion the board wrote outside a scripted run) is identified by when it
+ * ended and what it said.
+ *
+ * @param result - the record to key.
+ * @returns the identity string.
+ */
+export function testResultKey(result: CardTestResult): string {
+  return result.attempt !== undefined
+    ? `attempt:${String(result.attempt)}`
+    : `ranAt:${String(result.ranAt ?? '')}|${result.outcome}`
+}
+
+/**
+ * Archive one board-test result on the card's test history.
+ *
+ * A result whose key the archive already holds is REPLACED, not repeated: the
+ * same attempt re-archived with a human acceptance stamp updates its entry
+ * instead of growing a second row. The archive is bounded at
+ * {@link MAX_TEST_HISTORY}, oldest entries first.
+ *
+ * @param history - the archive as the card holds it, when it has one.
+ * @param result - the record to keep.
+ * @returns the new archive, oldest first.
+ */
+export function appendTestHistory(
+  history: readonly CardTestResult[] | undefined,
+  result: CardTestResult,
+): CardTestResult[] {
+  const kept = [...(history ?? [])]
+  const key = testResultKey(result)
+  const at = kept.findIndex(entry => testResultKey(entry) === key)
+  // A re-archived result takes the PLACE of the entry it re-states: the order
+  // of the archive is the order the runs happened in, not the order the
+  // rewrites happened in.
+  if (at === -1) kept.push(result)
+  else kept[at] = result
+  return kept.length > MAX_TEST_HISTORY ? kept.slice(kept.length - MAX_TEST_HISTORY) : kept
+}
+
+/**
+ * The archived test results the card shows below its current verdict.
+ *
+ * The current verdict is never repeated here: the card shows it as its own
+ * row already. Once a new run has cleared the verdict, the whole archive
+ * reads, newest first — the fallen report a person sent to rework stays on
+ * the card exactly as the passed one does.
+ *
+ * @param task - the card to read.
+ * @returns the archived results, newest first, without the current verdict.
+ */
+export function archivedTestResults(task: TaskRecord): CardTestResult[] {
+  const history = task.testHistory ?? []
+  if (task.testResult === undefined) return [...history].reverse()
+  const key = testResultKey(task.testResult)
+  return history.filter(entry => testResultKey(entry) !== key).reverse()
+}
+
 /** One task on the board. */
 export interface TaskRecord {
   /** Stable task id (uuid). */
@@ -1873,6 +1945,21 @@ export interface TaskRecord {
    * Additive and absent on every card written before the field existed.
    */
   testResult?: CardTestResult
+  /**
+   * The archive of what the board's own test runs found on this card.
+   *
+   * The current verdict belongs to the work it judged and a fresh run clears
+   * it; this archive belongs to the CARD: every result the board writes is
+   * archived here, and neither a status change nor a new run throws it away.
+   * That is how a card sent back to work keeps saying what its last test
+   * found, and how a passed card keeps the fallen runs before it. Oldest
+   * first, bounded at {@link MAX_TEST_HISTORY}; the entry of the current
+   * verdict rides here too, so the archive never loses a verdict that was
+   * once on the card.
+   *
+   * Additive and absent on every card written before the field existed.
+   */
+  testHistory?: CardTestResult[]
   /**
    * What the board remembers while it holds this card's launch because the
    * project has no usable test infrastructure (design 2026-12-13 §4.4).

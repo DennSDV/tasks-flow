@@ -9,7 +9,7 @@ import type { BoardController, ControllerSnapshot } from '../../core/controller.
 import type { TasksFlowExtensionActionRequest, TasksFlowExtensionDispatch } from '../../core/extension.ts'
 import { useTasksFlowSeats } from '../seats.tsx'
 import { isValidCron } from '../../core/schedule.ts'
-import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, canMoveTask, hasOpenExecution, tagTone, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
+import { ALL_TASK_PRIORITIES, MANUAL_STATUSES, MAX_COMMENT_LENGTH, TASK_PERMISSIONS, archivedTestResults, canMoveTask, hasOpenExecution, tagTone, type CardTestResult, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskStatus } from '../../core/tasks.ts'
 import { confirmPhaseOf, humanPhaseOf, reviewLevelOf, reviewPhaseStateOf, reviewVerdictOf, testModeOf, testWaitsForHuman } from '../../core/card-phase.ts'
 import { reviewIsConcluded, reviewIsLive } from '../../core/review-verdict.ts'
 import { REVIEW_LEVELS, type ReviewLevel } from '../../core/review-level.ts'
@@ -1274,15 +1274,41 @@ function MergeOutcomeSection({ task }: { task: TaskRecord }) {
  * test passed — and stays neutral for the three waiting outcomes, because by
  * the report contract they are not a red test (`auto-verification.md`).
  *
+ * The card shows its ARCHIVE too: every result the board's test ever wrote on
+ * the card keeps a folded row, below the current verdict and newest first.
+ * Sending a card to rework opens a run, and the run clears the current
+ * verdict — the archived row of the fallen test is what keeps the card
+ * honest about what it found. The attempt number rides on every row so the
+ * rows of one card tell each other apart.
+ *
  * @param task - the card whose test report is shown.
  */
 function TestReportSection({ task }: { task: TaskRecord }) {
-  const result = task.testResult
-  if (result === undefined) return null
+  const archived = archivedTestResults(task)
+  return (
+    <>
+      {task.testResult !== undefined && <TestResultFold result={task.testResult} />}
+      {archived.map((result, index) => (
+        <TestResultFold
+          key={`${String(result.attempt ?? 'x')}-${String(result.ranAt ?? index)}`}
+          result={result}
+        />
+      ))}
+    </>
+  )
+}
+
+/**
+ * One folded test result of the card: the current verdict or an archived one.
+ *
+ * @param result - the record the board's test run left behind.
+ */
+function TestResultFold({ result }: { result: CardTestResult }) {
   const checks = result.checks ?? []
   const outcomeText = t(`detail.test.outcome.${result.outcome}` as TasksFlowKey)
   const failedNames = checks.filter(check => check.status === 'failed').map(check => check.name)
-  const summary = failedNames.length > 0 ? `${outcomeText} — ${failedNames.join(', ')}` : outcomeText
+  const verdict = result.attempt !== undefined ? `${outcomeText} #${result.attempt}` : outcomeText
+  const summary = failedNames.length > 0 ? `${verdict} — ${failedNames.join(', ')}` : verdict
   const tone: FoldTone | undefined = result.outcome === 'passed'
     ? 'success'
     : result.outcome === 'failed' ? 'error' : undefined

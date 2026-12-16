@@ -17,7 +17,7 @@
  * localStorage backend.
  */
 import { isValidCron, isValidTimeZone } from './schedule.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, isTaskPermission, isTaskStatus, nextQuestionNumber, normalizeExecutionContinuation, normalizeExecutionRework, normalizeExecutionRunGates, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type CardTestResult, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, appendTestHistory, isTaskPermission, isTaskStatus, nextQuestionNumber, normalizeExecutionContinuation, normalizeExecutionRework, normalizeExecutionRunGates, normalizeGateMode, normalizeOpenQuestions, normalizePersistedStatus, normalizeRunResults, normalizeTagInheritanceMode, normalizeTags, normalizeTargetId, normalizeTaskPriority, normalizeTaskType, type CardTestResult, type ExecutionRecord, type ScheduleRule, type ScheduleStopReason, type TaskComment, type TaskFreeze, type TaskRecord, type TaskPermission, type TaskStatus } from './tasks.ts'
 import { isExecutionOutcome } from './subtask.ts'
 import { normalizeExecutionSummary } from './execution-summary.ts'
 import type { TaskHandover } from './handover.ts'
@@ -413,6 +413,10 @@ export function parseLedger(raw: string | null, limits: TasksFlowTextLimits = DE
     // other optional fields: a malformed record from a hand-edited document
     // clears the field instead of dropping the task row.
     task.testResult = normalizeCardTestResult(row.testResult)
+    // The archive of the board's test results is repaired entry by entry, like
+    // the executions: a broken record loses itself, and a list that repairs to
+    // nothing clears the field instead of dropping the task row.
+    task.testHistory = normalizeTestHistory(row.testHistory)
     // The wait for the project's test infrastructure is repaired like the other
     // optional fields: a malformed value clears the field, so a hand-edited
     // ledger can never hold a card in a queue this build cannot explain.
@@ -625,6 +629,30 @@ function normalizeTestChecks(value: unknown): TestCheck[] | undefined {
     })
   }
   return checks
+}
+
+/**
+ * Repair the archive of the board's test results kept on a card.
+ *
+ * A broken entry loses itself and the rest of the list survives: an
+ * hand-edited record cannot cost the card its history, and cannot cost the
+ * card its row. Entries are keyed by the result identity, so a hand-edited
+ * duplicate collapses to one entry, and the bounded archive keeps its newest
+ * entries.
+ *
+ * @param value - the stored value.
+ * @returns the repaired archive, oldest first, or undefined when nothing
+ * usable was stored.
+ */
+function normalizeTestHistory(value: unknown): CardTestResult[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  let history: CardTestResult[] = []
+  for (const entry of value) {
+    const result = normalizeCardTestResult(entry)
+    if (result === undefined) continue
+    history = appendTestHistory(history, result)
+  }
+  return history.length === 0 ? undefined : history
 }
 
 /** localStorage-backed store (the browser backend). */

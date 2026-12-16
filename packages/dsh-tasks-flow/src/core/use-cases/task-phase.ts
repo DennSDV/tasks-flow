@@ -16,7 +16,7 @@ import { confirmPhaseOf, reviewFailedVerdict, reviewVerdictOf, testWaitsForHuman
 import { mergeForbidden } from '../card-kind.ts'
 import type { CardIsolation } from '../branch-isolation.ts'
 import { appendReviewHistory, nextReviewRound, reviewIsLive, STOPPED_REVIEW_REASON, type ReviewVerdict } from '../review-verdict.ts'
-import { MAX_COMMENT_LENGTH, type TaskComment, type TaskRecord, type TaskStatus } from '../tasks.ts'
+import { appendTestHistory, MAX_COMMENT_LENGTH, type TaskComment, type TaskRecord, type TaskStatus } from '../tasks.ts'
 import { hasOpenExecution, settledStatus } from '../tasks.ts'
 import { failedTestChecks, testFailurePromptSection, type TestCheck } from '../test-report.ts'
 
@@ -351,7 +351,9 @@ export function applyTestAccept(tasks: readonly TaskRecord[], id: string, now: n
       ...item,
       status,
       testConfirmed: true,
-      ...(accepted === undefined ? {} : { testResult: accepted }),
+      // The archive carries the same verdict a person took: the fallen report
+      // stays on the card with its mark, after the next run clears the field.
+      ...(accepted === undefined ? {} : { testResult: accepted, testHistory: appendTestHistory(item.testHistory, accepted) }),
       updatedAt: now,
     }
     : item)

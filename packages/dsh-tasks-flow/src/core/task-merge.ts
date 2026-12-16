@@ -35,11 +35,14 @@
  *   work happened;
  * - the review history is merged as a set of verdicts: a snapshot taken before
  *   a review concluded cannot make the board forget that conclusion;
+ * - the test archive is merged as a set of results: a snapshot taken before a
+ *   board test was written cannot make the card forget that verdict, and the
+ *   verdict currently on either side is archived by the merge itself;
  * - the number of a card is immutable: the board's own number wins.
  */
 import type { CardIsolation } from './branch-isolation.ts'
 import { MAX_REVIEW_HISTORY, type ReviewVerdict } from './review-verdict.ts'
-import { nextQuestionNumber, type CardOpenQuestion, type ExecutionRecord, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
+import { appendTestHistory, nextQuestionNumber, type CardOpenQuestion, type CardTestResult, type ExecutionRecord, type QuestionEntry, type RunResultRecord, type TaskRecord } from './tasks.ts'
 
 /**
  * The record of one run that went further than the other.
@@ -232,6 +235,40 @@ export function mergeReviewHistory(
 }
 
 /**
+ * The archive of the board's own test results of one card, merged by result.
+ *
+ * The archive is a set of what the script found, keyed by the attempt that
+ * produced it: a snapshot taken before a result was written cannot make the
+ * card forget it, and a snapshot whose current verdict the other side has not
+ * archived yet contributes that verdict too — a whole-card write that carries
+ * only `testResult` (the Host's own conclusion of an interrupted test, for
+ * one) lands in the archive through this merge. The bound of
+ * {@link MAX_TEST_HISTORY} survives the merge: the oldest entries fall off,
+ * not the newest.
+ *
+ * @param existing - the card the board holds.
+ * @param incoming - the snapshot the write carries.
+ * @returns the merged archive, oldest first, or undefined when both sides
+ * carry nothing to keep.
+ */
+export function mergeTestHistory(
+  existing: TaskRecord | undefined,
+  incoming: TaskRecord,
+): CardTestResult[] | undefined {
+  let merged: CardTestResult[] = []
+  const sources: (CardTestResult[] | undefined)[] = [existing?.testHistory, incoming.testHistory]
+  for (const list of sources) {
+    for (const entry of list ?? []) merged = appendTestHistory(merged, entry)
+  }
+  // The verdict each side currently shows is a result too: the archive must
+  // not lose it when the merge replaces the field with the other side's copy.
+  for (const verdict of [existing?.testResult, incoming.testResult]) {
+    if (verdict !== undefined) merged = appendTestHistory(merged, verdict)
+  }
+  return merged.length === 0 ? undefined : merged
+}
+
+/**
  * Merge a whole snapshot of a card into the card the board keeps.
  *
  * This is the ONE place a whole-card write is applied: the Host's column
@@ -256,6 +293,7 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   const isolation = mergeIsolation(existing.isolation, incoming.isolation)
   const phaseReview = mergePhaseVerdict<ReviewVerdict>(existing.phaseReview, incoming.phaseReview)
   const reviewHistory = mergeReviewHistory(existing.reviewHistory, incoming.reviewHistory)
+  const testHistory = mergeTestHistory(existing, incoming)
   const merged: TaskRecord = {
     ...existing,
     ...incoming,
@@ -276,5 +314,7 @@ export function mergeTaskRecords(existing: TaskRecord | undefined, incoming: Tas
   else merged.phaseReview = phaseReview
   if (reviewHistory === undefined) delete merged.reviewHistory
   else merged.reviewHistory = reviewHistory
+  if (testHistory === undefined) delete merged.testHistory
+  else merged.testHistory = testHistory
   return merged
 }
