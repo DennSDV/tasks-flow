@@ -54,3 +54,6 @@ packages/dsh-usage/lib/
 
 # LiangShen Mode evaluation run artifacts (local temporary reports with machine paths, not committed)
 .benchmark-results/
+
+# Graphify knowledge graph artifacts (generated locally by the graphify CLI)
+graphify-out/
