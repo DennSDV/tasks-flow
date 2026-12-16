@@ -562,6 +562,7 @@ export const en = {
   'exec.reuseSessionHint': 'When on, later runs continue in the previous session (when that session is idle, still exists and is not archived) instead of starting a new conversation each time; an archived session makes that run start a fresh conversation. The pinned permission and model above are re-applied on every reuse.',
   'exec.reuseSessionHint.short': 'Later runs reuse the previous idle session (a fresh one if archived)',
   'detail.executionSettings': 'Execution Settings',
+  'detail.executionSettings.summary.none': 'Nothing pinned',
   'detail.reportResultsLocked': 'The run is still open, so the card content is locked: the report request can be changed once the run settles.',
   'detail.gates.title': 'Test and review',
   'detail.gates.needReview': 'Needs review',

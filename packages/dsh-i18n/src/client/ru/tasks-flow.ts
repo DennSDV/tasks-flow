@@ -253,6 +253,7 @@ export const ru: Record<string, string> = {
   'detail.execution.external': 'Выполнено вне этого хоста: {agent}',
   'detail.executionEnded': 'Завершено',
   'detail.executionSettings': 'Настройки запуска',
+  'detail.executionSettings.summary.none': 'Ничего не закреплено',
   'detail.reportResultsLocked': 'Запуск ещё не завершён, поэтому содержимое карточки заморожено: требование отчёта можно изменить после того, как запуск завершится.',
   'detail.gates.title': 'Тестирование и ревью',
   'detail.gates.needReview': 'Нужно ревью',

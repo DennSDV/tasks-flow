@@ -64,9 +64,10 @@ import { EXECUTION_RESULT_KEY, ExecutionLog } from './ExecutionLog.tsx'
  * A feature that pins nothing says so in one line instead of listing blanks.
  * @param task - the feature whose pins are echoed.
  * @param options - the execution-target rosters the pickers draw from.
+ * @param fallback - the line a card that pins nothing carries instead.
  * @returns the summary line the closed fold row carries.
  */
-function defaultsSummary(task: TaskRecord, options: ControllerSnapshot['executionOptions']): string {
+function defaultsSummary(task: TaskRecord, options: ControllerSnapshot['executionOptions'], fallback: string): string {
   const parts: string[] = []
   const workspaceId = task.workspaceId ?? ''
   if (workspaceId !== '') {
@@ -83,11 +84,19 @@ function defaultsSummary(task: TaskRecord, options: ControllerSnapshot['executio
     const row = (options.models ?? []).find(item => item.id === model)
     parts.push(row === undefined ? model : modelDisplayLabel(row))
   }
-  return parts.length === 0 ? t('detail.defaults.summary.none') : parts.join(' · ')
+  return parts.length === 0 ? fallback : parts.join(' · ')
 }
 
-/** The execution-target editor: workspace / mode / permission pickers. */
-function ExecutionSettingsSection({ controller, task, pending, executionOptions, showWorkspace = true, skillRoster }: {
+/**
+ * The launch-target pickers of a card: what its run asks the platform for.
+ *
+ * The fields are a component of their own because the panel shows them two
+ * ways: as an open section on the todo column, where the card is still
+ * planned, and as the body of a closed fold on every other column, where the
+ * card is work that is already under way. Both ways show the same fields in
+ * the same order.
+ */
+function ExecutionTargetFields({ controller, task, pending, executionOptions, showWorkspace = true, skillRoster }: {
   controller: BoardController
   task: TaskRecord
   pending: boolean
@@ -119,21 +128,12 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions,
   const workspaceKnown = workspaceId === '' || options.workspaces.some(item => item.workspaceId === workspaceId)
   const modeKnown = mode === '' || options.presets.some(item => item.id === mode)
   const modelKnown = model === '' || models.some(item => item.id === model)
-  // One line for the closed fold: which switches are on.
-  const advancedOn: string[] = []
-  if (task.reuseSession === true) advancedOn.push(t('detail.settings.summary.reuseSession'))
-  const advancedSummary = advancedOn.length === 0 ? t('detail.settings.summary.none') : advancedOn.join(' · ')
   // The report request is card content (it says what the run is asked to write
   // down), so it follows the content gate: a card with an open run cannot
   // change it, and an archived card has no settings block at all.
   const contentLocked = !canEditTaskContent(task)
-  // The test gate of the card: the mode it names, or the mode its own history
-  // speaks for (a card written before the gate existed).
-  const testMode = testModeOf(task)
   return (
-    <section className={css.detailSection}>
-      <h4>{t('detail.executionSettings')}</h4>
-      <p className={css.detailText} title={t('exec.hint')}>{t('exec.hint.short')}</p>
+    <>
       {showWorkspace && (
         <label className={css.field}>
           <span className={css.fieldLabel}>{t('new.workspace')}</span>
@@ -248,105 +248,230 @@ function ExecutionSettingsSection({ controller, task, pending, executionOptions,
       </label>
       <p className={css.detailMeta}>{t('new.reportResultsHintShort')}</p>
       {contentLocked && <p className={css.detailMeta}>{t('detail.reportResultsLocked')}</p>}
-      {/* The two workflow gates. The card says which stage its work waits for
-          after the run, and who takes that stage: the board itself (auto) or
-          the operator by hand (manual). They are card settings rather than
-          card content — they say what happens AFTER a run, not what the run
-          is asked to do — so they stay editable while a run is open.
-          The test gate is ONE mode: no test at all, the board's test with a
-          person judging it, or the board's test with a budget of automatic
-          fixes the board may spend by itself. The budget is a number from zero
-          to twenty, and it counts the fixes spent IN A ROW: a person who sends
-          the card back to work starts the count again.
-          A card whose kind forbids the merge has no gates at all: its work
-          never reaches the base branch, so there is no diff to review and no
-          merged project to test — there is nothing to judge. */}
-      {!mergeForbidden(task.type) && (
-        <div className={css.gateBlock} data-dsh-part="card-gates">
-          <span className={css.gateTitle}>{t('detail.gates.title')}</span>
-          <div className={css.gateRow}>
-            <span className={css.gateLabel}>{t('detail.gates.testMode')}</span>
-            <select
-              className={css.schedulePreset}
-              value={testMode}
-              disabled={pending}
-              aria-label={t('detail.gates.testMode')}
-              onChange={event => { controller.updateTask(task.id, { testMode: event.target.value as TestMode }) }}
-            >
-              <option value="off">{t('detail.gates.testMode.off')}</option>
-              <option value="manual">{t('detail.gates.testMode.manual')}</option>
-              <option value="auto">{t('detail.gates.testMode.auto')}</option>
-            </select>
-            {testMode === 'auto' && (
-              <input
-                className={css.input}
-                type="number"
-                min={TEST_AUTO_FIX_MIN}
-                max={TEST_AUTO_FIX_MAX}
-                step={1}
-                value={task.testAutoFix ?? DEFAULT_TEST_AUTO_FIX}
-                disabled={pending}
-                aria-label={t('detail.gates.testAutoFix')}
-                onChange={event => { controller.updateTask(task.id, { testAutoFix: Number(event.target.value) }) }}
-              />
-            )}
-          </div>
-          <p className={css.detailMeta}>{t('detail.gates.testModeHint')}</p>
-          <div className={css.gateRow}>
-            <label className={css.scheduleToggle} title={t('detail.gates.needReviewHint')}>
-              <input
-                type="checkbox"
-                checked={task.needReview === true}
-                disabled={pending}
-                onChange={event => { controller.updateTask(task.id, { needReview: event.target.checked }) }}
-              />
-              <span>{t('detail.gates.needReview')}</span>
-            </label>
-            <select
-              className={css.schedulePreset}
-              value={reviewLevelOf(task)}
-              disabled={pending}
-              aria-label={t('detail.gates.reviewLevel')}
-              onChange={event => { controller.updateTask(task.id, { reviewLevel: event.target.value as ReviewLevel }) }}
-            >
-              {REVIEW_LEVELS.map(level => (
-                <option key={level} value={level}>{t(`detail.gates.reviewLevel.${level}` as TasksFlowKey)}</option>
-              ))}
-            </select>
-          </div>
-          <p className={css.detailMeta}>{t('detail.gates.hintShort')}</p>
-        </div>
-      )}
-      <FoldSection title={t('detail.settings.run')} summary={advancedSummary}>
-        <label className={css.scheduleToggle} title={t('exec.reuseSessionHint')}>
+    </>
+  )
+}
+
+/**
+ * The two workflow gates of a card: what happens after its run.
+ *
+ * The gates are card settings rather than card content — they say what
+ * happens AFTER a run, not what the run is asked to do — so they stay editable
+ * while a run is open. The test gate is ONE mode: no test at all, the board's
+ * test with a person judging it, or the board's test with a budget of automatic
+ * fixes the board may spend by itself. The budget is a number from zero to
+ * twenty, and it counts the fixes spent IN A ROW: a person who sends the card
+ * back to work starts the count again.
+ *
+ * A card whose kind forbids the merge has no gates at all: its work never
+ * reaches the base branch, so there is no diff to review and no merged project
+ * to test — there is nothing to judge.
+ */
+function TestAndReviewGates({ controller, task, pending }: { controller: BoardController; task: TaskRecord; pending: boolean }) {
+  // The test gate of the card: the mode it names, or the mode its own history
+  // speaks for (a card written before the gate existed).
+  const testMode = testModeOf(task)
+  if (mergeForbidden(task.type)) return null
+  return (
+    <div className={css.gateBlock} data-dsh-part="card-gates">
+      <span className={css.gateTitle}>{t('detail.gates.title')}</span>
+      <div className={css.gateRow}>
+        <span className={css.gateLabel}>{t('detail.gates.testMode')}</span>
+        <select
+          className={css.schedulePreset}
+          value={testMode}
+          disabled={pending}
+          aria-label={t('detail.gates.testMode')}
+          onChange={event => { controller.updateTask(task.id, { testMode: event.target.value as TestMode }) }}
+        >
+          <option value="off">{t('detail.gates.testMode.off')}</option>
+          <option value="manual">{t('detail.gates.testMode.manual')}</option>
+          <option value="auto">{t('detail.gates.testMode.auto')}</option>
+        </select>
+        {testMode === 'auto' && (
+          <input
+            className={css.input}
+            type="number"
+            min={TEST_AUTO_FIX_MIN}
+            max={TEST_AUTO_FIX_MAX}
+            step={1}
+            value={task.testAutoFix ?? DEFAULT_TEST_AUTO_FIX}
+            disabled={pending}
+            aria-label={t('detail.gates.testAutoFix')}
+            onChange={event => { controller.updateTask(task.id, { testAutoFix: Number(event.target.value) }) }}
+          />
+        )}
+      </div>
+      <p className={css.detailMeta}>{t('detail.gates.testModeHint')}</p>
+      <div className={css.gateRow}>
+        <label className={css.scheduleToggle} title={t('detail.gates.needReviewHint')}>
           <input
             type="checkbox"
-            checked={task.reuseSession === true}
+            checked={task.needReview === true}
             disabled={pending}
-            onChange={event => { controller.updateTask(task.id, { reuseSession: event.target.checked }) }}
+            onChange={event => { controller.updateTask(task.id, { needReview: event.target.checked }) }}
           />
-          <span>{t('exec.reuseSession')}</span>
+          <span>{t('detail.gates.needReview')}</span>
         </label>
-        <p className={css.detailMeta}>{t('exec.reuseSessionHint.short')}</p>
-        {/* The isolation request is a card setting, not card content: it says
-            where the NEXT run happens, not what the run is asked to do, so it
-            stays editable while a run is open. The explicit null is the way
-            back to the default: the card asks for no isolation. */}
-        <label className={css.scheduleToggle} title={t('detail.isolationHint')}>
-          <input
-            type="checkbox"
-            checked={task.isolationMode === 'worktree'}
-            disabled={pending}
-            onChange={event => { controller.updateTask(task.id, { isolationMode: event.target.checked ? 'worktree' : null }) }}
-          />
-          <span>{t('detail.isolation')}</span>
-        </label>
-        <p className={css.detailMeta}>{t('detail.isolationHintShort')}</p>
-      </FoldSection>
+        <select
+          className={css.schedulePreset}
+          value={reviewLevelOf(task)}
+          disabled={pending}
+          aria-label={t('detail.gates.reviewLevel')}
+          onChange={event => { controller.updateTask(task.id, { reviewLevel: event.target.value as ReviewLevel }) }}
+        >
+          {REVIEW_LEVELS.map(level => (
+            <option key={level} value={level}>{t(`detail.gates.reviewLevel.${level}` as TasksFlowKey)}</option>
+          ))}
+        </select>
+      </div>
+      <p className={css.detailMeta}>{t('detail.gates.hintShort')}</p>
+    </div>
+  )
+}
+
+/**
+ * The run-mode row: the switches that say how the next run of the card starts.
+ *
+ * The row is a fold of its own, because the two switches it holds are the
+ * rarely touched ones: the closed line says whether the session is reused, and
+ * the body opens for the rest.
+ */
+function RunModeSection({ controller, task, pending }: { controller: BoardController; task: TaskRecord; pending: boolean }) {
+  // One line for the closed fold: which switches are on.
+  const advancedOn: string[] = []
+  if (task.reuseSession === true) advancedOn.push(t('detail.settings.summary.reuseSession'))
+  const advancedSummary = advancedOn.length === 0 ? t('detail.settings.summary.none') : advancedOn.join(' · ')
+  return (
+    <FoldSection title={t('detail.settings.run')} summary={advancedSummary}>
+      <label className={css.scheduleToggle} title={t('exec.reuseSessionHint')}>
+        <input
+          type="checkbox"
+          checked={task.reuseSession === true}
+          disabled={pending}
+          onChange={event => { controller.updateTask(task.id, { reuseSession: event.target.checked }) }}
+        />
+        <span>{t('exec.reuseSession')}</span>
+      </label>
+      <p className={css.detailMeta}>{t('exec.reuseSessionHint.short')}</p>
+      {/* The isolation request is a card setting, not card content: it says
+          where the NEXT run happens, not what the run is asked to do, so it
+          stays editable while a run is open. The explicit null is the way
+          back to the default: the card asks for no isolation. */}
+      <label className={css.scheduleToggle} title={t('detail.isolationHint')}>
+        <input
+          type="checkbox"
+          checked={task.isolationMode === 'worktree'}
+          disabled={pending}
+          onChange={event => { controller.updateTask(task.id, { isolationMode: event.target.checked ? 'worktree' : null }) }}
+        />
+        <span>{t('detail.isolation')}</span>
+      </label>
+      <p className={css.detailMeta}>{t('detail.isolationHintShort')}</p>
+    </FoldSection>
+  )
+}
+
+/**
+ * The execution-target editor of a card that is still planned: the fields of
+ * the card's own settings on the surface, under their own heading.
+ */
+function ExecutionSettingsSection({ controller, task, pending, executionOptions, showWorkspace = true, skillRoster }: {
+  controller: BoardController
+  task: TaskRecord
+  pending: boolean
+  /** Picker option sets, owned by the detail overlay's snapshot. */
+  executionOptions: ControllerSnapshot['executionOptions']
+  /**
+   * The roster of the deployment's skills, read for the project and the preset
+   * this card's run would use. The detail view owns the read, because the
+   * project of a card under a feature is the project's of the feature.
+   */
+  skillRoster?: SkillCatalogEntry[] | undefined
+  /**
+   * Whether the card chooses its own project. A card under a feature does
+   * not: it works in the project of its feature, so the picker is not offered
+   * for it and the ledger keeps the feature's own value whatever is sent.
+   */
+  showWorkspace?: boolean
+}) {
+  return (
+    <section className={css.detailSection}>
+      <h4>{t('detail.executionSettings')}</h4>
+      <p className={css.detailText} title={t('exec.hint')}>{t('exec.hint.short')}</p>
+      <ExecutionTargetFields
+        controller={controller}
+        task={task}
+        pending={pending}
+        executionOptions={executionOptions}
+        showWorkspace={showWorkspace}
+        skillRoster={skillRoster}
+      />
+      <TestAndReviewGates controller={controller} task={task} pending={pending} />
+      <RunModeSection controller={controller} task={task} pending={pending} />
     </section>
   )
 }
 
+/**
+ * The same settings as a closed region: the launch target of a card that is
+ * already under way.
+ *
+ * The fold owns the fields only. The gates that follow them — the section
+ * named "Test and review" — and the run mode stay on the surface: the reader
+ * of a card that is running is there for what happens after the run, not for
+ * the pickers of its launch. The user opens the fold by hand when the target
+ * itself is the question.
+ *
+ * The key carries the card and its column: a card that moves to another
+ * column while its window is open folds itself again, while a card that is
+ * edited in place keeps the fold the reader opened.
+ */
+function FoldedExecutionSettings({ controller, task, pending, executionOptions, showWorkspace = true, skillRoster, summary }: {
+  controller: BoardController
+  task: TaskRecord
+  pending: boolean
+  /** Picker option sets, owned by the detail overlay's snapshot. */
+  executionOptions: ControllerSnapshot['executionOptions']
+  /**
+   * The roster of the deployment's skills, read for the project and the preset
+   * this card's run would use. The detail view owns the read, because the
+   * project of a card under a feature is the project's of the feature.
+   */
+  skillRoster?: SkillCatalogEntry[] | undefined
+  /**
+   * Whether the card chooses its own project. A card under a feature does
+   * not: it works in the project of its feature, so the picker is not offered
+   * for it and the ledger keeps the feature's own value whatever is sent.
+   */
+  showWorkspace?: boolean
+  /** The one-line echo of what the closed row holds. */
+  summary: string
+}) {
+  return (
+    <>
+      <FoldSection
+        key={`${task.id}:${task.status}`}
+        title={t('detail.executionSettings')}
+        summary={summary}
+        hint={t('exec.hint.short')}
+      >
+        <ExecutionTargetFields
+          controller={controller}
+          task={task}
+          pending={pending}
+          executionOptions={executionOptions}
+          showWorkspace={showWorkspace}
+          skillRoster={skillRoster}
+        />
+      </FoldSection>
+      <section className={css.detailSection}>
+        <TestAndReviewGates controller={controller} task={task} pending={pending} />
+        <RunModeSection controller={controller} task={task} pending={pending} />
+      </section>
+    </>
+  )
+}
 /**
  * The scheduled-runs editor. A one-shot has one planned instant; a recurring
  * rule has a cron expression, an optional run cap, and a zone. The editor
@@ -1782,6 +1907,11 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
   // on its own, so it has no run prompt and the panel shows no such section.
   const kind = taskTypeOf(current)
   const hasRunPrompt = carriesRunPrompt(kind)
+  // The column decides how the settings of a card that runs on its own are
+  // shown: on the todo column the card is still planned, so its pickers stay
+  // on the surface; on every other column the work is already under way, so
+  // they open folded like the defaults of a feature do.
+  const settingsFolded = current.status !== 'todo'
   // The feature this card belongs to: the nearest feature card above it, the
   // same card the launch context names. A feature names no feature of its
   // own, and a card that hangs under nothing (a standalone bug, a task whose
@@ -2160,8 +2290,12 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                     card opens, so the reader meets the card's own text first
                     and opens the defaults only when they mean to change them.
                     A task and a bug are run on their own: the same fields are
-                    their own current settings, not defaults, so they stay
-                    open and in the column, as they always were.
+                    their own current settings, not defaults. They stay open on
+                    the todo column, where the card is still planned, and they
+                    fold away on every other column, where the work is already
+                    under way and the pickers are read rather than written.
+                    The gates that follow them — the section named "Test and
+                    review" — keep their place on the surface on every column.
                     The run history keeps its own fold below the group: it is
                     what ran, not a setting. */}
                 {archived ? (
@@ -2174,7 +2308,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                 ) : kind === 'feature' ? (
                   <FoldSection
                     title={t('detail.defaultsForTasks')}
-                    summary={defaultsSummary(current, snapshot.executionOptions)}
+                    summary={defaultsSummary(current, snapshot.executionOptions, t('detail.defaults.summary.none'))}
                   >
                     <ExecutionSettingsSection
                       controller={controller}
@@ -2202,14 +2336,30 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                     {/* A task of a feature works in the project of its feature:
                         it has no project of its own to choose, so the picker is
                         not offered for it. */}
-                    <ExecutionSettingsSection
-                      controller={controller}
-                      task={current}
-                      pending={pending}
-                      executionOptions={snapshot.executionOptions}
-                      showWorkspace={feature === undefined}
-                      skillRoster={skillRoster}
-                    />
+                    {settingsFolded ? (
+                      /* A card that is under way shows its launch target as a
+                         closed region: the pickers are read, not written, while
+                         the work runs. The todo column keeps them on the
+                         surface, where a card is still planned. */
+                      <FoldedExecutionSettings
+                        controller={controller}
+                        task={current}
+                        pending={pending}
+                        executionOptions={snapshot.executionOptions}
+                        showWorkspace={feature === undefined}
+                        skillRoster={skillRoster}
+                        summary={defaultsSummary(current, snapshot.executionOptions, t('detail.executionSettings.summary.none'))}
+                      />
+                    ) : (
+                      <ExecutionSettingsSection
+                        controller={controller}
+                        task={current}
+                        pending={pending}
+                        executionOptions={snapshot.executionOptions}
+                        showWorkspace={feature === undefined}
+                        skillRoster={skillRoster}
+                      />
+                    )}
 
                     {/* The providers' own task-detail sections answer the same
                         question the pickers above them answer — where and how
