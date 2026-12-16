@@ -552,22 +552,6 @@ function cardLaunchContextPreamble(context: PromptContext): string | undefined {
 }
 
 /**
- * The expected-result section: what a correct outcome of this card looks
- * like, written by the person who created it.
- *
- * The section is the run's yardstick: the model reads it as the statement of
- * what "done" means for this card, checks its own work against it, and
- * verifies that every requirement of the task is covered before it finishes.
- * A card without the field yields undefined, and the prompt of such a run is
- * byte-for-byte what it was before the field existed.
- */
-function expectedResultPromptSection(task: TaskRecord): string | undefined {
-  const expected = task.expectedResult?.trim()
-  if (expected === undefined || expected === '') return undefined
-  return `Expected result (written by the person who created the card):\n${escapeProvenanceDelimiter(expected)}\nBefore you finish, check your work against this expectation: verify that your result meets it and that every requirement of the task is covered, and say so in your final answer.`
-}
-
-/**
  * The work-report section: what this run must write down before it finishes.
  *
  * The model is the only party that knows what the run produced, so the board
@@ -667,9 +651,13 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
   // every other instruction depends on; the launch gate's section states what
   // this run is; the tag prompts are the run's standing context; the handover
   // preamble is a per-card note; the scheduled section states why this run
-  // exists; and the expected result, the launch context and the report duty
-  // close the block, because they are the instructions the model must carry
-  // into its last steps: read the whole card, then report the work.
+  // exists; and the launch context and the report duty close the block,
+  // because they are the instructions the model must carry into its last
+  // steps: read the whole card, then report the work.
+  //
+  // The card's expected result is NOT a section of the prompt: the model reads
+  // it in the card itself (the card render of `tasks_flow_get` carries the
+  // field), and a copy of it here would only repeat the card.
   const isolationSection = context.isolation === undefined
     ? undefined
     : isolationPromptSection(context.isolation, { ...(context.isolationPhase === undefined ? {} : { phase: context.isolationPhase }) })
@@ -704,9 +692,6 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
   if (context.continuation !== undefined) {
     return joinPromptSections(isolationSection, launchPreamble, artifactsSection, continuationSection)
   }
-  // The expected result states what a correct outcome looks like, so it opens
-  // the closing trio right beside the task it judges.
-  const expectedSection = expectedResultPromptSection(task)
   // The launch context names the card the person pressed and tells the model
   // to read that card before it acts; it is the instruction that sends the run
   // back to the card.
@@ -725,7 +710,6 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
     schedulePreamble,
     runPreamble,
     reworkSection,
-    expectedSection,
     cardSection,
     reportSection,
   ].filter((part): part is string => part !== undefined)

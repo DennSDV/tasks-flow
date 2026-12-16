@@ -192,6 +192,24 @@ describe('the board as the model sees it', () => {
     expect(task.type).toBe('research')
   })
 
+  it('user reads a card and sees the expected result it carries', async () => {
+    // Given a board with a card that states what a correct outcome looks like
+    const instance = board()
+    const card = instance.createCard({
+      title: 'How does the cache work',
+      prompt: 'Read the code and answer',
+      expectedResult: 'the answer names the file and the line',
+    })
+
+    // When the model reads that card
+    const answer = await call(instance, 'tasks_flow_get', { taskId: card.id })
+
+    // Then the card render carries the expectation: the model reads it from the
+    // card, not from a separate block in the run prompt
+    const task = answer.task as { expectedResult?: string }
+    expect(task.expectedResult).toBe('the answer names the file and the line')
+  })
+
   it('user reads a card of a kind this build does not know and sees it named instead of a feature', async () => {
     // Given a board with a card of a kind this build does not know
     const instance = board()

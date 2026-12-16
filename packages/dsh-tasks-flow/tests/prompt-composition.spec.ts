@@ -93,9 +93,12 @@ describe('the single instruction block of a card run prompt', () => {
     expect(at('Attachments')).toBeLessThan(at('Scheduled run'))
     expect(at('Scheduled run')).toBeLessThan(at('unfinished subtask'))
     expect(at('unfinished subtask')).toBeLessThan(at('REWORK INSTRUCTIONS BEGIN'))
-    expect(at('REWORK INSTRUCTIONS BEGIN')).toBeLessThan(at('Expected result'))
-    expect(at('Expected result')).toBeLessThan(at('This run was started from a task card'))
+    expect(at('REWORK INSTRUCTIONS BEGIN')).toBeLessThan(at('This run was started from a task card'))
     expect(at('This run was started from a task card')).toBeLessThan(at('Report this run on card'))
+    // The card's expected result is not a section of the prompt: the model
+    // reads it in the card itself, so the prompt does not repeat it.
+    expect(at('Expected result')).toBe(-1)
+    expect(at('The button turns green')).toBe(-1)
   })
 
   it('operator sees the board framing said once, in the block header', () => {

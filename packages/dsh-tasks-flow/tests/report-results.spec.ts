@@ -199,7 +199,7 @@ describe('the report request in the execution prompt', () => {
     expect(composed).not.toContain('tasks_flow_report')
   })
 
-  it('operator running a card reads the report last, after the expectation and the launch context', () => {
+  it('operator running a card reads the report last, after the launch context', () => {
     // Given a card with an expectation, a report request and a launch context
     const composed = promptText(card({ expectedResult: 'The button turns green', reportResults: true }), {
       cardContext: { cardId: 'task-expected', linked: [] },
@@ -207,14 +207,15 @@ describe('the report request in the execution prompt', () => {
     })
 
     // When the run prompt is composed
-    // Then the sections follow each other in that order
+    // Then the sections follow each other in that order, and the expectation
+    // is not injected: the model reads it in the card itself
     const body = composed.indexOf('Fix the login button styles')
-    const expectation = composed.indexOf('Expected result')
     const launch = composed.indexOf('This run was started from a task card')
     const report = composed.indexOf('Report this run on card')
-    expect(body).toBeLessThan(expectation)
-    expect(expectation).toBeLessThan(launch)
+    expect(body).toBeLessThan(launch)
     expect(launch).toBeLessThan(report)
+    expect(composed).not.toContain('Expected result')
+    expect(composed).not.toContain('The button turns green')
   })
 })
 

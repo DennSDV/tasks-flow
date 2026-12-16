@@ -110,16 +110,31 @@ describe('the card expected result in the ledger', () => {
 })
 
 describe('the expected result in the execution prompt', () => {
-  it('operator running a card with an expectation gives the model its own yardstick', () => {
+  it('operator running a card with an expectation gets no separate yardstick block', () => {
     // Given a card stating what a correct outcome looks like
     const composed = promptText(card('The login page renders the accent color and the button submits'))
 
     // When the run prompt is composed
-    // Then the prompt carries the expectation and asks the run to check itself
-    // against it before finishing
-    expect(composed).toContain('Expected result')
-    expect(composed).toContain('The login page renders the accent color and the button submits')
-    expect(composed).toContain('check your work against this expectation')
+    // Then the prompt carries no separate expectation block: the card itself is
+    // where the model reads the expectation, so the prompt does not repeat it
+    expect(composed).not.toContain('Expected result')
+    expect(composed).not.toContain('The login page renders the accent color and the button submits')
+    expect(composed).not.toContain('check your work against this expectation')
+    expect(composed).toBe('Fix the login button styles')
+  })
+
+  it('operator running a card with an expectation and other sections gets no yardstick block either', () => {
+    // Given a card with an expectation, a launch context and a report duty
+    const composed = promptText(card('The login page renders the accent color'), {
+      cardContext: { cardId: 'task-expected', linked: [] },
+      workReport: { cardId: 'task-expected' },
+    })
+
+    // When the run prompt is composed
+    // Then the other sections are there and the expectation is not injected
+    expect(composed).toContain('Report this run on card task-expected')
+    expect(composed).not.toContain('Expected result')
+    expect(composed).not.toContain('The login page renders the accent color')
   })
 
   it('operator running a card without an expectation gets the prompt it always had', () => {
