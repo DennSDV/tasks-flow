@@ -99,7 +99,9 @@ export function ClampedMarkdown({ source, size }: { source: string; size?: Clamp
 
   const clamped = overflowing && !expanded && hover === null
   return (
-    <>
+    // Card 311 rework round 3: the body and its toggle share a positioned
+    // wrapper, so the chevron sits on the fade instead of costing a row.
+    <div className={css.clampWrap}>
       <div
         ref={bodyRef}
         className={size === undefined ? css.clampBody : `${css.clampBody} ${css[SIZE_CLASS[size]]}`}
@@ -159,6 +161,6 @@ export function ClampedMarkdown({ source, size }: { source: string; size?: Clamp
           </svg>
         </button>
       )}
-    </>
+    </div>
   )
 }

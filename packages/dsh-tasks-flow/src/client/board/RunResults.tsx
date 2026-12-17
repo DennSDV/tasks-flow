@@ -684,6 +684,9 @@ export function RunResultsSection({
   controller: BoardController
 }) {
   const [order, setOrder] = useState<RunResultOrder>('newest')
+  // Card 311 rework round 3: the results area opens folded. The reader came to
+  // the card's own text first; the row's summary says what waits inside.
+  const [open, setOpen] = useState(false)
   // The question the operator asked to escalate: the escalation window asks
   // what kind of card the question becomes, and the write that follows is the
   // escalation itself (the card is created and the question is marked in one
@@ -752,6 +755,13 @@ export function RunResultsSection({
     escalated: counts.escalated,
   })
   const allSummary = questionSummaryLine(counts)
+  // The closed row's echo: the run count, and the waiting questions when the
+  // card has them. Both halves reuse the very strings the opened section
+  // paints, so the fold can never promise what the body does not hold.
+  const foldSummary = [
+    t('detail.runResults.history.count', { count: String(count) }),
+    ...(counts.open > 0 ? [t('detail.runResults.questions.count', { count: String(counts.open) })] : []),
+  ].join(' · ')
   const cards = controller.getSnapshot().tasks
   /** Find a card of the board by its id. */
   const findCard = (cardId: string): TaskRecord | undefined => cards.find(card => card.id === cardId)
@@ -790,8 +800,24 @@ export function RunResultsSection({
     />
   )
   return (
-    <section className={css.detailSection} data-run-results="">
-      <h4>{t('detail.runResults')}</h4>
+    <section className={css.detailSection} data-run-results="" data-open={open ? 'true' : 'false'}>
+      {/* Card 311 rework round 3: the results area opens folded — the reader
+          came for the card's own text first. The row is the panel's one
+          disclosure style (the same header, chevron and summary as the region
+          folds), and the summary line says what waits inside: the run count
+          and, when they exist, the questions that wait for a person. */}
+      <button
+        type="button"
+        className={css.formSectionHeader}
+        aria-expanded={open}
+        onClick={() => { setOpen(!open) }}
+        title={foldSummary}
+      >
+        <span className={css.formSectionChevron} aria-hidden="true" />
+        <span className={css.formSectionTitle}>{t('detail.runResults')}</span>
+        {!open && foldSummary !== '' && <span className={css.formSectionSummary}>{foldSummary}</span>}
+      </button>
+      <div className={css.runResultsBody} data-open={String(open)}>
 
       {/* What the card promised: it leads the section, because the outcome,
           the questions and the history below are all read against it (the
@@ -884,6 +910,55 @@ export function RunResultsSection({
         </div>
       )}
 
+      {/* The history of the runs: one line per run, the details behind the
+          click. */}
+      <div className={css.runResultHistory} data-run-history="">
+        <h5 className={css.runResultBlockTitle}>
+          {t('detail.runResults.history.count', { count: String(count) })}
+        </h5>
+        {count === 0
+          ? <p className={css.detailText}>{t('detail.runResults.empty')}</p>
+          : (
+            <>
+              {count > 1 && (
+                <div className={css.runResultSort} role="group" aria-label={t('detail.runResults.sort')}>
+                  <button
+                    type="button"
+                    className={css.runResultSortButton}
+                    aria-pressed={order === 'newest'}
+                    onClick={() => { setOrder('newest') }}
+                  >
+                    {t('detail.runResults.sort.newest')}
+                  </button>
+                  <button
+                    type="button"
+                    className={css.runResultSortButton}
+                    aria-pressed={order === 'oldest'}
+                    onClick={() => { setOrder('oldest') }}
+                  >
+                    {t('detail.runResults.sort.oldest')}
+                  </button>
+                </div>
+              )}
+              <ul className={css.runResultList}>
+                {sorted.map(record => (
+                  <RunResultRow
+                    key={record.id}
+                    record={record}
+                    taskId={task.id}
+                    timeZone={timeZone}
+                    controller={controller}
+                    editable={editable}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+      </div>
+      </div>
+
+      {/* The question dialogs belong outside the folded body: they open over the
+          panel, so closing the fold must not hide a dialog the reader is in. */}
       {escalation !== undefined && escalationPresence.mounted && (
         <RunResultEscalateModal
           controller={controller}
@@ -939,52 +1014,6 @@ export function RunResultsSection({
           onClose={() => { setWritten(undefined) }}
         />
       )}
-
-      {/* The history of the runs: one line per run, the details behind the
-          click. */}
-      <div className={css.runResultHistory} data-run-history="">
-        <h5 className={css.runResultBlockTitle}>
-          {t('detail.runResults.history.count', { count: String(count) })}
-        </h5>
-        {count === 0
-          ? <p className={css.detailText}>{t('detail.runResults.empty')}</p>
-          : (
-            <>
-              {count > 1 && (
-                <div className={css.runResultSort} role="group" aria-label={t('detail.runResults.sort')}>
-                  <button
-                    type="button"
-                    className={css.runResultSortButton}
-                    aria-pressed={order === 'newest'}
-                    onClick={() => { setOrder('newest') }}
-                  >
-                    {t('detail.runResults.sort.newest')}
-                  </button>
-                  <button
-                    type="button"
-                    className={css.runResultSortButton}
-                    aria-pressed={order === 'oldest'}
-                    onClick={() => { setOrder('oldest') }}
-                  >
-                    {t('detail.runResults.sort.oldest')}
-                  </button>
-                </div>
-              )}
-              <ul className={css.runResultList}>
-                {sorted.map(record => (
-                  <RunResultRow
-                    key={record.id}
-                    record={record}
-                    taskId={task.id}
-                    timeZone={timeZone}
-                    controller={controller}
-                    editable={editable}
-                  />
-                ))}
-              </ul>
-            </>
-          )}
-      </div>
     </section>
   )
 }

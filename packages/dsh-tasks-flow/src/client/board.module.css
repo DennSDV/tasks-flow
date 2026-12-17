@@ -2154,36 +2154,14 @@ button.priorityValue:hover:not(:disabled) {
   color: var(--dsw-alias-label-secondary);
 }
 
-/* The content column of the detail panel is a reading stack: every section is
-   a framed panel whose label sits on the top border as a small colored tag,
-   so description, prompt, expectation and results stay distinct without the
-   heading eating a full row of its own (card 311 rework). The frame is scoped
-   to the content column; the execution column keeps its flat rhythm untouched.
-   Long bodies stay safe: the panel grows with its content, and the clamped
-   fields inside it own their own expansion. */
-[data-detail-column='content'] .detailSection {
-  position: relative;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-2);
-}
-
-/* The section heading is a legend on the frame: offset from the body text on
-   the left, painted in the accent color, and punched out of the border by its
-   own background chip - a divider line under it is then unnecessary. */
+/* The content column of the detail panel reads flat (card 311, rework round
+   three): no frames and no legend chips — those stole the eye from the card's
+   own text. A section is its small colored label and the body under it; the
+   column's own gap is what separates one section from the next. */
 [data-detail-column='content'] .detailSection h4 {
-  position: absolute;
-  top: -7px;
-  left: 10px;
-  padding: 0 5px;
-  font-size: 12px;
-  line-height: 13px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--dsw-alias-state-business-primary);
-  background: var(--dsw-alias-bg-layer-2);
 }
 
 .detailText {
@@ -2462,16 +2440,26 @@ button.priorityValue:hover:not(:disabled) {
   height: 20px;
 }
 
+/* The clamp and its toggle share this positioned wrapper (card 311 rework
+   round three): the chevron sits on the fade of the clamped body, so the
+   toggle never costs a row of its own. */
+.clampWrap {
+  position: relative;
+  min-width: 0;
+}
+
 .clampToggle {
-  align-self: flex-end;
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 20px;
-  margin-top: -2px;
   border-radius: 6px;
   color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-surface-raised);
 }
 
 .clampToggle:hover {
@@ -2673,6 +2661,25 @@ button.priorityValue:hover:not(:disabled) {
   color: var(--dsw-alias-label-secondary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/* Card 311 rework round three: the results area opens folded. The body keeps
+   its nodes mounted and simply leaves the layout while the row is closed, so
+   the fold never destroys what the reader may open again; the chevron of the
+   row turns with the state. */
+.runResultsBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.runResultsBody[data-open='false'] {
+  display: none;
+}
+
+[data-run-results][data-open='true'] .formSectionChevron {
+  transform: rotate(90deg);
 }
 
 /* In the two blocks the card is graded on — the expectation and the saved
