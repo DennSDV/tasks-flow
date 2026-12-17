@@ -146,7 +146,7 @@ async function runParseOf(container: HTMLElement, note: string): Promise<void> {
  * a user makes — for the tests below that keep driving the region's fields.
  */
 async function applyReport(container: HTMLElement): Promise<void> {
-  await click(buttonByText(container, t('new.aiReport.applyNote')))
+  await click(buttonByText(container, t('new.aiReport.applySelected')))
   openFormSection(container, t('new.section.parse'))
 }
 
@@ -247,7 +247,7 @@ describe('new-task AI parse section (#1540)', () => {
       vi.useFakeTimers()
 
       // When the operator adds the report to the fields
-      await click(buttonByText(container, t('new.aiReport.applyNote')))
+      await click(buttonByText(container, t('new.aiReport.applySelected')))
 
       // Then the fold closes on the spot, on the same click
       expect(header.getAttribute('aria-expanded')).toBe('false')
@@ -805,7 +805,7 @@ describe('new-task bilingual parse report', () => {
     expect(sectionBody(container, 'prompt').value).toBe(draft.prompt)
   })
 
-  it('operator adds the English wording or the wording of the user with the two buttons', async () => {
+  it('operator adds the report with each section in the wording it shows', async () => {
     // Given a parse that answered in both wordings
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => bilingualDraft),
@@ -815,30 +815,35 @@ describe('new-task bilingual parse report', () => {
     chooseCardType(container, 'bug')
     await runParseOf(container, 'some note')
 
-    // When the operator adds the English version
-    await click(buttonByText(container, t('new.aiReport.applyEnglish')))
+    // When the operator switches only the title to English and adds the report
+    await click(languageToggle(container, 'title'))
+    await click(buttonByText(container, t('new.aiReport.applySelected')))
     openFormSection(container, t('new.section.parse'))
 
-    // Then the form carries the English wording alone
+    // Then the form carries the English wording of that section and the
+    // wording of the note of every section left alone
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', 'English title')
-    expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', 'English description')
-    expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', 'English prompt')
-    expect(container.textContent).toContain(t('new.aiReport.appliedEnglish'))
-
-    // And when the operator adds the version of their own language
-    await click(buttonByText(container, t('new.aiReport.applyNote')))
-    openFormSection(container, t('new.section.parse'))
-
-    // Then the form carries that wording alone, with nothing of the first one left
-    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', draft.title)
     expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', draft.description)
     expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
-    expect(field(container, t('new.descriptionPlaceholder')).value).not.toContain('English description')
 
-    // And only the version the form carries says that it matches the report:
-    // the marker of the replaced version goes away with it.
+    // And the applied marker stands while the form matches the selected report
     expect(container.textContent).toContain(t('new.aiReport.applied'))
-    expect(container.textContent).not.toContain(t('new.aiReport.appliedEnglish'))
+
+    // And when the operator switches another section after the apply
+    await click(languageToggle(container, 'description'))
+
+    // Then the marker is gone: the form no longer matches what the report now selects
+    expect(container.textContent).not.toContain(t('new.aiReport.applied'))
+
+    // And when the operator adds the report again
+    await click(buttonByText(container, t('new.aiReport.applySelected')))
+    openFormSection(container, t('new.section.parse'))
+
+    // Then both switched sections carry their English wording and the prompt
+    // section, never touched, still carries the wording of the note
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', 'English title')
+    expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', 'English description')
+    expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
   })
 
   it('operator shortens the report and keeps the fields of the card', async () => {
@@ -950,9 +955,8 @@ describe('new-task bilingual parse report', () => {
     // Then no section carries a language toggle
     expect(container.querySelector('[data-report="language"]')).toBeNull()
 
-    // And the report offers only the wording it has
-    expect(container.querySelector('[data-report="apply-note"]')?.textContent).toBe(t('new.aiReport.applyNote'))
-    expect(container.querySelector('[data-report="apply-english"]')).toBeNull()
+    // And the report offers the one button that adds what it shows
+    expect(container.querySelector('[data-report="apply"]')?.textContent).toBe(t('new.aiReport.applySelected'))
   })
 
   it('operator parsing an answer whose two wordings are equal sees no toggle', async () => {

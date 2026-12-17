@@ -13,11 +13,12 @@
  * rest (risks, proposals, the definition of done, the operator's own
  * columns).
  *
- * Two buttons add the report to the card, and each one adds one version:
- * the English wording or the wording of the note. A report with no English
- * wording of its own offers only the wording it has. Neither of the
- * buttons touches the form before the operator presses one of them, and
- * neither of them resets a field the operator has already filled in.
+ * One button adds the report to the card: each section goes in in the
+ * wording the operator sees right now, so a section toggled to English is
+ * added in English while the rest stays in the language of the note. A
+ * report with one wording has nothing to toggle and adds as it stands. The
+ * button never touches the form before it is pressed, and it never resets
+ * a field the operator has already filled in.
  *
  * @module @local/dsh-tasks-flow/client/board/ParseReportView
  */
@@ -48,24 +49,22 @@ export interface ParseReportViewProps {
   sections: readonly ParseReportSectionView[]
   /** Whether the short mode keeps only the fields of the card. */
   short: boolean
-  /** Whether each version was already added to the card. */
-  applied: Readonly<Record<ParseReportLanguage, boolean>>
+  /** Whether the form carries the report exactly as it is selected now. */
+  applied: boolean
   /**
    * The code of the language of the note, shown on the toggle that goes back
    * to it. It is empty when the parse named no language: the toggle then
    * shows the globe alone rather than a code that would be a guess.
    */
   noteBadge: string
-  /** Whether the report carries an English wording of its own. */
-  english: boolean
   /** Turn the short mode on or off. */
   onToggleShort: () => void
   /** Edit the body of one section in one language. */
   onEdit: (key: string, language: ParseReportLanguage, text: string) => void
   /** Show the other wording of one section. */
   onToggleLanguage: (key: string) => void
-  /** Add one version of the report to the card. */
-  onApply: (language: ParseReportLanguage) => void
+  /** Add the report to the card, each section in the wording it shows. */
+  onApply: () => void
 }
 
 /**
@@ -75,7 +74,7 @@ export interface ParseReportViewProps {
  * @returns the review block of the parse.
  */
 export function ParseReportView(props: ParseReportViewProps): React.ReactElement {
-  const { sections, short, applied, noteBadge, english, onToggleShort, onEdit, onToggleLanguage, onApply } = props
+  const { sections, short, applied, noteBadge, onToggleShort, onEdit, onToggleLanguage, onApply } = props
   return (
     <div className={css.aiAnalysis} data-report="block">
       <div className={css.aiReportHead}>
@@ -126,27 +125,16 @@ export function ParseReportView(props: ParseReportViewProps): React.ReactElement
         </div>
       ))}
       <div className={css.aiReportActions}>
-        {english && (
-          <button
-            type="button"
-            className={css.ghostButton}
-            data-report="apply-english"
-            onClick={() => { onApply('en') }}
-          >
-            {t('new.aiReport.applyEnglish')}
-          </button>
-        )}
         <button
           type="button"
           className={css.ghostButton}
-          data-report="apply-note"
-          onClick={() => { onApply('note') }}
+          data-report="apply"
+          onClick={onApply}
         >
-          {t('new.aiReport.applyNote')}
+          {t('new.aiReport.applySelected')}
         </button>
       </div>
-      {applied.note && <p className={css.aiAnalysisLine}>{t('new.aiReport.applied')}</p>}
-      {applied.en && <p className={css.aiAnalysisLine}>{t('new.aiReport.appliedEnglish')}</p>}
+      {applied && <p className={css.aiAnalysisLine}>{t('new.aiReport.applied')}</p>}
     </div>
   )
 }

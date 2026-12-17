@@ -4,6 +4,8 @@ Status: implemented
 
 Extends: [The AI parse answers with one editable report](../feature/2026-12-13-ai-parse-editable-report.md) — the report shape, the section grammar and the apply step stand as decided there; this note decides which language the report is written in.
 
+Superseded in part by: [The parse report applies the wording each section shows](2026-12-17-parse-report-applies-the-shown-wording.md) (card #313) — the wording sides, the `translated` flag and the rule about equal wordings stand as decided here; the two whole-report apply buttons this note kept were replaced by one button that applies the per-section selection, and the keys `new.aiReport.applyNote` / `new.aiReport.applyEnglish` named there no longer exist.
+
 ## Problem
 
 Card #310, after card #307. The operator pasted a Russian note and got the whole report in English, and the per-section toggles did nothing: both states showed the badge `EN` and the same text.
