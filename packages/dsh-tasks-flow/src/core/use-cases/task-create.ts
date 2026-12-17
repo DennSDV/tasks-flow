@@ -14,7 +14,7 @@ import { featureTaskSettings } from '../feature-defaults.ts'
 import { DEFAULT_REVIEW_LEVEL, migrateReviewLevel, type ReviewLevel } from '../review-level.ts'
 import { testModeFromLegacy } from '../test-gate.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
-import { canOwnChildren, carriesRunPrompt, childTaskType, isAllowedTaskType, taskTypeOf } from '../task-type.ts'
+import { canOwnChildren, carriesRunPrompt, childTaskTypes, isAllowedTaskType, taskTypeOf } from '../task-type.ts'
 import { createTask, isTaskPermission, isTaskType, normalizeTargetId, normalizeTaskPriority, withSchedule, type NewTaskInput, type TaskRecord, type TaskType } from '../tasks.ts'
 
 /** Result of a create transition: the new task (when accepted) + the next ledger. */
@@ -68,28 +68,33 @@ export function applyCreateTask(
   // The kind of the new card is decided here, in one place: the position
   // decides the SET of kinds a card may have (a root card is a feature, a
   // defect, a research card or an experiment card; a card under a feature is a
-  // task). The caller may state the kind, but never a kind its position does
-  // not allow.
+  // task, a research card or a bug card). The caller may state the kind, but
+  // never a kind its position does not allow.
   let type: TaskType
   if (input.parentId !== undefined) {
     parent = tasks.find(task => task.id === input.parentId)
     if (parent === undefined) return { task: undefined, tasks, error: 'parent task not found' }
     if (parent.archivedAt !== undefined) return { task: undefined, tasks, error: 'parent task is archived' }
-    // Only a feature owns a list of tasks. A task is a leaf and a bug stands
-    // alone, so neither can be the parent of a new card. The kind rule is
-    // checked before the depth limit: a card that cannot hang under this
-    // parent at all is refused for that reason, not for a depth the operator
-    // never reached.
+    // Only a feature owns a list of cards. A task is a leaf and the experiment
+    // card stands on its own, so neither can be the parent of a new card. The
+    // kind rule is checked before the depth limit: a card that cannot hang
+    // under this parent at all is refused for that reason, not for a depth the
+    // operator never reached.
     if (!canOwnChildren(taskTypeOf(parent))) {
-      return { task: undefined, tasks, error: 'a task cannot own subtasks; a bug is standalone' }
+      return { task: undefined, tasks, error: 'a task cannot own subtasks; an experiment card is standalone' }
     }
     if (taskDepth(tasks, parent.id) + 1 > limit) {
       return { task: undefined, tasks, error: `subtask depth limit (${limit}) exceeded` }
     }
-    type = childTaskType(taskTypeOf(parent)) ?? 'task'
-    if (input.type !== undefined && input.type !== type) {
-      return { task: undefined, tasks, error: 'a card under a feature must be a task' }
+    // A card under a feature may be a task, a research card or a bug card, and
+    // it keeps the kind it was born with: a caller that names one of the three
+    // gets that kind, and a caller that names none gets a task, exactly as it
+    // did before the set grew.
+    const allowed = childTaskTypes(taskTypeOf(parent))
+    if (input.type !== undefined && !allowed.includes(input.type)) {
+      return { task: undefined, tasks, error: 'a card under a feature must be a task, a research card or a bug' }
     }
+    type = input.type ?? 'task'
   } else {
     // A root card is a feature, a defect, a research card or an experiment
     // card — the position decides the SET of kinds a root card may have. A

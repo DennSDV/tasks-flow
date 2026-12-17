@@ -12,6 +12,7 @@ import { hasOpenExecution, type TaskRecord } from '../../core/tasks.ts'
 import { t } from '../locales.ts'
 import css from '../board.module.css'
 import { CardNumber } from './CardNumber.tsx'
+import { CardTypeBadge } from './CardTypeBadge.tsx'
 import { useDialog, type OverlayPhase } from './overlay.tsx'
 import { STATUS_KEY } from './status-key.ts'
 
@@ -54,7 +55,7 @@ export function LinkSubtaskModal({ controller, parent, onClose, phase = 'open' }
       && !hasOpenExecution(task)
       && task.parentId === undefined
       && task.id !== parent.id
-      // A standalone kind stands on its own: it never becomes a task of a
+      // The experiment card stands on its own: it never becomes a card of a
       // feature. A card of a kind this build does not know is not offered
       // either: the Host refuses to move it.
       && !isStandaloneType(taskTypeOf(task))
@@ -83,6 +84,10 @@ export function LinkSubtaskModal({ controller, parent, onClose, phase = 'open' }
             <ul className={css.pickList}>
               {candidates.map(task => (
                 <li key={task.id} className={css.pickRow}>
+                  {/* The kind of the card is shown before it is linked: a
+                      feature owns a task, a research card and a bug card, and
+                      the operator links the one they mean. */}
+                  <CardTypeBadge task={task} />
                   <span className={css.pickTitle}><CardNumber task={task} />{task.title}</span>
                   <span className={css.statusBadge} data-status={task.status}>{t(STATUS_KEY[task.status])}</span>
                   <button

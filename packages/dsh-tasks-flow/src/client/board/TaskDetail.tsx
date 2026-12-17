@@ -28,6 +28,7 @@ import { t, type TasksFlowKey } from '../locales.ts'
 import { attachmentImageUrl } from '../host-api.ts'
 import { formatAttachmentBytes } from './AttachmentField.tsx'
 import { CardNumber } from './CardNumber.tsx'
+import { CardTypeBadge } from './CardTypeBadge.tsx'
 import { cardNumberTitle, MERGE_STATUS_KEY, REVIEW_OUTCOME_KEY, REVIEW_TONE } from './card-view.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { budgetLabel, defaultZonedInputValue, endedLabel, nextRunLabel, parseZonedInput, runCapOption, skippedLabel, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
@@ -893,6 +894,10 @@ function OwnedTaskRow({ controller, child, childPending, settled, archived, pend
           the text it belongs to, so the reader sees which task the bubble
           describes. */}
       <span className={css.subtaskTitle}>
+        {/* The kind of the card, said by the same badge every other place
+            shows it: a feature owns a task, a research card and a bug card,
+            and the row says which one it stands for. */}
+        <CardTypeBadge task={child} />
         <button
           type="button"
           className={`${css.linkButton} ${css.subtaskTitleButton}`}

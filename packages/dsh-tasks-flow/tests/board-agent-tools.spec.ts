@@ -235,10 +235,12 @@ describe('the board as the model sees it', () => {
     }
     const kind = schema.properties?.type
 
-    // Then every root kind is offered and the difference is spelled out
-    expect(kind?.enum).toEqual(['feature', 'bug', 'research', 'experiment'])
+    // Then every kind is offered - the root kinds and the kinds a feature
+    // owns - and the difference is spelled out
+    expect(kind?.enum).toEqual(['feature', 'task', 'bug', 'research', 'experiment'])
     expect(kind?.description).toContain('figure out how it works')
     expect(kind?.description).toContain('test the hypothesis')
+    expect(kind?.description).toContain('a card of that feature')
   })
 
   it('user moves a card between the columns', async () => {
@@ -317,6 +319,30 @@ describe('the board as the model sees it', () => {
     expect(answer.ok).toBe(true)
     expect(instance.card(child.id)?.parentId).toBe(parent.id)
     expect(instance.card(child.id)?.type).toBe('task')
+  })
+
+  it('user creates a research card under a feature and the board keeps its kind', async () => {
+    // Given a board with one feature
+    const instance = board()
+    const feature = instance.createCard({ title: 'Ship the release' })
+
+    // When the model creates a research card under that feature
+    const answer = await call(instance, 'tasks_flow_create', {
+      workspaceId: 'ws-1',
+      parentId: feature.id,
+      title: 'How does the release script work',
+      description: 'Where it collects the version',
+      prompt: 'Read the code and answer',
+      type: 'research',
+      expectedResult: 'the answer names the file and the line',
+    })
+
+    // Then the card is a research card of that feature: the kind the model
+    // named is the kind the card keeps
+    const task = answer.task as { id: string }
+    expect(answer.ok).toBe(true)
+    expect(instance.card(task.id)?.type).toBe('research')
+    expect(instance.card(task.id)?.parentId).toBe(feature.id)
   })
 
   it('user cannot confirm a permission binding', async () => {

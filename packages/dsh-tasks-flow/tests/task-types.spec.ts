@@ -50,7 +50,7 @@ describe('the kinds of a card', () => {
     const kinds = ['feature', 'task', 'bug', 'research', 'experiment'] as const
 
     // When the user asks which of them may own children
-    // Then only the feature may, and only the feature produces a task child
+    // Then only the feature may, and only the feature produces children
     expect(kinds).toHaveLength(5)
     expect(canOwnChildren('feature')).toBe(true)
     expect(canOwnChildren('task')).toBe(false)
@@ -60,8 +60,10 @@ describe('the kinds of a card', () => {
     expect(childTaskType('feature')).toBe('task')
     expect(childTaskType('task')).toBeUndefined()
     expect(childTaskType('bug')).toBeUndefined()
-    expect(isStandaloneType('bug')).toBe(true)
-    expect(isStandaloneType('research')).toBe(true)
+    // A defect and a research card may hang under a feature: only the
+    // experiment card stands on its own
+    expect(isStandaloneType('bug')).toBe(false)
+    expect(isStandaloneType('research')).toBe(false)
     expect(isStandaloneType('experiment')).toBe(true)
     expect(isStandaloneType('feature')).toBe(false)
   })
@@ -219,17 +221,17 @@ describe('moving a card into and out of a tree', () => {
     expect(linked.error).toContain('cannot own subtasks')
   })
 
-  it('user attaching a bug under a feature is refused because a bug stands alone', () => {
+  it('user attaching a bug under a feature keeps it a bug of that feature', () => {
     // Given a feature and a bug
     const tasks = [task('f', { type: 'feature' }), task('b', { type: 'bug' })]
 
     // When the user links the bug under the feature
     const linked = applySetParent(tasks, 'b', 'f', NOW)
 
-    // Then the link is refused and the bug stays standalone
-    expect(linked.applied).toBe(false)
-    expect(linked.error).toContain('a bug is standalone')
-    expect(linked.tasks.find(entry => entry.id === 'b')?.parentId).toBeUndefined()
+    // Then it is a bug of that feature: the kind is what the card IS
+    expect(linked.applied).toBe(true)
+    expect(linked.tasks.find(entry => entry.id === 'b')?.type).toBe('bug')
+    expect(linked.tasks.find(entry => entry.id === 'b')?.parentId).toBe('f')
   })
 })
 
@@ -416,17 +418,17 @@ describe('a card of a kind this build does not know', () => {
     expect(moved.tasks.find(entry => entry.id === 'epic')?.parentId).toBeUndefined()
   })
 
-  it('user moving a research card under a feature is refused because a research card stands alone', () => {
+  it('user moving a research card under a feature keeps it a research card of that feature', () => {
     // Given a feature and a research card
     const tasks = [task('f', { type: 'feature' }), task('r', { type: 'research' })]
 
     // When the user links the research card under the feature
     const moved = applySetParent(tasks, 'r', 'f', NOW)
 
-    // Then the move is refused and the research card stays standalone
-    expect(moved.applied).toBe(false)
-    expect(moved.error).toContain('a research card is standalone')
-    expect(moved.tasks.find(entry => entry.id === 'r')?.parentId).toBeUndefined()
+    // Then it is a research card of that feature
+    expect(moved.applied).toBe(true)
+    expect(moved.tasks.find(entry => entry.id === 'r')?.type).toBe('research')
+    expect(moved.tasks.find(entry => entry.id === 'r')?.parentId).toBe('f')
   })
 
   it('user moving an experiment card under a feature is refused because an experiment card stands alone', () => {
@@ -467,14 +469,17 @@ describe('a card of a kind this build does not know', () => {
   it('user creating a card sees the set of kinds the position allows', () => {
     // Given the kinds the board knows
     // When the user asks which kinds a root card and a card under a feature may have
-    // Then a root card is one of the four root kinds and a card under a feature is a task and nothing else
+    // Then a root card is one of the four root kinds and a card under a feature
+    // is a task, a research card or a bug card and nothing else
     expect(ALL_TASK_TYPES).toEqual(['feature', 'task', 'bug', 'research', 'experiment'])
     expect(ROOT_TASK_TYPES).toEqual(['feature', 'bug', 'research', 'experiment'])
-    expect(CHILD_TASK_TYPES).toEqual(['task'])
+    expect(CHILD_TASK_TYPES).toEqual(['task', 'research', 'bug'])
     expect(allowedTaskTypes(false)).toEqual(ROOT_TASK_TYPES)
-    expect(allowedTaskTypes(true)).toEqual(['task'])
+    expect(allowedTaskTypes(true)).toEqual(['task', 'research', 'bug'])
     expect(isAllowedTaskType('research', false)).toBe(true)
-    expect(isAllowedTaskType('research', true)).toBe(false)
+    expect(isAllowedTaskType('research', true)).toBe(true)
+    expect(isAllowedTaskType('bug', true)).toBe(true)
+    expect(isAllowedTaskType('experiment', true)).toBe(false)
     expect(isAllowedTaskType('task', false)).toBe(false)
   })
 })

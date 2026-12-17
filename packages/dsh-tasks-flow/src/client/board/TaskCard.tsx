@@ -31,7 +31,8 @@ import { cardLabels, cardOutcome, cardNumberTitle, cardTimeline, MERGE_STATUS_KE
 import { settledMarkCount } from './question-summary.ts'
 import { CardNumber } from './CardNumber.tsx'
 import { dropEdgeOf, type DropEdge } from './column-order.ts'
-import { IconBranch, IconCardType, IconClock, IconSession } from './icons.tsx'
+import { IconBranch, IconClock, IconSession } from './icons.tsx'
+import { CardTypeBadge } from './CardTypeBadge.tsx'
 import css from '../board.module.css'
 import { markdownExcerpt, markdownToPlainText } from './task-markdown.tsx'
 import { useSessionLiveSource, useSessionLiveState, type SessionLiveState } from './session-live.tsx'
@@ -357,12 +358,7 @@ function TaskCardInner({
   // from now on, whether or not a run has happened yet. A card of a kind that
   // demands isolation always runs isolated.
   const isolated = task.isolationMode === 'worktree' || isolationRequired(cardKind)
-  const typeBadge = (
-    <span className={css.cardTypeBadge} data-dsh-part="card-type" data-type={cardKind ?? 'unknown'}>
-      <IconCardType kind={cardKind ?? 'unknown'} size={12} />
-      {compact ? null : <span className={css.cardTypeLabel}>{typeWord}</span>}
-    </span>
-  )
+  const typeBadge = <CardTypeBadge task={task} compact={compact} />
   // The mark of an isolated card. It carries no colour of the kind: the kind
   // is already spoken for by the badge, and two colours on one card would
   // mix. It differs by its shape instead — the branch — and the dashed frame

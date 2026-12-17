@@ -1,12 +1,13 @@
 /**
  * The workspace of a card that hangs under a feature.
  *
- * A task works in the project of its feature: the feature states where the
- * work inside it happens, and a task has no project of its own to choose.
- * The rule is therefore ONE line, and every surface reads it here — the
- * create path (which mints the card), the update path (which must refuse a
- * project of its own), the re-parenting path (which turns a card into a task)
- * and the browser (which therefore offers no project picker for a task).
+ * A card of a feature works in the project of its feature: the feature states
+ * where the work inside it happens, and a task, a research card or a defect
+ * has no project of its own to choose. The rule is therefore ONE line, and
+ * every surface reads it here — the create path (which mints the card), the
+ * update path (which must refuse a project of its own), the re-parenting path
+ * (which moves a card under a feature) and the browser (which therefore
+ * offers no project picker for a card of a feature).
  *
  * The project of the feature is the feature's OWN workspace: the nearest card
  * of kind `feature` above the task. A card that hangs under nothing (a
@@ -19,16 +20,17 @@
  *
  * @module @local/dsh-tasks-flow/core/feature-workspace
  */
-import { featureCardOf, taskTypeOf } from './task-type.ts'
+import { featureCardOf, isChildType, taskTypeOf } from './task-type.ts'
 import type { TaskRecord } from './tasks.ts'
 
 /**
  * The feature whose workspace the card follows.
  *
- * Only a TASK follows a feature: a card under a feature is a task, and a
- * feature is a root card that owns tasks. A root card (a feature, a defect, a
- * research card, an experiment card) has no feature above it, and a task whose
- * parent row is gone has none either — such a card keeps the project it names.
+ * Only a card that hangs under a feature follows one: a task, a research card
+ * or a defect — the three kinds a feature owns. A root card (a feature, a
+ * defect, a research card, an experiment card) has no feature above it, and a
+ * card whose parent row is gone has none either — such a card keeps the
+ * project it names.
  *
  * @param tasks - every card the board holds.
  * @param card - the card to place.
@@ -38,7 +40,7 @@ export function featureWorkspaceSource(
   tasks: readonly TaskRecord[],
   card: TaskRecord,
 ): TaskRecord | undefined {
-  if (taskTypeOf(card) !== 'task') return undefined
+  if (!isChildType(taskTypeOf(card))) return undefined
   return featureCardOf(tasks, card)
 }
 

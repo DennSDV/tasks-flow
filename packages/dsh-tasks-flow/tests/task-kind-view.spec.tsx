@@ -242,10 +242,52 @@ describe('the kind picker in the new-card dialog', () => {
     // When the user opens the dialog from that feature
     const container = render(<NewTaskModal controller={controller} parentTask={parent} onClose={() => {}} />)
 
-    // Then no picker is offered and the card is created as a task
-    expect(container.querySelector('[data-dsh-part="new-card-type"]')).toBeNull()
+    // Then the picker offers the three kinds a feature owns, and the card is
+    // created as a task unless the operator names another kind
+    const choices = [...container.querySelectorAll('[data-dsh-part="new-card-type-choice"]')]
+    expect(choices.map(choice => choice.getAttribute('data-type'))).toEqual(['task', 'research', 'bug'])
     submit(container)
     expect(created[0]?.type).toBe('task')
+  })
+
+  it('user creating a research card under a feature creates a research card of it', () => {
+    // Given a feature that names a project on the board
+    const parent = task('parent', { type: 'feature', workspaceId: PROJECT.workspaceId })
+    const { controller, created } = fakeController([parent])
+
+    // When the user opens the dialog from that feature, names the research kind
+    // and submits with the expectation the research card owes
+    const container = render(<NewTaskModal controller={controller} parentTask={parent} onClose={() => {}} />)
+    const research = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="research"]') as HTMLButtonElement
+    act(() => { research.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    const expectation = container.querySelector(`textarea[placeholder="${t('new.expectedResultPlaceholder')}"]`) as HTMLTextAreaElement
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set
+      setter?.call(expectation, 'the answer names the file and the line')
+      expectation.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    submit(container)
+
+    // Then the card is created as a research card of that feature
+    expect(created[0]?.type).toBe('research')
+    expect(created[0]?.parentId).toBe('parent')
+  })
+
+  it('user creating a bug card under a feature creates a bug card of it', () => {
+    // Given a feature that names a project on the board
+    const parent = task('parent', { type: 'feature', workspaceId: PROJECT.workspaceId })
+    const { controller, created } = fakeController([parent])
+
+    // When the user opens the dialog from that feature, names the bug kind and
+    // submits
+    const container = render(<NewTaskModal controller={controller} parentTask={parent} onClose={() => {}} />)
+    const bug = container.querySelector('[data-dsh-part="new-card-type-choice"][data-type="bug"]') as HTMLButtonElement
+    act(() => { bug.dispatchEvent(new MouseEvent('click', { bubbles: true })) })
+    submit(container)
+
+    // Then the card is created as a bug card of that feature
+    expect(created[0]?.type).toBe('bug')
+    expect(created[0]?.parentId).toBe('parent')
   })
 })
 
@@ -331,19 +373,45 @@ describe('the kind rules in the detail page and the link picker', () => {
     expect([...container.querySelectorAll('button')].some(candidate => candidate.textContent === t('detail.subtasks.add'))).toBe(true)
   })
 
-  it('user linking a card is never offered a bug', () => {
-    // Given a feature, a free card and a bug
+  it('user opening a feature sees the kind of every card it owns', () => {
+    // Given a feature with a task, a research card and a bug card
     const feature = task('feature', { type: 'feature' })
-    const free = task('free')
+    const leaf = task('leaf', { type: 'task', parentId: 'feature' })
+    const research = task('research-child', { type: 'research', parentId: 'feature' })
+    const bug = task('bug-child', { type: 'bug', parentId: 'feature' })
+    const { controller } = fakeController([feature, leaf, research, bug])
+
+    // When the user opens the feature
+    const container = render(<TaskDetail controller={controller} task={feature} />)
+
+    // Then the list names all three cards and the badge of each says which
+    // kind it is: a research card and a bug card stand next to the task
+    const rows = [...container.querySelectorAll('[data-dsh-part="subtask-row"]')]
+    expect(rows).toHaveLength(3)
+    const badges = [...container.querySelectorAll('[data-dsh-part="subtask-row"] [data-dsh-part="card-type"]')]
+    expect(badges.map(badge => badge.getAttribute('data-type'))).toEqual(['task', 'research', 'bug'])
+  })
+
+  it('user linking a card is offered every kind a feature owns', () => {
+    // Given a feature, a free card, a bug and an experiment card
+    const feature = task('feature', { type: 'feature' })
+    const free = task('free', { type: 'task' })
     const bug = task('bug', { type: 'bug' })
-    const { controller } = fakeController([feature, free, bug])
+    const experiment = task('experiment', { type: 'experiment' })
+    const { controller } = fakeController([feature, free, bug, experiment])
 
     // When the user opens the linker
     const container = render(<LinkSubtaskModal controller={controller} parent={feature} onClose={() => {}} />)
 
-    // Then the free card is offered and the bug is not
+    // Then the free card and the bug are offered - a feature owns a task, a
+    // research card and a bug card - and the experiment card is not: it
+    // stands on its own
     expect(container.textContent).toContain('free')
-    expect(container.textContent).not.toContain('bug')
+    expect(container.textContent).toContain('bug')
+    expect(container.textContent).not.toContain('experiment')
+    // And the kind of every candidate is said before it is linked
+    const badges = [...container.querySelectorAll('[data-dsh-part="card-type"]')]
+    expect(badges.map(badge => badge.getAttribute('data-type'))).toEqual(['task', 'bug'])
   })
 
   it('user opening a research card is told what that kind means', () => {

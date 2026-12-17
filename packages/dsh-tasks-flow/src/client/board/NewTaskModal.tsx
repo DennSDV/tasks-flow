@@ -12,7 +12,7 @@ import { isValidCron, nextRunAtMs } from '../../core/schedule.ts'
 import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
 import { collectKnownTags, TASK_PERMISSIONS, ALL_TASK_PRIORITIES, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode, type TaskPriority } from '../../core/tasks.ts'
-import { carriesRunPrompt, taskTypeOf, typeHintKeyOfType } from '../../core/task-type.ts'
+import { carriesRunPrompt, CHILD_TASK_TYPES, taskTypeOf, typeHintKeyOfType } from '../../core/task-type.ts'
 import { buildParseReportSections, EXTRA_SECTION_PREFIX, formatParseReportNotes, parseParseReport, parseReportSectionLabel, renderParseReportSections, type ParseReportLanguage, type ParseReportLabels, type ParseReportSection } from '../../core/parse-report.ts'
 import { normalizeLanguageCode } from '../../core/parse-language.ts'
 import type { TasksFlowParseAnalysis } from '../../core/parse-analysis.ts'
@@ -47,29 +47,9 @@ import css from '../board.module.css'
  * card that follows the board's shared workflow), a research card (a
  * standalone card whose result is an answer about the project, not a change to
  * it) or an experiment card (a standalone card that tries a change out in a
- * checkout of its own and throws it away, leaving the answer behind). A card
- * created under a feature is always a task, so the choice is not offered
- * there.
+ * checkout of its own and throws it away, leaving the answer behind).
  */
 const PICKER_TYPES: readonly TaskType[] = ['feature', 'bug', 'research', 'experiment']
-
-/**
- * The kinds the picker offers, narrowed to the four it really offers.
- *
- * The parse of a pasted note proposes one of them, so the proposal has to
- * name a kind that the picker can show and the locale can label.
- */
-type PickerType = 'feature' | 'bug' | 'research' | 'experiment'
-
-/**
- * Whether a kind is one the picker offers.
- *
- * @param value - the kind to check.
- * @returns true when the picker offers that kind.
- */
-function isPickerType(value: TaskType): value is PickerType {
-  return value === 'feature' || value === 'bug' || value === 'research' || value === 'experiment'
-}
 
 export interface NewTaskModalProps {
   controller: BoardController
@@ -110,22 +90,29 @@ function markStaged(
 /** New-task form overlay. */
 export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspaceId, onDuplicateSuccess, parentTask, phase }: NewTaskModalProps) {
   const isDuplicate = initialTask !== undefined
-  // The kind of the card being created. A card created under a feature is a
-  // task, a copy keeps the kind of its source, and a fresh root card is a
-  // feature or a bug — the operator picks which one.
+  // The kind of the card being created. A copy keeps the kind of its source,
+  // and a fresh root card is a feature or a bug — the operator picks which one.
+  // A card created under a feature is NOT fixed: a feature owns a task, a
+  // research card and a bug card, and the operator names which one it is.
   const sourceType = initialTask === undefined ? undefined : taskTypeOf(initialTask)
-  const fixedType: TaskType | undefined = parentTask !== undefined
-    ? 'task'
-    : isDuplicate ? sourceType : undefined
-  const [cardType, setCardType] = useState<TaskType>(fixedType ?? 'feature')
+  const fixedType: TaskType | undefined = isDuplicate ? sourceType : undefined
+  // The kinds the picker offers at this position: the four root kinds for a
+  // root card, and the three kinds a feature owns for a card under one.
+  const pickerTypes: readonly TaskType[] = parentTask === undefined ? PICKER_TYPES : CHILD_TASK_TYPES
+  const [cardType, setCardType] = useState<TaskType>(fixedType ?? (parentTask === undefined ? 'feature' : 'task'))
   // The kind the parse of a pasted note named. The kind of a card belongs to
   // the operator: the parse proposes one, the operator takes it or names
   // another, and the parse never picks by itself and never overwrites a kind
   // the operator named by hand.
-  const [parsedKind, setParsedKind] = useState<PickerType | undefined>(undefined)
+  const [parsedKind, setParsedKind] = useState<TaskType | undefined>(undefined)
   // Whether the operator has named the kind by hand. After that the proposal
   // of the parse has nothing left to offer.
   const [kindChosenByHand, setKindChosenByHand] = useState(false)
+  // Whether the operator has named the permission by hand. The kind of a card
+  // brings a permission of its own (a research card works read-only), so a
+  // kind named by hand re-resolves the permission - unless the operator has
+  // already named one, which then wins.
+  const [permissionByHand, setPermissionByHand] = useState(false)
   // Whether the card being created carries a run prompt. A feature is a
   // container: it is not run on its own, it only runs the tasks inside it, so
   // it has no run prompt and the field is not offered for it.
@@ -153,10 +140,12 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // new-card defaults second, blank when neither supplies a value. Resolving it
   // from the SAME function the ledger uses is what keeps the dialog from
   // drifting from what a create without an explicit choice stores.
+  // The card this one is created from: the parent of a card under a feature, or
+  // the source of a copy.
+  const source: CardTargetSource | undefined = parentTask !== undefined
+    ? { kind: 'parent', task: parentTask }
+    : initialTask !== undefined ? { kind: 'duplicate', task: initialTask } : undefined
   const [seed] = useState(() => {
-    const source: CardTargetSource | undefined = parentTask !== undefined
-      ? { kind: 'parent', task: parentTask }
-      : initialTask !== undefined ? { kind: 'duplicate', task: initialTask } : undefined
     // The KIND of the card takes part in the resolution: a card of a kind that
     // brings a permission of its own (a research card works read-only, an
     // experiment card writes in a checkout of its own) takes that permission
@@ -206,6 +195,27 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   const [mode, setMode] = useState(seed.mode)
   const [permission, setPermission] = useState(seed.permission)
   const [model, setModel] = useState(seed.model)
+
+  /**
+   * Name the kind of the card being created.
+   *
+   * The kind brings a permission of its own (a research card works read-only,
+   * an experiment card writes in a checkout of its own), so a kind named by
+   * hand re-resolves the permission with the same rule the Host uses - unless
+   * the operator named a permission by hand, which then wins.
+   *
+   * @param kind - the kind the operator named.
+   */
+  const chooseKind = (kind: TaskType): void => {
+    setCardType(kind)
+    setKindChosenByHand(true)
+    if (permissionByHand) return
+    const resolved = resolveCardTargets(controller.getSnapshot().host?.cardDefaults, source, undefined, kind)
+    // A feature that states a binding leaves the cards inside it unbound: the
+    // launch resolves the binding along the ancestor chain (core/subtask.ts).
+    const parentBinding = parentTask === undefined ? undefined : effectiveTaskPermission(parentTask)
+    setPermission(parentBinding === undefined ? resolved.permission : '')
+  }
   // The effort belongs to the model pin: the resolved seed carries the source
   // card's pair and applies the configured default level only while the final
   // model IS the configured default model; '' follows the model/Host default.
@@ -635,7 +645,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     // belongs to the operator, and a kind named by hand or fixed by position
     // has nothing left to propose.
     const namedKind = parsed.type as TaskType
-    if (fixedType === undefined && !kindChosenByHand && parsed.type !== '' && isPickerType(namedKind)) {
+    if (fixedType === undefined && !kindChosenByHand && parsed.type !== '' && pickerTypes.includes(namedKind)) {
       setParsedKind(namedKind)
     }
     // Only the take just added matches the form now: the other marker goes
@@ -1218,9 +1228,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       {fixedType === undefined && featurePlan === undefined && (
         <section className={css.field} data-dsh-part="new-card-type">
           <span className={css.fieldLabel}>{t('new.type')}</span>
-          <p className={css.fieldHint}>{t('new.typeHint')}</p>
+          <p className={css.fieldHint}>{t(parentTask === undefined ? 'new.typeHint' : 'new.childTypeHint')}</p>
           <div className={css.typeChoices} role="group" aria-label={t('new.type')}>
-            {PICKER_TYPES.map(option => (
+            {pickerTypes.map(option => (
               <button
                 key={option}
                 type="button"
@@ -1228,7 +1238,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
                 data-dsh-part="new-card-type-choice"
                 data-type={option}
                 aria-pressed={cardType === option}
-                onClick={() => { setCardType(option); setKindChosenByHand(true) }}
+                onClick={() => { chooseKind(option) }}
               >
                 <span className={css.typeChoiceLabel}>{t(`type.${option}` as TasksFlowKey)}</span>
                 <span className={css.typeChoiceHint}>
@@ -1249,7 +1259,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
                 type="button"
                 className={css.ghostButton}
                 data-dsh-part="new-card-type-proposal-apply"
-                onClick={() => { setCardType(parsedKind); setKindChosenByHand(true) }}
+                onClick={() => { chooseKind(parsedKind) }}
               >
                 {t('new.aiParseKindApply')}
               </button>
@@ -1408,7 +1418,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           <select
             className={css.select}
             value={permission}
-            onChange={event => { setPermission(event.target.value) }}
+            onChange={event => { setPermission(event.target.value); setPermissionByHand(true) }}
           >
             <option value="">{inheritedPermission === undefined
               ? t('exec.permission.default')

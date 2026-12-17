@@ -7,7 +7,7 @@
 import { DEFAULT_SUBTASK_DEPTH, SUBTASK_DEPTH_MAX, checkParentLink, normalizeSubtaskDepth, type ParentLinkRejection } from '../subtask.ts'
 import { cardScopeOf, freeCardNumber } from '../card-number.ts'
 import { applyTagInheritance } from '../tag-inheritance.ts'
-import { canOwnChildren, isStandaloneType, taskTypeOf } from '../task-type.ts'
+import { canOwnChildren, childTaskTypes, isStandaloneType, taskTypeOf } from '../task-type.ts'
 import type { TaskRecord, TaskType } from '../tasks.ts'
 
 /** Result of a parent-link transition. */
@@ -34,13 +34,11 @@ const REJECTION_TEXT: Record<ParentLinkRejection, string> = {
  * The refusal a standalone card gets when it is moved.
  *
  * A standalone kind stands on its own: the move would rewrite the kind of the
- * card, and the kind is what the card IS.
- * @param kind - the standalone kind of the card.
+ * card, and the kind is what the card IS. The experiment card is the only one:
+ * its work is tried out and thrown away, so it belongs to no feature.
  * @returns the refusal text.
  */
-function standaloneRefusal(kind: TaskType): string {
-  if (kind === 'bug') return 'a bug is standalone'
-  if (kind === 'research') return 'a research card is standalone'
+function standaloneRefusal(): string {
   return 'an experiment card is standalone'
 }
 
@@ -72,8 +70,8 @@ export function applySetParent(
     return { tasks, applied: false, error: 'running task cannot be re-parented' }
   }
   // The shape of the tree is decided by the kinds, not by the link alone: a
-  // feature owns a list of tasks, a task is a leaf, a standalone kind stands on
-  // its own.
+  // feature owns a list of cards (a task, a research card or a bug card), a
+  // task is a leaf, and the experiment card stands on its own.
   const kind = taskTypeOf(task)
   // A card of a kind this build does not know is never moved: the move would
   // rewrite a kind nobody can read, and the card waits for a human to say what
@@ -89,19 +87,25 @@ export function applySetParent(
   if (parentId === null || parentId === '') {
     // Detaching a standalone card is refused: it stands on its own and never
     // had a parent to begin with.
-    if (isStandaloneType(kind)) return { tasks, applied: false, error: standaloneRefusal(kind) }
+    if (isStandaloneType(kind)) return { tasks, applied: false, error: standaloneRefusal() }
   } else {
-    // A standalone kind stands on its own: it never hangs under anything, and
-    // a card that owns a list of tasks cannot become one of another feature's
-    // tasks.
-    if (isStandaloneType(kind)) return { tasks, applied: false, error: standaloneRefusal(kind) }
+    // The experiment card stands on its own: it never hangs under anything.
+    if (isStandaloneType(kind)) return { tasks, applied: false, error: standaloneRefusal() }
     if (tasks.some(candidate => candidate.parentId === id)) {
       return { tasks, applied: false, error: 'a card that owns tasks cannot hang under a feature' }
     }
     const parent = tasks.find(candidate => candidate.id === parentId)
     if (parent === undefined) return { tasks, applied: false, error: REJECTION_TEXT['unknown-parent'] }
     if (!canOwnChildren(taskTypeOf(parent))) {
-      return { tasks, applied: false, error: 'a task cannot own subtasks; a bug is standalone' }
+      return { tasks, applied: false, error: 'a task cannot own subtasks; an experiment card is standalone' }
+    }
+    // The parent owns a SET of kinds: a task, a research card or a bug card. A
+    // card that hangs under it keeps the kind it was born with, and a kind
+    // outside the set is refused here rather than stored as a card of the
+    // wrong kind. A card that was a container itself (a feature) becomes a
+    // task of its new parent, exactly as it did before the set grew.
+    if (kind !== 'feature' && !childTaskTypes(taskTypeOf(parent)).includes(kind)) {
+      return { tasks, applied: false, error: 'a card under a feature must be a task, a research card or a bug' }
     }
   }
   // The depth limit is checked after the kind rules: a card that cannot hang
@@ -111,25 +115,33 @@ export function applySetParent(
   if (!check.ok) return { tasks, applied: false, error: REJECTION_TEXT[check.reason ?? 'unknown-task'] }
   const nextParentId = parentId === null || parentId === '' ? undefined : parentId
   if (nextParentId === task.parentId) return { tasks: [...tasks], applied: true }
-  // The feature the card joins: a card that hangs under a feature is a task,
-  // and a task works in the project of its feature.
+  // The feature the card joins: a card that hangs under a feature works in the
+  // project of its feature.
   const newParent = nextParentId === undefined ? undefined : tasks.find(candidate => candidate.id === nextParentId)
-  // The kind follows the position: a card that joins a feature becomes one of
-  // its tasks, and a card that returns to the root becomes a feature. The
-  // create path follows the same rule, so the two paths cannot disagree. A
-  // standalone kind never reaches this point: it stands on its own and every
+  // The kind follows the position, and the position decides a SET: a card that
+  // joins a feature keeps the kind it was born with (a task stays a task, a
+  // research card stays a research card, a defect stays a defect), and a card
+  // that returns to the root keeps that kind too — except for a task, which
+  // becomes a feature at the root, because a root task is a container. The
+  // create path follows the same rule, so the two paths cannot disagree. The
+  // experiment card never reaches this point: it stands on its own and every
   // path that would move it was refused above — and a card of an unknown kind
   // was refused as well, so the rewrite never overwrites a kind it cannot
   // read.
+  const nextType: TaskType = nextParentId === undefined
+    ? (kind === 'task' ? 'feature' : kind)
+    : (kind === 'feature' ? 'task' : kind)
   let linked = tasks.map(candidate => candidate.id === id
     ? {
         ...candidate,
         parentId: nextParentId,
-        type: nextParentId === undefined ? 'feature' as const : 'task' as const,
+        type: nextType,
         // The run prompt belongs to the kind: a card that becomes a feature is
         // a container, it is not run on its own, so it loses the prompt it
-        // carried as a task.
-        ...(nextParentId === undefined ? { prompt: '' } : {}),
+        // carried as a task. A card that keeps its kind keeps its prompt: a
+        // research card or a defect that leaves a feature is still run on its
+        // own.
+        ...(nextType === 'feature' ? { prompt: '' } : {}),
         // The workspace follows the feature as well: a card that just became
         // a task works where its feature works, so the project it carried of
         // its own is dropped here and the card is counted in the project of

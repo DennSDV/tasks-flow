@@ -3,14 +3,16 @@
  *
  * Five kinds exist:
  *
- * - `feature`: a root card that owns a list of tasks. It is the container the
+ * - `feature`: a root card that owns a list of cards. It is the container the
  *   old "Task" entity became.
  * - `task`: a leaf card. It hangs under exactly one feature, runs on its own
  *   once, and never owns a list of its own.
- * - `bug`: a standalone card. It hangs under nothing and owns nothing, and it
- *   follows the same workflow and the same board columns as every other card.
- * - `research`: a standalone root card whose result is an answer about the
- *   project rather than a change to it.
+ * - `bug`: a card that follows the same workflow and the same board columns as
+ *   every other card. It may stand at the root of the board or hang under a
+ *   feature as one of the cards that feature owns.
+ * - `research`: a card whose result is an answer about the project rather than
+ *   a change to it. It may stand at the root of the board or hang under a
+ *   feature as one of the cards that feature owns.
  * - `experiment`: a standalone root card whose work is tried out and thrown
  *   away; the answer it produces is what it leaves behind.
  *
@@ -21,10 +23,15 @@
  * Two rules live here that the rest of the board depends on:
  *
  * - **the position decides the set of allowed kinds** (root: four kinds, under
- *   a feature: one), not the kind alone; and
+ *   a feature: a task, a research card or a bug card), not the kind alone; and
  * - **a kind this build does not know is not a kind at all**: such a card is
  *   marked and waits for a human instead of being degraded into the kind its
  *   position implies.
+ *
+ * A card keeps the kind it was born with wherever it stands: a research card
+ * under a feature is a research card of that feature, and a defect under a
+ * feature is a defect of that feature. Only the experiment card is left out of
+ * a feature: its work is tried out and thrown away, so it belongs to nothing.
  */
 import { ancestorChain, buildLineageIndex } from './subtask.ts'
 import { isTaskType, type TaskRecord, type TaskType } from './tasks.ts'
@@ -113,7 +120,9 @@ export function canOwnChildren(type: TaskType | undefined): boolean {
 /**
  * The kind a child of this kind gets.
  *
- * A feature owns tasks; nothing else owns anything.
+ * A feature owns cards, and a task is the kind a child gets unless the
+ * caller names another kind the feature accepts ({@link childTaskTypes}).
+ * Nothing else owns anything.
  * @param type - the kind of the parent.
  * @returns the kind of its children, or undefined when it owns none.
  */
@@ -122,16 +131,47 @@ export function childTaskType(type: TaskType | undefined): TaskType | undefined 
 }
 
 /**
+ * The kinds a child of this kind may have.
+ *
+ * A feature owns a task, a research card and a bug card: the three kinds that
+ * are a piece of one feature's work. A card that hangs under a feature keeps
+ * the kind it was born with, so the set is a set and not a single kind. No
+ * other kind owns anything, and the experiment card is never one of them: its
+ * work is tried out and thrown away, so it belongs to no feature.
+ *
+ * @param type - the kind of the parent.
+ * @returns the kinds its children may have; an empty list when it owns none.
+ */
+export function childTaskTypes(type: TaskType | undefined): readonly TaskType[] {
+  return type === 'feature' ? CHILD_TASK_TYPES : []
+}
+
+/**
+ * Whether the kind is one that may hang under a feature.
+ *
+ * The three kinds a feature owns are the three kinds this rule names: a task,
+ * a research card and a bug card. A feature and an experiment card are never
+ * children of anything, and a kind this build does not know is not one either.
+ *
+ * @param type - the kind to ask about.
+ * @returns whether such a card may hang under a feature.
+ */
+export function isChildType(type: TaskType | undefined): boolean {
+  return type === 'task' || type === 'research' || type === 'bug'
+}
+
+/**
  * Whether the kind is standalone: it hangs under nothing and owns nothing.
  *
- * A defect, a research card and an experiment card all stand on their own: a
- * card of such a kind is never re-parented, because the move would rewrite its
- * kind and the kind is what the card IS.
+ * Only the experiment card stands on its own: its work is tried out and thrown
+ * away, so it belongs to no feature and is never re-parented. A defect and a
+ * research card may hang under a feature — that is where the work they stand
+ * for lives — and they keep their kind when they do.
  * @param type - the kind to ask about.
  * @returns whether the card is standalone.
  */
 export function isStandaloneType(type: TaskType | undefined): boolean {
-  return type === 'bug' || type === 'research' || type === 'experiment'
+  return type === 'experiment'
 }
 
 /**
@@ -179,23 +219,27 @@ export function withoutFeatureRunPrompts(tasks: readonly TaskRecord[]): readonly
 /**
  * The kinds a card may be created as.
  *
- * A root card is a feature, a defect, a research card or an experiment card;
- * a card under a feature is a task. The list is what the create dialog offers
- * and what the agent tool accepts.
+ * A root card is a feature, a defect, a research card or an experiment card.
+ * The list is what the create dialog offers for a root card and what the
+ * agent tool accepts.
  */
 export const ROOT_TASK_TYPES: readonly TaskType[] = ['feature', 'bug', 'research', 'experiment']
 
 /**
  * The kinds a card may be created as when it hangs under a parent.
+ *
+ * A card under a feature may be a task, a research card or a bug card: the
+ * three kinds that are one piece of the feature's work. The list is what the
+ * create dialog offers under a feature and what the agent tool accepts there.
  */
-export const CHILD_TASK_TYPES: readonly TaskType[] = ['task']
+export const CHILD_TASK_TYPES: readonly TaskType[] = ['task', 'research', 'bug']
 
 /**
  * The kinds a card may have at the given position.
  *
  * The position decides the SET of allowed kinds, not the kind itself: a root
  * card may be any of the four root kinds, and a card under a feature may be a
- * task and nothing else.
+ * task, a research card or a bug card and nothing else.
  *
  * @param hasParent - whether the card hangs under a parent.
  * @returns the kinds allowed at that position.
