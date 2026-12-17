@@ -793,6 +793,16 @@ export function RunResultsSection({
     <section className={css.detailSection} data-run-results="">
       <h4>{t('detail.runResults')}</h4>
 
+      {/* What the card promised: it leads the section, because the outcome,
+          the questions and the history below are all read against it (the
+          order the card's detail section takes, card #311). */}
+      {expected !== '' && (
+        <div className={css.runResultExpected} data-dsh-part="expected-result">
+          <h5 className={css.runResultBlockTitle}>{t('detail.expectedResult')}</h5>
+          <ClampedMarkdown source={expected} />
+        </div>
+      )}
+
       {/* What the last run achieved. The visible part of a run is never empty:
           a record that carries no short outcome falls back to the first line
           of the report it wrote. */}
@@ -925,16 +935,6 @@ export function RunResultsSection({
           phase={writtenPresence.phase}
           onClose={() => { setWritten(undefined) }}
         />
-      )}
-
-      {/* What the card promised: it belongs beside the outcome and the
-          questions, because that is where the reader asks "did it work, and
-          what is still open". */}
-      {expected !== '' && (
-        <div className={css.runResultExpected} data-dsh-part="expected-result">
-          <h5 className={css.runResultBlockTitle}>{t('detail.expectedResult')}</h5>
-          <ClampedMarkdown source={expected} />
-        </div>
       )}
 
       {/* The history of the runs: one line per run, the details behind the

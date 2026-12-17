@@ -2115,25 +2115,26 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                 <ClampedMarkdown source={current.description !== '' ? current.description : '—'} />
               </section>
 
-              {/* What the card's runs produced, right under the description it
-                  answers: the results read as part of the card's own text, not
-                  as another panel of the board. The section carries the outcome
-                  of the last run, the questions that wait for a decision, the
-                  expectation the card made and the history of its runs — the
-                  expectation used to be a section of its own further down, and
-                  it belongs here: the reader asks "did it work, and what is
-                  still open" in one place. */}
-              <RunResultsSection task={current} timeZone={timeZone} controller={controller} />
-
               {/* The run prompt belongs to the kinds that are run on their own.
                   A feature is a container: it is not run itself, it only runs
-                  the tasks inside it, so it has no run prompt to show. */}
+                  the tasks inside it, so it has no run prompt to show. It reads
+                  between the description and the results: the card says what it
+                  is, then what it asks for, and only then what came back. */}
               {hasRunPrompt && (
                 <section className={css.detailSection}>
                   <h4>{t('detail.prompt')}</h4>
                   <ClampedMarkdown source={current.prompt !== '' ? current.prompt : current.title} />
                 </section>
               )}
+
+              {/* What the card's runs produced, after the description and the
+                  prompt they answer: the results read as part of the card's own
+                  text, not as another panel of the board. The section opens
+                  with the expectation the card made — the criterion every run
+                  is judged against — and carries the outcome of the last run,
+                  the questions that wait for a decision and the history of its
+                  runs (card #311 set this reading order). */}
+              <RunResultsSection task={current} timeZone={timeZone} controller={controller} />
 
               {current.tags !== undefined && current.tags.length > 0 && (
                 <section className={css.detailSection} data-dsh-part="tags">

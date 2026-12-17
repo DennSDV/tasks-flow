@@ -2154,6 +2154,30 @@ button.priorityValue:hover:not(:disabled) {
   color: var(--dsw-alias-label-secondary);
 }
 
+/* The content column of the detail panel is a reading stack: every section is
+   a framed panel with a label line divided from its body, so description,
+   prompt, expectation and results never merge into one wall of text (card
+   311). The frame is scoped to the content column; the execution column keeps
+   its flat rhythm untouched. Long bodies stay safe: the panel grows with its
+   content, and the clamped fields inside it own their own expansion. */
+[data-detail-column='content'] .detailSection {
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+/* The section heading is the panel's label: a quiet uppercase tag above a
+   divider, so it cannot be mistaken for the first line of the body. */
+[data-detail-column='content'] .detailSection h4 {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
 .detailText {
   margin: 0;
   font-size: 13px;
@@ -2608,7 +2632,18 @@ button.priorityValue:hover:not(:disabled) {
   letter-spacing: 0.04em;
 }
 
-/* The outcome of the last run: the one thing the reader came for. */
+/* In the two blocks the card is graded on — the expectation and the saved
+   outcome — the label is divided from its body text, so a heading line can
+   never read as the first line of the report (card 311). */
+.runResultExpected > .runResultBlockTitle,
+.runResultOutcome > .runResultBlockTitle {
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+
+/* The outcome of the last run: the one thing the reader came for. It sits on
+   the tinted surface of the results panel, so the box carries the dialog's own
+   base color to stay readable against it (card 311). */
 .runResultOutcome {
   display: flex;
   flex-direction: column;
@@ -2617,6 +2652,7 @@ button.priorityValue:hover:not(:disabled) {
   padding: 10px 12px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
 }
 
 .runResultOutcomeText {
@@ -2868,8 +2904,10 @@ button.priorityValue:hover:not(:disabled) {
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* The expectation the card made: it sits beside the outcome and the questions,
-   because that is where the reader asks whether the card kept its promise. */
+/* The expectation the card made: it leads the results panel, because that is
+   where the reader learns what the outcome and the questions are judged
+   against. The box wears the dialog's base color to stand apart from the
+   tinted panel surface. */
 .runResultExpected {
   display: flex;
   flex-direction: column;
@@ -2878,14 +2916,18 @@ button.priorityValue:hover:not(:disabled) {
   padding: 10px 12px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
 }
 
-/* The history of the runs: one line per run. */
+/* The history of the runs: one line per run. The rows are boxes of their own,
+   so the block separates with a divider and air instead of a second frame. */
 .runResultHistory {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
 }
 
 .runResultList {
