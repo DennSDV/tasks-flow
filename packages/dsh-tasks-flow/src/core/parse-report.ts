@@ -92,17 +92,24 @@ export interface ParseReportEnglishDraft {
   analysis?: TasksFlowParseAnalysis
 }
 
-/** The two languages one report section carries. */
-export type ParseReportLanguage = 'user' | 'en'
+/**
+ * The two wordings one report section carries.
+ *
+ * `note` is the wording in the language of the note the operator pasted,
+ * `en` the English wording of the same work. The wording of the note is
+ * what the operator reads first; English is the version the board can hand
+ * to anyone who works in English.
+ */
+export type ParseReportLanguage = 'note' | 'en'
 
 /**
  * One section of the report the operator reviews.
  *
  * The report is reviewed section by section, so each section keeps its own
- * body in BOTH languages: the wording of the user's language (the default)
- * and the English one the parse returned beside it. A toggle switches which
- * of the two the operator sees and edits; the other one keeps what was
- * written into it, so switching back never loses an edit.
+ * body in BOTH wordings: the wording of the note (the default) and the
+ * English one the parse returned beside it. A toggle switches which of the
+ * two the operator sees and edits; the other one keeps what was written into
+ * it, so switching back never loses an edit.
  */
 export interface ParseReportSection {
   /** Identity of the section: a field or facet key, or `extra:<label>`. */
@@ -111,10 +118,18 @@ export interface ParseReportSection {
   label: string
   /** Whether the section carries a form field (the short mode never hides it). */
   required: boolean
-  /** The body in the user's language. */
-  user: string
-  /** The body in English; the user's wording when the parse returned none. */
+  /** The body in the language of the note. */
+  note: string
+  /** The body in English; the wording of the note when the parse returned none. */
   en: string
+  /**
+   * Whether the English wording differs from the wording of the note.
+   *
+   * A parse that could not translate (or a note that is already English)
+   * leaves both sides equal. The toggle is then a control that changes
+   * nothing, so the board does not show it.
+   */
+  translated: boolean
 }
 
 /** One extra section the operator (or the model) added beside the known ones. */
@@ -278,19 +293,19 @@ function sectionBody(draft: ParseReportEnglishDraft, key: string): string {
 /**
  * Build the sections the operator reviews, one per proposed value.
  *
- * Every section carries the wording of the user's language and the English
- * one beside it. When the parse returned no English wording, the English
- * side falls back to the user's wording: the toggle then shows the same
- * text, which is the honest answer for a parse that could not translate.
+ * Every section carries the wording of the note and the English one beside
+ * it. When the parse returned no English wording, the English side falls
+ * back to the wording of the note, and the section says so: the toggle is
+ * then a control that would change nothing, and the board hides it.
  *
- * @param user - the draft in the user's language.
+ * @param note - the draft in the language of the note.
  * @param english - the same draft in English, when the parse returned one.
  * @param labels - the section labels in the language the dialog shows.
  * @param englishLabels - the section labels in English.
  * @returns the sections of the report, in the order the report reads.
  */
 export function buildParseReportSections(
-  user: ParseReportDraft,
+  note: ParseReportDraft,
   english: ParseReportEnglishDraft | undefined,
   labels: ParseReportLabels,
   englishLabels: ParseReportLabels,
@@ -300,26 +315,28 @@ export function buildParseReportSections(
     if (key === 'type') {
       // The kind is a name of a type, not a wording: both languages name it,
       // each in its own display name.
-      const kind = user.type ?? ''
+      const kind = note.type ?? ''
       if (kind === '') continue
       sections.push({
         key,
         label: labels.type,
         required: REQUIRED_SECTIONS.has(key),
-        user: labels.kinds[kind] ?? kind,
+        note: labels.kinds[kind] ?? kind,
         en: englishLabels.kinds[kind] ?? kind,
+        translated: false,
       })
       continue
     }
-    const userBody = sectionBody(user, key)
-    const englishBody = english === undefined ? userBody : sectionBody(english, key)
-    if (userBody === '' && englishBody === '') continue
+    const noteBody = sectionBody(note, key)
+    const englishBody = english === undefined ? noteBody : sectionBody(english, key)
+    if (noteBody === '' && englishBody === '') continue
     sections.push({
       key,
       label: labels[key],
       required: REQUIRED_SECTIONS.has(key),
-      user: userBody,
+      note: noteBody,
       en: englishBody,
+      translated: englishBody !== noteBody,
     })
   }
   return sections
@@ -368,7 +385,7 @@ export function renderParseReportSections(
   const known = knownLabels(labels)
   const blocks: string[][] = []
   for (const section of sections) {
-    const body = language === 'en' ? section.en : section.user
+    const body = language === 'en' ? section.en : section.note
     if (body.trim() === '') continue
     const label = sectionLabel(section, labels)
     if (SINGLE_LINE_SECTIONS.has(section.key)) {
@@ -409,7 +426,7 @@ export function isFreeReportSectionLabel(label: string, labels: ParseReportLabel
  * @returns the report text; the operator edits this before applying it.
  */
 export function renderParseReport(draft: ParseReportDraft, labels: ParseReportLabels): string {
-  return renderParseReportSections(buildParseReportSections(draft, undefined, labels, labels), 'user', labels)
+  return renderParseReportSections(buildParseReportSections(draft, undefined, labels, labels), 'note', labels)
 }
 
 /** Map a Kind-section value back onto a kind id (display name or raw id). */

@@ -146,7 +146,7 @@ async function runParseOf(container: HTMLElement, note: string): Promise<void> {
  * a user makes — for the tests below that keep driving the region's fields.
  */
 async function applyReport(container: HTMLElement): Promise<void> {
-  await click(buttonByText(container, t('new.aiReport.applyUser')))
+  await click(buttonByText(container, t('new.aiReport.applyNote')))
   openFormSection(container, t('new.section.parse'))
 }
 
@@ -247,7 +247,7 @@ describe('new-task AI parse section (#1540)', () => {
       vi.useFakeTimers()
 
       // When the operator adds the report to the fields
-      await click(buttonByText(container, t('new.aiReport.applyUser')))
+      await click(buttonByText(container, t('new.aiReport.applyNote')))
 
       // Then the fold closes on the spot, on the same click
       expect(header.getAttribute('aria-expanded')).toBe('false')
@@ -755,6 +755,7 @@ const bilingualDraft = {
     prompt: 'English prompt',
     expectedResult: 'the English result',
   },
+  language: 'ru',
 }
 
 describe('new-task bilingual parse report', () => {
@@ -765,14 +766,14 @@ describe('new-task bilingual parse report', () => {
     return toggle
   }
 
-  it('operator sees the wording of the user and a toggle that shows the English one', async () => {
+  it('operator sees the wording of the note and a toggle that shows the English one', async () => {
     // Given a parse that answered in both wordings
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => bilingualDraft),
     })
     await runParseOf(container, 'some note')
 
-    // Then the section shows the wording of the user
+    // Then the section shows the wording of the note
     expect(sectionBody(container, 'title').value).toBe(draft.title)
 
     // When the operator clicks the toggle of that section
@@ -825,7 +826,7 @@ describe('new-task bilingual parse report', () => {
     expect(container.textContent).toContain(t('new.aiReport.appliedEnglish'))
 
     // And when the operator adds the version of their own language
-    await click(buttonByText(container, t('new.aiReport.applyUser')))
+    await click(buttonByText(container, t('new.aiReport.applyNote')))
     openFormSection(container, t('new.section.parse'))
 
     // Then the form carries that wording alone, with nothing of the first one left
@@ -885,7 +886,7 @@ describe('new-task bilingual parse report', () => {
   })
 
   it('operator keeps an edited wording when the wording of the section changes', async () => {
-    // Given a parse the operator reworded in the language of the user
+    // Given a parse the operator reworded in the language of the note
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => bilingualDraft),
     })
@@ -899,5 +900,81 @@ describe('new-task bilingual parse report', () => {
 
     // Then the reworded words are still there
     expect(sectionBody(container, 'title').value).toBe('Reworded title')
+  })
+
+  it('operator reads the badge of the toggle as the language the click leads to', async () => {
+    // Given a parse that answered in Russian and named that language
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => bilingualDraft),
+    })
+    await runParseOf(container, 'some note')
+
+    // Then the toggle of a section shows the English wording it leads to
+    expect(languageToggle(container, 'title').textContent).toContain('EN')
+
+    // And the English side of the toggle shows the language of the note
+    await click(languageToggle(container, 'title'))
+    expect(languageToggle(container, 'title').textContent).toContain('RU')
+  })
+
+  it('operator parsing an answer with no named language sees a badge that names nothing', async () => {
+    // Given a parse that answered in two wordings but named no language
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({
+        ...draft,
+        english: { title: 'English title', description: 'English description', prompt: 'English prompt' },
+      })),
+    })
+    await runParseOf(container, 'some note')
+
+    // When the operator switches the section to English
+    await click(languageToggle(container, 'title'))
+
+    // Then the toggle shows the globe alone, not a guessed code
+    expect(languageToggle(container, 'title').textContent).not.toContain('EN')
+    expect(languageToggle(container, 'title').textContent).not.toContain('RU')
+  })
+
+  it('operator parsing an answer with one wording sees no toggle that changes nothing', async () => {
+    // Given a parse that answered in one wording only
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => draft),
+    })
+    await runParseOf(container, 'some note')
+
+    // Then no section carries a language toggle
+    expect(container.querySelector('[data-report="language"]')).toBeNull()
+
+    // And the report offers only the wording it has
+    expect(container.querySelector('[data-report="apply-note"]')).not.toBeNull()
+    expect(container.querySelector('[data-report="apply-english"]')).toBeNull()
+  })
+
+  it('operator parsing an answer whose two wordings are equal sees no toggle', async () => {
+    // Given a parse whose English wording repeats the wording of the note
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({
+        ...draft,
+        english: { title: draft.title, description: draft.description, prompt: draft.prompt },
+      })),
+    })
+    await runParseOf(container, 'some note')
+
+    // Then no section carries a language toggle
+    expect(container.querySelector('[data-report="language"]')).toBeNull()
+  })
+
+  it('operator parsing a note sends the language of the interface as a fallback', async () => {
+    // Given a browser whose interface is in Russian
+    document.documentElement.lang = 'ru-RU'
+    try {
+      const { container, parseTaskDraft } = renderModal()
+      await runParseOf(container, 'some note')
+
+      // Then the request carries the language of the interface
+      expect(parseTaskDraft.mock.calls[0]![0]).toMatchObject({ language: 'ru' })
+    } finally {
+      document.documentElement.lang = ''
+    }
   })
 })

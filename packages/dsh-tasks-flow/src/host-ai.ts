@@ -21,12 +21,18 @@
  * a suggested skill is one the run could actually load. The draft is a
  * creation-time enrichment: the form shows it as one editable report and
  * nothing reaches the ledger until the operator applies and submits it.
+ *
+ * The main wording of the draft follows the NOTE the operator pasted: the
+ * report speaks the language they wrote in. The reply carries the same work
+ * in English beside it (`english`) and the code of the language the main
+ * wording is written in (`language`), so the browser can label the two
+ * wordings and offer each of them.
  */
 import { createUserMessage, type LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { openOneShotStream } from './host/llm-dispatch.ts'
 import { ROOT_TASK_TYPES } from './core/task-type.ts'
 import { normalizeParseAnalysis } from './core/parse-analysis.ts'
-import { parseLanguageName } from './core/parse-language.ts'
+import { parseLanguageName, readParseLanguageCode } from './core/parse-language.ts'
 import { readParseEnglishDraft } from './protocol.ts'
 import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import type { TaskType } from './core/tasks.ts'
@@ -73,8 +79,9 @@ const SYSTEM_PROMPT = [
   'A research card answers a question about the project, an experiment card tries a change out and throws it away:',
   'for both, the prompt states the question or claim and the expected result states the answer that would settle it.',
   'Reply with a single JSON object and nothing else, with exactly these keys:',
-  '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string, "analysis": object, "english": object}',
-  '- The wording of the fields below follows the language the message names in its USER LANGUAGE section; when the message names none, it is the language of the note.',
+  '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string, "analysis": object, "english": object, "language": string}',
+  '- The wording of the fields below follows the LANGUAGE OF THE NOTE: the operator wrote the note in that language, so the report speaks it back.',
+  '  The message may carry an INTERFACE LANGUAGE section: that is the language of the operator\'s interface, and it is a fallback for a note whose language cannot be told (an empty note, a code fragment, a log). It never overrides the language of the note.',
   '- Never copy the note into any field: rewrite it. A title that repeats the note\'s opening sentence is a failed title.',
   '- title: a short name for the work, one line of at most 80 characters, in the language of the note.',
   '- description: never empty: what this card is for and the context the note carries, written as the card\'s own text, as plain text.',
@@ -106,6 +113,8 @@ const SYSTEM_PROMPT = [
   '  It repeats what the fields above say, never adds anything: the same facts, the same skills, the same tool names, the same analysis, only the wording is English.',
   '  The analysis there carries the same keys and lists as the analysis above, every item in English.',
   '  Write it even when the fields above are already in English: then it repeats them.',
+  '- language: the code of the language the fields above are written in, a plain code such as "ru" or "en".',
+  '  It names the language of the NOTE, never the language of the interface.',
 ].join('\n')
 
 /**
@@ -116,7 +125,7 @@ const SYSTEM_PROMPT = [
  * pre-analysis request.
  * @param context - what the form is creating, bounded by the request gate.
  * @param catalogs - the rosters the Host read for this parse.
- * @param code - the language code the browser sent.
+ * @param code - the language code of the operator's interface.
  * @returns the preamble to put before the note, or an empty string.
  */
 function rosterPreamble(context: TasksFlowParseContext | undefined, catalogs: ParseCatalogs, code: string | undefined): string {
@@ -144,7 +153,7 @@ function rosterPreamble(context: TasksFlowParseContext | undefined, catalogs: Pa
   }
   const language = parseLanguageName(code)
   if (language !== undefined) {
-    parts.push(`USER LANGUAGE:\n- write the main fields in ${language}`)
+    parts.push(`INTERFACE LANGUAGE:\n- the interface of the operator is in ${language}; write the main fields in the language of the note, and use this language only when the language of the note cannot be told`)
   }
   if (parts.length === 0) return ''
   return `${parts.join('\n\n')}\n\nNOTE:\n`
@@ -204,6 +213,8 @@ export interface ExtractedTaskParseReply {
   analysis?: unknown
   /** The English wording of the same work, when the reply carried one. */
   english?: unknown
+  /** The code of the language the main wording is written in. */
+  language?: string
 }
 
 /**
@@ -224,7 +235,7 @@ export function extractTaskParseReply(reply: string): ExtractedTaskParseReply | 
     return undefined
   }
   if (typeof payload !== 'object' || payload === null) return undefined
-  const record = payload as { title?: unknown; description?: unknown; prompt?: string; type?: unknown; expectedResult?: unknown; analysis?: unknown; english?: unknown }
+  const record = payload as { title?: unknown; description?: unknown; prompt?: string; type?: unknown; expectedResult?: unknown; analysis?: unknown; english?: unknown; language?: unknown }
   const draft: ExtractedTaskParseReply = {
     title: field(record.title, TASK_PARSE_TITLE_LIMIT),
     description: field(record.description),
@@ -243,6 +254,11 @@ export function extractTaskParseReply(reply: string): ExtractedTaskParseReply | 
   // reviews is bilingual, and either version can go into the card.
   const english = readParseEnglishDraft(record.english)
   if (english !== undefined) draft.english = english
+  // The language of the main wording rides with it: the browser labels the
+  // two wordings by it, and an answer that names no language is not a
+  // failure - the report then carries no badge.
+  const language = readParseLanguageCode(record.language)
+  if (language !== undefined) draft.language = language
   return draft.title === '' && draft.description === '' && draft.prompt === '' ? undefined : draft
 }
 
@@ -271,6 +287,7 @@ export function draftFromReply(reply: string, source: string, catalogs: ParseCat
     ...(parsed?.type === undefined ? {} : { type: parsed.type }),
     ...(parsed?.expectedResult === undefined ? {} : { expectedResult: parsed.expectedResult }),
     ...(analysis === undefined ? {} : { analysis }),
+    ...(parsed?.language === undefined ? {} : { language: parsed.language }),
     ...(english === undefined
       ? {}
       : {

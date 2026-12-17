@@ -316,12 +316,14 @@ export interface TasksFlowParseRequest {
   /** Qualified route from the model picker; absent when no route was chosen. */
   model?: string
   /**
-   * The language of the user the parse writes its main wording in.
+   * The language of the operator's interface.
    *
    * The browser reads the language its interface shows and sends the code;
-   * the Host names it to the model, so the report comes back in the language
-   * the user reads and beside it in English. An absent code leaves the
-   * choice to the note the user pasted.
+   * the Host names it to the model as a FALLBACK for a note whose language
+   * cannot be told. The wording of the report follows the note itself, so
+   * the operator reads the report in the language they wrote in, and the
+   * English wording rides beside it. An absent code leaves the choice to
+   * the note the user pasted.
    */
   language?: string
   /**
@@ -429,6 +431,15 @@ export interface TasksFlowParseDraft {
    * here: a kind is a name of a type, not a wording.
    */
   english?: TasksFlowParseEnglishDraft
+  /**
+   * The language the main wording is written in, when the model named it.
+   *
+   * The wording follows the note the operator pasted, so this is the
+   * language of that note and not the language of the interface. The board
+   * uses the code to label the wording it shows; an absent code leaves the
+   * report unlabelled rather than guessing.
+   */
+  language?: string
 }
 
 /** Strict parse of a `/parse` request body; undefined rejects the request. */
@@ -443,7 +454,7 @@ export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | u
   const model = typeof record.model === 'string' ? record.model.trim() : ''
   const workspaceId = typeof record.workspaceId === 'string' ? record.workspaceId.trim() : ''
   const mode = typeof record.mode === 'string' ? record.mode.trim() : ''
-  // The language of the user is a code the browser read from its own
+  // The interface language is a code the browser read from its own
   // interface: an unusable one is dropped, so the parse falls back to the
   // language of the note instead of failing.
   const language = typeof record.language === 'string' ? record.language.trim().slice(0, PARSE_LANGUAGE_LIMIT) : ''
@@ -463,12 +474,13 @@ export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | u
 /** Whether a decoded reply carries the three draft strings the form accepts. */
 export function isTaskParseDraft(value: unknown): value is TasksFlowParseDraft {
   if (typeof value !== 'object' || value === null) return false
-  const record = value as { title?: unknown; description?: unknown; prompt?: unknown; type?: unknown; expectedResult?: unknown; english?: unknown }
+  const record = value as { title?: unknown; description?: unknown; prompt?: unknown; type?: unknown; expectedResult?: unknown; english?: unknown; language?: unknown }
   if (typeof record.title !== 'string' || typeof record.description !== 'string' || typeof record.prompt !== 'string') return false
   // The kind and the expected result are optional, but a kind this board does
   // not know is no kind at all: it is dropped rather than carried to the form.
   if (record.type !== undefined && (typeof record.type !== 'string' || !isTaskType(record.type))) return false
   if (record.expectedResult !== undefined && typeof record.expectedResult !== 'string') return false
+  if (record.language !== undefined && typeof record.language !== 'string') return false
   return true
 }
 

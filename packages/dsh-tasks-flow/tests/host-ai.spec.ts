@@ -396,7 +396,7 @@ describe('task parse structured analysis', () => {
 })
 
 describe('task parse bilingual answer', () => {
-  it('operator parsing a note gets the model asked for the wording of the user and for the English wording', async () => {
+  it('operator parsing a note gets the model asked for the wording of the note and for the English wording', async () => {
     // Given a deployment with no roster
     const calls: GenerateOptions[] = []
     const llm = fakeLlm(['{"title":"T","description":"D","prompt":"P"}'], calls)
@@ -404,15 +404,28 @@ describe('task parse bilingual answer', () => {
     // When the board parses a note for a user who reads Russian
     await parseTaskDraft(llm, { text: 'the note', model: 'p/m', language: 'ru' }, undefined, { skills: [], tools: [] })
 
-    // Then the prompt names the language of the user and asks for both wordings
+    // Then the prompt names the language of the interface as a fallback and asks for both wordings
     const text = (calls[0]!.messages[0]!.content[0] as { type: 'text'; text: string }).text
-    expect(text).toContain('USER LANGUAGE:')
+    expect(text).toContain('INTERFACE LANGUAGE:')
     expect(text).toContain('Russian')
     expect(calls[0]!.system).toContain('"english"')
   })
 
+  it('operator parsing a note gets the model asked to answer in the language of the note', async () => {
+    // Given a deployment with no roster
+    const calls: GenerateOptions[] = []
+    const llm = fakeLlm(['{"title":"T","description":"D","prompt":"P"}'], calls)
+
+    // When the board parses a note
+    await parseTaskDraft(llm, { text: 'the note', model: 'p/m', language: 'ru' }, undefined, { skills: [], tools: [] })
+
+    // Then the system prompt says the wording follows the note, not the interface
+    expect(calls[0]!.system).toContain('the language of the note')
+    expect(calls[0]!.system).toContain('"language"')
+  })
+
   it('operator parsing a reply that carries both wordings keeps them apart', () => {
-    // Given a reply with the wording of the user and the English wording
+    // Given a reply with the wording of the note and the English wording
     const reply = JSON.stringify({
       title: 'Переработать выгрузку',
       description: 'Выгрузка грузит всё в память.',
@@ -428,21 +441,43 @@ describe('task parse bilingual answer', () => {
     // When the board builds the draft from it
     const draft = draftFromReply(reply, 'the note')
 
-    // Then the English wording rides beside the wording of the user
+    // Then the English wording rides beside the wording of the note
     expect(draft.title).toBe('Переработать выгрузку')
     expect(draft.english?.title).toBe('Rework the export')
     expect(draft.english?.description).toBe('The export loads everything into memory.')
     expect(draft.english?.expectedResult).toBe('the export streams')
   })
 
-  it('operator parsing a reply with a malformed English object keeps the wording of the user', () => {
+  it('operator parsing a reply that names its language gets that code in the draft', () => {
+    // Given a reply that names the language it wrote in
+    const reply = '{"title":"T","description":"D","prompt":"P","language":"ru"}'
+
+    // When the board builds the draft from it
+    const draft = draftFromReply(reply, 'the note')
+
+    // Then the draft carries that code
+    expect(draft.language).toBe('ru')
+  })
+
+  it('operator parsing a reply with an unusable language gets a draft without one', () => {
+    // Given a reply whose language is not a code
+    const reply = '{"title":"T","description":"D","prompt":"P","language":"not a language"}'
+
+    // When the board builds the draft from it
+    const draft = draftFromReply(reply, 'the note')
+
+    // Then the draft carries no language at all
+    expect(draft.language).toBeUndefined()
+  })
+
+  it('operator parsing a reply with a malformed English object keeps the wording of the note', () => {
     // Given a reply whose English wording is not an object
     const reply = '{"title":"T","description":"D","prompt":"P","english":"not an object"}'
 
     // When the board builds the draft from it
     const draft = draftFromReply(reply, 'the note')
 
-    // Then the wording of the user stands alone
+    // Then the wording of the note stands alone
     expect(draft.title).toBe('T')
     expect(draft.english).toBeUndefined()
   })

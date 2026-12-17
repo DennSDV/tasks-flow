@@ -280,7 +280,7 @@ const englishLabels: ParseReportLabels = {
   kinds: { feature: 'Feature', task: 'Task', bug: 'Bug', research: 'Research', experiment: 'Experiment' },
 }
 
-const userDraft = {
+const noteDraft = {
   title: 'Переработать выгрузку',
   description: 'Выгрузка грузит всё в память.',
   prompt: 'Переработать выгрузку.',
@@ -298,50 +298,69 @@ const englishDraft = {
 
 describe('bilingual parse report sections', () => {
   it('operator parsing a bilingual answer gets one section per proposed value', () => {
-    // Given a parse that answered in the language of the user and in English
+    // Given a parse that answered in the language of the note and in English
     // When the sections are built
-    const sections = buildParseReportSections(userDraft, englishDraft, labels, englishLabels)
+    const sections = buildParseReportSections(noteDraft, englishDraft, labels, englishLabels)
 
     // Then every section carries both wordings and names its own label
     const title = sections.find(section => section.key === 'title')
-    expect(title?.user).toBe('Переработать выгрузку')
+    expect(title?.note).toBe('Переработать выгрузку')
     expect(title?.en).toBe('Rework the export')
     expect(title?.label).toBe('Title')
     expect(title?.required).toBe(true)
     // And the facets ride along as their own sections
     const risks = sections.find(section => section.key === 'risks')
-    expect(risks?.user).toContain('large ledgers time out')
+    expect(risks?.note).toContain('large ledgers time out')
     expect(risks?.required).toBe(false)
   })
 
-  it('operator parsing an answer with no English falls back to the wording of the user', () => {
+  it('operator parsing an answer with no English falls back to the wording of the note', () => {
     // Given a parse that answered in one language only
     // When the sections are built
-    const sections = buildParseReportSections(userDraft, undefined, labels, englishLabels)
+    const sections = buildParseReportSections(noteDraft, undefined, labels, englishLabels)
 
-    // Then the English wording of every section is the wording of the user
+    // Then the English wording of every section is the wording of the note
     const title = sections.find(section => section.key === 'title')
     expect(title?.en).toBe('Переработать выгрузку')
   })
 
-  it('operator rendering the sections gets the report text of the language asked for', () => {
-    // Given the sections of a bilingual parse
-    const sections = buildParseReportSections(userDraft, englishDraft, labels, englishLabels)
+  it('operator parsing an answer with no English gets no toggle that changes nothing', () => {
+    // Given a parse that answered in one language only
+    // When the sections are built
+    const sections = buildParseReportSections(noteDraft, undefined, labels, englishLabels)
 
-    // When each language is rendered
-    const user = renderParseReportSections(sections, 'user', labels)
+    // Then no section claims a second wording
+    expect(sections.every(section => !section.translated)).toBe(true)
+  })
+
+  it('operator parsing a bilingual answer gets a toggle on every section that differs', () => {
+    // Given a parse that answered in the language of the note and in English
+    // When the sections are built
+    const sections = buildParseReportSections(noteDraft, englishDraft, labels, englishLabels)
+
+    // Then the sections whose two wordings differ say so
+    const title = sections.find(section => section.key === 'title')
+    expect(title?.translated).toBe(true)
+  })
+
+  it('operator rendering the sections gets the report text of the wording asked for', () => {
+    // Given the sections of a bilingual parse
+    const sections = buildParseReportSections(noteDraft, englishDraft, labels, englishLabels)
+
+    // When each wording is rendered
+    const note = renderParseReportSections(sections, 'note', labels)
     const english = renderParseReportSections(sections, 'en', englishLabels)
 
     // Then each text names its sections in its own language and carries its own wording
-    expect(user).toContain('Title: Переработать выгрузку')
-    expect(user).not.toContain('Rework the export')
+    expect(note).toContain('Title: Переработать выгрузку')
+    expect(note).not.toContain('Rework the export')
     expect(english).toContain('Title: Rework the export')
     expect(english).not.toContain('Переработать выгрузку')
   })
 
-  it('operator reading the rendered text back gets the language he rendered', () => {
+  it('operator reading the rendered text back gets the wording he rendered', () => {
     // Given the sections of a bilingual parse
-    const sections = buildParseReportSections(userDraft, englishDraft, labels, englishLabels)
+    const sections = buildParseReportSections(noteDraft, englishDraft, labels, englishLabels)
 
     // When the English text is read back
     const parsed = parseParseReport(renderParseReportSections(sections, 'en', englishLabels), englishLabels)
@@ -355,11 +374,11 @@ describe('bilingual parse report sections', () => {
   it('operator reading the kind section gets a name of a type, not a wording', () => {
     // Given a parse that named a kind
     // When the sections are built
-    const sections = buildParseReportSections(userDraft, englishDraft, labels, englishLabels)
+    const sections = buildParseReportSections(noteDraft, englishDraft, labels, englishLabels)
 
     // Then the kind section names the type in both wordings
     const kind = sections.find(section => section.key === 'type')
-    expect(kind?.user).toBe('Bug')
+    expect(kind?.note).toBe('Bug')
     expect(kind?.en).toBe('Bug')
   })
 })

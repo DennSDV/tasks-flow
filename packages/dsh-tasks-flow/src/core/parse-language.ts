@@ -1,11 +1,14 @@
 /**
- * The language of the user a parse writes its wording in.
+ * The language a parse writes its wording in.
  *
- * The browser reads the language its own interface shows and sends the code
- * with the parse request; the Host names that code to the model, so the
- * report comes back in the language the user reads and beside it in
- * English. The names live here because both halves have to agree on them:
- * the browser picks the code, the Host names it.
+ * The wording follows the NOTE the operator pasted: the report speaks the
+ * language the operator wrote in, and the English wording of the same work
+ * rides beside it. The browser sends the language of its own interface as a
+ * fallback for a note whose language cannot be told, the Host names that
+ * code to the model, and the model answers with the code of the language it
+ * used, so the browser can label the two wordings. The names live here
+ * because both halves have to agree on them: the browser picks the code,
+ * the Host names it.
  */
 
 /** The language names the parse prompt names a code by. */
@@ -48,4 +51,20 @@ export function parseLanguageName(code: string | undefined): string | undefined 
   const normalized = normalizeLanguageCode(code)
   if (normalized === '') return undefined
   return LANGUAGE_NAMES[normalized] ?? normalized
+}
+
+/**
+ * The code of the language a parse answer names.
+ *
+ * The model reports the language it wrote the main wording in. An unusable
+ * value is dropped rather than carried: the report then falls back to the
+ * wording it already has, and the board shows no language badge.
+ *
+ * @param value - the raw `language` member of the reply.
+ * @returns the language code, or undefined when the reply names none.
+ */
+export function readParseLanguageCode(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const code = normalizeLanguageCode(value)
+  return code === '' ? undefined : code
 }

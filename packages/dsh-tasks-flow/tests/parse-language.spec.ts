@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeLanguageCode, parseLanguageName } from '../src/core/parse-language.ts'
+import { normalizeLanguageCode, parseLanguageName, readParseLanguageCode } from '../src/core/parse-language.ts'
 
 describe('parse language', () => {
   it('operator on a browser that reports a region gets the plain language code', () => {
@@ -37,5 +37,24 @@ describe('parse language', () => {
     expect(parseLanguageName('be')).toBe('be')
     expect(parseLanguageName(undefined)).toBeUndefined()
     expect(parseLanguageName('')).toBeUndefined()
+  })
+
+  it('operator parsing a reply that names its language gets the plain code', () => {
+    // Given a reply that names the language it wrote in
+    // When the code is read
+    // Then the board has a code it can label the wording with
+    expect(readParseLanguageCode('ru')).toBe('ru')
+    expect(readParseLanguageCode('ru-RU')).toBe('ru')
+    expect(readParseLanguageCode('RU')).toBe('ru')
+  })
+
+  it('operator parsing a reply that names no usable language gets no code', () => {
+    // Given replies that name no language the board could label
+    // When the code is read
+    // Then the report carries no badge at all
+    expect(readParseLanguageCode(undefined)).toBeUndefined()
+    expect(readParseLanguageCode('')).toBeUndefined()
+    expect(readParseLanguageCode('not a language')).toBeUndefined()
+    expect(readParseLanguageCode(42)).toBeUndefined()
   })
 })
