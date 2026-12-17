@@ -909,11 +909,14 @@ describe('new-task bilingual parse report', () => {
     })
     await runParseOf(container, 'some note')
 
-    // Then the toggle of a section shows the English wording it leads to
+    // When the operator reads the badge of a section
+    // Then the badge names the English wording the click leads to
     expect(languageToggle(container, 'title').textContent).toContain('EN')
 
-    // And the English side of the toggle shows the language of the note
+    // And when the operator switches the section to the English wording
     await click(languageToggle(container, 'title'))
+
+    // Then the badge names the language of the note
     expect(languageToggle(container, 'title').textContent).toContain('RU')
   })
 
@@ -940,13 +943,15 @@ describe('new-task bilingual parse report', () => {
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => draft),
     })
+
+    // When the operator parses the note
     await runParseOf(container, 'some note')
 
     // Then no section carries a language toggle
     expect(container.querySelector('[data-report="language"]')).toBeNull()
 
     // And the report offers only the wording it has
-    expect(container.querySelector('[data-report="apply-note"]')).not.toBeNull()
+    expect(container.querySelector('[data-report="apply-note"]')?.textContent).toBe(t('new.aiReport.applyNote'))
     expect(container.querySelector('[data-report="apply-english"]')).toBeNull()
   })
 
@@ -958,6 +963,8 @@ describe('new-task bilingual parse report', () => {
         english: { title: draft.title, description: draft.description, prompt: draft.prompt },
       })),
     })
+
+    // When the operator parses the note
     await runParseOf(container, 'some note')
 
     // Then no section carries a language toggle
@@ -969,6 +976,8 @@ describe('new-task bilingual parse report', () => {
     document.documentElement.lang = 'ru-RU'
     try {
       const { container, parseTaskDraft } = renderModal()
+
+      // When the operator parses a note
       await runParseOf(container, 'some note')
 
       // Then the request carries the language of the interface
