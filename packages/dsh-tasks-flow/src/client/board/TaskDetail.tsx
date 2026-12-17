@@ -49,6 +49,7 @@ import { SkillPickerField } from './SkillPickerField.tsx'
 import { useTasksFlowSkillCatalog } from '../skill-catalog.ts'
 import type { SkillCatalogEntry } from '../../core/skill-selection.ts'
 import { RunResultsSection } from './RunResults.tsx'
+import { ReturnCommentRow } from './ReturnCommentRow.tsx'
 import { RunAgainControl } from './RunAgainControl.tsx'
 import { modelDisplayLabel, reconcileReasoningEffort } from './model-options.ts'
 import { formatHostTimestamp, formatTime } from './TaskCard.tsx'
@@ -1727,13 +1728,14 @@ function PhaseSection({ controller, task, pending, archived, timeZone }: {
           </button>
         </>
       )}
+      {/* Every return of the card is a folded row: the label of the return and
+          the moment it happened. The comment itself opens on a click, so a card
+          that was returned many times still reads as a short list of returns
+          instead of a wall of text. */}
       {comments.length > 0 && (
         <ul className={css.commentList} data-dsh-part="card-comments">
-          {comments.map(entry => (
-            <li key={entry.id} className={css.commentRow}>
-              <span className={css.commentMeta}>{formatHostTimestamp(entry.createdAt, timeZone)}</span>
-              <span className={css.commentText}>{entry.text}</span>
-            </li>
+          {comments.map((entry, index) => (
+            <ReturnCommentRow key={entry.id} number={index + 1} comment={entry} timeZone={timeZone} />
           ))}
         </ul>
       )}

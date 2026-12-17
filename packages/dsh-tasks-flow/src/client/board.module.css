@@ -2218,9 +2218,70 @@ button.priorityValue:hover:not(:disabled) {
   border-radius: 6px;
 }
 
+/* The folded row of a return: the label of the return and the moment it
+   happened, one line. The row is the whole click target, so the comment opens
+   on the label itself and not on a small control in the corner. */
+.commentFold {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.commentFold:hover {
+  background: var(--dsw-alias-bg-mask-1);
+}
+
+.commentFoldChevron {
+  flex: none;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 5px solid var(--dsw-alias-label-tertiary);
+  transition: transform 120ms ease;
+}
+
+.commentRow[data-open='true'] .commentFoldChevron {
+  transform: rotate(90deg);
+}
+
+.commentFoldTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .commentMeta {
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+/* The moment of the return sits on the right of the folded row: the label of
+   the return keeps the left, and the date reads as the row's own stamp. */
+.commentFold .commentMeta {
+  flex: none;
+  margin-left: auto;
+}
+
+/* The comment opens under its own row and keeps a line of air from it. */
+.commentRow[data-open='true'] .commentText {
+  padding-top: 4px;
 }
 
 .commentText {

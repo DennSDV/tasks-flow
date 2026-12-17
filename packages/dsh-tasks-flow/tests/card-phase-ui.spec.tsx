@@ -9,7 +9,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TaskDetail } from '../src/client/board/TaskDetail.tsx'
-import { TaskCard } from '../src/client/board/TaskCard.tsx'
+import { TaskCard, formatHostTimestamp } from '../src/client/board/TaskCard.tsx'
 import { cardLabels } from '../src/client/board/card-view.ts'
 import { t } from '../src/client/locales.ts'
 import type { BoardController, ControllerSnapshot } from '../src/core/controller.ts'
@@ -117,6 +117,18 @@ function commentField(container: HTMLElement): HTMLTextAreaElement {
   const field = container.querySelector<HTMLTextAreaElement>('[data-dsh-part="return-comment"]')
   if (field === null) throw new Error('no comment field')
   return field
+}
+
+/** The folded row of the return with the given number (counted from zero). */
+function returnRow(container: HTMLElement, index: number): HTMLButtonElement {
+  const row = returnRows(container)[index]
+  if (row === undefined) throw new Error(`no return row ${index}`)
+  return row
+}
+
+/** The rows of the returns the card carries. */
+function returnRows(container: HTMLElement): HTMLButtonElement[] {
+  return [...container.querySelectorAll<HTMLButtonElement>('[data-dsh-part="card-comments"] li button')]
 }
 
 describe('the computed marks of a card', () => {
@@ -236,8 +248,8 @@ describe('the confirm button of the phase', () => {
     // When the user opens the card
     // Then there is no confirm button: the card waits for the next run now
     expect(container.querySelector('[data-dsh-part="approve-phase"]')).toBeNull()
-    // And the comment stays readable
-    expect(container.querySelector('[data-dsh-part="card-comments"]')?.textContent).toContain('the widget still has no test')
+    // And the return stays on the card as a folded row
+    expect(container.querySelector('[data-dsh-part="card-comments"]')?.textContent).toContain('Return to work 1')
   })
 
   it('user opening a card whose run failed finds the confirm button active', () => {
@@ -378,8 +390,89 @@ describe('the move that sends a card back to work', () => {
     )
 
     // When the user opens the card
-    // Then the comment is on the card
-    expect(container.querySelector('[data-dsh-part="card-comments"]')?.textContent).toContain('the widget still has no test')
+    // Then the return is on the card as a folded row, and the comment itself is
+    // folded away until the row is opened
+    const row = returnRow(container, 0)
+    expect(row.textContent).toContain('Return to work 1')
+    expect(row.textContent).toContain(formatHostTimestamp(5_000, 'UTC'))
+    expect(container.textContent).not.toContain('the widget still has no test')
+  })
+})
+
+describe('the returns of a card', () => {
+  it('user sees every return of the card as its own folded row, numbered in order', () => {
+    // Given a card that was returned to work three times
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        reviewLevel: 'manual',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+        comments: [
+          { id: 'c1', text: 'the first thing', createdAt: 3_000 },
+          { id: 'c2', text: 'the second thing', createdAt: 4_000 },
+          { id: 'c3', text: 'the third thing', createdAt: 5_000 },
+        ],
+      })} />,
+    )
+
+    // When the user opens the card
+    // Then the rows carry the numbers of the returns and the moment of each of
+    // them, in the order the returns happened
+    expect(returnRow(container, 0).textContent).toContain('Return to work 1')
+    expect(returnRow(container, 0).textContent).toContain(formatHostTimestamp(3_000, 'UTC'))
+    expect(returnRow(container, 1).textContent).toContain('Return to work 2')
+    expect(returnRow(container, 1).textContent).toContain(formatHostTimestamp(4_000, 'UTC'))
+    expect(returnRow(container, 2).textContent).toContain('Return to work 3')
+    expect(returnRow(container, 2).textContent).toContain(formatHostTimestamp(5_000, 'UTC'))
+    // And no comment is unfolded
+    expect(container.textContent).not.toContain('the first thing')
+    expect(container.textContent).not.toContain('the second thing')
+    expect(container.textContent).not.toContain('the third thing')
+  })
+
+  it('user clicking a folded row opens the comment of that return only', async () => {
+    // Given a card that was returned to work twice
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        reviewLevel: 'manual',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+        comments: [
+          { id: 'c1', text: 'the first thing', createdAt: 3_000 },
+          { id: 'c2', text: 'the second thing', createdAt: 4_000 },
+        ],
+      })} />,
+    )
+
+    // When the user clicks the first row
+    await act(async () => { returnRow(container, 0).click() })
+
+    // Then the comment of that return is on the card, and the other one is not
+    expect(container.textContent).toContain('the first thing')
+    expect(container.textContent).not.toContain('the second thing')
+  })
+
+  it('user clicking a folded row twice folds the comment away again', async () => {
+    // Given a card that was returned to work once
+    const container = render(
+      <TaskDetail controller={controllerFake()} task={card({
+        status: 'review',
+        needReview: true,
+        reviewLevel: 'manual',
+        isolation: { ...mergedIsolation(), merge: { status: 'pending' } },
+        comments: [{ id: 'c1', text: 'the first thing', createdAt: 3_000 }],
+      })} />,
+    )
+
+    // When the user clicks the row and clicks it again
+    await act(async () => { returnRow(container, 0).click() })
+    await act(async () => { returnRow(container, 0).click() })
+
+    // Then the comment is folded away and no second block is left behind
+    expect(container.textContent).not.toContain('the first thing')
+    expect(returnRows(container)).toHaveLength(1)
   })
 })
 

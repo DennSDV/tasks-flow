@@ -634,6 +634,9 @@ export const en = {
   'detail.phase.comment': 'Comment',
   'detail.phase.commentRequired': 'Sending a card back to work needs a comment.',
   'detail.phase.return': 'Return to work',
+  // The folded row of one return of the card: the number of the return, in the
+  // order the returns happened, and the moment of that return beside it.
+  'detail.phase.returnNumber': 'Return to work {n}',
   // The two moves a person has on a card whose test the board cannot fix by
   // itself: send the card back to work, or take the red test as it is.
   'detail.phase.testRework': 'Send to work',
