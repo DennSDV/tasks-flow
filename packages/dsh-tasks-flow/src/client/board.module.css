@@ -2155,27 +2155,35 @@ button.priorityValue:hover:not(:disabled) {
 }
 
 /* The content column of the detail panel is a reading stack: every section is
-   a framed panel with a label line divided from its body, so description,
-   prompt, expectation and results never merge into one wall of text (card
-   311). The frame is scoped to the content column; the execution column keeps
-   its flat rhythm untouched. Long bodies stay safe: the panel grows with its
-   content, and the clamped fields inside it own their own expansion. */
+   a framed panel whose label sits on the top border as a small colored tag,
+   so description, prompt, expectation and results stay distinct without the
+   heading eating a full row of its own (card 311 rework). The frame is scoped
+   to the content column; the execution column keeps its flat rhythm untouched.
+   Long bodies stay safe: the panel grows with its content, and the clamped
+   fields inside it own their own expansion. */
 [data-detail-column='content'] .detailSection {
-  gap: 10px;
-  padding: 12px 14px;
+  position: relative;
+  gap: 6px;
+  padding: 10px 12px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 10px;
   background: var(--dsw-alias-bg-layer-2);
 }
 
-/* The section heading is the panel's label: a quiet uppercase tag above a
-   divider, so it cannot be mistaken for the first line of the body. */
+/* The section heading is a legend on the frame: offset from the body text on
+   the left, painted in the accent color, and punched out of the border by its
+   own background chip - a divider line under it is then unnecessary. */
 [data-detail-column='content'] .detailSection h4 {
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  position: absolute;
+  top: -7px;
+  left: 10px;
+  padding: 0 5px;
   font-size: 12px;
+  line-height: 13px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-bg-layer-2);
 }
 
 .detailText {
@@ -2417,6 +2425,18 @@ button.priorityValue:hover:not(:disabled) {
   overflow: hidden;
 }
 
+/* Card 311 rework: the reading zones size their clamp - description and
+   prompt show roughly twice the default body, the graded expectation shows
+   less, so the boxes match what the reader weighs them by. The component
+   reads these heights back through getComputedStyle. */
+.clampBody[data-clamped='true'].clampLarge {
+  max-height: 128px;
+}
+
+.clampBody[data-clamped='true'].clampSmall {
+  max-height: 44px;
+}
+
 /* Card 292: the hover open is a preview up to the 15-line height; the exact
    inline cap comes from Expandable field geometry, the fade stays while the
    text still runs past the opened height. */
@@ -2437,8 +2457,31 @@ button.priorityValue:hover:not(:disabled) {
   background: linear-gradient(to bottom, transparent, var(--dsw-alias-bg-base));
 }
 
+/* The compact zone keeps a hint of the fade, not the whole height. */
+.clampBody[data-clamped='true'].clampSmall::after {
+  height: 20px;
+}
+
 .clampToggle {
-  align-self: flex-start;
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: -2px;
+  border-radius: 6px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.clampToggle:hover {
+  text-decoration: none;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.clampToggleIcon {
+  display: block;
 }
 
 /* --- expandable card fields (card 292) --------------------------------------
@@ -2633,12 +2676,13 @@ button.priorityValue:hover:not(:disabled) {
 }
 
 /* In the two blocks the card is graded on — the expectation and the saved
-   outcome — the label is divided from its body text, so a heading line can
-   never read as the first line of the report (card 311). */
+   outcome — the label is not aligned with the body text: it is a small
+   colored tag, so no divider line and no extra padding are needed to keep
+   the heading from reading as the first line of the report (card 311
+   rework). */
 .runResultExpected > .runResultBlockTitle,
 .runResultOutcome > .runResultBlockTitle {
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 /* The outcome of the last run: the one thing the reader came for. It sits on
@@ -2649,7 +2693,7 @@ button.priorityValue:hover:not(:disabled) {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 8px;
   background: var(--dsw-alias-bg-base);
@@ -2913,7 +2957,7 @@ button.priorityValue:hover:not(:disabled) {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 8px;
   background: var(--dsw-alias-bg-base);

@@ -2117,7 +2117,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
             <div className={css.detailColumn} data-detail-column="content">
               <section className={css.detailSection}>
                 <h4>{t('detail.description')}</h4>
-                <ClampedMarkdown source={current.description !== '' ? current.description : '—'} />
+                <ClampedMarkdown source={current.description !== '' ? current.description : '—'} size="large" />
               </section>
 
               {/* The run prompt belongs to the kinds that are run on their own.
@@ -2128,7 +2128,7 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
               {hasRunPrompt && (
                 <section className={css.detailSection}>
                   <h4>{t('detail.prompt')}</h4>
-                  <ClampedMarkdown source={current.prompt !== '' ? current.prompt : current.title} />
+                  <ClampedMarkdown source={current.prompt !== '' ? current.prompt : current.title} size="large" />
                 </section>
               )}
 

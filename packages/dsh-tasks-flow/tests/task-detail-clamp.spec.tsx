@@ -73,9 +73,11 @@ describe('clamped detail markdown', () => {
     const { container } = await renderClamp('a very long text')
 
     // Then it starts clamped, with the toggle offered in the collapsed state
+    // (card 311 rework: the toggle is a chevron icon, so its name lives in
+    // aria-label instead of a text line)
     expect(clampState(container)).toBe('true')
     const toggle = toggleOf(container) as HTMLButtonElement
-    expect(toggle.textContent).toBe('Show more')
+    expect(toggle.getAttribute('aria-label')).toBe('Show more')
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
 
     // When the user expands it
@@ -83,7 +85,7 @@ describe('clamped detail markdown', () => {
 
     // Then the clamp lifts and the toggle offers to collapse
     expect(clampState(container)).toBe('false')
-    expect(toggle.textContent).toBe('Show less')
+    expect(toggle.getAttribute('aria-label')).toBe('Show less')
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
 
     // When the user collapses it again
@@ -91,7 +93,7 @@ describe('clamped detail markdown', () => {
 
     // Then the clamp returns with the toggle back in the collapsed state
     expect(clampState(container)).toBe('true')
-    expect(toggle.textContent).toBe('Show more')
+    expect(toggle.getAttribute('aria-label')).toBe('Show more')
   })
 
   it('user opening a different task starts clamped again even after expanding', async () => {
@@ -107,14 +109,14 @@ describe('clamped detail markdown', () => {
     // Then the new text starts clamped again with the toggle collapsed
     expect(clampState(container)).toBe('true')
     expect(container.textContent).toContain('second long text')
-    expect(toggleOf(container)?.textContent).toBe('Show more')
+    expect(toggleOf(container)?.getAttribute('aria-label')).toBe('Show more')
   })
 
   it('user opening a short text after a long one loses the toggle entirely', async () => {
     // Given a rendered long text with its toggle
     const height = stubContentHeight(500)
     const { container, rerender } = await renderClamp('a very long text')
-    expect(toggleOf(container)?.textContent).toBe('Show more')
+    expect(toggleOf(container)?.getAttribute('aria-label')).toBe('Show more')
 
     // When the content shrinks below the clamp
     height.set(40)
@@ -123,5 +125,30 @@ describe('clamped detail markdown', () => {
     // Then the body renders unclamped and the toggle disappears
     expect(clampState(container)).toBe('false')
     expect(toggleOf(container)).toBeNull()
+  })
+
+  it('user reading a sized zone sees the clamp class on the body only', async () => {
+    // Given two bodies rendered with the reading-zone sizes of the rework
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    roots.push(root)
+    await act(async () => {
+      root.render(
+        <>
+          <ClampedMarkdown source="wide text" size="large" />
+          <ClampedMarkdown source="compact text" size="small" />
+          <ClampedMarkdown source="default text" />
+        </>,
+      )
+    })
+
+    // Then the sized bodies carry their zone class and the unsized one stays
+    // on the plain clamp (vitest maps CSS Modules keys to themselves)
+    const bodies = [...container.querySelectorAll('[data-clamped]')]
+    expect(bodies[0]?.className).toContain('clampLarge')
+    expect(bodies[1]?.className).toContain('clampSmall')
+    expect(bodies[2]?.className).not.toContain('clampLarge')
+    expect(bodies[2]?.className).not.toContain('clampSmall')
   })
 })

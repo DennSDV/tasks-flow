@@ -36,7 +36,21 @@ function clampPx(node: HTMLElement): number {
 /** The hover open: the height it reached and whether the text runs past it. */
 type HoverOpen = { px: number; truncated: boolean }
 
-export function ClampedMarkdown({ source }: { source: string }) {
+/**
+ * Clamp size per reading zone (card 311 rework): the description and the
+ * prompt read wide (`large`), the graded blocks read compact (`small`), and
+ * the default keeps the original rhythm for every other body. The pixel
+ * heights live in board.module.css so the stylesheet stays the geometry
+ * source the measure effect reads back.
+ */
+type ClampSize = 'large' | 'small'
+
+const SIZE_CLASS: Record<ClampSize, string> = {
+  large: 'clampLarge',
+  small: 'clampSmall',
+}
+
+export function ClampedMarkdown({ source, size }: { source: string; size?: ClampSize }) {
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
   // The hover open carries the pixel height it reached (min of content and
@@ -88,7 +102,7 @@ export function ClampedMarkdown({ source }: { source: string }) {
     <>
       <div
         ref={bodyRef}
-        className={css.clampBody}
+        className={size === undefined ? css.clampBody : `${css.clampBody} ${css[SIZE_CLASS[size]]}`}
         data-clamped={clamped}
         data-hover={hover === null || expanded ? 'false' : hover.truncated ? 'truncated' : 'full'}
         style={hover === null || expanded ? undefined : { maxHeight: `${hover.px}px` }}
@@ -118,13 +132,31 @@ export function ClampedMarkdown({ source }: { source: string }) {
           type="button"
           className={`${css.linkButton} ${css.clampToggle}`}
           aria-expanded={expanded}
+          aria-label={expanded ? t('detail.collapse') : t('detail.expand')}
+          title={expanded ? t('detail.collapse') : t('detail.expand')}
           onClick={() => {
             setHover(null)
             stopTimer()
             setExpanded(!expanded)
           }}
         >
-          {expanded ? t('detail.collapse') : t('detail.expand')}
+          {/* Card 311 rework: the toggle is a chevron icon, not a text line,
+              so it stops costing a whole row under every clamped body. The
+              accessible name stays the locale word through aria-label. */}
+          <svg
+            aria-hidden="true"
+            className={css.clampToggleIcon}
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            {expanded ? <path d="M4 10l4-4 4 4" /> : <path d="M4 6l4 4 4-4" />}
+          </svg>
         </button>
       )}
     </>

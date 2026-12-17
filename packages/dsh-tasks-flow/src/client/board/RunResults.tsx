@@ -799,7 +799,7 @@ export function RunResultsSection({
       {expected !== '' && (
         <div className={css.runResultExpected} data-dsh-part="expected-result">
           <h5 className={css.runResultBlockTitle}>{t('detail.expectedResult')}</h5>
-          <ClampedMarkdown source={expected} />
+          <ClampedMarkdown source={expected} size="small" />
         </div>
       )}
 
@@ -812,7 +812,10 @@ export function RunResultsSection({
           ? <p className={css.runResultOutcomeText}>{t('detail.runResults.outcome.empty')}</p>
           : (
             <>
-              <p className={css.runResultOutcomeText}>{outcome}</p>
+              {/* Card 311 rework: a saved report is a long text like any other,
+                  so it reads behind the same compact clamp as the expectation
+                  instead of pushing the questions and the history down. */}
+              <ClampedMarkdown source={outcome} size="small" />
               <p className={css.runResultOutcomeTime}>
                 {t('detail.runResults.outcome.lastRun', { time: formatHostTimestamp(latest.createdAt, timeZone) })}
               </p>
