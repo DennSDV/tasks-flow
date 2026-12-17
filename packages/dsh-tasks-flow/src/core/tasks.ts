@@ -1039,6 +1039,68 @@ export function normalizeRaisedQuestions(value: unknown): RaisedQuestion[] {
 }
 
 /**
+ * How alike two question texts must read to be the one question.
+ *
+ * A card that goes round a second time - after a review, after an answer - tends
+ * to report again what it already asked, in words slightly reshaped. An exact
+ * text test catches only the copy, so the second ask lands on the card as a
+ * second question: the person answers the same matter twice, and an escalation
+ * of either copy opens a second card for it. The board therefore compares the
+ * WORDS of the two texts rather than their characters.
+ *
+ * The number sits well above what two genuinely different questions of one card
+ * share by chance (their subject words alone) and below what a reworded repeat
+ * keeps (the whole vocabulary of the first ask). It is a fixed rule of the
+ * board, like the counters of items, and it does not follow the configured text
+ * lengths, which bound what is STORED and never what is read as the same.
+ */
+export const QUESTION_TEXT_SIMILARITY = 0.75
+
+/**
+ * How many words two texts must hold for their words to be weighed at all.
+ *
+ * A short text turns on a single word: "does the run need a report" and "does the
+ * run need a reviewer" share almost all of theirs and ask about different things.
+ * The overlap of words is evidence only where there are words enough to be
+ * evidence, so below this count the board asks for the very same set of words,
+ * which is the rule that never merges two different questions.
+ */
+export const QUESTION_TEXT_MIN_WORDS = 8
+
+/** The words one question text is compared by, whatever its case and punctuation. */
+function questionWords(text: string): Set<string> {
+  return new Set(text.toLocaleLowerCase().split(/[^\p{L}\p{N}]+/u).filter(word => word !== ''))
+}
+
+/**
+ * Whether two question texts state the one question.
+ *
+ * The measure is the overlap of the two sets of words (the Dice coefficient):
+ * twice the shared words over their total. It ignores case, punctuation and the
+ * order of the words, and it reads any language the same way, because it never
+ * leans on one language's spelling. A text too short to carry evidence is matched
+ * by its words alone, identical sets or nothing (`QUESTION_TEXT_MIN_WORDS`), and a
+ * text of no words at all is matched by its characters.
+ * @param left - one question text.
+ * @param right - the other question text.
+ * @returns true when the two ask about the same matter.
+ */
+export function isSameQuestionText(left: string, right: string): boolean {
+  if (left.trim() === right.trim()) return true
+  const words = questionWords(left)
+  const other = questionWords(right)
+  if (words.size === 0 || other.size === 0) return false
+  if (words.size < QUESTION_TEXT_MIN_WORDS || other.size < QUESTION_TEXT_MIN_WORDS) {
+    if (words.size !== other.size) return false
+    for (const word of words) if (!other.has(word)) return false
+    return true
+  }
+  let shared = 0
+  for (const word of words) if (other.has(word)) shared += 1
+  return (2 * shared) / (words.size + other.size) >= QUESTION_TEXT_SIMILARITY
+}
+
+/**
  * Add questions to a card, numbering them from the card's own counter.
  *
  * The numbering is the board's, not the writer's: a question takes the number

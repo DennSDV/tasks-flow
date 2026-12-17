@@ -26,7 +26,7 @@
  * The module is pure: it rewrites the list of cards it is given and answers
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
-import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, carryQuestionText, explanationRunById, questionEntryRuns, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionEntry, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, carryQuestionText, explanationRunById, isSameQuestionText, questionEntryRuns, questionFullText, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionEntry, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
@@ -222,8 +222,14 @@ function withFields(task: TaskRecord, fields: Partial<TaskRecord>): TaskRecord {
 /**
  * The questions of a card, with the given ones appended.
  *
- * A question the card already carries (the same text) is not added twice: the
- * question is one thing that several runs may mention. The appended question
+ * A question the card already carries is not added twice: the question is one
+ * thing that several runs may mention, and a run that reports the card again
+ * reshapes the words of what it already asked instead of copying them. The match
+ * therefore reads the WORDS of the two texts rather than their characters (see
+ * `isSameQuestionText`), and it reads a stored question whole - the head and what
+ * its own history carries. A repeat costs the card no number, and it moves no
+ * state: what a person closed stays closed, because re-asking is not reopening,
+ * and the trace of the run that re-asked stays in its own record. The appended question
  * gets a stable id derived from the record that raised it, so the id does not
  * change between two loads of the same document. The question carries no
  * number: the card mints it (see `appendOpenQuestions`), because a number is
@@ -248,11 +254,14 @@ function appendQuestions(
   limit: number,
 ): NewOpenQuestion[] {
   const questions: NewOpenQuestion[] = []
-  const seen = new Set(existing.map(question => question.text))
+  // Every text the card already asks, whole, plus every text this run adds: a
+  // later question of the same run is measured against the earlier one too, so
+  // one report cannot raise the same matter twice inside itself.
+  const asked = existing.map(question => questionFullText(question))
   for (const raw of raised) {
     const body = raw.text.trim()
-    if (body === '' || seen.has(body)) continue
-    seen.add(body)
+    if (body === '' || asked.some(item => isSameQuestionText(item, body))) continue
+    asked.push(body)
     const carried = carryQuestionText(body, limit)
     const entries: QuestionEntry[] = carried.carried.map((text, index) => ({
       // The ids follow the scheme of `appendQuestionEntry`: the instant of the

@@ -870,6 +870,28 @@ describe('the verdict form, the remarks and the returns of a review', () => {
     live.service.dispose()
   }, GIT_TEST_TIMEOUT_MS)
 
+  it('operator sees a remark that restates a question of the work kept as one question', async () => {
+    // Given a card whose run left one open question for a person
+    const live = scenario()
+    await workOnTheCard(live, {
+      openQuestions: ['should the badge of the feature row stay compact as an icon alone, or show the kind of the card in words when the feature holds many cards?'],
+    })
+    // When the reviewer remarks about that very matter in its own words
+    await verdict(live, 'approved', 'the widget does what the card asked', [
+      'the badge in the feature row shows the kind of the card in words and its icon: decide whether the badge should stay compact as an icon alone when a feature holds many cards.',
+    ])
+    await endTheReview(live)
+    await flushLaunchChain()
+
+    // Then the card holds the question the work asked, once: a remark that
+    // restates a matter is the same question, and the card never asks twice
+    const questions = live.ledger.getTask('card-1')?.openQuestions ?? []
+    expect(questions).toHaveLength(1)
+    expect(questions[0]?.source).toBeUndefined()
+    expect(questions[0]?.text).toContain('stay compact as an icon alone')
+    live.service.dispose()
+  }, GIT_TEST_TIMEOUT_MS)
+
   it('operator sees the remarks of a returned review kept for the next reviewer', async () => {
     // Given a card whose report a reviewer sends back with a remark
     const live = scenario()

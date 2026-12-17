@@ -85,7 +85,7 @@ import { projectSnapshotForWire } from './core/wire-projection.ts'
 import type { CardDefaults } from './core/card-defaults.ts'
 import { TasksFlowExtensionRegistry, type TasksFlowExtensionLogger } from './host/extension-registry.ts'
 import type { TasksFlowExtension, TasksFlowLaunchContext, TasksFlowLaunchDecision, TasksFlowLaunchTrigger } from './core/extension.ts'
-import { appendOpenQuestions, carryQuestionText, hasOpenExecution, isTaskPermission, normalizeTargetId, questionFullText, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type NewOpenQuestion, type QuestionEntry, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
+import { appendOpenQuestions, carryQuestionText, hasOpenExecution, isSameQuestionText, isTaskPermission, normalizeTargetId, questionFullText, reviewIsAutomatic, reviewLevelOf, settledStatus, type CardTestResult, type ExecutionOutcome, type ExecutionSummary, type NewOpenQuestion, type QuestionEntry, type ScheduleMode, type TaskRecord, type TaskStatus } from './core/tasks.ts'
 import { checkoutClosed, confirmPhaseOf, effectiveOutcome, mergeIsThrough, reviewFailedVerdict, reviewReturnsUsed, reviewVerdictOf, testModeOf, testWaitsForHuman, type HumanPhase } from './core/card-phase.ts'
 import { latestRunResult } from './core/card-results.ts'
 import { autoFixBudget, decideAutoFix, normalizeAutoFixSpent } from './core/test-gate.ts'
@@ -3518,14 +3518,18 @@ export class TasksFlowHostService {
     const task = this.ledger.getTask(taskId)
     if (task === undefined) return
     const existing = task.openQuestions ?? []
-    const seen = new Set(existing.map(question => question.text))
+    // A remark that restates a question the card already carries — in other words
+    // or in the same ones — is the same matter, and the card holds it once. The
+    // reviewer is told not to repeat the card's questions; this is the board not
+    // believing the instruction blindly.
+    const asked = existing.map(question => questionFullText(question))
     const added: NewOpenQuestion[] = []
     const now = this.now()
     const limit = this.textLimits().runResultQuestionMaxLength
     for (const raw of findings) {
       const text = raw.trim()
-      if (text === '' || seen.has(text)) continue
-      seen.add(text)
+      if (text === '' || asked.some(item => isSameQuestionText(item, text))) continue
+      asked.push(text)
       // A remark longer than the board's limit is not cut away: the question
       // keeps its head and the rest goes into its own history, so the next
       // reviewer and the escalated card read the whole of the remark.
