@@ -128,11 +128,13 @@ describe('clamped detail markdown', () => {
   })
 
   it('user reading a sized zone sees the clamp class on the body only', async () => {
-    // Given two bodies rendered with the reading-zone sizes of the rework
+    // Given the three reading-zone bodies of the card detail rework
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
     roots.push(root)
+
+    // When they render: a large one, a small one, and one left at the default
     await act(async () => {
       root.render(
         <>
