@@ -1426,6 +1426,23 @@ export class HostTaskLedger {
     return changed
   }
 
+  /**
+   * Answer whether a conversation belongs to the board's own work.
+   *
+   * Every session id on an execution is a conversation the board opened for a
+   * card, so the ledger knows the board's sessions even after the Host
+   * restarted: the board's own memory of them is gone, the ledger's is not.
+   * A conversation the operator opened on their own is never on an execution,
+   * so it is never the board's.
+   *
+   * @param sessionId - the id of the session in question.
+   * @returns whether one of the board's runs used this session.
+   */
+  ownsSession(sessionId: string): boolean {
+    if (sessionId === '') return false
+    return this.document.tasks.some(task => task.executions.some(entry => entry.sessionId === sessionId))
+  }
+
   attachSession(taskId: string, executionId: string, sessionId: string): void {
     const now = this.now()
     const task = this.document.tasks.find(item => item.id === taskId)

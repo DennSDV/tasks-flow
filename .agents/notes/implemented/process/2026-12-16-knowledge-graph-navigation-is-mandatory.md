@@ -23,7 +23,7 @@ Navigation in this repository goes through the knowledge graph, and the graph is
 - **A change batch ends with a refresh.** After its own code changes a session runs `graphify update .` once, at the end of the batch. The command is AST-only, costs no LLM tokens, and takes about 100 seconds for this repository; the refresh is not repeated per edit.
 - **The LLM stages stay out.** `graphify label` and `graphify extract --mode deep` are forbidden: they call an LLM and spend tokens with no gain. `label` only writes human-readable community names over the clusters the structural pipeline already produced.
 
-The same mandatory rule was also written into the injected prompt of the installed `dsh-graphify` plugin, because that prompt is what reaches every session in the workspace, including sessions that do not read this repository's instructions.
+The same mandatory rule was also written into the injected prompt of the installed `dsh-graphify` plugin. That wording did not stay there: it was a local patch of a globally registered section, so it reached every session on the machine. The board now carries the wording itself and only its own runs read it — see [the extended guidance reaches the board's runs only](../bug-fix/2026-12-17-extended-graphify-guidance-reaches-the-board-runs-only.md).
 
 ## Measured cost
 
@@ -62,5 +62,5 @@ The saving was not collected, though. The broad query of card #308 named the tes
 - A session that changes code refreshes the graph before it reports, so the next session reads edges that match the tree.
 - The refresh costs zero tokens and about 41 seconds of wall clock for an incremental `graphify update .` on this repository, once per change batch rather than once per edit.
 - The rule names tool names that exist in this profile; a session without the graph tools mounted falls back to source search and says so in its report.
-- The plugin patch lives in the installed profile and is lost when the plugin is reinstalled or updated; the repository-side rule in the skill and the root file survives that, and the plugin-side wording is worth an upstream pull request to the plugin repository.
-- This decision changes no runtime code; its gate is `pnpm docs:check` for the links, `pnpm agents:check` for the instruction sizes, and review of the three edited instruction files (this note, the root [AGENTS.md](../../../../AGENTS.md) and the coding skill).
+- The plugin patch was removed: the installed copy of the plugin is back to the shipped file, and the wording the board carries lives in the repository, so it survives a reinstall of the plugin. The rule in the skill and the root file is unchanged, and the plugin-side wording is still worth an upstream pull request to the plugin repository.
+- This decision changed no runtime code of the repository at the time it was written; the wording it describes is now carried by the board's own section, as the linked note records. Its gate is `pnpm docs:check` for the links, `pnpm agents:check` for the instruction sizes, and review of the three edited instruction files (this note, the root [AGENTS.md](../../../../AGENTS.md) and the coding skill).

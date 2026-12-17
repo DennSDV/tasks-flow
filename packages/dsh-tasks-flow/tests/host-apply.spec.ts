@@ -129,7 +129,9 @@ async function mountBoard(
   const base = `http://127.0.0.1:${address.port}`
 
   return {
-    sections: () => [...sections],
+    // The names are sorted: a section that is disposed and registered again
+    // lands at the end of the list, and the order carries no meaning.
+    sections: () => [...sections].sort(),
     commit: (field, value) => {
       const ref = config[field] as unknown as Record<symbol, (next: unknown) => void>
       ref[VOLATILE_WRITE](value)
@@ -193,8 +195,9 @@ describe('host activation settings', () => {
     mounted.push(board)
 
     // When the activation is inspected
-    // Then it announces the board in the system prompt
-    expect(board.sections()).toEqual(['plugin:tasks-flow'])
+    // Then it announces the board in the system prompt, beside the board's own
+    // graph guidance section, which reaches the board's runs only
+    expect(board.sections()).toEqual(['plugin:tasks-flow', 'plugin:tasks-flow:graphify-guidance'])
   })
 
   it('admin sees the announcement leave the prompt when the row is handed switched off', async () => {
@@ -203,23 +206,24 @@ describe('host activation settings', () => {
     mounted.push(board)
 
     // When the activation is inspected
-    // Then no announcement section is registered at all
-    expect(board.sections()).toEqual([])
+    // Then no announcement section is registered; the board's own graph
+    // guidance section is not an announcement and stays
+    expect(board.sections()).toEqual(['plugin:tasks-flow:graphify-guidance'])
   })
 
   it('operator switching the announcement off sees it apply without a remount', async () => {
     // Given a running activation that announces the board
     const board = await mountBoard(Config({ enabled: true, announceToAgent: true }))
     mounted.push(board)
-    expect(board.sections()).toEqual(['plugin:tasks-flow'])
+    expect(board.sections()).toEqual(['plugin:tasks-flow', 'plugin:tasks-flow:graphify-guidance'])
 
     // When the Host commits the user's write and the loader announces the committed field
     board.commit('announceToAgent', false)
 
     // Then the section is gone from the same activation, and a switch back restores it
-    expect(board.sections()).toEqual([])
+    expect(board.sections()).toEqual(['plugin:tasks-flow:graphify-guidance'])
     board.commit('announceToAgent', true)
-    expect(board.sections()).toEqual(['plugin:tasks-flow'])
+    expect(board.sections()).toEqual(['plugin:tasks-flow', 'plugin:tasks-flow:graphify-guidance'])
   })
 
   it('operator switching the board off sees its HTTP surface refuse work without a remount', async () => {

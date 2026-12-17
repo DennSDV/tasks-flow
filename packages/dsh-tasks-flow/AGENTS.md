@@ -72,6 +72,7 @@
 ## Поверхность для модели
 
 - Промпт прогона: задача, блок доски за ней: [run-prompt-composition](docs/features/run-prompt-composition.md)
+- Графовые указания достаются только запускам с доски: [graphify-guidance-scope](docs/features/graphify-guidance-scope.md)
 - Промпты host-половины на английском: [model-prompt-language](docs/features/model-prompt-language.md)
 - Десять инструментов `tasks_flow_*`, `tasks_flow_verify` нет: [agent-tool-surface](docs/features/agent-tool-surface.md)
 - Контракт расширений: четыре подместа, очистка учётных данных: [extension-contract](docs/features/extension-contract.md)

@@ -32,6 +32,12 @@ import { DEFAULT_SPEND_BUDGET_TOKENS } from './core/spend-budget.ts'
 import { DEFAULT_WORK_REPORT_INSTRUCTION } from './core/work-report.ts'
 import { DEFAULT_CARD_LAUNCH_INSTRUCTION } from './core/launch-context.ts'
 import {
+  BoardSessionRegistry,
+  GRAPHIFY_GUIDANCE_SECTION_NAME,
+  GRAPHIFY_GUIDANCE_SECTION_ORDER,
+  graphifyGuidanceProvider,
+} from './core/graphify-guidance.ts'
+import {
   DEFAULT_REVIEW_DETAIL_LEVEL,
   DEFAULT_REVIEW_EXPRESSION_LEVEL,
   DEFAULT_REVIEW_OUTPUT_LANGUAGE,
@@ -1390,6 +1396,10 @@ function applyImpl(ctx: Context, config?: Config): void {
   // board owns count — the operator's own conversation is not board work and
   // never spends the board's budget.
   const spendLedger = new HostSpendLedger()
+  // The conversations the board opened. The knowledge-graph guidance the board
+  // carries reaches these sessions and no others: a conversation outside the
+  // board reads the graphify plugin's own policy and nothing more.
+  const boardSessions = new BoardSessionRegistry()
   // The board itself, once it exists: the session stream tells the board when
   // a conversation the operator went on with moved on, and that is a new step
   // of the card the conversation belongs to.
@@ -1435,7 +1445,10 @@ function applyImpl(ctx: Context, config?: Config): void {
     runLaunchWidth,
     spendBudgetTokens,
     spendUsedToday: (now) => spendLedger.usedTokensToday(now),
-    onBoardSession: (sessionId) => { spendLedger.adoptSession(sessionId) },
+    onBoardSession: (sessionId) => {
+      spendLedger.adoptSession(sessionId)
+      boardSessions.mark(sessionId)
+    },
     sessionSpend: () => spendLedger.sessionSpend(),
     spendRevision: () => spendLedger.revision(),
     // The sessions the board's cards ran in are read once from their own
@@ -1691,6 +1704,27 @@ function applyImpl(ctx: Context, config?: Config): void {
   // commit event is what makes the edit take effect without a restart.
   ctx.on('loader/volatile-update', () => { sync() })
   sync()
+
+  // The knowledge-graph guidance of a card run.
+  //
+  // The graphify plugin adds its own decision policy to every session of every
+  // workspace — that policy belongs to the plugin and stays where the plugin
+  // put it. The extended guidance (the graph comes first, and what the graph
+  // costs to keep fresh) is the board's own, and it reaches the conversations
+  // the board opened and no others: a conversation outside the board reads the
+  // plugin's policy and nothing more.
+  //
+  // The section is registered once and never re-registered: its text depends on
+  // the session the prompt is assembled for, not on a configuration value, so a
+  // settings edit has nothing to change here.
+  ctx.systemPrompt.section({
+    name: GRAPHIFY_GUIDANCE_SECTION_NAME,
+    order: GRAPHIFY_GUIDANCE_SECTION_ORDER,
+    text: graphifyGuidanceProvider(
+      (sessionId) => boardSessions.has(sessionId) || (sessionId !== undefined && host.ledger.ownsSession(sessionId)),
+      () => lookupOf(resolveToolRegistry(ctx)),
+    ),
+  })
 
   // The board's own dispatcher preset. It is declared with the Host's
   // agent-preset registry when the registry is available, so a deployment that
