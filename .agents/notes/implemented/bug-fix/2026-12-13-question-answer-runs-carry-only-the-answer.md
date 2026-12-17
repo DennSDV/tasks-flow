@@ -43,7 +43,7 @@ The absorbed route was already correct and is untouched: `deliverQuestionAnswer`
 - The card's text reaches the model from one place — the board record, read with `tasks_flow_get` — so an answer cannot contradict a card that was edited after its prompt was composed.
 - An answer in a fresh conversation makes one extra tool call (reading its own card) that it previously did not need to make; that is the accepted price of not restating the card.
 - The freeze of a continuation card is still stated to a run that reads it, in the answer route as in the launch route.
-- The contract is documented in `docs/features/execution-runner.md` (the prompt of an answer) and `docs/features/run-prompt-composition.md` (the minimal-continuation exception); the naming of the fallback session in the redesign's design doc is annotated where it stands.
+- The contract is documented in `docs/features/execution.md` (the prompt of an answer) and `docs/features/prompt.md` (the minimal-continuation exception); the naming of the fallback session in the redesign's design doc is annotated where it stands.
 
 ## Required verification
 

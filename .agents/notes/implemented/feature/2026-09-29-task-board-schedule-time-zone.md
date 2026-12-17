@@ -33,7 +33,7 @@ The day gate now follows Vixie: `dayStarred`/`weekdayStarred` are read from whet
 
 ### The surfaces
 
-- The action protocol accepts `timeZone` on `set-schedule` and creation-time `schedule`, validated at the wire boundary (`null` clears the stored zone); `task_board_schedule` accepts a `timeZone` argument, with an empty string documented as the way to clear it, so the model never has to emit a JSON null.
+- The action protocol accepts `timeZone` on `set-schedule` and creation-time `schedule`, validated at the wire boundary (`null` clears the stored zone); `tasks_flow_schedule` (the family shipped as `task_board_schedule`; renamed by the 2026-12-07 identity move) accepts a `timeZone` argument, with an empty string documented as the way to clear it, so the model never has to emit a JSON null.
 - A cron-triggered run's prompt states its own firing instant (UTC), the rule zone and the expression. Until now a cron run and a manual run of the same card queued byte-identical prompts, leaving the agent to infer "now" from the Host clock — which is exactly the ambiguity an explicit zone exists to remove. Manual runs carry no scheduling section.
 - The detail panel and the new-task dialog gain a zone picker fed by `Intl.supportedValuesOf('timeZone')`, with the Host zone as the first entry (the one that clears the stored zone). Both editors show the next run as the absolute wall clock **in the rule's zone** plus a bracketed relative distance, computed by the same engine the Host arms with. The picker offers only zones the Host can also resolve.
 - The agent-tool description and the package announcement say the rule's zone, not "the Host local time zone".
@@ -73,7 +73,7 @@ What would go stale silently, in the order it is most likely to:
 ## Consequences
 
 - A schedule states its own clock. Changing the Host's `TZ` no longer moves an armed rule, and a user can arm 09:00 in a zone other than the Host's.
-- A v2 or v3 document is migrated on load, stamping the Host zone onto rules that had none (this change introduced v4; the ledger is v6 today and the loader re-stamps only the generations that predate the stored zone). A failed migration still fails loudly and keeps the original file.
+- A v2 or v3 document is migrated on load, stamping the Host zone onto rules that had none (this change introduced v4; the ledger is at v21 today — `packages/dsh-tasks-flow/docs/features/host-registry.md` owns the current generation — and the loader re-stamps only the generations that predate the stored zone). A failed migration still fails loudly and keeps the original file.
 - Wall-clock resolution is now identical to the official schedule service's: gaps are skipped and an ambiguous fall-back time fires once, at the earlier instant. The previous engine's spring-forward behavior was already "normalize forward"; the gap date is now skipped, matching upstream.
 - `0 0 *&#47;2 * 1` and similar star-led day fields paired with a restricted weekday change meaning to the Vixie reading. This is the only cron behavior change; a containment run over 24 expressions found no other expression whose resolution differs.
 - The client computes its next-run preview with the shared engine, so a preview can no longer disagree with what the Host arms. A rule whose zone this runtime cannot resolve falls back to the Host zone rather than breaking the editor.

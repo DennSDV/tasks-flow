@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> Note: This decision is extended by [a run reads one report instruction](2026-12-08-task-board-one-report-section.md): this section is the run prompt's only report instruction, and a card that refuses a report carries no report instruction at all. The wording, the template and the four parts stay owned here.
+> Note: This decision is extended by [a run reads one report instruction](2026-12-08-task-board-one-report-section.md): this section is the run prompt's only report instruction, and a card that refuses a report carries no report instruction at all. The wording, the template and the four parts stay owned here. Fact: the live contract now sits in `packages/dsh-tasks-flow/docs/features/reports.md`; the built-in wording is `DEFAULT_WORK_REPORT_INSTRUCTION` (`src/core/work-report.ts`) and no longer carries the "name the place of the report in the answer" and "write once, amend through update" requirements — those semantics live in the description of the `tasks_flow_report` tool itself.
 
 ## Problem
 

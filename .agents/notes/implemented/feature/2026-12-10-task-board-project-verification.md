@@ -75,7 +75,7 @@ The operator asked for that check, with requirements that shaped every decision 
 
 - A card that asks for a test keeps its branch and its checkout until the test concludes; the branch is deleted only when the card reaches `done`.
 - The base branch receives exactly the tree that was tested, and nothing else moves it.
-- The model-facing surface does not grow: there is no tester tool, and the model-visible tools stay at ten (`VISIBLE_TOOL_NAMES` in `src/host/agent-tools.ts`).
+- The model-facing surface does not grow: there is no tester tool, and the model-visible tools stay at ten (`TASKS_FLOW_TOOL_NAMES` in `src/host/agent-tools.ts`).
 - The board stays awake while its own script runs: the card carries `testRunning`, and the actions of the Test column are inactive while it is set.
 - A red test costs a fix only when the card has one; a person can always send the card back to work and end the streak.
 - The host half changed (the test phase, the runner, the report contract): the new behavior reaches the running service after the user restarts the DSH service. The client half (the labels of the test column, the two buttons) needs a page reload.

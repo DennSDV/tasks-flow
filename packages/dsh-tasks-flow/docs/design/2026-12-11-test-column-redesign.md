@@ -147,7 +147,7 @@
 | `src/index.ts` | настройки `testCommand` / `testReportPath` / тайм-аут в документе конфигурации |
 | `src/client/board/TaskDetail.tsx`, `card-view.ts`, `src/client/locales.ts`, `packages/dsh-i18n/src/client/ru/tasks-flow.ts` | выбор режима и числа автоисправлений, показ отчёта, метки, кнопки |
 
-Документация: `docs/features/auto-verification.md` (переписать), `test-review-gates.md`, `card-phase-interface.md`, `branch-isolation.md`, `agent-tool-surface.md`, `workflow-test-suite.md`, корневой `AGENTS.md`; заметка `tasks-flow/.agents/notes/implemented/feature/2026-12-10-task-board-project-verification.md`.
+Документация: `docs/features/project-testing.md` (переписать), `review.md`, `workflow.md`, `workflow.md`, `model-surface.md`, `contributing.md`, корневой `AGENTS.md`; заметка `tasks-flow/.agents/notes/implemented/feature/2026-12-10-task-board-project-verification.md`.
 
 ## 11. Тесты
 

@@ -10,7 +10,7 @@ Status: implemented
 
 ## Decision
 
-Принят подход A: **паспорт теста живёт в репозитории, доска создаёт bootstrap-карточку, и per-workspace доктор держит базу зелёной.** Полное решение владельца — в design-доке [2026-12-13](../../../../packages/dsh-tasks-flow/docs/design/2026-12-13-test-infrastructure-bootstrap.md); живой контракт — в [test-infrastructure](../../../../packages/dsh-tasks-flow/docs/features/test-infrastructure.md). Ключевые решения:
+Принят подход A: **паспорт теста живёт в репозитории, доска создаёт bootstrap-карточку, и per-workspace доктор держит базу зелёной.** Полное решение владельца — в design-доке [2026-12-13](../../../../packages/dsh-tasks-flow/docs/design/2026-12-13-test-infrastructure-bootstrap.md); живой контракт — в [test-infrastructure](../../../../packages/dsh-tasks-flow/docs/features/project-testing.md). Ключевые решения:
 
 - **Определение отсутствия — за доской** (host-проверка, 0 токенов), не за моделью: детерминированный проб читает паспорт `.dsh-tasks-flow/test.json` **из базовой ветки** (`git show`), не из рабочей копии (anti-tamper).
 - **Поднятие — карточкой, которую создаёт доска**: бриф генерит host, запуск — человеком; доска сама в репозиторий не пишет никогда (анти-цель концепции проекта).
@@ -27,6 +27,7 @@ Status: implemented
 - Запись per-workspace идёт через существующий путь конфигурации Host — `ConfigForm.mutate` вложенным путём (`setTestInfraConfig`), значение по умолчанию снимается (`unset`); `localStorage` хранит только вид.
 - Метки (`waiting-test-infra`, bootstrap, doctor) вычисляются на лету в `cardLabels`, в записи не хранятся.
 - Смена режима добавлена в ключ перестановки доктора в `sync()`, чтобы `off`↔`auto` глушил/вооружал таймер сразу.
+- Проверка видна и в колонке Test: её заголовок несёт иконку-кнопку `TestInfraCheckIcon.tsx` — тот же хук `useTasksFlowTestInfra` и тот же вызов `checkWorkspaceTestInfra` (POST `…/test-infra/check`), что и «Проверить» в теме настройки; логика проверки в клиент не переезжает. Цвет — две стадии: зелёный, когда проб каждого затронутого воркспейса отвечает `ready`, красный иначе (в том числе пока снимок не прочитан). Воркспейсы — проекты карточек колонки, при пустой колонке — показываемые проекты; после клика снимок перечитывается без перезагрузки. Новый `data-dsh-part` не вводился (закрытый перечень): кнопка опознаётся по `data-state` и `title`.
 
 ## Alternatives considered
 

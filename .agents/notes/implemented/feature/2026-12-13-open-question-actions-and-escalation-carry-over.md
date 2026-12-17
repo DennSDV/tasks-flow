@@ -89,7 +89,7 @@ The action also accepts `needReview`, `reviewLevel`, `testMode` and `testAutoFix
 - An escalated card starts with the person's reasoning already in its description, so the run that receives it does not have to rediscover or ask it again.
 - The escalation's gates are permanent settings, so a card born with a review gate is reviewed for its whole life; a gate the operator does not state cannot be distinguished later from a default, which is the accepted cost of not inventing a third value.
 - The question actions are reachable from the browser (`BoardController.commentOpenQuestion`, `.answerOpenQuestion`, `.reopenOpenQuestion`, and gates on `.escalateOpenQuestion`) but have no UI yet; the dialogs that call them belong to the client step of the redesign.
-- `docs/features/run-results.md` owns the action contract, the authorship rule, the kinds and the escalation carry-over; `docs/features/agent-tool-surface.md` owns what the model may do to a question; this note owns the reasoning behind the split.
+- `docs/features/open-questions.md` owns the action contract, the authorship rule, the kinds and the escalation carry-over; `docs/features/model-surface.md` owns what the model may do to a question; this note owns the reasoning behind the split.
 - The host half and the wire gate changed, so a running service picks the actions up after a DSH restart; no page reload is needed for a browser that only reads states it already knows.
 
 ## Required verification

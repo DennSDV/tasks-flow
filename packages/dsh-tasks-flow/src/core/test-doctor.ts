@@ -19,10 +19,10 @@
  *   fiction, so it is recorded and never carded;
  * - the bug-card marker tag: display-only, no prompt prefix (contract
  *   `docs/features/tag-inheritance.md`), the dedup key (contract
- *   `docs/features/create-bug.md` owns the manual path; the doctor's card is
+ *   `docs/features/authoring.md` owns the manual path; the doctor's card is
  *   the same kind of card, found the same way);
  * - the brief of the card, model-facing English like every host prompt
- *   (`docs/features/model-prompt-language.md`), with the operator-visible
+ *   (`docs/features/prompt.md`), with the operator-visible
  *   title in the board's own language like the bootstrap card's;
  * - a stored result is re-read through `normalizeDoctorRunRecord`, so a
  *   hand-edited ledger cannot smuggle an outcome this build cannot explain.
@@ -243,7 +243,7 @@ export interface DoctorBugBrief {
 /**
  * The brief of the doctor's bug card: everything the fixer needs is already in
  * the record, restated without interpretation. The card is the ordinary bug
- * kind (contract `docs/features/create-bug.md`); a human starts it.
+ * kind (contract `docs/features/authoring.md`); a human starts it.
  *
  * @param input - the project name for the title, the base branch the check ran
  *   on (absent means the doctor used the board's default), and the tick record.

@@ -50,7 +50,7 @@ The board's semantic root is `data-dsh-plugin="tasks-flow"`, and the portrait ad
 
 Two boards in one profile are a normal state rather than an accident, so the boundary between them is stated where a model reads it.
 
-The model-visible surface names the board it reaches. Every one of the eight `tasks_flow_*` tool descriptions opens with the board's name, its npm package and its ledger path (`Tasks Flow`, `@local/dsh-tasks-flow`, `$DSH_HOME/tasks-flow/ledger-v2.json`), and says that another board may be mounted in the same profile under its own tool family — the upstream board serves its cards with `task_board_*` — and that the two boards' cards are not reachable through each other. The board summary of `tasks_flow_list` and the result of `tasks_flow_get` carry the same three fields, so an answer names its board even when the answer is empty.
+The model-visible surface names the board it reaches. Every one of the `tasks_flow_*` tool descriptions (the family is ten tools today — the roster and action sets are owned by `packages/dsh-tasks-flow/docs/features/model-surface.md`) opens with the board's name, its npm package and its ledger path (`Tasks Flow`, `@local/dsh-tasks-flow`, `$DSH_HOME/tasks-flow/ledger-v2.json`), and says that another board may be mounted in the same profile under its own tool family — the upstream board serves its cards with `task_board_*` — and that the two boards' cards are not reachable through each other. The board summary of `tasks_flow_list` and the result of `tasks_flow_get` carry the same three fields, so an answer names its board even when the answer is empty.
 
 A card id the board does not own is refused by name. The refusal reads "no card with id X on the Tasks Flow board (plugin …, ledger …)", states that the board only knows the cards it owns, and says to work with such a card through the board that owns it and not to create a copy of it here. `tasks_flow_create` refuses an unknown `parentId` before it mints a card, so a subtask is created on the board that owns its parent, and its description states the rule that a foreign card is never re-created on this board.
 
@@ -84,7 +84,7 @@ The Host offers no channel that attributes a session to the board that launched 
 
 ## Consequences
 
-A profile installs the plugin with `dsh plugin --profile <name> add link:<repo>/packages/dsh-tasks-flow` and mounts one loader row with the id `ui-tasks-flow`. The eight model-callable tools are reachable under `tasks_flow_*`; nothing publishes the former names any more.
+A profile installs the plugin with `dsh plugin --profile <name> add link:<repo>/packages/dsh-tasks-flow` and mounts one loader row with the id `ui-tasks-flow`. The model-callable tools are reachable under `tasks_flow_*` — eight at the rename, ten today after `tasks_flow_report` and `tasks_flow_review` joined; `tasks_flow_verify` existed as an eleventh tool and was removed with the acceptance subsystem ([The board runs the project's own test script](../feature/2026-12-10-task-board-project-verification.md)); nothing publishes the former names any more.
 
 An install that already ran under the former identity keeps its board data only through the explicit directory migration; a fresh install starts with an empty ledger in `$DSH_HOME/tasks-flow`. The plugin writes its own ledger lock in that directory, so two boards — this one and the upstream one — can run side by side in the same home.
 

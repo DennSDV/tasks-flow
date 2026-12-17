@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Extends [the run results of a card](../../../../packages/dsh-tasks-flow/docs/features/run-results.md): that document owns the contract of the open questions and their dialogs; this note owns the reasoning behind the shell's props.
+Extends [the open questions of a card](../../../../packages/dsh-tasks-flow/docs/features/open-questions.md): that document owns the contract of the open questions and their dialogs; this note owns the reasoning behind the shell's props.
 
 ## Problem
 
@@ -34,7 +34,7 @@ The operator chose this way (card #289): the dead field goes, the behaviour does
 
 - The shell's props are smaller and mean what they say: every prop of the question shell is read by the shell.
 - The lint gate has nothing left to say about the question dialogs: the finding the dead `pending` produced is gone.
-- The behaviour is stated instead of accidental: `packages/dsh-tasks-flow/docs/features/run-results.md` says that the question shell has no "write in flight" field, that Cancel closes the dialog during a write, and that the dialogs gate their own action buttons.
+- The behaviour is stated instead of accidental: `packages/dsh-tasks-flow/docs/features/open-questions.md` says that the question shell has no "write in flight" field, that Cancel closes the dialog during a write, and that the dialogs gate their own action buttons.
 - The operator still cannot lose a write by cancelling: the request is already at the Host, so the answer or the comment lands on the card anyway — the operator only stops seeing the dialog, and a refusal arrives with no window left to read it in.
 - Blocking Cancel during a write is not implemented. It is a behaviour change of its own and needs its own card, a test and a contract line.
 

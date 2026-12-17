@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Extends [a live review is watched like work, can be stopped by the operator, and leaves a report on the card](../feature/2026-12-13-review-stop-and-report.md), which owns the round history, the `stopped` verdict and the Review section; this note takes over the state of a round that concluded WITHOUT a verdict and the two moves a person has there. The verdict vocabulary and the review pipeline stay with [the automatic review](../feature/2026-12-10-task-board-automatic-review.md), and the phase buttons stay with [the card phase interface](../../../../packages/dsh-tasks-flow/docs/features/card-phase-interface.md).
+Extends [a live review is watched like work, can be stopped by the operator, and leaves a report on the card](../feature/2026-12-13-review-stop-and-report.md), which owns the round history, the `stopped` verdict and the Review section; this note takes over the state of a round that concluded WITHOUT a verdict and the two moves a person has there. The verdict vocabulary and the review pipeline stay with [the automatic review](../feature/2026-12-10-task-board-automatic-review.md), and the phase buttons stay with [the card phase interface](../../../../packages/dsh-tasks-flow/docs/features/workflow.md).
 
 ## Problem
 

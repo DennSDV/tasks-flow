@@ -20,7 +20,7 @@ What the operator asked for is the ordinary gesture: drag a card up or down insi
 
 **A card may only be reordered against a card it shares a list with.** A column is not one flat list: it is drawn in bands (the regular flow and the block of bug cards, see [The bug cards of a column sit in a block of their own](2026-12-09-task-board-bug-band.md)), and the regular flow is split by the provider-owned source groups. `src/client/board/column-order.ts` is the single source of that reading: `reorderableTogether` requires the same column, the same band, the same source group, a column whose order the operator owns, and two cards the runner is not executing.
 
-**The settled columns are not the operator's to reorder.** `done` and `failed` are grouped by recency, so their order is the run history's. A drop there changes nothing the reader can see, so the board refuses it.
+**The settled column is not the operator's to reorder.** The `done` column is grouped by recency, so its order is the run history's (`GROUPED_COLUMNS` in `src/client/board/column-order.ts` holds `done` alone since the `failed` column was retired — see [the failed-column removal](../simplification/2026-12-09-remove-task-board-failed-column.md)). A drop there changes nothing the reader can see, so the board refuses it.
 
 **The column's own drop keeps its old job.** A card dragged onto another column still moves between the columns, exactly as before. A card dropped on the *empty* space of its own column lands at the end of that column; a card dropped *on a card* lands before or after that card, and the pointer's half of the card decides which side.
 
@@ -36,7 +36,7 @@ What the operator asked for is the ordinary gesture: drag a card up or down insi
 
 **Let a card be reordered against any card of the column, band and group be damned.** Rejected: dropping a card onto a card of another band would move it past the cards of its own list without any visible effect, and the operator would read the result as a broken board. The board accepts a drop only where it changes something the reader can see.
 
-**Let the operator reorder the settled columns as well.** Rejected: `done` and `failed` are grouped by recency, so their order is the run history's and not the operator's; reordering them would fight the grouping the board already draws.
+**Let the operator reorder the settled columns as well.** Rejected: the settled `done` column (and, until its retirement, `failed`) is grouped by recency, so their order is the run history's and not the operator's; reordering them would fight the grouping the board already draws.
 
 **Reorder by keyboard or by a menu instead of by dragging.** Rejected for now: the drag gesture is the one the board already has for the columns, and it needs no second interaction model. The use case is a plain function, so a second surface (a keyboard shortcut, a context menu) can call the same rule later.
 

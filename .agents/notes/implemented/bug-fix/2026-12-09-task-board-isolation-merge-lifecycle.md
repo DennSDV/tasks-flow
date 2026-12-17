@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Part of the sequence described by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](../../feature/2026-12-10-task-board-phased-card-workflow.md): this note owns the merge lifecycle of an isolated card, while that note owns the order of the phases as a whole.
+Part of the sequence described by [A card walks fixed phases — isolation, review, merge, test — and the board owns the order](../feature/2026-12-10-task-board-phased-card-workflow.md): this note owns the merge lifecycle of an isolated card, while that note owns the order of the phases as a whole.
 
 ## Problem
 
@@ -26,7 +26,7 @@ The result was a board that could not be trusted with a failing run, and a confl
 
 **The run does not settle while the resolution is open.** The settlement of the execution is deferred (`deferredSettlements`) until the resolution concluded, so the card does not reach a terminal column while its branch is still on its way into the base branch.
 
-**A model that does not resolve the conflict leaves the base branch untouched and the card waiting for a human.** The merge in the card's checkout is aborted (`git merge --abort`), the conflict markers leave the files, the base branch is exactly as it was, and the card sits in the `review` column carrying a computed mark (`cardLabels` in `src/client/board/card-view.ts`): the mark is derived from what the record already holds, so it is neither a tag nor a stored field and cannot drift away from the state it names.
+**A model that does not resolve the conflict leaves the base branch untouched and the card waiting for a human.** The merge in the card's checkout is aborted (`git merge --abort`), the conflict markers leave the files, the base branch is exactly as it was, and the card sits in the `test` column carrying a computed mark (`cardLabels` in `src/client/board/card-view.ts`): the mark is derived from what the record already holds, so it is neither a tag nor a stored field and cannot drift away from the state it names.
 
 **The card's branch is deleted only when the card reaches `done`.** A card that failed, whose merge conflicted, or that waits for a review keeps its branch and its checkout: nothing the run produced is thrown away by the board. A card in `done` has its work in the base branch, and its branch goes then.
 

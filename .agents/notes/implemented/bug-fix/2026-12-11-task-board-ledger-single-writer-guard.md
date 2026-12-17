@@ -43,3 +43,30 @@ The report tool was not at fault, and neither was the merge of whole-card writes
 - The board needs a restart to get its ledger back: the instance that lost it refuses to write for good, and the message says so.
 - The lock file alone is no longer the whole ownership contract — the revision of the file is the second half, and it is what catches the takeover that happens without a lock change.
 - Required verification: `packages/dsh-tasks-flow/tests/ledger-single-writer.spec.ts` runs against a real ledger file in a real directory and covers the four outcomes — the write is refused when another process took the lock over, the instance that lost the ledger refuses for good, the write is refused when another process wrote the file (and the foreign write survives), and the write goes through while the instance owns the ledger. `packages/dsh-tasks-flow/tests/workflow-run-results.spec.ts` adds the end-to-end case: a card that wrote its report keeps its run successful after a browser mirror of the card, and the record stays in the Host memory and in the file.
+
+## Ledger schema history (v2–v21)
+
+Migrated out of the live contract `packages/dsh-tasks-flow/docs/features/host-registry.md` during the 2026-12 contract compression, so the target keeps only current rules. The live rule stays in the contract: documents of any older generation migrate to the current schema losslessly by fields on Host start and are written back; a failed migration raises an explicit error and the original file is preserved (no silent zeroing). v2 and v3 are earlier generations with no per-version contract recorded in the source. What each later version added:
+
+| Version | Added |
+|---|---|
+| v4 | `ScheduleRule.timeZone` — backfilled with the Host time zone |
+| v5 | execution acceptance block — later removed |
+| v6 | schedule plan view and the run-count budget |
+| v7 | card attachment metadata |
+| v8 | card `expectedResult` |
+| v9 | tag inheritance mode `tagInheritance` |
+| v10 | card run results `runResults` |
+| v11 | card report requirement `reportResults` |
+| v12 | test and review gates `needTest` / `needReview` |
+| v13 | card `type` |
+| v14 | card isolation record `isolation` |
+| v15 | card relation list `relatedTaskIds` |
+| v16 | immutable card `number` — on first load the Host assigns it to every card per project |
+| v17 | triage `priority` — no backfill: a card without a priority stays a card without a priority |
+| v18 | isolation request `isolationMode` — no backfill: a card without a request stays without one |
+| v19 | `reviewLevel` — derived from the former `needReview` / `needReviewMode` pair |
+| v20 | open-question `number` / `kind` / `entries` plus the card counter `questionNextNumber` — questions are numbered in order of raising and a number is never reused |
+| v21 | test-result archive `testHistory` — every board-written result is archived on the card and is never erased by a status change or a new run; no backfill until the board writes the next result |
+
+Two later repairs deliberately did not bump the schema: retiring the `failed` column migrated by value (recorded in [remove the Failed column](../simplification/2026-12-09-remove-task-board-failed-column.md)), and the project backfill changed only the invariant, not a field shape. Fields left over in older rows — `goalRun`, `skipVerification`, `verification` — are ignored and dropped on load: a row is never rejected for them, new values are not written, and the schema is not raised; the run prompt of a Feature card is zeroed by the kind rule (`withoutFeatureRunPrompts` in `src/core/task-type.ts`) the same way.

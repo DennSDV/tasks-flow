@@ -3,7 +3,7 @@
  * ветку.
  *
  * Контракт, который закрепляют эти кейсы, — из
- * `docs/features/branch-isolation.md` и `docs/features/card-types.md`:
+ * `docs/features/workflow.md` и `docs/features/card-model.md`:
  *
  * - запрет слияния — свойство ТИПА карточки, а не флаг карточки: карточка
  *   типа `research` и карточка типа `experiment` не сливаются никогда;

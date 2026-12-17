@@ -142,7 +142,7 @@ or if the board's authority boundary itself changes.
   (refused by the use case, which owns `now`), a non-positive or fractional cap,
   and an unknown mode. The import path validates the same shape and drops an
   unusable rule rather than the task row.
-- `task_board_schedule` grows `mode`, `at` and `maxRuns` (`0` clears a cap back
+- `task_board_schedule` (the family the 2026-12-07 identity move renamed to `tasks_flow_*`) grows `mode`, `at` and `maxRuns` (`0` clears a cap back
   to unlimited, mirroring the empty-string zone convention), and its view reports
   the plan kind, counter, cap and stop/skip record.
 - The task detail and the new-task dialog offer the plan kind, a zoned

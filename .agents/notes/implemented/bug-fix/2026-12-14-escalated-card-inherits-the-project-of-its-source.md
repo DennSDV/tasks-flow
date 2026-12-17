@@ -19,7 +19,7 @@ The passport priority fixed in [the test infrastructure note](../feature/2026-12
 
 **An escalated card inherits the project of the card the question was raised in.** `applyEscalateQuestion` computes `cardScopeOf(tasks, source)` — the project the source card belongs to, which for a card under a feature is the project of that feature — and passes it to `applyCreateTask` as `workspaceId`, omitted when the scope is empty.
 
-The rule is stated in `packages/dsh-tasks-flow/docs/features/run-results.md`, in the escalation section, which owns the contract of the escalation. It changes the project of the new card and nothing else: the gates, the settings and the text of the new card remain the board's defaults, exactly as before.
+The rule is stated in `packages/dsh-tasks-flow/docs/features/open-questions.md`, in the escalation section, which owns the contract of the escalation. It changes the project of the new card and nothing else: the gates, the settings and the text of the new card remain the board's defaults, exactly as before.
 
 `cardScopeOf` is the same rule the browser's create-defect path uses (`src/client/board/CreateBugControl.tsx`), so a card a person creates out of a card's window and a card the board creates out of a question are counted in one and the same project.
 

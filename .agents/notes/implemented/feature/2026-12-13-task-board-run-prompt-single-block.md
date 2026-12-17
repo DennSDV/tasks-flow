@@ -2,6 +2,8 @@
 
 Status: implemented
 
+> Note: Card #305 later superseded one fact recorded here: the prompt carries no expected-result section — `TaskRecord.expectedResult` is read in the card render of `tasks_flow_get`; the live contract is `packages/dsh-tasks-flow/docs/features/prompt.md`. The other slots and their relative order stand.
+
 Extends [every card run carries a work-report section that closes the prompt](2026-12-08-task-board-work-report-prompt.md) and [a run pressed on a card carries a launch-context section](2026-12-07-task-board-card-launch-context.md): those notes decided what the board adds to a run's prompt; this note decides where the additions stand relative to the card's own text and to each other.
 
 ## Problem
@@ -32,7 +34,7 @@ The root cause was structural: `promptText` had no single composition contract; 
 
 ## Consequences
 
-- `promptText` is now the single composition contract; a new board section declares its slot inside the block, never a position around the body. The contract is documented in `packages/dsh-tasks-flow/docs/features/run-prompt-composition.md`.
+- `promptText` is now the single composition contract; a new board section declares its slot inside the block, never a position around the body. The contract is documented in `packages/dsh-tasks-flow/docs/features/prompt.md`.
 - The built-in launch-context wording ("the task body above is only one part of it") stays literally true under the new layout, so no operator template needed rewriting; templates the operator wrote are inserted verbatim as before.
 - The freeze provenance wrap now opens the whole prompt (it wraps the task text), and the handover references follow inside the block — the provenance declaration still encloses only card-controlled text, which was the security point of the old order.
 - Earlier notes that recorded "prepended ahead of the task body" placements are partially superseded and cross-linked; their decisions stand, their slots moved.

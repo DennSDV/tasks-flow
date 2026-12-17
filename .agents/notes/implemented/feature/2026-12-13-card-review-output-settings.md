@@ -44,7 +44,7 @@ The strictness rule lives in the shared rules and not behind a setting because d
 
 **Storing the language as a free-text instruction (one "reviewer style" textarea).** Rejected: an open prompt fragment cannot guarantee the outcome keyword survives, cannot be validated by the schema, and cannot be rendered as three honest choice groups in the settings card.
 
-**Translating the brief itself (a localized prompt per language).** Rejected: host-half model prompts are English by the package rule ([model prompt language](../../../../packages/dsh-tasks-flow/docs/features/model-prompt-language.md)); only the reviewer's *output* is configurable, and the verdict contract's English keywords stay single-sourced.
+**Translating the brief itself (a localized prompt per language).** Rejected: host-half model prompts are English by the package rule ([model prompt language](../../../../packages/dsh-tasks-flow/docs/features/prompt.md)); only the reviewer's *output* is configurable, and the verdict contract's English keywords stay single-sourced.
 
 **Making the strictness a fourth toggle.** Rejected: there is no setting under which duplicating a question helps the card, so a toggle would only add a way to turn off a fix the operator asked for unconditionally.
 

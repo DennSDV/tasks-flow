@@ -2,7 +2,7 @@
 
 Status: implemented
 
-> Note: The prompt placement recorded here is superseded by [a run reads one report instruction](2026-12-08-task-board-one-report-section.md): the card-level prompt section is gone, and the card's request now decides whether the board's one work-report section is included. This note still owns the field itself — its tri-state shape, its content gate, the dispatch naming and the operator's surfaces.
+> Note: The prompt placement recorded here is superseded by [a run reads one report instruction](2026-12-08-task-board-one-report-section.md): the card-level prompt section is gone, and the card's request now decides whether the board's one work-report section is included. This note still owns the field itself — its tri-state shape, its content gate, the dispatch naming and the operator's surfaces. Fact: the live contract now sits in `packages/dsh-tasks-flow/docs/features/reports.md`, and the current owner of the `report-missing` failure gate is [stage automation takes over the gates](2026-12-10-task-board-stage-automation.md) — what this note shipped as a request later became a gate; the decision recorded here stands unchanged.
 
 ## Problem
 

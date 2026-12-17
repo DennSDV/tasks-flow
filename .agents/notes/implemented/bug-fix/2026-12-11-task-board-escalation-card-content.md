@@ -43,4 +43,4 @@ The link the card shows beside the escalated question carried the whole title of
 - A research card states an expected result of its own wording, so the create path never refuses an escalated research card for a missing expectation.
 - The link beside an escalated question fits its row whatever the length of the new card's title.
 - Required verification: `packages/dsh-tasks-flow/tests/run-results-escalation.spec.ts` covers the title taken from the operator's words, the question standing in the description alone, the verb of each kind, the words carried into the prompt, the expected result that copies no question, the research card and the `words` field on the wire; `packages/dsh-tasks-flow/tests/run-results-compact-ui.spec.tsx` covers the words the window hands to the board and the short link to the created card.
-- The behaviour is documented in `docs/features/run-results.md` (the escalation section); the host half of the change takes effect in a running DSH service after its restart.
+- The behaviour is documented in `docs/features/open-questions.md` (the escalation section); the host half of the change takes effect in a running DSH service after its restart.

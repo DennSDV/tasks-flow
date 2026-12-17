@@ -51,7 +51,7 @@
 
 ### 2.4 Места, которые оформление не должно ломать
 
-- **Левый рельс карточки** (`::before`) раньше был занят тоном прогона: running/succeeded/failed/cancelled. Сейчас рельса нет — карточка не рисует своей цветной полосы, результат читается из слова (см. [docs/features/card-types.md](../features/card-types.md) и запись о решении в `tasks-flow/.agents/notes/implemented/simplification/2026-12-11-task-board-card-paints-no-outcome-band.md`). Вариант B закрыт.
+- **Левый рельс карточки** (`::before`) раньше был занят тоном прогона: running/succeeded/failed/cancelled. Сейчас рельса нет — карточка не рисует своей цветной полосы, результат читается из слова (см. [docs/features/card-model.md](../features/card-model.md) и запись о решении в `tasks-flow/.agents/notes/implemented/simplification/2026-12-11-task-board-card-paints-no-outcome-band.md`). Вариант B закрыт.
 - **Карточка в состоянии `running`** рисует границу цветом warn ([board.module.css:335](../../src/client/board.module.css#L335)) — пунктир изоляции должен накладываться на неё, а не заменять.
 - **Значок «непрочитанный результат»** (зелёная точка) живёт в правом верхнем углу ([TaskCard.tsx:575](../../src/client/board/TaskCard.tsx#L575)) — значок изоляции туда не встаёт.
 
@@ -189,7 +189,7 @@
 5. **Локали**: `zh`/`en` в пакете (ключи типа уже есть: `type.feature`…`type.experiment`), новая подпись изоляции — в `zh`/`en` пакета и в `ru`-словаре `dsh-i18n`.
 6. **Файлы**: `src/client/board/TaskCard.tsx` (разметка и атрибуты), `src/client/board.module.css` (палитра, формы, пунктир рамки), `src/client/board/icons.tsx` (новые иконки), `src/client/locales.ts` (подписи).
 7. **Тесты**: `tests/card-type-isolation-view.spec.tsx` — плашка типа для всех пяти видов (включая `task` у подзадачи), иконка в сжатой карточке, значок изоляции по полю `isolationMode` и для вида `experiment`, отсутствие значка у обычной карточки, `aria-label`.
-8. **Документация**: обновить `docs/features/card-types.md` (раздел о виде) и `docs/features/branch-isolation.md` (как изоляция видна на карточке), плюс строку в корневом `AGENTS.md`.
+8. **Документация**: обновить `docs/features/card-model.md` (раздел о виде) и `docs/features/workflow.md` (как изоляция видна на карточке), плюс строку в корневом `AGENTS.md`.
 
 ---
 

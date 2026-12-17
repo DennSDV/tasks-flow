@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Partially supersedes [the run results of a card](2026-12-08-task-board-run-results.md): this note takes over the SHAPE of a card's open question (`number`, `kind`, `entries`) and the numbering the card hands out, and that note keeps the run results themselves, the results section, the open-question counter of the tile and the rule that `tasks_flow_report` is the only writer of a result. It extends [the whole-card write that keeps run results](2026-12-10-task-board-run-results-survive-whole-card-writes.md): the merge described there now also merges the questions of both sides and keeps their numbers and their history. It is the data layer under [the review levels of a card](2026-12-11-card-review-levels.md), whose `addReviewFindings` now mints its remarks through the card's own numbering instead of appending them. The writers of each entry kind live in [the question actions](2026-12-13-open-question-actions-and-escalation-carry-over.md), which this note's shape made possible.
+Partially supersedes [the run results of a card](2026-12-08-task-board-run-results.md): this note takes over the SHAPE of a card's open question (`number`, `kind`, `entries`) and the numbering the card hands out, and that note keeps the run results themselves, the results section, the open-question counter of the tile and the rule that `tasks_flow_report` is the only writer of a result. It extends [the whole-card write that keeps run results](../bug-fix/2026-12-10-task-board-run-results-survive-whole-card-writes.md): the merge described there now also merges the questions of both sides and keeps their numbers and their history. It is the data layer under [the review levels of a card](2026-12-11-card-review-levels.md), whose `addReviewFindings` now mints its remarks through the card's own numbering instead of appending them. The writers of each entry kind live in [the question actions](2026-12-13-open-question-actions-and-escalation-carry-over.md), which this note's shape made possible.
 
 ## Problem
 
@@ -106,7 +106,7 @@ The ledger generation goes to `TASKS_FLOW_SCHEMA_VERSION = 20`, and `TASKS_FLOW_
 - The whole-card write keeps a question's history, so the paths that rewrite a card (moving a card, extension metadata, an import) can no longer lose an answer a person wrote.
 - The entries have a shape and a repair, and the actions that add a comment, an answer or an escalation record write into it: [the question actions note](2026-12-13-open-question-actions-and-escalation-carry-over.md) owns them. The `instruction` entry waits for the continuation run of a question.
 - The repair of an unknown author to `board` means an old or hand-edited entry can never show up as an operator mark: the mark under-reports rather than over-reports a person's participation.
-- `docs/features/run-results.md` owns the data contract and the numbering; `docs/features/host-registry.md` owns the generation and its migration sentence; the capability map states the current generation.
+- `docs/features/open-questions.md` owns the data contract and the numbering; `docs/features/host-registry.md` owns the generation and its migration sentence; the capability map states the current generation.
 - The host half changed (`src/protocol.ts`, `src/core/store.ts`) and the client half gained nothing, so this step reaches a running service after a DSH restart and needs no page reload.
 
 ## Required verification

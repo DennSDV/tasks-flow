@@ -438,7 +438,7 @@ function readFindings(value: unknown): string[] {
  * diff, no project structure and no tool inventory at all — the reviewer is a
  * session of the same board, so it reads the card, its report, its expected
  * result and its open questions from the board by the id it is given (see
- * `docs/features/auto-review.md`).
+ * `docs/features/review.md`).
  */
 export interface ReviewBrief {
   /** The card under review. */

@@ -1402,7 +1402,7 @@ function MergeOutcomeSection({ task }: { task: TaskRecord }) {
  * of the panel (`FoldSection`): the card is not a column the test occupies by
  * force. The row wears the verdict — red when a check failed, green when the
  * test passed — and stays neutral for the three waiting outcomes, because by
- * the report contract they are not a red test (`auto-verification.md`).
+ * the report contract they are not a red test (`project-testing.md`).
  *
  * The card shows its ARCHIVE too: every result the board's test ever wrote on
  * the card keeps a folded row, below the current verdict and newest first.

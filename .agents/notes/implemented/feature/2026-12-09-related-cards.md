@@ -2,7 +2,7 @@
 
 Status: implemented
 
-Partly superseded by [the launch context note on the feature card](2026-12-09-task-board-launch-context-feature-id.md): the launch context has no related section any more — the cards a card names as linked to it are listed among its linked cards.
+Partly superseded by [the launch context note on the feature card](2026-12-09-task-board-launch-context-feature-id.md): the launch context has no related section any more — the cards a card names as linked to it are listed among its linked cards, and the run prompt carries them through the `%LINKED_CARDS%` token, not `%RELATED_CARDS%`. The live contract is `packages/dsh-tasks-flow/docs/features/card-model.md` (section «Связи между карточками»).
 
 ## Problem
 
@@ -44,7 +44,7 @@ At the same time the operator wanted a way to say that two cards belong to the s
 - A feature card keeps its list of owned tasks and everything that goes with it.
 - The relation is stored on the card that holds it, is one-directional, and grants no power over the linked card.
 - A run of a card sees the related cards under a line that says they are context only; the operator can change the wording and the token `%RELATED_CARDS%` carries the list.
-- The ledger schema moves to v15 (v14 added only the branch-isolation record, v15 only the list of related cards); older documents migrate without loss.
+- The ledger schema moved to v15 with this change (v14 added only the branch-isolation record, v15 only the list of related cards); older documents migrate without loss. The current schema version is owned by `packages/dsh-tasks-flow/docs/features/host-registry.md` (v21).
 - The copy grew by eleven locale keys in each of `zh`, `en` and `ru`, and the launch-instruction hint names the new token.
 - The picker offers a text needle, a status filter and a kind filter; the kind filter opens with a task and a bug ticked and a feature unticked, an archived candidate stays in the list marked, and the copy grew by five more keys in each of `zh`, `en` and `ru`.
 

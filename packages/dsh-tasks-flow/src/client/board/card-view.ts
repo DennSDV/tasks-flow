@@ -198,7 +198,7 @@ export interface CardLabel {
 /**
  * The state marks a card carries right now.
  *
- * A card that waits in the review column because its merge conflicted and the
+ * A card that waits in the test column because its merge conflicted and the
  * model could not resolve it says so: the work is not in the base branch and
  * a human decides what happens next.
  *

@@ -5,7 +5,7 @@
  *
  * The board starts this script in a fresh detached checkout of the branch it
  * judges and reads the JSON report it writes (the auto-verification contract in
- * `packages/dsh-tasks-flow/docs/features/auto-verification.md`): the report
+ * `packages/dsh-tasks-flow/docs/features/project-testing.md`): the report
  * path comes from `TASKS_FLOW_TEST_REPORT`, red is exactly one `failed`
  * check, and a run that leaves no report is not a red test but no test at
  * all. So this script ALWAYS writes a parseable report, whatever happened to

@@ -1,6 +1,6 @@
 # AGENTS.md — dsh-tasks-flow
 
-Пути относительны к `packages/dsh-tasks-flow/`. Файл — карта возможностей: полный контракт каждой лежит в `docs/features/`, читать его нужно только при работе над этой темой.
+Пути относительны к `packages/dsh-tasks-flow/`. Файл — карта тем: полный живой контракт каждой лежит в `docs/features/`, читать его нужно только при работе над этой темой; история решений — в `.agents/notes/`.
 
 ## Где живут эти правила
 
@@ -9,77 +9,35 @@
 
 ## Реестр Host, выполнение и планирование
 
-- Реестр `ledger-v2.json`, schema v21: [host-registry](docs/features/host-registry.md)
-- `expectedResult` — критерий оценки: [expected-result](docs/features/expected-result.md)
-- Импорт `dsh.tasksFlow.v1` однократный: [browser-import](docs/features/browser-import.md)
-- Запуск и cron через `HostExecutionRunner` (fail closed): [execution-runner](docs/features/execution-runner.md)
-- Планировщик: IANA-зона, `cron`/`once`, бюджет: [scheduling](docs/features/scheduling.md)
-- Иерархия подзадач: `maxSubtaskDepth`, `runLaunchWidth`: [subtask-hierarchy](docs/features/subtask-hierarchy.md)
-- Умолчания карточки `cardDefault*`: [card-defaults](docs/features/card-defaults.md)
-- Умолчания фичи — умолчания задач: [feature-task-defaults](docs/features/feature-task-defaults.md)
-- Модель и уровень размышления: [reasoning-effort](docs/features/reasoning-effort.md)
-- Скилы карточки: kebab-case, до 8, секция в промте: [card-skills](docs/features/card-skills.md)
+- Реестр `ledger-v2.json` (schema v21), single-writer, шесть колонок, импорт и зеркалирование: [host-registry](docs/features/host-registry.md)
+- Запуск (fail closed), планировщик, режимы повторного прогона, иерархия подзадач, делегирование: [execution](docs/features/execution.md)
+- Умолчания карточки `cardDefault*`, умолчания фичи, скилы карточки: [card-defaults](docs/features/card-defaults.md)
 
-## Конфигурация, расходы и отображение
+## Карточка: модель, вид, авторинг
 
-- Конфигурация — в документе Host, `localStorage` хранит вид: [configuration-window](docs/features/configuration-window.md)
-- Дневной лимит `spendBudgetTokens`: [spend-cap](docs/features/spend-cap.md)
-- Расход и время — только у Feature, итог три числа `K`/`M`/`B`: [feature-spend](docs/features/feature-spend.md)
-- Зеркалирование: пять точек, SSE несёт `revision`/`scheduler`/`power`: [browser-mirroring](docs/features/browser-mirroring.md)
+- Тип, связи `relatedTaskIds`, `expectedResult`, неизменяемый номер: [card-model](docs/features/card-model.md)
+- Приоритет, порядок, колонка Done, подсказки и окно сессии, правая колонка окна: [board-view](docs/features/board-view.md)
+- Кнопка «+ Bug» / ReFix и AI-разбор вставленного текста: [authoring](docs/features/authoring.md)
+- Вложения — отдельный security-контракт: [attachments](docs/features/attachments.md)
 - Наследование меток (`all`/`prompt`/`none`): [tag-inheritance](docs/features/tag-inheritance.md)
-- Раздел по проектам: `dsh.tasksFlow.selectedProjects.v1`: [project-multi-select](docs/features/project-multi-select.md)
 
-## Результаты работы и отчёты
+## Результаты, вопросы, ревью, фазы
 
-- `runResults` пишет только `tasks_flow_report`: [run-results](docs/features/run-results.md)
-- Раздел отчёта в Prompt требует доказательств: [work-report-prompt](docs/features/work-report-prompt.md)
-- `reportResults`: без отчёта провал (`report-missing`): [report-request](docs/features/report-request.md)
-- Гейты: `testMode`/`testAutoFix`, `needReview`/`reviewLevel`: [test-review-gates](docs/features/test-review-gates.md)
-- Авторевью: уровень, шаг 0, вердикт в конце сессии: [auto-review](docs/features/auto-review.md)
-- Автотест карточки: [auto-verification](docs/features/auto-verification.md)
-- Тест-инфраструктура (паспорт, bootstrap, доктор, настройка): [test-infrastructure](docs/features/test-infrastructure.md)
-- Тесты воркфлоу: `tests/workflow-*.spec.ts`: [workflow-test-suite](docs/features/workflow-test-suite.md)
-- Интерфейс фазы: метки и кнопки фазовых решений: [card-phase-interface](docs/features/card-phase-interface.md)
-
-## Пофазный воркфлоу карточки
-
-- Цикл: ветка → работа → ревью → синхронизация → тест → слияние → `done`; `research`/`experiment` после автопрохода ждут подтверждения прочтения оператором в `review`: [branch-isolation](docs/features/branch-isolation.md)
+- `runResults` (единственный писатель `tasks_flow_report`) и `reportResults` (`report-missing`): [reports](docs/features/reports.md)
+- Открытые вопросы: нумерация, дедуп, интерфейс, эскалация — отдельный контракт, связан с reports: [open-questions](docs/features/open-questions.md)
+- Гейты `testMode`/`needReview`/`reviewLevel`, авторевью и шаг 0: [review](docs/features/review.md)
+- Пофазный цикл (ветка → работа → ревью → синхронизация → тест → слияние), метки и кнопки фаз, изоляция: [workflow](docs/features/workflow.md)
 - Артефакты прогона: `.dsh-tasks-flow/artifacts/<cardId>`, одноразовый каталог: [run-artifacts](docs/features/run-artifacts.md)
 
-## Структура доски
+## Тестирование и разработка пакета
 
-- Тип (`feature`/`task`/`bug`/`research`/`experiment`), плашка вида одна на все пять: [card-types](docs/features/card-types.md)
-- Проект у карточки появляется только при создании: один выбранный подставляется, от контейнера наследуется, без проекта создание блокировано: [project-multi-select](docs/features/project-multi-select.md), миграция безпроектных — [host-registry](docs/features/host-registry.md)
-- Номер (`number`) неизменяем: [card-numbering](docs/features/card-numbering.md)
-- Подсказка описания таска: [task-hint](docs/features/task-hint.md)
-- Окно текущей сессии на плашке: [session-hint](docs/features/session-hint.md)
-- Связи `relatedTaskIds` дают контекст: [related-cards](docs/features/related-cards.md)
-- Приоритет (`priority`), `todo` по убыванию: [card-priority](docs/features/card-priority.md)
-- Списки задач фичи: In Progress → Done, Backlog в хвосте; планирующие колонки — только корневые: [subtask-hierarchy](docs/features/subtask-hierarchy.md)
-- Порядок карточек — порядок массива: [card-order](docs/features/card-order.md)
-- Колонка Done — история, зелёная точка непрочитанной: [settled-column](docs/features/settled-column.md)
-- Колонок шесть, `failed` нет: [host-registry](docs/features/host-registry.md)
-- Изоляция: `isolationMode`, `branchIsolationBaseBranch`: [branch-isolation](docs/features/branch-isolation.md)
-- Вложения: хранилище доски, метаданные проверяет Host: [attachments](docs/features/attachments.md)
-- Делегирование через пресет `tasks-flow-dispatcher`: [dispatcher-delegation](docs/features/dispatcher-delegation.md)
-- Контекст запуска — `src/core/launch-context.ts`: [launch-context](docs/features/launch-context.md)
-- Создание дефекта: «+ Bug» и «ReFix»: [create-bug](docs/features/create-bug.md)
-- AI-разбор вставленного текста: редактируемый отчёт «Добавить в поля», контекст вида: [ai-parse](docs/features/ai-parse.md)
-- Повторный запуск: «Run Again», «Run with new Prompt»: [run-again-modes](docs/features/run-again-modes.md)
-- Правая колонка окна, блок умолчаний и сворачивание настроек по колонке: [card-detail-defaults](docs/features/card-detail-defaults.md)
-- Раскрытие текстовых полей карточки: фокус и выдержка курсора, до 15 строк: [field-expansion](docs/features/field-expansion.md)
+- Автотест карточки, тест-инфраструктура проекта (паспорт, bootstrap, doctor): [project-testing](docs/features/project-testing.md)
+- Размещение файлов, проверки перед коммитом (`build` обязателен), стенд `tests/workflow-*.spec.ts`; матрица дефект→тест — в [docs/testing.md](docs/testing.md): [contributing](docs/features/contributing.md)
 
-## Поверхность для модели
+## Поверхность для модели и конфигурация
 
-- Промпт прогона: задача, блок доски за ней: [run-prompt-composition](docs/features/run-prompt-composition.md)
-- Графовые указания достаются только запускам с доски: [graphify-guidance-scope](docs/features/graphify-guidance-scope.md)
-- Промпты host-половины на английском: [model-prompt-language](docs/features/model-prompt-language.md)
-- Десять инструментов `tasks_flow_*`, `tasks_flow_verify` нет: [agent-tool-surface](docs/features/agent-tool-surface.md)
-- Контракт расширений: четыре подместа, очистка учётных данных: [extension-contract](docs/features/extension-contract.md)
-
-## Инфраструктура
-
-- Защита питания `preventIdleSleep`: [power-protection](docs/features/power-protection.md)
-- Свой канал телеметрии `dsh-tasks-flow`: [telemetry-channel](docs/features/telemetry-channel.md)
-- Размещение файлов и тестов: [file-layout-and-tests](docs/features/file-layout-and-tests.md)
-- Проверки перед коммитом: [checks](docs/features/checks.md); `build` обязателен — доска работает на собранном `lib/`, без пересборки правка не развёрнута, и отчёт прогона помечает требование перезапуска сервиса
+- Промпт прогона (board-блок одним блоком), графовые указания, язык промптов, контекст запуска: [prompt](docs/features/prompt.md)
+- Инструменты `tasks_flow_*`, контракт расширений: [model-surface](docs/features/model-surface.md)
+- Конфигурация — документ Host; выбор проектов и вид — `localStorage`: [view-state](docs/features/view-state.md)
+- Суточный лимит токенов и сводки расхода карточек: [spend](docs/features/spend.md)
+- Защита питания и собственный канал телеметрии: [platform](docs/features/platform.md)

@@ -364,7 +364,7 @@ describe('the uniqueness constraint of the stored document', () => {
 
     // Then the card that lived in the project keeps the number it shows, and the moved
     // card is numbered again inside it: uniqueness in the project wins over the number
-    // the loose card carried (docs/features/card-numbering.md)
+    // the loose card carried (docs/features/card-model.md)
     const cards = ledger.state().tasks
     expect(cards.find(task => task.id === 'a')?.number).toBe(3)
     expect(cards.find(task => task.id === 'b')?.number).toBe(4)

@@ -125,7 +125,7 @@ Text the person wrote passes through `escapeProvenanceDelimiter`, so words of an
 - The gates of an answer are a per-run override, so `research` and `experiment` cards and cards without a worktree cannot ask for them; the refusal says why.
 - The prompt of an answer is the question block plus the facts of this execution, in every route; a fallback or fresh conversation is pointed at the card to read rather than given its prompt again — see [the later note](../bug-fix/2026-12-13-question-answer-runs-carry-only-the-answer.md).
 - The choice of conversation needs the session roster: an unknown roster answers in a fresh conversation instead of a session the board cannot see.
-- `docs/features/execution-runner.md` owns the running of an answer and its prompt, `docs/features/card-phase-interface.md` owns what an answer does to the column, `docs/features/report-request.md` owns the report exemption; this note owns the reasoning behind the split.
+- `docs/features/execution.md` owns the running of an answer and its prompt, the board's phase contract owns what an answer does to the column, `docs/features/reports.md` owns the report exemption; this note owns the reasoning behind the split.
 - The Host half, the wire action and the client controller changed, so a running service picks the action up after a DSH restart; the browser half of the feature (the dialogs) is the next step of the redesign.
 
 ## Required verification

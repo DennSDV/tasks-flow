@@ -4,7 +4,7 @@ Status: implemented
 
 ## Problem
 
-Creating a card means choosing the same four execution targets again. A deployment that runs every card under one agent preset, permission, model and reasoning level re-picks the same four values in the new-task dialog, and a model creating cards from a conversation passes them on every `task_board_create` call. Nothing in the board's settings says where a NEW card starts: those settings cover the board's runtime behavior and goal acceptance, and the create path stores exactly what its caller sent, so an omitted execution target keeps meaning "no pin, resolved at run time".
+Creating a card means choosing the same four execution targets again. A deployment that runs every card under one agent preset, permission, model and reasoning level re-picks the same four values in the new-task dialog, and a model creating cards from a conversation passes them on every `tasks_flow_create` call. Nothing in the board's settings says where a NEW card starts: those settings cover the board's runtime behavior and goal acceptance, and the create path stores exactly what its caller sent, so an omitted execution target keeps meaning "no pin, resolved at run time".
 
 Reinterpreting an omitted target as "use the default" would change that meaning everywhere at once: the GUI form, the board's own agent tool and the extension provider's `tasks.create` write through the same create path, and the one-time `import` action normalizes stored rows of its own.
 
@@ -22,7 +22,7 @@ A card created under a FEATURE takes its settings from that feature's own settin
 
 A default permission may sit above the session permission baseline. That is a configuration choice, not a bypass: the value is only what the form offers, and the existing pre-execution gate is untouched, so a card whose effective permission is above the baseline still refuses to run until a human confirms that binding.
 
-The Host create path opts in. The create action gains the boolean `applyCardDefaults`, which fills the targets the caller left out with the board defaults, and `task_board_create` sets it. Without the flag the action behaves exactly as before, so the extension provider's `tasks.create` and the legacy browser import — neither of which sets it — keep their own meaning for an absent field.
+The Host create path opts in. The create action gains the boolean `applyCardDefaults`, which fills the targets the caller left out with the board defaults, and `tasks_flow_create` sets it. Without the flag the action behaves exactly as before, so the extension provider's `tasks.create` and the legacy browser import — neither of which sets it — keep their own meaning for an absent field.
 
 A saved default reaches a page that is already open. The board's client follows the settings form the settings card saves through: when the signature of the four `cardDefault*` keys changes it re-reads the authoritative Host snapshot (`BoardController.refreshHostState()`), so a new-task dialog opened later in the same page session prefills from the saved values with no reload, and a cleared default stops being offered at once — the Host represents "not configured" by omitting the key, so the browser mirror takes that field from the snapshot rather than from the previous value. One save causes one re-read; a write to any other setting causes none.
 
@@ -54,5 +54,5 @@ A saved default reaches a page that is already open. The board's client follows 
 - A deployment that wants one agent preset, permission, model and reasoning level for its cards states them once; any card may still differ, and an unconfigured default keeps today's behavior for everyone else.
 - The defaults cannot lift the permission gate: they change what the new-card form offers, not what the Host lets run.
 - A task under a feature that states a binding runs under that binding: the board's configured default permission no longer fills the task's own binding in its place, because a task that pinned it would run under the deployment default rather than under its feature's binding.
-- The GUI dialog and `task_board_create` with `applyCardDefaults: true` now agree on where an unset target lands; the extension provider's own create path and the legacy browser import are unchanged and keep their own meaning for an omitted field.
+- The GUI dialog and `tasks_flow_create` with `applyCardDefaults: true` now agree on where an unset target lands; the extension provider's own create path and the legacy browser import are unchanged and keep their own meaning for an omitted field.
 - The settings card gains four keys in a topic of its own, so the collapsed topic row that names them carries the whole feature; a deployment that never opens it is unaffected.

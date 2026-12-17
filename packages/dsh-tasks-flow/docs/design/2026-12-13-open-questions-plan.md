@@ -48,7 +48,7 @@
 - `src/client/board/RunResults.tsx`, `RunResultEscalateModal.tsx`, новые диалоги — строка вопроса, действия, окно объяснения.
 - `src/client/board/question-summary.ts`, `TaskCard.tsx` — сводка и отметка плашки.
 - `src/client/locales.ts` + `packages/dsh-i18n` — ключи en/ru.
-- Docs: `docs/features/run-results.md` (владелец), `agent-tool-surface.md`, `card-phase-interface.md`, `execution-runner.md`, `report-request.md`, `settled-column.md`, `auto-review.md`; Agent Note в `.agents/notes/implemented/feature/`.
+- Docs: `docs/features/reports.md` (владелец), `model-surface.md`, `workflow.md`, `execution.md`, `reports.md`, `board-view.md`, `review.md`; Agent Note в `.agents/notes/implemented/feature/`.
 
 ## Interfaces (общие, фиксируются здесь)
 
@@ -68,7 +68,7 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 
 ### Task 1: Ядро и миграция
 
-**Files:** Modify `src/core/tasks.ts`, `src/core/card-results.ts`, `src/core/task-merge.ts`; schema/migration в host-реестре; Test `tests/open-questions-model.spec.ts`, `tests/task-merge.spec.ts`. Docs: `docs/features/run-results.md` (раздел данных), Agent Note.
+**Files:** Modify `src/core/tasks.ts`, `src/core/card-results.ts`, `src/core/task-merge.ts`; schema/migration в host-реестре; Test `tests/open-questions-model.spec.ts`, `tests/task-merge.spec.ts`. Docs: `docs/features/reports.md` (раздел данных), Agent Note.
 
 **Interfaces:** Produces `CardOpenQuestion` (+number, kind, entries), `QuestionEntry`, `questionNextNumber`, `hasOperatorMark`, нормализацию и слияние новых полей.
 
@@ -76,11 +76,11 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 - [x] Тест: нормализация чинит entries (автор, kind, пределы текста), слияние целой карточки сохраняет number/kind/entries и счётчик.
 - [x] Реализовать поля, счётчик, нормализацию, слияние, миграцию.
 - [x] `pnpm --filter @local/dsh-tasks-flow exec vitest run tests/open-questions-model.spec.ts tests/task-merge.spec.ts` → PASS.
-- [x] Обновить run-results.md (данные), написать Agent Note решения. Коммит `feat(tasks-flow): open question numbers, kind and entries`.
+- [x] Обновить reports.md (данные), написать Agent Note решения. Коммит `feat(tasks-flow): open question numbers, kind and entries`.
 
 ### Task 2: Инструменты, Host-действия и эскалация
 
-**Files:** Modify `src/core/use-cases/task-result.ts`, `src/core/use-cases/task-escalation.ts`, `src/host/agent-tools.ts`, `src/host-ledger.ts`; Test `tests/run-results.spec.ts`, `tests/task-escalation.spec.ts`, `tests/agent-tools.spec.ts`. Docs: `agent-tool-surface.md`, `run-results.md` (действия).
+**Files:** Modify `src/core/use-cases/task-result.ts`, `src/core/use-cases/task-escalation.ts`, `src/host/agent-tools.ts`, `src/host-ledger.ts`; Test `tests/run-results.spec.ts`, `tests/task-escalation.spec.ts`, `tests/agent-tools.spec.ts`. Docs: `model-surface.md`, `reports.md` (действия).
 
 **Interfaces:** Consumes Task 1. Produces действия comment/answer/reopen-question с проверкой авторства, вид вопроса в `openQuestions`/`findings`, эскалацию с переносом записей и опциями гейтов.
 
@@ -91,7 +91,7 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 
 ### Task 3: Прогоны продолжения по вопросу
 
-**Files:** Create `src/core/use-cases/task-question-continuation.ts`; Modify `src/core/session-reuse.ts`, `src/host-runner.ts`, `src/host-service.ts`, `src/core/card-phase.ts`; Test `tests/question-continuation.spec.ts`, `tests/workflow-question-continuation.spec.ts`. Docs: `card-phase-interface.md`, `execution-runner.md`, `report-request.md`.
+**Files:** Create `src/core/use-cases/task-question-continuation.ts`; Modify `src/core/session-reuse.ts`, `src/host-runner.ts`, `src/host-service.ts`, `src/core/card-phase.ts`; Test `tests/question-continuation.spec.ts`, `tests/workflow-question-continuation.spec.ts`. Docs: `workflow.md`, `execution.md`, `reports.md`.
 
 **Interfaces:** Consumes Task 1, 2. Produces действие `question-continuation`, промт блока вопроса, политику гейтов, освобождение от report-missing, тихий возврат.
 
@@ -102,7 +102,7 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 
 ### Task 4: Клиентский интерфейс
 
-**Files:** Modify `src/client/board/RunResults.tsx`, `RunResultEscalateModal.tsx`; Create диалоги объяснения/эскалации в сессии/комментария, окно объяснения; Modify `src/client/locales.ts`, `packages/dsh-i18n`; Test `tests/run-results-view.spec.tsx`. Docs: `run-results.md` (UI).
+**Files:** Modify `src/client/board/RunResults.tsx`, `RunResultEscalateModal.tsx`; Create диалоги объяснения/эскалации в сессии/комментария, окно объяснения; Modify `src/client/locales.ts`, `packages/dsh-i18n`; Test `tests/run-results-view.spec.tsx`. Docs: `reports.md` (UI).
 
 **Interfaces:** Consumes Task 1–3. Produces строку вопроса (номер, плашка вида, отметка решения, история, 5 действий), диалоги, окно объяснения, переоткрытие, группировку эскалаций, недоступность гейтов.
 
@@ -112,7 +112,7 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 
 ### Task 5: Плашка и сводка
 
-**Files:** Modify `src/client/board/question-summary.ts`, `src/client/board/TaskCard.tsx`; Test `tests/question-summary.spec.ts`, `tests/board-view.spec.tsx`. Docs: `settled-column.md`, `run-results.md` (сводка).
+**Files:** Modify `src/client/board/question-summary.ts`, `src/client/board/TaskCard.tsx`; Test `tests/question-summary.spec.ts`, `tests/board-view.spec.tsx`. Docs: `board-view.md`, `reports.md` (сводка).
 
 **Interfaces:** Consumes Task 1 (`hasOperatorMark`). Produces отметку плашки только при операторской отметке, сводку полной истории.
 
@@ -122,7 +122,7 @@ interface CardOpenQuestion { /* прежние поля */ number: number; kind:
 
 ### Task 6: Брифы
 
-**Files:** Modify `src/host-service.ts` (`reviewBrief`), контекст запуска (`src/core/launch-context.ts`); Test `tests/review-brief.spec.ts`, `tests/launch-context.spec.ts`. Docs: `auto-review.md`.
+**Files:** Modify `src/host-service.ts` (`reviewBrief`), контекст запуска (`src/core/launch-context.ts`); Test `tests/review-brief.spec.ts`, `tests/launch-context.spec.ts`. Docs: `review.md`.
 
 **Interfaces:** Consumes Task 1, 2. Produces бриф ревьюера и контекст запуска с записями вопроса; описание эскалации несёт решение (Task 2).
 

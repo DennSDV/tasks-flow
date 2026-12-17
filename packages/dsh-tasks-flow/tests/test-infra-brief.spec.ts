@@ -5,7 +5,7 @@
  * infrastructure missing or broken (design
  * `docs/design/2026-12-13-test-infrastructure-bootstrap.md`, §4.4). The brief
  * is model-facing text, so it is English (contract
- * `docs/features/model-prompt-language.md`), and it is generated without a
+ * `docs/features/prompt.md`), and it is generated without a
  * model: a case pins the exact facts the run has to carry — the report
  * environment variable, the report shape, the passport path and schema, the
  * AGENTS.md section with no size ceiling, the project gates and the

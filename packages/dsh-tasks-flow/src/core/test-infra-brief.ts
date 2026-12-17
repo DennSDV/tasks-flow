@@ -9,7 +9,7 @@
  * fact it must carry is fixed here:
  *
  * - the runner writes the JSON report to the path named by
- *   `TASKS_FLOW_TEST_REPORT` (contract `docs/features/auto-verification.md`);
+ *   `TASKS_FLOW_TEST_REPORT` (contract `docs/features/project-testing.md`);
  * - the test passport lives at `.dsh-tasks-flow/test.json` with the schema of
  *   `core/test-passport.ts` (`command`, `reportPath`, `timeoutMinutes`,
  *   `runner`), read from the BASE branch;
@@ -18,7 +18,7 @@
  * - the project's own gates pass and the result is committed.
  *
  * All model-facing text is English (contract
- * `docs/features/model-prompt-language.md`). The card TITLE is the one line
+ * `docs/features/prompt.md`). The card TITLE is the one line
  * the design states verbatim for the operator's board (the operator-visible
  * label, not prompt prose).
  *

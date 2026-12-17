@@ -3217,7 +3217,7 @@ export class TasksFlowHostService {
    * hangs under a feature, the round and the level's own instruction. It
    * carries NO card text, NO diff and NO computed facts, because the reviewer
    * is a session of the same board and reads all of that itself by the id it
-   * is given (see `docs/features/auto-review.md`). Pasting the materials into
+   * is given (see `docs/features/review.md`). Pasting the materials into
    * the prompt was the old way, and on a card with a big report it grew the
    * auditor prompt by hundreds of thousands of characters to hand over what the
    * reviewer could fetch in one call.
