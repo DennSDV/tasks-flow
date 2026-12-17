@@ -755,13 +755,10 @@ export function RunResultsSection({
     escalated: counts.escalated,
   })
   const allSummary = questionSummaryLine(counts)
-  // The closed row's echo: the run count, and the waiting questions when the
-  // card has them. Both halves reuse the very strings the opened section
-  // paints, so the fold can never promise what the body does not hold.
-  const foldSummary = [
-    t('detail.runResults.history.count', { count: String(count) }),
-    ...(counts.open > 0 ? [t('detail.runResults.questions.count', { count: String(counts.open) })] : []),
-  ].join(' · ')
+  // The closed row's echo: the run count. The questions are not folded away
+  // any more (round four) — they read below the row — so the summary says
+  // only what the body actually holds.
+  const foldSummary = t('detail.runResults.history.count', { count: String(count) })
   const cards = controller.getSnapshot().tasks
   /** Find a card of the board by its id. */
   const findCard = (cardId: string): TaskRecord | undefined => cards.find(card => card.id === cardId)
@@ -824,8 +821,11 @@ export function RunResultsSection({
           order the card's detail section takes, card #311). */}
       {expected !== '' && (
         <div className={css.runResultExpected} data-dsh-part="expected-result">
-          <h5 className={css.runResultBlockTitle}>{t('detail.expectedResult')}</h5>
-          <ClampedMarkdown source={expected} size="small" />
+          <ClampedMarkdown
+            source={expected}
+            size="small"
+            heading={<h5 className={css.runResultBlockTitle}>{t('detail.expectedResult')}</h5>}
+          />
         </div>
       )}
 
@@ -833,27 +833,84 @@ export function RunResultsSection({
           a record that carries no short outcome falls back to the first line
           of the report it wrote. */}
       <div className={css.runResultOutcome} data-run-outcome="">
-        <h5 className={css.runResultBlockTitle}>{t('detail.runResults.outcome')}</h5>
         {latest === undefined
-          ? <p className={css.runResultOutcomeText}>{t('detail.runResults.outcome.empty')}</p>
-          : (
+          ? (
             <>
-              {/* Card 311 rework: a saved report is a long text like any other,
-                  so it reads behind the same compact clamp as the expectation
-                  instead of pushing the questions and the history down. */}
-              <ClampedMarkdown source={outcome} size="small" />
+              <h5 className={css.runResultBlockTitle}>{t('detail.runResults.outcome')}</h5>
+              <p className={css.runResultOutcomeText}>{t('detail.runResults.outcome.empty')}</p>
+            </>
+          )
+          : (
+            /* Card 311 rework: a saved report is a long text like any other,
+               so it reads behind the same compact clamp as the expectation
+               instead of pushing the questions and the history down. The run
+               time is the area's trailing line: resting on it keeps the body
+               open too (round four). */
+            <ClampedMarkdown
+              source={outcome}
+              size="small"
+              heading={<h5 className={css.runResultBlockTitle}>{t('detail.runResults.outcome')}</h5>}
+            >
               <p className={css.runResultOutcomeTime}>
                 {t('detail.runResults.outcome.lastRun', { time: formatHostTimestamp(latest.createdAt, timeZone) })}
               </p>
-            </>
+            </ClampedMarkdown>
           )}
       </div>
 
-      {/* The questions the card's runs left for a person. They live outside the
-          history: a question that waits for a decision must be seen even when
-          the history is not opened. The ones that no longer wait stay on the
-          card too, folded away under them — closing a question answers it, it
-          does not erase what was asked. */}
+      {/* The history of the runs: one line per run, the details behind the
+          click. */}
+      <div className={css.runResultHistory} data-run-history="">
+        <h5 className={css.runResultBlockTitle}>
+          {t('detail.runResults.history.count', { count: String(count) })}
+        </h5>
+        {count === 0
+          ? <p className={css.detailText}>{t('detail.runResults.empty')}</p>
+          : (
+            <>
+              {count > 1 && (
+                <div className={css.runResultSort} role="group" aria-label={t('detail.runResults.sort')}>
+                  <button
+                    type="button"
+                    className={css.runResultSortButton}
+                    aria-pressed={order === 'newest'}
+                    onClick={() => { setOrder('newest') }}
+                  >
+                    {t('detail.runResults.sort.newest')}
+                  </button>
+                  <button
+                    type="button"
+                    className={css.runResultSortButton}
+                    aria-pressed={order === 'oldest'}
+                    onClick={() => { setOrder('oldest') }}
+                  >
+                    {t('detail.runResults.sort.oldest')}
+                  </button>
+                </div>
+              )}
+              <ul className={css.runResultList}>
+                {sorted.map(record => (
+                  <RunResultRow
+                    key={record.id}
+                    record={record}
+                    taskId={task.id}
+                    timeZone={timeZone}
+                    controller={controller}
+                    editable={editable}
+                  />
+                ))}
+              </ul>
+            </>
+          )}
+      </div>
+      </div>
+
+      {/* The questions the card's runs left for a person. Card 311 rework
+          round four: they live below the results fold, not inside it — a
+          question that waits for a decision must be seen even when the results
+          are closed. The ones that no longer wait stay on the card too, folded
+          away under them: closing a question answers it, it does not erase
+          what was asked. */}
       {counts.total > 0 && (
         <div
           className={css.runResultQuestions}
@@ -909,53 +966,6 @@ export function RunResultsSection({
           )}
         </div>
       )}
-
-      {/* The history of the runs: one line per run, the details behind the
-          click. */}
-      <div className={css.runResultHistory} data-run-history="">
-        <h5 className={css.runResultBlockTitle}>
-          {t('detail.runResults.history.count', { count: String(count) })}
-        </h5>
-        {count === 0
-          ? <p className={css.detailText}>{t('detail.runResults.empty')}</p>
-          : (
-            <>
-              {count > 1 && (
-                <div className={css.runResultSort} role="group" aria-label={t('detail.runResults.sort')}>
-                  <button
-                    type="button"
-                    className={css.runResultSortButton}
-                    aria-pressed={order === 'newest'}
-                    onClick={() => { setOrder('newest') }}
-                  >
-                    {t('detail.runResults.sort.newest')}
-                  </button>
-                  <button
-                    type="button"
-                    className={css.runResultSortButton}
-                    aria-pressed={order === 'oldest'}
-                    onClick={() => { setOrder('oldest') }}
-                  >
-                    {t('detail.runResults.sort.oldest')}
-                  </button>
-                </div>
-              )}
-              <ul className={css.runResultList}>
-                {sorted.map(record => (
-                  <RunResultRow
-                    key={record.id}
-                    record={record}
-                    taskId={task.id}
-                    timeZone={timeZone}
-                    controller={controller}
-                    editable={editable}
-                  />
-                ))}
-              </ul>
-            </>
-          )}
-      </div>
-      </div>
 
       {/* The question dialogs belong outside the folded body: they open over the
           panel, so closing the fold must not hide a dialog the reader is in. */}

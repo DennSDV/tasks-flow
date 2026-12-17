@@ -2116,8 +2116,13 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
           <div className={css.detailColumns} data-detail-layout="columns">
             <div className={css.detailColumn} data-detail-column="content">
               <section className={css.detailSection}>
-                <h4>{t('detail.description')}</h4>
-                <ClampedMarkdown source={current.description !== '' ? current.description : '—'} size="large" />
+                {/* Card 311 rework round four: the label belongs to the clamped
+                    area, so resting on it opens the body just like the text. */}
+                <ClampedMarkdown
+                  source={current.description !== '' ? current.description : '—'}
+                  size="large"
+                  heading={<h4>{t('detail.description')}</h4>}
+                />
               </section>
 
               {/* The run prompt belongs to the kinds that are run on their own.
@@ -2127,8 +2132,11 @@ export function TaskDetail({ controller, task, phase = 'open' }: { controller: B
                   is, then what it asks for, and only then what came back. */}
               {hasRunPrompt && (
                 <section className={css.detailSection}>
-                  <h4>{t('detail.prompt')}</h4>
-                  <ClampedMarkdown source={current.prompt !== '' ? current.prompt : current.title} size="large" />
+                  <ClampedMarkdown
+                    source={current.prompt !== '' ? current.prompt : current.title}
+                    size="large"
+                    heading={<h4>{t('detail.prompt')}</h4>}
+                  />
                 </section>
               )}
 

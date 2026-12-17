@@ -192,6 +192,37 @@ describe('expandable read-only body', () => {
     expect(body.style.maxHeight).toBe('200px')
   })
 
+  it('user entering the area by its heading opens the body and the move to the toggle keeps it open', async () => {
+    // Given a clamped body whose area carries a heading above it
+    stubContentHeight(500)
+    const container = await mount(<ClampedMarkdown source={'line\n'.repeat(60)} heading={<h4>Label</h4>} />)
+    const body = bodyOf(container)
+    const heading = container.querySelector('h4') as HTMLElement
+
+    // When the pointer enters by the heading and rests one second
+    act(() => { heading.dispatchEvent(new MouseEvent('pointerover', { bubbles: true })) })
+    act(() => { vi.advanceTimersByTime(1000) })
+
+    // Then the body opened: the heading belongs to the area (card 311 round four)
+    expect(body.getAttribute('data-hover')).toBe('truncated')
+
+    // When the pointer moves from the text onto the toggle inside the same area
+    const toggle = container.querySelector('button[aria-label]') as HTMLElement
+    act(() => { body.dispatchEvent(new MouseEvent('pointerout', { bubbles: true, relatedTarget: toggle })) })
+    act(() => { toggle.dispatchEvent(new MouseEvent('pointerover', { bubbles: true, relatedTarget: body })) })
+
+    // Then the body stays open: the pointer never left the area, so the
+    // chevron is reachable without the collapse chasing the mouse
+    expect(body.getAttribute('data-hover')).toBe('truncated')
+
+    // When the pointer leaves the whole area
+    act(() => { toggle.dispatchEvent(new MouseEvent('pointerout', { bubbles: true })) })
+
+    // Then the area closes back to the clamp
+    expect(body.getAttribute('data-hover')).toBe('false')
+    expect(body.getAttribute('data-clamped')).toBe('true')
+  })
+
   it('user cycling the pointer over two bodies leaves both fully collapsed', async () => {
     // Given two clamped bodies side by side (the detail description and prompt)
     stubContentHeight(500)

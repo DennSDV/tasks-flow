@@ -2440,6 +2440,24 @@ button.priorityValue:hover:not(:disabled) {
   height: 20px;
 }
 
+/* Card 311 rework round four: the heading, the clamped body with its toggle
+   and the block's trailing line form one hover area — the pointer intent is
+   read off this box, so entering by the label opens the body and crossing
+   from the text onto the chevron keeps it open: the pointer never left. */
+.clampArea {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Inside the graded blocks the label sits one step closer to its body, the
+   same air the blocks had before the area was introduced. */
+.runResultExpected .clampArea,
+.runResultOutcome .clampArea {
+  gap: 4px;
+}
+
 /* The clamp and its toggle share this positioned wrapper (card 311 rework
    round three): the chevron sits on the fade of the clamped body, so the
    toggle never costs a row of its own. */
@@ -2686,9 +2704,10 @@ button.priorityValue:hover:not(:disabled) {
    outcome — the label is not aligned with the body text: it is a small
    colored tag, so no divider line and no extra padding are needed to keep
    the heading from reading as the first line of the report (card 311
-   rework). */
-.runResultExpected > .runResultBlockTitle,
-.runResultOutcome > .runResultBlockTitle {
+   rework). Round four moved the label inside the hover area, so the rule
+   reaches it as a descendant. */
+.runResultExpected .runResultBlockTitle,
+.runResultOutcome .runResultBlockTitle {
   color: var(--dsw-alias-state-business-primary);
 }
 

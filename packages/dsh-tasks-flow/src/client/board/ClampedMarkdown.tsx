@@ -6,14 +6,17 @@
  * untouched — no toggle, no fade, no extra markup behaviour.
  *
  * Card #292 adds the read-only half of the board's field behaviour: a pointer
- * that rests on the body for a second opens it smoothly to at most 15 rendered
- * lines (or to the real content height when the text is shorter), and taking
- * the pointer away closes it again. The manual toggle keeps its full reveal —
- * the hover open is a preview, not a replacement: content past the cap stays
- * reachable through it, which is what the owning clamp contract settled on
- * (no nested scroll port stealing the wheel).
+ * that rests on the area for a second opens the body smoothly to at most 15
+ * rendered lines (or to the real content height when the text is shorter), and
+ * taking the pointer away from the whole area closes it again. The area is the
+ * heading, the body, its toggle and the block's trailing line (card 311
+ * rework round four): crossing from the text onto the chevron keeps the body
+ * open, because the pointer never left the area. The manual toggle keeps its
+ * full reveal — the hover open is a preview, not a replacement: content past
+ * the cap stays reachable through it, which is what the owning clamp contract
+ * settled on (no nested scroll port stealing the wheel).
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import css from '../board.module.css'
 import { t } from '../locales.ts'
 import { EXPANDED_LINES, grownHeightPx, HOVER_EXPAND_DELAY_MS } from './field-expand.ts'
@@ -50,7 +53,14 @@ const SIZE_CLASS: Record<ClampSize, string> = {
   small: 'clampSmall',
 }
 
-export function ClampedMarkdown({ source, size }: { source: string; size?: ClampSize }) {
+export function ClampedMarkdown({ source, size, heading, children }: {
+  source: string
+  size?: ClampSize
+  /** The block's own label; it lives inside the area, so resting on it opens the body. */
+  heading?: ReactNode
+  /** The block's trailing line (the run time); it belongs to the area too. */
+  children?: ReactNode
+}) {
   const [expanded, setExpanded] = useState(false)
   const [overflowing, setOverflowing] = useState(false)
   // The hover open carries the pixel height it reached (min of content and
@@ -98,69 +108,76 @@ export function ClampedMarkdown({ source, size }: { source: string; size?: Clamp
   }, [source, expanded, hover])
 
   const clamped = overflowing && !expanded && hover === null
+  // The hover intent of the whole area (card 311 rework round four): entering
+  // anywhere of it — the heading, the text, the chevron or the trailing line —
+  // starts the dwell, and only leaving the area as a whole closes the body.
+  const startHover = (): void => {
+    // Only an overflowing, not manually opened body takes the hover
+    // intent; the manual full reveal is already the taller answer.
+    if (!overflowing || expanded || hover !== null || timerRef.current !== null) return
+    const node = bodyRef.current
+    if (node === null) return
+    timerRef.current = globalThis.setTimeout(() => {
+      timerRef.current = null
+      const current = bodyRef.current
+      if (current === null) return
+      const target = grownHeightPx(current, EXPANDED_LINES)
+      setHover({ px: target, truncated: current.scrollHeight > target })
+    }, HOVER_EXPAND_DELAY_MS)
+  }
+  const endHover = (): void => {
+    stopTimer()
+    setHover(null)
+  }
   return (
-    // Card 311 rework round 3: the body and its toggle share a positioned
-    // wrapper, so the chevron sits on the fade instead of costing a row.
-    <div className={css.clampWrap}>
-      <div
-        ref={bodyRef}
-        className={size === undefined ? css.clampBody : `${css.clampBody} ${css[SIZE_CLASS[size]]}`}
-        data-clamped={clamped}
-        data-hover={hover === null || expanded ? 'false' : hover.truncated ? 'truncated' : 'full'}
-        style={hover === null || expanded ? undefined : { maxHeight: `${hover.px}px` }}
-        onPointerEnter={() => {
-          // Only an overflowing, not manually opened body takes the hover
-          // intent; the manual full reveal is already the taller answer.
-          if (!overflowing || expanded || hover !== null || timerRef.current !== null) return
-          const node = bodyRef.current
-          if (node === null) return
-          timerRef.current = globalThis.setTimeout(() => {
-            timerRef.current = null
-            const current = bodyRef.current
-            if (current === null) return
-            const target = grownHeightPx(current, EXPANDED_LINES)
-            setHover({ px: target, truncated: current.scrollHeight > target })
-          }, HOVER_EXPAND_DELAY_MS)
-        }}
-        onPointerLeave={() => {
-          stopTimer()
-          setHover(null)
-        }}
-      >
-        <TaskMarkdown source={source} />
-      </div>
-      {overflowing && (
-        <button
-          type="button"
-          className={`${css.linkButton} ${css.clampToggle}`}
-          aria-expanded={expanded}
-          aria-label={expanded ? t('detail.collapse') : t('detail.expand')}
-          title={expanded ? t('detail.collapse') : t('detail.expand')}
-          onClick={() => {
-            setHover(null)
-            stopTimer()
-            setExpanded(!expanded)
-          }}
+    <div className={css.clampArea} onPointerEnter={startHover} onPointerLeave={endHover}>
+      {heading}
+      {/* Card 311 rework round 3: the body and its toggle share a positioned
+          wrapper, so the chevron sits on the fade instead of costing a row. */}
+      <div className={css.clampWrap}>
+        <div
+          ref={bodyRef}
+          className={size === undefined ? css.clampBody : `${css.clampBody} ${css[SIZE_CLASS[size]]}`}
+          data-clamped={clamped}
+          data-hover={hover === null || expanded ? 'false' : hover.truncated ? 'truncated' : 'full'}
+          style={hover === null || expanded ? undefined : { maxHeight: `${hover.px}px` }}
         >
-          {/* Card 311 rework: the toggle is a chevron icon, not a text line,
-              so it stops costing a whole row under every clamped body. The
-              accessible name stays the locale word through aria-label. */}
-          <svg
-            aria-hidden="true"
-            className={css.clampToggleIcon}
-            viewBox="0 0 16 16"
-            width="14"
-            height="14"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <TaskMarkdown source={source} />
+        </div>
+        {overflowing && (
+          <button
+            type="button"
+            className={`${css.linkButton} ${css.clampToggle}`}
+            aria-expanded={expanded}
+            aria-label={expanded ? t('detail.collapse') : t('detail.expand')}
+            title={expanded ? t('detail.collapse') : t('detail.expand')}
+            onClick={() => {
+              setHover(null)
+              stopTimer()
+              setExpanded(!expanded)
+            }}
           >
-            {expanded ? <path d="M4 10l4-4 4 4" /> : <path d="M4 6l4 4 4-4" />}
-          </svg>
-        </button>
-      )}
+            {/* Card 311 rework: the toggle is a chevron icon, not a text line,
+                so it stops costing a whole row under every clamped body. The
+                accessible name stays the locale word through aria-label. */}
+            <svg
+              aria-hidden="true"
+              className={css.clampToggleIcon}
+              viewBox="0 0 16 16"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              {expanded ? <path d="M4 10l4-4 4 4" /> : <path d="M4 6l4 4 4-4" />}
+            </svg>
+          </button>
+        )}
+      </div>
+      {children}
     </div>
   )
 }
