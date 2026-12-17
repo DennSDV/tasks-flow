@@ -621,6 +621,21 @@ export function promptText(task: TaskRecord, context: PromptContext = {}): strin
       workReportPromptSection(task, context.workReport),
     )
   }
+  // An AUTOMATIC FIX of a red board test that continues the card's own
+  // conversation carries nothing but what the test found: the failed checks and
+  // the tail of the script's output. The conversation above already holds the
+  // card's instruction, so repeating the whole first-step prompt would make the
+  // model read the same task twice; the report section says what was wrong, and
+  // the rework preamble says what to do about it. The report instruction stays:
+  // the fix still owes the card its result. A fix that opens a FRESH
+  // conversation keeps the full prompt: that conversation has never seen the
+  // card, and the body is the only instruction it can act on.
+  if (context.rework?.origin === 'test' && context.rework.continued !== false) {
+    return joinPromptSections(
+      reworkPromptPreamble(context),
+      workReportPromptSection(task, context.workReport),
+    )
+  }
   // A run that answers an open question carries only what this answer adds. The
   // conversation that raised it holds the card, its yardstick and the report
   // rules above, so repeating them would make the model read the same task

@@ -141,6 +141,63 @@ describe('the single instruction block of a card run prompt', () => {
     expect(composed.indexOf('PROVENANCE END')).toBeLessThan(composed.indexOf(RUN_INSTRUCTION_BLOCK_HEADER))
   })
 
+  it('operator running a card after a red board test gets the report only, not the card instruction again', () => {
+    // Given an automatic fix of a red test that continues the card's own
+    // conversation: that conversation already holds the card's instruction
+    // When the board composes the prompt of the rework run
+    const failure = '## The board test reported a failure\n\nThe project test script reported these failed checks:\n\n- unit [failed]: the widget does not work\n'
+    const composed = promptText(card(), {
+      rework: { origin: 'test', instructions: failure, continued: true },
+      workReport: { cardId: 'task-1' },
+    })
+
+    // Then the card body is NOT repeated: the fix carries only the test report
+    expect(composed).not.toContain('Fix the red button')
+    // And the failed checks and the output stand in the prompt, framed as
+    // board text by the delimiter pair
+    expect(composed).toContain('- unit [failed]: the widget does not work')
+    expect(composed).toContain('REWORK INSTRUCTIONS BEGIN')
+    expect(composed).toContain('The board ran the project test script on this card and it did not pass.')
+    // And the report duty stays: the rework still owes the card its result
+    expect(composed).toContain('Report this run on card task-1')
+    // And the card text appears nowhere: not even a second copy after the block
+    expect(composed.indexOf('Fix the red button')).toBe(-1)
+  })
+
+  it('operator sees a test fix that opens a fresh conversation keep the full prompt', () => {
+    // Given the card's conversation is gone, so the fix starts a fresh one
+    // When the board composes the prompt of the rework run
+    const failure = '## The board test reported a failure\n\nThe project test script reported these failed checks:\n\n- unit [failed]: the widget does not work\n'
+    const composed = promptText(card(), {
+      rework: { origin: 'test', instructions: failure, continued: false },
+      workReport: { cardId: 'task-1' },
+    })
+
+    // Then the fresh conversation reads the card like any other run: the body
+    // is the only instruction it has never seen before
+    expect(composed.startsWith('Fix the red button')).toBe(true)
+    expect(composed).toContain('- unit [failed]: the widget does not work')
+    expect(composed).toContain('This run starts a fresh conversation')
+  })
+
+  it('operator sees the reworks of other origins keep the card body as before', () => {
+    // Given the reviewer-ordered rework and the operator's send-back from the
+    // test column: both carry their instructions ON TOP of the card prompt
+    // When the board composes the prompts of those runs
+    const reviewer = promptText(card(), {
+      rework: { origin: 'review', instructions: 'add the proof', continued: true },
+    })
+    const operator = promptText(card(), {
+      rework: { origin: 'operator', instructions: 'the test still fails', continued: true },
+    })
+
+    // Then neither loses the card body it carried before this rule existed
+    expect(reviewer.startsWith('Fix the red button')).toBe(true)
+    expect(reviewer).toContain('add the proof')
+    expect(operator.startsWith('Fix the red button')).toBe(true)
+    expect(operator).toContain('the test still fails')
+  })
+
   it('operator sees the report duty close the prompt after the card body', () => {
     // Given a bare card run with the report duty
     // When the board composes the prompt of the run

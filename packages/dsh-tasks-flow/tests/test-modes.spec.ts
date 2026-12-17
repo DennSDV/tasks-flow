@@ -172,6 +172,9 @@ describe('the mode auto with fixes', () => {
     const prompt = live.host.prompts.at(-1)?.text ?? ''
     expect(prompt).toContain('unit')
     expect(prompt).toContain('the widget does not work')
+    // И только они: промпт доработки, продолжающей диалог карточки, не
+    // повторяет инструкцию первого шага — она уже в этом диалоге
+    expect(prompt).not.toContain('do the work')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
   it('operator sees the card wait for a person when the fixes are spent', async () => {
