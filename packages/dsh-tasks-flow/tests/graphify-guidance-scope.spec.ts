@@ -63,23 +63,27 @@ function card(): TaskRecord {
 }
 
 describe('the board knowledge-graph guidance', () => {
-  it('carries the wording of the patch that used to reach every session', () => {
-    // The wording is not ours to change: a run must be told what every other
-    // run was told.
-    expect(createHash('sha256').update(GRAPHIFY_BOARD_GUIDANCE, 'utf8').digest('hex')).toBe(GUIDANCE_SHA256)
+  it('operator running a card reads the wording the patch that reached every session carried', () => {
+    // Given the board's own guidance text
+    // When the operator reads what a card run is told about the graph
+    const checksum = createHash('sha256').update(GRAPHIFY_BOARD_GUIDANCE, 'utf8').digest('hex')
+
+    // Then it is the wording of the patch that reached every session, word for word
+    expect(checksum).toBe(GUIDANCE_SHA256)
     expect(GRAPHIFY_BOARD_GUIDANCE).toContain('### Mandatory: Query the Graph Before Reading Files')
     expect(GRAPHIFY_BOARD_GUIDANCE).toContain('### Freshness and Cost')
   })
 
-  it('does not carry the graphify plugin\'s own policy', () => {
-    // The plugin's own instruction stays with the plugin: the board's section
-    // must not duplicate it and must not replace it.
-    for (const marker of PLUGIN_POLICY_MARKERS) {
-      expect(GRAPHIFY_BOARD_GUIDANCE).not.toContain(marker)
-    }
+  it('operator running a card reads no word of the graphify plugin own policy', () => {
+    // Given the board's own guidance text
+    // When the operator looks for the plugin's own policy in it
+    const carried = PLUGIN_POLICY_MARKERS.filter(marker => GRAPHIFY_BOARD_GUIDANCE.includes(marker))
+
+    // Then none of it is there: the plugin's own instruction stays with the plugin
+    expect(carried).toEqual([])
   })
 
-  it('reaches a session the board opened', () => {
+  it('operator running a card reads the detailed guidance in its session', () => {
     // Given a board that opened one session
     const sessions = new BoardSessionRegistry()
     sessions.mark('session-board')
@@ -91,7 +95,7 @@ describe('the board knowledge-graph guidance', () => {
     expect(text).toBe(GRAPHIFY_BOARD_GUIDANCE)
   })
 
-  it('reaches no session outside the board', () => {
+  it('operator talking outside the board reads none of the board guidance', () => {
     // Given a board that opened one session
     const sessions = new BoardSessionRegistry()
     sessions.mark('session-board')
@@ -103,13 +107,19 @@ describe('the board knowledge-graph guidance', () => {
     expect(text).toBe('')
   })
 
-  it('reaches no assembly without a session', () => {
+  it('operator whose prompt is assembled without a session reads no guidance', () => {
+    // Given a board that opened one session
     const sessions = new BoardSessionRegistry()
+    sessions.mark('session-board')
+
+    // When a prompt is assembled that names no session at all
     const text = graphifyGuidanceProvider(id => sessions.has(id), graphTools)({})
+
+    // Then it reads no guidance of the board's
     expect(text).toBe('')
   })
 
-  it('is withdrawn from a board session whose graph tools are gone', () => {
+  it('operator running a card on a deployment without the graph tools reads the guidance withdrawn', () => {
     // Given a deployment that serves no graph tool
     const sessions = new BoardSessionRegistry()
     sessions.mark('session-board')
@@ -122,7 +132,7 @@ describe('the board knowledge-graph guidance', () => {
     expect(text).toBe('')
   })
 
-  it('keeps the guidance when the tool registry cannot be read', () => {
+  it('operator running a card on a deployment that cannot be asked about its tools keeps the guidance', () => {
     // Given a deployment that serves no tool registry at all
     const sessions = new BoardSessionRegistry()
     sessions.mark('session-board')
@@ -134,24 +144,33 @@ describe('the board knowledge-graph guidance', () => {
     expect(text).toBe(GRAPHIFY_BOARD_GUIDANCE)
   })
 
-  it('is admitted under a name and an order of its own', () => {
-    expect(GRAPHIFY_GUIDANCE_SECTION_NAME).toBe('plugin:tasks-flow:graphify-guidance')
-    // Directly after the graphify plugin's own policy section (order 250).
-    expect(GRAPHIFY_GUIDANCE_SECTION_ORDER).toBe(251)
+  it('operator running a card reads the guidance under a section name and order of its own', () => {
+    // Given the board's guidance section
+    // When the operator looks at the name and the order it is admitted under
+    const name = GRAPHIFY_GUIDANCE_SECTION_NAME
+    const order = GRAPHIFY_GUIDANCE_SECTION_ORDER
+
+    // Then they are its own, directly after the graphify plugin's own policy section
+    expect(name).toBe('plugin:tasks-flow:graphify-guidance')
+    expect(order).toBe(251)
   })
 })
 
 describe('the board sessions the ledger knows', () => {
-  it('owns the session a card run used and no other', () => {
+  it('operator running a card owns the session its run used and no other', () => {
     // Given a ledger with one card whose run used one session
     const ledger = new HostTaskLedger(mkdtempSync(join(tmpdir(), 'dsh-graphify-guidance-')), () => NOW)
     ledger.saveTaskRecord(startExecution(card(), NOW, 'exec-1').task)
     ledger.attachSession('card-1', 'exec-1', 'session-board')
 
-    // Then the ledger knows that session as the board's own
-    expect(ledger.ownsSession('session-board')).toBe(true)
-    // And a conversation the operator opened is not the board's
-    expect(ledger.ownsSession('session-elsewhere')).toBe(false)
-    expect(ledger.ownsSession('')).toBe(false)
+    // When the operator asks whose conversations they are
+    const own = ledger.ownsSession('session-board')
+    const foreign = ledger.ownsSession('session-elsewhere')
+    const empty = ledger.ownsSession('')
+
+    // Then the board owns the one its run used, and no conversation of its own
+    expect(own).toBe(true)
+    expect(foreign).toBe(false)
+    expect(empty).toBe(false)
   })
 })
