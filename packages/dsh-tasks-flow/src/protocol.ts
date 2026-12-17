@@ -15,6 +15,8 @@ import type { TasksFlowTextLimits } from './core/text-limits.ts'
 import { isTaskAttachmentList } from './core/attachment.ts'
 import { isSkillSelectionList } from './core/skill-selection.ts'
 import type { TasksFlowParseAnalysis } from './core/parse-analysis.ts'
+import { normalizeParseAnalysis } from './core/parse-analysis.ts'
+import type { ParseReportEnglishDraft } from './core/parse-report.ts'
 
 export type { TasksFlowParseAnalysis, TasksFlowParseFeatureProposal } from './core/parse-analysis.ts'
 import { isCardNumber } from './core/card-number.ts'
@@ -314,6 +316,15 @@ export interface TasksFlowParseRequest {
   /** Qualified route from the model picker; absent when no route was chosen. */
   model?: string
   /**
+   * The language of the user the parse writes its main wording in.
+   *
+   * The browser reads the language its interface shows and sends the code;
+   * the Host names it to the model, so the report comes back in the language
+   * the user reads and beside it in English. An absent code leaves the
+   * choice to the note the user pasted.
+   */
+  language?: string
+  /**
    * The workspace the form targets, so the Host reads the skill roster of the
    * project the card would work in. The Host resolves the id to a path itself;
    * a path the browser names is never trusted.
@@ -350,6 +361,11 @@ export interface TasksFlowParseContext {
 
 /** Longest title the parse context carries for one related card. */
 const PARSE_CONTEXT_TITLE_LIMIT = 200
+/** Longest language code the parse request carries (characters). */
+const PARSE_LANGUAGE_LIMIT = 16
+
+/** The same draft in English: the wording the parse returned beside the user's. */
+export type TasksFlowParseEnglishDraft = ParseReportEnglishDraft
 
 /** Read one bounded card ref of the parse context; undefined when unusable. */
 function parseContextRef(value: unknown): TasksFlowParseCardRef | undefined {
@@ -404,19 +420,33 @@ export interface TasksFlowParseDraft {
    * it for review; nothing in it reaches the ledger without the operator.
    */
   analysis?: TasksFlowParseAnalysis
+  /**
+   * The same draft in English, when the model returned one.
+   *
+   * The report the operator reviews is bilingual: every section carries the
+   * wording of the user's language and the English one beside it, and the
+   * operator adds either version to the card. The kind is not repeated
+   * here: a kind is a name of a type, not a wording.
+   */
+  english?: TasksFlowParseEnglishDraft
 }
 
 /** Strict parse of a `/parse` request body; undefined rejects the request. */
 export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const record = value as { text?: unknown; model?: unknown; workspaceId?: unknown; mode?: unknown; context?: unknown }
+  const record = value as { text?: unknown; model?: unknown; workspaceId?: unknown; mode?: unknown; language?: unknown; context?: unknown }
   if (typeof record.text !== 'string' || record.text.trim() === '') return undefined
   if (record.model !== undefined && typeof record.model !== 'string') return undefined
   if (record.workspaceId !== undefined && typeof record.workspaceId !== 'string') return undefined
   if (record.mode !== undefined && typeof record.mode !== 'string') return undefined
+  if (record.language !== undefined && typeof record.language !== 'string') return undefined
   const model = typeof record.model === 'string' ? record.model.trim() : ''
   const workspaceId = typeof record.workspaceId === 'string' ? record.workspaceId.trim() : ''
   const mode = typeof record.mode === 'string' ? record.mode.trim() : ''
+  // The language of the user is a code the browser read from its own
+  // interface: an unusable one is dropped, so the parse falls back to the
+  // language of the note instead of failing.
+  const language = typeof record.language === 'string' ? record.language.trim().slice(0, PARSE_LANGUAGE_LIMIT) : ''
   // The card context is advisory prompt material: an unusable block is
   // dropped so a stale form still parses, never rejected with the request.
   const context = record.context === undefined ? undefined : parseCardContext(record.context)
@@ -425,6 +455,7 @@ export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | u
     ...(model === '' ? {} : { model }),
     ...(workspaceId === '' ? {} : { workspaceId }),
     ...(mode === '' ? {} : { mode }),
+    ...(language === '' ? {} : { language }),
     ...(context === undefined ? {} : { context }),
   }
 }
@@ -432,13 +463,38 @@ export function parseTaskParseRequest(value: unknown): TasksFlowParseRequest | u
 /** Whether a decoded reply carries the three draft strings the form accepts. */
 export function isTaskParseDraft(value: unknown): value is TasksFlowParseDraft {
   if (typeof value !== 'object' || value === null) return false
-  const record = value as { title?: unknown; description?: unknown; prompt?: unknown; type?: unknown; expectedResult?: unknown }
+  const record = value as { title?: unknown; description?: unknown; prompt?: unknown; type?: unknown; expectedResult?: unknown; english?: unknown }
   if (typeof record.title !== 'string' || typeof record.description !== 'string' || typeof record.prompt !== 'string') return false
   // The kind and the expected result are optional, but a kind this board does
   // not know is no kind at all: it is dropped rather than carried to the form.
   if (record.type !== undefined && (typeof record.type !== 'string' || !isTaskType(record.type))) return false
   if (record.expectedResult !== undefined && typeof record.expectedResult !== 'string') return false
   return true
+}
+
+/**
+ * The English wording of a parse draft, when the reply carried a usable one.
+ *
+ * A malformed English object is dropped rather than rejected: the report
+ * then falls back to the wording of the user's language, which is a shorter
+ * report, not a broken parse.
+ *
+ * @param value - the raw `english` member of the reply.
+ * @returns the English draft, or undefined when there is none to use.
+ */
+export function readParseEnglishDraft(value: unknown): TasksFlowParseEnglishDraft | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined
+  const record = value as { title?: unknown; description?: unknown; prompt?: unknown; expectedResult?: unknown; analysis?: unknown }
+  if (typeof record.title !== 'string' || typeof record.description !== 'string' || typeof record.prompt !== 'string') return undefined
+  if (record.expectedResult !== undefined && typeof record.expectedResult !== 'string') return undefined
+  const analysis = normalizeParseAnalysis(record.analysis)
+  return {
+    title: record.title,
+    description: record.description,
+    prompt: record.prompt,
+    ...(record.expectedResult === undefined ? {} : { expectedResult: record.expectedResult }),
+    ...(analysis === undefined ? {} : { analysis }),
+  }
 }
 
 export type TasksFlowAction =

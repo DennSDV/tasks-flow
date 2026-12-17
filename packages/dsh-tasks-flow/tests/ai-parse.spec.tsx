@@ -146,13 +146,30 @@ async function runParseOf(container: HTMLElement, note: string): Promise<void> {
  * a user makes — for the tests below that keep driving the region's fields.
  */
 async function applyReport(container: HTMLElement): Promise<void> {
-  await click(buttonByText(container, t('new.aiReport.apply')))
+  await click(buttonByText(container, t('new.aiReport.applyUser')))
   openFormSection(container, t('new.section.parse'))
 }
 
-/** The report textarea's current text. */
+/** The report as the operator sees it, read back from the section blocks. */
 function reportText(container: HTMLElement): string {
-  return field(container, t('new.aiReport.placeholder')).value
+  return [...container.querySelectorAll<HTMLElement>('[data-report="section"]')]
+    .map(section => {
+      const label = section.getAttribute('data-label') ?? ''
+      const body = section.querySelector('textarea')?.value ?? ''
+      const oneLine = body !== '' && !body.includes('\n') && !body.startsWith('-')
+      return oneLine ? `${label}: ${body}` : `${label}:\n${body}`
+    })
+    .filter(block => block !== ':\n' && !block.endsWith(':\n'))
+    .join('\n\n')
+}
+
+/** The body of one section of the report. */
+function sectionBody(container: HTMLElement, key: string): HTMLTextAreaElement {
+  const section = container.querySelector<HTMLElement>(`[data-report="section"][data-key="${key}"]`)
+  if (section === null) throw new Error(`no report section ${key}`)
+  const body = section.querySelector('textarea')
+  if (body === null) throw new Error(`no report body ${key}`)
+  return body
 }
 
 describe('new-task AI parse section (#1540)', () => {
@@ -230,7 +247,7 @@ describe('new-task AI parse section (#1540)', () => {
       vi.useFakeTimers()
 
       // When the operator adds the report to the fields
-      await click(buttonByText(container, t('new.aiReport.apply')))
+      await click(buttonByText(container, t('new.aiReport.applyUser')))
 
       // Then the fold closes on the spot, on the same click
       expect(header.getAttribute('aria-expanded')).toBe('false')
@@ -271,8 +288,8 @@ describe('new-task AI parse section (#1540)', () => {
     // Given a rendered report whose title the operator reworded in place
     const { container } = renderModal()
     await runParseOf(container, 'some note')
-    const report = field(container, t('new.aiReport.placeholder'))
-    typeInto(report, reportText(container).replace(draft.title, 'The quote to Zhang Gong'))
+    const title = sectionBody(container, 'title')
+    typeInto(title, title.value.replace(draft.title, 'The quote to Zhang Gong'))
 
     // When the report is applied
     await applyReport(container)
@@ -281,7 +298,7 @@ describe('new-task AI parse section (#1540)', () => {
     expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', 'The quote to Zhang Gong')
     // And the applied marker reads as current only while nothing changed since.
     expect(container.textContent).toContain(t('new.aiReport.applied'))
-    typeInto(report, `${reportText(container)}\n`)
+    typeInto(title, `${title.value} now`)
     expect(container.textContent).not.toContain(t('new.aiReport.applied'))
   })
 
@@ -507,8 +524,8 @@ describe('new-task AI parse report', () => {
       parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
     })
     await runParseOf(container, 'rework the export')
-    const report = field(container, t('new.aiReport.placeholder'))
-    typeInto(report, `${reportText(container)}\n\nWho reviews:\n- the platform team`)
+    const extras = field(container, t('new.aiReport.placeholder'))
+    typeInto(extras, 'Who reviews:\n- the platform team')
 
     // When the report is applied
     await applyReport(container)
@@ -727,5 +744,158 @@ describe('new-task AI parse feature proposal', () => {
     // Then three creates in total: one feature, two card attempts — never a second feature
     expect(createTaskConfirmed).toHaveBeenCalledTimes(3)
     expect(createTaskConfirmed.mock.calls[2]![0]).toMatchObject({ type: 'task', parentId: 'feature-1' })
+  })
+})
+
+const bilingualDraft = {
+  ...draft,
+  english: {
+    title: 'English title',
+    description: 'English description',
+    prompt: 'English prompt',
+    expectedResult: 'the English result',
+  },
+}
+
+describe('new-task bilingual parse report', () => {
+  /** The toggle of one section of the report. */
+  function languageToggle(container: HTMLElement, key: string): HTMLButtonElement {
+    const toggle = container.querySelector<HTMLButtonElement>(`[data-report="section"][data-key="${key}"] [data-report="language"]`)
+    if (toggle === null) throw new Error(`no language toggle for ${key}`)
+    return toggle
+  }
+
+  it('every section shows the wording of the user and a toggle that shows the English one', async () => {
+    // Given a parse that answered in both wordings
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => bilingualDraft),
+    })
+    await runParseOf(container, 'some note')
+
+    // Then the section shows the wording of the user
+    expect(sectionBody(container, 'title').value).toBe(draft.title)
+
+    // And a click on the toggle of that section shows the English wording
+    await click(languageToggle(container, 'title'))
+    expect(sectionBody(container, 'title').value).toBe('English title')
+
+    // And a second click brings the wording of the user back
+    await click(languageToggle(container, 'title'))
+    expect(sectionBody(container, 'title').value).toBe(draft.title)
+  })
+
+  it('the toggle of one section leaves the other sections in their wording', async () => {
+    // Given a parse that answered in both wordings
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => bilingualDraft),
+    })
+    // A bug is the kind that carries a run prompt, so the report has a prompt
+    // section beside the title and the description.
+    chooseCardType(container, 'bug')
+    await runParseOf(container, 'some note')
+
+    // When the operator switches one section to English
+    await click(languageToggle(container, 'title'))
+
+    // Then the other sections still show the wording of the user
+    expect(sectionBody(container, 'description').value).toBe(draft.description)
+    expect(sectionBody(container, 'prompt').value).toBe(draft.prompt)
+  })
+
+  it('the English button adds the English wording and the user button the wording of the user', async () => {
+    // Given a parse that answered in both wordings
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => bilingualDraft),
+    })
+    // A bug is the kind that carries a run prompt, so the report has a prompt
+    // section beside the title and the description.
+    chooseCardType(container, 'bug')
+    await runParseOf(container, 'some note')
+
+    // When the operator adds the English version
+    await click(buttonByText(container, t('new.aiReport.applyEnglish')))
+    openFormSection(container, t('new.section.parse'))
+
+    // Then the form carries the English wording alone
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', 'English title')
+    expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', 'English description')
+    expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', 'English prompt')
+    expect(container.textContent).toContain(t('new.aiReport.appliedEnglish'))
+
+    // And when the operator adds the version of their own language
+    await click(buttonByText(container, t('new.aiReport.applyUser')))
+    openFormSection(container, t('new.section.parse'))
+
+    // Then the form carries that wording alone, with nothing of the first one left
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', draft.title)
+    expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', draft.description)
+    expect(field(container, t('new.promptPlaceholder'))).toHaveProperty('value', draft.prompt)
+    expect(field(container, t('new.descriptionPlaceholder')).value).not.toContain('English description')
+
+    // And only the version the form carries says that it matches the report:
+    // the marker of the replaced version goes away with it.
+    expect(container.textContent).toContain(t('new.aiReport.applied'))
+    expect(container.textContent).not.toContain(t('new.aiReport.appliedEnglish'))
+  })
+
+  it('the short mode keeps the fields of the card and hides the rest', async () => {
+    // Given a parse whose analysis carries the optional sections
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
+    })
+    await runParseOf(container, 'rework the export')
+
+    // Then the full report is on screen
+    expect(container.querySelector('[data-report="section"][data-key="risks"]')).not.toBeNull()
+
+    // When the operator shortens the report
+    await click(buttonByText(container, t('new.aiReport.shorten')))
+
+    // Then the optional sections are gone and the fields of the card stay
+    expect(container.querySelector('[data-report="section"][data-key="risks"]')).toBeNull()
+    expect(container.querySelector('[data-report="section"][data-key="context"]')).toBeNull()
+    expect(container.querySelector('[data-report="section"][data-key="title"]')).not.toBeNull()
+    expect(container.querySelector('[data-report="section"][data-key="description"]')).not.toBeNull()
+
+    // And a second press brings the full report back
+    await click(buttonByText(container, t('new.aiReport.expand')))
+    expect(container.querySelector('[data-report="section"][data-key="risks"]')).not.toBeNull()
+    expect(container.querySelector('[data-report="section"][data-key="context"]')).not.toBeNull()
+  })
+
+  it('switching the wording and shortening the report never touches the fields the operator filled in', async () => {
+    // Given a form the operator already filled in by hand
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => bilingualDraft),
+    })
+    typeInto(field(container, t('new.titlePlaceholder')), 'a hand-written title')
+    typeInto(field(container, t('new.descriptionPlaceholder')), 'a hand-written description')
+
+    // When the operator parses, switches a section, shortens the report and brings it back
+    await runParseOf(container, 'some note')
+    await click(languageToggle(container, 'title'))
+    await click(buttonByText(container, t('new.aiReport.shorten')))
+    await click(buttonByText(container, t('new.aiReport.expand')))
+
+    // Then the hand-written fields stand
+    expect(field(container, t('new.titlePlaceholder'))).toHaveProperty('value', 'a hand-written title')
+    expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', 'a hand-written description')
+  })
+
+  it('the report the operator edited in one wording keeps the edit when the wording changes', async () => {
+    // Given a parse the operator reworded in the language of the user
+    const { container } = renderModal({
+      parseTaskDraft: vi.fn(async () => bilingualDraft),
+    })
+    await runParseOf(container, 'some note')
+    typeInto(sectionBody(container, 'title'), 'Reworded title')
+
+    // When the operator switches the section to English and back
+    await click(languageToggle(container, 'title'))
+    expect(sectionBody(container, 'title').value).toBe('English title')
+    await click(languageToggle(container, 'title'))
+
+    // Then the reworded words are still there
+    expect(sectionBody(container, 'title').value).toBe('Reworded title')
   })
 })

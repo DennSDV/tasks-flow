@@ -26,6 +26,8 @@ import { createUserMessage, type LlmRuntime } from '@deepseek-ai/dsh-llm'
 import { openOneShotStream } from './host/llm-dispatch.ts'
 import { ROOT_TASK_TYPES } from './core/task-type.ts'
 import { normalizeParseAnalysis } from './core/parse-analysis.ts'
+import { parseLanguageName } from './core/parse-language.ts'
+import { readParseEnglishDraft } from './protocol.ts'
 import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import type { TaskType } from './core/tasks.ts'
 import type { TasksFlowParseContext, TasksFlowParseDraft, TasksFlowParseRequest } from './protocol.ts'
@@ -71,7 +73,8 @@ const SYSTEM_PROMPT = [
   'A research card answers a question about the project, an experiment card tries a change out and throws it away:',
   'for both, the prompt states the question or claim and the expected result states the answer that would settle it.',
   'Reply with a single JSON object and nothing else, with exactly these keys:',
-  '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string, "analysis": object}',
+  '{"title": string, "description": string, "prompt": string, "type": string, "expectedResult": string, "analysis": object, "english": object}',
+  '- The wording of the fields below follows the language the message names in its USER LANGUAGE section; when the message names none, it is the language of the note.',
   '- Never copy the note into any field: rewrite it. A title that repeats the note\'s opening sentence is a failed title.',
   '- title: a short name for the work, one line of at most 80 characters, in the language of the note.',
   '- description: never empty: what this card is for and the context the note carries, written as the card\'s own text, as plain text.',
@@ -99,18 +102,24 @@ const SYSTEM_PROMPT = [
   '  - definitionOfDone: verifiable checks that say the work is complete.',
   '  Every list holds short plain-text items in the language of the note.',
   '  Reason the facets out from the note even when it does not state them outright: context, risks, unknowns and suggestions carry at least one item each for any card that is not purely mechanical; use an empty list only when the facet truly does not apply.',
+  '- english: the SAME work in English, an object with the keys "title", "description", "prompt", "expectedResult" and "analysis".',
+  '  It repeats what the fields above say, never adds anything: the same facts, the same skills, the same tool names, the same analysis, only the wording is English.',
+  '  The analysis there carries the same keys and lists as the analysis above, every item in English.',
+  '  Write it even when the fields above are already in English: then it repeats them.',
 ].join('\n')
 
 /**
  * The preamble of the user message: the stable system prompt carries the
- * rules, the changing evidence (the card context, the rosters) travels with
- * the note. With no context and no roster the message stays the bare note,
- * byte-identical to the pre-analysis request.
+ * rules, the changing evidence (the card context, the rosters, the language
+ * of the user) travels with the note. With no context, no roster and no
+ * language the message stays the bare note, byte-identical to the
+ * pre-analysis request.
  * @param context - what the form is creating, bounded by the request gate.
  * @param catalogs - the rosters the Host read for this parse.
+ * @param code - the language code the browser sent.
  * @returns the preamble to put before the note, or an empty string.
  */
-function rosterPreamble(context: TasksFlowParseContext | undefined, catalogs: ParseCatalogs): string {
+function rosterPreamble(context: TasksFlowParseContext | undefined, catalogs: ParseCatalogs, code: string | undefined): string {
   const parts: string[] = []
   if (context !== undefined) {
     const lines = [`- the card being created is a ${context.type.toUpperCase()}`]
@@ -132,6 +141,10 @@ function rosterPreamble(context: TasksFlowParseContext | undefined, catalogs: Pa
       ? 'AVAILABLE TOOLS: (none)'
       : `AVAILABLE TOOLS:\n${tools.map(name => `- ${name}`).join('\n')}`
     parts.push(`${skillLines}\n\n${toolLines}`)
+  }
+  const language = parseLanguageName(code)
+  if (language !== undefined) {
+    parts.push(`USER LANGUAGE:\n- write the main fields in ${language}`)
   }
   if (parts.length === 0) return ''
   return `${parts.join('\n\n')}\n\nNOTE:\n`
@@ -189,6 +202,8 @@ export interface ExtractedTaskParseReply {
   type?: TaskType
   expectedResult?: string
   analysis?: unknown
+  /** The English wording of the same work, when the reply carried one. */
+  english?: unknown
 }
 
 /**
@@ -209,7 +224,7 @@ export function extractTaskParseReply(reply: string): ExtractedTaskParseReply | 
     return undefined
   }
   if (typeof payload !== 'object' || payload === null) return undefined
-  const record = payload as { title?: unknown; description?: unknown; prompt?: string; type?: unknown; expectedResult?: unknown; analysis?: unknown }
+  const record = payload as { title?: unknown; description?: unknown; prompt?: string; type?: unknown; expectedResult?: unknown; analysis?: unknown; english?: unknown }
   const draft: ExtractedTaskParseReply = {
     title: field(record.title, TASK_PARSE_TITLE_LIMIT),
     description: field(record.description),
@@ -224,6 +239,10 @@ export function extractTaskParseReply(reply: string): ExtractedTaskParseReply | 
   if (expectedResult !== '') draft.expectedResult = expectedResult
   // The analysis rides along untrusted; normalization is the next step.
   if (record.analysis !== undefined) draft.analysis = record.analysis
+  // The English wording rides beside the user's: the report the operator
+  // reviews is bilingual, and either version can go into the card.
+  const english = readParseEnglishDraft(record.english)
+  if (english !== undefined) draft.english = english
   return draft.title === '' && draft.description === '' && draft.prompt === '' ? undefined : draft
 }
 
@@ -238,6 +257,13 @@ export function extractTaskParseReply(reply: string): ExtractedTaskParseReply | 
 export function draftFromReply(reply: string, source: string, catalogs: ParseCatalogs = {}): TasksFlowParseDraft {
   const parsed = extractTaskParseReply(reply)
   const analysis = normalizeParseAnalysis(parsed?.analysis, catalogs.skills?.map(skill => skill.name))
+  // The English wording, when the model returned a usable one: the same
+  // normalization as the main analysis, so a suggested skill the roster does
+  // not serve is dropped on both sides.
+  const english = readParseEnglishDraft(parsed?.english)
+  const englishAnalysis = english?.analysis === undefined
+    ? undefined
+    : normalizeParseAnalysis(english.analysis, catalogs.skills?.map(skill => skill.name))
   return {
     title: parsed?.title !== undefined && parsed.title !== '' ? parsed.title : firstLine(source),
     description: parsed?.description ?? '',
@@ -245,6 +271,17 @@ export function draftFromReply(reply: string, source: string, catalogs: ParseCat
     ...(parsed?.type === undefined ? {} : { type: parsed.type }),
     ...(parsed?.expectedResult === undefined ? {} : { expectedResult: parsed.expectedResult }),
     ...(analysis === undefined ? {} : { analysis }),
+    ...(english === undefined
+      ? {}
+      : {
+          english: {
+            title: english.title,
+            description: english.description,
+            prompt: english.prompt,
+            ...(english.expectedResult === undefined ? {} : { expectedResult: english.expectedResult }),
+            ...(englishAnalysis === undefined ? {} : { analysis: englishAnalysis }),
+          },
+        }),
   }
 }
 
@@ -280,7 +317,7 @@ export async function parseTaskDraft(
       { provider: route.provider, model: route.model },
       {
         system: SYSTEM_PROMPT,
-        messages: [createUserMessage({ content: [{ type: 'text', text: `${rosterPreamble(request.context, catalogs)}${text}` }], source: { kind: 'user' } })],
+        messages: [createUserMessage({ content: [{ type: 'text', text: `${rosterPreamble(request.context, catalogs, request.language)}${text}` }], source: { kind: 'user' } })],
         signal: timeout.signal,
       },
     )

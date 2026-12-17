@@ -4564,6 +4564,75 @@ button.priorityValue:hover:not(:disabled) {
   line-height: 1.5;
 }
 
+/* The bilingual report review: the head with the short-mode switch, one
+   block per proposed value, the toggle that shows the other wording, and the
+   two buttons that add one version each. */
+.aiReportHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aiReportSection {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.aiReportSectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.aiReportSectionLabel {
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* The toggle that shows the other wording of one section: the world glyph
+   and the code of the language a click switches to. */
+.aiReportLangToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.aiReportLangToggle:hover {
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-border-l1);
+}
+
+.aiReportLangBadge {
+  font-weight: 600;
+}
+
+.aiReportActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aiReportExtras {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
 /* --- subtask tree (parent link, cascade runs) ---------------------------------
  * A subtask is an ordinary card with a parent link; the badges below only mark
  * the lineage on the board, and the detail block lists the direct children

@@ -77,6 +77,46 @@ export interface ParseReportDraft {
   analysis?: TasksFlowParseAnalysis
 }
 
+/**
+ * The same draft in English, without the kind.
+ *
+ * The kind of a card is a name of a type, not a wording: it is the same in
+ * every language, so the English wording carries the text fields and the
+ * analysis only.
+ */
+export interface ParseReportEnglishDraft {
+  title: string
+  description: string
+  prompt: string
+  expectedResult?: string
+  analysis?: TasksFlowParseAnalysis
+}
+
+/** The two languages one report section carries. */
+export type ParseReportLanguage = 'user' | 'en'
+
+/**
+ * One section of the report the operator reviews.
+ *
+ * The report is reviewed section by section, so each section keeps its own
+ * body in BOTH languages: the wording of the user's language (the default)
+ * and the English one the parse returned beside it. A toggle switches which
+ * of the two the operator sees and edits; the other one keeps what was
+ * written into it, so switching back never loses an edit.
+ */
+export interface ParseReportSection {
+  /** Identity of the section: a field or facet key, or `extra:<label>`. */
+  key: string
+  /** The label the section header shows. */
+  label: string
+  /** Whether the section carries a form field (the short mode never hides it). */
+  required: boolean
+  /** The body in the user's language. */
+  user: string
+  /** The body in English; the user's wording when the parse returned none. */
+  en: string
+}
+
 /** One extra section the operator (or the model) added beside the known ones. */
 export interface ParsedReportExtra {
   label: string
@@ -107,6 +147,24 @@ export interface ParsedParseReport {
 const FACET_KEYS = ['context', 'constraints', 'dependencies', 'risks', 'unknowns', 'suggestions', 'definitionOfDone'] as const
 /** Known section labels, by field key, in the report's reading order. */
 const FIELD_KEYS = ['title', 'type', 'expectedResult', 'skills', 'description', 'prompt', 'tools'] as const
+
+/** The sections of the report, in the order the report reads. */
+const SECTION_KEYS = [...FIELD_KEYS, ...FACET_KEYS] as const
+/** The sections whose value stands on the start line. */
+const SINGLE_LINE_SECTIONS = new Set<string>(['title', 'type', 'skills', 'tools'])
+/**
+ * The sections that carry a form field.
+ *
+ * The short mode hides everything that is not a field of the card: the
+ * analysis facets (context, constraints, dependencies, risks, open
+ * questions, proposals, the definition of done), the advisory tools and the
+ * operator's own columns. The fields stay — a card without a title, a
+ * description or a prompt is not a card — and so does the expected result
+ * and the skills, which look like facets but are fields of their own.
+ */
+const REQUIRED_SECTIONS = new Set<string>(['title', 'type', 'expectedResult', 'skills', 'description', 'prompt'])
+/** The prefix an operator-named column carries in its section key. */
+export const EXTRA_SECTION_PREFIX = 'extra:'
 
 /** Fold one line to the bounded single-line value a field keeps. */
 function singleValue(value: string): string {
@@ -175,12 +233,6 @@ function escapeBody(line: string, labels: readonly string[]): string {
   return line
 }
 
-/** One `Label:` + raw-body section block; empty when the body is blank. */
-function rawBlockLines(label: string, value: string, escapes: readonly string[]): string[] {
-  if (value.trim() === '') return []
-  return [`${label}:`, ...value.replace(/\r\n?/g, '\n').split('\n').map(line => escapeBody(line, escapes))]
-}
-
 /** One `Label:` + bulleted section block; empty when the list is blank. */
 function bulletsLines(label: string, items: readonly string[]): string[] {
   if (items.length === 0) return []
@@ -192,34 +244,172 @@ function joinSections(sections: readonly string[][]): string {
   return sections.filter(section => section.length > 0).map(section => section.join('\n')).join('\n\n')
 }
 
+/** Trim a raw body block given as text: keep internal lines, drop the blank ones. */
+function rawText(value: string): string {
+  return rawBlock(value.replace(/\r\n?/g, '\n').split('\n'))
+}
+
+/** The facet items of one analysis list, read by the section's key. */
+function facetItemsOf(analysis: TasksFlowParseAnalysis | undefined, key: string): string[] {
+  if (analysis === undefined) return []
+  const items = (analysis as unknown as Record<string, unknown>)[key]
+  return Array.isArray(items) ? items.filter(item => typeof item === 'string') : []
+}
+
+/**
+ * The body of one section, read out of a draft in one language.
+ *
+ * @param draft - the wording of the work in that language.
+ * @param key - the section to read.
+ * @returns the body the section shows; an empty string when it carries nothing.
+ */
+function sectionBody(draft: ParseReportEnglishDraft, key: string): string {
+  switch (key) {
+    case 'title': return singleValue(draft.title)
+    case 'expectedResult': return rawText(draft.expectedResult ?? '')
+    case 'description': return rawText(draft.description)
+    case 'prompt': return rawText(draft.prompt)
+    case 'skills': return (draft.analysis?.skills ?? []).join(', ')
+    case 'tools': return (draft.analysis?.tools ?? []).join(', ')
+    default: return facetItemsOf(draft.analysis, key).map(item => `- ${item}`).join('\n')
+  }
+}
+
+/**
+ * Build the sections the operator reviews, one per proposed value.
+ *
+ * Every section carries the wording of the user's language and the English
+ * one beside it. When the parse returned no English wording, the English
+ * side falls back to the user's wording: the toggle then shows the same
+ * text, which is the honest answer for a parse that could not translate.
+ *
+ * @param user - the draft in the user's language.
+ * @param english - the same draft in English, when the parse returned one.
+ * @param labels - the section labels in the language the dialog shows.
+ * @param englishLabels - the section labels in English.
+ * @returns the sections of the report, in the order the report reads.
+ */
+export function buildParseReportSections(
+  user: ParseReportDraft,
+  english: ParseReportEnglishDraft | undefined,
+  labels: ParseReportLabels,
+  englishLabels: ParseReportLabels,
+): ParseReportSection[] {
+  const sections: ParseReportSection[] = []
+  for (const key of SECTION_KEYS) {
+    if (key === 'type') {
+      // The kind is a name of a type, not a wording: both languages name it,
+      // each in its own display name.
+      const kind = user.type ?? ''
+      if (kind === '') continue
+      sections.push({
+        key,
+        label: labels.type,
+        required: REQUIRED_SECTIONS.has(key),
+        user: labels.kinds[kind] ?? kind,
+        en: englishLabels.kinds[kind] ?? kind,
+      })
+      continue
+    }
+    const userBody = sectionBody(user, key)
+    const englishBody = english === undefined ? userBody : sectionBody(english, key)
+    if (userBody === '' && englishBody === '') continue
+    sections.push({
+      key,
+      label: labels[key],
+      required: REQUIRED_SECTIONS.has(key),
+      user: userBody,
+      en: englishBody,
+    })
+  }
+  return sections
+}
+
+/** The label one section carries in the text of a given language. */
+function sectionLabel(section: ParseReportSection, labels: ParseReportLabels): string {
+  if (section.key.startsWith(EXTRA_SECTION_PREFIX)) return section.label
+  const label = labels[section.key as keyof ParseReportLabels]
+  return typeof label === 'string' ? label : section.label
+}
+
+/**
+ * The label one section carries in the text of a given language.
+ *
+ * The section header of the review shows the label of the language the
+ * section is shown in, so an English section is named in English.
+ *
+ * @param section - the section to name.
+ * @param labels - the label set of that language.
+ * @returns the label of the section.
+ */
+export function parseReportSectionLabel(section: ParseReportSection, labels: ParseReportLabels): string {
+  return sectionLabel(section, labels)
+}
+
+/**
+ * Render the sections of a report as the one text the report grammar reads.
+ *
+ * The text is what the apply step parses back, so it carries the same
+ * grammar as the report the parse rendered: a section starts with its label,
+ * a one-line value stands on that line, and a body follows it. The label
+ * comes from the label set of the language being rendered, so the English
+ * text names its sections in English.
+ *
+ * @param sections - the sections the operator reviews.
+ * @param language - the language to render.
+ * @param labels - the section labels of that language.
+ * @returns the report text of that language.
+ */
+export function renderParseReportSections(
+  sections: readonly ParseReportSection[],
+  language: ParseReportLanguage,
+  labels: ParseReportLabels,
+): string {
+  const known = knownLabels(labels)
+  const blocks: string[][] = []
+  for (const section of sections) {
+    const body = language === 'en' ? section.en : section.user
+    if (body.trim() === '') continue
+    const label = sectionLabel(section, labels)
+    if (SINGLE_LINE_SECTIONS.has(section.key)) {
+      blocks.push([`${label}: ${singleValue(body)}`])
+      continue
+    }
+    blocks.push([`${label}:`, ...body.replace(/\r\n?/g, '\n').split('\n').map(line => escapeBody(line, known))])
+  }
+  return joinSections(blocks)
+}
+
+/**
+ * Whether one section label names a section the report already carries.
+ *
+ * An operator column of their own must not shadow a known section: the
+ * grammar reads the first section it knows, so a column named like one of
+ * them would swallow the other.
+ *
+ * @param label - the label the operator typed.
+ * @param labels - the known labels of the report.
+ * @returns true when the label is free to use.
+ */
+export function isFreeReportSectionLabel(label: string, labels: ParseReportLabels): boolean {
+  const wanted = label.trim().toLowerCase()
+  if (wanted === '') return false
+  return !knownLabels(labels).some(known => known.toLowerCase() === wanted)
+}
+
 /**
  * Render the parse draft as the single editable report text.
+ *
+ * The one-text report is the section list rendered in one language: the
+ * dialog reads the sections one by one, and this is the same report as the
+ * one flat text the grammar reads back.
  *
  * @param draft - the parsed fields and analysis as the Host returned them.
  * @param labels - the section labels in the active language.
  * @returns the report text; the operator edits this before applying it.
  */
 export function renderParseReport(draft: ParseReportDraft, labels: ParseReportLabels): string {
-  const known = knownLabels(labels)
-  const analysis = draft.analysis
-  const sections: string[][] = []
-  if (draft.title !== '') sections.push([`${labels.title}: ${singleValue(draft.title)}`])
-  if (draft.type !== undefined && draft.type !== '') {
-    sections.push([`${labels.type}: ${labels.kinds[draft.type] ?? draft.type}`])
-  }
-  sections.push(rawBlockLines(labels.expectedResult, draft.expectedResult ?? '', known))
-  if (analysis !== undefined && analysis.skills.length > 0) {
-    sections.push([`${labels.skills}: ${analysis.skills.join(', ')}`])
-  }
-  sections.push(rawBlockLines(labels.description, draft.description, known))
-  sections.push(rawBlockLines(labels.prompt, draft.prompt, known))
-  if (analysis !== undefined && analysis.tools.length > 0) {
-    sections.push([`${labels.tools}: ${analysis.tools.join(', ')}`])
-  }
-  for (const key of FACET_KEYS) {
-    sections.push(bulletsLines(labels[key], analysis === undefined ? [] : analysis[key]))
-  }
-  return joinSections(sections)
+  return renderParseReportSections(buildParseReportSections(draft, undefined, labels, labels), 'user', labels)
 }
 
 /** Map a Kind-section value back onto a kind id (display name or raw id). */

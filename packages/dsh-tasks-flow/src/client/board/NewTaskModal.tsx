@@ -13,11 +13,12 @@ import { parseFreezeRequest } from '../../core/freeze-snapshot.ts'
 import { effectiveTaskPermission } from '../../core/subtask.ts'
 import { collectKnownTags, TASK_PERMISSIONS, ALL_TASK_PRIORITIES, type ScheduleMode, type TaskPermission, type TaskRecord, type TaskTag, type TagInheritanceMode, type TaskPriority } from '../../core/tasks.ts'
 import { carriesRunPrompt, taskTypeOf, typeHintKeyOfType } from '../../core/task-type.ts'
-import { formatParseReportNotes, parseParseReport, renderParseReport, type ParseReportLabels } from '../../core/parse-report.ts'
+import { buildParseReportSections, EXTRA_SECTION_PREFIX, formatParseReportNotes, parseParseReport, parseReportSectionLabel, renderParseReportSections, type ParseReportLanguage, type ParseReportLabels, type ParseReportSection } from '../../core/parse-report.ts'
+import { normalizeLanguageCode } from '../../core/parse-language.ts'
 import type { TasksFlowParseAnalysis } from '../../core/parse-analysis.ts'
 import { normalizeSkillSelection } from '../../core/skill-selection.ts'
 import type { TaskType } from '../../core/tasks.ts'
-import { t, type TasksFlowKey } from '../locales.ts'
+import { t, dictionary, type TasksFlowKey } from '../locales.ts'
 import { SCHEDULE_PRESETS } from '../schedule-presets.ts'
 import { defaultZonedInputValue, nextRunLabel, parseZonedInput, runCapOption, zonedInputValue, zoneChoices } from '../schedule-zone.ts'
 import { CollapsibleSection, ModalShell, TaskContentFields, TaskTagFields, cleanTags } from './TaskForm.tsx'
@@ -28,6 +29,8 @@ import { dedupeAttachments, type TaskAttachment } from '../../core/attachment.ts
 import { OVERLAY_EXIT_MS, type OverlayPhase } from './overlay.tsx'
 import { formatHostTimestamp } from './TaskCard.tsx'
 import { readParseModelPreference, writeParseModelPreference } from './parse-model-pref.ts'
+import { readDocumentLanguage } from '../user-language.ts'
+import { ParseReportView, type ParseReportSectionView } from './ParseReportView.tsx'
 import { inheritPresetLabel, presetChoiceRows, presetLabel } from './preset-label.ts'
 import { ReasoningEffortField } from './ReasoningEffortField.tsx'
 import { PRIORITY_KEY } from './priority-key.ts'
@@ -318,14 +321,26 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   // The editable report of the last parse: the proposed field values and the
   // analysis sections as one plain-text block. The operator rewords it and
   // adds their own sections; only "Add to fields" maps it onto the form.
-  const [report, setReport] = useState<string | undefined>(undefined)
-  // The label set the report was rendered with — parsing reads the report
-  // back with the same labels, so a language switch mid-review cannot orphan
-  // the sections that are already written.
-  const [reportLabels, setReportLabels] = useState<ParseReportLabels | undefined>(undefined)
-  // The report text as it stood at the last apply: while it still matches,
-  // the form says the fields are up to date with the report.
-  const [appliedReport, setAppliedReport] = useState<string | undefined>(undefined)
+  const [reportSections, setReportSections] = useState<ParseReportSection[] | undefined>(undefined)
+  // The wording of the user the last parse answered in: the report shows the
+  // sections in that language by default, and the English wording of the same
+  // work rides beside it, so the operator can read either one.
+  const [userLanguage, setUserLanguage] = useState(() => normalizeLanguageCode(readDocumentLanguage()))
+  // The operator's edits, per section and per language: switching a section
+  // to its other wording never loses what was written into either one.
+  const [reportEdits, setReportEdits] = useState<Record<string, Partial<Record<ParseReportLanguage, string>>>>({})
+  // Which wording each section shows: the language of the user by default,
+  // the English one after a click on the toggle of that section.
+  const [sectionLanguages, setSectionLanguages] = useState<Record<string, ParseReportLanguage>>({})
+  // The short mode of the report: only the sections that carry a field of
+  // the card stay visible, the rest (risks, proposals, the definition of
+  // done) is hidden until the operator asks for the full report again.
+  const [shortReport, setShortReport] = useState(false)
+  // The operator's own columns, typed under the report.
+  const [extraColumns, setExtraColumns] = useState('')
+  // The report text as it stood at the last apply, per language: while it
+  // still matches, the form says the fields are up to date with the report.
+  const [appliedReports, setAppliedReports] = useState<Record<ParseReportLanguage, string | undefined>>({ user: undefined, en: undefined })
   // The fold of the parse region. It starts closed like the other regions;
   // applying the report closes it again (see applyReport) so the operator
   // moves on with the fields the report just filled.
@@ -408,30 +423,45 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
    * The section labels of the report, in the language the dialog shows. The
    * same set renders and re-reads one report, so the snapshot travels with
    * the text rather than being rebuilt on every render.
+   *
+   * @param language - the language the labels are read in: the language of
+   *   the user, or English for the second wording of every section.
+   * @returns the label set of that language.
    */
-  const buildReportLabels = (): ParseReportLabels => ({
-    title: t('new.aiReport.fieldTitle'),
-    type: t('new.aiReport.fieldType'),
-    expectedResult: t('new.aiReport.fieldExpected'),
-    skills: t('new.aiAnalysis.skills'),
-    tools: t('new.aiAnalysis.tools'),
-    description: t('new.aiReport.fieldDescription'),
-    prompt: t('new.aiReport.fieldPrompt'),
-    context: t('new.aiAnalysis.context'),
-    constraints: t('new.aiAnalysis.constraints'),
-    dependencies: t('new.aiAnalysis.dependencies'),
-    risks: t('new.aiAnalysis.risks'),
-    unknowns: t('new.aiAnalysis.unknowns'),
-    suggestions: t('new.aiAnalysis.suggestions'),
-    definitionOfDone: t('new.aiAnalysis.definitionOfDone'),
-    kinds: {
-      feature: t('type.feature'),
-      task: t('type.task'),
-      bug: t('type.bug'),
-      research: t('type.research'),
-      experiment: t('type.experiment'),
-    },
-  })
+  const buildReportLabels = (language: ParseReportLanguage): ParseReportLabels => {
+    const read = (key: TasksFlowKey): string => language === 'en' ? dictionary()[key] : t(key)
+    return {
+      title: read('new.aiReport.fieldTitle'),
+      type: read('new.aiReport.fieldType'),
+      expectedResult: read('new.aiReport.fieldExpected'),
+      skills: read('new.aiAnalysis.skills'),
+      tools: read('new.aiAnalysis.tools'),
+      description: read('new.aiReport.fieldDescription'),
+      prompt: read('new.aiReport.fieldPrompt'),
+      context: read('new.aiAnalysis.context'),
+      constraints: read('new.aiAnalysis.constraints'),
+      dependencies: read('new.aiAnalysis.dependencies'),
+      risks: read('new.aiAnalysis.risks'),
+      unknowns: read('new.aiAnalysis.unknowns'),
+      suggestions: read('new.aiAnalysis.suggestions'),
+      definitionOfDone: read('new.aiAnalysis.definitionOfDone'),
+      kinds: language === 'en'
+        ? {
+            feature: dictionary()['type.feature'],
+            task: dictionary()['type.task'],
+            bug: dictionary()['type.bug'],
+            research: dictionary()['type.research'],
+            experiment: dictionary()['type.experiment'],
+          }
+        : {
+            feature: t('type.feature'),
+            task: t('type.task'),
+            bug: t('type.bug'),
+            research: t('type.research'),
+            experiment: t('type.experiment'),
+          },
+    }
+  }
 
   /**
    * The shape of this form as the parse sees it: the kind the card will get
@@ -463,6 +493,12 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     parseAbort.current = abort
     setParsePending(true)
     setParseError(undefined)
+    // The language of the user is the language of the interface they read:
+    // the model writes the report in it, and the English wording rides
+    // beside it. A browser that names no language leaves the choice to the
+    // note the user pasted.
+    const language = normalizeLanguageCode(readDocumentLanguage())
+    setUserLanguage(language)
     try {
       // The form's current targets and shape travel with the note: the Host
       // reads the skill roster of the project and preset the card would run
@@ -473,19 +509,26 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
         ...(parseModel === '' ? {} : { model: parseModel }),
         ...(workspaceId === '' ? {} : { workspaceId }),
         ...(mode === '' ? {} : { mode }),
+        ...(language === '' ? {} : { language }),
         context: buildParseContext(),
       }, abort.signal)
       // The parse never fills the form: it answers with one editable report —
       // the proposed values with their field names, the analysis sections,
-      // room for the operator's own columns below — and "Add to fields" is
-      // the step that maps the (edited) report onto the form.
-      const labels = buildReportLabels()
-      setReportLabels(labels)
+      // room for the operator's own columns below — and the two "add" buttons
+      // are the step that maps the (edited) report onto the form.
       // A kind without a run prompt (a feature is a container, never run)
       // gets no prompt section: the board drops a feature's prompt anyway,
       // so proposing one is noise the operator would have to delete.
-      setReport(renderParseReport(hasRunPrompt ? draft : { ...draft, prompt: '' }, labels))
-      setAppliedReport(undefined)
+      const userDraft = hasRunPrompt ? draft : { ...draft, prompt: '' }
+      const englishDraft = draft.english === undefined
+        ? undefined
+        : hasRunPrompt ? draft.english : { ...draft.english, prompt: '' }
+      setReportSections(buildParseReportSections(userDraft, englishDraft, buildReportLabels('user'), buildReportLabels('en')))
+      setReportEdits({})
+      setSectionLanguages({})
+      setShortReport(false)
+      setExtraColumns('')
+      setAppliedReports({ user: undefined, en: undefined })
       // A fresh parse replaces the whole previous review: the analysis, and a
       // feature plan accepted from the OLD analysis (the form returns to the
       // standalone kind it proposed from).
@@ -504,22 +547,59 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   }
 
   /**
-   * Map the (edited) report onto the form: the known sections fill their
-   * fields, the suggested skills join the operator's own pick, the kind
+   * The sections of the report as they stand now: the wording of the parse
+   * with the operator's edits on top of it.
+   *
+   * @returns the sections of the report.
+   */
+  const reportSectionsWithEdits = (): ParseReportSection[] => (reportSections ?? []).map(section => ({
+    ...section,
+    user: reportEdits[section.key]?.user ?? section.user,
+    en: reportEdits[section.key]?.en ?? section.en,
+  }))
+
+  /**
+   * The report as it stands now, in one language: the sections with the
+   * operator's edits and the columns they typed themselves.
+   *
+   * @param language - the language to render.
+   * @param labels - the section labels of that language.
+   * @returns the report text of that language.
+   */
+  const reportTextOf = (language: ParseReportLanguage, labels: ParseReportLabels): string => {
+    const extras = parseParseReport(extraColumns, buildReportLabels('user')).extras
+    const extraSections: ParseReportSection[] = extras.map(extra => ({
+      key: `${EXTRA_SECTION_PREFIX}${extra.label}`,
+      label: extra.label,
+      required: false,
+      user: extra.items.map(item => `- ${item}`).join('\n'),
+      en: extra.items.map(item => `- ${item}`).join('\n'),
+    }))
+    return renderParseReportSections([...reportSectionsWithEdits(), ...extraSections], language, labels)
+  }
+
+  /**
+   * Map the (edited) report of one language onto the form: the known sections
+   * fill their fields, the suggested skills join the operator's own pick, the kind
    * becomes a proposal the operator takes or overrules, and everything that
    * is not a field — facets, the operator's own columns — is appended to the
    * description as a labelled block so it persists with the card. Empty
    * sections leave their field untouched: a report section the operator
    * deleted is them leaving that field alone, not a request to erase it.
    * The feature proposal is not a field and keeps its own accept action.
+   *
+   * @param language - the version of the report to add: the English wording
+   *   or the wording of the user's language. Only that version is added.
    */
-  const applyReport = (): void => {
-    if (report === undefined || reportLabels === undefined) return
-    const parsed = parseParseReport(report, reportLabels)
+  const applyReport = (language: ParseReportLanguage): void => {
+    if (reportSections === undefined) return
+    const labels = buildReportLabels(language)
+    const text = reportTextOf(language, labels)
+    const parsed = parseParseReport(text, labels)
     if (parsed.title !== '') setTitle(parsed.title)
     if (parsed.expectedResult !== '') setExpectedResult(parsed.expectedResult)
     if (parsed.prompt !== '' && hasRunPrompt) setPrompt(parsed.prompt)
-    const notes = formatParseReportNotes(parsed, reportLabels, t('new.aiAnalysis.blockHeading'))
+    const notes = formatParseReportNotes(parsed, labels, t('new.aiAnalysis.blockHeading'))
     if (parsed.description !== '' || notes !== '') {
       const text = [parsed.description, notes].filter(part => part !== '').join('\n\n')
       setDescription(text)
@@ -537,7 +617,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     if (fixedType === undefined && !kindChosenByHand && parsed.type !== '' && isPickerType(namedKind)) {
       setParsedKind(namedKind)
     }
-    setAppliedReport(report)
+    // Only the version that was just added matches the form: the other one
+    // was replaced by it, so its marker goes away with it.
+    setAppliedReports({ user: language === 'user' ? text : undefined, en: language === 'en' ? text : undefined })
     // The report has mapped onto the form, so its region is done: fold it
     // away and queue the move to the triage rank. Both start from this same
     // click — the collapse commits synchronously, the scroll follows on the
@@ -898,6 +980,29 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
           ].join(' · ')
   const parseSummary = parseText.trim() === '' ? t('new.summary.none') : t('new.summary.filled')
 
+  // The sections of the report as the operator sees them: each in the
+  // wording it is shown in, and the label of the language that wording
+  // belongs to. The short mode keeps only the sections that carry a field
+  // of the card; the rest stay one click away.
+  const reportViews: ParseReportSectionView[] = reportSectionsWithEdits().map(section => {
+    const language = sectionLanguages[section.key] ?? 'user'
+    const labels = buildReportLabels(language)
+    return {
+      key: section.key,
+      label: parseReportSectionLabel(section, labels),
+      required: section.required,
+      language,
+      text: language === 'en' ? section.en : section.user,
+    }
+  })
+  const visibleReportViews = shortReport ? reportViews.filter(view => view.required) : reportViews
+  // Which versions of the report the form already carries: the hint shows
+  // while the text of that version still matches the one that was added.
+  const appliedFlags: Record<ParseReportLanguage, boolean> = {
+    user: appliedReports.user !== undefined && appliedReports.user === reportTextOf('user', buildReportLabels('user')),
+    en: appliedReports.en !== undefined && appliedReports.en === reportTextOf('en', buildReportLabels('en')),
+  }
+
   // The feature container the analysis proposes, offered only where accepting
   // it means something: a fresh root card whose kind is still feature. A
   // subtask already has its feature, a copy keeps its place, and a standalone
@@ -972,31 +1077,46 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
                   )}
             </div>
             {parseError !== undefined && <p className={css.formError}>{parseError}</p>}
-            {/* The editable report of the parse: proposed field values with
-                their names first, the analysis sections below, room for the
-                operator's own columns at the end. It lives inside the parse
-                region; nothing touches the form until "Add to fields". */}
-            {report !== undefined && (
-              <div className={css.aiAnalysis}>
-                <span className={css.fieldLabel}>{t('new.aiReport.title')}</span>
-                <p className={css.fieldHint}>{t('new.aiReport.hint')}</p>
+            {/* The bilingual review of the parse: one block per proposed
+                value, each with a toggle that shows the English wording and
+                back, a short mode that keeps only the fields of the card,
+                and two buttons that add one version each. It lives inside
+                the parse region; nothing touches the form before one of
+                those buttons is pressed. */}
+            {reportSections !== undefined && (
+              <ParseReportView
+                sections={visibleReportViews}
+                short={shortReport}
+                applied={appliedFlags}
+                userBadge={userLanguage.toUpperCase() === '' ? 'EN' : userLanguage.toUpperCase()}
+                onToggleShort={() => { setShortReport(current => !current) }}
+                onEdit={(key, language, text) => {
+                  setReportEdits(current => ({ ...current, [key]: { ...current[key], [language]: text } }))
+                }}
+                onToggleLanguage={key => {
+                  setSectionLanguages(current => ({
+                    ...current,
+                    [key]: current[key] === 'en' ? 'user' : 'en',
+                  }))
+                }}
+                onApply={language => { applyReport(language) }}
+              />
+            )}
+            {/* The operator's own columns: a free block under the report,
+                read with the report grammar, so a column of their own
+                survives into the description of the card. */}
+            {reportSections !== undefined && (
+              <div className={css.aiReportExtras}>
+                <span className={css.fieldLabel}>{t('new.aiReport.extras')}</span>
                 <textarea
                   className={css.input}
-                  rows={14}
-                  value={report}
-                  aria-label={t('new.aiReport.title')}
+                  rows={3}
+                  value={extraColumns}
+                  aria-label={t('new.aiReport.extras')}
                   placeholder={t('new.aiReport.placeholder')}
                   spellCheck={false}
-                  onChange={event => { setReport(event.target.value) }}
+                  onChange={event => { setExtraColumns(event.target.value) }}
                 />
-                <div className={css.aiParseRow}>
-                  <button type="button" className={css.ghostButton} onClick={applyReport}>
-                    {t('new.aiReport.apply')}
-                  </button>
-                  {appliedReport === report && report !== '' && (
-                    <p className={css.aiAnalysisLine}>{t('new.aiReport.applied')}</p>
-                  )}
-                </div>
               </div>
             )}
             {/* The feature container the parse proposes. Accepting it turns

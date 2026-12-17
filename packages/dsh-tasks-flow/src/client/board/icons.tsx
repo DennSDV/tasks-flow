@@ -82,6 +82,16 @@ export function IconSession(props: BoardIconProps): ReactElement {
   )
 }
 
+/** The world: the toggle that shows the other wording of a section. */
+export function IconGlobe(props: BoardIconProps): ReactElement {
+  return (
+    <Glyph {...props}>
+      <circle cx="8" cy="8" r="5.4" />
+      <path d="M2.6 8h10.8M8 2.6c1.6 1.7 2.4 3.5 2.4 5.4S9.6 11.7 8 13.4C6.4 11.7 5.6 9.9 5.6 8S6.4 4.3 8 2.6z" />
+    </Glyph>
+  )
+}
+
 /** Switch a column to single-line cards. */
 export function IconCompactRows(props: BoardIconProps): ReactElement {
   return <Glyph {...props}><path d="M3 4.5h10M3 8h10M3 11.5h10" /></Glyph>

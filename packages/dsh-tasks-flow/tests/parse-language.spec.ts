@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { normalizeLanguageCode, parseLanguageName } from '../src/core/parse-language.ts'
+
+describe('parse language', () => {
+  it('a browser tag with a region becomes the plain language code', () => {
+    // Given the tags a browser reports
+    // When the code is normalized
+    // Then the language itself is what the parse carries
+    expect(normalizeLanguageCode('ru-RU')).toBe('ru')
+    expect(normalizeLanguageCode('en')).toBe('en')
+    expect(normalizeLanguageCode('zh-Hans-CN')).toBe('zh')
+    expect(normalizeLanguageCode(' EN ')).toBe('en')
+  })
+
+  it('an unusable tag carries no language at all', () => {
+    // Given tags that name no language
+    // When the code is normalized
+    // Then nothing is sent to the Host
+    expect(normalizeLanguageCode('')).toBe('')
+    expect(normalizeLanguageCode('x')).toBe('')
+    expect(normalizeLanguageCode('123')).toBe('')
+  })
+
+  it('the Host names the language to the model by its name', () => {
+    // Given a language code
+    // When the prompt names it
+    // Then the model reads a name it knows
+    expect(parseLanguageName('ru')).toBe('Russian')
+    expect(parseLanguageName('en-US')).toBe('English')
+    expect(parseLanguageName('zh')).toBe('Chinese')
+  })
+
+  it('a language the table does not know is named by its code', () => {
+    // Given a code the name table does not carry
+    // When the prompt names it
+    // Then the code itself is the name
+    expect(parseLanguageName('be')).toBe('be')
+    expect(parseLanguageName(undefined)).toBeUndefined()
+    expect(parseLanguageName('')).toBeUndefined()
+  })
+})

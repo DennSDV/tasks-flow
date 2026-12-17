@@ -6,6 +6,7 @@ import type { TaskRecord } from '../core/tasks.ts'
 import { t } from './locales.ts'
 import {
   isTaskParseDraft,
+  readParseEnglishDraft,
   TASKS_FLOW_API_PREFIX,
   type TasksFlowAction,
   type TasksFlowActionEnvelope,
@@ -320,9 +321,17 @@ export class HttpTasksFlowHostTransport implements TasksFlowHostTransport {
       if (record !== undefined && isTaskParseDraft(record.draft)) {
         // The analysis is advisory and untrusted even from our own Host: a
         // malformed one is dropped, never rejects the three-field draft.
-        const { analysis: rawAnalysis, ...fields } = record.draft
+        const { analysis: rawAnalysis, english: rawEnglish, ...fields } = record.draft
         const analysis = normalizeParseAnalysis(rawAnalysis)
-        return analysis === undefined ? fields : { ...fields, analysis }
+        // The English wording is checked the same way: a malformed one is
+        // dropped, and the report falls back to the wording of the user's
+        // language.
+        const english = readParseEnglishDraft(rawEnglish)
+        return {
+          ...(analysis === undefined ? {} : { analysis }),
+          ...(english === undefined ? {} : { english }),
+          ...fields,
+        }
       }
       throw new HostApiError('unexpected', t('new.aiParseFailed', { error: t('board.hostError.unexpected', { status: String(response.status) }) }), response.status)
     }
