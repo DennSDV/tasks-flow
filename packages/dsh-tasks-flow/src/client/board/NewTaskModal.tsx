@@ -340,10 +340,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   const [shortReport, setShortReport] = useState(false)
   // The operator's own columns, typed under the report.
   const [extraColumns, setExtraColumns] = useState('')
-  // The report text as it stood at the last apply, each section in the
-  // wording it showed then: while it still matches, the form says the
-  // fields are up to date with the report.
-  const [appliedReport, setAppliedReport] = useState<string | undefined>(undefined)
+  // The report text as it stood at the last apply, per take on the report:
+  // while one still matches, the form says the fields are up to date with it.
+  const [appliedReports, setAppliedReports] = useState<Readonly<{ selected?: string; english?: string }>>({})
   // The fold of the parse region. It starts closed like the other regions;
   // applying the report closes it again (see applyReport) so the operator
   // moves on with the fields the report just filled.
@@ -520,8 +519,8 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       }, abort.signal)
       // The parse never fills the form: it answers with one editable report —
       // the proposed values with their field names, the analysis sections,
-      // room for the operator's own columns below — and the one "add as
-      // selected" button is the step that maps the (edited) report onto the form.
+      // room for the operator's own columns below — and the "add" buttons
+      // are the step that maps the (edited) report onto the form.
       // A kind without a run prompt (a feature is a container, never run)
       // gets no prompt section: the board drops a feature's prompt anyway,
       // so proposing one is noise the operator would have to delete.
@@ -535,7 +534,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       setSectionLanguages({})
       setShortReport(false)
       setExtraColumns('')
-      setAppliedReport(undefined)
+      setAppliedReports({})
       // A fresh parse replaces the whole previous review: the analysis, and a
       // feature plan accepted from the OLD analysis (the form returns to the
       // standalone kind it proposed from).
@@ -566,19 +565,22 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
   }))
 
   /**
-   * The report as it stands now, each section in the wording the operator
-   * sees: the English one where they toggled it, the wording of the note
-   * elsewhere. The wording rides under the note-side labels: the label is
-   * how the grammar finds the section, the body is what the card carries,
-   * so a section switched to English lands in the field in English while
-   * the report stays one readable text. The operator's own columns have no
-   * second wording and ride as they were typed.
+   * The report text of one take on it, together with the labels to read it
+   * back by. "Selected": each section in the wording the operator sees —
+   * the English one where they toggled it, the wording of the note
+   * elsewhere — carried under the note-side labels: the label is how the
+   * grammar finds the section, the body is what the card carries, so a
+   * section switched to English lands in the field in English while the
+   * report stays one readable text. "English": the whole report in the
+   * English wording under the English labels. The operator's own columns
+   * have no second wording and ride as they were typed.
    *
-   * @param labels - the section labels the report is read back by.
-   * @returns the report text as selected.
+   * @param target - which take on the report to render.
+   * @returns the report text and the labels it is read back by.
    */
-  const reportTextAsSelected = (labels: ParseReportLabels): string => {
-    const extras = parseParseReport(extraColumns, labels).extras
+  const reportTextFor = (target: 'selected' | 'english'): { text: string; labels: ParseReportLabels } => {
+    const labels = buildReportLabels(target === 'english' ? 'en' : 'note')
+    const extras = parseParseReport(extraColumns, buildReportLabels('note')).extras
     const extraSections: ParseReportSection[] = extras.map(extra => ({
       key: `${EXTRA_SECTION_PREFIX}${extra.label}`,
       label: extra.label,
@@ -587,11 +589,14 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
       en: extra.items.map(item => `- ${item}`).join('\n'),
       translated: false,
     }))
+    if (target === 'english') {
+      return { text: renderParseReportSections([...reportSectionsWithEdits(), ...extraSections], 'en', labels), labels }
+    }
     const selected = reportSectionsWithEdits().map(section => ({
       ...section,
       note: sectionLanguages[section.key] === 'en' ? section.en : section.note,
     }))
-    return renderParseReportSections([...selected, ...extraSections], 'note', labels)
+    return { text: renderParseReportSections([...selected, ...extraSections], 'note', labels), labels }
   }
 
   /**
@@ -604,11 +609,13 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
    * untouched: a report section the operator deleted is them leaving that
    * field alone, not a request to erase it. The feature proposal is not a
    * field and keeps its own accept action.
+   *
+   * @param target - which take on the report to add: each section in the
+   *   wording it shows, or the whole report in English.
    */
-  const applyReport = (): void => {
+  const applyReport = (target: 'selected' | 'english'): void => {
     if (reportSections === undefined) return
-    const labels = buildReportLabels('note')
-    const text = reportTextAsSelected(labels)
+    const { text, labels } = reportTextFor(target)
     const parsed = parseParseReport(text, labels)
     if (parsed.title !== '') setTitle(parsed.title)
     if (parsed.expectedResult !== '') setExpectedResult(parsed.expectedResult)
@@ -631,9 +638,9 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     if (fixedType === undefined && !kindChosenByHand && parsed.type !== '' && isPickerType(namedKind)) {
       setParsedKind(namedKind)
     }
-    // The form now carries the report exactly as it stands selected: the
-    // marker holds until an edit or a section switch moves the report away.
-    setAppliedReport(text)
+    // Only the take just added matches the form now: the other marker goes
+    // away with the fields it replaced.
+    setAppliedReports({ selected: target === 'selected' ? text : undefined, english: target === 'english' ? text : undefined })
     // The report has mapped onto the form, so its region is done: fold it
     // away and queue the move to the triage rank. Both start from this same
     // click — the collapse commits synchronously, the scroll follows on the
@@ -1011,9 +1018,18 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
     }
   })
   const visibleReportViews = shortReport ? reportViews.filter(view => view.required) : reportViews
-  // Whether the form already carries the report as it stands selected: the
-  // hint shows while the selected text still matches the one that was added.
-  const reportApplied = appliedReport !== undefined && appliedReport === reportTextAsSelected(buildReportLabels('note'))
+  // The report carries an English wording of its own when at least one
+  // section has a second wording that differs: a report whose English side
+  // repeats the wording of the note has one wording, not two — and for such
+  // a note the "Add in English" button would only repeat the report, so it
+  // stays hidden (the operator's rule for card #313).
+  const reportHasEnglish = reportViews.some(view => view.translated)
+  // Which take on the report the form already carries: each hint shows
+  // while the text of that take still matches the one that was added.
+  const appliedFlags: Readonly<{ selected: boolean; english: boolean }> = {
+    selected: appliedReports.selected !== undefined && appliedReports.selected === reportTextFor('selected').text,
+    english: appliedReports.english !== undefined && appliedReports.english === reportTextFor('english').text,
+  }
 
   // The feature container the analysis proposes, offered only where accepting
   // it means something: a fresh root card whose kind is still feature. A
@@ -1092,16 +1108,17 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
             {/* The bilingual review of the parse: one block per proposed
                 value, each with a toggle that shows the English wording and
                 back where the two wordings differ, a short mode that keeps
-                only the fields of the card, and the one button that adds
-                each section in the wording it shows. It lives inside the
-                parse region; nothing touches the form before the button is
-                pressed. */}
+                only the fields of the card, and the buttons that add the
+                report — as selected, each section in the wording it shows,
+                or all in English. It lives inside the parse region; nothing
+                touches the form before a button is pressed. */}
             {reportSections !== undefined && (
               <ParseReportView
                 sections={visibleReportViews}
                 short={shortReport}
-                applied={reportApplied}
+                applied={appliedFlags}
                 noteBadge={noteLanguage.toUpperCase()}
+                english={reportHasEnglish}
                 onToggleShort={() => { setShortReport(current => !current) }}
                 onEdit={(key, language, text) => {
                   setReportEdits(current => ({ ...current, [key]: { ...current[key], [language]: text } }))
@@ -1112,7 +1129,7 @@ export function NewTaskModal({ controller, onClose, initialTask, defaultWorkspac
                     [key]: current[key] === 'en' ? 'note' : 'en',
                   }))
                 }}
-                onApply={() => { applyReport() }}
+                onApply={target => { applyReport(target) }}
               />
             )}
             {/* The operator's own columns: a free block under the report,

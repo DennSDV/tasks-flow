@@ -4,7 +4,7 @@ Status: implemented
 
 Extends: [The AI parse answers with one editable report](../feature/2026-12-13-ai-parse-editable-report.md) — the report shape, the section grammar and the apply step stand as decided there; this note decides which language the report is written in.
 
-Superseded in part by: [The parse report applies the wording each section shows](2026-12-17-parse-report-applies-the-shown-wording.md) (card #313) — the wording sides, the `translated` flag and the rule about equal wordings stand as decided here; the two whole-report apply buttons this note kept were replaced by one button that applies the per-section selection, and the keys `new.aiReport.applyNote` / `new.aiReport.applyEnglish` named there no longer exist.
+Superseded in part by: [The parse report applies the wording each section shows](2026-12-17-parse-report-applies-the-shown-wording.md) (card #313) — the wording sides, the `translated` flag, the rule about equal wordings and the English apply button stand as decided here; the button that added the whole report in the wording of the note was replaced there by "Add as selected", and the key `new.aiReport.applyNote` named below no longer exists.
 
 ## Problem
 
