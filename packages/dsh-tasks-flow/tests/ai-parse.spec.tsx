@@ -765,7 +765,7 @@ describe('new-task bilingual parse report', () => {
     return toggle
   }
 
-  it('every section shows the wording of the user and a toggle that shows the English one', async () => {
+  it('operator sees the wording of the user and a toggle that shows the English one', async () => {
     // Given a parse that answered in both wordings
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => bilingualDraft),
@@ -775,8 +775,10 @@ describe('new-task bilingual parse report', () => {
     // Then the section shows the wording of the user
     expect(sectionBody(container, 'title').value).toBe(draft.title)
 
-    // And a click on the toggle of that section shows the English wording
+    // When the operator clicks the toggle of that section
     await click(languageToggle(container, 'title'))
+
+    // Then the section shows the English wording
     expect(sectionBody(container, 'title').value).toBe('English title')
 
     // And a second click brings the wording of the user back
@@ -784,7 +786,7 @@ describe('new-task bilingual parse report', () => {
     expect(sectionBody(container, 'title').value).toBe(draft.title)
   })
 
-  it('the toggle of one section leaves the other sections in their wording', async () => {
+  it('operator switches one section and leaves the other sections in their wording', async () => {
     // Given a parse that answered in both wordings
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => bilingualDraft),
@@ -802,7 +804,7 @@ describe('new-task bilingual parse report', () => {
     expect(sectionBody(container, 'prompt').value).toBe(draft.prompt)
   })
 
-  it('the English button adds the English wording and the user button the wording of the user', async () => {
+  it('operator adds the English wording or the wording of the user with the two buttons', async () => {
     // Given a parse that answered in both wordings
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => bilingualDraft),
@@ -838,7 +840,7 @@ describe('new-task bilingual parse report', () => {
     expect(container.textContent).not.toContain(t('new.aiReport.appliedEnglish'))
   })
 
-  it('the short mode keeps the fields of the card and hides the rest', async () => {
+  it('operator shortens the report and keeps the fields of the card', async () => {
     // Given a parse whose analysis carries the optional sections
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => ({ ...draft, analysis })),
@@ -846,7 +848,7 @@ describe('new-task bilingual parse report', () => {
     await runParseOf(container, 'rework the export')
 
     // Then the full report is on screen
-    expect(container.querySelector('[data-report="section"][data-key="risks"]')).not.toBeNull()
+    expect(sectionBody(container, 'risks').value).toContain('large ledgers time out')
 
     // When the operator shortens the report
     await click(buttonByText(container, t('new.aiReport.shorten')))
@@ -854,16 +856,16 @@ describe('new-task bilingual parse report', () => {
     // Then the optional sections are gone and the fields of the card stay
     expect(container.querySelector('[data-report="section"][data-key="risks"]')).toBeNull()
     expect(container.querySelector('[data-report="section"][data-key="context"]')).toBeNull()
-    expect(container.querySelector('[data-report="section"][data-key="title"]')).not.toBeNull()
-    expect(container.querySelector('[data-report="section"][data-key="description"]')).not.toBeNull()
+    expect(sectionBody(container, 'title').value).toBe(draft.title)
+    expect(sectionBody(container, 'description').value).toBe(draft.description)
 
     // And a second press brings the full report back
     await click(buttonByText(container, t('new.aiReport.expand')))
-    expect(container.querySelector('[data-report="section"][data-key="risks"]')).not.toBeNull()
-    expect(container.querySelector('[data-report="section"][data-key="context"]')).not.toBeNull()
+    expect(sectionBody(container, 'risks').value).toContain('large ledgers time out')
+    expect(sectionBody(container, 'context').value).toContain('the export loads everything into memory')
   })
 
-  it('switching the wording and shortening the report never touches the fields the operator filled in', async () => {
+  it('operator switches the wording and shortens the report without losing the fields', async () => {
     // Given a form the operator already filled in by hand
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => bilingualDraft),
@@ -882,7 +884,7 @@ describe('new-task bilingual parse report', () => {
     expect(field(container, t('new.descriptionPlaceholder'))).toHaveProperty('value', 'a hand-written description')
   })
 
-  it('the report the operator edited in one wording keeps the edit when the wording changes', async () => {
+  it('operator keeps an edited wording when the wording of the section changes', async () => {
     // Given a parse the operator reworded in the language of the user
     const { container } = renderModal({
       parseTaskDraft: vi.fn(async () => bilingualDraft),

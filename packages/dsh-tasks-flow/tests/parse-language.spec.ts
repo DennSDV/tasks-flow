@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { normalizeLanguageCode, parseLanguageName } from '../src/core/parse-language.ts'
 
 describe('parse language', () => {
-  it('a browser tag with a region becomes the plain language code', () => {
+  it('operator on a browser that reports a region gets the plain language code', () => {
     // Given the tags a browser reports
     // When the code is normalized
     // Then the language itself is what the parse carries
@@ -12,7 +12,7 @@ describe('parse language', () => {
     expect(normalizeLanguageCode(' EN ')).toBe('en')
   })
 
-  it('an unusable tag carries no language at all', () => {
+  it('operator on a browser that reports no usable language gets no language at all', () => {
     // Given tags that name no language
     // When the code is normalized
     // Then nothing is sent to the Host
@@ -21,7 +21,7 @@ describe('parse language', () => {
     expect(normalizeLanguageCode('123')).toBe('')
   })
 
-  it('the Host names the language to the model by its name', () => {
+  it('operator parsing a note gets the language named to the model by its name', () => {
     // Given a language code
     // When the prompt names it
     // Then the model reads a name it knows
@@ -30,7 +30,7 @@ describe('parse language', () => {
     expect(parseLanguageName('zh')).toBe('Chinese')
   })
 
-  it('a language the table does not know is named by its code', () => {
+  it('operator parsing a note in an unknown language gets that language named by its code', () => {
     // Given a code the name table does not carry
     // When the prompt names it
     // Then the code itself is the name

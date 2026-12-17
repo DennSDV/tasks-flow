@@ -396,7 +396,7 @@ describe('task parse structured analysis', () => {
 })
 
 describe('task parse bilingual answer', () => {
-  it('the model is asked for the wording of the user and for the English wording', async () => {
+  it('operator parsing a note gets the model asked for the wording of the user and for the English wording', async () => {
     // Given a deployment with no roster
     const calls: GenerateOptions[] = []
     const llm = fakeLlm(['{"title":"T","description":"D","prompt":"P"}'], calls)
@@ -411,7 +411,7 @@ describe('task parse bilingual answer', () => {
     expect(calls[0]!.system).toContain('"english"')
   })
 
-  it('a reply that carries both wordings keeps them apart', () => {
+  it('operator parsing a reply that carries both wordings keeps them apart', () => {
     // Given a reply with the wording of the user and the English wording
     const reply = JSON.stringify({
       title: 'Переработать выгрузку',
@@ -435,7 +435,7 @@ describe('task parse bilingual answer', () => {
     expect(draft.english?.expectedResult).toBe('the export streams')
   })
 
-  it('a reply with a malformed English object keeps the wording of the user', () => {
+  it('operator parsing a reply with a malformed English object keeps the wording of the user', () => {
     // Given a reply whose English wording is not an object
     const reply = '{"title":"T","description":"D","prompt":"P","english":"not an object"}'
 

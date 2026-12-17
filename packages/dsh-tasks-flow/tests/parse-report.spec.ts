@@ -297,7 +297,7 @@ const englishDraft = {
 }
 
 describe('bilingual parse report sections', () => {
-  it('the parse answer becomes one section per proposed value, in both wordings', () => {
+  it('operator parsing a bilingual answer gets one section per proposed value', () => {
     // Given a parse that answered in the language of the user and in English
     // When the sections are built
     const sections = buildParseReportSections(userDraft, englishDraft, labels, englishLabels)
@@ -314,7 +314,7 @@ describe('bilingual parse report sections', () => {
     expect(risks?.required).toBe(false)
   })
 
-  it('a parse with no English falls back to the wording of the user', () => {
+  it('operator parsing an answer with no English falls back to the wording of the user', () => {
     // Given a parse that answered in one language only
     // When the sections are built
     const sections = buildParseReportSections(userDraft, undefined, labels, englishLabels)
@@ -324,7 +324,7 @@ describe('bilingual parse report sections', () => {
     expect(title?.en).toBe('Переработать выгрузку')
   })
 
-  it('the sections render as the report text of the language asked for', () => {
+  it('operator rendering the sections gets the report text of the language asked for', () => {
     // Given the sections of a bilingual parse
     const sections = buildParseReportSections(userDraft, englishDraft, labels, englishLabels)
 
@@ -339,7 +339,7 @@ describe('bilingual parse report sections', () => {
     expect(english).not.toContain('Переработать выгрузку')
   })
 
-  it('the rendered text of a language reads back into that language', () => {
+  it('operator reading the rendered text back gets the language he rendered', () => {
     // Given the sections of a bilingual parse
     const sections = buildParseReportSections(userDraft, englishDraft, labels, englishLabels)
 
@@ -352,7 +352,7 @@ describe('bilingual parse report sections', () => {
     expect(parsed.expectedResult).toBe('the export streams')
   })
 
-  it('the kind is a name of a type, not a wording', () => {
+  it('operator reading the kind section gets a name of a type, not a wording', () => {
     // Given a parse that named a kind
     // When the sections are built
     const sections = buildParseReportSections(userDraft, englishDraft, labels, englishLabels)
