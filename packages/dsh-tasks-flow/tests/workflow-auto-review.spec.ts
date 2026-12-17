@@ -310,6 +310,26 @@ describe('the automatic review of a card', () => {
     expect(workPrompts(live, work.sessionId)[1]).toContain('the widget has no test')
   }, REPOSITORY_TEST_TIMEOUT_MS)
 
+  it('operator sees the rework carry the review comments without the prompt of the first step', async () => {
+    // Given: карточка, работу которой отклонили
+    const live = reviewedCard()
+    const work = await workOnTheCard(live)
+    await review(live, false, 'the widget has no test')
+
+    // When: сессия ревьюера закончилась
+    await endTheReview(live)
+
+    // Then: в доработке есть причина отказа
+    const prompts = workPrompts(live, work.sessionId)
+    const rework = prompts[1]
+    expect(rework).toContain('the widget has no test')
+    // And: текст первого шага в неё не попал — второй шаг не читает задание
+    // карточки второй раз
+    expect(rework).not.toContain(prompts[0].split('\n')[0])
+    // And: и никакого его фрагмента в промте нет
+    expect(rework).not.toContain('the card\'s own task is above')
+  }, REPOSITORY_TEST_TIMEOUT_MS)
+
   it('operator sees the card reviewed a second time after the rework', async () => {
     // Given: карточка, работу которой отклонили и доработали
     const live = reviewedCard()

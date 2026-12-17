@@ -391,13 +391,16 @@ describe('rework of an executed card', () => {
     await flushLaunchChain()
 
     // Then no second conversation was created: the rework was queued into the
-    // recorded session, the prompt carries the reviewer's instruction as well as
-    // the card body, and the execution record says why this run exists
+    // recorded session, the prompt carries the reviewer's instruction, and the
+    // execution record says why this run exists
     expect(creates).toHaveLength(1)
     expect(prompts).toHaveLength(1)
     expect(prompts[0].sessionId).toBe('session-1')
     expect(prompts[0].text).toContain('cover the failure path too')
-    expect(prompts[0].text).toContain('do the work')
+    // And the card body is NOT repeated: the conversation the rework continues
+    // already holds it, so the second step must not read the task of the card
+    // a second time
+    expect(prompts[0].text).not.toContain('do the work')
     const reworked = host.ledger.getTask('card') as TaskRecord
     expect(reworked.status).toBe('running')
     expect(reworked.executions.at(-1)?.rework).toEqual({ instructions: 'cover the failure path too' })

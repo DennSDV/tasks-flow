@@ -18,13 +18,15 @@ The rule this broke was already written down for the neighbouring route: the car
 
 **A fix that opens a fresh conversation keeps the full prompt.** When the card's conversation is gone, `continued` is false and the general path stands: that conversation has never seen the card, and the body is the only instruction it can act on. The preamble already says so in its own words (`This run starts a fresh conversation`).
 
-**Only the `test` origin changes.** The reviewer-ordered rework (`review`, `report`, `reformat`, `evidence`), the operator's send-back from the test column (`operator`) and the return with a comment keep composing as before — the first group by the card-phase note's decision, the `operator` route deliberately left alone because the card that sent it back asked for the fix through a human action, and the DoD names only the automatic scenario. A passed test opens no rework at all, so its prompt is unchanged by construction.
+**Only the `test` origin changes here.** The reviewer-ordered rework (`review`, `report`, `reformat`, `evidence`), the operator's send-back from the test column (`operator`) and the return with a comment keep composing as before — the first group by the card-phase note's decision, the `operator` route deliberately left alone because the card that sent it back asked for the fix through a human action, and the DoD names only the automatic scenario. A passed test opens no rework at all, so its prompt is unchanged by construction.
+
+**The reviewer-ordered rework has since joined the minimal route.** [A rework a reviewer ordered carries the review comments, never with the card's prompt again](2026-12-18-reviewer-rework-prompt-carries-only-the-review-comments.md) applies the same rule to the `review` origin (and to an origin that was not recorded, which means a reviewer did it): a reviewer-ordered rework that continues the card's conversation carries the reviewer's finding and the report duty, and no card body. The `report`, `reformat` and `evidence` origins are still the card-phase note's, and the `operator` route still composes as before.
 
 ## Alternatives considered
 
 **Keep the card body but trim the board sections around it.** Rejected: the body IS the instruction of the first step, and the reported defect is precisely its repetition; trimming the framing keeps the token cost the fix does not need.
 
-**Fold the change into all continued rework origins at once.** Rejected as out of scope: the reviewer-ordered rework's prompt is the decision of the card-phase note and was not reported broken; changing several contracts in one bug fix hides which one the evidence covers. The `test` origin is the route the automatic rewind spends.
+**Fold the change into all continued rework origins at once.** Rejected as out of scope: the reviewer-ordered rework's prompt is the decision of the card-phase note and was not reported broken; changing several contracts in one bug fix hides which one the evidence covers. The `test` origin is the route the automatic rewind spends. (The reviewer-ordered rework was reported broken later, on its own evidence, and was fixed by its own note.)
 
 **Send only `rework.instructions` without the preamble, mirroring the return branch verbatim.** Rejected: the return branch sends the operator's raw comment because the comment is the whole order; a red-test fix needs the board's framing — that the board ran the script, that it failed, that this run continues — which `reworkPromptPreamble` carries, and the delimiter pair that keeps card-derived report text marked as board text.
 
@@ -39,6 +41,6 @@ The rule this broke was already written down for the neighbouring route: the car
 
 ## Required verification
 
-- `packages/dsh-tasks-flow/tests/prompt-composition.spec.ts` pins the continued `test` fix: no card body anywhere in the prompt, the failed check and its message present, the REWORK delimiter pair and the board framing present, the report duty present; pins that a `test` fix with `continued: false` keeps the full prompt; and pins that the `review` and `operator` reworks still open with the card body.
+- `packages/dsh-tasks-flow/tests/prompt-composition.spec.ts` pins the continued `test` fix: no card body anywhere in the prompt, the failed check and its message present, the REWORK delimiter pair and the board framing present, the report duty present; pins that a `test` fix with `continued: false` keeps the full prompt; and pins that the `operator` and `report` reworks still open with the card body. The `review` rework is pinned by the later note above.
 - `packages/dsh-tasks-flow/tests/test-modes.spec.ts` pins the same through the real board: after a red script the automatic fix's delivered prompt contains the red check and the output tail and NOT the card's own instruction.
 - The passed-test and no-autofix scenarios are pinned unchanged by the existing cases of the same two specs (`operator sees a red test leave the card waiting, with no rework of its own`, `operator sees a card whose test was green wait for a person too`, the bare-card byte-for-byte composition pin).

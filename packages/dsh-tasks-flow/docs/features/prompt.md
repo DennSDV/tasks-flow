@@ -17,6 +17,7 @@
 - (b) Возврат переделки в диалоге карточки: комментарий оператора + обязанность отчёта.
 - (c) Доработка красного теста (origin `test`) в диалоге: только секция переделки + обязанность отчёта (#312); со свежей сессией — полный промпт.
 - (d) Тело замороженной карточки оборачивается декларацией PROVENANCE и стоит первым, секции — за ним в блоке.
+- (e) Доработка, заказанная ревьюером (origin `review` или origin не записан — значит, заказал ревьюер), в диалоге карточки: только секция переделки с комментариями ревьюера + обязанность отчёта (#316); текст первого шага не повторяется, блока доски нет. Тот же маршрут у `tasks.rework` расширения. Со свежей сессией — полный промпт. Остальные origin (`report`, `reformat`, `evidence`, `operator`, `return`, `test`) — как раньше.
 
 ## Графовые указания — только запускам доски
 
@@ -43,4 +44,4 @@
 
 ## История и обоснование
 
-Notes: `.agents/notes/implemented/` — feature/2026-12-13-task-board-run-prompt-single-block (#255, #305) · feature/2026-12-08-task-board-work-report-prompt · feature/2026-12-07-task-board-card-launch-context · feature/2026-12-09-task-board-launch-context-feature-id · bug-fix/2026-12-17-extended-graphify-guidance-reaches-the-board-runs-only · bug-fix/2026-12-13-question-answer-runs-carry-only-the-answer · bug-fix/2026-12-17-test-rework-prompt-carries-only-the-test-report · feature/2026-08-24-handover-confirmation-gate · feature/2026-12-08-task-board-english-model-prompts · simplification/2026-12-11-chinese-language-removed-single-language-contract
+Notes: `.agents/notes/implemented/` — feature/2026-12-13-task-board-run-prompt-single-block (#255, #305) · feature/2026-12-08-task-board-work-report-prompt · feature/2026-12-07-task-board-card-launch-context · feature/2026-12-09-task-board-launch-context-feature-id · bug-fix/2026-12-17-extended-graphify-guidance-reaches-the-board-runs-only · bug-fix/2026-12-13-question-answer-runs-carry-only-the-answer · bug-fix/2026-12-17-test-rework-prompt-carries-only-the-test-report · bug-fix/2026-12-18-reviewer-rework-prompt-carries-only-the-review-comments (#316) · feature/2026-08-24-handover-confirmation-gate · feature/2026-12-08-task-board-english-model-prompts · simplification/2026-12-11-chinese-language-removed-single-language-contract

@@ -74,7 +74,10 @@ describe('the single instruction block of a card run prompt', () => {
     }), {
       descendants: [{ id: 'a', title: 'sub', status: 'todo' }],
       schedule: { triggeredAt: NOW, timeZone: 'Europe/Minsk', mode: 'cron', cron: '0 9 * * *' },
-      rework: { origin: 'review', instructions: 'add the proof' },
+      // A rework of the board's own check of the report: it keeps the full
+      // block, so every section of the board stands in it. A rework a REVIEWER
+      // ordered does not: it carries only the review comments.
+      rework: { origin: 'report', instructions: 'add the proof' },
       cardContext: { cardId: 'task-1', linked: [] },
       workReport: { cardId: 'task-1' },
       artifacts: { path: 'C:\\artifacts\\task-1' },
@@ -180,22 +183,73 @@ describe('the single instruction block of a card run prompt', () => {
     expect(composed).toContain('This run starts a fresh conversation')
   })
 
-  it('operator sees the reworks of other origins keep the card body as before', () => {
-    // Given the reviewer-ordered rework and the operator's send-back from the
-    // test column: both carry their instructions ON TOP of the card prompt
-    // When the board composes the prompts of those runs
-    const reviewer = promptText(card(), {
+  it('operator sees a rework a reviewer ordered carry only the review comments', () => {
+    // Given a rework a reviewer ordered that continues the card's own
+    // conversation: that conversation already holds the card's instruction
+    // When the board composes the prompt of the rework run
+    const composed = promptText(card(), {
       rework: { origin: 'review', instructions: 'add the proof', continued: true },
+      workReport: { cardId: 'task-1' },
     })
+
+    // Then the card body is NOT repeated: the first step's prompt does not
+    // travel into the second step
+    expect(composed).not.toContain('Fix the red button')
+    expect(composed.indexOf('Fix the red button')).toBe(-1)
+    // And the reviewer's finding stands in the prompt, framed as board text
+    expect(composed).toContain('add the proof')
+    expect(composed).toContain('REWORK INSTRUCTIONS BEGIN')
+    expect(composed).toContain('the previous attempt was sent back by a human reviewer')
+    // And the report duty stays: the rework still owes the card its result
+    expect(composed).toContain('Report this run on card task-1')
+  })
+
+  it('operator sees a rework with no recorded origin read as a reviewer rework', () => {
+    // Given a rework whose origin was not recorded — the auto-review route
+    // records no origin, and an absent origin means a reviewer did it
+    // When the board composes the prompt of the rework run
+    const composed = promptText(card(), {
+      rework: { instructions: 'add the proof', continued: true },
+      workReport: { cardId: 'task-1' },
+    })
+
+    // Then the card body is not repeated either
+    expect(composed).not.toContain('Fix the red button')
+    // And the reviewer's finding stands in the prompt
+    expect(composed).toContain('add the proof')
+  })
+
+  it('operator sees a reviewer rework that opens a fresh conversation keep the full prompt', () => {
+    // Given the card's conversation is gone, so the rework starts a fresh one
+    // When the board composes the prompt of the rework run
+    const composed = promptText(card(), {
+      rework: { origin: 'review', instructions: 'add the proof', continued: false },
+      workReport: { cardId: 'task-1' },
+    })
+
+    // Then the fresh conversation reads the card like any other run: the body
+    // is the only instruction it has never seen before
+    expect(composed.startsWith('Fix the red button')).toBe(true)
+    expect(composed).toContain('add the proof')
+  })
+
+  it('operator sees the reworks of other origins keep the card body as before', () => {
+    // Given the operator's send-back from the test column and the board's own
+    // check of the report: both carry their instructions ON TOP of the card
+    // prompt
+    // When the board composes the prompts of those runs
     const operator = promptText(card(), {
       rework: { origin: 'operator', instructions: 'the test still fails', continued: true },
     })
+    const report = promptText(card(), {
+      rework: { origin: 'report', instructions: 'the report does not match the change', continued: true },
+    })
 
     // Then neither loses the card body it carried before this rule existed
-    expect(reviewer.startsWith('Fix the red button')).toBe(true)
-    expect(reviewer).toContain('add the proof')
     expect(operator.startsWith('Fix the red button')).toBe(true)
     expect(operator).toContain('the test still fails')
+    expect(report.startsWith('Fix the red button')).toBe(true)
+    expect(report).toContain('the report does not match the change')
   })
 
   it('operator sees the report duty close the prompt after the card body', () => {

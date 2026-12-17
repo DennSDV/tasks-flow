@@ -251,6 +251,7 @@ The phased-workflow suite (`tests/workflow-*.spec.ts`, the live stand `tests/har
 | Переписка без инструмента вердиктом не считается | `operator sees a review that only speaks its verdict in prose counted as no verdict at all` |
 | Молчание ревьюера — не одобрение | `operator sees a silent reviewer never approve the work` |
 | Отклонение возвращает работу назад ровно один раз и в той же сессии | `operator sees a rejection send the work back into the session the work was made in`; `operator sees the work sent back exactly once`; `operator sees the rework reach the work session with the finding of the reviewer` |
+| Второй шаг несёт только комментарии ревьюера, без текста первого шага (баг #316) | `operator sees the rework carry the review comments without the prompt of the first step` |
 | После доработки идёт второй раунд ревью | `operator sees the card reviewed a second time after the rework` |
 | Второе отклонение финально | `operator sees a second rejection leave the card waiting for a person`; `operator sees a second rejection send the work back no more than once` |
 | Одобрение сливает работу и двигает карточку | `operator sees the approval merge the branch of the card into the base branch`; `operator sees the card move on after the approval`; `operator sees the checkout of the card closed after the approval` |
