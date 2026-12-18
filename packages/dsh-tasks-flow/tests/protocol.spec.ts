@@ -321,6 +321,60 @@ describe('label management actions', () => {
       action: { kind: 'delete-tag', name: 'ship', taskId: 'task-a' },
     })).toBeUndefined()
   })
+  it('operator recording the files of a run gets them carried, and a broken file refused', () => {
+    // Given a record that names the files of the run with what the run did to them
+    // When the envelope is parsed
+    // Then the files cross the wire with the record
+    const accepted = parseActionEnvelope({
+      requestId: 'record-files',
+      action: {
+        kind: 'report-result',
+        taskId: 'task-a',
+        operation: 'record',
+        record: {
+          resultId: 'result-1',
+          summary: 'the run wrote the field',
+          files: ['src/core/tasks.ts'],
+          resultFiles: [
+            { path: 'src/core/tasks.ts', action: 'modified', comment: 'the model of the record', sizeBytes: 4096, format: 'ts' },
+          ],
+        },
+      },
+    })
+    expect(accepted?.action).toEqual({
+      kind: 'report-result',
+      taskId: 'task-a',
+      operation: 'record',
+      record: {
+        resultId: 'result-1',
+        summary: 'the run wrote the field',
+        files: ['src/core/tasks.ts'],
+        resultFiles: [
+          { path: 'src/core/tasks.ts', action: 'modified', comment: 'the model of the record', sizeBytes: 4096, format: 'ts' },
+        ],
+      },
+    })
+
+    // And a file that names no path, an unknown operation or a key this build
+    // does not know never reaches the Host
+    const rejected = [
+      [{ path: 'src/core/tasks.ts' }, { comment: 'no path at all' }],
+      [{ path: 'src/core/tasks.ts', action: 'deleted' }],
+      [{ path: 'src/core/tasks.ts', sizeBytes: -1 }],
+      [{ path: 'src/core/tasks.ts', unknown: true }],
+    ]
+    for (const [index, resultFiles] of rejected.entries()) {
+      expect(parseActionEnvelope({
+        requestId: 'record-files-bad-' + String(index),
+        action: {
+          kind: 'report-result',
+          taskId: 'task-a',
+          operation: 'record',
+          record: { resultId: 'result-1', summary: 'the run wrote the field', resultFiles },
+        },
+      })).toBeUndefined()
+    }
+  })
 })
 
 describe('external outcome actions', () => {

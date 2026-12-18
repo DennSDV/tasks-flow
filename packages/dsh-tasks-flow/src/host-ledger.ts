@@ -2590,6 +2590,12 @@ export class HostTaskLedger {
    * v21 adds the card's archive of board test results. Nothing is back-filled:
    * a card tested before the archive existed keeps its current result, and the
    * next merge or the next test writes the archive around it.
+   *
+   * v22 adds the files of a run result (the list the board reads them by: what
+   * the run did to every file and what the Host knows about the file itself).
+   * Nothing is back-filled either: a record written before the list existed
+   * carries no such list, and the plain list of paths it does carry stays the
+   * one the window of the changed files reads.
    */
   private migrateLegacyDocument(parsed: ParsedLedgerDocument): LedgerDocument {
     // A card written before the `failed` column was retired carries a status

@@ -72,6 +72,7 @@ import type { SkillCatalogEntry } from './core/skill-selection.ts'
 import {
   DEFAULT_EXECUTION_SUMMARY_MAX_LENGTH,
   DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH,
   DEFAULT_RUN_RESULT_FILE_MAX_LENGTH,
   DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH,
   DEFAULT_RUN_RESULT_PROMPT_SNAPSHOT_MAX_LENGTH,
@@ -287,6 +288,12 @@ export interface Config {
    */
   runResultFileMaxLength?: Volatile<number>
   /**
+   * Longest comment one result file may carry (volatile, default 500).
+   *
+   * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
+   */
+  runResultFileCommentMaxLength?: Volatile<number>
+  /**
    * Longest commit reference one run result may carry (volatile, default 200).
    *
    * @see {@link Config.runResultSummaryMaxLength} for the meaning of the value.
@@ -447,6 +454,8 @@ export interface ConfigInput {
   runResultStepMaxLength?: number
   /** Longest file path one run result may carry; -1 = no limit, 0 = not stored. */
   runResultFileMaxLength?: number
+  /** Longest comment one result file may carry; -1 = no limit, 0 = not stored. */
+  runResultFileCommentMaxLength?: number
   /** Longest commit reference one run result may carry; -1 = no limit, 0 = not stored. */
   runResultCommitMaxLength?: number
   /** Longest short outcome one run result may carry; -1 = no limit, 0 = not stored. */
@@ -499,6 +508,7 @@ export const Config: z<ConfigInput, Config> = z.object({
   runResultSummaryMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH).volatile(),
   runResultStepMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_STEP_MAX_LENGTH).volatile(),
   runResultFileMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_FILE_MAX_LENGTH).volatile(),
+  runResultFileCommentMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH).volatile(),
   runResultCommitMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH).volatile(),
   runResultResultMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH).volatile(),
   runResultQuestionMaxLength: z.number().min(TEXT_LENGTH_MIN).step(1).default(DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH).volatile(),
@@ -1255,6 +1265,7 @@ function applyImpl(ctx: Context, config?: Config): void {
     runResultSummaryMaxLength: readConfigField(config?.runResultSummaryMaxLength, DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH),
     runResultStepMaxLength: readConfigField(config?.runResultStepMaxLength, DEFAULT_RUN_RESULT_STEP_MAX_LENGTH),
     runResultFileMaxLength: readConfigField(config?.runResultFileMaxLength, DEFAULT_RUN_RESULT_FILE_MAX_LENGTH),
+    runResultFileCommentMaxLength: readConfigField(config?.runResultFileCommentMaxLength, DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH),
     runResultCommitMaxLength: readConfigField(config?.runResultCommitMaxLength, DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH),
     runResultResultMaxLength: readConfigField(config?.runResultResultMaxLength, DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH),
     runResultQuestionMaxLength: readConfigField(config?.runResultQuestionMaxLength, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH),

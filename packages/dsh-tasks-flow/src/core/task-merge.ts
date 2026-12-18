@@ -80,6 +80,28 @@ export function mergeExecutions(
 }
 
 /**
+ * One run result, merged from the two snapshots that carry it.
+ *
+ * The incoming side wins for the record both sides carry: the newer snapshot
+ * knows the newer wording of the same result. The FILES of the run are the
+ * exception: a snapshot that was taken before the board learned to name them
+ * carries no such list, and it must not make the board forget what it already
+ * knows about the files of that run.
+ *
+ * @param existing - the record the board holds.
+ * @param incoming - the record of the incoming snapshot.
+ * @returns the record to keep.
+ */
+function mergeRunResult(existing: RunResultRecord, incoming: RunResultRecord): RunResultRecord {
+  return {
+    ...incoming,
+    ...(incoming.resultFiles === undefined && existing.resultFiles !== undefined
+      ? { resultFiles: existing.resultFiles }
+      : {}),
+  }
+}
+
+/**
  * The run-result history of one card, merged by record id.
  *
  * A record is kept when either side holds it, and the incoming side's text
@@ -97,7 +119,8 @@ export function mergeRunResults(
   if (existing === undefined && incoming === undefined) return undefined
   const byId = new Map<string, RunResultRecord>()
   for (const entry of [...(existing ?? []), ...(incoming ?? [])]) {
-    byId.set(entry.id, entry)
+    const previous = byId.get(entry.id)
+    byId.set(entry.id, previous === undefined ? entry : mergeRunResult(previous, entry))
   }
   return [...byId.values()].sort((x, y) => x.createdAt - y.createdAt)
 }

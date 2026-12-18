@@ -113,6 +113,7 @@ describe('the meaning of a configured text length', () => {
     expect(limits.runResultSummaryMaxLength).toBe(4000)
     expect(limits.runResultStepMaxLength).toBe(1000)
     expect(limits.runResultFileMaxLength).toBe(500)
+    expect(limits.runResultFileCommentMaxLength).toBe(500)
     expect(limits.runResultCommitMaxLength).toBe(200)
     expect(limits.runResultPromptMaxLength).toBe(64 * 1024)
     expect(limits.executionSummaryMaxLength).toBe(4000)
@@ -328,6 +329,7 @@ describe('the configuration document carrying the limits', () => {
     expect(readConfigField(value.runResultSummaryMaxLength, 0)).toBe(4000)
     expect(readConfigField(value.runResultStepMaxLength, 0)).toBe(1000)
     expect(readConfigField(value.runResultFileMaxLength, 0)).toBe(500)
+    expect(readConfigField(value.runResultFileCommentMaxLength, 0)).toBe(500)
     expect(readConfigField(value.runResultCommitMaxLength, 0)).toBe(200)
     expect(readConfigField(value.runResultPromptMaxLength, 0)).toBe(64 * 1024)
     expect(readConfigField(value.executionSummaryMaxLength, 0)).toBe(4000)
@@ -357,6 +359,7 @@ describe('the configuration document carrying the limits', () => {
       'runResultSummaryMaxLength',
       'runResultStepMaxLength',
       'runResultFileMaxLength',
+      'runResultFileCommentMaxLength',
       'runResultCommitMaxLength',
       'runResultPromptMaxLength',
       'executionSummaryMaxLength',

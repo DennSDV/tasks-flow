@@ -6,7 +6,7 @@
  * The tool set is deliberately unable to lift the permission confirmation gate;
  * that absence is pinned here as behaviour, not as a naming convention.
  */
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -19,6 +19,7 @@ import { HostTaskLedger } from '../src/host-ledger.ts'
 import { TasksFlowHostService } from '../src/host-service.ts'
 import { PowerInhibitor } from '../src/power-inhibitor.ts'
 import { fixtureWorkspaces } from './workspace-fixture.ts'
+import type { TasksFlowWorkspaceRegistry } from '../src/host-runner.ts'
 import type { TaskPermission } from '../src/core/tasks.ts'
 import { TASKS_FLOW_PRESET_ID } from '../src/core/subtask.ts'
 
@@ -75,7 +76,7 @@ interface Harness {
 }
 
 /** A live board service with every tool bound to it. */
-function harness(options: { sessionDefaultPermission?: TaskPermission; maxSubtaskDepth?: number } = {}): Harness {
+function harness(options: { sessionDefaultPermission?: TaskPermission; maxSubtaskDepth?: number; workspacePath?: string } = {}): Harness {
   const root = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-tools-'))
   roots.push(root)
   // The ledger owns the session default once it is injected: TasksFlowHostService
@@ -84,11 +85,18 @@ function harness(options: { sessionDefaultPermission?: TaskPermission; maxSubtas
     ...(options.maxSubtaskDepth === undefined ? {} : { maxSubtaskDepth: options.maxSubtaskDepth }),
     ...(options.sessionDefaultPermission === undefined ? {} : { sessionDefaultPermission: options.sessionDefaultPermission }),
   })
+  // A workspace with a path is the checkout the Host reads the files of a run
+  // from; without one the board knows no checkout and reads nothing.
+  const workspaceRegistry = options.workspacePath === undefined
+    ? fixtureWorkspaces()
+    : {
+      list: () => [{ id: 'workspace-fixture', path: options.workspacePath, updatedAt: new Date(NOW).toISOString(), sessionIds: [] }],
+    } as unknown as TasksFlowWorkspaceRegistry
   const host = new TasksFlowHostService(gateway(), {
     ledger,
     power: new PowerInhibitor({ platform: 'linux' }),
     now: () => NOW,
-    workspaceRegistry: fixtureWorkspaces(),
+    workspaceRegistry,
   })
   harnesses.push(host)
   return { host, tools: buildTasksFlowTools(host) }
@@ -865,6 +873,98 @@ describe('tasks_flow_report', () => {
     expect(results[0]?.files).toEqual(['src/host/agent-tools.ts'])
     expect(results[0]?.commits).toEqual(['abc1234'])
     expect(results[0]?.prompt).toBe('do root')
+  })
+
+  it('user reporting the files of the work keeps the plain paths and the files the board reads', async () => {
+    // Given a plain card
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the model reports the files of its work: one as a plain path and
+    // one as a file it says something about
+    const recorded = await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      summary: 'shipped the result files section',
+      files: [
+        'src/core/tasks.ts',
+        { path: 'docs/features/result-files.md', action: 'created', comment: 'the contract of the section' },
+      ],
+    })
+
+    // Then the card carries the paths as they always were and the files the
+    // board reads them by
+    expect(recorded.ok).toBe(true)
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const results = (get.task as {
+      runResults?: Array<{
+        files: string[]
+        resultFiles?: Array<{ path: string; action: string; comment?: string; format?: string }>
+      }>
+    }).runResults ?? []
+    expect(results[0]?.files).toEqual(['src/core/tasks.ts', 'docs/features/result-files.md'])
+    expect(results[0]?.resultFiles).toEqual([
+      { path: 'src/core/tasks.ts', action: 'modified', format: 'ts' },
+      { path: 'docs/features/result-files.md', action: 'created', comment: 'the contract of the section', format: 'md' },
+    ])
+  })
+
+  it('user reporting a file of the checkout sees its size, its format and whether it is still there', async () => {
+    // Given a checkout that holds one of the two files the run reports
+    const checkout = mkdtempSync(join(tmpdir(), 'dsh-tasks-flow-tools-checkout-'))
+    roots.push(checkout)
+    writeFileSync(join(checkout, 'tasks.ts'), 'export const answer = 42\n', 'utf8')
+    const live = harness({ workspacePath: checkout })
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+
+    // When the model reports the files of its work
+    await call(live, 'tasks_flow_report', {
+      taskId,
+      action: 'record',
+      summary: 'shipped the result files section',
+      files: [{ path: 'tasks.ts', comment: 'the model of the record' }, { path: 'gone.ts' }],
+    })
+
+    // Then the Host read both files off the disk of the run: the one that is
+    // there with its size, the one that is gone named as missing
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const results = (get.task as {
+      runResults?: Array<{
+        resultFiles?: Array<{ path: string; action: string; comment?: string; sizeBytes?: number; format?: string; missing?: boolean }>
+      }>
+    }).runResults ?? []
+    expect(results[0]?.resultFiles).toEqual([
+      { path: 'tasks.ts', action: 'modified', comment: 'the model of the record', sizeBytes: 25, format: 'ts' },
+      { path: 'gone.ts', action: 'modified', format: 'ts', missing: true },
+    ])
+  })
+
+  it('user rewriting the files of a result replaces the list the board reads them by', async () => {
+    // Given a card holding one recorded result that names a file
+    const live = harness()
+    await call(live, 'tasks_flow_create', { title: 'root', prompt: 'do root' })
+    const taskId = await onlyTaskId(live)
+    const recorded = await call(live, 'tasks_flow_report', {
+      taskId, action: 'record', summary: 'the first wording', files: ['src/core/tasks.ts'],
+    })
+    const resultId = recorded.resultId as string
+
+    // When the model rewrites the files of that result
+    const edited = await call(live, 'tasks_flow_report', {
+      taskId, action: 'update', resultId, files: [{ path: 'src/core/tasks.ts', comment: 'the model of the record' }],
+    })
+
+    // Then the card carries the file with the note of the run
+    expect(edited.ok).toBe(true)
+    const get = await call(live, 'tasks_flow_get', { taskId })
+    const results = (get.task as {
+      runResults?: Array<{ resultFiles?: Array<{ path: string; comment?: string }> }>
+    }).runResults ?? []
+    expect(results[0]?.resultFiles).toEqual([
+      { path: 'src/core/tasks.ts', action: 'modified', comment: 'the model of the record', format: 'ts' },
+    ])
   })
 
   it('user editing a result rewrites its text and keeps the facts of the run', async () => {

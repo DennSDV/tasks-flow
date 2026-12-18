@@ -617,6 +617,17 @@ export function TasksFlowSettingsBody({
           onReset={() => { actions.resetField('runResultFileMaxLength') }}
         />
         <ValueField
+          id="settings-tasks-flow-run-result-file-comment-max-length"
+          label={t('settings.runResultFileCommentMaxLength')}
+          hint={t('settings.runResultFileCommentMaxLengthHintBrief')}
+          hintTitle={t('settings.runResultFileCommentMaxLengthHint')}
+          numeric
+          {...fieldProps}
+          {...state.runResultFileCommentMaxLength}
+          onEdit={(text) => { actions.edit('runResultFileCommentMaxLength', text) }}
+          onReset={() => { actions.resetField('runResultFileCommentMaxLength') }}
+        />
+        <ValueField
           id="settings-tasks-flow-run-result-commit-max-length"
           label={t('settings.runResultCommitMaxLength')}
           hint={t('settings.runResultCommitMaxLengthHintBrief')}

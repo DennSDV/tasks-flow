@@ -5,6 +5,7 @@
 ## Форма записи результата
 
 - `TaskRecord.runResults` — список `RunResultRecord`: id, момент, `result` («что теперь истинно»), `summary`, шаги, файлы, коммиты, `raisedQuestions`, снимок prompt, `executionId`, `sessionId`. Запись **жива, если непустой `result` ИЛИ непустой `summary`**; без обоих теряет только себя, карточка — никогда. Итог старой записи без `result` — первая строка её `summary` (`runResultOutcome`); запись последнего прогона ищет `latestRunResult` (`src/core/tasks.ts`, `src/core/card-results.ts`).
+- Файлы записи живут в двух списках: `files` (`string[]`, как прежде) и `resultFiles` — обогащённый список тех же путей с фактами о файлах. Свойства `resultFiles` и правила его приёма — отдельный контракт: [result-files.md](result-files.md).
 - Факты прогона (`prompt`, `createdAt`, `executionId`, `sessionId`) пишет только `record`, `update` отклоняется (`fact-not-editable`); снимок prompt дописывает Host (`attach-prompt`). Поле **не замороженное**: результат пишется при открытом выполнении; архив неизменен.
 - **Единственный писатель — `tasks_flow_report`** (actions `record` / `update` / `delete` / `clear` / `resolve-question` / `answer-question`): `update` меняет только текст; без вызова инструмента записи нет. Правила в одном месте — `applyReportResult` (`src/core/use-cases/task-result.ts`).
 

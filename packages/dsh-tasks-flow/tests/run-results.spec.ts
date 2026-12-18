@@ -20,10 +20,13 @@ import {
 } from '../src/core/tasks.ts'
 import {
   DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
+  DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH,
   DEFAULT_RUN_RESULT_FILE_MAX_LENGTH,
   DEFAULT_RUN_RESULT_PROMPT_MAX_LENGTH,
   DEFAULT_RUN_RESULT_STEP_MAX_LENGTH,
   DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH,
+  DEFAULT_TEXT_LIMITS,
+  DROPPED_TEXT_LENGTH,
 } from '../src/core/text-limits.ts'
 import { parseLedger } from '../src/core/store.ts'
 import { HostTaskLedger } from '../src/host-ledger.ts'
@@ -173,6 +176,169 @@ describe('the run results a card keeps', () => {
   })
 })
 
+describe('the files a run result carries', () => {
+  it('operator reads the files of a run result with every fact the Host read about them', () => {
+    // Given a record whose files carry what the run did to them and what the
+    // Host knows about the files themselves
+    const stored = result({
+      resultFiles: [
+        { path: 'src/core/tasks.ts', action: 'modified', comment: 'the model of the record', sizeBytes: 4096, format: 'ts' },
+        { path: 'docs/features/result-files.md', action: 'created', sizeBytes: 128, format: 'md' },
+      ],
+    })
+
+    // When the stored history is repaired
+    const [repaired] = normalizeRunResults([stored]) ?? []
+
+    // Then every file keeps its operation, its comment and its facts
+    expect(repaired?.resultFiles).toEqual([
+      { path: 'src/core/tasks.ts', action: 'modified', comment: 'the model of the record', sizeBytes: 4096, format: 'ts' },
+      { path: 'docs/features/result-files.md', action: 'created', sizeBytes: 128, format: 'md' },
+    ])
+  })
+
+  it('operator sees a file the run did not create treated as a modified one', () => {
+    // Given a file whose operation the run did not state
+    const stored = result({ resultFiles: [{ path: 'src/core/tasks.ts' }] })
+
+    // When the stored history is repaired
+    const [repaired] = normalizeRunResults([stored]) ?? []
+
+    // Then the file is the ordinary case: a file the run touched and did not create
+    expect(repaired?.resultFiles?.[0]?.action).toBe('modified')
+  })
+
+  it('operator keeps the record when one stored file entry is broken', () => {
+    // Given a record whose file list holds one entry that names no path
+    const stored = result({ resultFiles: [{ path: 'src/core/tasks.ts' }, { comment: 'no path at all' }] })
+
+    // When the stored history is repaired
+    const [repaired] = normalizeRunResults([stored]) ?? []
+
+    // Then the record survives and only the usable file is kept
+    expect(repaired?.summary).toBe('shipped the run results field')
+    expect(repaired?.resultFiles).toEqual([{ path: 'src/core/tasks.ts', action: 'modified' }])
+  })
+
+  it('operator sees a file named twice counted once, as the file the run created', () => {
+    // Given a record that mentions one file twice: once created, once modified
+    const stored = result({
+      resultFiles: [
+        { path: 'src/core/tasks.ts', action: 'created', comment: 'the first mention' },
+        { path: 'src/core/tasks.ts', action: 'modified', comment: 'the second mention' },
+      ],
+    })
+
+    // When the stored history is repaired
+    const [repaired] = normalizeRunResults([stored]) ?? []
+
+    // Then the file is one file of the record, and it stays the created one
+    expect(repaired?.resultFiles).toHaveLength(1)
+    expect(repaired?.resultFiles?.[0]?.action).toBe('created')
+    expect(repaired?.resultFiles?.[0]?.comment).toBe('the second mention')
+  })
+
+  it('operator sees the files of a run result bounded by the count limit', () => {
+    // Given a record whose file list exceeds the limit of the board
+    const stored = result({
+      resultFiles: Array.from({ length: RUN_RESULT_FILES_LIMIT + 10 }, (_, index) => ({ path: `src/file-${String(index)}.ts` })),
+    })
+
+    // When the stored history is repaired
+    const [repaired] = normalizeRunResults([stored]) ?? []
+
+    // Then the list is bounded by the same count the plain paths are bounded by
+    expect(repaired?.resultFiles).toHaveLength(RUN_RESULT_FILES_LIMIT)
+  })
+
+  it('operator sees the comment of a file bounded by its own limit', () => {
+    // Given a file whose comment is longer than the limit of a comment
+    const stored = result({
+      resultFiles: [{ path: 'src/core/tasks.ts', comment: 'c'.repeat(DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH + 100) }],
+    })
+
+    // When the stored history is repaired
+    const [repaired] = normalizeRunResults([stored]) ?? []
+
+    // Then the comment is cut and the file itself stays
+    expect(repaired?.resultFiles?.[0]?.comment).toHaveLength(DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH)
+    expect(repaired?.resultFiles?.[0]?.path).toBe('src/core/tasks.ts')
+  })
+
+  it('operator setting the comment limit to zero keeps the files and drops the comments', () => {
+    // Given a record whose files carry a comment
+    const stored = result({ resultFiles: [{ path: 'src/core/tasks.ts', comment: 'the note of the run' }] })
+
+    // When the record is repaired under a limit that keeps no comment
+    const [repaired] = normalizeRunResults([stored], {
+      ...DEFAULT_TEXT_LIMITS,
+      runResultFileCommentMaxLength: DROPPED_TEXT_LENGTH,
+    }) ?? []
+
+    // Then the file survives without its comment
+    expect(repaired?.resultFiles).toEqual([{ path: 'src/core/tasks.ts', action: 'modified' }])
+  })
+
+  it('operator reads a record written before the files existed unchanged', () => {
+    // Given a record that carries no list of files at all
+    const stored = result()
+
+    // When the stored history is repaired
+    const [repaired] = normalizeRunResults([stored]) ?? []
+
+    // Then the record carries no such list, and the plain paths stay as they were
+    expect(repaired?.resultFiles).toBeUndefined()
+    expect(repaired?.files).toEqual(['src/core/tasks.ts'])
+  })
+})
+
+describe('the ledger that keeps the files of a run result', () => {
+  it('operator upgrading a v21 ledger keeps every card and writes the document as the current generation', () => {
+    // Given a v21 document whose card carries run results without the files
+    const root = tempRoot()
+    writeFileSync(join(root, 'ledger-v2.json'), JSON.stringify({
+      schemaVersion: 21,
+      revision: 7,
+      tasks: [cardRow({ runResults: [result()] })],
+      scheduler: { timeZone: 'UTC', ledgerId: 'ledger-v21' },
+      recentRequests: [],
+    }), 'utf8')
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the record survives and carries no list of files it never had
+    const [task] = ledger.state().tasks
+    expect(task.runResults?.map(entry => entry.id)).toEqual(['result-1'])
+    expect(task.runResults?.[0]?.resultFiles).toBeUndefined()
+
+    // And the document is written back as the current generation
+    const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
+    expect(onDisk.schemaVersion).toBe(TASKS_FLOW_SCHEMA_VERSION)
+    ledger.dispose()
+  })
+
+  it('operator upgrading a v21 ledger keeps the files a record already carried', () => {
+    // Given a v21 document whose card already carries the files of a run
+    const root = tempRoot()
+    writeFileSync(join(root, 'ledger-v2.json'), JSON.stringify({
+      schemaVersion: 21,
+      revision: 8,
+      tasks: [cardRow({ runResults: [result({ resultFiles: [{ path: 'src/core/tasks.ts', action: 'created', sizeBytes: 12, format: 'ts' }] })] })],
+      scheduler: { timeZone: 'UTC', ledgerId: 'ledger-v21-files' },
+      recentRequests: [],
+    }), 'utf8')
+
+    // When the Host loads it
+    const ledger = new HostTaskLedger(root, () => NOW)
+
+    // Then the files survive the migration untouched
+    const [task] = ledger.state().tasks
+    expect(task.runResults?.[0]?.resultFiles).toEqual([{ path: 'src/core/tasks.ts', action: 'created', sizeBytes: 12, format: 'ts' }])
+    ledger.dispose()
+  })
+})
+
 describe('the ledger that keeps the run results', () => {
   it('operator upgrading a v9 ledger keeps every card and writes the document as the current generation', () => {
     // Given a v9 document whose cards carry no run results
@@ -199,7 +365,7 @@ describe('the ledger that keeps the run results', () => {
     // And the document is written back as the current generation
     const onDisk = JSON.parse(readFileSync(join(root, 'ledger-v2.json'), 'utf8'))
     expect(onDisk.schemaVersion).toBe(TASKS_FLOW_SCHEMA_VERSION)
-    expect(onDisk.schemaVersion).toBe(21)
+    expect(onDisk.schemaVersion).toBe(22)
     expect(Object.hasOwn(onDisk.tasks[0], 'runResults')).toBe(false)
     ledger.dispose()
   })

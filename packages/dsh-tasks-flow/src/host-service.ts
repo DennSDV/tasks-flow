@@ -19,6 +19,7 @@ import {
 import { createGitRunner, headCommitOf, type GitRunner } from './host/git-branch.ts'
 import { repositoryRootOf } from './host/git-branch.ts'
 import { prepareRunArtifacts as prepareArtifactsDirectory } from './host/run-artifacts.ts'
+import { enrichResultFiles } from './host/result-files.ts'
 import { boardTestSettingsOf, resolveTestSettings, runCardTest, type BoardTestSettings } from './host/test-runner.ts'
 import { probeTestInfra, type TestInfraProbeResult, type TestInfraStatus } from './host/test-infra.ts'
 import { resolveTestInfraMode, type TestInfraMode } from './core/test-infra.ts'
@@ -1904,11 +1905,16 @@ export class TasksFlowHostService {
     }
     const before = this.statusMap()
     if (action.kind === 'run' || action.kind === 'rerun' || action.kind === 'rework' || action.kind === 'test-rework' || action.kind === 'return-to-work' || action.kind === 'question-continuation') this.assertSpendCap()
+    // The files of a run result are read off the disk BEFORE the write: the
+    // Host is the only half that knows the filesystem of the run, so the facts
+    // of the files (their size, their format, whether they are still there)
+    // are collected here and stored with the record.
+    const prepared = this.withResultFiles(action)
     // The test-infrastructure hold records itself DURING this write (the launch
     // gate runs inside it) and is carried out the moment the write lands — a
     // refusal of the run is exactly the case that queues the card.
     const result = this.withTestInfraDrain(() =>
-      this.ledger.applyRequest(requestId, action, initiator, trigger))
+      this.ledger.applyRequest(requestId, prepared, initiator, trigger))
     if (result.runs !== undefined) this.dispatchRuns(result.runs)
     // A committed write that can move a rule moves the nearest trigger;
     // re-arm from the ledger so a created or edited schedule fires at its own
@@ -1925,6 +1931,59 @@ export class TasksFlowHostService {
       scheduler: result.state.scheduler,
       power: this.power.snapshot(),
     }
+  }
+
+  /**
+   * The checkout a card's run worked in.
+   *
+   * An isolated run works in the card's own checkout, and a run without
+   * isolation works in the card's own workspace. A card that has neither
+   * names no checkout, and the files it reported are then read as the run
+   * named them.
+   *
+   * @param task - the card whose run is being reported.
+   * @returns the path of the checkout, when the board knows one.
+   */
+  private resultFilesCheckout(task: TaskRecord): string | undefined {
+    return task.isolation?.worktreePath
+      ?? this.workspacePathFor(this.executionWorkspaceId(task) ?? '')
+  }
+
+  /**
+   * Read the facts of the files a run reported.
+   *
+   * The report names the files of a run; the Host knows what those files ARE.
+   * The path is stored the way the board reads paths — relative to the
+   * checkout the work happened in when the file is inside it, absolute
+   * otherwise — and the record carries the size of the file, its format and
+   * whether it is still on the disk.
+   *
+   * The plain list of paths is left exactly as the run named it: that list is
+   * the one the board checks against the change, and the check must not read
+   * a path the run never wrote.
+   *
+   * An action that names no files is returned untouched, so every other write
+   * of the board keeps its own path through here.
+   *
+   * @param action - the action as it reaches the board.
+   * @returns the action with the facts of its files read.
+   */
+  private withResultFiles(action: Exclude<TasksFlowAction, { kind: 'extension-action' }>): Exclude<TasksFlowAction, { kind: 'extension-action' }> {
+    if (action.kind !== 'report-result') return action
+    const entries = action.operation === 'record'
+      ? action.record.resultFiles
+      : action.operation === 'update' ? action.patch.resultFiles : undefined
+    if (entries === undefined || entries.length === 0) return action
+    const task = this.ledger.getTask(action.taskId)
+    const base = task === undefined ? undefined : this.resultFilesCheckout(task)
+    const enriched = enrichResultFiles(entries, base)
+    if (action.operation === 'record') {
+      return { ...action, record: { ...action.record, resultFiles: enriched } }
+    }
+    if (action.operation === 'update') {
+      return { ...action, patch: { ...action.patch, resultFiles: enriched } }
+    }
+    return action
   }
 
   /**

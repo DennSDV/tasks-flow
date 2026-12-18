@@ -1,7 +1,7 @@
 import type { TaskUpdatePatch } from './core/use-cases/task-update.ts'
 import type { SetSchedulePatch } from './core/use-cases/task-schedule.ts'
 import type { RunResultRecordInput, RunResultTextPatch } from './core/use-cases/task-result.ts'
-import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isQuestionKind, isReviewLevel, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type QuestionContinuationIntent, type QuestionContinuationRoute, type ReworkOrigin, type ReviewLevel, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
+import { MAX_COMMENT_LENGTH, SCHEDULE_STOP_REASONS, TAG_NAME_MAX_LENGTH, isGateMode, isQuestionKind, isReviewLevel, isRunResultFileAction, isTaskPermission, isTaskPriority, isTaskStatus, isTaskTagList, isTaskType, isTagInheritanceMode, type NewTaskInput, type QuestionContinuationIntent, type QuestionContinuationRoute, type ReworkOrigin, type ReviewLevel, type ScheduleStopReason, type TaskPermission, type TaskRecord, type TaskStatus, type TaskType } from './core/tasks.ts'
 import { parseLedger } from './core/store.ts'
 import { isValidTimeZone } from './core/schedule.ts'
 import { sanitizeFreezeSnapshot, type FreezeSnapshot } from './core/freeze-snapshot.ts'
@@ -27,7 +27,9 @@ import type { FeatureSpendReport } from './core/feature-spend.ts'
 /** Freeze payload carried by create/update actions after the gate (redacted in place). */
 type FreezePayload = FreezeSnapshot & { redacted?: boolean; frozenBy?: string }
 
-export const TASKS_FLOW_SCHEMA_VERSION = 21 as const
+export const TASKS_FLOW_SCHEMA_VERSION = 22 as const
+/** Ledger documents written before v22 (the files of a run result). */
+export const TASKS_FLOW_PRE_RESULT_FILES_SCHEMA_VERSION = 21 as const
 /** Ledger documents written before v21 (the card's archive of board test results). */
 export const TASKS_FLOW_PRE_TEST_HISTORY_SCHEMA_VERSION = 20 as const
 /** Ledger documents written before v20 (the number, the kind and the history of a question). */
@@ -85,8 +87,10 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * the card's immutable number, v17 only added the card's triage priority,
  * v18 only added the card's own isolation request, and v19 only added the
  * card's review level, v20 only added the number, the kind and the history of
- * a card question, and v21 only added the card's archive of board test
- * results, so the migration is the normalization pass
+ * a card question, v21 only added the card's archive of board test results, and
+ * v22 only added the files of a run result (the list the board reads them by:
+ * what the run did to every file and what the Host knows about the file
+ * itself), so the migration is the normalization pass
  * that re-validates each row, stamps the kind its position implies, numbers
  * the cards written before numbers existed and numbers the questions of a
  * card written before the questions had numbers (a card written before the
@@ -96,6 +100,7 @@ export const TASKS_FLOW_ZONE_STAMP_SCHEMA_VERSION = 4 as const
  * generation upgrades losslessly.
  */
 export const TASKS_FLOW_MIGRATABLE_SCHEMA_VERSIONS: readonly number[] = [
+  TASKS_FLOW_PRE_RESULT_FILES_SCHEMA_VERSION,
   TASKS_FLOW_PRE_TEST_HISTORY_SCHEMA_VERSION,
   TASKS_FLOW_PRE_OPEN_QUESTIONS_SCHEMA_VERSION,
   TASKS_FLOW_PRE_REVIEW_LEVEL_SCHEMA_VERSION,
@@ -1263,6 +1268,37 @@ function isRaisedQuestionList(value: unknown): boolean {
 }
 
 /**
+ * A list of result files on the wire.
+ *
+ * One file of a run result is a closed set of keys: the path it names, what
+ * the run did to it, the model's own note about it and the facts the Host
+ * read off the disk (its size, its format, whether it is still there). A
+ * caller that carries another key is refused rather than silently trimmed,
+ * so an action never means something this build cannot read.
+ *
+ * The path is the one thing every file must carry: a file without a usable
+ * path loses itself in the repair pass, and the record that carries it
+ * survives.
+ * @param value - the value the action carries.
+ * @returns true when the value is a list of result files.
+ */
+function isResultFileList(value: unknown): boolean {
+  if (!Array.isArray(value)) return false
+  return value.every(entry => {
+    const row = record(entry)
+    if (row === undefined) return false
+    if (!exactKeys(row, ['path', 'action', 'comment', 'sizeBytes', 'format', 'missing'])) return false
+    if (typeof row.path !== 'string' || row.path.trim() === '') return false
+    if (row.action !== undefined && !isRunResultFileAction(row.action)) return false
+    if (row.comment !== undefined && typeof row.comment !== 'string') return false
+    if (row.format !== undefined && typeof row.format !== 'string') return false
+    if (row.sizeBytes !== undefined && (typeof row.sizeBytes !== 'number' || !Number.isFinite(row.sizeBytes) || row.sizeBytes < 0)) return false
+    if (row.missing !== undefined && typeof row.missing !== 'boolean') return false
+    return true
+  })
+}
+
+/**
  * Whether a text carries nothing: it is absent, or it is a string of blanks.
  * @param value - the value to read.
  * @returns true when the text says nothing.
@@ -1287,7 +1323,7 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     if (!exactKeys(action, ['kind', 'taskId', 'operation', 'record'])) return undefined
     const entry = record(action.record)
     if (entry === undefined) return undefined
-    if (!exactKeys(entry, ['resultId', 'result', 'summary', 'steps', 'files', 'commits', 'openQuestions', 'resolvedQuestions', 'prompt', 'executionId', 'sessionId'])) return undefined
+    if (!exactKeys(entry, ['resultId', 'result', 'summary', 'steps', 'files', 'resultFiles', 'commits', 'openQuestions', 'resolvedQuestions', 'prompt', 'executionId', 'sessionId'])) return undefined
     if (typeof entry.resultId !== 'string' || entry.resultId.trim() === '' || entry.resultId.length > 128) return undefined
     // A record lives on its short outcome OR on its full report: one of the
     // two must be there, and neither may be a non-string.
@@ -1297,6 +1333,7 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     for (const key of ['steps', 'files', 'commits'] as const) {
       if (entry[key] !== undefined && !isStringList(entry[key])) return undefined
     }
+    if (entry.resultFiles !== undefined && !isResultFileList(entry.resultFiles)) return undefined
     if (entry.openQuestions !== undefined && !isRaisedQuestionList(entry.openQuestions)) return undefined
     if (entry.resolvedQuestions !== undefined && !isStringList(entry.resolvedQuestions)) return undefined
     for (const key of ['prompt', 'executionId', 'sessionId'] as const) {
@@ -1315,12 +1352,13 @@ function reportResultAction(action: Record<string, unknown>, taskId: string | un
     const patch = record(action.patch)
     if (patch === undefined) return undefined
     // The facts of the run are not part of an edit: an edit rewrites the text.
-    if (!exactKeys(patch, ['result', 'summary', 'steps', 'files', 'commits'])) return undefined
+    if (!exactKeys(patch, ['result', 'summary', 'steps', 'files', 'resultFiles', 'commits'])) return undefined
     if (!optionalString(patch.result)) return undefined
     if (!optionalString(patch.summary)) return undefined
     for (const key of ['steps', 'files', 'commits'] as const) {
       if (patch[key] !== undefined && !isStringList(patch[key])) return undefined
     }
+    if (patch.resultFiles !== undefined && !isResultFileList(patch.resultFiles)) return undefined
     return {
       kind: 'report-result',
       taskId,

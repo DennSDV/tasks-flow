@@ -33,6 +33,7 @@ import {
   type ExecutionRecord,
   type NewTaskInput,
   type QuestionEntry,
+  type RunResultFileInput,
   type RunResultRecord,
   type ScheduleMode,
   type ScheduleRule,
@@ -748,6 +749,9 @@ function runResultView(result: RunResultRecord): Record<string, unknown> {
     ...(result.summary === undefined ? {} : { summary: result.summary }),
     steps: result.steps,
     files: result.files,
+    // The enriched view of the same files: what the run did to each of them
+    // and what the Host knows about the file itself.
+    ...(result.resultFiles === undefined ? {} : { resultFiles: result.resultFiles }),
     commits: result.commits,
     ...(result.prompt === undefined ? {} : { prompt: result.prompt }),
     ...(result.executionId === undefined ? {} : { executionId: result.executionId }),
@@ -850,6 +854,57 @@ function reportRefusal(message: string): Json {
  * other tool talks to, so the board's rules (the bounds of a record, the
  * facts of a run, the archived card) are decided once, in one place.
  */
+/**
+ * One file as a model names it in the `files` list of a report: the plain path
+ * it always was, or an object that also says what the run did to the file and
+ * what the model had to say about it.
+ */
+type ReportedFile = string | {
+  path?: string
+  comment?: string
+  action?: string
+}
+
+/**
+ * The files a run reported, in the two shapes the record keeps.
+ *
+ * The plain list of paths is the one the board has always checked against the
+ * change, and it stays exactly that: the paths as the run named them. The
+ * enriched list is what the board reads about those files, and it carries what
+ * the model said about them; the Host adds the facts of the files themselves
+ * (their size, their format, whether they are still there) when it stores the
+ * record.
+ *
+ * A path the model named but said nothing about is still a file of the run: it
+ * joins the enriched list as a modified file, because a file the run touched
+ * and did not create is the ordinary case.
+ *
+ * @param value - the files the model reported.
+ * @returns the paths and the enriched entries.
+ */
+function reportedFiles(value: readonly ReportedFile[] | undefined): { files: string[]; resultFiles: RunResultFileInput[] } {
+  const files: string[] = []
+  const resultFiles: RunResultFileInput[] = []
+  for (const entry of value ?? []) {
+    if (typeof entry === 'string') {
+      const path = entry.trim()
+      if (path === '') continue
+      files.push(path)
+      resultFiles.push({ path })
+      continue
+    }
+    const path = typeof entry?.path === 'string' ? entry.path.trim() : ''
+    if (path === '') continue
+    files.push(path)
+    resultFiles.push({
+      path,
+      ...(typeof entry.comment === 'string' && entry.comment.trim() !== '' ? { comment: entry.comment.trim() } : {}),
+      ...(entry.action === 'created' || entry.action === 'modified' ? { action: entry.action } : {}),
+    })
+  }
+  return { files, resultFiles }
+}
+
 function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
   return defineTool({
     name: 'tasks_flow_report',
@@ -860,6 +915,7 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
       'Carry the PROOF, not only the claim: for every statement in result name its support - the output of the command or test that shows it, the path of the file it is about, the hash of the commit that made it.',
       'Name plainly what was NOT done and what was NOT checked, so a reader knows what the report does not cover. A report that hides a gap is worse than one that names it.',
       'Fill steps, files and commits with the real values of the work, never with empty lists: the board checks them against the change itself and sends the report back, without opening a reviewer, when they disagree.',
+      'A file of the report is its path, or an object that names the path, what the run did to it (created or modified) and a short comment about it. The board then shows that file with your note and with the facts of the file itself (its size, its format, whether it is still there), so a short comment is worth more than a long one.',
       'Actions: record appends one result to the card history; update rewrites the TEXT of one result (result, summary, steps, files and commits only - the prompt snapshot, the writing time and the execution binding are facts of the run and never change); delete removes one result; clear empties the whole history; resolve-question closes one open question of the card by its id; answer-question adds what the run already knows to the history of one open question.',
       'An answer (answer-question) is an explanation, not a decision: it lands in the history of the question, the question stays exactly as open or as closed as it was, and only the person at the board closes a question or marks a decision. The board refuses a decision flag from this tool by name, and the comment and reopen actions of a question are not part of this surface at all.',
       'A raised question (openQuestions) is either its own text or an object with text and kind: kind "decision" says a person has to choose, kind "info" says the run only had to tell the reader something. A question without a kind waits for a decision.',
@@ -892,7 +948,24 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
         description: 'What is now true after the run, in one or two sentences, with the support of every claim it makes (record; the rewritten text for update).',
       },
       steps: { type: 'array', items: { type: 'string' }, description: 'The main steps of the work, one line each; an empty list is sent back by the board.' },
-      files: { type: 'array', items: { type: 'string' }, description: 'The files the work changed, as paths; the board checks them against the change.' },
+      files: {
+        type: 'array',
+        items: {
+          oneOf: [
+            { type: 'string' },
+            {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                path: { type: 'string', required: true },
+                comment: { type: 'string' },
+                action: { type: 'string', enum: ['created', 'modified'] },
+              },
+            },
+          ],
+        },
+        description: 'The files the work changed, as paths; the board checks them against the change. A file may also be an object that names the path, what the run did to it (created or modified) and a short comment about it: the board then shows that file with your note and the facts of the file itself (its size, its format, whether it is still there).',
+      },
       commits: { type: 'array', items: { type: 'string' }, description: 'The commits the work produced, as hashes or subjects; the board checks them against the branch of the card.' },
       openQuestions: {
         type: 'array',
@@ -942,6 +1015,10 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
         // The id is minted here, so the tool can hand it back to the model:
         // update and delete address a record by this id.
         resultId = crypto.randomUUID()
+        // The files of the run are read once and kept in the two shapes the
+        // record holds: the plain paths the board checks against the change,
+        // and the entries the board reads about those files.
+        const reported = reportedFiles(args.files)
         action = {
           kind: 'report-result',
           taskId: args.taskId,
@@ -951,7 +1028,8 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
             ...(result === '' ? {} : { result }),
             ...(summary === '' ? {} : { summary }),
             ...(args.steps === undefined ? {} : { steps: args.steps }),
-            ...(args.files === undefined ? {} : { files: args.files }),
+            ...(args.files === undefined ? {} : { files: reported.files }),
+            ...(args.files === undefined ? {} : { resultFiles: reported.resultFiles }),
             ...(args.commits === undefined ? {} : { commits: args.commits }),
             ...(args.openQuestions === undefined ? {} : { openQuestions: args.openQuestions }),
             ...(args.resolvedQuestions === undefined ? {} : { resolvedQuestions: args.resolvedQuestions }),
@@ -974,11 +1052,13 @@ function buildReportTool(host: TasksFlowToolHost): ToolDefinition {
           return refused('fact-not-editable', 'the facts of a run are never rewritten by hand: '
             + fact + ' belongs to the run itself, and only record writes it')
         }
+        const reported = reportedFiles(args.files)
         const patch = {
           ...(args.result === undefined ? {} : { result: args.result }),
           ...(args.summary === undefined ? {} : { summary: args.summary }),
           ...(args.steps === undefined ? {} : { steps: args.steps }),
-          ...(args.files === undefined ? {} : { files: args.files }),
+          ...(args.files === undefined ? {} : { files: reported.files }),
+          ...(args.files === undefined ? {} : { resultFiles: reported.resultFiles }),
           ...(args.commits === undefined ? {} : { commits: args.commits }),
         }
         if (Object.keys(patch).length === 0) {

@@ -26,7 +26,7 @@
  * The module is pure: it rewrites the list of cards it is given and answers
  * with a refusal when it refuses, so the ledger stays the only writer.
  */
-import { RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, carryQuestionText, explanationRunById, isSameQuestionText, questionEntryRuns, questionFullText, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionEntry, type QuestionKind, type RaisedQuestion, type RunResultRecord, type TaskRecord } from '../tasks.ts'
+import { DEFAULT_RUN_RESULT_FILE_ACTION, RUN_RESULT_RAISED_QUESTIONS_LIMIT, appendOpenQuestions, appendQuestionEntry, carryQuestionText, explanationRunById, isSameQuestionText, questionEntryRuns, questionFullText, normalizeOpenQuestions, normalizeRaisedQuestions, normalizeRunResults, truncateRunResultPrompt, type CardOpenQuestion, type NewOpenQuestion, type QuestionEntry, type QuestionKind, type RaisedQuestion, type RunResultFile, type RunResultFileInput, type RunResultRecord, type TaskRecord } from '../tasks.ts'
 import { DEFAULT_TEXT_LIMITS, type TasksFlowTextLimits } from '../text-limits.ts'
 
 /** The text one recorded result carries; the only part an edit may rewrite. */
@@ -39,6 +39,14 @@ export interface RunResultTextPatch {
   steps?: string[]
   /** The files the run changed. */
   files?: string[]
+  /**
+   * The files of the run, as the board reads them.
+   *
+   * The list is written by the Host, which knows the facts of every file it
+   * names (whether the file is there, how big it is, what its format is), so
+   * it arrives with the report rather than being derived by the reader.
+   */
+  resultFiles?: RunResultFileInput[]
   /** The commits the run produced. */
   commits?: string[]
 }
@@ -55,6 +63,16 @@ export interface RunResultRecordInput {
   steps?: string[]
   /** The files the run changed. */
   files?: string[]
+  /**
+   * The files of the run, as the board reads them.
+   *
+   * The Host writes this list next to the plain paths: it knows what the run
+   * did to every file (created or modified), what the file itself is like
+   * (its size, its format, whether it is still there) and what the model said
+   * about it. The paths of {@link RunResultRecordInput.files} stay the plain
+   * list they always were.
+   */
+  resultFiles?: RunResultFileInput[]
   /** The commits the run produced. */
   commits?: string[]
   /**
@@ -207,6 +225,29 @@ function textList(value: unknown): string[] {
 /** A trimmed string, or an empty string for anything else. */
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+/**
+ * The files of a report, as the record carries them.
+ *
+ * The list arrives from the Host with the facts of every file already on it,
+ * and this read only turns the shape of the action into the shape of the
+ * record: an operation the run did not state is the ordinary one (the file was
+ * modified), and a path that is not a path at all is left empty so the repair
+ * pass drops that entry and keeps the record.
+ * @param value - the files the action carries.
+ * @returns the files as the record holds them.
+ */
+function resultFilesOf(value: RunResultFileInput[] | undefined): RunResultFile[] {
+  if (!Array.isArray(value)) return []
+  return value.map(entry => ({
+    path: typeof entry?.path === 'string' ? entry.path : '',
+    action: entry?.action ?? DEFAULT_RUN_RESULT_FILE_ACTION,
+    ...(entry?.comment === undefined ? {} : { comment: entry.comment }),
+    ...(entry?.sizeBytes === undefined ? {} : { sizeBytes: entry.sizeBytes }),
+    ...(entry?.format === undefined ? {} : { format: entry.format }),
+    ...(entry?.missing === undefined ? {} : { missing: entry.missing }),
+  }))
 }
 
 /**
@@ -415,6 +456,7 @@ function recordResult(
     ...(summary === '' ? {} : { summary }),
     steps: textList(input.steps),
     files: textList(input.files),
+    ...(input.resultFiles === undefined ? {} : { resultFiles: resultFilesOf(input.resultFiles) }),
     commits: textList(input.commits),
     ...(raised.length === 0 ? {} : { raisedQuestions: raised.map(entry => entry.text) }),
     ...(text(input.prompt) === '' ? {} : { prompt: text(input.prompt) }),
@@ -488,6 +530,10 @@ function updateResult(
     ...(patch.summary === undefined ? {} : { summary, summaryTruncated: undefined }),
     steps: patch.steps === undefined ? current.steps : textList(patch.steps),
     files: patch.files === undefined ? current.files : textList(patch.files),
+    // The files of the run are the Host's own list: an edit that carries one
+    // replaces it, and an edit that says nothing about the files keeps the
+    // list the last report left behind.
+    ...(patch.resultFiles === undefined ? {} : { resultFiles: resultFilesOf(patch.resultFiles) }),
     commits: patch.commits === undefined ? current.commits : textList(patch.commits),
     // The edit itself is stamped; the writing time of the record is not moved.
     editedAt: now,

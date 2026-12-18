@@ -98,6 +98,7 @@ export function cardState(runLaunchWidth = ''): TasksFlowSettingsCardState {
     runResultQuestionMaxLength: field,
     runResultStepMaxLength: field,
     runResultFileMaxLength: field,
+    runResultFileCommentMaxLength: field,
     runResultCommitMaxLength: field,
     runResultPromptMaxLength: field,
     runResultPromptSnapshotMaxLength: field,

@@ -391,6 +391,20 @@ export interface RunResultRecord {
   steps: string[]
   /** The files the run changed (paths). */
   files: string[]
+  /**
+   * The files the run touched, as the board reads them.
+   *
+   * The list is the enriched view of {@link RunResultRecord.files}: it says
+   * what the run did to every file (created or modified), what the Host knows
+   * about the file itself (its size, its format, whether it is still there) and
+   * what the model had to say about it. The old list of paths stays as it is —
+   * the window of the changed files and the counters of the history read it,
+   * and they keep reading it the way they always did.
+   *
+   * The field is optional and additive: a record written before it existed
+   * carries no such list and reads exactly as it did.
+   */
+  resultFiles?: RunResultFile[]
   /** The commits the run produced (hashes or short identifiers). */
   commits: string[]
   /** Snapshot of the prompt the run was given. */
@@ -401,6 +415,161 @@ export interface RunResultRecord {
   sessionId?: string
   /** When the record was edited by hand (ms epoch). */
   editedAt?: number
+}
+
+/**
+ * What one run did to one file.
+ *
+ * `created` says the file was not there before the run, `modified` says the
+ * run changed a file that already existed. The operation is what the run
+ * reports about itself; the facts of the file (its size, its format, whether
+ * it is still on disk) are what the Host reads when it stores the record.
+ */
+export type RunResultFileAction = 'created' | 'modified'
+
+/** Every operation of a result file this build knows. */
+export const ALL_RUN_RESULT_FILE_ACTIONS: readonly RunResultFileAction[] = ['created', 'modified']
+
+/**
+ * The operation a run states when it says nothing about one file.
+ *
+ * A file the run touched and did not create is a modified one: the ordinary
+ * case, and the reading every surface falls back to.
+ */
+export const DEFAULT_RUN_RESULT_FILE_ACTION: RunResultFileAction = 'modified'
+
+/**
+ * One file of a run result as a report action carries it.
+ *
+ * The operation and the comment are optional here: a model that names a file
+ * without saying what it did to it names a modified file, and a run that says
+ * nothing about a file leaves no comment behind.
+ */
+export interface RunResultFileInput {
+  /** The path of the file. */
+  path: string
+  /** What the run did to the file. */
+  action?: RunResultFileAction
+  /** The model's own note about the file. */
+  comment?: string
+  /** The size of the file in bytes, when the Host could read it. */
+  sizeBytes?: number
+  /** The format of the file, read from its extension. */
+  format?: string
+  /** Whether the file was not there when the Host looked for it. */
+  missing?: boolean
+}
+
+/**
+ * Whether an unknown value names an operation of a result file this build knows.
+ * @param value - the value to read.
+ * @returns true when the value is a known operation.
+ */
+export function isRunResultFileAction(value: unknown): value is RunResultFileAction {
+  return typeof value === 'string' && (ALL_RUN_RESULT_FILE_ACTIONS as readonly string[]).includes(value)
+}
+
+/**
+ * One file of one run result: what the run did to it, and what the Host knows
+ * about it.
+ *
+ * The path is stored the way the board reads paths: relative to the workspace
+ * the work happened in when the file is inside it, absolute otherwise. A file
+ * outside the workspace cannot be opened from the board, and the board says so
+ * rather than pretending the path leads somewhere.
+ */
+export interface RunResultFile {
+  /** The path of the file. */
+  path: string
+  /** What the run did to the file. */
+  action: RunResultFileAction
+  /** The model's own note about the file. */
+  comment?: string
+  /** The size of the file in bytes, when the Host could read it. */
+  sizeBytes?: number
+  /** The format of the file, read from its extension. */
+  format?: string
+  /** Whether the file was not there when the Host looked for it. */
+  missing?: boolean
+}
+
+/**
+ * Repair the list of result files of one run result, entry by entry.
+ *
+ * The list is the enriched view of the paths a run touched, so it is repaired
+ * the way every other list of the board is repaired: an entry that names no
+ * usable path loses ITSELF (a card never loses its history over one broken
+ * file), the path is trimmed and bounded by the limit of a file path, the
+ * comment is trimmed and bounded by the limit of a file comment, and the
+ * facts of the file survive only when they are usable numbers and texts.
+ *
+ * A path named twice in one record is ONE file of that record: the run
+ * created it and then changed it, and the file that exists after the run is a
+ * created one. The other fields of the entry are the newer mention's, because
+ * the later mention knows more about the file than the earlier one did.
+ *
+ * The number of files of one record is the board's own count and stays hard:
+ * the same 200 files a record of paths may carry.
+ *
+ * @param value - the stored list, as it was written.
+ * @param limits - the board's configured text-length limits.
+ * @returns the repaired list, or undefined when there is nothing to keep.
+ */
+export function normalizeRunResultFiles(
+  value: unknown,
+  limits: TasksFlowTextLimits = DEFAULT_TEXT_LIMITS,
+): RunResultFile[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const files: RunResultFile[] = []
+  const byPath = new Map<string, number>()
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue
+    const row = entry as Record<string, unknown>
+    const rawPath = typeof row.path === 'string' ? row.path.trim() : ''
+    if (rawPath === '') continue
+    const path = boundTextLength(rawPath, limits.runResultFileMaxLength)
+    if (path === undefined || path === '') continue
+    // The operation the run did not stated is the ordinary one: a file the run
+    // touched and did not create is a modified one.
+    const action: RunResultFileAction = row.action === 'created' ? 'created' : DEFAULT_RUN_RESULT_FILE_ACTION
+    const comment = typeof row.comment === 'string'
+      ? boundTextLength(row.comment.trim(), limits.runResultFileCommentMaxLength)
+      : undefined
+    const sizeBytes = typeof row.sizeBytes === 'number' && Number.isFinite(row.sizeBytes) && row.sizeBytes >= 0
+      ? Math.trunc(row.sizeBytes)
+      : undefined
+    const format = typeof row.format === 'string' && row.format.trim() !== ''
+      ? boundTextLength(row.format.trim(), limits.runResultFileMaxLength)
+      : undefined
+    const missing = row.missing === true
+    const file: RunResultFile = {
+      path,
+      action,
+      ...(comment === undefined || comment === '' ? {} : { comment }),
+      ...(sizeBytes === undefined ? {} : { sizeBytes }),
+      ...(format === undefined || format === '' ? {} : { format }),
+      ...(missing ? { missing: true } : {}),
+    }
+    const at = byPath.get(path)
+    if (at === undefined) {
+      if (files.length >= RUN_RESULT_FILES_LIMIT) break
+      byPath.set(path, files.length)
+      files.push(file)
+      continue
+    }
+    const previous = files[at] as RunResultFile
+    files[at] = {
+      ...previous,
+      // A file the run created stays created: the later mention of it does not
+      // turn a new file into an old one.
+      action: previous.action === 'created' || action === 'created' ? 'created' : 'modified',
+      ...(comment === undefined || comment === '' ? {} : { comment }),
+      ...(sizeBytes === undefined ? {} : { sizeBytes }),
+      ...(format === undefined || format === '' ? {} : { format }),
+      ...(missing ? { missing: true } : {}),
+    }
+  }
+  return files.length === 0 ? undefined : files
 }
 
 /** How many steps one run result may carry. */
@@ -531,6 +700,9 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
       ? row.sessionId.trim()
       : undefined
     const editedAt = typeof row.editedAt === 'number' && Number.isFinite(row.editedAt) ? row.editedAt : undefined
+    // The files of the run, as the board reads them: repaired entry by entry,
+    // so one broken file loses itself and the record that carries it survives.
+    const resultFiles = normalizeRunResultFiles(row.resultFiles, limits)
     results.push({
       id,
       createdAt,
@@ -540,6 +712,7 @@ export function normalizeRunResults(value: unknown, limits: TasksFlowTextLimits 
       ...(summaryTruncated ? { summaryTruncated: true } : {}),
       steps: normalizeRunResultList(row.steps, RUN_RESULT_STEPS_LIMIT, limits.runResultStepMaxLength),
       files: normalizeRunResultList(row.files, RUN_RESULT_FILES_LIMIT, limits.runResultFileMaxLength),
+      ...(resultFiles === undefined ? {} : { resultFiles }),
       commits: normalizeRunResultList(row.commits, RUN_RESULT_COMMITS_LIMIT, limits.runResultCommitMaxLength),
       ...(raisedQuestions.length === 0 ? {} : { raisedQuestions }),
       ...(prompt === undefined ? {} : { prompt }),

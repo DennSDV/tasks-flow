@@ -44,6 +44,15 @@ export const DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH = 4000
 export const DEFAULT_RUN_RESULT_STEP_MAX_LENGTH = 1000
 /** Default longest file path of one run result (characters). */
 export const DEFAULT_RUN_RESULT_FILE_MAX_LENGTH = 500
+/**
+ * Default longest comment of one result file (characters).
+ *
+ * The comment is the model's own note about one file of the run ("the fixture
+ * of the new parser"), so it is a text like every other text of the board and
+ * obeys the same reading: a negative limit keeps it whole, a limit of zero
+ * says the comment is not stored at all, and a positive limit cuts it.
+ */
+export const DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH = 500
 /** Default longest commit reference of one run result (characters). */
 export const DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH = 200
 /** Default longest short outcome of one run result (characters). */
@@ -78,6 +87,8 @@ export interface TasksFlowTextLimits {
   runResultStepMaxLength: number
   /** Longest file path of one run result. */
   runResultFileMaxLength: number
+  /** Longest comment of one result file. */
+  runResultFileCommentMaxLength: number
   /** Longest commit reference of one run result. */
   runResultCommitMaxLength: number
   /** Longest short outcome of one run result. */
@@ -97,6 +108,7 @@ export const DEFAULT_TEXT_LIMITS: TasksFlowTextLimits = {
   runResultSummaryMaxLength: DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH,
   runResultStepMaxLength: DEFAULT_RUN_RESULT_STEP_MAX_LENGTH,
   runResultFileMaxLength: DEFAULT_RUN_RESULT_FILE_MAX_LENGTH,
+  runResultFileCommentMaxLength: DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH,
   runResultCommitMaxLength: DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH,
   runResultResultMaxLength: DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH,
   runResultQuestionMaxLength: DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH,
@@ -153,6 +165,7 @@ export function resolveTextLimits(raw: Partial<TasksFlowTextLimits> | undefined)
     runResultSummaryMaxLength: normalizeTextLength(raw?.runResultSummaryMaxLength, DEFAULT_RUN_RESULT_SUMMARY_MAX_LENGTH),
     runResultStepMaxLength: normalizeTextLength(raw?.runResultStepMaxLength, DEFAULT_RUN_RESULT_STEP_MAX_LENGTH),
     runResultFileMaxLength: normalizeTextLength(raw?.runResultFileMaxLength, DEFAULT_RUN_RESULT_FILE_MAX_LENGTH),
+    runResultFileCommentMaxLength: normalizeTextLength(raw?.runResultFileCommentMaxLength, DEFAULT_RUN_RESULT_FILE_COMMENT_MAX_LENGTH),
     runResultCommitMaxLength: normalizeTextLength(raw?.runResultCommitMaxLength, DEFAULT_RUN_RESULT_COMMIT_MAX_LENGTH),
     runResultResultMaxLength: normalizeTextLength(raw?.runResultResultMaxLength, DEFAULT_RUN_RESULT_RESULT_MAX_LENGTH),
     runResultQuestionMaxLength: normalizeTextLength(raw?.runResultQuestionMaxLength, DEFAULT_RUN_RESULT_QUESTION_MAX_LENGTH),

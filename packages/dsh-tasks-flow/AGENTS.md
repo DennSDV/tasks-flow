@@ -9,7 +9,7 @@
 
 ## Реестр Host, выполнение и планирование
 
-- Реестр `ledger-v2.json` (schema v21), single-writer, шесть колонок, импорт и зеркалирование: [host-registry](docs/features/host-registry.md)
+- Реестр `ledger-v2.json` (schema v22), single-writer, шесть колонок, импорт и зеркалирование: [host-registry](docs/features/host-registry.md)
 - Запуск (fail closed), планировщик, режимы повторного прогона, иерархия подзадач, делегирование: [execution](docs/features/execution.md)
 - Умолчания карточки `cardDefault*`, умолчания фичи, скилы карточки: [card-defaults](docs/features/card-defaults.md)
 
@@ -24,6 +24,7 @@
 ## Результаты, вопросы, ревью, фазы
 
 - `runResults` (единственный писатель `tasks_flow_report`) и `reportResults` (`report-missing`): [reports](docs/features/reports.md)
+- Файлы результата (`resultFiles`): список файлов прогона с фактами о них, приём и нормализация: [result-files](docs/features/result-files.md)
 - Открытые вопросы: нумерация, дедуп, интерфейс, эскалация — отдельный контракт, связан с reports: [open-questions](docs/features/open-questions.md)
 - Гейты `testMode`/`needReview`/`reviewLevel`, авторевью и шаг 0: [review](docs/features/review.md)
 - Пофазный цикл (ветка → работа → ревью → синхронизация → тест → слияние), метки и кнопки фаз, изоляция: [workflow](docs/features/workflow.md)

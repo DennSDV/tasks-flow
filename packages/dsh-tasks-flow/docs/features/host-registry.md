@@ -4,7 +4,7 @@
 
 ## Реестр и схема
 
-- Реестр — `$DSH_HOME/tasks-flow/ledger-v2.json`, текущая schema — `{ schemaVersion: 21, revision, tasks, scheduler }`. Документы v2–v20 при старте Host мигрируются в v21 без потерь полей и пишутся обратно; при неудаче миграции обязательно выдаётся явная ошибка, исходный файл сохраняется — без молчаливого обнуления. История версий — в note [single-writer guard](../../../../.agents/notes/implemented/bug-fix/2026-12-11-task-board-ledger-single-writer-guard.md).
+- Реестр — `$DSH_HOME/tasks-flow/ledger-v2.json`, текущая schema — `{ schemaVersion: 22, revision, tasks, scheduler }`. Документы v2–v21 при старте Host мигрируются в v22 без потерь полей и пишутся обратно; при неудаче миграции обязательно выдаётся явная ошибка, исходный файл сохраняется — без молчаливого обнуления. История версий — в note [single-writer guard](../../../../.agents/notes/implemented/bug-fix/2026-12-11-task-board-ledger-single-writer-guard.md).
 - Запись сохраняет схему «временный файл плюс атомарный rename», изоляцию повреждённых файлов и монотонный рост revision.
 - Поля `goalRun`, `skipVerification`, `verification`, оставшиеся в старых строках, при загрузке игнорируются и отбрасываются — строка никогда не отклоняется, новые значения не пишутся, schema не повышается. Промпт запуска Feature-карточки при загрузке и импорте обнуляется по правилу вида (`withoutFeatureRunPrompts` в `src/core/task-type.ts`).
 

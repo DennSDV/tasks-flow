@@ -386,6 +386,11 @@ export interface TasksFlowSettings {
    */
   runResultFileMaxLength?: number
   /**
+   * Longest comment one result file may carry; -1 means no limit, 0 means the
+   * comments are not stored at all.
+   */
+  runResultFileCommentMaxLength?: number
+  /**
    * Longest commit reference one run result may carry; -1 means no limit, 0
    * means the commits are not stored at all.
    */
@@ -461,6 +466,8 @@ export interface TasksFlowSettingsCardState extends CardShell {
   runResultStepMaxLength: CardFieldState
   /** The run-result file path length limit field. */
   runResultFileMaxLength: CardFieldState
+  /** The result-file comment length limit field. */
+  runResultFileCommentMaxLength: CardFieldState
   /** The run-result commit reference length limit field. */
   runResultCommitMaxLength: CardFieldState
   /** The run-result prompt snapshot length limit field. */
@@ -585,6 +592,7 @@ export class TasksFlowSettingsCardController {
       textLengthField('runResultQuestionMaxLength'),
       textLengthField('runResultStepMaxLength'),
       textLengthField('runResultFileMaxLength'),
+      textLengthField('runResultFileCommentMaxLength'),
       textLengthField('runResultCommitMaxLength'),
       textLengthField('runResultPromptMaxLength'),
       textLengthField('runResultPromptSnapshotMaxLength'),
@@ -622,6 +630,7 @@ export class TasksFlowSettingsCardController {
       runResultQuestionMaxLength: this.form.field('runResultQuestionMaxLength'),
       runResultStepMaxLength: this.form.field('runResultStepMaxLength'),
       runResultFileMaxLength: this.form.field('runResultFileMaxLength'),
+      runResultFileCommentMaxLength: this.form.field('runResultFileCommentMaxLength'),
       runResultCommitMaxLength: this.form.field('runResultCommitMaxLength'),
       runResultPromptMaxLength: this.form.field('runResultPromptMaxLength'),
       runResultPromptSnapshotMaxLength: this.form.field('runResultPromptSnapshotMaxLength'),

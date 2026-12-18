@@ -107,3 +107,74 @@ describe('a whole-card write of a card with open questions', () => {
     expect(merged.openQuestions).toBeUndefined()
   })
 })
+
+describe('a whole-card write of a card with run results', () => {
+  it('operator sees the files of a run result survive a snapshot that does not carry them', () => {
+    // Given a card the board holds whose run result names the files of the run,
+    // and a snapshot taken before the board learned to name them
+    const existing = card({
+      runResults: [{
+        id: 'result-1',
+        createdAt: NOW,
+        summary: 'the run wrote the field',
+        steps: [],
+        files: ['src/core/tasks.ts'],
+        resultFiles: [{ path: 'src/core/tasks.ts', action: 'created', sizeBytes: 4096, format: 'ts' }],
+        commits: [],
+      }],
+    })
+    const incoming = card({
+      runResults: [{
+        id: 'result-1',
+        createdAt: NOW,
+        summary: 'the run wrote the field',
+        steps: [],
+        files: ['src/core/tasks.ts'],
+        commits: [],
+      }],
+    })
+
+    // When the snapshot is written back
+    const merged = mergeTaskRecords(existing, incoming)
+
+    // Then the files the board already knew stay on the record
+    expect(merged.runResults?.[0]?.resultFiles).toEqual([
+      { path: 'src/core/tasks.ts', action: 'created', sizeBytes: 4096, format: 'ts' },
+    ])
+  })
+
+  it('operator sees the files of a newer snapshot win over the ones the board holds', () => {
+    // Given a card the board holds and a snapshot that both name the files of
+    // the same run, each with its own facts
+    const existing = card({
+      runResults: [{
+        id: 'result-1',
+        createdAt: NOW,
+        summary: 'the run wrote the field',
+        steps: [],
+        files: ['src/core/tasks.ts'],
+        resultFiles: [{ path: 'src/core/tasks.ts', action: 'created', sizeBytes: 4096, format: 'ts' }],
+        commits: [],
+      }],
+    })
+    const incoming = card({
+      runResults: [{
+        id: 'result-1',
+        createdAt: NOW,
+        summary: 'the run wrote the field',
+        steps: [],
+        files: ['src/core/tasks.ts'],
+        resultFiles: [{ path: 'src/core/tasks.ts', action: 'modified', comment: 'the newer mention' }],
+        commits: [],
+      }],
+    })
+
+    // When the snapshot is written back
+    const merged = mergeTaskRecords(existing, incoming)
+
+    // Then the newer snapshot's files are the ones the card keeps
+    expect(merged.runResults?.[0]?.resultFiles).toEqual([
+      { path: 'src/core/tasks.ts', action: 'modified', comment: 'the newer mention' },
+    ])
+  })
+})
